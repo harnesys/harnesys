@@ -46,6 +46,9 @@ function isDuplicate(threadId: string, event: SessionEvent): boolean {
 function applyEvent(threadId: string, event: SessionEvent, orgId: string | undefined): void {
   const session = useSessionStore.getState();
   if (isDuplicate(threadId, event)) {
+    if (event.type === 'user') {
+      handleUserEvent(threadId, event);
+    }
     return;
   }
   session.appendEvent(threadId, event);

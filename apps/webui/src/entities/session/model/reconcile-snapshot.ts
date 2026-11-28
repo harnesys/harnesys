@@ -1,6 +1,6 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { coalesceStreamDeltas, isToolInputStream } from './coalesce-events';
-import { ceilFromEvents, stableEventKey } from './event-keys';
+import { ceilFromEvents, eventIdentityKeys, stableEventKey } from './event-keys';
 
 export interface StreamSlot {
   identity: string;
@@ -86,8 +86,7 @@ function overlapOf(rows: readonly SlotRow[], slot: StreamSlot, taken: Set<number
 function persistedKeysOf(snapshot: SessionEvent[]): Set<string> {
   const keys = new Set<string>();
   for (const event of snapshot) {
-    const key = stableEventKey(event);
-    if (key !== undefined) {
+    for (const key of eventIdentityKeys(event)) {
       keys.add(key);
     }
   }
@@ -152,8 +151,7 @@ export function reconcileSnapshot(
   for (const event of local) {
     const threadSeq = event.threadSeq;
     if (threadSeq === undefined) {
-      const key = stableEventKey(event);
-      if (key === undefined || !persisted.has(key)) {
+      if (!eventIdentityKeys(event).some((key) => persisted.has(key))) {
         kept.push(event);
       }
       continue;

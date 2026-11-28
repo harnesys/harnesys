@@ -1,7 +1,7 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { LIVE_TAIL_ANCHORS } from '@/shared/config/constants';
 import { isToolInputStream, mergeDeltaContinuation, mergeIncomingEvent } from './coalesce-events';
-import { eventKey, hasClientEventId, stableEventKey } from './event-keys';
+import { eventIdentityKeys, stableEventKey } from './event-keys';
 import type { FeedDecision } from './feed/feed-types';
 import { TERMINAL_EVENT_TYPES } from './session-types';
 export interface ThreadLog {
@@ -74,6 +74,71 @@ function capTail(
   }
   return { ...trimmed, seenAt: pruned };
 }
+function buildIdentityIndex(events: SessionEvent[]): Map<string, number> {
+  const lookup = new Map<string, number>();
+  for (const [index, ev] of events.entries()) {
+    for (const key of eventIdentityKeys(ev)) {
+      lookup.set(key, index);
+    }
+  }
+  return lookup;
+}
+
+function indexOfIdentity(lookup: Map<string, number>, event: SessionEvent): number {
+  for (const key of eventIdentityKeys(event)) {
+    const candidate = lookup.get(key);
+    if (candidate !== undefined) {
+      return candidate;
+    }
+  }
+  return -1;
+}
+
+function rememberIdentity(lookup: Map<string, number>, event: SessionEvent, index: number): void {
+  for (const key of eventIdentityKeys(event)) {
+    lookup.set(key, index);
+  }
+}
+
+// Two transports of one persisted event carry different identity fields
+// (optimistic has only clientEventId, sync omits runId/seq), so a copy matches
+// an existing row on any shared identity, not only on the preferred key.
+function placeEvent(
+  list: SessionEvent[],
+  lookup: Map<string, number>,
+  event: SessionEvent,
+  sink: FeedDecision[] | undefined,
+): void {
+  const index = indexOfIdentity(lookup, event);
+  if (index === -1) {
+    list.push(event);
+    sink?.push({ ev: event, merged: false, index: list.length - 1 });
+    rememberIdentity(lookup, event, list.length - 1);
+    return;
+  }
+  const merged = mergeIncomingEvent(list[index], event);
+  list[index] = merged;
+  sink?.push({ ev: event, merged: true, index, replaces: true });
+  rememberIdentity(lookup, merged, index);
+}
+
+function appendStreamEvent(
+  list: SessionEvent[],
+  event: SessionEvent,
+  sink: FeedDecision[] | undefined,
+): 'merged' | 'pushed' {
+  const tail = list[list.length - 1];
+  const merged = tail === undefined ? null : mergeDeltaContinuation(tail, event);
+  if (merged === null) {
+    list.push(event);
+    sink?.push({ ev: event, merged: false, index: list.length - 1 });
+    return 'pushed';
+  }
+  list[list.length - 1] = merged;
+  sink?.push({ ev: event, merged: true, index: list.length - 1 });
+  return 'merged';
+}
+
 export function applyIncomingEvents(
   current: ThreadLog,
   incoming: SessionEvent[],
@@ -88,12 +153,26 @@ export function applyIncomingEvents(
   let seenCopy: Record<string, number> | undefined;
   let accepted = 0;
   let immediateEpoch = false;
+  let lookup: Map<string, number> | undefined;
   const workingEvents = (): SessionEvent[] => {
     if (eventsCopy === undefined) {
       eventsCopy = current.events.slice();
       events = eventsCopy;
     }
     return eventsCopy;
+  };
+  const identityLookup = (): Map<string, number> => {
+    if (lookup === undefined) {
+      lookup = buildIdentityIndex(workingEvents());
+    }
+    return lookup;
+  };
+  const copySeen = (): Record<string, number> => {
+    if (seenCopy === undefined) {
+      seenCopy = { ...current.seenAt };
+      seenAt = seenCopy;
+    }
+    return seenCopy;
   };
   for (const event of incoming) {
     if (
@@ -112,49 +191,14 @@ export function applyIncomingEvents(
     }
     accepted += 1;
     if (isCoalescedStream(event)) {
-      const list = workingEvents();
-      const tail = list[list.length - 1];
-      if (tail !== undefined) {
-        const merged = mergeDeltaContinuation(tail, event);
-        if (merged !== null) {
-          list[list.length - 1] = merged;
-          sink?.push({ ev: event, merged: true, index: list.length - 1 });
-          continue;
-        }
+      if (appendStreamEvent(workingEvents(), event, sink) === 'merged') {
+        continue;
       }
-      list.push(event);
-      sink?.push({ ev: event, merged: false, index: list.length - 1 });
-      immediateEpoch = true;
-      rememberSeen(event, now, () => {
-        if (seenCopy === undefined) {
-          seenCopy = { ...current.seenAt };
-          seenAt = seenCopy;
-        }
-        return seenCopy;
-      });
-      continue;
-    }
-    const list = workingEvents();
-    // A runId:seq duplicate would have been dropped by the seqCeil gate above and
-    // an event without a stable key can never match an existing row, so only
-    // clientEventId-keyed events need the dedupe scan.
-    const key = eventKey(event);
-    const index = hasClientEventId(event) ? list.findIndex((ev) => eventKey(ev) === key) : -1;
-    if (index === -1) {
-      list.push(event);
-      sink?.push({ ev: event, merged: false, index: list.length - 1 });
     } else {
-      list[index] = mergeIncomingEvent(list[index], event);
-      sink?.push({ ev: event, merged: true, index, replaces: true });
+      placeEvent(workingEvents(), identityLookup(), event, sink);
     }
     immediateEpoch = true;
-    rememberSeen(event, now, () => {
-      if (seenCopy === undefined) {
-        seenCopy = { ...current.seenAt };
-        seenAt = seenCopy;
-      }
-      return seenCopy;
-    });
+    rememberSeen(event, now, copySeen);
   }
   const capped = capTail(events, seenAt, current.tailCap);
   return {

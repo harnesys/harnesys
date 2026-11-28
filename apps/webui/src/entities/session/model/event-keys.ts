@@ -17,6 +17,19 @@ export function stableEventKey(ev: SessionEvent): string | undefined {
 export function eventKey(ev: SessionEvent): string {
   return stableEventKey(ev) ?? `t:${timestampCounter++}`;
 }
+export function eventIdentityKeys(ev: SessionEvent): string[] {
+  const keys: string[] = [];
+  if (hasClientEventId(ev)) {
+    keys.push(`ce:${ev.clientEventId}`);
+  }
+  if (ev.runId !== undefined && ev.seq !== undefined) {
+    keys.push(`${ev.runId}:${ev.seq}`);
+  }
+  if (ev.threadSeq !== undefined) {
+    keys.push(`seq:${ev.threadSeq}`);
+  }
+  return keys;
+}
 export function stableKeys(events: SessionEvent[]): string[] {
   const keys: string[] = [];
   for (const ev of events) {

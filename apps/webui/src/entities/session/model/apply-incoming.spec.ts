@@ -77,8 +77,48 @@ describe('dedupe fast path', () => {
     const next = applyIncomingEvents(log, [echo], 2, sink);
 
     expect(next.events).toHaveLength(1);
-    expect(next.events[0]).toBe(echo);
+    expect(next.events[0]).toEqual(echo);
     expect(sink[0]).toMatchObject({ merged: true, replaces: true, index: 0 });
+  });
+
+  test('a run frame without clientEventId merges into the row by threadSeq', () => {
+    const threadFrame: SessionEvent = {
+      type: 'user',
+      text: 'hi',
+      clientEventId: 'ce-1',
+      threadSeq: 42,
+    };
+    const log = applyIncomingEvents(empty(), [threadFrame], 1);
+    const runFrame: SessionEvent = { type: 'user', text: 'hi', runId: 'r1', seq: 1, threadSeq: 42 };
+    const next = applyIncomingEvents(log, [runFrame], 2);
+
+    expect(next.events).toHaveLength(1);
+    expect(next.events[0]).toMatchObject({ clientEventId: 'ce-1', runId: 'r1', threadSeq: 42 });
+  });
+
+  test('a later echo of a merged row still matches by clientEventId', () => {
+    const threadFrame: SessionEvent = {
+      type: 'user',
+      text: 'hi',
+      clientEventId: 'ce-1',
+      threadSeq: 42,
+    };
+    let log = applyIncomingEvents(empty(), [threadFrame], 1);
+    log = applyIncomingEvents(
+      log,
+      [{ type: 'user', text: 'hi', runId: 'r1', seq: 1, threadSeq: 42 }],
+      2,
+    );
+    const echo: SessionEvent = {
+      type: 'user',
+      text: 'hi',
+      clientEventId: 'ce-1',
+      threadSeq: 42,
+    };
+    const next = applyIncomingEvents(log, [echo], 3);
+
+    expect(next.events).toHaveLength(1);
+    expect(next.events[0]).toMatchObject({ clientEventId: 'ce-1', runId: 'r1', seq: 1 });
   });
 
   test('a known runId:seq row is dropped by the ceiling, not by the scan', () => {

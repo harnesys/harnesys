@@ -183,6 +183,13 @@ describe('optimistic and persisted identity', () => {
     expect(merged[0]).toEqual(userEvent(1, 1, 'ce-x'));
   });
 
+  test('a snapshot copy matches a live row that arrived without clientEventId', () => {
+    const liveCopy: SessionEvent = { type: 'user', text: 'hi', runId: 'r1', seq: 1 };
+    const merged = reconcileSnapshot([liveCopy], [userEvent(1, 1, 'ce-x')]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toEqual(userEvent(1, 1, 'ce-x'));
+  });
+
   test('an empty snapshot drops journal rows the server no longer has', () => {
     const state = live([delta(1, 1, 'A'), delta(2, 2, 'B')]);
     expect(reconcileSnapshot(state.events, [])).toEqual([]);
