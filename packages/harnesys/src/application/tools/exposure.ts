@@ -32,18 +32,37 @@ export function resolveProgressiveTools(
   }
   return { toolNames, deferredPending };
 }
+function deferredCatalogLine(name: string, def: ToolDefinition | undefined): string {
+  return `- ${name}: ${def?.description ?? ''}`;
+}
+function clipCatalogLine(line: string, maxChars: number): string {
+  if (line.length <= maxChars) {
+    return line;
+  }
+  const clipped = line.slice(0, Math.max(0, maxChars - 1));
+  const last = clipped.charCodeAt(clipped.length - 1);
+  const safe = last >= 0xd800 && last <= 0xdbff ? clipped.slice(0, -1) : clipped;
+  return `${safe}…`;
+}
+function deferredCatalogLines(
+  deferredPending: string[],
+  registry: Map<string, ToolDefinition>,
+  kept: number,
+): string[] {
+  const lines = deferredPending.slice(0, kept).map((n) => deferredCatalogLine(n, registry.get(n)));
+  if (deferredPending.length > kept) {
+    lines.push(`+${deferredPending.length - kept} more`);
+  }
+  return lines;
+}
 function renderDeferredCatalog(
   deferredPending: string[],
   registry: Map<string, ToolDefinition>,
   kept: number,
 ): string {
-  const lines = deferredPending.slice(0, kept).map((n) => {
-    const def = registry.get(n);
-    return `- ${n}: ${def?.description ?? ''}`;
-  });
-  if (deferredPending.length > kept) {
-    lines.push(`+${deferredPending.length - kept} more`);
-  }
+  return assembleDeferredCatalog(deferredCatalogLines(deferredPending, registry, kept));
+}
+function assembleDeferredCatalog(lines: string[]): string {
   return `Deferred tools (schemas via load_tools):\n${lines.join('\n')}`;
 }
 export function formatDeferredCatalog(
@@ -55,6 +74,13 @@ export function formatDeferredCatalog(
   while (kept > 1 && text.length > MAX_CATALOG_CHARS) {
     kept -= 1;
     text = renderDeferredCatalog(deferredPending, registry, kept);
+  }
+  const lone = deferredPending[0];
+  if (kept === 1 && lone !== undefined && text.length > MAX_CATALOG_CHARS) {
+    const line = deferredCatalogLine(lone, registry.get(lone));
+    const lines = deferredCatalogLines(deferredPending, registry, kept);
+    lines[0] = clipCatalogLine(line, MAX_CATALOG_CHARS - (text.length - line.length));
+    text = assembleDeferredCatalog(lines);
   }
   return text;
 }

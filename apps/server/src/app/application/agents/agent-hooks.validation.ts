@@ -23,6 +23,14 @@ const MAX_TIMEOUT_S = 600;
 const MIN_TIMEOUT_S = 1;
 const KNOWN_EVENTS = new Set<string>(HOOK_EVENT_NAMES);
 
+export function assertAgentHooks(hooks: unknown[], ctx: HookValidationContext): AgentHook[] {
+  const result = validateAgentHooks(hooks as AgentHook[], ctx);
+  if (!result.ok) {
+    throw new Error(`invalid agent hooks: ${result.issues.map(String).join('; ')}`);
+  }
+  return result.hooks;
+}
+
 export function validateAgentHooks(
   hooks: AgentHook[],
   ctx: HookValidationContext,

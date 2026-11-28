@@ -1,4 +1,3 @@
-import type { AgentHook } from '@harnesys/contracts';
 import type {
   AgentCatalogCreated,
   AgentCatalogCreateInput,
@@ -17,7 +16,7 @@ import {
   validateDefaultModeId,
   validateExecutionProfileId,
 } from '../../../application/agents/agent.helpers.ts';
-import { validateAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
+import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../../domain/execution-profile/execution-profile.port.ts';
@@ -187,15 +186,11 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     hooks: unknown[],
     next: AgentPatch,
   ): void {
-    const result = validateAgentHooks(hooks as AgentHook[], {
+    next.hooks = assertAgentHooks(hooks, {
       agentId,
       mcpServers,
       agentIds: this.deps.agents.list(this.deps.orgId).map((row) => row.id),
     });
-    if (!result.ok) {
-      throw new Error(`invalid agent hooks: ${result.issues.map(String).join('; ')}`);
-    }
-    next.hooks = result.hooks;
   }
 
   private buildConfigPatch(

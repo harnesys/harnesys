@@ -112,10 +112,11 @@ interface WaitSignalInput {
   signal: string;
   timeoutMs: number;
 }
+type WaitResumeCause = 'respond' | 'signal' | 'timer';
 interface WaitResumeResult {
   resumed: true;
   timedOut: boolean;
-  cause: 'signal' | 'timer';
+  cause: WaitResumeCause;
 }
 function parseWaitDelay(input: unknown): WaitToolInput {
   const rec = input as { delayMs?: unknown };
@@ -153,18 +154,27 @@ function parseWaitSignal(input: unknown): WaitSignalInput {
   }
   return { signal, timeoutMs };
 }
+function waitResumeCause(raw: unknown): WaitResumeCause {
+  if (raw === 'signal') {
+    return 'signal';
+  }
+  if (raw === 'timer') {
+    return 'timer';
+  }
+  return 'respond';
+}
 function waitResumeResult(resume: unknown): WaitResumeResult {
   const payload = resume as { timedOut?: unknown; cause?: unknown };
   return {
     resumed: true,
     timedOut: payload.timedOut === true,
-    cause: payload.cause === 'signal' ? 'signal' : 'timer',
+    cause: waitResumeCause(payload.cause),
   };
 }
 export function wait(): ToolDefinition {
   return tool(WAIT_TOOL, {
     description:
-      "Park this run until a wall-clock delay elapses (delayMs, 1 ms–7 d) or until a signal settles (signal, e.g. 'issue:<issueId>' resumes when the issue's dispatched execution is no longer active; optional timeoutMs bounds a signal wait, default 30 min). On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' }: cause 'signal' with timedOut false when the signal settled, cause 'timer' when the wait elapsed, timedOut true when it expired on timeoutMs. Does not replace ask_user.",
+      "Park this run until a wall-clock delay elapses (delayMs, 1 ms–7 d) or until a signal settles (signal, e.g. 'issue:<issueId>' resumes when the issue's dispatched execution is no longer active; optional timeoutMs bounds a signal wait, default 30 min). On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' | 'respond' }: cause 'signal' when the awaited signal settled (timedOut false), cause 'timer' when the delay elapsed or a signal wait expired on timeoutMs (timedOut true in that last case), cause 'respond' when a human reply resumed the run. Does not replace ask_user.",
     group: 'control',
     interactive: true,
     input: {

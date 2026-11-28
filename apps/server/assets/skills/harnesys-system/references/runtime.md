@@ -60,7 +60,7 @@ A run does not have to execute on the server's own machine. An execution profile
 
 ## Waiting and signals
 
-`wait` parks the run without graph nodes; it resumes into the same loop step. Every wake — signal or timer — returns the structured tool result `{ resumed: true, timedOut: boolean, cause: 'signal' | 'timer' }`.
+`wait` parks the run without graph nodes; it resumes into the same loop step. Every wake returns the structured tool result `{ resumed: true, timedOut: boolean, cause: 'signal' | 'timer' | 'respond' }`: `signal` — the awaited signal settled; `timer` — the delay elapsed; `respond` — a human reply resumed the run.
 
 - `wait({ delayMs })` — plain sleep (1 ms–7 d), resumes with `cause: 'timer'`, `timedOut: false`.
 - `wait({ signal: 'issue:<issueId>' })` — resumes when the issue has no active execution

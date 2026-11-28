@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { isAbsolute, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { LspDiagnostic, LspHover, LspLocation, LspServerSpec } from 'harnesys';
+import { LSP_RUN_ROOT_GUIDANCE } from 'harnesys/lsp';
 import { LspDocuments } from './lsp-documents.ts';
 import { isRecord, normalizeHover, normalizeLocations, toDiagnostic } from './lsp-messages.ts';
 import { LspStdioTransport } from './lsp-stdio-transport.ts';
@@ -203,8 +204,7 @@ export class StdioLspSession {
       }
     }
     throw new Error(
-      `path outside project: ${filePath} (this language server is rooted at ${this.projectRoot}; ` +
-        "for a file in another project or a shared source, run that project's own checker from its directory instead, e.g. shell `cd <that dir> && npx tsc --noEmit`)",
+      `path outside project: ${filePath} (this language server is rooted at ${this.projectRoot}; ${LSP_RUN_ROOT_GUIDANCE})`,
     );
   }
   private request(method: string, params: unknown, timeoutMs?: number): Promise<unknown> {

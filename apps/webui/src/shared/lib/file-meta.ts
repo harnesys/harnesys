@@ -9,16 +9,21 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function extensionRun(text: string): string {
+  const match = /^[a-z0-9]+/i.exec(text);
+  return match ? match[0].toLowerCase() : '';
+}
+
 export function fileExtOf(name: string): string {
   const base = name.replaceAll('\\', '/').split('/').pop() ?? name;
   if (base.startsWith('.') && !base.slice(1).includes('.')) {
-    return base.slice(1).toLowerCase();
+    return extensionRun(base.slice(1));
   }
   const dot = base.lastIndexOf('.');
   if (dot <= 0) {
     return '';
   }
-  return base.slice(dot + 1).toLowerCase();
+  return extensionRun(base.slice(dot + 1));
 }
 
 const TEXT_EXTS = new Set([

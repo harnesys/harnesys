@@ -1,6 +1,7 @@
 import { MAX_CHARS, MAX_ENTRIES } from '../../constants.ts';
 import type { SkillSummary } from '../../domain/skill.ts';
 import type { SkillRegistry } from '../../ports/skills.ts';
+import type { SkillCatalogEntry } from '../llm-request-plan.ts';
 export function resolveAllowedSkillName(
   requested: string,
   allowed: ReadonlySet<string>,
@@ -54,34 +55,63 @@ function skillCatalogLine(s: SkillSummary): string {
     ? `- ${s.name}: ${s.description} (when: ${s.whenToUse})`
     : `- ${s.name}: ${s.description}`;
 }
-export function skillCatalogEntries(
-  skills: SkillSummary[],
-): Array<{ name: string; chars: number }> {
-  return skills.slice(0, MAX_ENTRIES).map((s) => ({
-    name: s.name,
-    chars: skillCatalogLine(s).length + 1,
-  }));
+interface CatalogRow {
+  name: string;
+  line: string;
 }
-function renderSkillsCatalog(skills: SkillSummary[], kept: number): string {
+function catalogRows(skills: SkillSummary[], kept: number): CatalogRow[] {
+  return skills.slice(0, kept).map((s) => ({ name: s.name, line: skillCatalogLine(s) }));
+}
+function clipCatalogLine(line: string, maxChars: number): string {
+  if (line.length <= maxChars) {
+    return line;
+  }
+  const clipped = line.slice(0, Math.max(0, maxChars - 1));
+  const last = clipped.charCodeAt(clipped.length - 1);
+  const safe = last >= 0xd800 && last <= 0xdbff ? clipped.slice(0, -1) : clipped;
+  return `${safe}…`;
+}
+function renderSkillsCatalog(rows: CatalogRow[], dropped: number, byChars: boolean): string {
   const lines = [
     '## Available skills',
     'Catalog (full text via load_skill):',
-    ...skills.slice(0, kept).map(skillCatalogLine),
+    ...rows.map((r) => r.line),
   ];
-  if (skills.length > kept) {
-    lines.push(`+${skills.length - kept} more (raise the limit or trim skills)`);
+  if (dropped > 0) {
+    lines.push(`+${dropped} more (raise the ${byChars ? 'size' : 'entry'} limit or trim skills)`);
   }
   return lines.join('\n');
 }
-export function formatSkillsCatalog(skills: SkillSummary[]): string {
+export interface SkillsCatalog {
+  text: string;
+  entries: SkillCatalogEntry[];
+}
+export function formatSkillsCatalog(skills: SkillSummary[]): SkillsCatalog {
   if (skills.length === 0) {
-    return '';
+    return { text: '', entries: [] };
   }
   let kept = Math.min(skills.length, MAX_ENTRIES);
-  let text = renderSkillsCatalog(skills, kept);
+  let byChars = false;
+  let rows = catalogRows(skills, kept);
+  let text = renderSkillsCatalog(rows, skills.length - kept, byChars);
   while (kept > 1 && text.length > MAX_CHARS) {
     kept -= 1;
-    text = renderSkillsCatalog(skills, kept);
+    byChars = true;
+    rows = catalogRows(skills, kept);
+    text = renderSkillsCatalog(rows, skills.length - kept, byChars);
   }
-  return text;
+  const lone = rows[0];
+  if (lone !== undefined && text.length > MAX_CHARS) {
+    const clipped: CatalogRow = {
+      name: lone.name,
+      line: clipCatalogLine(lone.line, MAX_CHARS - (text.length - lone.line.length)),
+    };
+    rows = [clipped];
+    byChars = true;
+    text = renderSkillsCatalog(rows, skills.length - kept, byChars);
+  }
+  return {
+    text,
+    entries: rows.map((r) => ({ name: r.name, chars: r.line.length + 1 })),
+  };
 }

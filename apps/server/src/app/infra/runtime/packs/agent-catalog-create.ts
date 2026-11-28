@@ -4,6 +4,7 @@ import {
   type PermissionMap,
   packsShapeError,
 } from 'harnesys';
+import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
 import { buildReactGraph, resolveReactBudget } from '../../../application/agents/react-preset.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
@@ -57,8 +58,14 @@ function createAgentFromCatalog(
     config.generation = input.model.generation;
   }
   const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  const hooks = assertAgentHooks(input.hooks ?? [], {
+    agentId: id,
+    mcpServers: input.mcpServers ?? [],
+    agentIds: deps.agents.list(deps.orgId).map((row) => row.id),
+  });
   return deps.agents.insert({
-    id: crypto.randomUUID(),
+    id,
     orgId: deps.orgId,
     name,
     role: input.role.trim() || 'Operator',
@@ -79,7 +86,7 @@ function createAgentFromCatalog(
     enabledPlugins: {},
     defaultModeId: null,
     config,
-    hooks: [],
+    hooks,
     createdAt: now,
     updatedAt: now,
   });

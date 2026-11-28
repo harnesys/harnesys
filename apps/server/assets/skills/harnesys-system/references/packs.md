@@ -106,6 +106,8 @@ No settings. Gate: `fs.read`.
 | `lsp_references` | Find references. |
 | `lsp_hover` | Hover / type info. |
 
+The language server is rooted at the run root: files outside it are rejected — for a file in another project or a shared source, run its own checker from its directory instead, e.g. shell `cd <that dir> && npx tsc --noEmit`.
+
 ### agents — fleet management
 Settings: `ownDelegatesOnly` (boolean, narrows `agents_update` from its default whole-org scope to the caller's own delegates; delete is always own-delegates only). Gate: `agents` on create, spawn, handoff, update, delete; a permissions change on create/update asks the user even when `agents` is allowed.
 Forbidden on subagents.
@@ -120,6 +122,8 @@ Forbidden on subagents.
 | `agents_handoff` | Transfer this thread to another top-level agent (`control:handoff`). |
 | `agents_update` | Whole-org by default, narrowed to own delegates with the `ownDelegatesOnly` spec. Patch name/role/instructions, model `{ provider, model, effort? }`, budget (limits, policy, plus tuning `warnAtSteps`/`closeOnExhaustion`/`extendDefaultPct`), budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions; setting `permissions` always parks an approval ask (also under `agents: allow`); `permissionsJson`/`permissions` inside `config` fails with an error; graph and packs stay owner-only. |
 | `agents_delete` | Remove your own delegate that is not running anywhere (always own-delegates-only). |
+
+`agents_create` and `agents_create_subagent` accept `hooks` (lifecycle handlers, same schema as `agents_update`); `agents_list` returns them when present.
 
 ### automations — trigger management
 No settings. No permission gate. Manages trigger instances of every installed add-on without per-add-on tools. Trigger kinds are read from installed manifests; config is validated against the kind's `configFields` (required, type, select options, pattern, `visibleWhen`, groups). Kind-specific operations are declared as actions and invoked with `automation_action`.
@@ -205,7 +209,8 @@ No settings. No permission gate. Adds the `signals-usage` tail note.
 
 Waiting side is the core `wait` tool: `wait({ signal: 'deploy:done', timeoutMs: 600000 })`. Unfired keys wait for the timeout.
 
-### manager — org observationNo settings. No permission gate. Read-only.
+### manager — org observation
+No settings. No permission gate. Read-only.
 
 | Tool | Does |
 |---|---|

@@ -1,6 +1,6 @@
 import { ENTITY_COLOR_NAMES } from '@harnesys/contracts';
 import type { AgentDefinition, AgentModelRef } from '../../domain/agent-definition.ts';
-import { type CapabilityScope, type PackConfig, packsShapeError } from '../../domain/pack.ts';
+import { type CapabilityScope, type PackConfig } from '../../domain/pack.ts';
 import type {
   AgentCatalogCreateInput,
   AgentCatalogModel,
@@ -8,9 +8,14 @@ import type {
   AgentsCatalogPort,
 } from '../../ports/agents-catalog.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import { parseAgentColor } from './agent-color.ts';
+import {
+  prepareCreateInput,
+  requiredFieldsError,
+  subagentPacksFailure,
+} from './agent-create-input.ts';
 import { permissionsAskGate } from './agent-permissions.ts';
 import { BUDGET_TUNING_TEXT, budgetJsonSchema } from './budget-json-schema.ts';
+import { HOOKS_CREATE_INPUT, HOOKS_SUBAGENT_CREATE_INPUT } from './hooks-json-schema.ts';
 import { createPacksToolsTool } from './packs-tools-tool.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
@@ -35,61 +40,6 @@ interface AgentsListInput {
   role?: string;
   name?: string;
   verbose?: boolean;
-}
-interface CreateInputRaw {
-  name?: string;
-  role?: string;
-  instructions?: string;
-  packs?: Record<string, PackConfig | null>;
-  capabilities?: Record<string, PackConfig | null>;
-}
-function requiredFieldsError(input: CreateInputRaw): { error: string } | null {
-  if (!input.name || !input.role || !input.instructions) {
-    return { error: 'name, role, and instructions are required' };
-  }
-  return null;
-}
-function packsShapeFailure(packs: unknown): { error: string } | null {
-  const shapeError = packsShapeError(packs);
-  if (shapeError === null) {
-    return null;
-  }
-  return { error: shapeError };
-}
-function subagentPacksFailure(
-  packMap: Record<string, PackConfig | null> | undefined,
-): { error: string } | null {
-  if (packMap === undefined) {
-    return null;
-  }
-  const invalidPacks = packsShapeFailure(packMap);
-  if (invalidPacks !== null) {
-    return invalidPacks;
-  }
-  const ag: unknown = packMap.agents;
-  if (ag !== undefined && ag !== null && ag !== false) {
-    return { error: 'packs.agents is forbidden for subagents (nesting ban)' };
-  }
-  return null;
-}
-interface PreparedCreateInput {
-  input: AgentCatalogCreateInput;
-  error?: string;
-}
-function prepareCreateInput(
-  raw: AgentCatalogCreateInput & { capabilities?: Record<string, PackConfig | null> },
-  packs: Record<string, PackConfig | null> | undefined,
-  parentId?: string,
-): PreparedCreateInput {
-  const check = parseAgentColor(raw.color);
-  const next: AgentCatalogCreateInput & { capabilities?: unknown } = {
-    ...raw,
-    ...(parentId !== undefined ? { parentId } : {}),
-    ...(check.color !== undefined ? { color: check.color } : {}),
-    ...(packs !== undefined ? { packs } : {}),
-  };
-  delete next.capabilities;
-  return { input: next, error: check.error };
 }
 function rowLevel(row: { plugin?: boolean; parentId?: string | null }) {
   if (row.plugin) {
@@ -126,6 +76,7 @@ async function agentListEntry(input: AgentListEntryInput): Promise<Record<string
     packs: Object.keys(def?.packs ?? {}).filter((name) => def?.packs?.[name]),
     ...(def?.skills?.length ? { skills: def.skills } : {}),
     ...(def?.mcpServers?.length ? { mcpServers: def.mcpServers } : {}),
+    ...(def?.hooks?.length ? { hooks: def.hooks } : {}),
     ...(def?.disallowedTools?.length ? { disallowedTools: def.disallowedTools } : {}),
     ...(enabledPlugins.length > 0 ? { enabledPlugins } : {}),
     ...(def?.budget !== undefined ? { budget: def.budget } : {}),
@@ -142,7 +93,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
     tool('agents_list', {
       group: 'agents',
       description:
-        "List agents in this project: id, name, role, packs, skills, mcpServers, disallowedTools, enabledPlugins, budget, permissions, model {provider, model, effort?}, color, level top|delegate|plugin, parent?. instructions are omitted by default; they are returned in full when a role/name filter isolates a single agent or with verbose: true. Optional role/name filters (exact match); role is not unique. packs/skills/mcpServers list enabled sources per agent; tool availability derives from those sources — a spawned child can call exactly its own enabled packs (with their disabledTools/exposure trims applied) and, through its own mcpServers, parent-side MCP tools; it never inherits the spawner's pack tools. Core service tools (load_tools/load_skill/Skill) are added when the child's core pack is on. Spawns from a thread's main run additionally carry host run-context tools (e.g. threads_history) that no pack manages; placed/fleet-run spawns never inherit those, and there load_tools is always available, even without core. permissions are shown read-only here; patch them via agents_update (requires user approval) or the project UI. Prefer reuse via agents_list before agents_create. Spawned children are one-shot with no interactive user: judge fit by packs/model before agents_spawn. Call packs_tools to see the concrete tools a pack would grant before assigning it.",
+        "List agents in this project: id, name, role, packs, skills, mcpServers, disallowedTools, enabledPlugins, budget, permissions, model {provider, model, effort?}, color, level top|delegate|plugin, parent?. instructions are omitted by default; they are returned in full when a role/name filter isolates a single agent or with verbose: true. Optional role/name filters (exact match); role is not unique. packs/skills/mcpServers list enabled sources per agent; tool availability derives from those sources — a spawned child can call exactly its own enabled packs (with their disabledTools/exposure trims applied) and, through its own mcpServers, parent-side MCP tools; it never inherits the spawner's pack tools. Core service tools (load_tools/load_skill/Skill) are added when the child's core pack is on. Spawns from a thread's main run additionally carry host run-context tools (e.g. threads_history) that no pack manages; placed/fleet-run spawns never inherit those, and there load_tools is always available, even without core. permissions are shown read-only here; patch them via agents_update (requires user approval) or the project UI. hooks are returned when present (patch via agents_update). Prefer reuse via agents_list before agents_create. Spawned children are one-shot with no interactive user: judge fit by packs/model before agents_spawn. Call packs_tools to see the concrete tools a pack would grant before assigning it.",
       input: {
         type: 'object',
         properties: {
@@ -212,6 +163,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
             items: { type: 'string' },
             description: 'MCP server names to attach',
           },
+          hooks: HOOKS_CREATE_INPUT,
           budget: budgetJsonSchema({
             policyEnum: ['ask', 'error'],
             description:
@@ -293,6 +245,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
             items: { type: 'string' },
             description: 'Skill names to attach',
           },
+          hooks: HOOKS_SUBAGENT_CREATE_INPUT,
           packs: {
             type: 'object',
             description:

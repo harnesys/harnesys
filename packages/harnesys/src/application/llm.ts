@@ -27,7 +27,7 @@ import { emitHook, type HookEmitCtx, hookBlockedReason } from './hooks/emit-hook
 import { assembleNotes, type LlmNote } from './llm-notes.ts';
 import { buildRequestPlan } from './llm-request-plan.ts';
 import { effectiveSkillRegistry, type PackRunOutput } from './packs/pack-run.ts';
-import { formatSkillsCatalog, skillCatalogEntries } from './skills/skills-catalog.ts';
+import { formatSkillsCatalog } from './skills/skills-catalog.ts';
 import {
   type HistoryMessage,
   type MediaInsert,
@@ -327,7 +327,8 @@ export async function* runLlmGenerate(
   const skillList = ctx.skills
     ? await effectiveSkillRegistry(ctx.agent, ctx.skills, ctx.packOutputs ?? []).list()
     : [];
-  const skillsSection = formatSkillsCatalog(skillList);
+  const skillsCatalog = formatSkillsCatalog(skillList);
+  const skillsSection = skillsCatalog.text;
   const coreSection = coreConduct.trim();
   const instructions = [
     coreSection,
@@ -382,7 +383,7 @@ export async function* runLlmGenerate(
     skillsSection,
     runtimeSection,
     instructions,
-    skillEntries: skillCatalogEntries(skillList),
+    skillEntries: skillsCatalog.entries,
     toolNames,
     toolRegistry: ctx.toolRegistry,
     notes: allNotes,

@@ -27,6 +27,7 @@ export interface AgentCatalogCreateInput {
   instructions: string;
   skills?: string[];
   mcpServers?: string[];
+  hooks?: unknown[];
   budget?: AgentBudget;
   packs?: Record<string, PackConfig | null>;
   graph?: AgentGraph;

@@ -3,8 +3,10 @@ import type { LspPort } from '../../ports/lsp.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 
-export const LSP_RUN_ROOT_NOTE =
-  'The language server is rooted at the run root: files outside it are rejected — for a file in another project or a shared source, run its own checker from its directory instead, e.g. shell `cd <that dir> && npx tsc --noEmit`.';
+export const LSP_RUN_ROOT_GUIDANCE =
+  "for a file in another project or a shared source, run that project's own checker from its directory instead, e.g. shell `cd <that dir> && npx tsc --noEmit`";
+
+export const LSP_RUN_ROOT_NOTE = `The language server is rooted at the run root: files outside it are rejected — ${LSP_RUN_ROOT_GUIDANCE}.`;
 
 function lspRoots(ctx: ToolContext): string[] {
   return ctx.fileAccess ? [ctx.cwd] : ctx.paths.allow;
