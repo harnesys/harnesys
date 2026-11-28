@@ -11,11 +11,13 @@ import {
 } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import type { SidebarSectionId } from '../ui/sections-meta';
+import { gitDirtyFileCount, useGitChanges } from './use-git-changes';
 
 export interface SectionSignal {
   live: boolean;
   attention: number;
   critical: boolean;
+  unit?: string;
 }
 
 export type SectionSignals = Partial<Record<SidebarSectionId, SectionSignal>>;
@@ -38,6 +40,7 @@ export function useSectionSignals(): SectionSignals {
   const errored = useErroredThreads(scopeIds);
   const terminals = useOrgTerminals();
   const automations = useAutomationsInProjects(orgId ? [orgId] : []);
+  const gitChanges = useGitChanges();
 
   const running = new Set(runningIds);
   const isLive = (thread: Thread) =>
@@ -116,6 +119,12 @@ export function useSectionSignals(): SectionSignals {
       live: terminals.length > exitedTerminals,
       attention: exitedTerminals,
       critical: false,
+    },
+    git: {
+      live: false,
+      attention: gitDirtyFileCount(gitChanges),
+      critical: false,
+      unit: 'changed',
     },
   };
 }

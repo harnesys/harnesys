@@ -40,6 +40,15 @@ export interface GitProjectChanges {
   head: string | null;
   ahead: number;
   behind: number;
+  remote: boolean;
+}
+
+export function gitDirtyFileCount(changes: GitProjectChanges[]): number {
+  let total = 0;
+  for (const change of changes) {
+    total += change.files.length;
+  }
+  return total;
 }
 
 export function useOrgGitSummaries(): GitSourceSummary[] | null {
@@ -110,6 +119,7 @@ export function useGitChanges(): GitProjectChanges[] {
       head: isGit ? (summary?.head ?? null) : null,
       ahead: isGit ? (summary?.ahead ?? 0) : 0,
       behind: isGit ? (summary?.behind ?? 0) : 0,
+      remote: isGit ? (summary?.remote ?? false) : false,
     });
   });
   return changes;

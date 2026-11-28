@@ -31,10 +31,11 @@ export function RailNavButton({
   dropHint?: 'before' | 'after' | null;
 }) {
   const label = SECTION_META[id].label;
+  const unit = signal?.unit ?? 'pending';
   const status = signal
     ? [
         signal.live ? 'working now' : null,
-        signal.attention > 0 ? `${signal.attention} pending` : null,
+        signal.attention > 0 ? `${signal.attention} ${unit}` : null,
       ]
         .filter(Boolean)
         .join(', ')
