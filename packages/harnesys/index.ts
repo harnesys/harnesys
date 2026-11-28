@@ -813,7 +813,13 @@ export type { PathsConfig } from './src/ports/paths.ts';
 export { PermissionGrantsPort } from './src/ports/permission-grants-port.ts';
 export type { PermissionGate, PermissionMap } from './src/ports/permissions.ts';
 export { DEFAULT_PERMISSIONS } from './src/ports/permissions.ts';
-export type { PlanItem, PlanPort, PlanSaveItemInput, PlanSnapshot } from './src/ports/plan.ts';
+export type {
+  PlanItem,
+  PlanItemUpdateInput,
+  PlanPort,
+  PlanSaveItemInput,
+  PlanSnapshot,
+} from './src/ports/plan.ts';
 export type {
   LoadPluginIrFromDirectoryOptions,
   LoadPluginIrResult,

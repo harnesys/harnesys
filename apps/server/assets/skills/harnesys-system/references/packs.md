@@ -156,7 +156,7 @@ No settings. No permission gate. Adds the `active-plan` tail note while a plan h
 | Tool | Does |
 |---|---|
 | `plan_save` | Create or overwrite the thread plan (overview + ordered items). |
-| `plan_item_update` | Update one item's status (`pending`, `in_progress`, `completed`, `failed`, `cancelled`) by id, unique prefix or order, with an optional `resultNote`. |
+| `plan_item_update` | Update item statuses (`pending`, `in_progress`, `completed`, `failed`, `cancelled`) by id, unique prefix or order, with an optional `resultNote` — one `itemId`/`status` pair or an `items` batch applied in a single plan write. |
 | `plan_delete` | Delete the thread plan and clear it from the inspector. |
 | `plan_get` | Read the current plan and item statuses. |
 

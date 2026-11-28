@@ -56,7 +56,7 @@ export function ProjectRail({
         className="flex w-12 shrink-0 flex-col border-sidebar-border/70 border-r bg-sidebar text-sidebar-foreground"
         data-testid="project-rail-bar"
       >
-        <div className="flex h-10 shrink-0 items-center justify-center">
+        <div className="mb-0.5 flex h-10 shrink-0 items-center justify-center">
           <OrgHeader compact avatarClassName="size-6.5 text-xs" />
         </div>
         <div className="flex shrink-0 items-center justify-center">

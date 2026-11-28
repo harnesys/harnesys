@@ -74,12 +74,15 @@ describe('OrgPlanPort', () => {
     }
   });
 
-  test('updateItem without a plan throws', async () => {
+  test('updateItems without a plan throws', async () => {
     const { port, scope, close } = setup();
     try {
       await expect(
         Promise.resolve().then(() =>
-          port.updateItem(scope, { planId: 'ghost', itemId: 'ghost', status: 'completed' }),
+          port.updateItems(scope, {
+            planId: 'ghost',
+            updates: [{ itemId: 'ghost', status: 'completed' }],
+          }),
         ),
       ).rejects.toThrow();
     } finally {
@@ -87,7 +90,7 @@ describe('OrgPlanPort', () => {
     }
   });
 
-  test('updateItem updates status and result note', async () => {
+  test('updateItems updates status and result note', async () => {
     const { port, scope, close } = setup();
     try {
       const saved = await port.save(scope, {
@@ -95,15 +98,72 @@ describe('OrgPlanPort', () => {
         items: [{ title: 'task', description: 'do it' }],
       });
       const itemId = saved.items[0]?.id ?? '';
-      const updated = await port.updateItem(scope, {
+      const updated = await port.updateItems(scope, {
         planId: saved.id,
-        itemId,
-        status: 'in_progress',
-        resultNote: 'started',
+        updates: [{ itemId, status: 'in_progress', resultNote: 'started' }],
       });
       expect(updated.items[0]?.status).toBe('in_progress');
       expect(updated.items[0]?.resultNote).toBe('started');
       expect((await port.get(scope))?.items[0]?.status).toBe('in_progress');
+    } finally {
+      close();
+    }
+  });
+
+  test('updateItems applies a batch and keeps notes of entries without one', async () => {
+    const { port, scope, close } = setup();
+    try {
+      const saved = await port.save(scope, {
+        overview: 'work',
+        items: [
+          { title: 'one', description: 'first item' },
+          { title: 'two', description: 'second item' },
+        ],
+      });
+      const first = saved.items[0]?.id ?? '';
+      const second = saved.items[1]?.id ?? '';
+      await port.updateItems(scope, {
+        planId: saved.id,
+        updates: [{ itemId: first, status: 'completed', resultNote: 'done' }],
+      });
+      const updated = await port.updateItems(scope, {
+        planId: saved.id,
+        updates: [
+          { itemId: first, status: 'completed' },
+          { itemId: second, status: 'failed', resultNote: 'blocked' },
+        ],
+      });
+      expect(updated.items.map((item) => item.status)).toEqual(['completed', 'failed']);
+      expect(updated.items.map((item) => item.resultNote)).toEqual(['done', 'blocked']);
+      expect((await port.get(scope))?.items.map((item) => item.status)).toEqual([
+        'completed',
+        'failed',
+      ]);
+    } finally {
+      close();
+    }
+  });
+
+  test('updateItems with an unknown id writes nothing', async () => {
+    const { port, scope, close } = setup();
+    try {
+      const saved = await port.save(scope, {
+        overview: 'work',
+        items: [{ title: 'task', description: 'do it' }],
+      });
+      const itemId = saved.items[0]?.id ?? '';
+      await expect(
+        Promise.resolve().then(() =>
+          port.updateItems(scope, {
+            planId: saved.id,
+            updates: [
+              { itemId, status: 'completed' },
+              { itemId: 'ghost', status: 'failed' },
+            ],
+          }),
+        ),
+      ).rejects.toThrow();
+      expect((await port.get(scope))?.items[0]?.status).toBe('pending');
     } finally {
       close();
     }

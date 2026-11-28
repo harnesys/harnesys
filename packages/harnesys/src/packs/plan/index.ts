@@ -35,7 +35,7 @@ function activePlanText(
 Tasks (use id, unique id prefix, or order from this list for plan_item_update):
 ${planItemsBlock(plan.items)}
 Next task: id:${nextItem.id} "${escapeXml(nextItem.title)}" — ${escapeXml(nextItem.description)}
-For each task: call plan_item_update with the id, unique id prefix, or order to mark in_progress, implement, verify, then mark completed (or failed) with resultNote. Do not invent ids — use one from the list above; if unsure call plan_get.`;
+For each task: mark in_progress, implement, verify, then mark completed (or failed) with resultNote. Group status changes of one round into a single plan_item_update call with the items array instead of one call per task. Do not invent ids — use one from the list above; if unsure call plan_get.`;
 }
 export const planCapability = definePack<PlanCapabilityPorts, Record<string, unknown>>({
   name: 'plan',
@@ -50,7 +50,8 @@ export const planCapability = definePack<PlanCapabilityPorts, Record<string, unk
       },
       {
         name: 'plan_item_update',
-        description: 'Update status of a specific task item in the thread plan.',
+        description:
+          'Update status of task items in the thread plan: one itemId/status or an items batch.',
       },
       {
         name: 'plan_get',

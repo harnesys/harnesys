@@ -20,6 +20,11 @@ export interface PlanSaveItemInput {
   description: string;
   subagentRole?: SubagentRole | null;
 }
+export interface PlanItemUpdateInput {
+  itemId: string;
+  status: PlanItemStatus;
+  resultNote?: string | null;
+}
 export interface PlanPort {
   save(
     scope: CapabilityScope,
@@ -28,13 +33,11 @@ export interface PlanPort {
       items: PlanSaveItemInput[];
     },
   ): Promise<PlanSnapshot>;
-  updateItem(
+  updateItems(
     scope: CapabilityScope,
     input: {
       planId: string;
-      itemId: string;
-      status: PlanItemStatus;
-      resultNote?: string | null;
+      updates: PlanItemUpdateInput[];
     },
   ): Promise<PlanSnapshot>;
   get(scope: CapabilityScope): Promise<PlanSnapshot | null>;

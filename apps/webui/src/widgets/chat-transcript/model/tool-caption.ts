@@ -9,6 +9,7 @@ interface CaptionSpec {
   title: string;
   fields?: string[];
   transform?: 'basename' | 'ms';
+  batch?: { field: string; unit: string };
 }
 
 type ToolCaptionKind = 'terminal' | 'file' | 'search' | 'globe' | 'pencil' | 'question';
@@ -39,7 +40,12 @@ const CAPTION_SPECS: Record<string, CaptionSpec> = {
   threads_search: { kind: 'search', title: 'Thread Search', fields: ['query'] },
   threads_tail: { kind: 'search', title: 'Thread Journal', fields: ['threadId'] },
   plan_save: { kind: 'pencil', title: 'Plan', fields: ['overview'] },
-  plan_item_update: { kind: 'pencil', title: 'Plan Item', fields: ['itemId', 'status'] },
+  plan_item_update: {
+    kind: 'pencil',
+    title: 'Plan Item',
+    fields: ['itemId', 'status'],
+    batch: { field: 'items', unit: 'item' },
+  },
   plan_get: { kind: 'search', title: 'Plan' },
 };
 
@@ -77,6 +83,12 @@ function mapCaption(inputStr: string, outputStr: string): ToolCaption {
 }
 
 function captionHint(spec: CaptionSpec, inputStr: string, outputStr: string): string {
+  if (spec.batch) {
+    const count = batchEntries(inputStr, spec.batch.field);
+    if (count !== undefined) {
+      return `${count} ${count === 1 ? spec.batch.unit : `${spec.batch.unit}s`}`;
+    }
+  }
   const fields = fieldsOf(inputStr || outputStr);
   const raw = firstField(fields, spec.fields);
   if (spec.transform === 'basename') {
@@ -86,6 +98,22 @@ function captionHint(spec: CaptionSpec, inputStr: string, outputStr: string): st
     return raw ? `${raw}ms` : firstLine(inputStr, outputStr);
   }
   return raw ?? firstLine(inputStr, outputStr);
+}
+
+function batchEntries(inputStr: string, field: string): number | undefined {
+  if (!inputStr) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(inputStr);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return undefined;
+    }
+    const value = (parsed as Record<string, unknown>)[field];
+    return Array.isArray(value) ? value.length : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function firstField(

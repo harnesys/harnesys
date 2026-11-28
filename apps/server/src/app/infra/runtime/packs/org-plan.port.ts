@@ -3,6 +3,7 @@ import type {
   CapabilityScope,
   PlanItem,
   PlanItemStatus,
+  PlanItemUpdateInput,
   PlanPort,
   PlanSaveItemInput,
   PlanSnapshot,
@@ -51,27 +52,35 @@ export class OrgPlanPort implements PlanPort {
     return Promise.resolve(snapshot);
   }
 
-  updateItem(
+  updateItems(
     scope: CapabilityScope,
-    input: { planId: string; itemId: string; status: PlanItemStatus; resultNote?: string | null },
+    input: { planId: string; updates: PlanItemUpdateInput[] },
   ): Promise<PlanSnapshot> {
+    if (input.updates.length === 0) {
+      throw new Error('updates is empty');
+    }
     const current = this.readSnapshot(scope);
     if (!current || current.id !== input.planId) {
       throw new Error(`plan not found for thread ${scope.threadId}`);
     }
-    const target = current.items.find((item) => item.id === input.itemId);
-    if (!target) {
-      throw new Error(`plan item ${input.itemId} not found for thread ${scope.threadId}`);
+    const unknown = input.updates
+      .map((update) => update.itemId)
+      .filter((itemId) => !current.items.some((item) => item.id === itemId));
+    if (unknown.length > 0) {
+      throw new Error(`unknown plan item ids for thread ${scope.threadId}: ${unknown.join(', ')}`);
     }
-    const items = current.items.map((item) =>
-      item.id === target.id
-        ? {
-            ...item,
-            status: input.status,
-            resultNote: input.resultNote === undefined ? item.resultNote : input.resultNote,
-          }
-        : item,
-    );
+    const byId = new Map(input.updates.map((update) => [update.itemId, update]));
+    const items = current.items.map((item) => {
+      const update = byId.get(item.id);
+      if (!update) {
+        return item;
+      }
+      return {
+        ...item,
+        status: update.status,
+        resultNote: update.resultNote === undefined ? item.resultNote : update.resultNote,
+      };
+    });
     const next: PlanSnapshot = {
       ...current,
       items,

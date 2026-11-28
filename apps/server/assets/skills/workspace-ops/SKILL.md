@@ -89,7 +89,7 @@ State accumulation:
 - `control:assign` with `patch: { key: Expr | literal }`; expressions read slots (`$input`, `$state`, `$output`, `$resume`).
 - For concurrent writes to the same slot set `state.reducers` (`replace` vs `merge`) to avoid race conditions.
 
-Track execution with the plan pack: each step names an owner and exit criteria; update statuses with `plan_item_update` after each round. Re-spawn children with sharper questions rather than repeating the same prompt.
+Track execution with the plan pack: each step names an owner and exit criteria; update statuses with one batched `plan_item_update` (`items` array) after each round. Re-spawn children with sharper questions rather than repeating the same prompt.
 
 ## Verify after changes
 
