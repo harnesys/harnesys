@@ -65,7 +65,7 @@ export function ProjectRail({
         <div aria-hidden className="mx-auto my-2 h-px w-6 shrink-0 bg-sidebar-border" />
         <nav
           aria-label="Sections"
-          className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto px-1 pb-2"
+          className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-1 pb-2"
         >
           {visible.map((id) => {
             const parts = partsFor(id);
