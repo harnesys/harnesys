@@ -136,8 +136,13 @@ export class FakeIssues extends IssueRepositoryPort {
     return [];
   }
   insert(rec: IssueInsert): IssueRecord {
-    this.rows.push(rec);
-    return rec;
+    const row: IssueRecord = {
+      ...rec,
+      blockedReason: rec.blockedReason ?? null,
+      retryAt: rec.retryAt ?? null,
+    };
+    this.rows.push(row);
+    return row;
   }
   update(_orgId: string, _id: string, patch: Partial<IssueRecord>): IssueRecord {
     throw new Error(`not implemented: ${JSON.stringify(patch)}`);

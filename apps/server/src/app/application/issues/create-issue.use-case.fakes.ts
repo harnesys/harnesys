@@ -27,8 +27,13 @@ export class MemoryIssues extends IssueRepositoryPort {
   }
 
   insert(rec: IssueInsert): IssueRecord {
-    this.rows.set(rec.id, { ...rec });
-    return { ...rec };
+    const row: IssueRecord = {
+      ...rec,
+      blockedReason: rec.blockedReason ?? null,
+      retryAt: rec.retryAt ?? null,
+    };
+    this.rows.set(row.id, row);
+    return { ...row };
   }
 
   update(orgId: string, id: string, patch: IssuePatch): IssueRecord {

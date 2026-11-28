@@ -49,7 +49,7 @@ export type IssueAttachmentKind = (typeof ISSUE_ATTACHMENT_KINDS)[number];
 
 export type IssueFireReason = 'rule' | 'override';
 
-export type IssueFireOutcome = 'fired' | 'thread-busy' | 'failed';
+export type IssueFireOutcome = 'fired' | 'thread-busy' | 'failed' | 'suppressed';
 
 export interface IssueFireTrailEntry {
   agentId: string;
@@ -57,6 +57,7 @@ export interface IssueFireTrailEntry {
   reason: IssueFireReason;
   outcome?: IssueFireOutcome;
   error?: string;
+  retryAt?: string;
   at: string;
 }
 
@@ -92,6 +93,8 @@ export interface IssueRecord {
   dueDate: string | null;
   closedAt: string | null;
   fireTrail: IssueFireTrailEntry[];
+  blockedReason?: string | null;
+  retryAt?: string | null;
   sourceId: string | null;
   workspaceSubpath: string | null;
   branch: string | null;

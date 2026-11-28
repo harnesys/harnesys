@@ -99,6 +99,10 @@ import {
 } from './org-sql-integration-sessions.ts';
 import { CREATE_INTEGRATIONS_SQL } from './org-sql-integrations.ts';
 import {
+  migrateBoardRulesGuardsColumn,
+  migrateIssuesDispatchColumns,
+} from './org-sql-issue-migrations.ts';
+import {
   type ColumnInfo,
   migrateIssuesBranchColumns,
   migrateModePresetToolColumns,
@@ -235,12 +239,14 @@ export function ensureOrgSchema(
   exec(CREATE_ISSUE_BOARDS_SQL);
   exec(CREATE_BOARD_STATUSES_SQL);
   exec(CREATE_BOARD_RULES_SQL);
+  migrateBoardRulesGuardsColumn(exec, all);
   exec(CREATE_ISSUE_LABELS_SQL);
   exec(CREATE_ISSUES_SQL);
   assertIssuesStatusKey(all);
   if (all) {
     migrateIssuesBranchColumns(exec, all);
   }
+  migrateIssuesDispatchColumns(exec, all);
   exec(CREATE_ISSUE_COMMENTS_SQL);
   exec(CREATE_ISSUE_DEPENDENCIES_SQL);
   exec(CREATE_ISSUE_ATTACHMENTS_SQL);

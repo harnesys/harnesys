@@ -33,6 +33,8 @@ export const issuesTable = sqliteTable(
     dueDate: text('due_date'),
     closedAt: text('closed_at'),
     fireTrail: text('fire_trail').notNull().default('[]'),
+    blockedReason: text('blocked_reason'),
+    retryAt: text('retry_at'),
     sourceId: text('source_id'),
     workspaceSubpath: text('workspace_subpath'),
     worktreeBaseBranch: text('worktree_base_branch'),

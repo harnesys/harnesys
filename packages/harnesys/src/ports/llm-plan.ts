@@ -16,6 +16,7 @@ export interface ContextFileRunEntry {
 }
 
 export type RequestSectionId =
+  | 'system.core'
   | 'system.prompt'
   | 'system.context'
   | 'system.channel'

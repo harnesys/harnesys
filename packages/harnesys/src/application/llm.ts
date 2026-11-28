@@ -1,3 +1,4 @@
+/// <reference path="../prompts/md-text.d.ts" />
 import { statSync } from 'node:fs';
 import { callModel, driverErrorStatus, type StreamChunk } from '../adapters/ai-llm-adapter.ts';
 import { mediaDeliveryGates } from '../adapters/ai-llm-provider.ts';
@@ -14,6 +15,7 @@ import type { PermissionMap } from '../ports/permissions.ts';
 import type { RuntimePromptInfo } from '../ports/runtime-prompt.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
+import coreConduct from '../prompts/core-conduct.md' with { type: 'text' };
 import {
   resolveThreadPath,
   attachmentReader as threadAttachmentReader,
@@ -326,7 +328,9 @@ export async function* runLlmGenerate(
     ? await effectiveSkillRegistry(ctx.agent, ctx.skills, ctx.packOutputs ?? []).list()
     : [];
   const skillsSection = formatSkillsCatalog(skillList);
+  const coreSection = coreConduct.trim();
   const instructions = [
+    coreSection,
     prompt,
     ctx.contextNote,
     ctx.channelNote,
@@ -370,6 +374,7 @@ export async function* runLlmGenerate(
   const inserts = withMedia.inserts;
   const requestMessages = buildRequestMessages(history, projected.prefix, tailText, inserts);
   const plan = buildRequestPlan({
+    coreSection,
     prompt,
     contextNote: ctx.contextNote ?? '',
     contextEntries: ctx.contextEntries ?? [],

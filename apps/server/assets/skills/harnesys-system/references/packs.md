@@ -186,6 +186,7 @@ No settings. No permission gate. Adds the `issue-workflow` tail note.
 | `issue_move` | Move to any status; optional assignee override and comment; open blockers suppress firing and the result carries `fireSuppressed`. |
 | `issue_update` | Edit fields, labels, assignee (`unassign`), due date (`clear`), or board. |
 | `issue_nudge` | Re-fire the assignee on an issue in a started status. |
+| `issue_redispatch` | Force a fresh dispatch attempt on a started-status issue (clears `blockedReason`/`retryAt`); optional `agentId` override; fails while an execution is active. |
 | `issue_get` | Full issue view: comments, subtasks, dependencies, attachments, board rules. |
 | `issue_list` | Filter by board/status/assignee/label/priority/type. |
 | `issue_comment` | Add a comment as this agent. |

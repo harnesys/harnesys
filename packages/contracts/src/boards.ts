@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RuleGuardSchema } from './board-guards.ts';
 import { ExecutionProfileIdSchema } from './execution-profile.ts';
 import { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
 
@@ -168,6 +169,7 @@ export const BoardRuleSchema = z.object({
   id: z.string().uuid(),
   trigger: RuleTriggerSchema,
   conditions: z.array(RuleConditionSchema),
+  guards: z.array(RuleGuardSchema).default([]),
   actions: z.array(RuleActionSchema).min(1),
   position: z.number().int().nonnegative(),
   enabled: z.boolean(),

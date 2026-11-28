@@ -11,7 +11,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
   name: 'issues',
   version: '1.0.0',
   description:
-    'Issue boards: issue_board_list / source_list / board_create / board_update / board_rule_save / board_rule_delete / board_delete / issue_create / issue_move / issue_update / issue_nudge / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
+    'Issue boards: issue_board_list / source_list / board_create / board_update / board_rule_save / board_rule_delete / board_delete / issue_create / issue_move / issue_update / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
   icon: 'issues',
   meta: {
     tools: [
@@ -66,6 +66,11 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
         name: 'issue_nudge',
         description:
           'Re-fire the assigned agent on issues in a started status (after edits); accepts an issueIds batch.',
+      },
+      {
+        name: 'issue_redispatch',
+        description:
+          'Force a fresh dispatch attempt on a started-status issue (retry a suppressed/busy card without moving it); optional agentId override.',
       },
       {
         name: 'issue_get',

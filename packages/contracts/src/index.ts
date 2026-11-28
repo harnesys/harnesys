@@ -1,5 +1,6 @@
 export * from './addons-platform.ts';
 export * from './apps.ts';
+export * from './board-guards.ts';
 export * from './browser-credential.ts';
 export * from './compaction.ts';
 export * from './dashboards/index.ts';
@@ -10,6 +11,7 @@ export * from './domains-work.ts';
 export * from './entity-colors.ts';
 export * from './eula.ts';
 export * from './identity-links.ts';
+export * from './issue-dispatch.ts';
 export * from './memory-policy.ts';
 export * from './permission-rules.ts';
 export * from './teams.ts';

@@ -37,6 +37,7 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
       adapter.saveRule(orgId, boardId, {
         trigger: { type: 'status_entered', statusKey: 'ghost' },
         conditions: [],
+        guards: [],
         actions: [{ type: 'assign_agent', agentId: crypto.randomUUID() }],
         position: 0,
         enabled: true,
@@ -45,6 +46,7 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
     const saved = adapter.saveRule(orgId, boardId, {
       trigger: { type: 'status_entered', statusKey: 'doing' },
       conditions: [],
+      guards: [],
       actions: [
         { type: 'assign_agent', agentId: crypto.randomUUID(), executionProfileId: 'local' },
         { type: 'notify_owner', text: 'moved to doing' },

@@ -36,6 +36,8 @@ function issueRecord(parts: Partial<IssueRecord> = {}): IssueRecord {
     dueDate: null,
     closedAt: null,
     fireTrail: [],
+    blockedReason: null,
+    retryAt: null,
     sourceId: 'src-1',
     workspaceSubpath: null,
     branch: 'main',

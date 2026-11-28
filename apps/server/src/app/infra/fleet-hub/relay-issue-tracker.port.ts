@@ -134,6 +134,14 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     return this.post({ kind: 'issue.nudge', issueId }) as Promise<IssueRecord>;
   }
 
+  redispatch(_scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {
+    return this.post({
+      kind: 'issue.redispatch',
+      issueId,
+      ...(agentId ? { agentId } : {}),
+    }) as Promise<IssueRecord>;
+  }
+
   async comment(
     _scope: CapabilityScope,
     issueId: string,

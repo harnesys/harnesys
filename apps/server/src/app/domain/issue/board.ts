@@ -5,6 +5,7 @@ import type {
   IssueBoardStatus,
   RuleAction,
   RuleCondition,
+  RuleGuard,
   RuleTrigger,
 } from '@harnesys/contracts';
 
@@ -51,6 +52,7 @@ export interface BoardRuleRecord {
   id: string;
   trigger: RuleTrigger;
   conditions: RuleCondition[];
+  guards: RuleGuard[];
   actions: RuleAction[];
   position: number;
   enabled: boolean;

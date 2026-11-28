@@ -1,4 +1,5 @@
-import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
+import type { IssueFireOutcome, IssueFireTrailEntry } from '@harnesys/contracts';
+import type { BoardStatus } from '@harnesys/studio-shared';
 import { RotateCcwIcon } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
@@ -10,19 +11,21 @@ import { statusOf } from '../../model/board-columns';
 
 export function IssueFireTrail({
   orgId,
-  issue,
+  issueId,
+  fireTrail,
   agents,
   statuses,
 }: {
   orgId: string;
-  issue: IssueRecord;
+  issueId: string;
+  fireTrail: IssueFireTrailEntry[];
   agents: Agent[];
   statuses: BoardStatus[];
 }) {
   const timeZone = useOrgTimeZone();
   return (
     <ul className="space-y-2">
-      {[...issue.fireTrail].reverse().map((entry, index) => {
+      {[...fireTrail].reverse().map((entry, index) => {
         const agent = agents.find((item) => item.id === entry.agentId);
         const failed = entry.outcome === 'failed';
         return (
@@ -36,9 +39,7 @@ export function IssueFireTrail({
                 <span
                   className={cn(
                     'rounded px-1 font-mono text-[10px] uppercase',
-                    failed
-                      ? 'bg-destructive/15 text-destructive'
-                      : 'bg-status-warn/15 text-status-warn',
+                    outcomeBadgeClass(entry.outcome),
                   )}
                 >
                   {entry.outcome}
@@ -49,6 +50,11 @@ export function IssueFireTrail({
               {statusOf(statuses, entry.statusKey)?.label ?? entry.statusKey} ·{' '}
               {formatFullDate(entry.at, timeZone)}
             </span>
+            {entry.retryAt ? (
+              <span className="text-[10px] text-muted-foreground/70">
+                retry {formatFullDate(entry.retryAt, timeZone)}
+              </span>
+            ) : null}
             {entry.error ? (
               <span
                 className="break-words font-mono text-[10px] text-destructive"
@@ -57,12 +63,22 @@ export function IssueFireTrail({
                 {entry.error}
               </span>
             ) : null}
-            {failed && index === 0 ? <FireRetryButton orgId={orgId} issueId={issue.id} /> : null}
+            {failed && index === 0 ? <FireRetryButton orgId={orgId} issueId={issueId} /> : null}
           </li>
         );
       })}
     </ul>
   );
+}
+
+function outcomeBadgeClass(outcome: IssueFireOutcome): string {
+  if (outcome === 'failed') {
+    return 'bg-destructive/15 text-destructive';
+  }
+  if (outcome === 'suppressed') {
+    return 'bg-muted text-muted-foreground';
+  }
+  return 'bg-status-warn/15 text-status-warn';
 }
 
 function FireRetryButton({ orgId, issueId }: { orgId: string; issueId: string }) {

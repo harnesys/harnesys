@@ -1,3 +1,4 @@
+import type { IssuePublic } from '@harnesys/contracts';
 import type { IssueRecord, IssueType } from '@harnesys/studio-shared';
 import { ISSUE_TYPES } from '@harnesys/studio-shared';
 import { CheckSquareIcon, PlusIcon } from 'lucide-react';
@@ -24,7 +25,7 @@ export function IssueSubtasks({
 }: {
   orgId: string;
   issue: IssueRecord;
-  subtasks: IssueRecord[];
+  subtasks: IssuePublic[];
   onChanged: () => void;
 }) {
   const [isCreating, setIsCreating] = useState(false);

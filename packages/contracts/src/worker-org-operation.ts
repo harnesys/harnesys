@@ -33,6 +33,11 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('issue.nudge'), issueId: z.string().uuid() }),
   z.object({
+    kind: z.literal('issue.redispatch'),
+    issueId: z.string().uuid(),
+    agentId: z.string().uuid().optional(),
+  }),
+  z.object({
     kind: z.literal('issue.comment'),
     issueId: z.string().uuid(),
     body: AddIssueCommentBodySchema,

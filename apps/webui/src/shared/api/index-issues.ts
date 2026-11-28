@@ -28,6 +28,7 @@ export {
   listIssues,
   nudgeIssueRecord,
   previewBoardRules,
+  redispatchIssue,
   removeBoardRule,
   removeBoardStatus,
   reorderBoardRules,

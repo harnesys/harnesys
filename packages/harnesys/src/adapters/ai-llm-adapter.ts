@@ -45,17 +45,32 @@ function positiveModelNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 interface SamplingCaps {
-  penalties: boolean;
+  frequencyPenalty: boolean;
+  presencePenalty: boolean;
   seed: boolean;
   thinkingDisablesSampling: boolean;
 }
 const DEFAULT_SAMPLING_CAPS: SamplingCaps = {
-  penalties: true,
+  frequencyPenalty: true,
+  presencePenalty: true,
+  seed: true,
+  thinkingDisablesSampling: false,
+};
+const ALIBABA_SAMPLING_CAPS: SamplingCaps = {
+  frequencyPenalty: false,
+  presencePenalty: true,
   seed: true,
   thinkingDisablesSampling: false,
 };
 const DRIVER_SAMPLING_CAPS: Record<string, SamplingCaps> = {
-  deepseek: { penalties: false, seed: false, thinkingDisablesSampling: true },
+  deepseek: {
+    frequencyPenalty: false,
+    presencePenalty: false,
+    seed: false,
+    thinkingDisablesSampling: true,
+  },
+  alibaba: ALIBABA_SAMPLING_CAPS,
+  qwen: ALIBABA_SAMPLING_CAPS,
 };
 const LEGACY_DEEPSEEK_MODEL = /(^|[/.])deepseek-(?:chat|reasoner|v[1-3](?:\.\d+)?)(?=[-/:.]|$)/;
 function samplingCapsOf(driver: string): SamplingCaps {
@@ -87,10 +102,10 @@ function applyGeneration(
   if (!thinkingEnabled && generation.topP !== undefined) {
     streamConfig.topP = generation.topP;
   }
-  if (caps.penalties && generation.frequencyPenalty !== undefined) {
+  if (caps.frequencyPenalty && generation.frequencyPenalty !== undefined) {
     streamConfig.frequencyPenalty = generation.frequencyPenalty;
   }
-  if (caps.penalties && generation.presencePenalty !== undefined) {
+  if (caps.presencePenalty && generation.presencePenalty !== undefined) {
     streamConfig.presencePenalty = generation.presencePenalty;
   }
   if (caps.seed && generation.seed !== undefined) {

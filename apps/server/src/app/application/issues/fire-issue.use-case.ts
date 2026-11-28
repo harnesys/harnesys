@@ -2,10 +2,17 @@ import { Injectable, Logger } from '@harnesys/brix';
 import type { WorkspaceRef } from '@harnesys/contracts';
 import { issueTaskText } from '@harnesys/studio-shared';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import type { IssueRecord } from '../../domain/issue/issue.ts';
+import { retryDelayForOutcome } from '../../domain/issue/dispatch-decision.ts';
+import type {
+  IssueFireOutcome,
+  IssueFireTrailEntry,
+  IssuePatch,
+  IssueRecord,
+} from '../../domain/issue/issue.ts';
 import { appendFireTrail } from '../../domain/issue/issue.ts';
 import { IssueAttachmentRepositoryPort } from '../../domain/issue/issue-attachment-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
+import { issueExecutionCorrelationId } from '../../domain/issue/issue-execution.ts';
 import type { IssueFireRequest, IssueFireResult } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
@@ -80,7 +87,9 @@ export class FireIssueUseCase {
               ...(board ? { board: board.name } : {}),
               reason: request.reason,
             }),
-            correlationId: request.correlationId ?? this.correlationId(request, issue.statusKey),
+            correlationId:
+              request.correlationId ??
+              issueExecutionCorrelationId(request.issueId, issue.statusKey, request.agentId),
             ...workspaceRefs(request),
           },
           issueRuleProfileId: request.issueRuleProfileId ?? null,
@@ -160,20 +169,33 @@ export class FireIssueUseCase {
     orgId: string,
     issue: IssueRecord,
     request: IssueFireRequest,
-    outcome: 'fired' | 'thread-busy' | 'failed',
+    outcome: IssueFireOutcome,
     error?: string,
   ): void {
-    const updated = this.issues.update(orgId, issue.id, {
-      fireTrail: appendFireTrail(this.issues.findById(orgId, issue.id)?.fireTrail ?? [], {
-        agentId: request.agentId,
-        statusKey: issue.statusKey,
-        reason: request.reason,
-        outcome,
-        ...(error ? { error } : {}),
-        at: new Date().toISOString(),
-      }),
-      updatedAt: new Date().toISOString(),
-    });
+    const now = new Date().toISOString();
+    const delay = retryDelayForOutcome(outcome);
+    const retryAt = delay === null ? null : new Date(Date.now() + delay).toISOString();
+    const entry: IssueFireTrailEntry = {
+      agentId: request.agentId,
+      statusKey: issue.statusKey,
+      reason: request.reason,
+      outcome,
+      ...(error ? { error } : {}),
+      ...(retryAt !== null ? { retryAt } : {}),
+      at: now,
+    };
+    const patch: IssuePatch = {
+      fireTrail: appendFireTrail(this.issues.findById(orgId, issue.id)?.fireTrail ?? [], entry),
+      updatedAt: now,
+    };
+    if (outcome === 'fired') {
+      patch.retryAt = null;
+      patch.blockedReason = null;
+    }
+    if (retryAt !== null) {
+      patch.retryAt = retryAt;
+    }
+    const updated = this.issues.update(orgId, issue.id, patch);
     this.events.emit(orgId, { type: 'issue', issue: updated });
   }
 
@@ -204,10 +226,6 @@ export class FireIssueUseCase {
     const { lastError: _dropped, ...metadata } = thread.metadata;
     this.threads.patch(orgId, threadId, { metadata });
     this.threadEvents.emit(orgId, { type: 'cleared', threadId, runId });
-  }
-
-  private correlationId(request: IssueFireRequest, status: string): string {
-    return `issue:${request.issueId}:${status}:${request.agentId}`;
   }
 
   private labelTitles(orgId: string, labelIds: string[]): string[] {

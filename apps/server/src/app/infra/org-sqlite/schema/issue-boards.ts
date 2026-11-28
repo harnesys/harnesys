@@ -64,6 +64,7 @@ export const boardRulesTable = sqliteTable(
     triggerType: text('trigger_type').notNull(),
     triggerPayload: text('trigger_payload').notNull().default('{}'),
     conditions: text('conditions').notNull().default('[]'),
+    guards: text('guards').notNull().default('[]'),
     actions: text('actions').notNull().default('[]'),
     position: integer('position').notNull().default(0),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),

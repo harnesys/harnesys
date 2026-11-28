@@ -1,5 +1,10 @@
 import type { BoardStatus, RuleTrigger } from '@harnesys/contracts';
-import { RuleActionSchema, RuleConditionSchema, RuleTriggerSchema } from '@harnesys/contracts';
+import {
+  RuleActionSchema,
+  RuleConditionSchema,
+  RuleGuardSchema,
+  RuleTriggerSchema,
+} from '@harnesys/contracts';
 import { RuleValidationException } from '../../domain/issue/board.error.ts';
 import type { BoardRuleRecord, BoardRuleWrite } from '../../domain/issue/board.ts';
 import type { BoardRuleRow } from '../org-sqlite/schema/index.ts';
@@ -16,6 +21,10 @@ export function toRuleRecord(row: BoardRuleRow): BoardRuleRecord {
   if (!parsedConditions.success) {
     throw new RuleValidationException(`broken rule conditions: ${row.id}`);
   }
+  const parsedGuards = RuleGuardSchema.array().safeParse(parseJson(row.guards || '[]'));
+  if (!parsedGuards.success) {
+    throw new RuleValidationException(`broken rule guards: ${row.id}`);
+  }
   const parsedActions = RuleActionSchema.array().safeParse(parseJson(row.actions));
   if (!parsedActions.success || parsedActions.data.length === 0) {
     throw new RuleValidationException(`broken rule actions: ${row.id}`);
@@ -24,6 +33,7 @@ export function toRuleRecord(row: BoardRuleRow): BoardRuleRecord {
     id: row.id,
     trigger: parsedTrigger.data,
     conditions: parsedConditions.data,
+    guards: parsedGuards.data,
     actions: parsedActions.data,
     position: row.position,
     enabled: row.enabled,

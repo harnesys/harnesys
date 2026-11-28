@@ -36,7 +36,7 @@ export type IssueBoardPublic = z.infer<typeof IssueBoardPublicSchema>;
 export const IssueFireReasonSchema = z.enum(['rule', 'override']);
 export type IssueFireReason = z.infer<typeof IssueFireReasonSchema>;
 
-export const IssueFireOutcomeSchema = z.enum(['fired', 'thread-busy', 'failed']);
+export const IssueFireOutcomeSchema = z.enum(['fired', 'thread-busy', 'failed', 'suppressed']);
 export type IssueFireOutcome = z.infer<typeof IssueFireOutcomeSchema>;
 
 export const IssueWorktreeRefSchema = z.object({
@@ -52,6 +52,7 @@ export const IssueFireTrailEntrySchema = z.object({
   reason: IssueFireReasonSchema,
   outcome: IssueFireOutcomeSchema.optional(),
   error: z.string().optional(),
+  retryAt: z.string().optional(),
   at: z.string().min(1),
 });
 export type IssueFireTrailEntry = z.infer<typeof IssueFireTrailEntrySchema>;
@@ -70,6 +71,8 @@ export const IssuePublicSchema = z.object({
   dueDate: z.string().nullable(),
   closedAt: z.string().nullable(),
   fireTrail: z.array(IssueFireTrailEntrySchema),
+  blockedReason: z.string().nullable(),
+  retryAt: z.string().nullable(),
   sourceId: z.string().uuid().nullable(),
   workspaceSubpath: z.string().min(1).nullable(),
   branch: z.string().trim().min(1).nullable(),

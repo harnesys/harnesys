@@ -75,6 +75,12 @@ export class UpdateIssueUseCase {
       throw new IssueBoardArchivedException(board.id);
     }
     const patch = this.buildPatch(request, issue);
+    if (this.assignConflicts(board, issue, patch)) {
+      const active = this.executions.findActiveByIssue(orgId, issue.id);
+      if (active) {
+        throw new IssueExecutionActiveException(issue.id, active.id);
+      }
+    }
     let updated = this.issues.update(orgId, issue.id, patch);
     if (this.shouldFire(board, issue, updated)) {
       updated = await this.fireAssignee(request, updated, board);
@@ -87,6 +93,22 @@ export class UpdateIssueUseCase {
     });
   }
 
+  private assignConflicts(board: IssueBoardRecord, issue: IssueRecord, patch: IssuePatch): boolean {
+    if (
+      patch.assigneeAgentId === undefined ||
+      patch.assigneeAgentId === null ||
+      patch.assigneeAgentId === issue.assigneeAgentId
+    ) {
+      return false;
+    }
+    return this.isStartedStatus(board, issue.statusKey);
+  }
+
+  private isStartedStatus(board: IssueBoardRecord, statusKey: string): boolean {
+    const status = board.statuses.find((row) => row.key === statusKey);
+    return status?.category === 'started';
+  }
+
   private shouldFire(
     board: IssueBoardRecord,
     previous: IssueRecord,
@@ -95,8 +117,7 @@ export class UpdateIssueUseCase {
     if (updated.assigneeAgentId === null || updated.assigneeAgentId === previous.assigneeAgentId) {
       return false;
     }
-    const status = board.statuses.find((row) => row.key === updated.statusKey);
-    return status?.category === 'started';
+    return this.isStartedStatus(board, updated.statusKey);
   }
 
   private async fireAssignee(
@@ -108,10 +129,6 @@ export class UpdateIssueUseCase {
     const agentId = updated.assigneeAgentId;
     if (agentId === null) {
       return updated;
-    }
-    const active = this.executions.findActiveByIssue(orgId, updated.id);
-    if (active) {
-      throw new IssueExecutionActiveException(updated.id, active.id);
     }
     const agent = this.agents.findById(orgId, agentId);
     const issueRuleProfileId = null;

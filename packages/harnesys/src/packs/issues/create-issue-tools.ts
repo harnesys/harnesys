@@ -38,6 +38,10 @@ interface IssueNudgeToolInput {
   issueId?: string;
   issueIds?: string[];
 }
+interface IssueRedispatchToolInput {
+  issueId: string;
+  agentId?: string;
+}
 interface IssueListToolInput {
   boardId?: string;
   statusKey?: string;
@@ -153,6 +157,25 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
             throw new Error('Provide issueId or an issueIds array');
           }
           return await deps.issues.nudge(scope, input.issueId);
+        }),
+    }),
+    tool('issue_redispatch', {
+      group: 'issues',
+      description:
+        'Force a fresh dispatch attempt on an issue in a started status (clears blockedReason/retryAt); defaults to the current assignee or the column rule agent, optional agentId override. Errors if the status is not started or an execution is already active. Use to retry a suppressed/busy card without moving it.',
+      input: {
+        type: 'object',
+        properties: {
+          issueId: { type: 'string' },
+          agentId: { type: 'string' },
+        },
+        required: ['issueId'],
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          const scope = deps.resolveScope();
+          const input = raw as IssueRedispatchToolInput;
+          return await deps.issues.redispatch(scope, input.issueId, input.agentId);
         }),
     }),
     tool('issue_get', {

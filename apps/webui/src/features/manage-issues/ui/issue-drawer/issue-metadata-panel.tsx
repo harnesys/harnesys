@@ -1,3 +1,4 @@
+import type { IssueFireTrailEntry, IssuePublic } from '@harnesys/contracts';
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { ISSUE_TYPES, type IssueType } from '@harnesys/studio-shared';
 import { UserRoundIcon } from 'lucide-react';
@@ -19,9 +20,11 @@ import {
   issueTypeIcon,
   priorityMeta,
 } from '../../model/issue-meta';
+import { IssueBlockedNotice } from './issue-blocked-notice';
 import { IssueDueDate } from './issue-due-date';
 import { IssueFireTrail } from './issue-fire-trail';
 import { IssueLabelField } from './issue-label-input';
+import { IssueRedispatchButton } from './issue-redispatch-button';
 import { IssueThreadField } from './issue-thread-field';
 
 const NONE = '__none__';
@@ -30,6 +33,7 @@ export interface MetadataPanelProps {
   orgId: string;
   draft: IssueFormDraft;
   issue: IssueRecord;
+  publicIssue: IssuePublic | null;
   agents: Agent[];
   boards: IssueBoardRecord[];
   statuses: BoardStatus[];
@@ -38,6 +42,7 @@ export interface MetadataPanelProps {
   onStatusChange: (statusKey: string) => void;
   onAssigneeChange: (agentId: string | null) => void;
   onBoardChange: (boardId: string) => void;
+  onDetailReload: () => void;
   onClose: () => void;
 }
 
@@ -54,6 +59,7 @@ export function IssueMetadataPanel({
   orgId,
   draft,
   issue,
+  publicIssue,
   agents,
   boards,
   statuses,
@@ -62,11 +68,12 @@ export function IssueMetadataPanel({
   onStatusChange,
   onAssigneeChange,
   onBoardChange,
+  onDetailReload,
   onClose,
 }: MetadataPanelProps) {
   const timeZone = useOrgTimeZone();
-  const statusValue: string = draft.statusKey;
   const assignableAgents = agents.filter((agent) => !agent.parentId);
+  const fireTrail: IssueFireTrailEntry[] = publicIssue?.fireTrail ?? issue.fireTrail;
   return (
     <div className="w-full shrink-0 space-y-5 overflow-y-auto border-t p-6 text-xs md:w-64 md:border-t-0">
       <MetaField title="Status">
@@ -75,7 +82,7 @@ export function IssueMetadataPanel({
             value: item.key,
             label: item.label,
           }))}
-          value={statusValue}
+          value={draft.statusKey}
           onValueChange={(value) => value && onStatusChange(String(value))}
         >
           <SelectTrigger className="w-full">
@@ -158,8 +165,18 @@ export function IssueMetadataPanel({
       <IssueThreadField
         issue={issue}
         assigneeAgentId={draft.assigneeAgentId}
+        agents={agents}
         readOnly={readOnly}
         onOpened={onClose}
+      />
+
+      <IssueRedispatchButton
+        orgId={orgId}
+        issueId={issue.id}
+        statuses={statuses}
+        statusKey={issue.statusKey}
+        readOnly={readOnly}
+        onDispatched={onDetailReload}
       />
 
       <MetaField title="Board">
@@ -284,9 +301,23 @@ export function IssueMetadataPanel({
         ) : null}
       </div>
 
-      {issue.fireTrail.length > 0 ? (
+      {publicIssue?.blockedReason ? (
+        <IssueBlockedNotice
+          issueId={issue.id}
+          blockedReason={publicIssue.blockedReason}
+          retryAt={publicIssue.retryAt}
+        />
+      ) : null}
+
+      {fireTrail.length > 0 ? (
         <MetaField title="Fires">
-          <IssueFireTrail orgId={orgId} issue={issue} agents={agents} statuses={statuses} />
+          <IssueFireTrail
+            orgId={orgId}
+            issueId={issue.id}
+            fireTrail={fireTrail}
+            agents={agents}
+            statuses={statuses}
+          />
         </MetaField>
       ) : null}
     </div>

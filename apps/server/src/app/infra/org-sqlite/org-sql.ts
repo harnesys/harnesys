@@ -578,6 +578,7 @@ CREATE TABLE IF NOT EXISTS board_rules (
   trigger_type TEXT NOT NULL,
   trigger_payload TEXT NOT NULL DEFAULT '{}',
   conditions TEXT NOT NULL DEFAULT '[]',
+  guards TEXT NOT NULL DEFAULT '[]',
   actions TEXT NOT NULL DEFAULT '[]',
   position INTEGER NOT NULL DEFAULT 0,
   enabled INTEGER NOT NULL DEFAULT 1,

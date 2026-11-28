@@ -12,6 +12,7 @@ import type {
   ListIssueBoardsResponse,
   ListIssuesResponse,
   PreviewBoardRulesResponse,
+  RedispatchIssueBody,
   UpdateIssueBoardBody,
   UpdateIssueBody,
   UpdateIssueStatusBody,
@@ -251,6 +252,18 @@ export function nudgeIssueRecord(orgId: string, issueId: string): Promise<IssueR
   return apiJson<{ issue: IssuePublic }>(
     `${issuesBase(requireOrgId(orgId))}/${encodeURIComponent(issueId)}/nudge`,
     { method: 'POST' },
+  ).then((res) => res.issue);
+}
+
+export function redispatchIssue(
+  orgId: string,
+  issueId: string,
+  agentId?: string,
+): Promise<IssueRecord> {
+  const body: RedispatchIssueBody = agentId ? { agentId } : {};
+  return apiJson<{ issue: IssuePublic }>(
+    `${issuesBase(requireOrgId(orgId))}/${encodeURIComponent(issueId)}/redispatch`,
+    { method: 'POST', body: JSON.stringify(body) },
   ).then((res) => res.issue);
 }
 

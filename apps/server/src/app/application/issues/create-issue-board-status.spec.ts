@@ -72,6 +72,8 @@ function issueRecord(id: string, title: string): IssueRecord {
     dueDate: null,
     closedAt: null,
     fireTrail: [],
+    blockedReason: null,
+    retryAt: null,
     sourceId: null,
     workspaceSubpath: null,
     branch: null,

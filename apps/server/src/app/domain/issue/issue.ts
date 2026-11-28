@@ -24,6 +24,8 @@ export interface IssueRecord {
   dueDate: string | null;
   closedAt: string | null;
   fireTrail: IssueFireTrailEntry[];
+  blockedReason: string | null;
+  retryAt: string | null;
   sourceId: string | null;
   workspaceSubpath: string | null;
   branch: string | null;
@@ -47,6 +49,8 @@ export interface IssueInsert {
   dueDate: string | null;
   closedAt: string | null;
   fireTrail: IssueFireTrailEntry[];
+  blockedReason?: string | null;
+  retryAt?: string | null;
   sourceId: string | null;
   workspaceSubpath: string | null;
   branch: string | null;
@@ -68,6 +72,8 @@ export type IssuePatch = Partial<{
   dueDate: string | null;
   closedAt: string | null;
   fireTrail: IssueFireTrailEntry[];
+  blockedReason: string | null;
+  retryAt: string | null;
   sourceId: string | null;
   workspaceSubpath: string | null;
   branch: string | null;

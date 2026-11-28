@@ -81,6 +81,7 @@ export function BoardRulesEditor({
       actions: agents[0]
         ? [{ type: 'assign_agent', agentId: agents[0].id }]
         : [{ type: 'notify_owner', text: 'Rule fired' }],
+      guards: [],
       position: ordered.length,
       enabled: true,
     });
@@ -92,6 +93,7 @@ export function BoardRulesEditor({
       trigger: patch.trigger ?? rule.trigger,
       conditions: patch.conditions ?? rule.conditions,
       actions: patch.actions ?? rule.actions,
+      guards: patch.guards ?? rule.guards,
       position: patch.position ?? rule.position,
       enabled: patch.enabled ?? rule.enabled,
     });

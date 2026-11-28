@@ -198,6 +198,7 @@ export class CreateTeamFromPresetUseCase {
     return plan.rules.map((rule, position) => ({
       trigger: rule.trigger,
       conditions: rule.conditions,
+      guards: [],
       actions: rule.actions.map((action) => this.toRuleAction(action, agentIdByRoleKey)),
       position: rule.position ?? position,
       enabled: rule.enabled,

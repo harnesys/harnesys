@@ -8,6 +8,7 @@ function rule(partial: Partial<BoardRuleRecord> & { id: string }): BoardRuleReco
   return {
     trigger: { type: 'status_entered', statusKey: 'in_review' },
     conditions: [],
+    guards: [],
     actions: [{ type: 'assign_agent', agentId: 'lena' }],
     position: 0,
     enabled: true,

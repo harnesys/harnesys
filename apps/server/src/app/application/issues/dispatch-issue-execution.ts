@@ -58,7 +58,7 @@ export interface DispatchIssueExecutionInput {
 }
 
 export type DispatchIssueExecutionResult =
-  | { kind: 'blocked' }
+  | { kind: 'blocked'; notification: string }
   | { kind: 'idempotent' }
   | { kind: 'dispatched'; runId: string | null; outcome: string };
 
@@ -77,13 +77,14 @@ export async function dispatchIssueExecution(
     driver: input.driver,
   });
   if (workspace.plan === 'blocked') {
+    const notification = blockedWorktreeNotificationText(workspace.branch ?? '');
     input.events.emit(input.orgId, {
       type: 'rule-notification',
       boardId: input.board.id,
       issueId: input.issue.id,
-      text: blockedWorktreeNotificationText(workspace.branch ?? ''),
+      text: notification,
     });
-    return { kind: 'blocked' };
+    return { kind: 'blocked', notification };
   }
   const observation = await resolveObservation(input, workspace);
   if (reserveDecision(input, correlationId, observation) === 'idempotent') {

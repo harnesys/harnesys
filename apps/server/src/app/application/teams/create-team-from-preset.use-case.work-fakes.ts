@@ -119,6 +119,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
       id: input.id ?? crypto.randomUUID(),
       trigger: input.trigger,
       conditions: input.conditions,
+      guards: input.guards,
       actions: input.actions,
       position: input.position,
       enabled: input.enabled,

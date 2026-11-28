@@ -36,6 +36,7 @@ export interface SkillCatalogEntry {
 }
 
 export interface RequestPlanInput {
+  coreSection: string;
   prompt: string;
   contextNote: string;
   contextEntries: readonly ContextFileRunEntry[];
@@ -53,6 +54,7 @@ export interface RequestPlanInput {
 export function buildRequestPlan(input: RequestPlanInput): RequestPlan {
   const sections: RequestSection[] = [];
   const parts = [
+    { id: 'system.core' as const, text: input.coreSection },
     { id: 'system.prompt' as const, text: input.prompt },
     { id: 'system.context' as const, text: input.contextNote },
     { id: 'system.channel' as const, text: input.channelNote },

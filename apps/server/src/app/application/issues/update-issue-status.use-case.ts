@@ -37,10 +37,14 @@ import {
   shouldAutoCreateWorktree,
   worktreeAutoCreateFailedText,
 } from './issue-dispatch-support.ts';
+import {
+  persistSuppressedGuardTransition,
+  resolveGuardSuppression,
+} from './issue-guard-suppression.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
 import { toIssuePublic } from './issue-mappers.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-rule-fire.ts';
-import { engineRefs } from './issue-rule-support.ts';
+import { engineRefs, resolveAssignee, warnResolvedOutcome } from './issue-rule-support.ts';
 
 export interface UpdateIssueStatusRequest {
   orgId: string;
@@ -106,7 +110,7 @@ export class UpdateIssueStatusUseCase {
       explicitAssignee: explicit ?? null,
       hasOpenBlockers: blockers.length > 0,
     });
-    this.warnOutcome(orgId, board.id, resolved);
+    warnResolvedOutcome(this.log, orgId, board.id, resolved);
     const now = new Date().toISOString();
     const finalIssue = await this.applyResolvedFire({
       orgId,
@@ -163,6 +167,31 @@ export class UpdateIssueStatusUseCase {
         unassign: resolved.unassign,
         labelIds,
         now,
+      });
+    }
+    const suppression = resolveGuardSuppression({
+      orgId,
+      issue,
+      board,
+      ruleId: resolved.ruleId,
+      ports: {
+        issues: this.issues,
+        boards: this.boards,
+        labels: this.labels,
+        dependencies: this.dependencies,
+      },
+    });
+    if (suppression !== null) {
+      return persistSuppressedGuardTransition(this.issues, {
+        orgId,
+        issue,
+        board,
+        resolved,
+        explicit,
+        labelIds,
+        now,
+        blockedReason: suppression.blockedReason,
+        agentId,
       });
     }
     const agent = this.agents.findById(orgId, agentId);
@@ -275,6 +304,7 @@ export class UpdateIssueStatusUseCase {
       assigneeAgentId: resolveAssignee(explicit, firedAgentId, unassign, issue.assigneeAgentId),
       closedAt:
         category === 'finished' || category === 'cancelled' ? (issue.closedAt ?? now) : null,
+      blockedReason: null,
       updatedAt: now,
     };
     return this.issues.update(orgId, issue.id, patch);
@@ -301,48 +331,4 @@ export class UpdateIssueStatusUseCase {
     }
     return body.assigneeAgentId;
   }
-
-  private warnOutcome(orgId: string, boardId: string, resolved: ResolvedFire): void {
-    this.warnDeadRefs(orgId, boardId, resolved);
-    this.warnStop(orgId, boardId, resolved);
-  }
-
-  private warnDeadRefs(orgId: string, boardId: string, resolved: ResolvedFire): void {
-    const dead = resolved.skippedRules.filter((entry) => entry.reason === 'dead-ref');
-    if (dead.length === 0) {
-      return;
-    }
-    this.log.warn(
-      { orgId, boardId, ruleIds: dead.map((entry) => entry.ruleId) },
-      'board rules skipped for dead references',
-    );
-  }
-
-  private warnStop(orgId: string, boardId: string, resolved: ResolvedFire): void {
-    if (resolved.stop === null) {
-      return;
-    }
-    this.log.warn(
-      { orgId, boardId, reason: resolved.stop.reason, statusKey: resolved.stop.statusKey },
-      'board rule cascade stopped',
-    );
-  }
-}
-
-function resolveAssignee(
-  explicit: string | null | undefined,
-  firedAgentId: string | null,
-  unassign: boolean,
-  current: string | null,
-): string | null {
-  if (explicit !== undefined) {
-    return explicit;
-  }
-  if (firedAgentId !== null) {
-    return firedAgentId;
-  }
-  if (unassign) {
-    return null;
-  }
-  return current;
 }

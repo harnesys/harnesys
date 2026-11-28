@@ -51,6 +51,7 @@ import { FleetHubModule } from '../infra/fleet-hub/fleet-hub.module.ts';
 import { FleetWorkerModule } from '../infra/fleet-hub/fleet-worker.module.ts';
 import { IdentitySqliteModule } from '../infra/identity-sqlite/identity-sqlite.module.ts';
 import { IssueInfraModule } from '../infra/issues/issue.module.ts';
+import { IssueReconcilerModule } from '../infra/issues/issue-reconciler.module.ts';
 import { LegacyPortsModule } from '../infra/legacy-ports/legacy-ports.module.ts';
 import { MachineHomeModule } from '../infra/machine-home/machine-home.module.ts';
 import { ManagerInfraModule } from '../infra/manager/manager.module.ts';
@@ -107,6 +108,7 @@ import { HealthController } from './rest/health.controller.ts';
 import { HostBrowseController } from './rest/host-browse.controller.ts';
 import { HostSkillsController } from './rest/host-skills.controller.ts';
 import { IdentityLinksController } from './rest/identity-links.controller.ts';
+import { IssueDispatchController } from './rest/issue-dispatch.controller.ts';
 import { IssuesController } from './rest/issues.controller.ts';
 import { KnowledgeController } from './rest/knowledge.controller.ts';
 import { KnowledgeOrgController } from './rest/knowledge-org.controller.ts';
@@ -176,6 +178,7 @@ import { VaultController } from './rest/vault.controller.ts';
     AudioUseCaseModule,
     IssueUseCaseModule,
     IssueInfraModule,
+    IssueReconcilerModule,
     DeskModule,
     EventsWatchModule,
     LegacyPortsModule,
@@ -308,6 +311,7 @@ import { VaultController } from './rest/vault.controller.ts';
     ApprovalsController,
     BoardsController,
     IssuesController,
+    IssueDispatchController,
     LabelsController,
     EventsWatchController,
     UsageController,

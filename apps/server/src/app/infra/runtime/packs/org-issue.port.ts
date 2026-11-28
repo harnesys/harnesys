@@ -32,6 +32,7 @@ import { ListIssueBoardsUseCase } from '../../../application/issues/list-issue-b
 import { ListIssueLabelsUseCase } from '../../../application/issues/list-issue-labels.use-case.ts';
 import { ListIssuesUseCase } from '../../../application/issues/list-issues.use-case.ts';
 import { NudgeIssueUseCase } from '../../../application/issues/nudge-issue.use-case.ts';
+import { RedispatchIssueUseCase } from '../../../application/issues/redispatch-issue.use-case.ts';
 import { RemoveBoardRuleUseCase } from '../../../application/issues/remove-board-rule.use-case.ts';
 import { RemoveIssueDependencyUseCase } from '../../../application/issues/remove-issue-dependency.use-case.ts';
 import { SaveBoardRuleUseCase } from '../../../application/issues/save-board-rule.use-case.ts';
@@ -49,6 +50,7 @@ export interface OrgIssueDeps {
   updateIssue: Pick<UpdateIssueUseCase, 'execute'>;
   updateStatus: Pick<UpdateIssueStatusUseCase, 'execute'>;
   nudgeIssue: Pick<NudgeIssueUseCase, 'execute'>;
+  redispatchIssue: Pick<RedispatchIssueUseCase, 'execute'>;
   addComment: Pick<AddIssueCommentUseCase, 'execute'>;
   addDependency: Pick<AddIssueDependencyUseCase, 'execute'>;
   removeDependency: Pick<RemoveIssueDependencyUseCase, 'execute'>;
@@ -185,6 +187,14 @@ export class OrgIssuePort implements IssueTrackerPort {
       orgId: scope.orgId,
       issueId,
       actorAgentId: scope.agentId,
+    }) as Promise<IssueRecord>;
+  }
+
+  redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {
+    return this.deps.redispatchIssue.execute({
+      orgId: scope.orgId,
+      issueId,
+      body: agentId ? { agentId } : {},
     }) as Promise<IssueRecord>;
   }
 

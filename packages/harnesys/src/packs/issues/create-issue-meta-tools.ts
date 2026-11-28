@@ -1,3 +1,4 @@
+import type { RuleGuard } from '@harnesys/contracts';
 import { ENTITY_COLOR_NAMES, RULE_CONDITION_TYPES } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
@@ -11,6 +12,7 @@ import type {
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runBatch } from './batch.ts';
+import { BOARD_RULE_GUARDS_SCHEMA } from './board-rule-guards-schema.ts';
 import { ISSUE_TYPES } from './create-issue-tools.ts';
 import { runGuard } from './run-guard.ts';
 export interface CreateIssueMetaToolsParams {
@@ -34,6 +36,7 @@ interface BoardRuleSaveInput {
   ruleId?: string;
   trigger: RuleTrigger;
   conditions?: RuleCondition[];
+  guards?: RuleGuard[];
   actions: RuleAction[];
   position?: number;
   enabled?: boolean;
@@ -227,7 +230,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     tool('board_rule_save', {
       group: 'issues',
       description:
-        'Create or update a board automation rule (trigger -> conditions -> actions). Omit ruleId to create a new rule (appended last); pass ruleId to update an existing rule of that board. position orders rules; when several matching rules assign an agent, the last one by position wins. Conditions are ANDed: has_label / has_not_label (labelId), has_priority (priority), has_type (issueType), has_open_blockers (value: true matches an issue with open blocks dependencies, false one without). List labels with label_list; list agents and statuses with issue_board_list.',
+        'Create or update a board automation rule (trigger -> conditions -> actions). Omit ruleId to create a new rule (appended last); pass ruleId to update an existing rule of that board. position orders rules; when several matching rules assign an agent, the first one by position wins (place a specific or guarded rule before a generic fallback). Conditions are ANDed: has_label / has_not_label (labelId), has_priority (priority), has_type (issueType), has_open_blockers (value: true matches an issue with open blocks dependencies, false one without). List labels with label_list; list agents and statuses with issue_board_list.',
       input: {
         type: 'object',
         properties: {
@@ -255,6 +258,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
               required: ['type'],
             },
           },
+          guards: BOARD_RULE_GUARDS_SCHEMA,
           actions: {
             type: 'array',
             minItems: 1,
@@ -290,6 +294,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
           const rule: BoardRuleInput = {
             trigger: input.trigger,
             conditions: input.conditions ?? [],
+            guards: input.guards ?? existing?.guards ?? [],
             actions: input.actions,
             position: input.position ?? existing?.position ?? board?.rules.length ?? 0,
             enabled: input.enabled ?? existing?.enabled ?? true,

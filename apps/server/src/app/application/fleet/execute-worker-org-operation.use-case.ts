@@ -134,6 +134,12 @@ export class ExecuteWorkerOrgOperationUseCase {
         });
       case 'issue.nudge':
         return issues.nudgeIssue.execute({ orgId, issueId: operation.issueId, actorAgentId });
+      case 'issue.redispatch':
+        return issues.redispatchIssue.execute({
+          orgId,
+          issueId: operation.issueId,
+          body: operation.agentId ? { agentId: operation.agentId } : {},
+        });
       case 'issue.comment':
         return issues.addComment.execute({
           orgId,

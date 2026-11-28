@@ -39,9 +39,13 @@ export interface IssueRecord {
     agentId: string;
     statusKey: string;
     reason: 'rule' | 'override';
-    outcome?: 'fired' | 'thread-busy' | 'failed';
+    outcome?: 'fired' | 'thread-busy' | 'failed' | 'suppressed';
+    error?: string;
+    retryAt?: string;
     at: string;
   }>;
+  blockedReason?: string | null;
+  retryAt?: string | null;
   sourceId: string | null;
   workspaceSubpath: string | null;
   branch: string | null;
@@ -195,6 +199,7 @@ export interface IssueTrackerPort {
     input: IssueMoveInput,
   ): Promise<IssueTransitionResult>;
   nudge(scope: CapabilityScope, issueId: string): Promise<IssueRecord>;
+  redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord>;
   comment(scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord>;
   addDependency(
     scope: CapabilityScope,

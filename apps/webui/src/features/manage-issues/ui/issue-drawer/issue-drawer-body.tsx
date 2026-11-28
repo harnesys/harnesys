@@ -144,6 +144,7 @@ export function DrawerBody({
           orgId={orgId}
           draft={draft}
           issue={issue}
+          publicIssue={detail.detail?.issue ?? null}
           agents={agents}
           boards={boards.filter((item) => item.status === 'active')}
           statuses={statuses}
@@ -152,6 +153,7 @@ export function DrawerBody({
           onStatusChange={onStatusChange}
           onAssigneeChange={onAssigneeChange}
           onBoardChange={onBoardChange}
+          onDetailReload={detail.reload}
           onClose={onClose}
         />
       </div>

@@ -45,6 +45,7 @@ Rules evaluate on `issue_created` and `status_entered` events, in `position` ord
 | `issue_move` | Move an issue to a status (may fire rules) |
 | `issue_update` | Edit title/description/labels/assignee |
 | `issue_nudge` | Nudge the assignee |
+| `issue_redispatch` | Retry dispatch on a started-status card without moving it |
 | `issue_get` | Read one issue |
 | `issue_list` | List or filter issues |
 | `issue_comment` | Add a comment |

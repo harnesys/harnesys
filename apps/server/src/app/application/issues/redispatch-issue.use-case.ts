@@ -1,0 +1,182 @@
+import { Injectable, Logger } from '@harnesys/brix';
+import type { IssuePublic, RedispatchIssueBody } from '@harnesys/contracts';
+import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
+import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
+import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
+import type { IssueBoardRecord } from '../../domain/issue/board.ts';
+import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
+import {
+  IssueExecutionActiveException,
+  IssueValidationException,
+} from '../../domain/issue/issue.error.ts';
+import type { IssueRecord } from '../../domain/issue/issue.ts';
+import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
+import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
+import { IssueReconcilerPort } from '../../domain/issue/issue-reconciler.port.ts';
+import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import { pickAssignment } from '../../domain/issue/pick-assignment.ts';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
+import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
+import { loadActiveIssueAndBoard } from './issue-guards.ts';
+import { toIssuePublic } from './issue-mappers.ts';
+import { engineRefs, toEngineIssue } from './issue-rule-support.ts';
+
+export interface RedispatchIssueRequest {
+  orgId: string;
+  issueId: string;
+  body: RedispatchIssueBody;
+}
+
+interface RedispatchTarget {
+  agentId: string;
+  ruleId: string | null;
+  executionProfileId: string | null;
+  ownerUserId: string | null;
+}
+
+@Injectable()
+export class RedispatchIssueUseCase {
+  private readonly log: Logger;
+
+  constructor(
+    private readonly issues: IssueRepositoryPort,
+    private readonly boards: IssueBoardRepositoryPort,
+    private readonly agents: AgentRegistryPort,
+    private readonly labels: IssueLabelRepositoryPort,
+    private readonly profiles: ExecutionProfilePort,
+    private readonly executions: IssueExecutionPort,
+    private readonly fire: IssueFirePort,
+    private readonly events: IssueEventsPort,
+    private readonly worktrees: RepositoryWorktreePort,
+    private readonly machineConfig: MachineConfigPort,
+    private readonly layout: HostFsLayoutPort,
+    private readonly driver: SourceDriverPort,
+    private readonly contentProxy: FleetContentProxyPort,
+    private readonly sources: SourceRegistryPort,
+    private readonly materializations: SourceMaterializationPort,
+    private readonly reconciler: IssueReconcilerPort,
+    logger: Logger,
+  ) {
+    this.log = logger.child('redispatch-issue');
+  }
+
+  async execute(request: RedispatchIssueRequest): Promise<IssuePublic> {
+    const { orgId } = request;
+    const { issue, board } = loadActiveIssueAndBoard(
+      this.issues,
+      this.boards,
+      orgId,
+      request.issueId,
+    );
+    this.assertStartedStatus(board, issue);
+    const target = this.resolveTarget(orgId, board, issue, request.body.agentId);
+    const active = this.executions.findActiveByIssue(orgId, issue.id);
+    if (active) {
+      throw new IssueExecutionActiveException(issue.id, active.id);
+    }
+    const agent = this.agents.findById(orgId, target.agentId);
+    if (!agent) {
+      throw new IssueValidationException(`unknown assignee agent: ${target.agentId}`);
+    }
+    const effective = resolveEffectiveProfile({
+      issueRuleProfileId: target.executionProfileId,
+      agentProfileId: agent.executionProfileId ?? null,
+      orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
+    });
+    const cleared = this.issues.update(orgId, issue.id, {
+      assigneeAgentId: target.agentId,
+      retryAt: null,
+      blockedReason: null,
+      updatedAt: new Date().toISOString(),
+    });
+    this.log.info({ orgId, issueId: issue.id, agentId: target.agentId }, 'issue redispatched');
+    await dispatchIssueExecution({
+      orgId,
+      issue: cleared,
+      board,
+      statusKey: cleared.statusKey,
+      agentId: target.agentId,
+      reason: 'override',
+      matchedLabelId: null,
+      ownerUserId: target.ownerUserId,
+      ruleId: target.ruleId,
+      issueRuleProfileId: target.executionProfileId,
+      profileId: effective.profileId,
+      executions: this.executions,
+      fire: this.fire,
+      issues: this.issues,
+      sources: this.sources,
+      materializations: this.materializations,
+      events: this.events,
+      worktrees: this.worktrees,
+      machineConfig: this.machineConfig,
+      layout: this.layout,
+      driver: this.driver,
+      contentProxy: this.contentProxy,
+    });
+    await this.reconciler.reconcileIssue(orgId, issue.id);
+    const final = this.issues.findById(orgId, issue.id) ?? cleared;
+    this.events.emit(orgId, { type: 'issue', issue: final });
+    return toIssuePublic(final, {
+      worktrees: this.worktrees,
+      layout: this.layout,
+      hostId: this.machineConfig.get().id,
+    });
+  }
+
+  private assertStartedStatus(board: IssueBoardRecord, issue: IssueRecord): void {
+    const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
+    if (category !== 'started') {
+      throw new IssueValidationException(
+        `redispatch is only available in started statuses: ${issue.statusKey}`,
+      );
+    }
+  }
+
+  private resolveTarget(
+    orgId: string,
+    board: IssueBoardRecord,
+    issue: IssueRecord,
+    requested: string | undefined,
+  ): RedispatchTarget {
+    if (requested !== undefined) {
+      return {
+        agentId: requested,
+        ruleId: null,
+        executionProfileId: null,
+        ownerUserId: null,
+      };
+    }
+    if (issue.assigneeAgentId !== null) {
+      return {
+        agentId: issue.assigneeAgentId,
+        ruleId: null,
+        executionProfileId: null,
+        ownerUserId: null,
+      };
+    }
+    const picked = pickAssignment({
+      rules: board.rules,
+      issue: toEngineIssue(issue, false),
+      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+    });
+    if (picked === null) {
+      throw new IssueValidationException('no assignee or rule to resolve redispatch target');
+    }
+    return {
+      agentId: picked.agentId,
+      ruleId: picked.ruleId,
+      executionProfileId: picked.executionProfileId,
+      ownerUserId: picked.ownerUserId,
+    };
+  }
+}

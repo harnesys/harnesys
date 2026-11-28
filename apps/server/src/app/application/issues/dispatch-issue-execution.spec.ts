@@ -131,7 +131,11 @@ describe('dispatchIssueExecution', () => {
         driver: createDriver('develop'),
       }),
     );
-    expect(result).toEqual({ kind: 'blocked' });
+    expect(result).toEqual({
+      kind: 'blocked',
+      notification:
+        'issue needs a worktree for branch main — create it on the issue (Create now / auto on status)',
+    });
     expect(fire.requests).toHaveLength(0);
     expect(executions.single()).toBeNull();
     expect(events.notifications).toEqual([

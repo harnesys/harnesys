@@ -157,6 +157,7 @@ async function ensureStarterRule(
       trigger: { type: 'status_entered', statusKey: STARTER_RULE_STATUS },
       conditions: [],
       actions: [{ type: 'assign_agent', agentId: agent.id }],
+      guards: [],
       position: STARTER_RULE_POSITION,
       enabled: true,
     });

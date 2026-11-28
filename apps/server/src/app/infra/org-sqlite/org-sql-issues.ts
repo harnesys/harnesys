@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS issues (
   due_date TEXT,
   closed_at TEXT,
   fire_trail TEXT NOT NULL DEFAULT '[]',
+  blocked_reason TEXT,
+  retry_at TEXT,
   source_id TEXT,
   workspace_subpath TEXT,
   worktree_base_branch TEXT,

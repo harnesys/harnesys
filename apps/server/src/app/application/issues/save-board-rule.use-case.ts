@@ -49,6 +49,7 @@ export class SaveBoardRuleUseCase {
       createdByUserId: request.actorUserId ?? null,
       trigger: input.trigger,
       conditions: input.conditions,
+      guards: input.guards,
       actions: input.actions,
       position: input.position,
       enabled: input.enabled,

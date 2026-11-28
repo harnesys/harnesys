@@ -18,6 +18,7 @@ function registry(entries: Array<[name: string, group: string]>): Map<string, To
 }
 
 const base = {
+  coreSection: '',
   prompt: 'You are a helpful agent.',
   contextNote: '',
   contextEntries: [],
@@ -27,6 +28,25 @@ const base = {
 };
 
 describe('buildRequestPlan', () => {
+  test('core rules lead the plan and are accounted separately', () => {
+    const plan = buildRequestPlan({
+      ...base,
+      coreSection: 'Core conduct rules.',
+      instructions: ['Core conduct rules.', base.prompt, base.skillsSection].join('\n\n'),
+      toolNames: [],
+      toolRegistry: new Map(),
+      notes: [],
+      requestMessages: [],
+    });
+    expect(plan.sections.map((s) => s.id)).toEqual([
+      'system.core',
+      'system.prompt',
+      'system.skills',
+    ]);
+    const core = plan.sections.find((s) => s.id === 'system.core');
+    expect(core?.chars).toBe('Core conduct rules.'.length + 2);
+  });
+
   test('splits tool sections by group and partitions tool names', () => {
     const reg = registry([
       ['read_file', 'files'],
@@ -97,6 +117,7 @@ describe('buildRequestPlan', () => {
 
   test('empty parts are skipped and totals stay consistent', () => {
     const plan = buildRequestPlan({
+      coreSection: '',
       prompt: 'Only prompt.',
       contextNote: '',
       contextEntries: [],

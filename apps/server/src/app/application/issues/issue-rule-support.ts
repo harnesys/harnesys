@@ -1,9 +1,11 @@
+import type { Logger } from '@harnesys/brix';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import type { ResolvedFire } from '../../domain/issue/resolve-fire.ts';
 import type { EngineIssue, EngineRefs } from '../../domain/issue/rule-engine.ts';
 
 export function engineRefs(input: {
@@ -47,4 +49,44 @@ export function issueClosedChecker(input: {
     const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
     return category === 'finished' || category === 'cancelled';
   };
+}
+
+export function resolveAssignee(
+  explicit: string | null | undefined,
+  firedAgentId: string | null,
+  unassign: boolean,
+  current: string | null,
+): string | null {
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  if (firedAgentId !== null) {
+    return firedAgentId;
+  }
+  if (unassign) {
+    return null;
+  }
+  return current;
+}
+
+export function warnResolvedOutcome(
+  log: Logger,
+  orgId: string,
+  boardId: string,
+  resolved: ResolvedFire,
+): void {
+  const dead = resolved.skippedRules.filter((entry) => entry.reason === 'dead-ref');
+  if (dead.length > 0) {
+    log.warn(
+      { orgId, boardId, ruleIds: dead.map((entry) => entry.ruleId) },
+      'board rules skipped for dead references',
+    );
+  }
+  if (resolved.stop === null) {
+    return;
+  }
+  log.warn(
+    { orgId, boardId, reason: resolved.stop.reason, statusKey: resolved.stop.statusKey },
+    'board rule cascade stopped',
+  );
 }
