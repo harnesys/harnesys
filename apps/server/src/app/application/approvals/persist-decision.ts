@@ -6,10 +6,7 @@ import type {
   FileApprovalRule,
 } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
-import type {
-  ApprovalDelegatedContext,
-  ApprovalFileContext,
-} from '../../domain/approval/approval.ts';
+import type { ApprovalFileContext } from '../../domain/approval/approval.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
@@ -124,13 +121,6 @@ export function scopePersistsRule(
     return true;
   }
   return scope === undefined && rule !== undefined;
-}
-
-export function targetAgentIdOf(
-  delegated: ApprovalDelegatedContext | undefined,
-  fallback: string,
-): string {
-  return delegated?.agentId ?? fallback;
 }
 
 export function persistFileDecision(

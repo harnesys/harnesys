@@ -88,4 +88,36 @@ describe('backgroundReportTextOf', () => {
     expect(text).toContain('Capabilities absent for this agent:');
     expect(text).toContain('- wait — interactive tool');
   });
+
+  test('finished report points to agents_status for the full output', () => {
+    expect(
+      backgroundReportTextOf({
+        spawnId: 'spn-7',
+        agentName: 'researcher',
+        agentId: 'agent-9',
+        output: 'done here',
+      }),
+    ).toBe(
+      'Background agent **researcher** (`spn-7`) finished.\n\ndone here\n\n' +
+        'Use `agents_status` with spawnId `spn-7` and `output: true` for the full output.',
+    );
+  });
+
+  test('empty finished report still carries the agents_status hint', () => {
+    expect(backgroundReportTextOf({ spawnId: 'spn-8', agentId: 'agent-9', output: '' })).toBe(
+      'Background agent **agent-9** (`spn-8`) finished.\n\n' +
+        'Use `agents_status` with spawnId `spn-8` and `output: true` for the full output.',
+    );
+  });
+
+  test('failure reports never point at the agents_status board', () => {
+    const text = backgroundReportTextOf({
+      spawnId: 'spn-5',
+      agentId: 'agent-9',
+      error: { code: 'restart_orphaned', message: 'superseded by respawn' },
+    });
+    expect(text).toBe(
+      'Background agent **agent-9** (`spn-5`) failed.\n\n`restart_orphaned`: superseded by respawn',
+    );
+  });
 });

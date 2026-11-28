@@ -1,7 +1,10 @@
+import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
 import { and, inArray, isNull, sql } from 'drizzle-orm';
 import type { RunLifecycleStore, RunRecord } from 'harnesys';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { runsTable } from '../org-sqlite/schema/index.ts';
+import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
+import { backgroundReportTextOf } from './org-runtime-run-control.ts';
 import { notWorkerClaimedRun } from './worker-claims.ts';
 
 export interface RecoverOrphanedRunsDeps {
@@ -72,11 +75,11 @@ async function resumeOrphan(
           },
         ],
       });
-      await failChildren(deps, rec.runId, 'superseded by newer run');
+      await failChildren(deps, rec, 'superseded by newer run');
       return 0;
     }
     await requeue(deps, rec);
-    await failChildren(deps, rec.runId, 'superseded by respawn');
+    await failChildren(deps, rec, 'superseded by respawn');
     return 1;
   } catch {
     return 0;
@@ -96,10 +99,10 @@ async function requeue(deps: RecoverOrphanedRunsDeps, rec: RunRecord): Promise<v
 
 async function failChildren(
   deps: RecoverOrphanedRunsDeps,
-  parentRunId: string,
+  parent: RunRecord,
   reason: string,
 ): Promise<void> {
-  const children = await deps.lifecycle.childrenByParent(parentRunId).catch(() => []);
+  const children = await deps.lifecycle.childrenByParent(parent.runId).catch(() => []);
   for (const child of children) {
     if (!CHILD_NON_TERMINAL.includes(child.status)) {
       continue;
@@ -118,5 +121,30 @@ async function failChildren(
         ],
       })
       .catch(() => null);
+    reportFailedChild(deps, parent, child, reason);
   }
+}
+
+function reportFailedChild(
+  deps: RecoverOrphanedRunsDeps,
+  parent: RunRecord,
+  child: RunRecord,
+  reason: string,
+): void {
+  const parentAgentId = parent.agentId;
+  if (parentAgentId === undefined || parentAgentId === '') {
+    return;
+  }
+  enqueueThreadMessage(deps.db, {
+    threadId: child.threadId,
+    text: backgroundReportTextOf({
+      spawnId: child.runId,
+      agentId: child.agentId ?? '',
+      agentName: child.agentName,
+      error: { code: 'restart_orphaned', message: reason },
+    }),
+    origin: BACKGROUND_AGENT_ORIGIN,
+    targetAgentIds: [parentAgentId],
+    clientEventId: `bg-report:${child.runId}`,
+  });
 }

@@ -1,14 +1,23 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { RunRecord } from 'harnesys';
 import { InMemoryRunEventStore, InMemoryRunLifecycleStore } from 'harnesys';
-import { CREATE_RUN_SNAPSHOTS_SQL, CREATE_RUNS_SQL } from '../org-sqlite/org-sql.ts';
+import {
+  CREATE_RUN_EVENTS_SQL,
+  CREATE_RUN_SNAPSHOTS_SQL,
+  CREATE_RUNS_SQL,
+  CREATE_THREAD_MESSAGE_QUEUE_SQL,
+} from '../org-sqlite/org-sql.ts';
 import { CREATE_EVENT_CLAIMS_SQL } from '../org-sqlite/org-sql-fleet.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
-import { runSnapshotsTable, runsTable } from '../org-sqlite/schema/index.ts';
+import {
+  runSnapshotsTable,
+  runsTable,
+  threadMessageQueueTable,
+} from '../org-sqlite/schema/index.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
 
 function record(patch: Partial<RunRecord> & { runId: string; threadId: string }): RunRecord {
@@ -20,6 +29,7 @@ function record(patch: Partial<RunRecord> & { runId: string; threadId: string })
     lastSeq: 0,
     createdAt: now,
     updatedAt: now,
+    agentId: 'agent-1',
     ...patch,
   };
 }
@@ -29,6 +39,8 @@ function setup() {
   sqlite.exec(CREATE_RUNS_SQL);
   sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
   sqlite.exec(CREATE_EVENT_CLAIMS_SQL);
+  sqlite.exec(CREATE_THREAD_MESSAGE_QUEUE_SQL);
+  sqlite.exec(CREATE_RUN_EVENTS_SQL);
   const db = drizzle(sqlite, { schema }) as OrgSqliteDb;
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
   const seed = (rec: RunRecord): void => {
@@ -48,7 +60,13 @@ function setup() {
       })
       .run();
   };
-  return { db, lifecycle, seed, close: () => sqlite.close() };
+  const queuedReports = () =>
+    db
+      .select()
+      .from(threadMessageQueueTable)
+      .where(isNull(threadMessageQueueTable.deliveredAt))
+      .all();
+  return { db, lifecycle, seed, queuedReports, close: () => sqlite.close() };
 }
 
 function snapshotRow(runId: string): {
@@ -71,13 +89,15 @@ function snapshotRow(runId: string): {
 
 describe('recoverOrphanedRuns', () => {
   test('resumes orphaned run tree', async () => {
-    const { db, lifecycle, seed, close } = setup();
+    const { db, lifecycle, seed, queuedReports, close } = setup();
     try {
       const root = record({ runId: 'run-root', threadId: 'thread-1', attempt: 2 });
       const runningChild = record({
         runId: 'run-child-1',
         threadId: 'thread-1',
         parentRunId: 'run-root',
+        agentId: 'agent-2',
+        agentName: 'Researcher',
       });
       const completedChild = record({
         runId: 'run-child-2',
@@ -106,6 +126,18 @@ describe('recoverOrphanedRuns', () => {
         .where(eq(runSnapshotsTable.runId, 'run-child-2'))
         .all();
       expect(snapshots).toHaveLength(0);
+
+      const reports = queuedReports();
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toMatchObject({
+        threadId: 'thread-1',
+        targetAgentId: 'agent-1',
+        origin: 'background-agent',
+        clientEventId: 'bg-report:run-child-1',
+      });
+      expect(reports[0]?.text).toContain('`restart_orphaned`: superseded by respawn');
+      expect(reports[0]?.text).toContain('**Researcher** (`run-child-1`) failed');
+      expect(reports[0]?.text).not.toContain('agents_status');
     } finally {
       close();
     }
@@ -134,6 +166,75 @@ describe('recoverOrphanedRuns', () => {
 
       expect(resumed).toBe(0);
       expect(lifecycle.runs.get('run-root')?.status).toBe('failed');
+    } finally {
+      close();
+    }
+  });
+
+  test('superseded path reports every non-terminal child with a deterministic event id', async () => {
+    const { db, lifecycle, seed, queuedReports, close } = setup();
+    try {
+      const root = record({
+        runId: 'run-root',
+        threadId: 'thread-1',
+        agentId: 'parent-agent',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      });
+      const runningChild = record({
+        runId: 'run-child-1',
+        threadId: 'thread-1',
+        parentRunId: 'run-root',
+        agentId: 'agent-2',
+      });
+      const waitingChild = record({
+        runId: 'run-child-2',
+        threadId: 'thread-1',
+        parentRunId: 'run-root',
+        status: 'waiting',
+        agentId: 'agent-3',
+      });
+      const settledChild = record({
+        runId: 'run-child-3',
+        threadId: 'thread-1',
+        parentRunId: 'run-root',
+        status: 'completed',
+        agentId: 'agent-4',
+      });
+      seed(root);
+      seed(runningChild);
+      seed(waitingChild);
+      seed(settledChild);
+      lifecycle.runs.set(
+        'run-new',
+        record({
+          runId: 'run-new',
+          threadId: 'thread-1',
+          status: 'queued',
+          createdAt: '2026-01-02T00:00:00.000Z',
+        }),
+      );
+
+      const resumed = await recoverOrphanedRuns({ db, lifecycle });
+
+      expect(resumed).toBe(0);
+      expect(lifecycle.runs.get('run-child-1')?.status).toBe('failed');
+      expect(lifecycle.runs.get('run-child-2')?.status).toBe('failed');
+      expect(lifecycle.runs.get('run-child-3')?.status).toBe('completed');
+      const reports = db
+        .select()
+        .from(threadMessageQueueTable)
+        .where(and(eq(threadMessageQueueTable.threadId, 'thread-1')))
+        .all();
+      expect(reports.map((row) => row.clientEventId).sort()).toEqual([
+        'bg-report:run-child-1',
+        'bg-report:run-child-2',
+      ]);
+      expect(new Set(reports.map((row) => row.targetAgentId))).toEqual(new Set(['parent-agent']));
+      const childReport = reports.find((row) => row.clientEventId === 'bg-report:run-child-1');
+      expect(childReport?.text).toContain('`restart_orphaned`: superseded by newer run');
+
+      await recoverOrphanedRuns({ db, lifecycle });
+      expect(queuedReports()).toHaveLength(2);
     } finally {
       close();
     }

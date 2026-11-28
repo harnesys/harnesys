@@ -30,6 +30,7 @@ import {
   createSteeringChannel,
   createThreadQueueDrainer,
   drainThreadQueueSoon,
+  sweepQueuedThreads,
 } from './org-runtime-queue.ts';
 import { createBackgroundReportFn, createOrgRunControl } from './org-runtime-run-control.ts';
 import { createRunTargetResolver } from './org-runtime-run-target.ts';
@@ -263,14 +264,11 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
 
   const drainMessageQueue = createThreadQueueDrainer({
     db: session.db,
-    lifecycle: runLifecycle,
-    sessionFor,
-    requestedSkills: sessionRequested,
-    requestedModes: sessionRequestedModes,
-    kick: runControl.kick,
+    ...runControl,
     onDelivered: (item, runId) =>
       deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
   });
+  sweepQueuedThreads(session.db, drainMessageQueue, runControl.kick);
   const compactGuard = createOrgCompactGuard({
     runCompact: (threadId, guardSignal, onRun) =>
       requestThreadCompact(

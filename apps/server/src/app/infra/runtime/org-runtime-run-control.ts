@@ -305,7 +305,8 @@ export function backgroundReportTextOf(input: {
   const text = outputTextOf(input.output);
   const trimmed =
     text.length > REPORT_OUTPUT_MAX_CHARS ? `${text.slice(0, REPORT_OUTPUT_MAX_CHARS)}...` : text;
+  const hint = `Use \`agents_status\` with spawnId \`${input.spawnId}\` and \`output: true\` for the full output.`;
   return trimmed
-    ? `Background agent ${label} finished.\n\n${trimmed}`
-    : `Background agent ${label} finished.`;
+    ? `Background agent ${label} finished.\n\n${trimmed}\n\n${hint}`
+    : `Background agent ${label} finished.\n\n${hint}`;
 }

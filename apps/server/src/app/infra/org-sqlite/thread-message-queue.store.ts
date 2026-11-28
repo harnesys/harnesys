@@ -190,19 +190,6 @@ export function listUndeliveredRunMessages(
   return listQueuedThreadMessages(db, threadId).filter((item) => item.targetRunId === runId);
 }
 
-export function headQueuedThreadMessage(
-  db: OrgSqliteDb,
-  threadId: string,
-  targetAgentId?: string,
-): QueuedThreadMessage | null {
-  const rows = selectQueued(db, threadId);
-  const filtered = rows.all().map(mapRow);
-  return (
-    filtered.find((item) => targetAgentId === undefined || item.targetAgentId === targetAgentId) ??
-    null
-  );
-}
-
 export function getQueuedThreadMessage(
   db: OrgSqliteDb,
   threadId: string,
@@ -241,6 +228,15 @@ export function latestDeliveredThreadMessage(
     .limit(1)
     .get();
   return row ? mapRow(row) : null;
+}
+
+export function listUndeliveredQueueThreadIds(db: OrgSqliteDb): string[] {
+  return db
+    .selectDistinct({ threadId: threadMessageQueueTable.threadId })
+    .from(threadMessageQueueTable)
+    .where(isNull(threadMessageQueueTable.deliveredAt))
+    .all()
+    .map((row) => row.threadId);
 }
 
 export function markThreadMessageDelivered(db: OrgSqliteDb, itemId: string, deliveredAt: string) {

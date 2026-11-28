@@ -4,7 +4,6 @@ import type { FileAction, SessionEvent } from 'harnesys';
 import { canonicalizePath } from 'harnesys';
 import type {
   ApprovalContext,
-  ApprovalDelegatedContext,
   ApprovalFileContext,
   ApprovalKind,
   ApprovalRequestInput,
@@ -20,7 +19,6 @@ export interface ObservedPark {
   prompt?: string;
   budget?: ApprovalBudget;
   tool?: ObservedParkTool;
-  delegated?: ApprovalDelegatedContext;
 }
 
 export interface ObservedParkTool {
@@ -67,7 +65,6 @@ export function observeParks(
       ...(event.prompt === undefined ? {} : { prompt: event.prompt }),
       ...(event.budget === undefined ? {} : { budget: event.budget }),
       ...(event.tool === undefined ? {} : { tool: event.tool }),
-      ...(event.delegated === undefined ? {} : { delegated: event.delegated }),
     };
     queueMicrotask(() => onPark(park));
   }
@@ -86,7 +83,6 @@ export function approvalRequestForPark(
     tool: toolContextOf(park.tool),
     ...(park.budget === undefined ? {} : { budget: park.budget }),
     ...(file === undefined ? {} : { file }),
-    ...(park.delegated === undefined ? {} : { delegated: park.delegated }),
   };
   return {
     runId: park.runId,

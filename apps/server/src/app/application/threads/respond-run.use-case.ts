@@ -32,7 +32,6 @@ import {
   persistFileDecision,
   persistShellDecision,
   scopePersistsRule,
-  targetAgentIdOf,
 } from '../approvals/persist-decision.ts';
 import { recordOperationRules } from '../approvals/record-operation-rules.ts';
 
@@ -204,7 +203,6 @@ export class RespondRunUseCase {
     }
     const orgId = request.orgId;
     const row = this.approvalStore.getByRunInterrupt(orgId, request.runId, request.body.askId);
-    const agentId = targetAgentIdOf(row?.context.delegated, runAgentId);
     const deps = {
       orgId,
       agents: this.agents,
@@ -216,7 +214,7 @@ export class RespondRunUseCase {
     };
     const file = row?.kind === 'file_access' ? row.context.file : undefined;
     if (file) {
-      persistFileDecision(deps, { agentId, file, blockPath, rule, scope });
+      persistFileDecision(deps, { agentId: runAgentId, file, blockPath, rule, scope });
       return;
     }
     if (payload.approved !== true) {
@@ -224,11 +222,15 @@ export class RespondRunUseCase {
     }
     const ops = row?.context.ops;
     if (!rule && ops !== undefined && ops.length > 0) {
-      recordOperationRules(this.rules, orgId, { agentId, ops, decidedBy: 'web' });
+      recordOperationRules(this.rules, orgId, {
+        agentId: runAgentId,
+        ops,
+        decidedBy: 'web',
+      });
       return;
     }
     if (rule && rule.kind !== 'file-path') {
-      persistShellDecision(deps, { agentId, rule, decidedBy: 'web' });
+      persistShellDecision(deps, { agentId: runAgentId, rule, decidedBy: 'web' });
     }
   }
 

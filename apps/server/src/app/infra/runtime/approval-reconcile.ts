@@ -2,7 +2,6 @@ import type { Logger } from '@harnesys/brix';
 import type { ApprovalBudget } from '@harnesys/contracts';
 import { desc, eq, inArray } from 'drizzle-orm';
 import type { RunRecord } from 'harnesys';
-import type { ApprovalDelegatedContext } from '../../domain/approval/approval.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import {
@@ -139,7 +138,6 @@ interface AskEventMeta {
   prompt?: unknown;
   budget?: unknown;
   tool?: unknown;
-  delegated?: unknown;
 }
 
 function lastParkAskOf(db: OrgSqliteDb, runId: string, threadId: string): ObservedPark | null {
@@ -174,7 +172,6 @@ function lastParkAskOf(db: OrgSqliteDb, runId: string, threadId: string): Observ
     ...(typeof meta.prompt === 'string' ? { prompt: meta.prompt } : {}),
     ...(isRecord(meta.budget) ? { budget: meta.budget as ApprovalBudget } : {}),
     ...(isRecord(meta.tool) ? { tool: meta.tool as ObservedParkTool } : {}),
-    ...(isRecord(meta.delegated) ? { delegated: meta.delegated as ApprovalDelegatedContext } : {}),
   };
 }
 

@@ -20,7 +20,7 @@ import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-re
 import { PermissionRuleStorePort } from '../../domain/permissions/permission-rule-store.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
-import { type ApprovalPersistDeps, persistDecision, targetAgentIdOf } from './persist-decision.ts';
+import { type ApprovalPersistDeps, persistDecision } from './persist-decision.ts';
 import { shellRulePatternsOf } from './persist-shell-rule.ts';
 
 export interface DecideApprovalRequest {
@@ -143,7 +143,7 @@ export class DecideApprovalUseCase {
       sourceLocation: this.sourceLocation,
     };
     persistDecision(deps, {
-      agentId: targetAgentIdOf(decided.context.delegated, decided.agentId),
+      agentId: decided.agentId,
       decision,
       rule,
       scope,

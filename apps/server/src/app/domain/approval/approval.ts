@@ -26,12 +26,6 @@ export interface ApprovalFileContext {
   runtime: 'host' | 'container';
 }
 
-export interface ApprovalDelegatedContext {
-  agentId?: string;
-  agentType?: string;
-  spawnPath?: string;
-}
-
 export interface ApprovalContext {
   source: string;
   ops?: string[];
@@ -40,7 +34,6 @@ export interface ApprovalContext {
   override?: { ops: string[] };
   budget?: ApprovalBudget;
   file?: ApprovalFileContext;
-  delegated?: ApprovalDelegatedContext;
   resume?: ApprovalResumePlan;
 }
 

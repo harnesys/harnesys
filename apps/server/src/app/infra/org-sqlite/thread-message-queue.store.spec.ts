@@ -50,6 +50,7 @@ function setup(): TestHarness {
     },
   };
   const lifecycle = {
+    get: (): Promise<RunRecord | null> => Promise.resolve(null),
     activeByThread: (threadId: string): Promise<RunRecord | null> =>
       Promise.resolve(
         harness.busy

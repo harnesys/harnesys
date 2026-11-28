@@ -1,11 +1,17 @@
 import type { RunAcceptedResponse } from '@harnesys/contracts';
-import type { RunLifecycleStore, SessionHandle, SteerMessage } from 'harnesys';
+import {
+  RUN_NON_TERMINAL,
+  type RunLifecycleStore,
+  type SessionHandle,
+  type SteerMessage,
+} from 'harnesys';
 import type { ThreadQueueDrainResult } from '../../domain/thread/local-executor.port.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import {
   clearThreadMessageDelivered,
-  headQueuedThreadMessage,
+  listQueuedThreadMessages,
+  listUndeliveredQueueThreadIds,
   listUndeliveredRunMessages,
   listUndeliveredThreadMessages,
   markThreadMessageDelivered,
@@ -16,7 +22,7 @@ import { sendThreadMessage } from './org-runtime-runs.ts';
 
 export interface ThreadQueueDrainerDeps {
   db: OrgSqliteDb;
-  lifecycle: Pick<RunLifecycleStore, 'activeByThread'>;
+  lifecycle: Pick<RunLifecycleStore, 'activeByThread' | 'get'>;
   send: (input: SendThreadMessageInput) => Promise<RunAcceptedResponse>;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
 }
@@ -78,25 +84,47 @@ export function drainThreadQueueSoon(
     .catch(() => {});
 }
 
+export function sweepQueuedThreads(
+  db: OrgSqliteDb,
+  drain: (threadId: string) => Promise<ThreadQueueDrainResult>,
+  kick: () => void,
+): void {
+  for (const threadId of listUndeliveredQueueThreadIds(db)) {
+    drainThreadQueueSoon(drain, kick, threadId);
+  }
+}
+
 export async function drainThreadMessageQueue(
   deps: ThreadQueueDrainerDeps,
   threadId: string,
 ): Promise<ThreadQueueDrainResult> {
-  const head = headQueuedThreadMessage(deps.db, threadId);
-  if (head === null) {
-    return { status: 'empty' };
+  const queued = listQueuedThreadMessages(deps.db, threadId);
+  for (const item of queued) {
+    if (item.targetRunId !== null) {
+      if (await steeringTargetIsLive(deps, item.targetRunId)) {
+        return { status: 'busy' };
+      }
+      markThreadMessageDelivered(deps.db, item.itemId, new Date().toISOString());
+      continue;
+    }
+    const active = await deps.lifecycle.activeByThread(threadId);
+    if (active !== null) {
+      return active.status === 'needs_input'
+        ? { status: 'busy', reason: 'pending_ask' }
+        : { status: 'busy' };
+    }
+    const run = await deliverQueuedThreadMessage(deps, item);
+    if (run === null) {
+      return { status: 'busy' };
+    }
+    return { status: 'delivered', runId: run };
   }
-  const active = await deps.lifecycle.activeByThread(threadId);
-  if (active !== null) {
-    return active.status === 'needs_input'
-      ? { status: 'busy', reason: 'pending_ask' }
-      : { status: 'busy' };
-  }
-  const run = await deliverQueuedThreadMessage(deps, head);
-  if (run === null) {
-    return { status: 'busy' };
-  }
-  return { status: 'delivered', runId: run };
+  return { status: 'empty' };
+}
+
+async function steeringTargetIsLive(deps: ThreadQueueDrainerDeps, runId: string): Promise<boolean> {
+  const target = await deps.lifecycle.get(runId).catch(() => null);
+  return target !== null && RUN_NON_TERMINAL.includes(target.status);
 }
 
 async function deliverQueuedThreadMessage(
