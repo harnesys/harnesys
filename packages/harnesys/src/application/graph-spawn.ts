@@ -1,4 +1,4 @@
-import { EVENT_TYPES, SPAWN_ITEM_LIMIT } from '../constants.ts';
+import { EVENT_TYPES, RUN_TERMINAL_EVENT_TYPES, SPAWN_ITEM_LIMIT } from '../constants.ts';
 import type { AgentBudget, AgentDefinition, NodePlacement } from '../domain/agent-definition.ts';
 import { codedRunError } from '../domain/errors.ts';
 import type { Expr } from '../domain/expr.ts';
@@ -669,6 +669,22 @@ async function runOneChild(input: {
       },
     };
   };
+  let terminalEventSeen = false;
+  const journalTerminalFallback = (error: SpawnCallError | undefined): void => {
+    if (error === undefined || terminalEventSeen) {
+      return;
+    }
+    parent.childJournal?.(target.spawnId, {
+      eventId: crypto.randomUUID(),
+      type: EVENT_TYPES.RUN_FAILED,
+      timestamp: Date.now(),
+      sessionId: childState.sessionId,
+      runId: target.spawnId,
+      agentId: target.def.id,
+      sequence: 0,
+      metadata: { code: error.code, message: error.message },
+    });
+  };
   parent.childJournal?.(target.spawnId, {
     eventId: crypto.randomUUID(),
     type: 'child.prepared',
@@ -687,6 +703,9 @@ async function runOneChild(input: {
       }
       effects.add(ev);
       parent.childJournal?.(target.spawnId, ev);
+      if (RUN_TERMINAL_EVENT_TYPES.has(ev.type)) {
+        terminalEventSeen = true;
+      }
     }
   } catch (err) {
     const providerFailure = isProviderError(err);
@@ -694,12 +713,14 @@ async function runOneChild(input: {
     const message = providerFailure ? finalProviderMessage(err) : errorMessageOf(err);
     await readBlocked();
     await stopEvent();
+    const error = signal.aborted ? SPAWN_ABORTED_ERROR : { code, message };
+    journalTerminalFallback(error);
     return {
       agentId: target.call.agentId,
       spawnId: target.spawnId,
       ...quotaProp(target),
       output: null,
-      error: signal.aborted ? SPAWN_ABORTED_ERROR : { code, message },
+      error,
       ...blockedProp(),
       ...effectsProp(),
       ...capsProp(),
@@ -763,17 +784,21 @@ async function runOneChild(input: {
     await stopEvent();
     const interrupt = snap?.cursor.interrupt;
     if (interrupt && interrupt.source === 'permission') {
-      return delegatedAskError(target);
+      const result = delegatedAskError(target);
+      journalTerminalFallback(result.error);
+      return result;
     }
+    const error: SpawnCallError = {
+      code: 'sandbox_blocked',
+      message: `spawn child ended with status ${status}`,
+    };
+    journalTerminalFallback(error);
     return {
       agentId: target.call.agentId,
       spawnId: target.spawnId,
       ...quotaProp(target),
       output: null,
-      error: {
-        code: 'sandbox_blocked',
-        message: `spawn child ended with status ${status}`,
-      },
+      error,
       ...blockedProp(),
       ...effectsProp(),
       ...capsProp(),

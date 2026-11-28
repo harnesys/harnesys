@@ -2,7 +2,7 @@
 
 Goal: one delegation mode only — background. An agent finishes its turn; child settle reports and triggers wake it with a new run on the same thread (OpenCode model, [anomalyco/opencode#63382](https://github.com/anomalyco/opencode/pull/63382)). Blocking/foreground spawn is deleted everywhere, including the graph DSL. One thread accepts N trigger instances, including several cron schedules. Issues engine is not touched.
 
-Status: plan only. Implementation starts after explicit approval, including decisions D1–D3.
+Status: implemented on `feat/background-one-mode-multi-trigger` (WP1–WP5 shipped, decisions D1–D3 applied).
 
 ## Verified ground truth
 

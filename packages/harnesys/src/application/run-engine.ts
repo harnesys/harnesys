@@ -1,6 +1,7 @@
 import {
   DEFAULT_LEASE_RENEW_MS,
   DEFAULT_LEASE_TTL_MS,
+  EVENT_TYPES,
   RUN_NON_TERMINAL,
   RUN_STOP_CANCEL_REASON,
 } from '../constants.ts';
@@ -42,9 +43,9 @@ interface RunRuntime {
   leaseLost: boolean;
 }
 const CHILD_TERMINAL_STATUS: Record<string, RunLifecycleStatus> = {
-  'run.completed': 'completed',
-  'run.cancelled': 'cancelled',
-  'run.failed': 'failed',
+  [EVENT_TYPES.RUN_COMPLETED]: 'completed',
+  [EVENT_TYPES.RUN_FAILED]: 'failed',
+  [EVENT_TYPES.CANCELLED]: 'cancelled',
 };
 interface ChildRunJournal {
   tail: Promise<void>;

@@ -25,7 +25,7 @@ export async function delegateHookAgent(input: {
   const { parent, def, prompt, runChild } = input;
   const spawnId = crypto.randomUUID();
   const childDef: AgentDefinition = { ...def, hooks: undefined };
-  const plan = compileOrThrow(childDef);
+  const plan = compileOrThrow(childDef, parent.logger);
   const childState = parent.state.child(spawnId);
   const { registry, packOutputs } = childRegistry(parent, childDef);
   const childOpts: GraphOpts = {

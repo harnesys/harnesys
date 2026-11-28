@@ -143,15 +143,15 @@ export class TriggerScriptRunStore {
       .run(itemId, inputJson, new Date().toISOString());
   }
 
-  takeDeferred(itemId: string): string | null {
+  peekDeferred(itemId: string): string | null {
     const record = this.db
       .query('SELECT input_json FROM addon_trigger_deferred_posts WHERE item_id = ?')
       .get(itemId) as DeferredPostRecord | null;
-    if (record === null) {
-      return null;
-    }
+    return record === null ? null : record.input_json;
+  }
+
+  dropDeferred(itemId: string): void {
     this.db.query('DELETE FROM addon_trigger_deferred_posts WHERE item_id = ?').run(itemId);
-    return record.input_json;
   }
 }
 

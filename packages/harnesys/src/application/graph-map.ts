@@ -389,7 +389,7 @@ export function prepareMap(
       ? { ...parent.agent.budget, policy: 'error' }
       : { maxSteps: 50, policy: 'error' },
   };
-  const workerPlan = compileOrThrow(workerDef);
+  const workerPlan = compileOrThrow(workerDef, parent.logger);
   const onTimeout = node.onTimeout ?? 'fail';
   return {
     items: raw,

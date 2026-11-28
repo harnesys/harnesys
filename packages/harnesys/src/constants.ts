@@ -201,6 +201,11 @@ export const RUN_NON_TERMINAL: RunLifecycleStatus[] = [
   'needs_input',
   'waiting',
 ];
+export const RUN_TERMINAL_EVENT_TYPES: ReadonlySet<string> = new Set([
+  EVENT_TYPES.RUN_COMPLETED,
+  EVENT_TYPES.RUN_FAILED,
+  EVENT_TYPES.CANCELLED,
+]);
 export const MAP_ITEM_LIMIT = 32;
 export const SPAWN_ITEM_LIMIT = 32;
 export const WAIT_DELAY_MS_MAX = 7 * 24 * 3600 * 1000;

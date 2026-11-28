@@ -59,5 +59,7 @@ export abstract class TriggerScriptRunRepositoryPort {
 
   abstract saveDeferred(orgId: string, itemId: string, inputJson: string): void;
 
-  abstract takeDeferred(orgId: string, itemId: string): string | null;
+  abstract peekDeferred(orgId: string, itemId: string): string | null;
+
+  abstract dropDeferred(orgId: string, itemId: string): void;
 }

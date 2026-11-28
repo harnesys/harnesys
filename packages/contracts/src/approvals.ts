@@ -66,13 +66,6 @@ export const ApprovalContextSchema = z
     override: z.object({ ops: z.array(z.string()) }).optional(),
     budget: ApprovalBudgetSchema.optional(),
     file: FileApprovalContextSchema.optional(),
-    delegated: z
-      .object({
-        agentId: z.string().optional(),
-        agentType: z.string().optional(),
-        spawnPath: z.string().optional(),
-      })
-      .optional(),
   })
   .passthrough();
 export type ApprovalContext = z.infer<typeof ApprovalContextSchema>;

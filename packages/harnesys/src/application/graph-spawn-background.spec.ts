@@ -6,7 +6,7 @@ import type { ModelsPort } from '../ports/models.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { compileOrThrow } from './compile.ts';
 import { type GraphOpts, startGraph } from './graph.ts';
-import type { BackgroundReportInput, BackgroundSpawnRegistry } from './graph-spawn.ts';
+import type { BackgroundReportInput, BackgroundSpawnRegistry, ChildRunner } from './graph-spawn.ts';
 import { createBackgroundSpawnRegistry } from './run-engine.ts';
 
 const MODELS: ModelsPort = {
@@ -175,6 +175,47 @@ function failingChildRunner(): AsyncIterable<Event> {
   };
 }
 
+function needsInputChildRunner(): ChildRunner {
+  return (opts) => ({
+    [Symbol.asyncIterator]() {
+      let committed = false;
+      return {
+        next: async (): Promise<IteratorResult<Event>> => {
+          if (!committed) {
+            committed = true;
+            await opts.state.commit(
+              {
+                sessionId: opts.state.sessionId,
+                runId: opts.runId ?? '',
+                definitionHash: 'def',
+                planHash: 'plan',
+                sequence: 1,
+                status: 'needs_input',
+                runtimeVersion: '1',
+                initialInput: null,
+                state: {},
+                cursor: {
+                  nodes: {},
+                  interrupt: {
+                    interruptId: 'ask-1',
+                    reason: 'fs.write approval required',
+                    resumeSchema: { type: 'object' },
+                    nodeId: 'act',
+                    source: 'permission',
+                  },
+                },
+              },
+              [],
+              { kind: 'recorded', sequence: 1 },
+            );
+          }
+          return { done: true, value: undefined };
+        },
+      };
+    },
+  });
+}
+
 describe('background spawn calls', () => {
   test('spawn children never block the node and settle via reports', async () => {
     pingCount = 0;
@@ -238,6 +279,34 @@ describe('background spawn calls', () => {
     expect(registry.listByThread('session-bg-fail')[0]?.status).toBe('failed');
     expect(registry.listByThread('session-bg-fail')[0]?.error?.message).toContain('child exploded');
     expect(reports[0]?.error?.message).toContain('child exploded');
+  });
+
+  test('a child parked in needs_input journals a terminal run.failed matching the settle error', async () => {
+    pingCount = 0;
+    gate = null;
+    releaseChild = null;
+    const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
+    const reports: BackgroundReportInput[] = [];
+    const journal: Event[] = [];
+    const state = new InMemoryRuntimeState('session-bg-ask');
+    await run(state, parentOf('spawn-bg-ask'), {
+      backgroundSpawns: registry,
+      backgroundReport: (input) => reports.push(input),
+      childRunner: needsInputChildRunner(),
+      childJournal: (_spawnId, ev) => {
+        journal.push(ev);
+      },
+    });
+    await waitUntil(() => reports.length > 0);
+    expect(reports[0]?.spawnId).toBe('spawn-bg-ask');
+    expect(reports[0]?.error?.code).toBe('delegated_ask');
+    const failed = journal.filter((ev) => ev.type === 'run.failed');
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.runId).toBe('spawn-bg-ask');
+    expect(failed[0]?.metadata).toMatchObject({
+      code: 'delegated_ask',
+      message: expect.stringContaining('permission ask'),
+    });
   });
 
   test('abortSpawn cancels a running background child and it settles as failed', async () => {

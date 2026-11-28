@@ -98,10 +98,6 @@ Query:
 | `items[].context.file.requestedPath` | string |
 | `items[].context.file.action` | "read" \| "edit" |
 | `items[].context.file.runtime` | "host" \| "container" |
-| `items[].context.delegated` | object |
-| `items[].context.delegated.agentId` | string |
-| `items[].context.delegated.agentType` | string |
-| `items[].context.delegated.spawnPath` | string |
 | `items[].status` | "pending" \| "approved" \| "denied" \| "cancelled" \| "superseded" |
 | `items[].decidedBy` | string \| null |
 | `items[].decidedAt` | string \| null |
@@ -189,9 +185,12 @@ Query:
 | `items[].fireTrail[].agentId` | string |
 | `items[].fireTrail[].statusKey` | string |
 | `items[].fireTrail[].reason` | "rule" \| "override" |
-| `items[].fireTrail[].outcome` | "fired" \| "thread-busy" \| "failed" |
+| `items[].fireTrail[].outcome` | "fired" \| "thread-busy" \| "failed" \| "suppressed" |
 | `items[].fireTrail[].error` | string |
+| `items[].fireTrail[].retryAt` | string |
 | `items[].fireTrail[].at` | string |
+| `items[].blockedReason` | string \| null |
+| `items[].retryAt` | string \| null |
 | `items[].sourceId` | string \| null |
 | `items[].workspaceSubpath` | string \| null |
 | `items[].branch` | string \| null |

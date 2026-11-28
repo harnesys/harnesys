@@ -1,3 +1,4 @@
+import type { Logger } from '@harnesys/brix';
 import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
 import { and, inArray, isNull, sql } from 'drizzle-orm';
 import type { RunLifecycleStore, RunRecord } from 'harnesys';
@@ -10,6 +11,7 @@ import { notWorkerClaimedRun } from './worker-claims.ts';
 export interface RecoverOrphanedRunsDeps {
   db: OrgSqliteDb;
   lifecycle: RunLifecycleStore;
+  logger?: Logger;
 }
 
 const ORPHAN_STATUSES = ['running'] as const;
@@ -133,6 +135,10 @@ function reportFailedChild(
 ): void {
   const parentAgentId = parent.agentId;
   if (parentAgentId === undefined || parentAgentId === '') {
+    deps.logger?.warn(
+      { parentRunId: parent.runId, childId: child.runId, spawnId: child.runId },
+      'orphaned child recovery report skipped: parent agent id is missing',
+    );
     return;
   }
   enqueueThreadMessage(deps.db, {

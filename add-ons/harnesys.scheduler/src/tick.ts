@@ -82,11 +82,6 @@ async function handlePlanned(
       { label: 'Scheduled for', value: scheduledFor.toISOString() },
     ],
   });
-  if (result.outcome === 'busy') {
-    // Core parity: a busy thread keeps its nextRunAt so the run is retried
-    // on the next tick inside the catch-up window.
-    return;
-  }
   if (result.outcome === 'failed') {
     await markFailed(ctx, row.instanceId, 'run dispatch failed');
     await ctx.log.warn('schedule fire failed, instance marked failed', {
@@ -97,6 +92,12 @@ async function handlePlanned(
   await recordFire(ctx, row.instanceId, now.toISOString());
   if (result.outcome === 'suppressed') {
     await ctx.log.warn('schedule fire suppressed, advancing anyway', {
+      instanceId: row.instanceId,
+      runKey: decision.fireId,
+    });
+  }
+  if (result.outcome === 'queued') {
+    await ctx.log.info('schedule fire queued on a busy thread, advancing anyway', {
       instanceId: row.instanceId,
       runKey: decision.fireId,
     });

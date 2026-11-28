@@ -85,7 +85,7 @@ Call shape: `calls: [{ agentId, input, budget, permissions? }]`, max 32 calls. E
 - `input` is required: a plain string (wrapped into one user message) or `{ messages: [{ role: "user", content: "..." }] }`. Anything else is rejected: `input must be a string or { messages: [{ role, content }] }`.
 - `budget` is required per call: `{ maxSteps?, maxTokens?, deadlineMs? }`, at least one limit. It is the child's full quota for the run — independent of the parent's budget and of sibling children; a missing limit is unlimited. `policy` in it is accepted and ignored.
 - `permissions` pre-approves gates for this child (see §6). Grants are the only approval path: children never escalate asks to you or the user.
-- The spawn tool result carries denials (`spawn_target_missing`, `spawn_budget_required` (no per-call budget), `spawn_budget_invalid`); a child that dies later settles with an error its report carries: `agent_invalid` (broken child definition), `sandbox_blocked`, `delegated_ask` (an `ask` gate was hit without a grant), `stopped_by_hook`, `provider_rate_limited` / `provider_unavailable` / `provider_unauthorized` / `provider_error`, `budget_exceeded`, or the raw run status. A provider 5xx or 429 is retried by the host automatically; a persistent `provider_unavailable` means re-spawn later or use another model.
+- The spawn tool result carries denials (`spawn_target_missing`, `spawn_budget_required` (no per-call budget), `spawn_budget_invalid`); a child that dies later settles with an error its report carries: `agent_invalid` (broken child definition), `sandbox_blocked`, `delegated_ask` (an `ask` gate was hit without a grant), `spawn_aborted` (stopped via `agents_stop` or the parent aborting it), `stopped_by_hook`, `provider_rate_limited` / `provider_unavailable` / `provider_unauthorized` / `provider_error`, `budget_exceeded`, or the raw run status. A provider 5xx or 429 is retried by the host automatically; a persistent `provider_unavailable` means re-spawn later or use another model.
 
 A child run is sandboxed:
 
@@ -157,7 +157,7 @@ Validation you must satisfy (errors otherwise):
 - Every node except `core:end` / `control:goto` / `control:yield` needs an outgoing edge.
 - From any node with conditional (`when`) edges there must be exactly one default (no `when`) edge and it must be listed last.
 - Cycles require `budget.maxSteps` or `deadlineMs`.
-- `barrier.policy` must be `"all"`; `onTimeout` requires `timeoutMs` (map nodes only — a `control:spawn` node carries just `type` and `calls`; removed spawn fields are stripped at compile with a visible diagnostic).
+- `barrier.policy` must be `"all"` (enforced on `tool:call` batches at validation and on `control:map` at run); `onTimeout` requires `timeoutMs` (`control:map` — a `control:spawn` node carries just `type` and `calls`; removed spawn fields are stripped at compile with a visible diagnostic).
 - `llm:generate.prompt` must exist in prompts; via tools that is always `"main"`. `messages` must be a `$state.*` path.
 - `control:spawn` inside a sandboxed definition is rejected at run start (`spawn_in_sandbox`).
 - Warnings (not fatal): unreachable nodes, non-static parallel spawn targets.

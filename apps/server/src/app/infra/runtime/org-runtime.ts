@@ -65,16 +65,15 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
       ...(deps.logger === undefined ? {} : { logger: deps.logger }),
     }),
   });
-  const stores = createOrgRunStores(
-    deps,
-    session,
-    {
-      targetCache,
-    },
-    (threadId, runId, events) => eventBus.publish(threadId, runId, events),
+  const stores = createOrgRunStores(deps, session, { targetCache }, (threadId, runId, events) =>
+    eventBus.publish(threadId, runId, events),
   );
   const { runEvents, runLifecycle, reconcileApprovals, shouldReap } = stores;
-  const resumedRuns = await recoverOrphanedRuns({ db: session.db, lifecycle: runLifecycle });
+  const resumedRuns = await recoverOrphanedRuns({
+    db: session.db,
+    lifecycle: runLifecycle,
+    logger: deps.logger,
+  });
   await recoverIssueExecutionsIfPresent({
     orgId: deps.orgId,
     executions: deps.issueExecutions,
@@ -267,6 +266,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     ...runControl,
     onDelivered: (item, runId) =>
       deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
+    logger: deps.logger,
   });
   sweepQueuedThreads(session.db, drainMessageQueue, runControl.kick);
   const compactGuard = createOrgCompactGuard({

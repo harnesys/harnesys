@@ -80,10 +80,12 @@ export class FakeScriptRuns extends TriggerScriptRunRepositoryPort {
     this.deferred.set(itemId, inputJson);
   }
 
-  takeDeferred(_orgId: string, itemId: string): string | null {
-    const input = this.deferred.get(itemId) ?? null;
+  peekDeferred(_orgId: string, itemId: string): string | null {
+    return this.deferred.get(itemId) ?? null;
+  }
+
+  dropDeferred(_orgId: string, itemId: string): void {
     this.deferred.delete(itemId);
-    return input;
   }
 }
 

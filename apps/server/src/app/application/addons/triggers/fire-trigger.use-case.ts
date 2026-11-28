@@ -193,10 +193,17 @@ export class FireTriggerUseCase {
     if (dispatched.outcome !== 'busy') {
       return dispatched;
     }
+    if (!target.agentId) {
+      this.logger.warn(
+        { orgId: input.orgId, instanceId: input.instanceId, runKey: input.runKey },
+        'busy trigger fire cannot be queued: target agent is missing',
+      );
+      return { outcome: 'failed', runId: null };
+    }
     const enqueued = await this.executor.enqueueThreadMessage(input.orgId, {
       threadId: context.threadId,
       text,
-      targetAgentIds: [target.agentId ?? ''],
+      targetAgentIds: [target.agentId],
       origin: TRIGGER_HUMAN_ORIGIN,
       clientEventId: `trigger-fire:${input.instanceId}:${input.runKey}`,
       threadScoped: true,

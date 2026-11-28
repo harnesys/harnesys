@@ -90,7 +90,7 @@ export function prepareHandoff(
       `"${agentId}" has no model configured; handoff would strand the thread. Set its model in the project UI first.`,
     );
   }
-  const plan = compileOrThrow(def);
+  const plan = compileOrThrow(def, parent.logger);
   const startNodeId = Object.entries(plan.nodes).find(([, n]) => n.type === 'core:start')?.[0];
   if (!startNodeId) {
     throw codedRunError('start_count', `handoff target "${agentId}" missing start`);

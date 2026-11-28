@@ -39,8 +39,12 @@ export class TriggerScriptRunRepositoryAdapter extends TriggerScriptRunRepositor
     this.withStore(orgId, (store) => store.saveDeferred(itemId, inputJson));
   }
 
-  override takeDeferred(orgId: string, itemId: string): string | null {
-    return this.withStore(orgId, (store) => store.takeDeferred(itemId));
+  override peekDeferred(orgId: string, itemId: string): string | null {
+    return this.withStore(orgId, (store) => store.peekDeferred(itemId));
+  }
+
+  override dropDeferred(orgId: string, itemId: string): void {
+    this.withStore(orgId, (store) => store.dropDeferred(itemId));
   }
 
   private withStore<T>(orgId: string, fn: (store: TriggerScriptRunStore) => T): T {

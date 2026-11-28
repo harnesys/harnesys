@@ -21,13 +21,14 @@ export function deliverDeferred(
   runId: string,
   deps: DeferredPostDeps,
 ): void {
-  const raw = deps.runs.takeDeferred(orgId, itemId);
+  const raw = deps.runs.peekDeferred(orgId, itemId);
   if (raw === null) {
     return;
   }
   const payload = parseDeferredInput(raw);
   if (payload === null) {
     deps.logger.warn({ orgId, itemId, runId }, 'deferred trigger post payload invalid');
+    deps.runs.dropDeferred(orgId, itemId);
     return;
   }
   deps.registerPost({
@@ -36,6 +37,7 @@ export function deliverDeferred(
     cwd: payload.cwd,
     runId,
   });
+  deps.runs.dropDeferred(orgId, itemId);
 }
 
 function parseDeferredInput(raw: string): DeferredPostPayload | null {

@@ -1,3 +1,4 @@
+import type { Logger } from '@harnesys/brix';
 import type { RunAcceptedResponse } from '@harnesys/contracts';
 import {
   RUN_NON_TERMINAL,
@@ -25,6 +26,7 @@ export interface ThreadQueueDrainerDeps {
   lifecycle: Pick<RunLifecycleStore, 'activeByThread' | 'get'>;
   send: (input: SendThreadMessageInput) => Promise<RunAcceptedResponse>;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
+  logger?: Logger;
 }
 
 export interface ThreadQueueRuntimeDeps {
@@ -35,6 +37,7 @@ export interface ThreadQueueRuntimeDeps {
   requestedModes: Map<string, string | undefined>;
   kick: () => void;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
+  logger?: Logger;
 }
 
 export function createThreadQueueDrainer(
@@ -51,6 +54,7 @@ export function createThreadQueueDrainer(
         db: runtime.db,
         lifecycle: runtime.lifecycle,
         onDelivered: runtime.onDelivered,
+        ...(runtime.logger === undefined ? {} : { logger: runtime.logger }),
         send: (input) =>
           sendThreadMessage(
             {
@@ -123,8 +127,11 @@ export async function drainThreadMessageQueue(
 }
 
 async function steeringTargetIsLive(deps: ThreadQueueDrainerDeps, runId: string): Promise<boolean> {
-  const target = await deps.lifecycle.get(runId).catch(() => null);
-  return target !== null && RUN_NON_TERMINAL.includes(target.status);
+  const target = await deps.lifecycle.get(runId);
+  if (target === null) {
+    return false;
+  }
+  return RUN_NON_TERMINAL.includes(target.status);
 }
 
 async function deliverQueuedThreadMessage(
@@ -137,8 +144,9 @@ async function deliverQueuedThreadMessage(
     throw new ThreadValidationException(`queued message has no target agent: ${item.itemId}`);
   }
   markThreadMessageDelivered(deps.db, item.itemId, new Date().toISOString());
+  let accepted: RunAcceptedResponse;
   try {
-    const accepted = await deps.send({
+    accepted = await deps.send({
       threadId: item.threadId,
       agentId,
       text: item.text,
@@ -149,8 +157,6 @@ async function deliverQueuedThreadMessage(
       ...(item.quote ? { quote: item.quote } : {}),
       ...(item.threadSeq !== null ? { triggerThreadSeq: item.threadSeq } : {}),
     });
-    deps.onDelivered(item, accepted.runId);
-    return accepted.runId;
   } catch (error) {
     clearThreadMessageDelivered(deps.db, item.itemId);
     if (isThreadBusyError(error)) {
@@ -158,6 +164,19 @@ async function deliverQueuedThreadMessage(
     }
     throw error;
   }
+  try {
+    deps.onDelivered(item, accepted.runId);
+  } catch (error) {
+    deps.logger?.warn(
+      {
+        itemId: item.itemId,
+        runId: accepted.runId,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      'deferred post registration failed after delivery',
+    );
+  }
+  return accepted.runId;
 }
 
 function isThreadBusyError(error: unknown): boolean {
