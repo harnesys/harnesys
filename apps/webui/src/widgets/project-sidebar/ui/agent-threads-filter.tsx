@@ -95,7 +95,7 @@ export function AgentThreadsFilterMenu({ agentId }: { agentId: string }) {
             onCheckedChange={() => toggleShowFinished(agentId)}
             data-testid={`agent-threads-filter-${agentId}-show-finished`}
           >
-            Show finished
+            {showFinished ? 'Hide finished' : 'Show finished'}
           </DropdownMenuCheckboxItem>
         </DropdownMenuGroup>
         {filtered ? (

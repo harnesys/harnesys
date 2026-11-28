@@ -86,18 +86,19 @@ export function applyDeskEvent(event: DeskEvent, nav?: DeskEventNavigation): voi
     case 'issue-rule-notification': {
       playNotifySound({ kind: 'board-rule-raised', issueId: event.issueId, text: event.text });
       const issue = useIssueStore.getState().byId(event.issueId);
+      const open = () => {
+        if (nav) {
+          nav.navigate(studioPath.board(nav.orgId, event.boardId));
+          useIssueDrawerStore.getState().openIssue(event.issueId);
+        }
+      };
       toast.add({
         title: issue?.title ?? 'Board rule',
         description: event.text,
         ...(nav
           ? {
-              action: {
-                label: 'Open',
-                onClick: () => {
-                  nav.navigate(studioPath.board(nav.orgId, event.boardId));
-                  useIssueDrawerStore.getState().openIssue(event.issueId);
-                },
-              },
+              actionProps: { children: 'Open', onClick: open },
+              data: { onClick: open },
             }
           : {}),
       });

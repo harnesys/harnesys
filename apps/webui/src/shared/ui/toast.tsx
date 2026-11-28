@@ -11,7 +11,11 @@ import type * as React from 'react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 
-const toast = ToastPrimitive.createToastManager();
+export interface AppToastData {
+  onClick?: () => void;
+}
+
+const toast = ToastPrimitive.createToastManager<AppToastData>();
 function ToastProvider({ ...props }: ToastPrimitive.Provider.Props) {
   return <ToastPrimitive.Provider {...props} />;
 }
@@ -151,20 +155,49 @@ function ToastIcon({ type }: { type: string | undefined }) {
   );
 }
 function ToastList() {
-  const { toasts } = ToastPrimitive.useToastManager();
-  return toasts.map((toastItem) => (
-    <Toast key={toastItem.id} toast={toastItem}>
-      <ToastContent>
-        <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <ToastTitle />
-          <ToastDescription />
-        </div>
-        <ToastAction />
-        <ToastClose />
-      </ToastContent>
-    </Toast>
-  ));
+  const { toasts } = ToastPrimitive.useToastManager<AppToastData>();
+  return toasts.map((toastItem) => {
+    const onToastClick = toastItem.data?.onClick;
+    return (
+      <Toast
+        key={toastItem.id}
+        toast={toastItem}
+        {...(onToastClick
+          ? {
+              className: 'cursor-pointer',
+              onClick: (event: React.MouseEvent<HTMLDivElement>) => {
+                if (
+                  event.currentTarget.hasAttribute('data-swipe-direction') ||
+                  event.currentTarget.hasAttribute('data-ending-style')
+                ) {
+                  return;
+                }
+                const target = event.target as HTMLElement;
+                if (target.closest('[data-slot="toast-close"]')) {
+                  return;
+                }
+                if (target.closest('[data-slot="toast-action"]')) {
+                  toast.close(toastItem.id);
+                  return;
+                }
+                onToastClick();
+                toast.close(toastItem.id);
+              },
+            }
+          : {})}
+      >
+        <ToastContent>
+          <ToastIcon type={toastItem.type} />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <ToastTitle />
+            <ToastDescription />
+          </div>
+          <ToastAction />
+          <ToastClose />
+        </ToastContent>
+      </Toast>
+    );
+  });
 }
 function Toaster({ children, toastManager = toast, ...props }: ToastPrimitive.Provider.Props) {
   return (

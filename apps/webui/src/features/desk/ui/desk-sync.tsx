@@ -6,13 +6,12 @@ import { useActiveOrgStore, useOrgActivityStore } from '@/entities/org-machine';
 import { permissionRulesQueryKey } from '@/entities/permission-rule/api/permission-rule';
 import { useProjects } from '@/entities/project';
 import { useSessionStore } from '@/entities/session';
-import { toClientThread, useThreadStore } from '@/entities/thread';
-import { syncRunStateFromThread } from '@/features/send-message/model/sync-run-state';
+import { useThreadStore } from '@/entities/thread';
 import {
   dispatchThreadEvents,
   resyncThreadEvents,
 } from '@/features/send-message/model/thread-events';
-import { appMetaQuery, listThreads, watchDeskEvents, watchThreadErrors } from '@/shared/api';
+import { appMetaQuery, watchDeskEvents, watchThreadErrors } from '@/shared/api';
 import {
   watchApprovalEvents,
   watchResync,
@@ -37,6 +36,14 @@ import { hydrateDeskChrome } from '../model/desk-chrome';
 import { deskTerminalsKey } from '../model/desk-queries';
 import { useDeskOrgExtrasSync, useDeskReady, useDeskStoreSync } from '../model/desk-store-sync';
 import { refreshThread } from '../model/refresh-thread';
+import {
+  createRunToastNav,
+  toastApprovalRequested,
+  toastRunFailed,
+  toastRunFinished,
+  toastRunWaiting,
+} from '../model/run-attention-toast';
+import { syncThreadsFromServer } from '../model/sync-threads';
 export function DeskSync() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -179,6 +186,7 @@ export function DeskSync() {
     if (!activeOrgId) {
       return;
     }
+    const nav = createRunToastNav(activeOrgId, (to) => void navigate(to));
     return watchThreadErrors((eventOrgId, event) => {
       if (eventOrgId !== activeOrgId) {
         return;
@@ -195,15 +203,18 @@ export function DeskSync() {
           threadId: event.threadId,
           viewing: useThreadStore.getState().isViewingAtEnd?.(event.threadId) ?? false,
         });
+        toastRunFailed(event.threadId, event.runId, event.message, nav);
         void refreshThread(event.threadId, { force: true });
         return;
       }
       if (event.type === 'parked') {
+        toastRunWaiting(event.threadId, event.runId, nav);
         void refreshThread(event.threadId, { force: true });
         void syncThreadsFromServer(activeOrgId);
         return;
       }
       if (event.type === 'finished') {
+        toastRunFinished(event.threadId, event.runId, event.status, nav);
         void refreshThread(event.threadId, { force: true });
         void syncThreadsFromServer(activeOrgId);
         return;
@@ -214,18 +225,20 @@ export function DeskSync() {
         return;
       }
     });
-  }, [activeOrgId]);
+  }, [activeOrgId, navigate]);
   useEffect(() => {
     if (!activeOrgId) {
       return;
     }
     ensureApprovalChimeUnlock();
+    const nav = createRunToastNav(activeOrgId, (to) => void navigate(to));
     return watchApprovalEvents((eventOrgId, frame) => {
       if (eventOrgId !== activeOrgId) {
         return;
       }
       if (frame.type === 'requested') {
         notifyApprovalRequested(frame.approval.id);
+        toastApprovalRequested(frame.approval, nav);
       }
       if (frame.type === 'decided') {
         void queryClient.invalidateQueries({
@@ -236,7 +249,7 @@ export function DeskSync() {
         void refreshThread(frame.approval.threadId);
       }
     });
-  }, [activeOrgId, queryClient]);
+  }, [activeOrgId, queryClient, navigate]);
   useEffect(() => {
     if (!activeOrgId) {
       return;
@@ -309,30 +322,6 @@ export function DeskSync() {
   return null;
 }
 
-async function syncThreadsFromServer(orgId: string): Promise<void> {
-  try {
-    const summaries = await listThreads(orgId);
-    const store = useThreadStore.getState();
-    for (const summary of summaries) {
-      const next = toClientThread(summary);
-      syncRunStateFromThread(next.id, next.activeRun ?? null);
-      const current = store.byId(next.id);
-      if (current && isEqualThreadState(current, next)) {
-        continue;
-      }
-      store.upsert(next);
-    }
-  } catch {
-    // best-effort refresh; desk hydrate covers the rest
-  }
-}
-
-function isEqualThreadState(
-  a: { updatedAt: string; activeRunId?: string | null; unread: boolean },
-  b: { updatedAt: string; activeRunId?: string | null; unread: boolean },
-): boolean {
-  return a.updatedAt === b.updatedAt && a.activeRunId === b.activeRunId && a.unread === b.unread;
-}
 function revealAgent(agentId: string): void {
   useAgentsDisplayStore.getState().expand(agentId);
 }
