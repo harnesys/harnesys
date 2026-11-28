@@ -2,6 +2,8 @@ import {
   cacheMissTokens,
   formatDuration,
   formatTokenCount,
+  formatTokensPerSecond,
+  inferenceSpeedTps,
   type MessageUsage,
   textOutputTokens,
   tokensLeft,
@@ -156,6 +158,7 @@ function LastStepRows({ usage }: { usage: MessageUsage }) {
   const cacheWrite = usage.cacheWriteTokens ?? 0;
   const reasoning = usage.reasoningTokens ?? 0;
   const cacheMiss = cacheMissTokens(usage);
+  const tps = inferenceSpeedTps(usage.generatedTokens, usage.durationMs);
   return (
     <>
       <StatRow label="Input (Cache Miss)" value={`${formatTokenCount(cacheMiss)} tok`} />
@@ -167,11 +170,13 @@ function LastStepRows({ usage }: { usage: MessageUsage }) {
       {reasoning > 0 ? (
         <StatRow label="Reasoning" value={`${formatTokenCount(reasoning)} tok`} />
       ) : null}
+      {tps !== null ? <StatRow label="Speed" value={formatTokensPerSecond(tps)} /> : null}
     </>
   );
 }
 function RollupRows({ rollup }: { rollup: UsageRollup }) {
   const cacheMiss = cacheMissTokens(rollup);
+  const tps = inferenceSpeedTps(rollup.generatedTokens, rollup.durationMs);
   return (
     <>
       {rollup.steps > 1 ? <StatRow label="Steps" value={String(rollup.steps)} /> : null}
@@ -187,6 +192,7 @@ function RollupRows({ rollup }: { rollup: UsageRollup }) {
         <StatRow label="Reasoning" value={`${formatTokenCount(rollup.reasoningTokens)} tok`} />
       ) : null}
       <StatRow label="Model time" value={formatDuration(rollup.durationMs)} />
+      {tps !== null ? <StatRow label="Speed" value={formatTokensPerSecond(tps)} /> : null}
       <StatRow label="Cost" value={rollup.priced > 0 ? `$${rollup.costUsd.toFixed(4)}` : '—'} />
     </>
   );

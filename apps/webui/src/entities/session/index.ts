@@ -67,6 +67,8 @@ export {
   estimateTokens,
   formatDuration,
   formatTokenCount,
+  formatTokensPerSecond,
+  inferenceSpeedTps,
   type MessageUsage,
   type OutputSplitInput,
   rollupUsage,

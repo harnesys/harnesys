@@ -83,6 +83,16 @@ export function formatTokenCount(value: number): string {
   }
   return String(value);
 }
+export function inferenceSpeedTps(generatedTokens: number, durationMs: number): number | null {
+  if (generatedTokens <= 0 || durationMs <= 0) {
+    return null;
+  }
+  return (generatedTokens * 1000) / durationMs;
+}
+export function formatTokensPerSecond(value: number): string {
+  const digits = value >= 100 ? 0 : 1;
+  return `${value.toFixed(digits)} tok/s`;
+}
 export function formatDuration(ms: number): string {
   if (ms < 1000) {
     return `${ms}ms`;
