@@ -177,6 +177,8 @@ No settings. Gate: `read` on the history/list/read paths.
 ### issues — boards, issues, dispatch
 No settings. No permission gate. Adds the `issue-workflow` tail note.
 
+Bulk writes take a batch field instead of repeated single calls: `issue_create` `issues`, `issue_move` `moves`, `issue_update` `updates`, `issue_comment` `comments`, `issue_dependency` `links`, `issue_nudge` `issueIds`, `issue_attachment_add` `attachments`, `label_create` `labels`, `label_delete` `labelIds`. Entries apply in order; the result reports per-entry `failed` and never blocks the rest.
+
 | Tool | Does |
 |---|---|
 | `issue_board_list` | List boards with statuses and automation rules. |

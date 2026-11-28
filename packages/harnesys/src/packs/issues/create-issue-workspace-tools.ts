@@ -6,7 +6,7 @@ import type {
   IssueUpdateInput,
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import { runBatch } from './batch.ts';
+import { BATCH_CALL_HINT, runBatch } from './batch.ts';
 import { DEPENDENCY_TYPES, ISSUE_TYPES } from './create-issue-tools.ts';
 import { runGuard } from './run-guard.ts';
 export interface CreateIssueWorkspaceToolsParams {
@@ -184,8 +184,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
   return [
     tool('issue_create', {
       group: 'issues',
-      description:
-        'Create an issue on a board (boardId from issue_board_list). Creating in a work column with an assignee fires that agent; open blockers suppress the firing (the issue is still created and assigned, the result carries fireSuppressed naming the blockers). dependencies adds blockers at creation. The issue location belongs to the issue, not to the agent: every run on it, by any agent it is handed to, uses the same source. Pass sourceId (source_list) and optional branch; without sourceId the issue runs in the organization Workspace (the isWorkspace entry in source_list). With a branch, a worktree for that branch is used when it exists, otherwise a checkout on that branch, otherwise the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch; in a batch a top-level boardId is the default for entries without their own; a batch reports { created, issues, failed }.',
+      description: `Create an issue on a board (boardId from issue_board_list). Creating in a work column with an assignee fires that agent; open blockers suppress the firing (the issue is still created and assigned, the result carries fireSuppressed naming the blockers). dependencies adds blockers at creation. The issue location belongs to the issue, not to the agent: every run on it, by any agent it is handed to, uses the same source. Pass sourceId (source_list) and optional branch; without sourceId the issue runs in the organization Workspace (the isWorkspace entry in source_list). With a branch, a worktree for that branch is used when it exists, otherwise a checkout on that branch, otherwise the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch; in a batch a top-level boardId is the default for entries without their own; a batch reports { created, issues, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -236,8 +235,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
     }),
     tool('issue_update', {
       group: 'issues',
-      description:
-        'Edit issues without changing their column: title, description, priority (1..4), type, labels, assigneeAgentId (use "unassign" to clear), dueDate (use "clear"), boardId, sourceId/branch for the issue location (use "clear" on sourceId to fall back to the organization Workspace), worktreeOnStatus. The location belongs to the issue: every agent it is handed to runs in the same place. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }.',
+      description: `Edit issues without changing their column: title, description, priority (1..4), type, labels, assigneeAgentId (use "unassign" to clear), dueDate (use "clear"), boardId, sourceId/branch for the issue location (use "clear" on sourceId to fall back to the organization Workspace), worktreeOnStatus. The location belongs to the issue: every agent it is handed to runs in the same place. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {

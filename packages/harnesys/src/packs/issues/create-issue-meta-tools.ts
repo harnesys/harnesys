@@ -11,7 +11,7 @@ import type {
   RuleTrigger,
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import { runBatch } from './batch.ts';
+import { BATCH_CALL_HINT, runBatch } from './batch.ts';
 import { BOARD_RULE_GUARDS_SCHEMA } from './board-rule-guards-schema.ts';
 import { ISSUE_TYPES } from './create-issue-tools.ts';
 import { runGuard } from './run-guard.ts';
@@ -83,8 +83,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     }),
     tool('label_create', {
       group: 'issues',
-      description:
-        'Create issue labels (unique title, optional color) for dispatch rules: one title or a labels batch. A batch applies one by one and reports { created, labels, failed }.',
+      description: `Create issue labels (unique title, optional color) for dispatch rules: one title or a labels batch. A batch applies one by one and reports { created, labels, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -187,8 +186,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     }),
     tool('label_delete', {
       group: 'issues',
-      description:
-        'Delete dispatch labels. Each is removed from all issues and column rules. This is irreversible: pass confirm=true. One labelId or a labelIds batch; a batch reports { deleted, failed }.',
+      description: `Delete dispatch labels. Each is removed from all issues and column rules. This is irreversible: pass confirm=true. One labelId or a labelIds batch; a batch reports { deleted, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {

@@ -55,6 +55,27 @@ Rules evaluate on `issue_created` and `status_entered` events, in `position` ord
 | `label_create` | Create a label |
 | `label_delete` | Delete a label |
 
+## Batch calls
+
+Every issue mutation tool takes a batch field, and one batched call is cheaper than the same
+number of single calls (fewer turns, one result to read):
+
+| Tool | Batch field | Result |
+|---|---|---|
+| `issue_create` | `issues` | `{ created, issues, failed }` |
+| `issue_move` | `moves` | `{ moved, failed, suppressed }` |
+| `issue_update` | `updates` | `{ updated, failed }` |
+| `issue_comment` | `comments` | `{ commented, failed }` |
+| `issue_dependency` | `links` | `{ linked, failed }` |
+| `issue_nudge` | `issueIds` | `{ nudged, failed }` |
+| `issue_attachment_add` | `attachments` | `{ attached, failed }` |
+| `label_create` | `labels` | `{ created, labels, failed }` |
+| `label_delete` | `labelIds` | `{ deleted, failed }` |
+
+Entries apply in order; a failed entry never blocks the others and is reported per entry. The
+single form and the batch form are mutually exclusive in one call. `issue_redispatch`, the
+`board_*` tools and reads have no batch form.
+
 `board_rule_save` defaults:
 
 - Create (no `ruleId`): appends at last `position`, `enabled: true`.
@@ -72,7 +93,8 @@ Stage labels: `dev`, `qa`, `review`.
 | Dispatch QA | `status_entered` (`in_review`) | `has_label: qa` | `assign_agent` → QA |
 | Notify owner | `status_entered` (`in_review`) | `has_label: review` | `notify_owner` |
 
-Flow: create issues with the matching stage label → move into the work column → the rule assigns and the agent fires → move to review for QA.
+Flow: create issues with the matching stage label (one `issues` batch) → move them into the work
+column (one `moves` batch) → the rule assigns and the agent fires → move to review for QA.
 
 ## Recipe: setting up automation
 
@@ -115,3 +137,4 @@ For keys that are not issue-bound, use the `signals` pack: agree on a key
 | Duplicate `assign_agent` rules on one column | Last by `position` wins |
 | Re-entering the same status to refire | Engine blocks repeats within one cascade |
 | Editing rules with `board_update` | It edits board fields only; rules go through `board_rule_save` |
+| One call per issue for a round of moves/comments/updates | Use the batch field (`moves`, `comments`, `updates`, …): one call, per-entry `failed` still reported |

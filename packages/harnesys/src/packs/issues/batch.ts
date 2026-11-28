@@ -4,6 +4,8 @@ export interface BatchOutcome<TItem, TFailure> {
   failed: TFailure[];
 }
 
+export const BATCH_CALL_HINT = 'Prefer one batched call for a group over one call per entry.';
+
 export async function runBatch<TEntry, TItem, TFailure>(
   entries: readonly TEntry[],
   emptyName: string,

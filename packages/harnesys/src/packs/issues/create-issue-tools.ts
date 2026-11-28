@@ -7,7 +7,7 @@ import type {
   IssueType,
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import { runBatch } from './batch.ts';
+import { BATCH_CALL_HINT, runBatch } from './batch.ts';
 import { runGuard } from './run-guard.ts';
 export const ISSUE_TYPES: IssueType[] = [
   'task',
@@ -87,8 +87,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
   return [
     tool('issue_move', {
       group: 'issues',
-      description:
-        'Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assignee override per entry (fires the new agent in a started column; omit to keep the current assignee) and optional comment per entry. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. A batch applies entries one by one and reports { moved, failed, suppressed }, suppressed listing entries that fired no agent.',
+      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assignee override per entry (fires the new agent in a started column; omit to keep the current assignee) and optional comment per entry. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. A batch applies entries one by one and reports { moved, failed, suppressed }, suppressed listing entries that fired no agent. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -128,8 +127,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     }),
     tool('issue_nudge', {
       group: 'issues',
-      description:
-        'Re-fire the assigned agent on work-column issues (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Resets the last-fired guard. A batch applies one by one and reports { nudged, failed }.',
+      description: `Re-fire the assigned agent on work-column issues (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Resets the last-fired guard. A batch applies one by one and reports { nudged, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -230,8 +228,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     }),
     tool('issue_comment', {
       group: 'issues',
-      description:
-        'Add comments to issues on behalf of this agent: one issueId/body or a comments batch. A batch applies one by one and reports { commented, failed }.',
+      description: `Add comments to issues on behalf of this agent: one issueId/body or a comments batch. A batch applies one by one and reports { commented, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {

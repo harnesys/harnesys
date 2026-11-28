@@ -54,8 +54,6 @@ export function ComposerTrailingControls({
   currentEffort,
   levels,
   onEffortChange,
-  verified,
-  showModelWarning,
   modelIncomplete,
   streaming,
   canSend,
@@ -104,17 +102,17 @@ export function ComposerTrailingControls({
           onChange={onEffortChange}
         />
       ) : null}
-      {modelControls && !verified && showModelWarning ? (
-        <UnverifiedModelCard modelName={findModelLabel(modelId, providers)}>
-          <button
-            type="button"
-            className="inline-flex size-7 items-center justify-center text-status-warn transition-colors hover:text-status-warn/75 focus-visible:outline-none"
-            data-testid="model-unverified"
-          >
-            <TriangleAlertIcon className="size-3.5" />
-          </button>
-        </UnverifiedModelCard>
-      ) : null}
+      {/*{modelControls && !verified && showModelWarning ? (*/}
+      {/*  <UnverifiedModelCard modelName={findModelLabel(modelId, providers)}>*/}
+      {/*    <button*/}
+      {/*      type="button"*/}
+      {/*      className="inline-flex size-7 items-center justify-center text-status-warn transition-colors hover:text-status-warn/75 focus-visible:outline-none"*/}
+      {/*      data-testid="model-unverified"*/}
+      {/*    >*/}
+      {/*      <TriangleAlertIcon className="size-3.5" />*/}
+      {/*    </button>*/}
+      {/*  </UnverifiedModelCard>*/}
+      {/*) : null}*/}
       {modelIncomplete ? (
         <UnverifiedModelCard
           modelName={findModelLabel(modelId, providers)}
