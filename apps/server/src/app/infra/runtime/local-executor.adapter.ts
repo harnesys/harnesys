@@ -9,6 +9,7 @@ import type {
   TruncateThreadResult,
 } from 'harnesys';
 import { AutomationAdminPort } from 'harnesys';
+import { RunTriggerScriptsUseCase } from '../../application/addons/triggers/run-trigger-scripts.use-case.ts';
 import { RecordBrowserLoginResultUseCase } from '../../application/browser-login/record-browser-login-result.use-case.ts';
 import { resolveMcpVaultEntry } from '../../application/mcp/resolve-mcp-vault-placeholders.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
@@ -53,6 +54,8 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
 import {
   type CompactThreadResult,
+  type EnqueueLocalThreadMessageInput,
+  type EnqueueLocalThreadMessageResult,
   LocalExecutorPort,
   type SendLocalRunInput,
   type ThreadQueueDrainResult,
@@ -64,6 +67,7 @@ import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-part
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
 import { browserLoginDepsOf, engineSnapshotDepsOf } from './browser-login-runtime.deps.ts';
+import { sendInputOf } from './local-executor-send.ts';
 import { openOrgRuntime } from './org-runtime.ts';
 import type { OrgRuntime } from './org-runtime.types.ts';
 import {
@@ -123,6 +127,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     private readonly claims: EventClaimPort,
     private readonly commands: NodeCommandQueuePort,
     private readonly log: Logger,
+    private readonly triggerScripts: RunTriggerScriptsUseCase,
     private readonly browserHost?: BrowserHostPort,
     private readonly lsp?: LspPort,
     private readonly modelQuotaFactory?: ModelQuotaFactoryPort,
@@ -209,6 +214,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       deskEvents: this.deskEvents,
       terminalSessions: this.terminalSessions,
       triggerInstances: this.triggerInstances,
+      triggerScripts: this.triggerScripts,
       automations: this.automations,
       knowledge: {
         search: this.knowledgeSearch,
@@ -240,24 +246,15 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
 
   async send(input: SendLocalRunInput): Promise<RunAcceptedResponse> {
     const rt = await this.ensure(input.orgId);
-    return rt.send({
-      threadId: input.threadId,
-      text: input.text,
-      effort: input.effort,
-      ...(input.mode ? { mode: input.mode } : {}),
-      ...(input.quote ? { quote: input.quote } : {}),
-      attachments: input.attachments,
-      ...(input.skills?.length ? { skills: input.skills } : {}),
-      clientEventId: input.clientEventId,
-      ...(input.origin ? { origin: input.origin } : {}),
-      correlationId: input.correlationId,
-      ...(input.environment ? { environment: input.environment } : {}),
-      ...(input.isolation ? { isolation: input.isolation } : {}),
-      ...(input.branch ? { branch: input.branch } : {}),
-      ...(input.attribution ? { attribution: input.attribution } : {}),
-      agentId: input.agentId,
-      ...(input.triggerThreadSeq !== undefined ? { triggerThreadSeq: input.triggerThreadSeq } : {}),
-    });
+    return rt.send(sendInputOf(input));
+  }
+
+  async enqueueThreadMessage(
+    orgId: string,
+    input: EnqueueLocalThreadMessageInput,
+  ): Promise<EnqueueLocalThreadMessageResult> {
+    const rt = await this.ensure(orgId);
+    return rt.enqueueMessage(input);
   }
 
   async compact(

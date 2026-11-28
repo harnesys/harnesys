@@ -13,6 +13,7 @@ import {
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
 import { type ApprovalResumeSweep, createApprovalResumeSweep } from './approval-resume-sweep.ts';
 import { createAwaitSignalCheck } from './await-signal-resolvers.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
@@ -267,6 +268,8 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     requestedSkills: sessionRequested,
     requestedModes: sessionRequestedModes,
     kick: runControl.kick,
+    onDelivered: (item, runId) =>
+      deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
   });
   const compactGuard = createOrgCompactGuard({
     runCompact: (threadId, guardSignal, onRun) =>
@@ -289,6 +292,11 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     feed,
     sessionFor,
     send: (input) => sendThreadMessage(runControl, input),
+    enqueueMessage: (input) => {
+      const result = enqueueThreadMessage(session.db, input);
+      drainThreadQueueSoon(drainMessageQueue, runControl.kick, input.threadId);
+      return result;
+    },
     compact: (threadId, signal, onRun) => compactGuard.compact(threadId, signal, onRun),
     cancelCompact: (threadId) => compactGuard.cancelCompact(threadId),
     undoThreadCompact: (threadId) => compactGuard.undoThreadCompact(threadId),
@@ -296,9 +304,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     cancel: (runId) =>
       cancelThreadRun({ ...runControl, abortRun: (id) => engine.abort(id) }, runId),
     retry: (runId) => retryThreadRun(runControl, runId),
-    stream(runId, fromSeq = 0) {
-      return feed.subscribe(runId, fromSeq);
-    },
+    stream: (runId, fromSeq = 0) => feed.subscribe(runId, fromSeq),
     async truncateThread(threadId, threadSeq) {
       return truncateThreadHistory(
         { lifecycle: runLifecycle, events: runEvents, sessions: threadSessions, sessionFor },

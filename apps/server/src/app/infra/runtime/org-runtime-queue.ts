@@ -18,6 +18,7 @@ export interface ThreadQueueDrainerDeps {
   db: OrgSqliteDb;
   lifecycle: Pick<RunLifecycleStore, 'activeByThread'>;
   send: (input: SendThreadMessageInput) => Promise<RunAcceptedResponse>;
+  onDelivered: (item: QueuedThreadMessage, runId: string) => void;
 }
 
 export interface ThreadQueueRuntimeDeps {
@@ -27,6 +28,7 @@ export interface ThreadQueueRuntimeDeps {
   requestedSkills: Map<string, string[]>;
   requestedModes: Map<string, string | undefined>;
   kick: () => void;
+  onDelivered: (item: QueuedThreadMessage, runId: string) => void;
 }
 
 export function createThreadQueueDrainer(
@@ -42,6 +44,7 @@ export function createThreadQueueDrainer(
       {
         db: runtime.db,
         lifecycle: runtime.lifecycle,
+        onDelivered: runtime.onDelivered,
         send: (input) =>
           sendThreadMessage(
             {
@@ -118,6 +121,7 @@ async function deliverQueuedThreadMessage(
       ...(item.quote ? { quote: item.quote } : {}),
       ...(item.threadSeq !== null ? { triggerThreadSeq: item.threadSeq } : {}),
     });
+    deps.onDelivered(item, accepted.runId);
     return accepted.runId;
   } catch (error) {
     clearThreadMessageDelivered(deps.db, item.itemId);

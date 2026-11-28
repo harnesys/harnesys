@@ -54,11 +54,42 @@ export type CompactThreadResult =
   | ({ compacted: true } & CompactionCompleted)
   | { compacted: false; reason?: CompactSkipReason };
 
+export interface EnqueueLocalThreadMessageAuthor {
+  provider: string;
+  providerUserId: string;
+  displayName: string;
+}
+
+export interface EnqueueLocalThreadMessageInput {
+  threadId: string;
+  threadSeq?: number | null;
+  text: string;
+  attachments?: Attachment[] | null;
+  origin?: string | null;
+  clientEventId?: string | null;
+  mode?: string | null;
+  quote?: MessageQuote | null;
+  author?: EnqueueLocalThreadMessageAuthor | null;
+  targetAgentIds?: string[];
+  threadScoped?: boolean;
+  targetRunId?: string | null;
+}
+
+export interface EnqueueLocalThreadMessageResult {
+  threadSeq: number | null;
+  itemIds: string[];
+  duplicate: boolean;
+}
+
 export abstract class LocalExecutorPort {
   abstract lifecycle(orgId: string): Promise<RunLifecycleStore>;
   abstract events(orgId: string): Promise<RunEventStore>;
   abstract sessionFor(orgId: string, threadId: string, agentId: string): Promise<SessionHandle>;
   abstract send(input: SendLocalRunInput): Promise<RunAcceptedResponse>;
+  abstract enqueueThreadMessage(
+    orgId: string,
+    input: EnqueueLocalThreadMessageInput,
+  ): Promise<EnqueueLocalThreadMessageResult>;
   abstract compact(
     orgId: string,
     threadId: string,

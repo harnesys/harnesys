@@ -3,11 +3,13 @@ import { type HookRunStatus, type TriggerGateVerdict, type TriggerPost } from '@
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerScriptRunRepositoryPort } from '../../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import { RunCwdResolverPort } from '../../../domain/thread/run-cwd.port.ts';
+import { deliverDeferred } from './trigger-deferred-post.ts';
 import {
   harnessEnv,
   type PostContext,
   parseContext,
   parsePost,
+  postContextOf,
   stdinDoc,
   summaryOf,
   type TriggerRunStatus,
@@ -29,6 +31,7 @@ import {
   type JobScriptRunOutcome,
   type PostIdentity,
   type PreScriptRunOutcome,
+  type RegisterDeferredPostInput,
   type RegisterPostScriptInput,
   type RunBase,
   type RunJobScriptInput,
@@ -180,14 +183,20 @@ export class RunTriggerScriptsUseCase {
       runId: input.runId,
       cwd: input.cwd,
       postJson: JSON.stringify(input.post),
-      contextJson: JSON.stringify({
-        triggerId: input.context.triggerId,
-        threadId: input.context.threadId,
-        agentId: input.context.agentId,
-        ...(input.context.payload === undefined ? {} : { payload: input.context.payload }),
-        firedAt: input.context.firedAt,
-      } satisfies PostContext),
+      contextJson: JSON.stringify(postContextOf(input.context)),
       createdAt: new Date().toISOString(),
+    });
+  }
+
+  registerDeferredPost(input: RegisterDeferredPostInput): void {
+    this.runs.saveDeferred(input.context.orgId, input.itemId, JSON.stringify(input));
+  }
+
+  deliverDeferredPost(orgId: string, itemId: string, runId: string): void {
+    deliverDeferred(orgId, itemId, runId, {
+      runs: this.runs,
+      logger: this.logger,
+      registerPost: (input) => this.registerPost(input),
     });
   }
 
@@ -213,14 +222,7 @@ export class RunTriggerScriptsUseCase {
       return;
     }
     void this.executePost(
-      {
-        ...identity,
-        triggerId: context.triggerId,
-        threadId: context.threadId,
-        agentId: context.agentId,
-        ...(context.payload === undefined ? {} : { payload: context.payload }),
-        firedAt: context.firedAt,
-      },
+      { ...identity, ...postContextOf(context) },
       post,
       input.cwd,
       null,

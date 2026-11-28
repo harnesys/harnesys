@@ -130,6 +130,9 @@ export class FakeExecutor extends LocalExecutorPort {
   send(): Promise<never> {
     return Promise.reject(new Error('not used'));
   }
+  enqueueThreadMessage(): never {
+    throw new Error('not used');
+  }
   compact(): Promise<never> {
     return Promise.reject(new Error('not used'));
   }

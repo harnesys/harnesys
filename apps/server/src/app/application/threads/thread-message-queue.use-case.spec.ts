@@ -60,6 +60,7 @@ class StubExecutor extends LocalExecutorPort {
   events = (): Promise<never> => Promise.reject(new Error('not used'));
   sessionFor = (): Promise<never> => Promise.reject(new Error('not used'));
   send = (): Promise<never> => Promise.reject(new Error('not used'));
+  enqueueThreadMessage = (): Promise<never> => Promise.reject(new Error('not used'));
   compact = (): Promise<never> => Promise.reject(new Error('not used'));
   cancelCompact = (): Promise<never> => Promise.reject(new Error('not used'));
   undoThreadCompact = (): Promise<never> => Promise.reject(new Error('not used'));

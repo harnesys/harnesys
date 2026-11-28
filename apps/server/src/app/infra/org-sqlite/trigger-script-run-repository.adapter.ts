@@ -35,6 +35,14 @@ export class TriggerScriptRunRepositoryAdapter extends TriggerScriptRunRepositor
     this.withStore(orgId, (store) => store.removePendingForInstance(orgId, instanceId));
   }
 
+  override saveDeferred(orgId: string, itemId: string, inputJson: string): void {
+    this.withStore(orgId, (store) => store.saveDeferred(itemId, inputJson));
+  }
+
+  override takeDeferred(orgId: string, itemId: string): string | null {
+    return this.withStore(orgId, (store) => store.takeDeferred(itemId));
+  }
+
   private withStore<T>(orgId: string, fn: (store: TriggerScriptRunStore) => T): T {
     const session = openOrgSqlite(this.layout, orgId);
     try {

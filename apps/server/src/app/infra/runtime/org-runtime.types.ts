@@ -55,6 +55,8 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
 import type {
   CompactThreadResult,
+  EnqueueLocalThreadMessageInput,
+  EnqueueLocalThreadMessageResult,
   ThreadQueueDrainResult,
 } from '../../domain/thread/local-executor.port.ts';
 import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
@@ -69,29 +71,32 @@ import type { OrgSkillsDeps } from './packs/org-skills.pack.port.ts';
 import type { OrgSourcesDeps } from './packs/org-sources.pack.port.ts';
 import type { SignalToolsDeps } from './packs/signal-tools.holder.ts';
 
+export interface OrgRuntimeSendInput {
+  threadId: string;
+  text?: string;
+  effort?: string;
+  mode?: string;
+  attachments?: Attachment[];
+  skills?: string[];
+  clientEventId?: string;
+  origin?: string;
+  correlationId?: string;
+  environment?: RunEnvironment;
+  isolation?: RunIsolation;
+  branch?: string;
+  attribution?: RunAttribution;
+  agentId: string;
+  triggerThreadSeq?: number;
+}
+
 export interface OrgRuntime {
   orgId: string;
   lifecycle: RunLifecycleStore;
   events: RunEventStore;
   feed: RunEventFeed;
   sessionFor(threadId: string, agentId: string): Promise<SessionHandle>;
-  send(input: {
-    threadId: string;
-    text?: string;
-    effort?: string;
-    mode?: string;
-    attachments?: Attachment[];
-    skills?: string[];
-    clientEventId?: string;
-    origin?: string;
-    correlationId?: string;
-    environment?: RunEnvironment;
-    isolation?: RunIsolation;
-    branch?: string;
-    attribution?: RunAttribution;
-    agentId: string;
-    triggerThreadSeq?: number;
-  }): Promise<RunAcceptedResponse>;
+  send(input: OrgRuntimeSendInput): Promise<RunAcceptedResponse>;
+  enqueueMessage(input: EnqueueLocalThreadMessageInput): EnqueueLocalThreadMessageResult;
   compact(
     threadId: string,
     signal?: AbortSignal,
@@ -152,6 +157,7 @@ export interface OrgRuntimeDeps {
   deskEvents?: DeskEventsPort;
   terminalSessions?: TerminalSessionsPort;
   triggerInstances?: TriggerInstanceRepositoryPort;
+  triggerScripts: { deliverDeferredPost(orgId: string, itemId: string, runId: string): void };
   automations?: AutomationAdminPort;
   knowledge?: OrgKnowledgeDeps;
   issues?: OrgIssueDeps;

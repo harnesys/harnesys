@@ -39,6 +39,10 @@ interface PendingPostRecord {
   created_at: string;
 }
 
+interface DeferredPostRecord {
+  input_json: string;
+}
+
 export class TriggerScriptRunStore {
   constructor(private readonly db: Database) {}
 
@@ -128,6 +132,26 @@ export class TriggerScriptRunStore {
     this.db
       .query('DELETE FROM addon_trigger_pending_posts WHERE org_id = ? AND instance_id = ?')
       .run(orgId, instanceId);
+  }
+
+  saveDeferred(itemId: string, inputJson: string): void {
+    this.db
+      .query(
+        `INSERT OR REPLACE INTO addon_trigger_deferred_posts (item_id, input_json, created_at)
+         VALUES (?, ?, ?)`,
+      )
+      .run(itemId, inputJson, new Date().toISOString());
+  }
+
+  takeDeferred(itemId: string): string | null {
+    const record = this.db
+      .query('SELECT input_json FROM addon_trigger_deferred_posts WHERE item_id = ?')
+      .get(itemId) as DeferredPostRecord | null;
+    if (record === null) {
+      return null;
+    }
+    this.db.query('DELETE FROM addon_trigger_deferred_posts WHERE item_id = ?').run(itemId);
+    return record.input_json;
   }
 }
 

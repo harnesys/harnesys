@@ -48,6 +48,13 @@ export interface RegisterPostScriptInput {
   cwd: string | null;
 }
 
+export interface RegisterDeferredPostInput {
+  itemId: string;
+  context: TriggerScriptContext;
+  post: TriggerPost;
+  cwd: string | null;
+}
+
 export interface RunPostNowInput {
   context: TriggerScriptContext;
   post: TriggerPost;

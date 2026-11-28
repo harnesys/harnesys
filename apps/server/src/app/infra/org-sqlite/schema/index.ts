@@ -14,6 +14,7 @@ export {
   addonBindingsTable,
   addonJobStateTable,
   addonTransportBindingsTable,
+  addonTriggerDeferredPostsTable,
   addonTriggerFiresTable,
   addonTriggerInstancesTable,
   type OrgAddonInsert,

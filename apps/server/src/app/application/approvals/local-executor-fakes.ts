@@ -66,6 +66,10 @@ export class StubLocalExecutor extends LocalExecutorPort {
     throw new Error('not used');
   }
 
+  enqueueThreadMessage(): never {
+    throw new Error('not used');
+  }
+
   compact(): never {
     throw new Error('not used');
   }
@@ -161,6 +165,10 @@ export class RecordingExecutor extends LocalExecutorPort {
   }
 
   send(): never {
+    throw new Error('not used');
+  }
+
+  enqueueThreadMessage(): never {
     throw new Error('not used');
   }
 

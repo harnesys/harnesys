@@ -178,6 +178,9 @@ export class StubExecutor extends LocalExecutorPort {
   send(_input: SendLocalRunInput): Promise<RunAcceptedResponse> {
     throw new Error('not used');
   }
+  enqueueThreadMessage(): never {
+    throw new Error('not used');
+  }
   compact = (): Promise<CompactThreadResult> => Promise.reject(new Error('not used'));
   cancelCompact = (): Promise<boolean> => Promise.resolve(false);
   undoThreadCompact = (): Promise<SessionEvent> => Promise.reject(new Error('not used'));

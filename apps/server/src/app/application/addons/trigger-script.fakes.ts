@@ -48,6 +48,7 @@ export class FakeRunCwd extends RunCwdResolverPort {
 export class FakeScriptRuns extends TriggerScriptRunRepositoryPort {
   recorded: TriggerScriptRunInput[] = [];
   pending = new Map<string, TriggerScriptPendingPost>();
+  deferred = new Map<string, string>();
 
   record(input: TriggerScriptRunInput): void {
     this.recorded.push(input);
@@ -73,6 +74,16 @@ export class FakeScriptRuns extends TriggerScriptRunRepositoryPort {
         this.pending.delete(runId);
       }
     }
+  }
+
+  saveDeferred(_orgId: string, itemId: string, inputJson: string): void {
+    this.deferred.set(itemId, inputJson);
+  }
+
+  takeDeferred(_orgId: string, itemId: string): string | null {
+    const input = this.deferred.get(itemId) ?? null;
+    this.deferred.delete(itemId);
+    return input;
   }
 }
 

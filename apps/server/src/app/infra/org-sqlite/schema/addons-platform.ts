@@ -74,6 +74,12 @@ export const addonTriggerFiresTable = sqliteTable(
   }),
 );
 
+export const addonTriggerDeferredPostsTable = sqliteTable('addon_trigger_deferred_posts', {
+  itemId: text('item_id').primaryKey(),
+  inputJson: text('input_json').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
 export const addonJobStateTable = sqliteTable(
   'addon_job_state',
   {

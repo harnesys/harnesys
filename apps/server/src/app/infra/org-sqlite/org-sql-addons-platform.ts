@@ -93,6 +93,14 @@ CREATE INDEX IF NOT EXISTS addon_trigger_pending_posts_instance
   ON addon_trigger_pending_posts (org_id, instance_id);
 `;
 
+export const CREATE_ADDON_TRIGGER_DEFERRED_POSTS_SQL = `
+CREATE TABLE IF NOT EXISTS addon_trigger_deferred_posts (
+  item_id    TEXT PRIMARY KEY NOT NULL,
+  input_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+`;
+
 export const CREATE_ADDON_JOB_STATE_SQL = `
 CREATE TABLE IF NOT EXISTS addon_job_state (
   org_id      TEXT NOT NULL,
@@ -191,6 +199,7 @@ export function ensureAddonsPlatformSchema(exec: (sql: string) => void): void {
   exec(CREATE_ADDON_TRIGGER_FIRES_SQL);
   exec(CREATE_ADDON_TRIGGER_SCRIPT_RUNS_SQL);
   exec(CREATE_ADDON_TRIGGER_PENDING_POSTS_SQL);
+  exec(CREATE_ADDON_TRIGGER_DEFERRED_POSTS_SQL);
   exec(CREATE_ADDON_JOB_STATE_SQL);
   exec(CREATE_ADDON_TRANSPORT_BINDINGS_SQL);
   exec(CREATE_ADDON_TRANSPORT_SESSIONS_SQL);

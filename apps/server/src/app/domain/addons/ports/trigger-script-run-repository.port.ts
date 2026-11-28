@@ -56,4 +56,8 @@ export abstract class TriggerScriptRunRepositoryPort {
   abstract takePending(orgId: string, runId: string): TriggerScriptPendingPost | null;
 
   abstract removePendingForInstance(orgId: string, instanceId: string): void;
+
+  abstract saveDeferred(orgId: string, itemId: string, inputJson: string): void;
+
+  abstract takeDeferred(orgId: string, itemId: string): string | null;
 }

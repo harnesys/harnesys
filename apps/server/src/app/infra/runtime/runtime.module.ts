@@ -1,5 +1,6 @@
 import { Module } from '@harnesys/brix';
 import { SignalStorePort, SignalWakePort } from 'harnesys';
+import { AddonsApplicationModule } from '../../application/addons/addons-application.module.ts';
 import { BrowserLoginUseCaseModule } from '../../application/browser-login/browser-login.use-case.module.ts';
 import { PlanEventsPort } from '../../domain/plan/plan-events.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
@@ -45,6 +46,7 @@ import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
     SkillsModule,
     ThreadModule,
     AgentModule,
+    AddonsApplicationModule,
     DepartmentModule,
     HookRunModule,
     ModePresetsModule,

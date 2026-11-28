@@ -243,7 +243,7 @@ export interface AddonTriggers {
     fields?: AddonTriggerField[];
     payload?: unknown;
   }): Promise<{
-    outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only';
+    outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only' | 'queued';
     runId?: string | null;
   }>;
   get(params: { instanceId: string }): Promise<AddonTriggerInstanceView>;

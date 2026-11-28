@@ -1,5 +1,6 @@
 import { type HookRunStatus, type TriggerPost, TriggerPostSchema } from '@harnesys/contracts';
 import type { ScriptResultFacts } from './trigger-script-policy.ts';
+import type { TriggerScriptContext } from './trigger-script-types.ts';
 
 export type TriggerRunStatus = 'completed' | 'failed' | 'cancelled';
 
@@ -95,4 +96,14 @@ export function parseContext(json: string): PostContext {
   } catch {
     return {};
   }
+}
+
+export function postContextOf(context: TriggerScriptContext): PostContext {
+  return {
+    triggerId: context.triggerId,
+    threadId: context.threadId,
+    agentId: context.agentId,
+    ...(context.payload === undefined ? {} : { payload: context.payload }),
+    firedAt: context.firedAt,
+  };
 }

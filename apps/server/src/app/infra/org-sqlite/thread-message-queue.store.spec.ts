@@ -77,7 +77,8 @@ function setup(): TestHarness {
       status: 'queued',
     });
   };
-  harness.drain = (threadId) => drainThreadMessageQueue({ db, lifecycle, send }, threadId);
+  harness.drain = (threadId) =>
+    drainThreadMessageQueue({ db, lifecycle, send, onDelivered: () => {} }, threadId);
   return harness;
 }
 
