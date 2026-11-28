@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { APICallError } from 'ai';
-import { SPAWN_ITEM_LIMIT, SPAWN_MAX_CONCURRENCY } from '../constants.ts';
+import { SPAWN_ITEM_LIMIT } from '../constants.ts';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { PackRegistration } from '../domain/pack.ts';
 import { definePack, registerPack } from '../domain/pack.ts';
@@ -11,8 +11,14 @@ import type { RuntimeState } from '../ports/runtime-state.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import type { GraphOpts } from './graph.ts';
-import { executeSpawn, prepareSpawn, type SpawnNodeSpec } from './graph-spawn.ts';
+import {
+  type BackgroundReportInput,
+  executeSpawn,
+  prepareSpawn,
+  type SpawnNodeSpec,
+} from './graph-spawn.ts';
 import { fallbackScope, type PackRunOutput } from './packs/pack-run.ts';
+import { createBackgroundSpawnRegistry } from './run-engine.ts';
 
 const CHILD: AgentDefinition = {
   id: 'child',
@@ -56,6 +62,16 @@ function fakeState(load: () => Snapshot | null): RuntimeState {
   };
 }
 
+async function waitUntil(predicate: () => boolean, attempts = 200): Promise<void> {
+  for (let i = 0; i < attempts; i += 1) {
+    if (predicate()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  throw new Error('condition was not met in time');
+}
+
 class FixedGrants extends PermissionGrantsPort {
   override async granted(): Promise<boolean> {
     return true;
@@ -93,6 +109,12 @@ const MIXED_AGENTS: AgentsResolve = {
   ],
 };
 
+interface SpawnHarness {
+  parent: GraphOpts;
+  reports: BackgroundReportInput[];
+  settled: (count: number) => Promise<BackgroundReportInput[]>;
+}
+
 function parentOpts(
   state: RuntimeState,
   signal?: AbortSignal,
@@ -107,7 +129,29 @@ function parentOpts(
     plan: { nodes: {}, edgesByFrom: new Map(), order: [] },
     toolMessages: 'barrier',
     agents,
+    backgroundSpawns: createBackgroundSpawnRegistry(),
+    backgroundReport: () => {},
     ...(signal !== undefined ? { signal } : {}),
+  };
+}
+
+function wiredOpts(overrides: Partial<GraphOpts> = {}): SpawnHarness {
+  const reports: BackgroundReportInput[] = [];
+  const base = parentOpts(fakeState(() => snapshot('completed')));
+  const parent: GraphOpts = {
+    ...base,
+    ...overrides,
+    backgroundReport: (input) => {
+      reports.push(input);
+    },
+  };
+  return {
+    parent,
+    reports,
+    settled: async (count) => {
+      await waitUntil(() => reports.length >= count);
+      return reports;
+    },
   };
 }
 
@@ -115,35 +159,23 @@ function node(overrides: Partial<SpawnNodeSpec> = {}): SpawnNodeSpec {
   return {
     type: 'control:spawn',
     calls: '$state.spawns',
-    concurrency: 'parallel',
     ...overrides,
   };
 }
 
 const SLOTS = { input: null, state: {}, output: null, resume: null };
 
-interface ConcurrencyProbe {
-  peak: number;
-  started: number;
-}
-
-function probeRunner(
-  delayMs: number,
-  probe: ConcurrencyProbe,
-  onStart?: () => void,
-): (opts: GraphOpts) => AsyncIterable<Event> {
-  let active = 0;
-  return async function* run(opts) {
-    active += 1;
-    probe.started += 1;
-    probe.peak = Math.max(probe.peak, active);
-    onStart?.();
-    try {
-      await waitOrAbort(delayMs, opts.signal);
+function startedCounter(): {
+  state: { started: number };
+  runner: (opts: GraphOpts) => AsyncIterable<Event>;
+} {
+  const state = { started: 0 };
+  return {
+    state,
+    runner: async function* run() {
+      state.started += 1;
       yield childEvent();
-    } finally {
-      active -= 1;
-    }
+    },
   };
 }
 
@@ -157,20 +189,6 @@ function childEvent(): Event {
     agentId: CHILD.id,
     sequence: 1,
   };
-}
-
-function waitOrAbort(delayMs: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, delayMs);
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        reject(Object.assign(new Error('aborted'), { code: 'aborted' }));
-      },
-      { once: true },
-    );
-  });
 }
 
 interface SpawnCallSeed {
@@ -196,167 +214,115 @@ function captureRunner(captured: GraphOpts[]): (opts: GraphOpts) => AsyncIterabl
 
 describe('prepareSpawn', () => {
   test('caps the number of children at the item limit', () => {
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
+    const { parent } = wiredOpts();
     expect(() =>
       prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: calls(SPAWN_ITEM_LIMIT + 1) } }),
     ).toThrow(/spawn calls exceed limit/);
   });
 
-  test('resolves the default concurrency cap', () => {
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
-    const prepared = prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: calls(2) } });
-    expect(prepared.maxConcurrency).toBe(SPAWN_MAX_CONCURRENCY);
-    expect(prepared.onTimeout).toBe('partial');
-    expect(prepared.timeoutMs).toBeUndefined();
-  });
-
-  test('takes the node concurrency cap and timeout', () => {
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
-    const prepared = prepareSpawn(
-      node({ maxConcurrency: 2, timeoutMs: 500, onTimeout: 'fail' }),
-      parent,
-      { ...SLOTS, state: { spawns: calls(2) } },
+  test('rejects a spawn in a sandboxed run', () => {
+    const { parent } = wiredOpts({ sandbox: true });
+    expect(() => prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: calls(1) } })).toThrow(
+      /spawn is not allowed in a sandboxed run/,
     );
-    expect(prepared.maxConcurrency).toBe(2);
-    expect(prepared.timeoutMs).toBe(500);
-    expect(prepared.onTimeout).toBe('fail');
   });
 
-  test('rejects an invalid concurrency cap', () => {
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
-    expect(() =>
-      prepareSpawn(node({ maxConcurrency: 0 }), parent, {
-        ...SLOTS,
-        state: { spawns: calls(1) },
-      }),
-    ).toThrow(/maxConcurrency/);
-  });
-});
-
-describe('executeSpawn', () => {
-  test('runs at most maxConcurrency children at once', async () => {
-    const probe: ConcurrencyProbe = { peak: 0, started: 0 };
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
-    const prepared = prepareSpawn(node({ maxConcurrency: 2 }), parent, {
-      ...SLOTS,
-      state: { spawns: calls(6) },
-    });
-    const outcome = await executeSpawn(prepared, parent, probeRunner(5, probe));
-    expect(probe.started).toBe(6);
-    expect(probe.peak).toBe(2);
-    expect(outcome.results).toHaveLength(6);
-    expect(outcome.timedOut).toBe(false);
-  });
-
-  test('resumes a delegated child with the output of its interrupted node', async () => {
-    const interruptOutput = { toolCalls: [{ name: 'shell', args: { command: 'echo ok' } }] };
-    const childSnap: Snapshot = {
-      ...snapshot('needs_input'),
-      cursor: {
-        nodes: {},
-        interrupt: {
-          interruptId: 'perm/child:act:0/0',
-          reason: 'allow process?',
-          resumeSchema: {},
-          nodeId: 'act',
-          source: 'permission',
-          output: interruptOutput,
-        },
-      },
-    };
-    let childCurrent: Snapshot = childSnap;
-    const parentState: RuntimeState = {
-      ...fakeState(() => snapshot('completed')),
-      child: () => fakeState(() => childCurrent),
-    };
-    const journal: { spawnId: string; type: string }[] = [];
+  test('denies a placed run without background report wiring', () => {
+    const state = fakeState(() => snapshot('completed'));
     const parent: GraphOpts = {
-      ...parentOpts(parentState),
-      childJournal: (spawnId, ev) => {
-        journal.push({ spawnId, type: ev.type });
-      },
+      ...parentOpts(state),
+      backgroundReport: undefined,
+      backgroundSpawns: undefined,
     };
-    const prepared = prepareSpawn(node({ maxConcurrency: 1 }), parent, {
-      ...SLOTS,
-      state: { spawns: calls(1) },
-    });
-    const spawnId = prepared.targets[0]?.spawnId ?? '';
-    const captured: GraphOpts[] = [];
-    const runner = async function* (opts: GraphOpts): AsyncIterable<Event> {
-      captured.push(opts);
-      childCurrent = snapshot('completed');
-      yield childEvent();
-    };
-    await executeSpawn(prepared, parent, runner, undefined, {
-      spawnId,
-      childInterruptId: 'perm/child:act:0/0',
-      childNodeId: 'act',
-      approved: true,
-    });
-    expect(captured[0]?.startNodeId).toBe('act');
-    expect(captured[0]?.outputHint).toEqual(interruptOutput);
-    expect(captured[0]?.runId).toBe(spawnId);
-    expect(journal[0]).toEqual({ spawnId, type: 'child.prepared' });
-  });
-
-  test('runs children one by one in sequential mode', async () => {
-    const probe: ConcurrencyProbe = { peak: 0, started: 0 };
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
-    const prepared = prepareSpawn(node({ concurrency: 'sequential' }), parent, {
-      ...SLOTS,
-      state: { spawns: calls(3) },
-    });
-    await executeSpawn(prepared, parent, probeRunner(1, probe));
-    expect(probe.peak).toBe(1);
-  });
-
-  test('returns a partial result with aborted children on timeout', async () => {
-    const probe: ConcurrencyProbe = { peak: 0, started: 0 };
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
-    const prepared = prepareSpawn(node({ maxConcurrency: 1, timeoutMs: 20 }), parent, {
-      ...SLOTS,
-      state: { spawns: calls(3) },
-    });
-    const outcome = await executeSpawn(prepared, parent, probeRunner(200, probe));
-    expect(outcome.timedOut).toBe(true);
-    expect(outcome.results).toHaveLength(3);
-    const aborted = outcome.results.filter((r) => r.error !== undefined);
-    expect(aborted).toHaveLength(3);
-    for (const item of aborted) {
-      expect(item.error?.code).toBe('spawn_timeout');
+    let thrown: unknown;
+    try {
+      prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: calls(1) } });
+    } catch (err) {
+      thrown = err;
     }
-    expect(probe.started).toBe(1);
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as { code?: string }).code).toBe('spawn_unavailable_placed');
+    expect((thrown as Error).message).toContain('fleet worker');
   });
 
-  test('fails the node on timeout when onTimeout is fail', async () => {
-    const probe: ConcurrencyProbe = { peak: 0, started: 0 };
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
-    const prepared = prepareSpawn(
-      node({ maxConcurrency: 1, timeoutMs: 20, onTimeout: 'fail' }),
-      parent,
-      { ...SLOTS, state: { spawns: calls(2) } },
-    );
-    await expect(executeSpawn(prepared, parent, probeRunner(200, probe))).rejects.toThrow(
-      /spawn timed out/,
-    );
+  test('respawns calls whose ids are already attempted with fresh spawn ids', () => {
+    const { parent } = wiredOpts();
+    const attempted = ['spawn-1', 'spawn-2'];
+    const seeds: SpawnCallSeed[] = [
+      { agentId: CHILD.id, input: 'a', budget: { maxSteps: 10 } },
+      { agentId: CHILD.id, input: 'b', budget: { maxSteps: 10 } },
+      { agentId: CHILD.id, input: 'c', budget: { maxSteps: 10 } },
+    ];
+    const raw = seeds.map((seed, idx) => ({ ...seed, spawnId: `spawn-${idx + 1}` }));
+    const prepared = prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: raw } }, attempted);
+    expect(prepared.targets).toHaveLength(3);
+    const ids = prepared.targets.map((t) => t.spawnId);
+    expect(ids[0]).not.toBe('spawn-1');
+    expect(ids[1]).not.toBe('spawn-2');
+    expect(ids[2]).toBe('spawn-3');
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  test('keeps tool-assigned spawn ids on the first execution', () => {
+    const { parent } = wiredOpts();
+    const raw = [
+      { agentId: CHILD.id, input: 'a', budget: { maxSteps: 10 }, spawnId: 'spawn-a' },
+      { agentId: CHILD.id, input: 'b', budget: { maxSteps: 10 } },
+    ];
+    const prepared = prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: raw } }, []);
+    expect(prepared.targets[0]?.spawnId).toBe('spawn-a');
+    expect(prepared.targets[1]?.spawnId).toBeDefined();
+    expect(prepared.targets.every((t) => t.call.spawnId === t.spawnId)).toBe(true);
   });
 });
 
-function failingRunner(error: unknown): (opts: GraphOpts) => AsyncIterable<Event> {
-  return () => ({
-    [Symbol.asyncIterator]: () => ({
-      next: () => Promise.reject(error),
-    }),
+describe('executeSpawn background mode', () => {
+  test('every target starts in the background and the node returns immediately', async () => {
+    const { parent, settled } = wiredOpts();
+    const probe = startedCounter();
+    const prepared = prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: calls(6) } });
+    const outcome = await executeSpawn(prepared, parent, probe.runner);
+    expect(outcome.background).toHaveLength(6);
+    expect(outcome.background.every((h) => h.status === 'running')).toBe(true);
+    const reports = await settled(6);
+    expect(reports).toHaveLength(6);
+    expect(reports.every((r) => r.parentAgentId === 'parent')).toBe(true);
   });
-}
+
+  test('denies unknown targets without starting them', async () => {
+    const { parent, reports } = wiredOpts();
+    const probe = startedCounter();
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: { spawns: [{ agentId: 'ghost', input: 'x', budget: { maxSteps: 10 } }] },
+    });
+    expect(prepared.denied).toHaveLength(1);
+    expect(prepared.denied[0]?.error.code).toBe('spawn_target_missing');
+    expect(prepared.targets).toHaveLength(0);
+    await executeSpawn(prepared, parent, probe.runner);
+    expect(probe.state.started).toBe(0);
+    expect(reports).toHaveLength(0);
+  });
+
+  test('throws spawn_unavailable_placed without report wiring', async () => {
+    const state = fakeState(() => snapshot('completed'));
+    const parent: GraphOpts = {
+      ...parentOpts(state),
+      backgroundReport: undefined,
+      backgroundSpawns: undefined,
+    };
+    const { parent: wired } = wiredOpts();
+    const prepared = prepareSpawn(node(), wired, { ...SLOTS, state: { spawns: calls(1) } });
+    await expect(executeSpawn(prepared, parent, captureRunner([]))).rejects.toThrow(
+      /spawn_unavailable_placed|background delegation requires thread-run report wiring/,
+    );
+  });
+});
 
 describe('executeSpawn child isolation', () => {
-  test('reports an invalid child definition without killing the parent', async () => {
-    const parent = parentOpts(
-      fakeState(() => snapshot('completed')),
-      undefined,
-      MIXED_AGENTS,
-    );
+  test('reports an invalid child definition without killing healthy children', async () => {
+    const { parent, settled } = wiredOpts({ agents: MIXED_AGENTS });
+    const probe = startedCounter();
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: {
@@ -366,19 +332,17 @@ describe('executeSpawn child isolation', () => {
         ],
       },
     });
-    const probe: ConcurrencyProbe = { peak: 0, started: 0 };
-    const outcome = await executeSpawn(prepared, parent, probeRunner(1, probe));
-    expect(outcome.results).toHaveLength(2);
-    const broken = outcome.results.find((r) => r.agentId === BROKEN.id);
+    await executeSpawn(prepared, parent, probe.runner);
+    const reports = await settled(2);
+    const broken = reports.find((r) => r.agentId === BROKEN.id);
     expect(broken?.error?.code).toBe('agent_invalid');
     expect(broken?.output).toBeNull();
-    const healthy = outcome.results.find((r) => r.agentId === CHILD.id);
+    const healthy = reports.find((r) => r.agentId === CHILD.id);
     expect(healthy?.error).toBeUndefined();
-    expect(probe.started).toBe(1);
   });
 
   test('maps a provider failure in the child to a provider error', async () => {
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
+    const { parent, settled } = wiredOpts();
     const prepared = prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: calls(1) } });
     const failing = failingRunner(
       new APICallError({
@@ -397,28 +361,29 @@ describe('executeSpawn child isolation', () => {
         isRetryable: true,
       }),
     );
-    const outcome = await executeSpawn(prepared, parent, failing);
-    expect(outcome.results).toHaveLength(1);
-    expect(outcome.results[0]?.error?.code).toBe('provider_rate_limited');
-    expect(outcome.results[0]?.error?.message).toContain('Provider error');
-    expect(outcome.results[0]?.error?.message).toContain('429');
+    await executeSpawn(prepared, parent, failing);
+    const reports = await settled(1);
+    expect(reports[0]?.error?.code).toBe('provider_rate_limited');
+    expect(reports[0]?.error?.message).toContain('Provider error');
+    expect(reports[0]?.error?.message).toContain('429');
   });
 
   test('keeps the plain error code for a non-provider child failure', async () => {
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
+    const { parent, settled } = wiredOpts();
     const prepared = prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: calls(1) } });
     const failing = failingRunner(
       Object.assign(new Error('tool exploded'), { code: 'tool_failed' }),
     );
-    const outcome = await executeSpawn(prepared, parent, failing);
-    expect(outcome.results[0]?.error?.code).toBe('tool_failed');
-    expect(outcome.results[0]?.error?.message).toBe('tool exploded');
+    await executeSpawn(prepared, parent, failing);
+    const reports = await settled(1);
+    expect(reports[0]?.error?.code).toBe('tool_failed');
+    expect(reports[0]?.error?.message).toBe('tool exploded');
   });
 });
 
 describe('spawn permissions', () => {
   test('a grant is capped by the parent gate', async () => {
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
+    const { parent } = wiredOpts();
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: {
@@ -434,14 +399,12 @@ describe('spawn permissions', () => {
     });
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
     expect(captured[0]?.permissions?.['fs.write']).toBe('ask');
   });
 
   test('a grant applies up to the parent allow gate', async () => {
-    const parent = {
-      ...parentOpts(fakeState(() => snapshot('completed'))),
-      permissions: { 'fs.write': 'allow' } as const,
-    };
+    const { parent } = wiredOpts({ permissions: { 'fs.write': 'allow' } });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: {
@@ -457,15 +420,13 @@ describe('spawn permissions', () => {
     });
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
     expect(captured[0]?.permissions?.['fs.write']).toBe('allow');
     expect(captured[0]?.permissions?.process).toBe('ask');
   });
 
   test('keeps a parent deny even with an allow grant', async () => {
-    const parent = {
-      ...parentOpts(fakeState(() => snapshot('completed'))),
-      permissions: { 'fs.write': 'deny' } as const,
-    };
+    const { parent } = wiredOpts({ permissions: { 'fs.write': 'deny' } });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: {
@@ -481,56 +442,51 @@ describe('spawn permissions', () => {
     });
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
     expect(captured[0]?.permissions?.['fs.write']).toBe('deny');
   });
 
   test('a child inherits the parent gates without a grant', async () => {
-    const parent = {
-      ...parentOpts(fakeState(() => snapshot('completed'))),
-      permissions: { process: 'allow', 'fs.write': 'deny' } as const,
-    };
+    const { parent } = wiredOpts({ permissions: { process: 'allow', 'fs.write': 'deny' } });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: { spawns: [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 10 } }] },
     });
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
     expect(captured[0]?.permissions?.process).toBe('allow');
     expect(captured[0]?.permissions?.['fs.write']).toBe('deny');
   });
 
   test('a child receives the parent durable permission grants', async () => {
     const grants = new FixedGrants();
-    const parent = {
-      ...parentOpts(fakeState(() => snapshot('completed'))),
-      permissionGrants: grants,
-    };
+    const { parent } = wiredOpts({ permissionGrants: grants });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: { spawns: [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 10 } }] },
     });
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
     expect(captured[0]?.permissionGrants).toBe(grants);
   });
 
   test('a parent deny is inherited without a grant', async () => {
-    const parent = {
-      ...parentOpts(fakeState(() => snapshot('completed'))),
-      permissions: { 'fs.write': 'deny' } as const,
-    };
+    const { parent } = wiredOpts({ permissions: { 'fs.write': 'deny' } });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: { spawns: [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 10 } }] },
     });
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
     expect(captured[0]?.permissions?.['fs.write']).toBe('deny');
     expect(captured[0]?.permissions?.['fs.read']).toBe('allow');
   });
 
   test('rejects an invalid gate value in a spawn call', () => {
-    const parent = parentOpts(fakeState(() => snapshot('completed')));
+    const { parent } = wiredOpts();
     expect(() =>
       prepareSpawn(node(), parent, {
         ...SLOTS,
@@ -563,31 +519,25 @@ describe('executeSpawn child result collection', () => {
 
   test('salvages a composed report from a budget-exceeded child', async () => {
     const report = { role: 'assistant', content: 'closing report' };
-    const parent = parentOpts(fakeState(() => budgetSnapshot(7, [report])));
-    const prepared = prepareSpawn(node(), parent, {
-      ...SLOTS,
-      state: { spawns: budgetedCall },
+    const { parent, settled } = wiredOpts({
+      state: fakeState(() => budgetSnapshot(7, [report])),
     });
-    const outcome = await executeSpawn(prepared, parent, captureRunner([]));
-    const item = outcome.results[0];
-    expect(item?.error?.code).toBe('budget_exceeded');
-    expect(item?.output).toMatchObject(report);
-    expect(item?.budget).toEqual({ kind: 'steps', limit: 6, used: 7, closingStep: true });
+    const prepared = prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: budgetedCall } });
+    await executeSpawn(prepared, parent, captureRunner([]));
+    const reports = await settled(1);
+    expect(reports[0]?.error?.code).toBe('budget_exceeded');
+    expect(reports[0]?.output).toMatchObject(report);
   });
 
-  test('keeps the budget hit visible when the child composed no report', async () => {
-    const parent = parentOpts(
-      fakeState(() => budgetSnapshot(7, [{ role: 'user', content: 'ok' }])),
-    );
-    const prepared = prepareSpawn(node(), parent, {
-      ...SLOTS,
-      state: { spawns: budgetedCall },
+  test('keeps the budget failure visible when the child composed no report', async () => {
+    const { parent, settled } = wiredOpts({
+      state: fakeState(() => budgetSnapshot(7, [{ role: 'user', content: 'ok' }])),
     });
-    const outcome = await executeSpawn(prepared, parent, captureRunner([]));
-    const item = outcome.results[0];
-    expect(item?.error?.code).toBe('budget_exceeded');
-    expect(item?.output).toBeNull();
-    expect(item?.budget).toEqual({ kind: 'steps', limit: 6, used: 7, closingStep: false });
+    const prepared = prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: budgetedCall } });
+    await executeSpawn(prepared, parent, captureRunner([]));
+    const reports = await settled(1);
+    expect(reports[0]?.error?.code).toBe('budget_exceeded');
+    expect(reports[0]?.output).toBeNull();
   });
 });
 
@@ -657,12 +607,8 @@ describe('spawn capability allowlists', () => {
       resolve: (id) => (id === child.id ? child : undefined),
       list: () => [{ id: child.id, name: child.id }],
     };
-    const parent: GraphOpts = {
-      ...parentOpts(
-        fakeState(() => snapshot('completed')),
-        undefined,
-        agents,
-      ),
+    const { parent } = wiredOpts({
+      agents,
       toolRegistry: new Map<string, ToolDefinition>([
         ['shell', toolOf('shell')],
         ['terminal_open', toolOf('terminal_open')],
@@ -676,13 +622,14 @@ describe('spawn capability allowlists', () => {
         [filesReg.pack.name, packOutput(filesReg)],
         [shellReg.pack.name, packOutput(shellReg)],
       ]),
-    };
+    });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: { spawns: [{ agentId: child.id, input: 'task', budget: { maxSteps: 10 } }] },
     });
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
     const registry = captured[0]?.toolRegistry;
     expect(registry?.has('read_file')).toBe(true);
     expect(registry?.has('load_tools')).toBe(true);
@@ -707,12 +654,8 @@ describe('spawn capability allowlists', () => {
       resolve: (id) => (id === child.id ? child : undefined),
       list: () => [{ id: child.id, name: child.id }],
     };
-    const parent: GraphOpts = {
-      ...parentOpts(
-        fakeState(() => snapshot('completed')),
-        undefined,
-        agents,
-      ),
+    const { parent } = wiredOpts({
+      agents,
       agent: { ...PARENT, skills: ['guide-a'] },
       skills: fakeSkills({ 'guide-a': 'GUIDE A BODY', hidden: 'HIDDEN BODY' }),
       toolRegistry: new Map<string, ToolDefinition>([
@@ -723,13 +666,14 @@ describe('spawn capability allowlists', () => {
         [coreReg.pack.name, packOutput(coreReg)],
         [filesReg.pack.name, packOutput(filesReg)],
       ]),
-    };
+    });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: { spawns: [{ agentId: child.id, input: 'task', budget: { maxSteps: 10 } }] },
     });
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
     const registry = captured[0]?.toolRegistry;
     expect(registry?.has('load_tools')).toBe(true);
     expect(registry?.has('load_skill')).toBe(true);
@@ -743,3 +687,11 @@ describe('spawn capability allowlists', () => {
     expect(outside).toMatchObject({ error: true, code: 'SKILL_NOT_ENABLED' });
   });
 });
+
+function failingRunner(error: unknown): (opts: GraphOpts) => AsyncIterable<Event> {
+  return () => ({
+    [Symbol.asyncIterator]: () => ({
+      next: () => Promise.reject(error),
+    }),
+  });
+}

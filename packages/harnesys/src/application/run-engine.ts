@@ -92,27 +92,6 @@ export function createBackgroundSpawnRegistry(): BackgroundSpawnRegistry {
     }
     return entries;
   };
-  const waitEntries = (
-    entries: BackgroundSpawnEntry[],
-    timeoutMs?: number,
-  ): Promise<BackgroundSpawnHandle[]> => {
-    if (entries.length > 0 && timeoutMs === undefined) {
-      return Promise.allSettled(entries.map((entry) => entry.promise)).then(() =>
-        entries.map((entry) => entry.handle),
-      );
-    }
-    if (entries.length > 0) {
-      return Promise.race([
-        Promise.allSettled(entries.map((entry) => entry.promise)).then(() =>
-          entries.map((entry) => entry.handle),
-        ),
-        new Promise<BackgroundSpawnHandle[]>((resolve) =>
-          setTimeout(() => resolve(entries.map((entry) => entry.handle)), timeoutMs),
-        ),
-      ]);
-    }
-    return Promise.resolve([]);
-  };
   return {
     track: ({ runId, threadId, spawnId, agentId, agentName, controller, run }) => {
       const handle: BackgroundSpawnHandle = {
@@ -129,20 +108,20 @@ export function createBackgroundSpawnRegistry(): BackgroundSpawnRegistry {
         controller,
         promise: run(controller.signal)
           .then((item) => {
-            handle.status = item?.error ? 'failed' : 'done';
-            if (item?.output !== undefined) {
+            handle.status = item.error ? 'failed' : 'done';
+            if (item.output !== undefined) {
               handle.output = item.output;
             }
-            if (item?.error !== undefined) {
+            if (item.error !== undefined) {
               handle.error = item.error;
             }
-            if (item?.effects !== undefined) {
+            if (item.effects !== undefined) {
               handle.effects = item.effects;
             }
-            if (item?.caps !== undefined) {
+            if (item.caps !== undefined) {
               handle.caps = item.caps;
             }
-            if (item?.toolUse !== undefined) {
+            if (item.toolUse !== undefined) {
               handle.toolUse = item.toolUse;
             }
             handle.lastActivityAt = Date.now();
@@ -167,23 +146,6 @@ export function createBackgroundSpawnRegistry(): BackgroundSpawnRegistry {
       allEntries()
         .filter((entry) => entry.handle.threadId === threadId)
         .map((entry) => entry.handle),
-    pendingCount: (runId) => {
-      let count = 0;
-      for (const entry of byRun.get(runId)?.values() ?? []) {
-        if (entry.handle.status === 'running') {
-          count += 1;
-        }
-      }
-      return count;
-    },
-    awaitAll: async (runId, timeoutMs) => {
-      const entries = [...(byRun.get(runId)?.values() ?? [])];
-      return waitEntries(entries, timeoutMs);
-    },
-    awaitByThread: async (threadId, timeoutMs) => {
-      const entries = allEntries().filter((entry) => entry.handle.threadId === threadId);
-      return waitEntries(entries, timeoutMs);
-    },
     abortRun: (runId, reason) => {
       for (const entry of byRun.get(runId)?.values() ?? []) {
         if (entry.handle.status === 'running') {
@@ -417,12 +379,6 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
   function backgroundListByThread(threadId: string): BackgroundSpawnHandle[] {
     return backgroundSpawns.listByThread(threadId);
   }
-  function awaitBackgroundByThread(
-    threadId: string,
-    timeoutMs?: number,
-  ): Promise<BackgroundSpawnHandle[]> {
-    return backgroundSpawns.awaitByThread(threadId, timeoutMs);
-  }
   function whenIdle(): Promise<void> {
     if (active.size === 0) {
       return Promise.resolve();
@@ -439,6 +395,5 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
     whenIdle,
     close: stop,
     backgroundListByThread,
-    awaitBackgroundByThread,
   };
 }

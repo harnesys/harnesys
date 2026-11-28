@@ -6,6 +6,7 @@ import type { ModelsPort } from '../ports/models.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { compileOrThrow } from './compile.ts';
 import { type GraphOpts, startGraph } from './graph.ts';
+import { createBackgroundSpawnRegistry } from './run-engine.ts';
 
 const MODELS: ModelsPort = {
   get: async () => ({
@@ -249,7 +250,7 @@ function parentAgent(budget: AgentBudget, spawns: unknown[]): AgentDefinition {
     graph: {
       nodes: {
         start: { type: 'core:start' },
-        spawn: { type: 'control:spawn', calls: '$state.spawns', concurrency: 'parallel' },
+        spawn: { type: 'control:spawn', calls: '$state.spawns' },
         end: { type: 'core:end' },
       },
       edges: [
@@ -260,34 +261,7 @@ function parentAgent(budget: AgentBudget, spawns: unknown[]): AgentDefinition {
   };
 }
 
-describe('tree budget', () => {
-  test('children run under the explicit per-call quota and the parent absorbs their spend', async () => {
-    const state = new InMemoryRuntimeState('session-1');
-    const agent = parentAgent({ maxSteps: 20, policy: 'ask' }, [
-      { agentId: 'child-1', input: 'a', budget: { maxSteps: 12 } },
-      { agentId: 'child-1', input: 'b', budget: { maxSteps: 30 } },
-    ]);
-    const events: Event[] = [];
-    for await (const ev of startGraph({
-      agent,
-      input: null,
-      state,
-      models: MODELS,
-      toolRegistry: new Map([[ECHO.name, ECHO]]),
-      plan: compileOrThrow(agent),
-      toolMessages: 'barrier',
-      agents: { resolve: (id) => (id === 'child-1' ? CHILD : undefined) },
-    })) {
-      events.push(ev);
-    }
-    const spawned = events.filter((ev) => ev.type === 'agent.spawned');
-    expect(spawned).toHaveLength(2);
-    expect(meta(spawned[0] as Event).quotaSteps).toBe(12);
-    expect(meta(spawned[1] as Event).quotaSteps).toBe(30);
-    const snap = await state.load();
-    expect(snap?.cursor.budget?.steps ?? 0).toBeGreaterThan(5);
-  });
-
+describe('spawn budget', () => {
   test('a spawn call without a budget fails the node with spawn_budget_required', async () => {
     const state = new InMemoryRuntimeState('session-1');
     const agent = parentAgent({ maxSteps: 20, policy: 'ask' }, [
@@ -297,6 +271,8 @@ describe('tree budget', () => {
     try {
       await run(state, agent, {
         agents: { resolve: (id) => (id === 'child-1' ? CHILD : undefined) },
+        backgroundSpawns: createBackgroundSpawnRegistry(),
+        backgroundReport: () => {},
       });
     } catch (err) {
       thrown = err;

@@ -86,7 +86,6 @@ export type SessionEvent = SessionEventScope &
         prompt?: string;
         budget?: AskBudget;
         tool?: { name: string; input: unknown; toolCallId: string; subject?: ToolAskSubject };
-        delegated?: { agentId?: string; agentType?: string; spawnPath?: string };
         seq?: number;
         runId?: string;
       }

@@ -202,13 +202,6 @@ export type Node =
   | {
       type: 'control:spawn';
       calls: Expr;
-      concurrency: Expr | 'parallel' | 'sequential';
-      barrier?: {
-        policy: 'all';
-      };
-      maxConcurrency?: number;
-      timeoutMs?: number;
-      onTimeout?: 'partial' | 'fail';
     }
   | {
       type: 'control:map';

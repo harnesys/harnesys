@@ -176,10 +176,6 @@ async function statusHandleOf(
 
 export function createOrgRunControl({ engine, events, db }: OrgRunControlInput): RunToolControl {
   return {
-    waitBackground: (threadId, timeoutMs) =>
-      engine
-        .awaitBackgroundByThread(threadId, timeoutMs)
-        .then((handles) => Promise.all(handles.map((handle) => statusHandleOf(events, handle)))),
     status: (threadId, spawnId) => {
       const handles = engine.backgroundListByThread(threadId);
       const filtered =

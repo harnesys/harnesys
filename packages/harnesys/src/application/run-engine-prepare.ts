@@ -130,7 +130,7 @@ export async function prepareExecuteGraphOpts(
   const firstUser = await findFirstUser(deps, runId);
   const user = answer === null ? firstUser : null;
   const agent = withMessageEffort(opts.agent, firstUser?.effort);
-  const plan = compileOrThrow(agent);
+  const plan = compileOrThrow(agent, runLogger);
   const startNodeId = answer === null ? undefined : snap?.cursor.interrupt?.nodeId;
   let runRegistry: Map<string, ToolDefinition>;
   let packOutputs: PackRunMap;

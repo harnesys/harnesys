@@ -32,7 +32,6 @@ export interface PermissionGateContext {
   sandbox?: boolean;
   hooks?: HookEmitCtx;
   agentId?: string;
-  spawnPath?: string;
   permissionGrants?: PermissionGrantsPort;
 }
 export interface PermissionGateDone {
@@ -97,14 +96,12 @@ export function throwPermissionAsk(
   operation: string | undefined,
   subject?: ToolAskSubject,
 ): never {
-  const delegated = ctx.sandbox ? { agentId: ctx.agentId, spawnPath: ctx.spawnPath } : undefined;
   throw new AskUserInterrupt({
     prompt: `allow ${operation}?`,
     source: 'permission',
     tool: { name: call.name, input: call.args, toolCallId: call.id, subject },
-    delegated,
     interruptId: `perm/${ctx.nodeExecutionId}/${idx}`,
-    resumeSchema: delegated ? PERMISSION_RESUME_SCOPE_SCHEMA : PERMISSION_RESUME_SCHEMA,
+    resumeSchema: ctx.sandbox ? PERMISSION_RESUME_SCOPE_SCHEMA : PERMISSION_RESUME_SCHEMA,
   });
 }
 function payloadReasonOf(payload: unknown): string | undefined {

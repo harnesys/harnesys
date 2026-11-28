@@ -1,6 +1,6 @@
-import { EVENT_TYPES, SPAWN_ITEM_LIMIT, SPAWN_MAX_CONCURRENCY } from '../constants.ts';
+import { EVENT_TYPES, SPAWN_ITEM_LIMIT } from '../constants.ts';
 import type { AgentBudget, AgentDefinition, NodePlacement } from '../domain/agent-definition.ts';
-import { codedRunError, DelegatedPermissionAsk } from '../domain/errors.ts';
+import { codedRunError } from '../domain/errors.ts';
 import type { Expr } from '../domain/expr.ts';
 import type { HookEffect } from '../domain/hook.ts';
 import type { Event, Snapshot } from '../domain/snapshot.ts';
@@ -39,7 +39,6 @@ import { childPermissions } from './permissions.ts';
 import { finalProviderMessage, isProviderError, providerErrorCode } from './provider-error.ts';
 import { createLoadSkillTool } from './skills/create-load-skill-tool.ts';
 import { type DeniedToolEntry, deniedToolsList } from './tool-approve-checkpoint.ts';
-import { runBatchWorkerPool } from './tool-pool.ts';
 import { subtractDeniedTools } from './tool-registry.ts';
 import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
 import { LOAD_TOOLS_NAME } from './tools/exposure.ts';
@@ -51,7 +50,6 @@ export interface SpawnCall {
   budget?: AgentBudget;
   permissions?: PermissionMap;
   placement?: NodePlacement;
-  background?: boolean;
 }
 export const WORK_RESULT_EVENT = 'work.completed';
 export interface SpawnBudgetHit {
@@ -81,26 +79,12 @@ export interface SpawnUsage {
   steps: number;
   tokens: number;
 }
-export interface DelegatedAskResume {
-  spawnId: string;
-  childInterruptId: string;
-  childNodeId: string;
-  approved: boolean;
-  scope?: 'once' | 'run' | 'always';
-}
 export type SpawnDeniedItem = SpawnResultItem & {
   error: SpawnCallError;
 };
 export interface SpawnNodeSpec {
   type: 'control:spawn';
   calls: Expr;
-  concurrency: Expr | 'parallel' | 'sequential';
-  barrier?: {
-    policy: 'all';
-  };
-  maxConcurrency?: number;
-  timeoutMs?: number;
-  onTimeout?: 'partial' | 'fail';
 }
 export interface SpawnSlots {
   input: unknown;
@@ -109,26 +93,17 @@ export interface SpawnSlots {
   resume: unknown;
 }
 export interface SpawnNodeOutcome {
-  results: SpawnResultItem[];
-  carried: SpawnResultItem[];
   background: BackgroundSpawnHandle[];
-  timedOut: boolean;
 }
 export interface SpawnTarget {
   call: SpawnCall;
   def: AgentDefinition;
   spawnId: string;
   quota?: AgentBudget;
-  background?: boolean;
 }
 export interface PreparedSpawn {
   targets: SpawnTarget[];
   denied: SpawnDeniedItem[];
-  carried: SpawnResultItem[];
-  concurrency: 'parallel' | 'sequential';
-  maxConcurrency: number;
-  timeoutMs?: number;
-  onTimeout: 'partial' | 'fail';
 }
 export type ChildRunner = (opts: GraphOpts) => AsyncIterable<Event>;
 export interface ChildAbortRegistry {
@@ -158,14 +133,11 @@ export interface BackgroundSpawnRegistry {
     agentId: string;
     agentName?: string;
     controller: AbortController;
-    run: (signal: AbortSignal) => Promise<SpawnResultItem | null>;
+    run: (signal: AbortSignal) => Promise<SpawnResultItem>;
   }): Promise<BackgroundSpawnHandle>;
   isTracked(runId: string, spawnId: string): boolean;
   list(runId: string): BackgroundSpawnHandle[];
   listByThread(threadId: string): BackgroundSpawnHandle[];
-  pendingCount(runId: string): number;
-  awaitAll(runId: string, timeoutMs?: number): Promise<BackgroundSpawnHandle[]>;
-  awaitByThread(threadId: string, timeoutMs?: number): Promise<BackgroundSpawnHandle[]>;
   abortRun(runId: string, reason?: unknown): void;
   abortSpawn(spawnId: string, reason?: unknown): boolean;
   abortAll(reason?: unknown): void;
@@ -181,52 +153,6 @@ export interface BackgroundReportInput {
   error?: SpawnCallError;
   effects?: SpawnEffectsJournal;
   caps?: string[];
-}
-function resolveConcurrency(
-  c: Expr | 'parallel' | 'sequential',
-  slots: SpawnSlots,
-): 'parallel' | 'sequential' {
-  if (c === 'parallel' || c === 'sequential') {
-    return c;
-  }
-  if (typeof c === 'string' && c.trim().startsWith('$')) {
-    const val = evalExpr(c, slots);
-    if (val === 'parallel' || val === 'sequential') {
-      return val;
-    }
-    throw codedRunError('concurrency_invalid', `invalid concurrency ${String(val)}`);
-  }
-  throw codedRunError('concurrency_invalid', `invalid concurrency ${String(c)}`);
-}
-function resolveMaxConcurrency(node: SpawnNodeSpec): number {
-  const raw = node.maxConcurrency;
-  if (raw === undefined) {
-    return SPAWN_MAX_CONCURRENCY;
-  }
-  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1) {
-    throw codedRunError('spawn_concurrency_invalid', 'maxConcurrency must be an integer >= 1');
-  }
-  return raw;
-}
-function resolveTimeoutMs(node: SpawnNodeSpec): number | undefined {
-  const raw = node.timeoutMs;
-  if (raw === undefined) {
-    return undefined;
-  }
-  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 1) {
-    throw codedRunError('spawn_timeout', 'timeoutMs must be a positive number');
-  }
-  return raw;
-}
-function resolveOnTimeout(node: SpawnNodeSpec): 'partial' | 'fail' {
-  const raw = node.onTimeout;
-  if (raw === undefined) {
-    return 'partial';
-  }
-  if (raw !== 'partial' && raw !== 'fail') {
-    throw codedRunError('spawn_timeout', "onTimeout must be 'partial' or 'fail'");
-  }
-  return raw;
 }
 export function parseSpawnBudget(raw: unknown): {
   budget?: AgentBudget;
@@ -347,7 +273,6 @@ function parseCalls(raw: unknown): SpawnCall[] {
         ? { permissions: parsedPermissions.permissions }
         : {}),
       ...(placement !== undefined ? { placement } : {}),
-      ...(rec.background === true ? { background: true } : {}),
     };
   });
 }
@@ -359,6 +284,7 @@ function resolveTargets(
   calls: SpawnCall[],
   agents: AgentsResolve,
   parent: AgentDefinition,
+  attempted: ReadonlySet<string>,
 ): ResolvedTargets {
   const runAgentId = parent.id;
   const targets: SpawnTarget[] = [];
@@ -395,8 +321,9 @@ function resolveTargets(
       deny(call.agentId, `unknown spawn target "${call.agentId}". Available agents: ${available}`);
       continue;
     }
-    const spawnId = call.spawnId ?? crypto.randomUUID();
-    targets.push({ call, def, spawnId, ...(call.background === true ? { background: true } : {}) });
+    const persistedId = call.spawnId ?? crypto.randomUUID();
+    const spawnId = attempted.has(persistedId) ? crypto.randomUUID() : persistedId;
+    targets.push({ call: { ...call, spawnId }, def, spawnId });
   }
   return { targets, denied };
 }
@@ -517,10 +444,6 @@ function createEffectCollector() {
     },
   };
 }
-export interface SpawnAbort {
-  timedOut: boolean;
-  timeoutMs?: number;
-}
 function usedNamesFromState(state: Record<string, unknown> | undefined): string[] {
   const messages = Array.isArray(state?.messages) ? (state?.messages as readonly unknown[]) : [];
   const names = new Set<string>();
@@ -537,20 +460,28 @@ function usedNamesFromState(state: Record<string, unknown> | undefined): string[
   }
   return [...names];
 }
-function abortError(abort: SpawnAbort): SpawnCallError {
-  if (abort.timedOut) {
-    return {
-      code: 'spawn_timeout',
-      message: `spawn timed out after ${abort.timeoutMs ?? 0}ms`,
-    };
-  }
-  return { code: 'spawn_aborted', message: 'spawn aborted before the child finished' };
-}
+const SPAWN_ABORTED_ERROR: SpawnCallError = {
+  code: 'spawn_aborted',
+  message: 'spawn aborted before the child finished',
+};
 interface QuotaProp {
   quota?: AgentBudget;
 }
 function quotaProp(target: SpawnTarget): QuotaProp {
   return target.quota === undefined ? {} : { quota: target.quota };
+}
+function delegatedAskError(target: SpawnTarget): SpawnResultItem {
+  return {
+    agentId: target.call.agentId,
+    spawnId: target.spawnId,
+    ...quotaProp(target),
+    output: null,
+    error: {
+      code: 'delegated_ask',
+      message:
+        'background child requested a permission ask; grant permissions upfront via the spawn call',
+    },
+  };
 }
 function spawnInheritedUniverse(
   parent: GraphOpts,
@@ -587,10 +518,8 @@ async function runOneChild(input: {
   target: SpawnTarget;
   runChild: ChildRunner;
   signal: AbortSignal;
-  abort: SpawnAbort;
-  childResume?: DelegatedAskResume;
-}): Promise<SpawnResultItem | undefined> {
-  const { parent, target, runChild, signal, abort, childResume } = input;
+}): Promise<SpawnResultItem> {
+  const { parent, target, runChild, signal } = input;
   const startOutcome = await emitHook(parent.hooks, 'SubagentStart', {
     agent_type: target.call.agentId,
   });
@@ -611,7 +540,7 @@ async function runOneChild(input: {
     childBudget === undefined ? modelInherited : { ...modelInherited, budget: childBudget };
   let plan: Plan;
   try {
-    plan = compileOrThrow(childDef);
+    plan = compileOrThrow(childDef, parent.logger);
   } catch (err) {
     await stopEvent();
     return {
@@ -672,13 +601,6 @@ async function runOneChild(input: {
     }
     runRegistry.set(LOAD_TOOLS_NAME, createLoadToolsTool(runRegistry));
   }
-  const childSpawnPath = parent.spawnPath
-    ? `${parent.spawnPath}/${target.spawnId}`
-    : target.spawnId;
-  const childInterruptOutput =
-    childResume?.spawnId === target.spawnId
-      ? ((await childState.load())?.cursor.interrupt?.output ?? null)
-      : undefined;
   const childOpts: GraphOpts = {
     agent: childDef,
     input: childInput,
@@ -708,18 +630,6 @@ async function runOneChild(input: {
     placement: target.call.placement,
     logger: parent.logger,
     sandbox: true,
-    spawnPath: childSpawnPath,
-    ...(childResume?.spawnId === target.spawnId
-      ? {
-          startNodeId: childResume.childNodeId,
-          outputHint: childInterruptOutput,
-          resumeInterruptId: childResume.childInterruptId,
-          resumePayload: {
-            approved: childResume.approved,
-            ...(childResume.scope !== undefined ? { scope: childResume.scope } : {}),
-          },
-        }
-      : {}),
   };
   let blocked: DeniedToolEntry[] = [];
   let remoteOutput: { output: unknown } | undefined;
@@ -779,9 +689,6 @@ async function runOneChild(input: {
       parent.childJournal?.(target.spawnId, ev);
     }
   } catch (err) {
-    if (signal.aborted && signal.reason === 'delegated_ask') {
-      return undefined;
-    }
     const providerFailure = isProviderError(err);
     const code = providerFailure ? providerErrorCode(err) : errorCodeOf(err);
     const message = providerFailure ? finalProviderMessage(err) : errorMessageOf(err);
@@ -792,7 +699,7 @@ async function runOneChild(input: {
       spawnId: target.spawnId,
       ...quotaProp(target),
       output: null,
-      error: signal.aborted ? abortError(abort) : { code, message },
+      error: signal.aborted ? SPAWN_ABORTED_ERROR : { code, message },
       ...blockedProp(),
       ...effectsProp(),
       ...capsProp(),
@@ -847,32 +754,17 @@ async function runOneChild(input: {
       ...(over !== undefined ? { budget: over } : {}),
       usage: usageOf(snap),
       ...blockedProp(),
+      ...effectsProp(),
       ...capsProp(),
       ...toolUseProp(),
     };
   }
   if (status === 'needs_input') {
+    await stopEvent();
     const interrupt = snap?.cursor.interrupt;
     if (interrupt && interrupt.source === 'permission') {
-      await stopEvent();
-      throw new DelegatedPermissionAsk({
-        agentId: target.call.agentId,
-        agentType: target.def.name ?? target.call.agentId,
-        spawnId: target.spawnId,
-        spawnPath: childSpawnPath,
-        childInterruptId: interrupt.interruptId,
-        childNodeId: interrupt.nodeId,
-        prompt: interrupt.reason,
-        tool: interrupt.tool
-          ? {
-              name: interrupt.tool.name,
-              input: interrupt.tool.input,
-              toolCallId: interrupt.tool.toolCallId,
-            }
-          : undefined,
-      });
+      return delegatedAskError(target);
     }
-    await stopEvent();
     return {
       agentId: target.call.agentId,
       spawnId: target.spawnId,
@@ -890,15 +782,12 @@ async function runOneChild(input: {
   }
   await stopEvent();
   if (signal.aborted) {
-    if (signal.reason === 'delegated_ask') {
-      return undefined;
-    }
     return {
       agentId: target.call.agentId,
       spawnId: target.spawnId,
       ...quotaProp(target),
       output: null,
-      error: abortError(abort),
+      error: SPAWN_ABORTED_ERROR,
       ...blockedProp(),
       ...effectsProp(),
       ...capsProp(),
@@ -940,223 +829,96 @@ async function runOneChild(input: {
     ...toolUseProp(),
   };
 }
+interface SpawnWiring {
+  backgroundSpawns: BackgroundSpawnRegistry;
+  backgroundReport: (input: BackgroundReportInput) => void;
+}
+function requireSpawnWiring(parent: GraphOpts): SpawnWiring {
+  const { backgroundSpawns, backgroundReport } = parent;
+  if (backgroundSpawns === undefined || backgroundReport === undefined) {
+    throw codedRunError(
+      'spawn_unavailable_placed',
+      'background delegation requires thread-run report wiring; this run is placed on a fleet worker and cannot spawn children. Move the work to a thread-bound agent run (or ask the user to run this agent in a thread) instead of delegating here.',
+    );
+  }
+  return { backgroundSpawns, backgroundReport };
+}
 export function prepareSpawn(
   node: SpawnNodeSpec,
   parent: GraphOpts,
   slots: SpawnSlots,
-  done?: SpawnResultItem[],
+  attempted: string[] = [],
 ): PreparedSpawn {
   if (parent.sandbox) {
     throw codedRunError('spawn_in_sandbox', 'spawn is not allowed in a sandboxed run');
   }
-  if (node.barrier !== undefined && node.barrier.policy !== 'all') {
-    throw codedRunError('barrier_policy', 'barrier.policy must be "all"');
-  }
+  requireSpawnWiring(parent);
   const rawCalls = evalExpr(node.calls, slots);
   const calls = parseCalls(rawCalls);
-  const doneResults = (done ?? []).filter((r) => calls.some((c) => c.spawnId === r.spawnId));
-  const pendingCalls =
-    doneResults.length > 0
-      ? calls.filter((c) => !doneResults.some((r) => r.spawnId === c.spawnId))
-      : calls;
-  const concurrency = resolveConcurrency(node.concurrency, slots);
-  const maxConcurrency = resolveMaxConcurrency(node);
-  const timeoutMs = resolveTimeoutMs(node);
-  const onTimeout = resolveOnTimeout(node);
-  const { targets, denied } = resolveTargets(pendingCalls, parent.agents, parent.agent);
+  const { targets, denied } = resolveTargets(
+    calls,
+    parent.agents,
+    parent.agent,
+    new Set(attempted),
+  );
   for (const target of targets) {
     target.quota = target.call.budget;
   }
-  return {
-    targets,
-    denied,
-    carried: doneResults,
-    concurrency,
-    maxConcurrency,
-    timeoutMs,
-    onTimeout,
-  };
+  return { targets, denied };
+}
+function startBackgroundTarget(
+  parent: GraphOpts,
+  wiring: SpawnWiring,
+  target: SpawnTarget,
+  runChild: ChildRunner,
+): void {
+  const runId = parent.runId ?? '';
+  if (wiring.backgroundSpawns.isTracked(runId, target.spawnId)) {
+    return;
+  }
+  const controller = new AbortController();
+  const childAborts = parent.childAborts;
+  childAborts?.register(target.spawnId, controller);
+  const release = (): void => childAborts?.release(target.spawnId);
+  const settled = wiring.backgroundSpawns.track({
+    runId,
+    threadId: parent.state.sessionId,
+    spawnId: target.spawnId,
+    agentId: target.call.agentId,
+    agentName: target.def.name,
+    controller,
+    run: (signal: AbortSignal) => runOneChild({ parent, target, runChild, signal }),
+  });
+  void settled
+    .then((handle) => {
+      release();
+      wiring.backgroundReport({
+        runId,
+        threadId: handle.threadId,
+        spawnId: handle.spawnId,
+        agentId: handle.agentId,
+        parentAgentId: parent.agent.id,
+        ...(handle.agentName !== undefined ? { agentName: handle.agentName } : {}),
+        ...(handle.output !== undefined ? { output: handle.output } : {}),
+        ...(handle.error !== undefined ? { error: handle.error } : {}),
+        ...(handle.effects !== undefined ? { effects: handle.effects } : {}),
+        ...(handle.caps !== undefined ? { caps: handle.caps } : {}),
+      });
+    })
+    .catch(release);
 }
 export async function executeSpawn(
   prepared: PreparedSpawn,
   parent: GraphOpts,
   runChild: ChildRunner,
-  onChildDone?: (result: SpawnResultItem) => Promise<void> | void,
-  childResume?: DelegatedAskResume,
 ): Promise<SpawnNodeOutcome> {
-  const { targets, concurrency, carried, maxConcurrency, timeoutMs, onTimeout } = prepared;
-  const results: (SpawnResultItem | undefined)[] = new Array(targets.length);
-  let delegatedAsk: DelegatedPermissionAsk | undefined;
-  const ac = new AbortController();
-  const onParentAbort = (): void => ac.abort(parent.signal?.reason);
-  if (parent.signal?.aborted) {
-    ac.abort(parent.signal.reason);
-  } else {
-    parent.signal?.addEventListener('abort', onParentAbort, { once: true });
+  const wiring = requireSpawnWiring(parent);
+  for (const target of prepared.targets) {
+    startBackgroundTarget(parent, wiring, target, runChild);
   }
-  const abort: SpawnAbort = { timedOut: false, ...(timeoutMs !== undefined ? { timeoutMs } : {}) };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  if (timeoutMs !== undefined) {
-    timer = setTimeout(() => {
-      abort.timedOut = true;
-      ac.abort('spawn_timeout');
-    }, timeoutMs);
-  }
-  const runOneChildTask = async (
-    t: SpawnTarget,
-    signal: AbortSignal,
-  ): Promise<SpawnResultItem | undefined> => {
-    const childAc = new AbortController();
-    const relayAbort = (): void => childAc.abort(signal.reason);
-    if (signal.aborted) {
-      relayAbort();
-    } else {
-      signal.addEventListener('abort', relayAbort, { once: true });
-    }
-    const childAborts = parent.childAborts;
-    childAborts?.register(t.spawnId, childAc);
-    try {
-      return await runOneChild({
-        parent,
-        target: t,
-        runChild,
-        signal: childAc.signal,
-        abort,
-        ...(childResume ? { childResume } : {}),
-      });
-    } finally {
-      childAborts?.release(t.spawnId);
-      signal.removeEventListener('abort', relayAbort);
-    }
-  };
-  const settleOne = async (i: number, t: SpawnTarget): Promise<void> => {
-    if (ac.signal.aborted) {
-      if (delegatedAsk !== undefined) {
-        return;
-      }
-      const item: SpawnResultItem = {
-        agentId: t.call.agentId,
-        spawnId: t.spawnId,
-        output: null,
-        error: abortError(abort),
-      };
-      results[i] = item;
-      await onChildDone?.(item);
-      return;
-    }
-    let item: SpawnResultItem | undefined;
-    try {
-      item = await runOneChildTask(t, ac.signal);
-    } catch (err) {
-      if (err instanceof DelegatedPermissionAsk) {
-        delegatedAsk ??= err;
-        ac.abort('delegated_ask');
-        return;
-      }
-      throw err;
-    }
-    if (item === undefined) {
-      return;
-    }
-    results[i] = item;
-    await onChildDone?.(item);
-  };
-  const backgroundSpawns = parent.backgroundSpawns;
-  const backgroundTargets =
-    backgroundSpawns === undefined ? [] : targets.filter((t) => t.background === true);
-  const blockingIndexes = targets
-    .map((t, i) => (backgroundSpawns !== undefined && t.background === true ? -1 : i))
-    .filter((i) => i >= 0);
-  const startBackground = (t: SpawnTarget): void => {
-    const runId = parent.runId ?? '';
-    if (!backgroundSpawns || backgroundSpawns.isTracked(runId, t.spawnId)) {
-      return;
-    }
-    const controller = new AbortController();
-    const settled = backgroundSpawns.track({
-      runId,
-      threadId: parent.state.sessionId,
-      spawnId: t.spawnId,
-      agentId: t.call.agentId,
-      agentName: t.def.name,
-      controller,
-      run: (signal: AbortSignal) => {
-        return (async (): Promise<SpawnResultItem | null> => {
-          try {
-            return (await runOneChildTask(t, signal)) ?? null;
-          } catch (err) {
-            if (err instanceof DelegatedPermissionAsk) {
-              return {
-                agentId: t.call.agentId,
-                spawnId: t.spawnId,
-                output: null,
-                error: {
-                  code: 'delegated_ask',
-                  message:
-                    'background child requested a permission ask; grant permissions upfront via the spawn call',
-                },
-              };
-            }
-            throw err;
-          }
-        })();
-      },
-    });
-    void settled
-      .then((handle) => {
-        parent.backgroundReport?.({
-          runId,
-          threadId: handle.threadId,
-          spawnId: handle.spawnId,
-          agentId: handle.agentId,
-          parentAgentId: parent.agent.id,
-          ...(handle.agentName !== undefined ? { agentName: handle.agentName } : {}),
-          ...(handle.output !== undefined ? { output: handle.output } : {}),
-          ...(handle.error !== undefined ? { error: handle.error } : {}),
-          ...(handle.effects !== undefined ? { effects: handle.effects } : {}),
-          ...(handle.caps !== undefined ? { caps: handle.caps } : {}),
-        });
-      })
-      .catch(() => {});
-  };
-  for (const t of backgroundTargets) {
-    startBackground(t);
-  }
-  const startedBackground =
-    backgroundSpawns !== undefined && backgroundTargets.length > 0
-      ? backgroundSpawns
-          .list(parent.runId ?? '')
-          .filter((h) => backgroundTargets.some((t) => t.spawnId === h.spawnId))
-      : [];
-  const width = concurrency === 'sequential' ? 1 : Math.min(maxConcurrency, blockingIndexes.length);
-  try {
-    await runBatchWorkerPool({
-      indexes: blockingIndexes,
-      width,
-      run: (i) => {
-        const t = targets[i];
-        if (!t) {
-          return Promise.resolve();
-        }
-        return settleOne(i, t);
-      },
-    });
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-    parent.signal?.removeEventListener('abort', onParentAbort);
-  }
-  if (delegatedAsk !== undefined) {
-    throw delegatedAsk;
-  }
-  if (abort.timedOut && onTimeout === 'fail') {
-    throw codedRunError('spawn_timeout', `spawn timed out after ${timeoutMs ?? 0}ms`);
-  }
-  return {
-    results: results.filter((r): r is SpawnResultItem => r !== undefined),
-    carried,
-    background: startedBackground,
-    timedOut: abort.timedOut,
-  };
+  const runId = parent.runId ?? '';
+  const started = wiring.backgroundSpawns
+    .list(runId)
+    .filter((handle) => prepared.targets.some((t) => t.spawnId === handle.spawnId));
+  return { background: started };
 }

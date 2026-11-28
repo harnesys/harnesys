@@ -4,7 +4,6 @@ import {
   EVENT_TYPES,
   MEMORY_REMIND_DEFAULT,
   PASSTHROUGH_MODEL_EVENTS,
-  STATE_SPAWN_RESULTS_KEY,
   STATE_SPAWN_STARTED_KEY,
 } from '../constants.ts';
 import type {
@@ -16,7 +15,7 @@ import type {
   ToolCallFixed,
 } from '../domain/agent-definition.ts';
 import type { Attachment, AttachmentKind } from '../domain/attachment.ts';
-import { AskUserInterrupt, DelegatedPermissionAsk, WaitInterrupt } from '../domain/errors.ts';
+import { AskUserInterrupt, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import { quoteBlockText } from '../domain/message-quote.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
@@ -101,12 +100,10 @@ import {
   type BackgroundSpawnRegistry,
   type ChildAbortRegistry,
   type ChildRunner,
-  type DelegatedAskResume,
   executeSpawn,
   type PreparedSpawn,
   prepareSpawn,
   type SpawnNodeSpec,
-  type SpawnResultItem,
 } from './graph-spawn.ts';
 import { applySteerMessages, type SteerMessage } from './graph-steer.ts';
 import { prepareWait, type WaitNodeSpec } from './graph-wait.ts';
@@ -147,7 +144,7 @@ import {
   type ToolMessage,
   type UnansweredToolCall,
 } from './tool-message.ts';
-import { PERMISSION_RESUME_SCOPE_SCHEMA, sandboxDenyText } from './tool-permission.ts';
+import { sandboxDenyText } from './tool-permission.ts';
 
 export type { MergeStateFn } from './graph-helpers.ts';
 
@@ -502,7 +499,6 @@ export interface GraphOpts {
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
   fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy;
-  spawnPath?: string;
   runtime?: RuntimePromptInfo;
   modelQuota?: ModelQuotaPort;
 }
@@ -839,13 +835,6 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     if (opts.signal?.aborted) {
       for (const ev of await repairBeforeExit()) {
         yield ev;
-      }
-      if (opts.signal.reason === 'delegated_ask') {
-        const paused = await commit('running', 'run.paused', 'recorded', {
-          reason: 'delegated_ask',
-        });
-        yield paused;
-        break;
       }
       const e = await commit('cancelled', 'run.cancelled');
       yield e;
@@ -1665,7 +1654,6 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           hooks,
           env: opts.env,
           agentId: agent.id,
-          spawnPath: opts.spawnPath,
           process: opts.process,
           fileAccess: opts.fileAccess,
           permissionGrants: opts.permissionGrants,
@@ -1982,41 +1970,17 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       yield ev;
       break;
     } else if (node.type === 'control:spawn') {
-      const cpRaw = st[STATE_SPAWN_RESULTS_KEY];
-      const checkpoint: SpawnResultItem[] = Array.isArray(cpRaw)
-        ? (cpRaw as SpawnResultItem[])
+      const attempted = Array.isArray(st[STATE_SPAWN_STARTED_KEY])
+        ? [...(st[STATE_SPAWN_STARTED_KEY] as string[])]
         : [];
-      let childResume: DelegatedAskResume | undefined;
-      const delegatedMeta = loaded?.cursor?.interrupt?.delegated;
-      const resumeRec =
-        entryResumeActive && opts.resumePayload && typeof opts.resumePayload === 'object'
-          ? (opts.resumePayload as { approved?: unknown; scope?: unknown })
-          : undefined;
-      if (
-        delegatedMeta &&
-        typeof delegatedMeta.spawnId === 'string' &&
-        typeof delegatedMeta.childInterruptId === 'string' &&
-        typeof delegatedMeta.childNodeId === 'string' &&
-        resumeRec &&
-        typeof resumeRec.approved === 'boolean'
-      ) {
-        childResume = {
-          spawnId: delegatedMeta.spawnId,
-          childInterruptId: delegatedMeta.childInterruptId,
-          childNodeId: delegatedMeta.childNodeId,
-          approved: resumeRec.approved,
-          scope:
-            resumeRec.scope === 'once' || resumeRec.scope === 'always' ? resumeRec.scope : 'run',
-        };
-      }
-      let spawnOutcome: Awaited<ReturnType<typeof executeSpawn>>;
       let prepared: PreparedSpawn;
+      let spawnOutcome: Awaited<ReturnType<typeof executeSpawn>>;
       try {
         prepared = prepareSpawn(
           node as SpawnNodeSpec,
           { ...opts, agent, plan, input, toolRegistry },
           slots,
-          checkpoint,
+          attempted,
         );
         for (const d of prepared.denied) {
           const e = await commit('running', 'agent.failed', 'recorded', {
@@ -2027,9 +1991,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           });
           yield e;
         }
-        const started: string[] = Array.isArray(st[STATE_SPAWN_STARTED_KEY])
-          ? (st[STATE_SPAWN_STARTED_KEY] as string[])
-          : [];
+        const started = attempted;
         st[STATE_SPAWN_STARTED_KEY] = started;
         for (const t of prepared.targets) {
           if (started.includes(t.spawnId)) {
@@ -2045,102 +2007,13 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           });
           yield e;
         }
-        const carried = prepared.carried.slice();
-        const pending: Event[] = [];
-        let wake: () => void = () => {};
-        let commitTail: Promise<void> = Promise.resolve();
-        const note = (ev: Event): void => {
-          pending.push(ev);
-          wake();
-        };
-        const spawnPromise = executeSpawn(
+        spawnOutcome = await executeSpawn(
           prepared,
           { ...opts, agent, plan, input, toolRegistry, hooks },
           opts.childRunner ?? startGraph,
-          (item) => {
-            commitTail = commitTail.then(async () => {
-              carried.push(item);
-              st[STATE_SPAWN_RESULTS_KEY] = carried.slice();
-              const ev = await commit(
-                'running',
-                item.error ? 'agent.failed' : 'agent.completed',
-                'recorded',
-                {
-                  agentId: item.agentId,
-                  agentName: prepared.targets.find((t) => t.spawnId === item.spawnId)?.def.name,
-                  spawnId: item.spawnId,
-                  ...(item.error ? { code: item.error.code, message: item.error.message } : {}),
-                },
-              );
-              note(ev);
-            });
-            return commitTail;
-          },
-          childResume,
         );
-        let spawnSettled = false;
-        let spawnError: unknown;
-        void spawnPromise.then(
-          () => {
-            spawnSettled = true;
-            wake();
-          },
-          (err) => {
-            spawnSettled = true;
-            spawnError = err;
-            wake();
-          },
-        );
-        while (!spawnSettled || pending.length > 0) {
-          while (pending.length > 0) {
-            yield pending.shift() as Event;
-          }
-          if (!spawnSettled) {
-            await new Promise<void>((r) => {
-              wake = r;
-            });
-          }
-        }
-        if (spawnError !== undefined) {
-          throw spawnError;
-        }
-        spawnOutcome = await spawnPromise;
         delete st.$resume;
       } catch (err) {
-        if (err instanceof DelegatedPermissionAsk) {
-          const interruptId = `perm/${runId}:${cur}:${steps}/0`;
-          delete st.$resume;
-          const snap = mkSnap(ctx(), 'needs_input');
-          snap.cursor.interrupt = {
-            interruptId,
-            reason: err.prompt,
-            resumeSchema: PERMISSION_RESUME_SCOPE_SCHEMA,
-            nodeId: cur,
-            source: 'permission',
-            output,
-            ...(err.tool === undefined ? {} : { tool: err.tool }),
-            delegated: {
-              agentId: err.agentId,
-              agentType: err.agentType,
-              spawnId: err.spawnId,
-              spawnPath: err.spawnPath,
-              childInterruptId: err.childInterruptId,
-              childNodeId: err.childNodeId,
-            },
-          };
-          seq += 1;
-          const ev: Event = { ...mkEv(ctx(), EVENT_TYPES.INTERRUPT_TRIGGERED), agentId: agent.id };
-          ev.metadata = {
-            interruptId,
-            reason: err.prompt,
-            source: 'permission',
-            delegated: snap.cursor.interrupt.delegated,
-            ...(err.tool === undefined ? {} : { tool: err.tool }),
-          };
-          await opts.state.commit(snap, [ev], { kind: 'recorded', sequence: seq });
-          yield ev;
-          break;
-        }
         const code =
           err &&
           typeof err === 'object' &&
@@ -2160,10 +2033,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         yield e;
         throw Object.assign(new Error(message), { code });
       }
-      const spawnOutput = [...prepared.denied, ...spawnOutcome.carried, ...spawnOutcome.results];
-      output = spawnOutput;
-      if (spawnOutput.length > 0) {
-        await appendSpawnResultsMessage(st, lastMsg, spawnOutput, {
+      output = prepared.denied;
+      if (prepared.denied.length > 0) {
+        await appendSpawnResultsMessage(st, lastMsg, prepared.denied, {
           headChars: agent.generation?.context?.spawnResultHeadChars,
           tailChars: agent.generation?.context?.spawnResultTailChars,
           sessionId: opts.state.sessionId,
@@ -2172,7 +2044,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         });
       }
       if (spawnOutcome.background.length > 0) {
-        const started = spawnOutcome.background.map((h) => ({
+        const spawned = spawnOutcome.background.map((h) => ({
           spawnId: h.spawnId,
           agentId: h.agentId,
           ...(h.agentName !== undefined ? { agentName: h.agentName } : {}),
@@ -2181,28 +2053,12 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         appendAssistantNote(
           st,
           lastMsg,
-          `Background spawns started (they keep running independently; each one reports back here when it settles):\n${JSON.stringify(started)}`,
+          `Background spawns started (they keep running independently; each one reports back here when it settles):\n${JSON.stringify(spawned)}`,
         );
       }
       clearQueuedSpawns(st);
-      delete st[STATE_SPAWN_RESULTS_KEY];
       delete st[STATE_SPAWN_STARTED_KEY];
-      const treeUsage = spawnOutcome.results.reduce(
-        (acc, item) => ({
-          steps: acc.steps + (item.usage?.steps ?? 0),
-          tokens: acc.tokens + (item.usage?.tokens ?? 0),
-        }),
-        { steps: 0, tokens: 0 },
-      );
-      steps += treeUsage.steps;
-      tokens += treeUsage.tokens;
-      let spawnMeta: Record<string, unknown> | undefined;
-      if (spawnOutcome.timedOut) {
-        spawnMeta = { timedOut: true };
-      } else if (treeUsage.steps > 0 || treeUsage.tokens > 0) {
-        spawnMeta = { treeSteps: treeUsage.steps, treeTokens: treeUsage.tokens };
-      }
-      const e = await commit('running', 'node.completed', 'recorded', spawnMeta);
+      const e = await commit('running', 'node.completed');
       yield e;
     } else if (node.type === 'control:handoff') {
       let prepared: ReturnType<typeof prepareHandoff>;

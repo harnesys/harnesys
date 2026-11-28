@@ -378,58 +378,6 @@ export function validateStructural(def: AgentDefinition): Diagnostic[] {
       if (typeof callsExpr === 'string') {
         tryParse(callsExpr, `graph.nodes.${id}.calls`);
       }
-      const conc = n.concurrency;
-      if (typeof conc === 'string' && conc.trim().startsWith('$')) {
-        tryParse(conc as string, `graph.nodes.${id}.concurrency`);
-      }
-      if (n.barrier !== undefined && n.barrier.policy !== 'all') {
-        add(
-          'barrier_policy',
-          'error',
-          'barrier.policy must be "all"',
-          `graph.nodes.${id}.barrier.policy`,
-        );
-      }
-      if (n.maxConcurrency !== undefined) {
-        if (
-          typeof n.maxConcurrency !== 'number' ||
-          !Number.isInteger(n.maxConcurrency) ||
-          n.maxConcurrency < 1
-        ) {
-          add(
-            'spawn_concurrency_invalid',
-            'error',
-            'maxConcurrency must be an integer >= 1',
-            `graph.nodes.${id}.maxConcurrency`,
-          );
-        }
-      }
-      if (n.timeoutMs !== undefined) {
-        if (!Number.isFinite(n.timeoutMs) || n.timeoutMs < 1) {
-          add(
-            'spawn_timeout',
-            'error',
-            'timeoutMs must be a positive number',
-            `graph.nodes.${id}.timeoutMs`,
-          );
-        }
-      }
-      if (n.onTimeout !== undefined && n.onTimeout !== 'partial' && n.onTimeout !== 'fail') {
-        add(
-          'spawn_timeout',
-          'error',
-          'onTimeout must be partial|fail',
-          `graph.nodes.${id}.onTimeout`,
-        );
-      }
-      if (n.onTimeout !== undefined && n.timeoutMs === undefined) {
-        add(
-          'spawn_timeout',
-          'error',
-          'onTimeout requires timeoutMs',
-          `graph.nodes.${id}.onTimeout`,
-        );
-      }
     }
     if (n.type === 'control:handoff') {
       if (typeof n.agentId === 'string' && n.agentId.trim().startsWith('$')) {
@@ -536,61 +484,26 @@ export function validateStructural(def: AgentDefinition): Diagnostic[] {
       }
     }
   }
-  const spawnNodes = Object.entries(nodes).filter(([, v]) => v.type === 'control:spawn');
-  if (spawnNodes.length > 0 && def.state?.reducers) {
-    const replaceKeys = Object.entries(def.state.reducers)
-      .filter(([, val]) => val === 'replace')
-      .map(([k]) => k);
-    if (replaceKeys.length > 0) {
-      const parallel = spawnNodes.filter(([, v]) => {
-        const c = (
-          v as {
-            concurrency: unknown;
-          }
-        ).concurrency;
-        return c === 'parallel' || (typeof c === 'string' && (c as string).trim().startsWith('$'));
-      });
-      if (parallel.length > 0) {
-        const written = new Map<string, number>();
-        for (const [, v] of Object.entries(nodes)) {
-          if (v.type === 'control:assign') {
-            for (const k of Object.keys(v.patch)) {
-              written.set(k, (written.get(k) ?? 0) + 1);
-            }
-          }
-        }
-        for (const k of replaceKeys) {
-          if ((written.get(k) ?? 0) >= 2) {
-            add(
-              'concurrent_replace',
-              'error',
-              `key "${k}" written by multiple branches with reducers replace`,
-              `state.reducers.${k}`,
-            );
-          }
-        }
-      }
-    }
-  }
   for (const [id, n] of Object.entries(nodes)) {
-    if (n.type === 'control:spawn' && n.concurrency === 'parallel') {
-      let isStatic = false;
-      try {
-        const parsed = JSON.parse(n.calls.trim());
-        if (Array.isArray(parsed)) {
-          isStatic = true;
-        }
-      } catch {
-        isStatic = false;
+    if (n.type !== 'control:spawn') {
+      continue;
+    }
+    let isStatic = false;
+    try {
+      const parsed = JSON.parse(n.calls.trim());
+      if (Array.isArray(parsed)) {
+        isStatic = true;
       }
-      if (!isStatic) {
-        add(
-          'spawn_targets_dynamic',
-          'warning',
-          'spawn calls not statically enumerable',
-          `graph.nodes.${id}.calls`,
-        );
-      }
+    } catch {
+      isStatic = false;
+    }
+    if (!isStatic) {
+      add(
+        'spawn_targets_dynamic',
+        'warning',
+        'spawn calls not statically enumerable',
+        `graph.nodes.${id}.calls`,
+      );
     }
   }
   if (startIds.length === 1) {

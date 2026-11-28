@@ -59,20 +59,12 @@ export class AskUserInterrupt extends Error {
   readonly prompt: string;
   readonly source?: 'ask_user' | 'approve' | 'permission';
   readonly tool?: PermissionAskTool;
-  readonly delegated?: {
-    agentId?: string;
-    spawnPath?: string;
-  };
   interruptId?: string;
   readonly resumeSchema?: JsonSchema;
   constructor(input: {
     prompt: string;
     source?: 'ask_user' | 'approve' | 'permission';
     tool?: PermissionAskTool;
-    delegated?: {
-      agentId?: string;
-      spawnPath?: string;
-    };
     interruptId?: string;
     resumeSchema?: JsonSchema;
   }) {
@@ -81,7 +73,6 @@ export class AskUserInterrupt extends Error {
     this.prompt = input.prompt;
     this.source = input.source;
     this.tool = input.tool;
-    this.delegated = input.delegated;
     this.interruptId = input.interruptId;
     this.resumeSchema = input.resumeSchema;
   }
@@ -103,37 +94,6 @@ export class WaitInterrupt extends Error {
     this.fireAt = input.fireAt;
     this.onTimeout = input.onTimeout;
     this.interruptId = input.interruptId;
-  }
-}
-export class DelegatedPermissionAsk extends Error {
-  readonly agentId: string;
-  readonly agentType: string;
-  readonly spawnId: string;
-  readonly spawnPath: string;
-  readonly childInterruptId: string;
-  readonly childNodeId: string;
-  readonly prompt: string;
-  readonly tool?: PermissionAskTool;
-  constructor(input: {
-    agentId: string;
-    agentType: string;
-    spawnId: string;
-    spawnPath: string;
-    childInterruptId: string;
-    childNodeId: string;
-    prompt: string;
-    tool?: PermissionAskTool;
-  }) {
-    super(input.prompt);
-    this.name = 'DelegatedPermissionAsk';
-    this.agentId = input.agentId;
-    this.agentType = input.agentType;
-    this.spawnId = input.spawnId;
-    this.spawnPath = input.spawnPath;
-    this.childInterruptId = input.childInterruptId;
-    this.childNodeId = input.childNodeId;
-    this.prompt = input.prompt;
-    this.tool = input.tool;
   }
 }
 export type CodedError = Error & {

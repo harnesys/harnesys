@@ -1,9 +1,4 @@
-import {
-  AGENTS_SEND_TOOL,
-  AGENTS_STATUS_TOOL,
-  AGENTS_STOP_TOOL,
-  AGENTS_WAIT_TOOL,
-} from '../../constants.ts';
+import { AGENTS_SEND_TOOL, AGENTS_STATUS_TOOL, AGENTS_STOP_TOOL } from '../../constants.ts';
 import type { BackgroundToolStatus, RunToolControl, ToolContext } from '../../ports/tools.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 
@@ -30,15 +25,6 @@ function requireRunControl(
     return { error: RUN_ID_MISSING };
   }
   return { control, threadId };
-}
-
-function statusPayload(agents: BackgroundToolStatus[]): Record<string, unknown> {
-  const running = agents.filter((agent) => agent.status === 'running');
-  return {
-    agents,
-    pending: running.length,
-    allSettled: running.length === 0,
-  };
 }
 
 const BOARD_ACTIVITY_CHARS = 100;
@@ -101,37 +87,6 @@ function childDetailOf(agent: BackgroundToolStatus, withOutput: boolean): Record
   };
 }
 
-function agentsWaitTool(): ToolDefinition {
-  return tool(AGENTS_WAIT_TOOL, {
-    group: 'agents',
-    sideEffect: 'read',
-    description:
-      'Wait for your background subagents (started via agents_spawn with background: true in this thread) to finish, then collect their statuses and outputs. Optional timeoutMs caps the wait (default: wait until all settle); on timeout, running agents are returned with status "running" — call again or check agents_status. Read-only on the agents themselves.',
-    input: {
-      type: 'object',
-      properties: {
-        timeoutMs: {
-          type: 'number',
-          description:
-            'Optional wait cap in milliseconds; omit to wait until every background agent settles.',
-        },
-      },
-      additionalProperties: false,
-    },
-    execute: async (raw, ctx) => {
-      const guard = requireRunControl(ctx);
-      if ('error' in guard) {
-        return { error: guard.error };
-      }
-      const rec = (raw ?? {}) as { timeoutMs?: unknown };
-      const timeoutMs =
-        typeof rec.timeoutMs === 'number' && rec.timeoutMs > 0 ? rec.timeoutMs : undefined;
-      const agents = await guard.control.waitBackground(guard.threadId, timeoutMs);
-      return statusPayload(agents);
-    },
-  });
-}
-
 async function unknownSpawnError(
   control: RunToolControl,
   threadId: string,
@@ -153,7 +108,7 @@ function agentsStatusTool(): ToolDefinition {
     group: 'agents',
     sideEffect: 'read',
     description:
-      'Board of background subagents started in this thread. No spawnId: cheap dashboard — counts {running, done, failed} plus one row per child {spawnId, name, status, idleSec and a last-activity snippet for running, errorCode for failed}; never returns outputs or full tails, safe to poll. With spawnId: one child in detail — status, full activity tail, error, write-effects journal; add output: true only for its final output (agents_wait collects all outputs after settling; each settled child also auto-reports into this thread). Unknown spawnId replies with the list of known ids. Use idleSec/last to spot a stalled child (agents_send to nudge, agents_stop to kill, agents_spawn to rerun a dead one with a summary brief).',
+      'Board of background subagents started in this thread. No spawnId: cheap dashboard — counts {running, done, failed} plus one row per child {spawnId, name, status, idleSec and a last-activity snippet for running, errorCode for failed}; never returns outputs or full tails, safe to poll. With spawnId: one child in detail — status, full activity tail, error, write-effects journal; add output: true only for its final output (this is the only full-output collection path; each settled child also auto-reports into this thread). Unknown spawnId replies with the list of known ids. Use idleSec/last to spot a stalled child (agents_send to nudge, agents_stop to kill, agents_spawn to rerun a dead one with a summary brief).',
     input: {
       type: 'object',
       properties: {
@@ -233,7 +188,7 @@ function agentsStopTool(): ToolDefinition {
     group: 'agents',
     sideEffect: 'destructive',
     description:
-      'Stop a running background subagent (user-level Stop and agents_wait cannot revive it afterwards). Returns { ok } — the child aborts at its next engine checkpoint and closes as failed. Use agents_status with its spawnId afterwards to read the tail and write-effects journal, then agents_spawn to rerun the remaining work with a summary brief.',
+      'Stop a running background subagent (a user-level Stop of the parent run aborts its running children too; a stopped child cannot be revived). Returns { ok } — the child aborts at its next engine checkpoint and closes as failed. Use agents_status with its spawnId afterwards to read the tail and write-effects journal, then agents_spawn to rerun the remaining work with a summary brief.',
     input: {
       type: 'object',
       properties: {
@@ -257,5 +212,5 @@ function agentsStopTool(): ToolDefinition {
 }
 
 export function createAgentsRunControlTools(): ToolDefinition[] {
-  return [agentsWaitTool(), agentsStatusTool(), agentsSendTool(), agentsStopTool()];
+  return [agentsStatusTool(), agentsSendTool(), agentsStopTool()];
 }

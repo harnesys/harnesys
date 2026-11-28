@@ -120,20 +120,18 @@ async function waitUntil(predicate: () => boolean, attempts = 100): Promise<void
   throw new Error('condition was not met in time');
 }
 
-function parentOf(spawnId: string, background: boolean): AgentDefinition {
+function parentOf(spawnId: string): AgentDefinition {
   return {
     id: 'parent',
     prompts: { main: { instructions: 'work' } },
     model: { provider: 'test', model: 'test' },
     state: {
-      initial: {
-        spawns: [{ agentId: 'child', input: 'go', spawnId, background, budget: { maxSteps: 10 } }],
-      },
+      initial: { spawns: [{ agentId: 'child', input: 'go', spawnId, budget: { maxSteps: 10 } }] },
     },
     graph: {
       nodes: {
         start: { type: 'core:start' },
-        spawn: { type: 'control:spawn', calls: '$state.spawns', concurrency: 'parallel' },
+        spawn: { type: 'control:spawn', calls: '$state.spawns' },
         end: { type: 'core:end' },
       },
       edges: [
@@ -178,32 +176,49 @@ function failingChildRunner(): AsyncIterable<Event> {
 }
 
 describe('background spawn calls', () => {
-  test('background child does not block the node and settles via the registry', async () => {
+  test('spawn children never block the node and settle via reports', async () => {
     pingCount = 0;
     openGate();
     const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
     const reports: BackgroundReportInput[] = [];
     const state = new InMemoryRuntimeState('session-bg');
-    const events = await run(state, parentOf('spawn-bg', true), {
+    const events = await run(state, parentOf('spawn-bg'), {
       backgroundSpawns: registry,
       backgroundReport: (input) => reports.push(input),
     });
     expect(events.some((ev) => ev.type === 'agent.spawned')).toBe(true);
     expect(events.some((ev) => ev.type === 'run.completed')).toBe(true);
     expect(pingCount).toBe(0);
-    expect(registry.pendingCount('run-1')).toBe(1);
+    expect(registry.list('run-1')).toHaveLength(1);
     expect(registry.isTracked('run-1', 'spawn-bg')).toBe(true);
     expect(registry.listByThread('session-bg')).toHaveLength(1);
     closeGate();
-    const handles = await registry.awaitByThread('session-bg');
-    expect(handles).toHaveLength(1);
-    expect(handles[0]?.status).toBe('done');
+    await waitUntil(() => reports.length > 0);
+    expect(registry.listByThread('session-bg')[0]?.status).toBe('done');
     expect(pingCount).toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(reports).toHaveLength(1);
     expect(reports[0]?.spawnId).toBe('spawn-bg');
     expect(reports[0]?.parentAgentId).toBe('parent');
-    expect(registry.pendingCount('run-1')).toBe(0);
+  });
+
+  test('the node output lists started children and never waits', async () => {
+    pingCount = 0;
+    openGate();
+    const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
+    const reports: BackgroundReportInput[] = [];
+    const state = new InMemoryRuntimeState('session-bg-note');
+    await run(state, parentOf('spawn-note'), {
+      backgroundSpawns: registry,
+      backgroundReport: (input) => reports.push(input),
+    });
+    const snap = await state.load();
+    const messages = ((snap?.state as Record<string, unknown>)?.messages ?? []) as {
+      role: string;
+      content: string;
+    }[];
+    const note = messages.find((m) => m.content.startsWith('Background spawns started'));
+    expect(note?.content).toContain('spawn-note');
+    closeGate();
+    await waitUntil(() => reports.length > 0);
   });
 
   test('background child failure carries the error into the report', async () => {
@@ -213,17 +228,15 @@ describe('background spawn calls', () => {
     const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
     const reports: BackgroundReportInput[] = [];
     const state = new InMemoryRuntimeState('session-bg-fail');
-    const events = await run(state, parentOf('spawn-bg-fail', true), {
+    const events = await run(state, parentOf('spawn-bg-fail'), {
       backgroundSpawns: registry,
       backgroundReport: (input) => reports.push(input),
       childRunner: failingChildRunner,
     });
     expect(events.some((ev) => ev.type === 'run.completed')).toBe(true);
-    const handles = await registry.awaitAll('run-1');
-    expect(handles[0]?.status).toBe('failed');
-    expect(handles[0]?.error?.message).toContain('child exploded');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(reports).toHaveLength(1);
+    await waitUntil(() => reports.length > 0);
+    expect(registry.listByThread('session-bg-fail')[0]?.status).toBe('failed');
+    expect(registry.listByThread('session-bg-fail')[0]?.error?.message).toContain('child exploded');
     expect(reports[0]?.error?.message).toContain('child exploded');
   });
 
@@ -233,17 +246,15 @@ describe('background spawn calls', () => {
     const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
     const reports: BackgroundReportInput[] = [];
     const state = new InMemoryRuntimeState('session-bg-stop');
-    const events = await run(state, parentOf('spawn-bg-stop', true), {
+    const events = await run(state, parentOf('spawn-bg-stop'), {
       backgroundSpawns: registry,
       backgroundReport: (input) => reports.push(input),
     });
     expect(events.some((ev) => ev.type === 'run.completed')).toBe(true);
     expect(registry.abortSpawn('spawn-bg-stop', 'run cancelled')).toBe(true);
     closeGate();
-    const handles = await registry.awaitByThread('session-bg-stop');
-    expect(handles[0]?.status).toBe('failed');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(reports).toHaveLength(1);
+    await waitUntil(() => reports.length > 0);
+    expect(registry.listByThread('session-bg-stop')[0]?.status).toBe('failed');
     expect(reports[0]?.error?.code).toBe('spawn_aborted');
   });
 
@@ -254,7 +265,7 @@ describe('background spawn calls', () => {
     const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
     const reports: BackgroundReportInput[] = [];
     const state = new InMemoryRuntimeState('session-bg-effects');
-    await run(state, parentOf('spawn-bg-effects', true), {
+    await run(state, parentOf('spawn-bg-effects'), {
       backgroundSpawns: registry,
       backgroundReport: (input) => reports.push(input),
       toolRegistry: new Map([
@@ -276,41 +287,23 @@ describe('background spawn calls', () => {
     });
     await waitUntil(() => uploadJournaled);
     expect(preparedCaps).toBeArray();
-    expect((preparedCaps as string[]).some((line) => line.startsWith('waiter —'))).toBe(true);
+    expect((preparedCaps as string[]).some((line: string) => line.startsWith('waiter —'))).toBe(
+      true,
+    );
     expect(registry.abortSpawn('spawn-bg-effects', 'run cancelled')).toBe(true);
     closeGate();
-    const handles = await registry.awaitByThread('session-bg-effects');
-    expect(handles[0]?.error?.code).toBe('spawn_aborted');
-    expect(handles[0]?.effects?.entries).toEqual([
+    await waitUntil(() => reports.length > 0);
+    const handle = registry.listByThread('session-bg-effects')[0];
+    expect(handle?.error?.code).toBe('spawn_aborted');
+    expect(handle?.effects?.entries).toEqual([
       { tool: 'upload', ok: true, note: '201 Created id=42' },
     ]);
-    expect(handles[0]?.effects?.omitted).toBe(0);
-    expect(handles[0]?.caps?.some((line) => line.startsWith('waiter —'))).toBe(true);
-    expect(handles[0]?.toolUse?.used).toContain('upload');
-    expect(handles[0]?.toolUse?.unused).toContain('extra');
-    expect(handles[0]?.toolUse?.total).toBe(3);
-    await waitUntil(() => reports.length > 0);
+    expect(handle?.effects?.omitted).toBe(0);
+    expect((handle?.caps ?? []).some((line: string) => line.startsWith('waiter —'))).toBe(true);
+    expect(handle?.toolUse?.used).toContain('upload');
+    expect(handle?.toolUse?.unused).toContain('extra');
+    expect(handle?.toolUse?.total).toBe(3);
     expect(reports[0]?.effects?.entries).toHaveLength(1);
-    expect((reports[0]?.caps ?? []).some((line) => line.startsWith('waiter —'))).toBe(true);
-  });
-
-  test('blocking child keeps waiting for the node as before', async () => {
-    pingCount = 0;
-    openGate();
-    const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
-    const state = new InMemoryRuntimeState('session-blocking');
-    const runPromise = run(state, parentOf('spawn-blocking', false), {
-      backgroundSpawns: registry,
-    });
-    const settled = await Promise.race([
-      runPromise.then(() => 'done' as const),
-      new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 100)),
-    ]);
-    expect(settled).toBe('timeout');
-    expect(pingCount).toBe(0);
-    closeGate();
-    const events = await runPromise;
-    expect(events.some((ev) => ev.type === 'run.completed')).toBe(true);
-    expect(pingCount).toBe(1);
+    expect((reports[0]?.caps ?? []).some((line: string) => line.startsWith('waiter —'))).toBe(true);
   });
 });

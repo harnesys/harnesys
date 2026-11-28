@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { SPAWN_ITEM_LIMIT } from '../../constants.ts';
-import type { ToolContext } from '../../ports/tools.ts';
+import type { RunToolControl, ToolContext } from '../../ports/tools.ts';
 import { spawnAgentTool } from './spawn-agents-tool.ts';
 
 const deps = {
@@ -19,7 +19,13 @@ const deps = {
   }),
 };
 
-const ctx = {} as ToolContext;
+const RUN_CONTROL: RunToolControl = {
+  status: async () => [],
+  send: async () => ({ ok: true }),
+  stop: async () => ({ ok: true }),
+};
+
+const ctx = { runControl: RUN_CONTROL, threadId: 'thread-1' } as ToolContext;
 
 function call(agentId: string): { agentId: string; input: string; budget: { maxSteps: number } } {
   return { agentId, input: 'do it', budget: { maxSteps: 10 } };
@@ -140,5 +146,24 @@ describe('agents_spawn tool', () => {
     expect(String((out as { error?: string }).error ?? '')).toContain(
       'calls[0].budget is required',
     );
+  });
+
+  test('denies spawning in a placed run without run control', async () => {
+    const tool = spawnAgentTool(deps);
+    const out = await tool.execute({ calls: [call('child')] }, {} as ToolContext);
+    expect(String((out as { error?: string }).error ?? '')).toContain(
+      'agents_spawn is unavailable in this run',
+    );
+    expect(String((out as { error?: string }).error ?? '')).toContain('placed on a fleet worker');
+  });
+
+  test('the spawn schema has no background flag and the description has no agents_wait', () => {
+    const tool = spawnAgentTool(deps);
+    const schema = tool.input as {
+      properties: { calls: { items: { properties: Record<string, unknown> } } };
+    };
+    expect(Object.keys(schema.properties.calls.items.properties)).not.toInclude('background');
+    expect(tool.description).not.toContain('agents_wait');
+    expect(tool.description).toContain('fire-and-forget');
   });
 });

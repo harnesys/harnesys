@@ -22,8 +22,6 @@ const REACT_NODES: Record<string, unknown> = {
   spawn: {
     type: 'control:spawn',
     calls: '$state.spawns',
-    concurrency: 'parallel',
-    barrier: { policy: 'all' },
   },
   handoff: {
     type: 'control:handoff',

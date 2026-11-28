@@ -32,7 +32,6 @@ const ROWS: BackgroundToolStatus[] = [
 
 function controlOf(rows: BackgroundToolStatus[]): RunToolControl {
   return {
-    waitBackground: async () => rows,
     status: async (_threadId, spawnId) =>
       spawnId === undefined ? rows : rows.filter((r) => r.spawnId === spawnId),
     send: async () => ({ ok: true }),
@@ -95,5 +94,18 @@ describe('agents_status board', () => {
   test('output without spawnId is rejected', async () => {
     const out = await run({ output: true });
     expect(out.error).toContain('output requires spawnId');
+  });
+});
+
+describe('run control tool set', () => {
+  test('agents_wait is gone; only status, send and stop remain', () => {
+    const names = createAgentsRunControlTools().map((tool) => tool.name);
+    expect(names).toEqual(['agents_status', 'agents_send', 'agents_stop']);
+  });
+
+  test('agents_status and agents_stop never advertise agents_wait', () => {
+    const tools = createAgentsRunControlTools();
+    const described = tools.map((tool) => tool.description).join('\n');
+    expect(described).not.toContain('agents_wait');
   });
 });

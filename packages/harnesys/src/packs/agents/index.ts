@@ -52,12 +52,7 @@ export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec
       {
         name: 'agents_spawn',
         description:
-          'Queue one-shot subcontracts: the graph then runs control:spawn. calls is [{ agentId, input, budget?, permissions?, background? }]. input is usually { messages: [{ role: "user", content: "<task>" }] }. Children cannot ask questions back (permission/approval/input tools are denied in child context); pre-approve gates with per-call permissions, or provide everything upfront. background: true starts the child fire-and-forget — the call returns immediately and the child keeps running after this run ends; its report arrives as a message in this thread when it settles. Track the fleet with agents_status (board), drill into one child by spawnId, collect outputs with agents_wait, steer with agents_send, stop with agents_stop. agentId accepts an exact id, a unique id prefix (8+ chars), or a name — unknown/ambiguous targets fail here with the agent list. Prefer agents_list (reuse) before agents_create. This is not the tool name control:spawn.',
-      },
-      {
-        name: 'agents_wait',
-        description:
-          'Wait for background subagents of this thread (started with agents_spawn background: true) to settle and collect their statuses and outputs.',
+          'Queue one-shot subcontracts: the graph then runs control:spawn. calls is [{ agentId, input, budget, permissions? }]. input is usually { messages: [{ role: "user", content: "<task>" }] }. Children always run fire-and-forget in the background: the call returns once they are started, each child reports back into this thread as a message when it settles, and that report wakes a new run of yours; end your turn after spawning. Children never ask questions back (permission/approval/input tools are denied in child context; a child that hits an ask gate settles as failed with error.code delegated_ask); pre-approve gates with per-call permissions, or provide everything upfront. Track the fleet with agents_status (board), drill into one child by spawnId, take its full output via agents_status output: true, steer with agents_send, stop with agents_stop. agentId accepts an exact id, a unique id prefix (8+ chars), or a name — unknown/ambiguous targets fail here with the agent list. Prefer agents_list (reuse) before agents_create. This is not the tool name control:spawn. Unavailable in placed/fleet runs (the call errors there).',
       },
       {
         name: 'agents_status',

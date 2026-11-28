@@ -91,5 +91,4 @@ export interface RunEngine {
   whenIdle(): Promise<void>;
   close(): void;
   backgroundListByThread(threadId: string): BackgroundSpawnHandle[];
-  awaitBackgroundByThread(threadId: string, timeoutMs?: number): Promise<BackgroundSpawnHandle[]>;
 }

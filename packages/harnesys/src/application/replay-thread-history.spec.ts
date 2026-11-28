@@ -62,7 +62,7 @@ test('orphans of a user-stopped run are repaired as cancelled_by_user', () => {
     {
       type: 'model.usage',
       text: '',
-      toolCalls: [{ id: 'lost', name: 'agents_wait' }],
+      toolCalls: [{ id: 'lost', name: 'agents_status' }],
       usage: {},
       runId: 'r1',
       seq: 2,
@@ -82,7 +82,7 @@ test('orphans of a run closed without a stop stay on the abandoned wording', () 
     {
       type: 'model.usage',
       text: '',
-      toolCalls: [{ id: 'lost', name: 'agents_wait' }],
+      toolCalls: [{ id: 'lost', name: 'agents_status' }],
       usage: {},
       runId: 'r1',
       seq: 2,

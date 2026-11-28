@@ -192,7 +192,7 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Runt
   return {
     run: async (agent, opts) => {
       const def = resolveAgent(agent);
-      const plan = compileOrThrow(def);
+      const plan = compileOrThrow(def, logger);
       const { universe, capabilitySet, registry: runRegistry, packOutputs } = assembleOneshot(def);
       const hooks = assembleRunHooks(options, opts.paths ?? options.paths);
       if (hooks) {
@@ -226,7 +226,7 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Runt
     },
     start: (agent, opts) => {
       const def = resolveAgent(agent);
-      const plan = compileOrThrow(def);
+      const plan = compileOrThrow(def, logger);
       const { universe, registry: runRegistry, packOutputs } = assembleOneshot(def);
       const hooks = assembleRunHooks(options, opts.paths ?? options.paths);
       if (hooks) {

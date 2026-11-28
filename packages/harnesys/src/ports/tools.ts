@@ -51,7 +51,6 @@ export interface BackgroundToolStatus {
   idleMs?: number;
 }
 export interface RunToolControl {
-  waitBackground(threadId: string, timeoutMs?: number): Promise<BackgroundToolStatus[]>;
   status(threadId: string, spawnId?: string): Promise<BackgroundToolStatus[]>;
   send(
     threadId: string,

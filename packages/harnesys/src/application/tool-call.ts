@@ -59,7 +59,6 @@ export interface ToolCallContext {
   hooks?: HookEmitCtx;
   env?: Record<string, string>;
   agentId?: string;
-  spawnPath?: string;
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
   permissionGrants?: PermissionGrantsPort;

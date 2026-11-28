@@ -32,14 +32,6 @@ export interface Cursor {
     budgetLimit?: number;
     budgetUsed?: number;
     budgetExtendDefault?: number;
-    delegated?: {
-      agentId?: string;
-      agentType?: string;
-      spawnId?: string;
-      spawnPath?: string;
-      childInterruptId?: string;
-      childNodeId?: string;
-    };
   };
   cancellation?: unknown;
   budget?: {

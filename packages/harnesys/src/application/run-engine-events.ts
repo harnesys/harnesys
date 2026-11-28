@@ -372,24 +372,6 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
             used: Number(m?.used ?? 0),
             defaultExtend: Number(m?.extendDefault ?? 1),
           };
-    const rawDelegated = m?.delegated;
-    const delegatedRecord =
-      rawDelegated !== null && typeof rawDelegated === 'object' && !Array.isArray(rawDelegated)
-        ? (rawDelegated as Record<string, unknown>)
-        : undefined;
-    const delegated = delegatedRecord
-      ? {
-          ...(typeof delegatedRecord.agentId === 'string'
-            ? { agentId: delegatedRecord.agentId }
-            : {}),
-          ...(typeof delegatedRecord.agentType === 'string'
-            ? { agentType: delegatedRecord.agentType }
-            : {}),
-          ...(typeof delegatedRecord.spawnPath === 'string'
-            ? { spawnPath: delegatedRecord.spawnPath }
-            : {}),
-        }
-      : undefined;
     return {
       type: 'ask',
       askId: String(m?.interruptId ?? ''),
@@ -399,7 +381,6 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
         'interrupt',
       prompt: typeof m?.reason === 'string' ? m.reason : undefined,
       ...(budget === undefined ? {} : { budget }),
-      ...(delegated === undefined || Object.keys(delegated).length === 0 ? {} : { delegated }),
       tool: m?.tool as
         | {
             name: string;

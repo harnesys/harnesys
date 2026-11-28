@@ -2,12 +2,14 @@ import { resolveAgentTarget } from '../../application/agent-target-resolve.ts';
 import { parseSpawnBudget, parseSpawnPermissions } from '../../application/graph-spawn.ts';
 import { SPAWN_ITEM_LIMIT } from '../../constants.ts';
 import type { AgentRosterEntry } from '../../ports/create-runtime.ts';
-import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type ToolContext, type ToolDefinition, tool } from '../../ports/tools.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
 
 const INPUT_SHAPE_ERROR = 'input must be a string or { messages: [{ role, content }] }';
+const PLACED_SPAWN_DENIED =
+  'agents_spawn is unavailable in this run: background delegation needs thread-run report wiring and this run is placed on a fleet worker. Do the work inline here, or ask the user to run this agent in a thread to delegate.';
 function messageShapeError(message: unknown, index: number): string | null {
   if (!message || typeof message !== 'object' || Array.isArray(message)) {
     return `input.messages[${index}] must be an object`;
@@ -106,18 +108,51 @@ function spawnCallsCountError(count: number): string | null {
   }
   return null;
 }
+async function validatedSpawnCalls(
+  deps: CreateAgentsToolsParams,
+  execCtx: ToolContext,
+  raw: unknown,
+): Promise<{ calls: unknown[] } | { error: string }> {
+  if (execCtx.runControl === undefined) {
+    return { error: PLACED_SPAWN_DENIED };
+  }
+  const rec = (raw ?? {}) as {
+    calls?: unknown;
+  };
+  if (!Array.isArray(rec.calls)) {
+    return { error: 'calls must be an array' };
+  }
+  const countError = spawnCallsCountError(rec.calls.length);
+  if (countError !== null) {
+    return { error: countError };
+  }
+  const shapeError = spawnCallsShapeError(rec.calls);
+  if (shapeError) {
+    return { error: shapeError };
+  }
+  const scope = scopeFor(deps, execCtx);
+  const rows = await deps.agents.list(scope);
+  const targetError = spawnCallsTargetError(
+    rec.calls,
+    rows.map((row) => ({ id: row.id, name: row.name })),
+  );
+  if (targetError) {
+    return { error: targetError };
+  }
+  return { calls: rec.calls };
+}
 export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
   return tool('agents_spawn', {
     group: 'agents',
     sideEffect: 'write',
     description:
-      'Queue one-shot subcontracts: the graph then runs control:spawn. calls is [{ agentId, input, budget, permissions?, background? }] — budget {maxSteps?, maxTokens?, deadlineMs?} is required per call: the child gets exactly these caps, nothing is inherited from you and nothing is split between siblings; each result echoes the granted quota and usage. input is required: { messages: [{ role: "user", content: "<task>" }] } or a plain string (one user message). The child can offer only what its own agent row grants: its packs map is the exact allowlist plus core service tools (load_tools/load_skill/Skill when its core pack is on; from a placed or fleet run load_tools is always there and load_skill/Skill only with core) and, through its own mcpServers, parent-side MCP tools — your extra pack tools are never inherited, and host run-context tools (e.g. threads_history) attach only to spawns from a main-thread run. Children cannot ask questions back — `ask`-gated calls, approvals and `ask_user` are denied in child context (pre-approve a delegate by passing permissions per call, e.g. {"fs.write":"allow"}; a grant may lift your own ask gate but never a gate you hold as deny — otherwise provide everything upfront). On budget exhaustion a sandboxed child gets a final toolless closing step (that step is reserved from the budget, and steps count graph nodes — maxSteps below 3 leaves the child no tool turn): its result carries the closing report in output, budget { kind, limit, used, closingStep: true } (used may exceed limit by that closing report step) and error.code budget_exceeded; if the child died before composing a report, output is null and closingStep is false — read budget and output together instead of treating the child as broken. agentId accepts an exact id, a unique id prefix (8+ chars), or a name — unknown/ambiguous targets fail here with the agent list. Prefer agents_list (reuse) before agents_create. This is not the tool name control:spawn. Blocking children run with bounded concurrency; a spawn timeout aborts the remaining blocking calls and returns a partial result, so read every entry.',
+      'Queue one-shot subcontracts: the graph then runs control:spawn. calls is [{ agentId, input, budget, permissions? }] — budget {maxSteps?, maxTokens?, deadlineMs?} is required per call: the child gets exactly these caps, nothing is inherited from you and nothing is split between siblings. input is required: { messages: [{ role: "user", content: "<task>" }] } or a plain string (one user message). Children always run fire-and-forget in the background: this call returns once they are started, and each child reports back into this thread as a message when it settles — that report wakes a new run of yours on the same thread. End your turn right after spawning; do not poll in a loop. Watch the fleet with agents_status (board, cheap) and drill into one child by its spawnId: agents_status with spawnId and output: true is the only full-output collection path. The child can offer only what its own agent row grants: its packs map is the exact allowlist plus core service tools (load_tools/load_skill/Skill when its core pack is on; from a placed or fleet run load_tools is always there and load_skill/Skill only with core) and, through its own mcpServers, parent-side MCP tools — your extra pack tools are never inherited, and host run-context tools (e.g. threads_history) attach only to spawns from a main-thread run. Children never ask: `ask`-gated calls, approvals and `ask_user` are denied in child context, a child that hits an ask gate settles as failed with error.code delegated_ask — pre-approve a delegate by passing permissions per call, e.g. {"fs.write":"allow"} (a grant may lift your own ask gate but never a gate you hold as deny; otherwise provide everything upfront). On budget exhaustion a sandboxed child gets a final toolless closing step (that step is reserved from the budget, and steps count graph nodes — maxSteps below 3 leaves the child no tool turn): its result carries the closing report in output, budget { kind, limit, used, closingStep: true } (used may exceed limit by that closing report step) and error.code budget_exceeded; if the child died before composing a report, output is null and closingStep is false — read budget and output together instead of treating the child as broken. agentId accepts an exact id, a unique id prefix (8+ chars), or a name — unknown/ambiguous targets fail here with the agent list. Prefer agents_list (reuse) before agents_create. This is not the tool name control:spawn. Delegation is unavailable in placed/fleet runs: the spawn tool errors there.',
     input: {
       type: 'object',
       properties: {
         calls: {
           type: 'array',
-          description: `Child runs to start. Parent waits for all non-background calls; background: true calls return immediately. Max ${SPAWN_ITEM_LIMIT} calls per spawn.`,
+          description: `Child runs to start fire-and-forget in the background; each reports back into this thread when it settles. Max ${SPAWN_ITEM_LIMIT} calls per spawn.`,
           maxItems: SPAWN_ITEM_LIMIT,
           items: {
             type: 'object',
@@ -179,11 +214,6 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
                 description:
                   'Optional permission grants for this child run: op -> allow|ask|deny (fs.read, fs.write, process, network, mcp). A grant may lift your own ask gate for the child, but never a gate you have deny. In the sandboxed child ask behaves as deny, so grant allow for anything the child must actually do.',
               },
-              background: {
-                type: 'boolean',
-                description:
-                  'Start this child fire-and-forget: agents_spawn returns immediately and the child keeps running even after this run completes. When the child settles, its report (with this spawnId) is delivered to you as a thread message. Watch the fleet with agents_status (board, cheap) and drill into this child by its spawnId; agents_wait collects outputs, agents_send steers, agents_stop kills.',
-              },
             },
             required: ['agentId', 'budget'],
           },
@@ -191,32 +221,6 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
       },
       required: ['calls'],
     },
-    execute: async (raw, execCtx) =>
-      runGuard(async () => {
-        const rec = (raw ?? {}) as {
-          calls?: unknown;
-        };
-        if (!Array.isArray(rec.calls)) {
-          return { error: 'calls must be an array' };
-        }
-        const countError = spawnCallsCountError(rec.calls.length);
-        if (countError !== null) {
-          return { error: countError };
-        }
-        const shapeError = spawnCallsShapeError(rec.calls);
-        if (shapeError) {
-          return { error: shapeError };
-        }
-        const scope = scopeFor(deps, execCtx);
-        const rows = await deps.agents.list(scope);
-        const targetError = spawnCallsTargetError(
-          rec.calls,
-          rows.map((row) => ({ id: row.id, name: row.name })),
-        );
-        if (targetError) {
-          return { error: targetError };
-        }
-        return { calls: rec.calls };
-      }),
+    execute: async (raw, execCtx) => runGuard(() => validatedSpawnCalls(deps, execCtx, raw)),
   });
 }

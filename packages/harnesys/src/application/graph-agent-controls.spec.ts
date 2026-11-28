@@ -11,7 +11,7 @@ import {
 } from './graph-agent-controls.ts';
 
 describe('applyAgentControlToolResults', () => {
-  test('keeps background: true on queued spawn calls', () => {
+  test('queues spawn calls with fresh spawn ids and no background flag', () => {
     const state: Record<string, unknown> = {};
     applyAgentControlToolResults(
       [
@@ -27,10 +27,11 @@ describe('applyAgentControlToolResults', () => {
       ],
       state,
     );
-    const queued = state.spawns as { background?: boolean }[];
+    const queued = state.spawns as { spawnId?: string; background?: unknown }[];
     expect(queued).toHaveLength(2);
-    expect(queued[0]?.background).toBe(true);
-    expect(queued[1]?.background).toBeUndefined();
+    expect(typeof queued[0]?.spawnId).toBe('string');
+    expect(queued[0]?.spawnId).not.toBe(queued[1]?.spawnId);
+    expect(queued[0]?.background).toBeUndefined();
   });
 });
 
