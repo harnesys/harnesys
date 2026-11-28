@@ -47,11 +47,17 @@ export function createRunFold(placementCursor: PlacementCursor = createPlacement
 
 export function runProcess(fold: RunFold, ev: SessionEvent, index: number): void {
   if (RUN_TERMINAL_EVENT_TYPES.has(ev.type)) {
+    const open = fold.current;
+    if (open?.runId && ev.runId && ev.runId !== open.runId) {
+      return;
+    }
+    const cancelled =
+      ev.type === 'run.cancelled' || (ev.type === 'error' && ev.code === 'cancelled');
     const failed =
-      (ev.type === 'error' || ev.type === 'run.failed') && 'message' in ev
+      !cancelled && (ev.type === 'error' || ev.type === 'run.failed') && 'message' in ev
         ? (ev as { message: string }).message
         : null;
-    closeRun(fold, failed, ev.type as FeedRunTerminal);
+    closeRun(fold, failed, cancelled ? 'run.cancelled' : (ev.type as FeedRunTerminal));
     return;
   }
   if (ev.type === 'model.retry' || ev.type === 'model.throttle') {
