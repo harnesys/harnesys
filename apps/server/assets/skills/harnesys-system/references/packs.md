@@ -116,7 +116,7 @@ Forbidden on subagents.
 | `agents_list` | List agents with id, name, role, packs, skills, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions by default; the full instructions arrive when the filter isolates one agent or with `verbose: true`. |
 | `agents_create` | Create a standalone top-level agent; omitted graph → default ReAct graph, omitted budget → `{ maxSteps: 50, policy: "ask" }`. Echoes `model` as `{ provider, model, effort? }`. |
 | `agents_create_subagent` | Create a one-shot delegate under the caller (no user, no `agents` pack). |
-| `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; per-call `budget` and `permissions`. |
+| `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and report into the thread when they settle; per-call `budget` and `permissions`. |
 | `agents_handoff` | Transfer this thread to another top-level agent (`control:handoff`). |
 | `agents_update` | Whole-org by default, narrowed to own delegates with the `ownDelegatesOnly` spec. Patch name/role/instructions, model `{ provider, model, effort? }`, budget (limits, policy, plus tuning `warnAtSteps`/`closeOnExhaustion`/`extendDefaultPct`), budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions; setting `permissions` always parks an approval ask (also under `agents: allow`); `permissionsJson`/`permissions` inside `config` fails with an error; graph and packs stay owner-only. |
 | `agents_delete` | Remove your own delegate that is not running anywhere (always own-delegates-only). |

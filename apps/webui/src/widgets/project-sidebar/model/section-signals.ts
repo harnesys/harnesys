@@ -83,7 +83,7 @@ export function useSectionSignals(): SectionSignals {
   };
 
   const threadsById = new Map(threads.map((thread) => [thread.id, thread]));
-  const automationThreads: Thread[] = [];
+  const automationThreadIds = new Set<string>();
   let failedAutomations = 0;
   for (const automation of automations) {
     if (isCoreAutomation(automation)) {
@@ -92,11 +92,13 @@ export function useSectionSignals(): SectionSignals {
     if (automation.status === 'failed') {
       failedAutomations += 1;
     }
-    const thread = automation.threadId ? threadsById.get(automation.threadId) : undefined;
-    if (thread) {
-      automationThreads.push(thread);
+    if (automation.threadId) {
+      automationThreadIds.add(automation.threadId);
     }
   }
+  const automationThreads = [...automationThreadIds]
+    .map((id) => threadsById.get(id))
+    .filter((thread): thread is Thread => thread !== undefined);
   const automationSignal = summarize(automationThreads);
   const inboxThreadIds = new Set([...waiting, ...errored].map((thread) => thread.id));
   const exitedTerminals = terminals.filter((session) => session.exited).length;

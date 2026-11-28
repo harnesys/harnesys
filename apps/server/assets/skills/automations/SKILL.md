@@ -17,9 +17,12 @@ References load with `load_skill` `{ "name": "automations", "file":
 1. `automation_kind_list` — read the installed kinds. Each item carries
    `addonId`, `kind`, `configFields`, `connection`, `limits` and `actions`.
    Never guess config keys: build `config` from `configFields`.
-2. Check the target thread. One instance per thread is allowed, and a fire lands
-   in that thread, so pick a thread whose agent should do the work. Defaults are
-   the calling thread and agent; pass `threadId`/`agentId` to target another.
+2. Check the target thread. A fire lands in that thread, so pick a thread whose
+   agent should do the work. Several trigger instances may share one thread as
+   long as they all carry the same `workspace` (or none); their fires serialize
+   through the thread queue, a fire on a busy thread is queued and delivered
+   later. Defaults are the calling thread and agent; pass `threadId`/`agentId` to
+   target another.
 3. `automation_create` with `addonId`, `kind`, `label`, `config`, optional
    `instructions`, `workspace` and `scripts`.
 4. `automation_get` — confirm what the host stored (config defaults are filled in).

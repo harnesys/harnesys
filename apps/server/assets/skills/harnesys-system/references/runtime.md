@@ -49,7 +49,7 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 - `policy: "ask"`: on exhaustion the run parks with a budget interrupt and asks the owner to continue, extend or close.
 - `policy: "error"`: on exhaustion the run fails. This is forced for sandboxed runs: `map` workers and spawned delegates.
 - `map` workers inherit the parent budget with the policy forced to `error` (or `{ maxSteps: 50, policy: "error" }` when the parent has none).
-- `agents_spawn` children use the child's own budget or the parent's, capped by any per-call `budget` and `permissions` grant; a child can never exceed its parent's gates.
+- `agents_spawn` children always run in background: the parent's turn ends after the spawn, and a settling child posts a report message into the parent thread, waking a new parent run; full output via `agents_status` (`spawnId`, `output: true`). Children use the child's own budget or the parent's, capped by any per-call `budget` and `permissions` grant; a child can never exceed its parent's gates.
 - Custom graphs with cycles require `maxSteps` or `deadlineMs`, otherwise validation fails with `graph has cycle but no budget.maxSteps/deadlineMs`.
 
 ## Waiting and signals
@@ -73,10 +73,10 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 
 ## Sandboxed children
 
-- `agents_spawn` children run sandboxed: `ask` gates become `denied in subagent context: …` instead of a prompt. `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.
+- `agents_spawn` children run sandboxed: `ask` gates never escalate — hitting one settles the child with `delegated_ask`, so grants on the spawn call are the only approval path. `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.
 - Shared-state tools are refused in a child: `plan_save`, `plan_item_update`, `pin_set`, `pin_remove`.
 - `agents_*` tools are removed inside the sandbox (nesting ban).
-- A child's final message returns to the parent as a spawn result; it cannot ask questions back.
+- A child's final message arrives in the parent thread as a settle report on the next parent run; it cannot ask questions back.
 
 ## Errors you will see
 

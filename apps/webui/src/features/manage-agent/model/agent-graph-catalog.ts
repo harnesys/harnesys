@@ -103,13 +103,12 @@ export const GRAPH_NODE_SPECS: GraphNodeSpec[] = [
     label: 'Spawn',
     summary: 'Subcontract agents.',
     description:
-      'Starts child runs. calls evals to [{ agentId, input }]. From Tool call after agents_spawn: exists($state.spawns) && length($state.spawns) > 0, calls $state.spawns. Parent waits (barrier all). Results land in $output and a Spawn results message. Children run with bounded concurrency (maxConcurrency, default 4); optional timeoutMs + onTimeout abort the rest and return a partial result.',
+      'Starts child runs. calls evals to [{ agentId, input }]. From Tool call after agents_spawn: exists($state.spawns) && length($state.spawns) > 0, calls $state.spawns. Children run in background; each reports back into the thread when it settles. The node continues immediately; its output lists denied children only.',
     inPalette: true,
     ports: { in: true, out: true },
     defaults: () => ({
       type: 'control:spawn',
       calls: '$state.spawns',
-      concurrency: 'parallel',
     }),
   },
   {

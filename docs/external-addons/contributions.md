@@ -142,8 +142,12 @@ const cron: TriggerPair = {
   from the issue and group threads run without a shared environment, so the host rejects
   `workspace` for them. Operators edit thread, mode and workspace in the trigger settings
   dialog, which writes the same binding.
-- One trigger instance per thread is enforced by the core; a second instance for the same
-  thread is rejected.
+- A thread accepts any number of trigger instances; there is no 1:1 limit. All instances bound
+  to the same thread must agree on the workspace (same `workspace` value or all unset), and
+  the core rejects a divergent bind with 422 naming the conflicting instance. A fire that
+  arrives while the thread is busy is enqueued to the thread queue and delivered later: the
+  fire outcome is `queued`, and the instance's post script still runs after the queued run
+  settles.
 - Fire with `ctx.triggers.fire({ instanceId, runKey, text?, title?, fields?, payload? })`,
   deduplicated by `(instanceId, runKey)`. `text` is the event body, `title` the card
   heading, `fields` are labelled chips. `limits` (`perDay`, `throttleSec`, `maxBurst`) are

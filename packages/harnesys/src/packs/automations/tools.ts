@@ -177,7 +177,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_create', {
       group: 'automations',
       description:
-        'Create a trigger instance for any installed add-on kind. Defaults threadId/agentId to the calling thread and agent; one instance per thread is allowed, so create a dedicated thread first or pass threadId. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
+        'Create a trigger instance for any installed add-on kind. Defaults threadId/agentId to the calling thread and agent. A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
       input: {
         type: 'object',
         properties: {

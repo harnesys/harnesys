@@ -158,8 +158,8 @@ export function TriggerTargetField({
       </div>
       <FieldDescription>
         {linkedThread
-          ? 'Profile applies to the thread. The folder becomes the thread working directory: trigger runs and your own messages there execute in it. Issue threads keep the issue workspace.'
-          : 'A new dedicated thread is created for this trigger; its runs and your own messages in that thread execute in the selected folder.'}
+          ? 'Profile applies to the thread. The folder becomes the thread working directory: trigger runs and your own messages there execute in it. This thread can hold several triggers; their runs share one queue and execute one at a time. Issue threads keep the issue workspace.'
+          : 'Creates a new thread dedicated to this trigger; its runs and your own messages there execute in the selected folder. You may reuse an existing thread instead: a thread can hold several triggers, they must share its workspace, and their runs execute one at a time.'}
       </FieldDescription>
     </Field>
   );

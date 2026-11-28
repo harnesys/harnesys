@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   ApprovalButtons,
-  DelegateBadge,
   defaultFileScope,
   defaultShellScope,
   ruleOf,
@@ -56,7 +55,6 @@ export function ShellConfirmCard({
     <HitlShell>
       <div className="flex flex-col gap-1.5 px-3 pt-2.5">
         <p className="font-medium text-sm">Run this command?</p>
-        <DelegateBadge delegated={pending.delegated} />
         <ShellCommandBlock view={view} />
       </div>
       <InputGroupTextarea
@@ -143,7 +141,6 @@ export function FileConfirmCard({ pending, threadId }: { pending: PendingHitl; t
     <HitlShell>
       <div className="flex flex-col gap-1.5 px-3 pt-2.5">
         <p className="font-medium text-sm">{isEdit ? 'Edit this file?' : 'Read this file?'}</p>
-        <DelegateBadge delegated={pending.delegated} />
         {subject ? (
           <p className="text-[11px] text-muted-foreground">Outside the run's working directory.</p>
         ) : null}

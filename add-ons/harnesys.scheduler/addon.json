@@ -29,7 +29,7 @@
     },
     {
       "id": "threads.create",
-      "reason": "Create a dedicated thread when a schedule targets another agent"
+      "reason": "Create a thread only when a schedule opts for a new dedicated one; a thread may host several schedules"
     },
     {
       "id": "approvals.request",

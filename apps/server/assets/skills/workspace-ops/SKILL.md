@@ -60,7 +60,7 @@ Verify memory state after any change (`pin_list`, `memory_list`, `knowledge_sear
 Recurring and event-driven runs are trigger instances of installed add-ons: the host stores each instance with its agent, thread, permission mode, workspace, instructions, add-on config and pre/post scripts. The `automations` pack manages every kind without per-add-on tools.
 
 - `automation_kind_list` returns each kind with its `configFields` (type, required, options, help, visibility). Build `config` from that schema; the host rejects missing required fields and values outside the options.
-- `automation_list` and `automation_get` show instances and their target. `automation_create` defaults threadId/agentId to this thread and agent; one instance per thread is allowed, so create a dedicated thread first when needed.
+- `automation_list` and `automation_get` show instances and their target. `automation_create` defaults threadId/agentId to this thread and agent; several instances may share one thread as long as they carry the same workspace (or none), and their fires serialize through the thread queue.
 - `automation_update` patches label/config/instructions/enabled/target. Passing `scripts` alone updates only the scripts; `scripts: {}` clears them.
 - `automation_set_enabled` pauses or resumes; `automation_delete` requires `confirm=true`.
 - An instance can carry **pre/post scripts** with a gate. The pre script runs before the fire limits and can suppress the run (`exit 2`, unmatched gate, or a failed command under `skip-run`); the post script runs after the run reaches a terminal status (`always | success | failure`). Their `pwd` is the instance workspace. Debug with `automation_script_runs` and `automation_script_test`.
@@ -77,7 +77,7 @@ Spawn (delegation):
 - Resolve the target from `agents_list` first; `agentId` must be an exact id, unique prefix (8+ chars), or name. Ambiguous or unknown fails.
 - Provide complete input in `{ messages: [{ role: "user", content: "..." }] }` format. Children run sandboxed: no user asks, no approval-gated tools, no spawning further children, no `control:interrupt`/`wait`/map workers.
 - Children cannot answer asks: their budget needs `policy: "error"`, and their definitions must not enable the `agents` pack.
-- Result = the child's last message. `barrier: { policy: "all" }` waits for all children.
+- Spawns always run in background: the call returns started handles immediately; a settling child posts a report into this thread and wakes a new run — end the turn after spawning. Full child output comes from `agents_status` (`spawnId`, `output: true`).
 
 Handoff (ownership transfer):
 
@@ -87,7 +87,7 @@ Handoff (ownership transfer):
 State accumulation:
 
 - `control:assign` with `patch: { key: Expr | literal }`; expressions read slots (`$input`, `$state`, `$output`, `$resume`).
-- For concurrent spawn results set `state.reducers` (`replace` vs `merge`) to avoid race conditions.
+- For concurrent writes to the same slot set `state.reducers` (`replace` vs `merge`) to avoid race conditions.
 
 Track execution with the plan pack: each step names an owner and exit criteria; update statuses with `plan_item_update` after each round. Re-spawn children with sharper questions rather than repeating the same prompt.
 
@@ -108,5 +108,5 @@ Track execution with the plan pack: each step names an owner and exit criteria; 
 | Spawn with ambiguous `agentId` or incomplete input | Exact id/prefix/name; full task in input, children cannot ask back |
 | Handoff to a delegate or unknown agent | Handoff only to top-level; spawn delegates |
 | Cyclic graph without `budget.maxSteps`/`deadlineMs` | Set the budget; `policy: "error"` for subagents |
-| Reusing a chat thread for schedules | One schedule per thread, dedicated threads |
+| Binding triggers with divergent workspaces to one thread | Instances on one thread must share the same workspace (or none); the host rejects the create with 422 |
 | Changing the workspace without verifying afterwards | Run the verify list above |

@@ -15,7 +15,6 @@ import {
 import { useState } from 'react';
 import {
   ApprovalButtons,
-  DelegateBadge,
   defaultShellScope,
   type InboxApprovalRecord,
   kindLabel,
@@ -158,7 +157,6 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
         )}
       </header>
       <p className="text-sm leading-snug">{approval.question}</p>
-      <DelegateBadge delegated={approval.context.delegated} />
       {tool ? (
         <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
           <TerminalIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -273,7 +271,6 @@ function ShellInboxCard({
         )}
       </header>
       <p className="text-sm leading-snug">{approval.question}</p>
-      <DelegateBadge delegated={approval.context.delegated} />
       <ShellCommandBlock view={view} />
       {staleAction ? <StaleWarning /> : null}
       {pending ? (

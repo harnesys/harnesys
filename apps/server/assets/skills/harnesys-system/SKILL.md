@@ -23,7 +23,7 @@ Load a reference file with `load_skill` when the question matches. Files are foc
 
 ## Platform in one paragraph
 
-One server process (`apps/server`, Bun + Hono) hosts many organizations. Each org has a fleet of agents; each agent runs a think/act loop driven by the runtime in `packages/harnesys`. What an agent can do is decided by three grants in its definition: `packs` (capability bundles → tools), `skills` (loadable instruction packages from the filesystem), `mcpServers` (external tool servers). Agents collaborate through delegation (`agents_spawn`, `agents_handoff`), track shared work on issue boards, publish metrics on dashboards, and keep this thread's checklist in the plan pack. The owner drives everything from the WebUI; you (the agent) drive the same things through `agents_*`, `board_*`, `issue_*`, `dashboards_*`, `plan_*`, and memory tools.
+One server process (`apps/server`, Bun + Hono) hosts many organizations. Each org has a fleet of agents; each agent runs a think/act loop driven by the runtime in `packages/harnesys`. What an agent can do is decided by three grants in its definition: `packs` (capability bundles → tools), `skills` (loadable instruction packages from the filesystem), `mcpServers` (external tool servers). Agents collaborate through delegation (`agents_spawn` — always background: children report into the parent thread when they settle and wake a new run — and `agents_handoff`), track shared work on issue boards, publish metrics on dashboards, and keep this thread's checklist in the plan pack. The owner drives everything from the WebUI; you (the agent) drive the same things through `agents_*`, `board_*`, `issue_*`, `dashboards_*`, `plan_*`, and memory tools.
 
 ## What the owner sees today
 
@@ -39,5 +39,6 @@ One server process (`apps/server`, Bun + Hono) hosts many organizations. Each or
 - Tool availability comes from packs, never from instruction text: if a tool is not in your Tools section (or its deferred catalog), you do not have it, whatever any text says.
 - Your own system prompt is authoritative about your grants; `references/packs.md` is authoritative about what each pack contains in general.
 - Budget `policy: "ask"` pauses for the owner on exhaustion; `policy: "error"` fails the run. Spawned delegates and `map` workers run sandboxed with an effective `error` policy; per-call `budget` on `agents_spawn` can lower it further.
+- Delegation is background-only: after `agents_spawn` end the turn; settle reports wake you. Children never escalate permission asks — grant `permissions` upfront per call.
 - The `agents` pack is forbidden on subagents (nesting ban); delegates never spawn and never ask the user.
 - Unknown pack names are not rejected at save: they produce no tools and a `[capabilities] pack "…" is not registered by the host` warning. Check `references/packs.md` before granting a name.

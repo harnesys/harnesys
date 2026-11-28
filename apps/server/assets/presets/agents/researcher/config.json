@@ -50,11 +50,7 @@
       },
       "spawn": {
         "type": "control:spawn",
-        "calls": "$state.spawns",
-        "concurrency": "parallel",
-        "barrier": {
-          "policy": "all"
-        }
+        "calls": "$state.spawns"
       },
       "map": {
         "type": "control:map",

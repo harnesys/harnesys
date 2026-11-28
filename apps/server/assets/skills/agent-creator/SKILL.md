@@ -65,7 +65,7 @@ Gotchas that bite most often:
 
 1. Before assigning any pack, call `packs_tools` — the default result is compact: per source, the pack identity and tool names, no description prose. Pass `pack: "files"` (or `detail: true`) for the concrete tools with full descriptions, `sideEffect` and `operations`. A pack is all-or-nothing unless you trim it.
 2. Trim per role with the object form. Read-only analyst: `packs: { core: true, files: { disabledTools: ["write_file", "edit_file", "delete_file", "move_file", "write_docx", "write_xlsx"] } }`. Noisy pack: `{ shell: { exposure: { terminal_spawn: "deferred", terminal_kill: "deferred" } } }` keeps the tool reachable via `load_tools` but out of every prompt.
-3. After children settle, `agents_wait`/`agents_status` returns `toolUse: { total, used[], unused[] }` — the child's real tool footprint. If `unused` dominates (roughly more than half of `total`), recreate the agent with those tools trimmed; unused tools are paid tokens on every step and wrong-call bait.
+3. After a child settles, `agents_status` returns `toolUse: { total, used[], unused[] }` — the child's real tool footprint. If `unused` dominates (roughly more than half of `total`), recreate the agent with those tools trimmed; unused tools are paid tokens on every step and wrong-call bait.
 4. `agents_update` cannot change packs (owner-only field): to re-trim, create a fresh agent/delegate with the corrected map and delete the old one.
 
 ## 4. Budget
@@ -79,22 +79,22 @@ Fields: `maxSteps` (node executions; the start node counts and the last allowed 
 
 ## 5. Spawning children (`agents_spawn`)
 
-Call shape: `calls: [{ agentId, input, budget, permissions? }]`, max 32 calls. The parent waits at a barrier; children run with bounded concurrency (default width 4).
+Call shape: `calls: [{ agentId, input, budget, permissions? }]`, max 32 calls. Every child runs in background: the call returns immediately with the started children (`agentId`, `spawnId`) and any denied entries. There is no foreground/blocking mode and no wait tool — when a child settles, its report is posted into your thread as a message and wakes a new run of yours. End your turn after spawning; collect full child output later with `agents_status` (`spawnId`, `output: true`). Spawn on a placed (fleet/worker) run is denied with an actionable error: delegation needs a thread run.
 
 - `agentId` resolves as exact id, unique id prefix (8+ chars), or name. Unknown or ambiguous fails at call time with the roster listed: `unknown spawn target "X". Available agents: ...`.
 - `input` is required: a plain string (wrapped into one user message) or `{ messages: [{ role: "user", content: "..." }] }`. Anything else is rejected: `input must be a string or { messages: [{ role, content }] }`.
 - `budget` is required per call: `{ maxSteps?, maxTokens?, deadlineMs? }`, at least one limit. It is the child's full quota for the run — independent of the parent's budget and of sibling children; a missing limit is unlimited. `policy` in it is accepted and ignored.
-- `permissions` pre-approves gates for this child (see §6).
-- Node-level `timeoutMs` / `onTimeout` (`partial` | `fail`) are graph-config concerns; default is no timeout. On timeout the remaining children abort and come back as `spawn_timeout` / `spawn_aborted` errors, so read every result entry.
+- `permissions` pre-approves gates for this child (see §6). Grants are the only approval path: children never escalate asks to you or the user.
+- The spawn tool result carries denials (`spawn_target_missing`, `spawn_budget_required` (no per-call budget), `spawn_budget_invalid`); a child that dies later settles with an error its report carries: `agent_invalid` (broken child definition), `sandbox_blocked`, `delegated_ask` (an `ask` gate was hit without a grant), `stopped_by_hook`, `provider_rate_limited` / `provider_unavailable` / `provider_unauthorized` / `provider_error`, `budget_exceeded`, or the raw run status. A provider 5xx or 429 is retried by the host automatically; a persistent `provider_unavailable` means re-spawn later or use another model.
 
 A child run is sandboxed:
 
 - No `ask_user`, no approvals, no `ask`-gated tool calls, no `control:interrupt`/`wait`/`map`. Violations return `denied in subagent context: <tool> requires ... no interactive user here; parent must provide, pre-approve, or do it itself`.
 - State shared with the parent is parent-only: `plan_save`, `plan_item_update`, `pin_set`, `pin_remove` are denied with `... writes state shared with the parent thread or project; the parent must do it itself`.
 - All `agents` tools are removed from its registry; further spawning is impossible.
-- If a child still ends with `needs_input` you get `sandbox_blocked` (`spawn child ended with status needs_input`): you under-specified the task or under-granted permissions.
+- If a child still ends with `needs_input` its report carries `sandbox_blocked` (`spawn child ended with status needs_input`): you under-specified the task or under-granted permissions.
 
-Result item anatomy: `{ agentId, spawnId, output, error?, blocked?, budget?, quota?, usage?, effects?, caps?, toolUse? }`. `quota` echoes the caps the child actually ran under; `output` is the child's last message; `blocked` lists denied tool calls (diagnose permission gaps from it); `caps` lists capabilities hidden from the child at spawn time (interactive tools like wait/ask_user never exist for children; operations denied in the child's effective gate map) — write the child's brief without them, and do the blocked step yourself or via the user instead of asking the child to retry; `effects` is a compact journal of the write operations the child had already performed when it died — read it before re-spawning to avoid duplicating side effects (`{ entries: [{ tool, ok, note? }], omitted }`); `toolUse` reports `{ total, used[], unused[] }` of the child's offered tools — a large `unused` means the pack set is over-granted, trim it per §3. `error.code` is one of `spawn_target_missing`, `spawn_budget_required` (no per-call budget), `spawn_budget_invalid`, `agent_invalid` (broken child definition), `sandbox_blocked`, `spawn_timeout`, `spawn_aborted`, `stopped_by_hook`, `provider_rate_limited` / `provider_unavailable` / `provider_unauthorized` / `provider_error`, or the raw run status. A provider 5xx or 429 is retried by the host automatically; a persistent `provider_unavailable` means re-spawn later or use another model.
+Settled-child anatomy: the report and `agents_status` entry carry `{ agentId, spawnId, output, error?, blocked?, budget?, quota?, usage?, effects?, caps?, toolUse? }`. `quota` echoes the caps the child actually ran under; `output` is the child's last message; `blocked` lists denied tool calls (diagnose permission gaps from it); `caps` lists capabilities hidden from the child at spawn time (interactive tools like wait/ask_user never exist for children; operations denied in the child's effective gate map) — write the child's brief without them, and do the blocked step yourself or via the user instead of asking the child to retry; `effects` is a compact journal of the write operations the child had already performed when it died — read it before re-spawning to avoid duplicating side effects (`{ entries: [{ tool, ok, note? }], omitted }`); `toolUse` reports `{ total, used[], unused[] }` of the child's offered tools — a large `unused` means the pack set is over-granted, trim it per §3.
 
 Write input as a complete subcontract: goal, constraints, file paths, expected output format. The child sees nothing but its instructions and this input.
 
@@ -102,7 +102,7 @@ Write input as a complete subcontract: goal, constraints, file paths, expected o
 
 Gates per operation: `allow`, `ask`, `deny`. Operations: `fs.read`, `fs.write`, `process`, `network`, `mcp`, `agents`.
 
-Defaults: `fs.read: allow`; everything else `ask`. In a sandboxed child `ask` behaves as deny.
+Defaults: `fs.read: allow`; everything else `ask`. In a sandboxed child `ask` never escalates to a human: hitting an `ask` gate settles the child with a `delegated_ask` error. Upfront grants are the only approval path.
 
 Effective child rights at spawn:
 
@@ -131,7 +131,7 @@ The default graph the host stores when `graph` is omitted (you rarely need to wr
     "start":   { "type": "core:start" },
     "think":   { "type": "llm:generate", "prompt": "main", "messages": "$state.messages" },
     "act":     { "type": "tool:call", "calls": "$output.toolCalls", "concurrency": "parallel" },
-    "spawn":   { "type": "control:spawn", "calls": "$state.spawns", "concurrency": "parallel", "barrier": { "policy": "all" } },
+    "spawn":   { "type": "control:spawn", "calls": "$state.spawns" },
     "handoff": { "type": "control:handoff", "agentId": "$state.handoffAgentId", "input": "$input" },
     "end":     { "type": "core:end" }
   },
@@ -157,7 +157,7 @@ Validation you must satisfy (errors otherwise):
 - Every node except `core:end` / `control:goto` / `control:yield` needs an outgoing edge.
 - From any node with conditional (`when`) edges there must be exactly one default (no `when`) edge and it must be listed last.
 - Cycles require `budget.maxSteps` or `deadlineMs`.
-- `barrier.policy` must be `"all"`; `onTimeout` requires `timeoutMs`.
+- `barrier.policy` must be `"all"`; `onTimeout` requires `timeoutMs` (map nodes only — a `control:spawn` node carries just `type` and `calls`; removed spawn fields are stripped at compile with a visible diagnostic).
 - `llm:generate.prompt` must exist in prompts; via tools that is always `"main"`. `messages` must be a `$state.*` path.
 - `control:spawn` inside a sandboxed definition is rejected at run start (`spawn_in_sandbox`).
 - Warnings (not fatal): unreachable nodes, non-static parallel spawn targets.
@@ -199,7 +199,7 @@ Reference examples live in `apps/server/assets/presets/agents/*.json` (researche
 
 | Error | Cause | Fix |
 |---|---|---|
-| `denied in subagent context: X requires permission...` | Child hit an `ask` gate | Grant `permissions` in the spawn call or on the delegate definition |
+| `denied in subagent context: X requires permission...` or `delegated_ask` | Child hit an `ask` gate | Grant `permissions` in the spawn call or on the delegate definition |
 | `denied in subagent context: X writes state shared...` | Child called a parent-only tool | Parent runs `plan_save` / `pin_set` / etc. itself; child returns data |
 | `packs.agents is forbidden for subagents` | `agents` pack on a delegate | Remove it; delegates never spawn |
 | `spawn is not allowed in a sandboxed run` | A child tried `agents_spawn` | Fan out from the parent instead |
@@ -219,5 +219,5 @@ Reference examples live in `apps/server/assets/presets/agents/*.json` (researche
 
 1. `agents_list` shows the agent with the intended packs, model object (`{ provider, model, effort? }`), and level; rows omit instructions unless a filter isolates that single agent or `verbose: true` is passed.
 2. Smoke-test a new delegate with a read-only task before giving it write grants.
-3. Read every spawn result entry: `error`, `blocked`, `budget` - not just `output`.
+3. Read the spawn result for denied entries at call time, and every settle report when it arrives: `error`, `blocked`, `budget` - not just `output`.
 4. `manager_pulse` / `usage_report` after fan-outs to confirm the runs and their cost.

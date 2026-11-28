@@ -35,5 +35,4 @@ export {
   FileScopeCrumbs,
   RememberPanel,
 } from './ui/approval-scope';
-export { DelegateBadge } from './ui/delegate-badge';
 export { ShellCommandBlock } from './ui/shell-approval-card';

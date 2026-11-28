@@ -8,7 +8,6 @@ import { FileIcon } from 'lucide-react';
 import { useState } from 'react';
 import {
   ApprovalButtons,
-  DelegateBadge,
   defaultFileScope,
   FileBlockCheckbox,
   FileScopeCrumbs,
@@ -75,7 +74,6 @@ export function FileInboxCard({
         )}
       </header>
       <p className="text-sm leading-snug">{approval.question}</p>
-      <DelegateBadge delegated={approval.context.delegated} />
       <p className="truncate font-mono text-[11px] text-muted-foreground">
         {file.action === 'edit' ? 'Edit' : 'Read'} · {file.runtime} · {file.host}
       </p>

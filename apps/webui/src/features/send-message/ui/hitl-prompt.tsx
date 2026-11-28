@@ -1,6 +1,5 @@
 import type { AskPayload } from '@harnesys/studio-shared';
 import { useEffect, useRef, useState } from 'react';
-import { DelegateBadge } from '@/entities/approval';
 import { notifyApprovalRequested, useSelectedThread, useThreadEvents } from '@/features/desk';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -72,7 +71,6 @@ function ConfirmCard({ pending, threadId }: { pending: PendingHitl; threadId: st
   const pathLine = summary.lines.find((line) => line.label === 'path')?.value;
   const detailLines = summary.lines.filter((line) => line.label !== 'path');
   const scoped = pending.source === 'permission';
-  const delegatedOnly = pending.tool == null && pending.delegated != null;
   const promptLine = pending.prompt ? truncateText(pending.prompt, 200) : null;
   const decide = async (payload: Record<string, unknown>, allow: boolean) => {
     if (busy) {
@@ -97,16 +95,13 @@ function ConfirmCard({ pending, threadId }: { pending: PendingHitl; threadId: st
     <HitlShell>
       <div className="flex flex-col gap-1 px-3 pt-2.5">
         <div className="flex min-w-0 items-baseline gap-2">
-          <p className="shrink-0 font-medium text-sm">
-            Allow {delegatedOnly ? 'delegated action' : summary.title}?
-          </p>
+          <p className="shrink-0 font-medium text-sm">Allow {summary.title}?</p>
           {pathLine ? (
             <p className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
               {pathLine}
             </p>
           ) : null}
         </div>
-        <DelegateBadge delegated={pending.delegated} />
         {promptLine ? (
           <p className="whitespace-pre-wrap break-words font-mono text-[11px] text-muted-foreground">
             {promptLine}

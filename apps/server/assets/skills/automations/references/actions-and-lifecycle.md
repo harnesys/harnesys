@@ -11,8 +11,10 @@
 - **Update** — `automation_update` merges config over the stored one and merges
   target fields, so `scripts` alone changes only scripts.
 
-One instance per thread. A fire that lands on a busy thread is queued or
-suppressed by the host (`busy`), never executed twice for the same run key.
+A thread accepts several instances; all instances on one thread must share the same
+workspace (or none), and a divergent bind is rejected with 422. A fire that lands on a
+busy thread is queued and delivered later (outcome `queued`), never executed twice for
+the same run key; its post script runs after the queued run settles.
 
 ## Actions
 

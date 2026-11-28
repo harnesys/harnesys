@@ -1,4 +1,4 @@
-Every schedule is a trigger instance bound to a thread. The planner ticks every minute, fires due schedules with run-level deduplication, and applies the missed-run policy:
+Every schedule is a trigger instance bound to a thread. A dedicated thread is optional: one thread can host several schedules, and their fires serialize through the thread queue (a fire on a busy thread is queued and delivered later). The planner ticks every minute, fires due schedules with run-level deduplication, and applies the missed-run policy:
 
 - **Catch-up** — fires runs missed within the last hour.
 - **Skip** — drops them.
