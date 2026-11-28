@@ -221,3 +221,24 @@ Reference examples live in `apps/server/assets/presets/agents/*.json` (researche
 2. Smoke-test a new delegate with a read-only task before giving it write grants.
 3. Read the spawn result for denied entries at call time, and every settle report when it arrives: `error`, `blocked`, `budget` - not just `output`.
 4. `manager_pulse` / `usage_report` after fan-outs to confirm the runs and their cost.
+
+## 11. Hooks (`agents_update`)
+
+`hooks` is an `agents_update`-only field: an array of up to 50 entries `{ event, matcher?, handler, enabled?, timeoutS? }` (plus an optional stable `id`, unique across the agent's hooks, derived as `agent:event:index` when omitted). Every update replaces the whole stored hooks array; it is not merged. A hook's handler verdict can block an event, rewrite a tool call's input or output, inject context, or stop the run. Handlers are permission-gated at run time: `command` needs `process: allow`, `http` needs `network`, `mcp_tool` needs `mcp`, `agent` needs `agents`, `prompt` needs none — a hook whose gate is `ask` or `deny` is dropped silently. Stored hooks are not returned by any agent tool (`agents_update` answers `{ agentId }`, `agents_list` rows omit hooks) — verify them in the WebUI agent editor.
+
+- `event` — one of the 19 fired names: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PostToolBatch`, `Stop`, `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`, `Notification`, `PermissionRequest`, `PermissionDenied`, `PreModelCall`, `PostModelCall`, `NodeStart`, `NodeEnd`. Other lifecycle names exist in the spec but are unsupported and rejected.
+- `matcher` — narrows by the event's subject: tool name (`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PostToolBatch`, `PermissionRequest`, `PermissionDenied`), session source `startup|resume|clear|compact|fork` (`SessionStart`), end reason (`SessionEnd`), subagent type (`SubagentStart`, `SubagentStop`), compaction trigger `manual|auto` (`PreCompact`, `PostCompact`), notification type (`Notification`), model name (`PreModelCall`, `PostModelCall`), node type (`NodeStart`, `NodeEnd`). Omitted, empty or `*` matches all; `a,b` or `a|b` lists exact terms; anything else is treated as a regex. Events without a subject (`UserPromptSubmit`, `Stop`) reject a matcher.
+- `handler` — exactly one of:
+
+| type | fields | runs |
+|---|---|---|
+| `command` | `{ command, args?, shell?: 'bash'\|'powershell', timeoutS?, async?, env? }` | local process; payload JSON on stdin, exit code + stdout parsed as the verdict; with `args` the command is an executable, `shell` applies only without `args`; `async` is fire-and-forget, never gates |
+| `http` | `{ url, headers?, timeoutS? }` | POSTs the payload JSON; response body must be a JSON-object verdict |
+| `mcp_tool` | `{ server, tool, input?, timeoutS? }` | tool on one of the agent's MCP servers; `input` values may embed `${path}` placeholders resolved from the payload |
+| `prompt` | `{ prompt, model?, timeoutS? }` | one decision model call; `$ARGUMENTS` is replaced with the payload JSON; `{ ok: false, reason }` blocks, `{ ok: true }` passes |
+| `agent` | `{ agentId?, prompt, model?, timeoutS? }` | another agent runs `prompt` as its task (`$ARGUMENTS` = payload JSON); `{ ok: false, reason }` blocks, a non-JSON answer is injected as context; `agentId` cannot be this agent |
+
+- `enabled` — `false` stores the hook without running it (default `true`).
+- `timeoutS` — hook-level seconds (1–600) applied when the host tests the hook; live runs use `handler.timeoutS` or the built-in per-event default.
+
+Blocking applies where the event gates: `PreToolUse`, `PermissionRequest` and `PreModelCall` can be blocked; input rewrite on `PreToolUse`, output rewrite on `PostToolUse` / `PostToolUseFailure`; context injection on `SessionStart`, `UserPromptSubmit`, `SubagentStart`; run stop on `Stop` and `SubagentStop`. A `PermissionRequest` hook that blocks denies the call without asking the user (runtime.md "Why a tool call was denied" cause 4).

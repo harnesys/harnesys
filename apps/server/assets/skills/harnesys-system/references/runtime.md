@@ -8,7 +8,7 @@ Order of parts in one model call's system prompt:
 
 1. **Your instructions** — the `instructions` text from your agent definition.
 2. **Context note** — files attached to the thread, when the thread has any.
-3. **Channel note** — for group threads, the framing the runtime adds: conversation mode, history window and message count. Direct threads have no channel note.
+3. **Channel note** — for group threads, the framing the runtime adds: conversation mode, history window and message count. Direct threads have no channel note. Concretely, a group run gets two injections: the group prompt (participant roster plus `@mention` turn-taking — a mention hands the next turn to that agent and wakes it, a mention of a human never starts a run, and when the thread policy disables mentions the prompt says addressing by name is informational only) and group facts (total message count and history coverage: full replay, the last N runs, or only the current turn; when the note says everything is in your context, `threads_history` has nothing older to read). This whole surface is invisible outside group threads, and no tool creates channels: exercising it requires a run started in a group channel (the owner creates those in the WebUI).
 4. **Available skills catalog** — one line per granted skill: `- name: description (when: when_to_use)`. Catalog lines are cheap; bodies load on demand with `load_skill`.
 5. **Runtime section** — host name, environment (Host or Container), run root and its kind (`thread`, `directory`, `worktree`, `source`), scratch dir, shared sources with index state, and the path rules: file references in messages render relative to the run root when the file is inside it and stay absolute otherwise; plain relative paths resolve against the run root ([docs/PATHS.md](../../../../../../docs/PATHS.md)).
 6. **Tools section** — `Capabilities available in this model call:` grouped by tool group, listing exactly the direct tools the run has.
@@ -28,10 +28,12 @@ After the prompt, the host appends short XML-tagged notes before each model call
 | `active-plan` | Current plan, item ids and the next pending task (from the `plan` pack). |
 | `pin-memory`, `semantic-memory`, `memory-semantic`, `knowledge-memory` | Memory guidance and projected facts, when those packs are on. |
 | `hooks` | Context injected by agent hooks (e.g. session start). |
-| `compaction` | Context pressure, compaction skipped/paused, or compaction failure. |
+| `compaction` | Context-compaction state: near-threshold warning, almost-full pressure, summary failure, paused automatic compaction (breaker), or compaction disabled. |
 | `map_worker` | Per-item framing inside a `map` worker pass. |
 
 Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before this step):` header. A note provider that throws is skipped and reported in run stats, not fatal.
+
+**The `compaction` note in detail.** It appears on any compaction-pipeline state: estimated context approaching the threshold ("persist important facts and decisions to memory or the plan now"), almost full ("wrap up soon"), a failed summary pass (the host retries on a later step), the failure breaker open (automatic compaction paused after repeated failures — keep outputs short), rapid refill (context refills immediately after each compaction — finish instead of loading more), or compaction disabled (the model's context window is unknown, or the max-tokens output reserve eats the window — owner settings, not yours). When compaction runs, the oldest uncovered messages are summarized into a `compaction` anchor; subsequent model calls send the still-recent window verbatim with the summary attached as a `[Conversation summary of earlier messages]` user message, and each next summary folds the previous one in. Nothing is deleted: all messages stay in the run state and the thread journal (`threads_history` still reads them), and anything outside the history survives untouched by construction — pins, the plan and every other note are re-injected from live state at each step.
 
 ## Tools: direct, deferred, and `load_tools`
 
@@ -52,19 +54,23 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 - `agents_spawn` children always run in background: the parent's turn ends after the spawn, and a settling child posts a report message into the parent thread, waking a new parent run; full output via `agents_status` (`spawnId`, `output: true`). Children use the child's own budget or the parent's, capped by any per-call `budget` and `permissions` grant; a child can never exceed its parent's gates.
 - Custom graphs with cycles require `maxSteps` or `deadlineMs`, otherwise validation fails with `graph has cycle but no budget.maxSteps/deadlineMs`.
 
+## Fleet placement
+
+A run does not have to execute on the server's own machine. An execution profile — picked by thread, then the board rule that dispatched the issue, then the agent's `executionProfileId`, then the org default — selects one of its pooled hosts, optionally with container isolation. What you notice as the agent: the **host name in the Runtime section is the machine the loop actually ran on** and the environment says Host or Container for it; and placed/fleet runs lose parts of the surface — `agents_spawn` errors there (`spawn_unavailable_placed`: background delegation needs thread-run report wiring, so do the work inline or ask for a thread run), a child spawned from a placed/fleet run never gets host run-context tools (e.g. `threads_history`), and there `load_tools` is always present even without `core` (`load_skill` only with it). There is no tool to list hosts or profiles: you cannot enumerate the fleet; the owner manages placement in the WebUI (Infrastructure → Execution profiles), and `agents_update` only patches `executionProfileId` by id.
+
 ## Waiting and signals
 
-`wait` parks the run without graph nodes; it resumes into the same loop step.
+`wait` parks the run without graph nodes; it resumes into the same loop step. Every wake — signal or timer — returns the structured tool result `{ resumed: true, timedOut: boolean, cause: 'signal' | 'timer' }`.
 
-- `wait({ delayMs })` — plain sleep (1 ms–7 d), resumes with "wait elapsed".
+- `wait({ delayMs })` — plain sleep (1 ms–7 d), resumes with `cause: 'timer'`, `timedOut: false`.
 - `wait({ signal: 'issue:<issueId>' })` — resumes when the issue has no active execution
   (the dispatched run completed, failed or was cancelled). A question the worker asks
   (`needs_input`) does not resume it; a re-dispatch keeps the wait pending.
 - `wait({ signal: 'deploy:done' })` — any free-form key (`'<kind>:<id>'`) works with the
   `signals` pack: the finishing agent calls `signal_fire({ key })`.
 - `timeoutMs` bounds every signal wait (default 30 min, max 7 d); on expiry the run resumes
-  with `timedOut: true` and the tool result "wait timed out" — the loop continues, the run
-  does not fail. Report the timeout instead of waiting silently.
+  with the tool result `{ resumed: true, timedOut: true, cause: 'timer' }` — the loop continues,
+  the run does not fail. Report the timeout instead of waiting silently.
 - Fires are sticky per org: if the signal fired before you parked, you still resume on the
   next reconcile tick (≤ 1 s). A signal cannot be "un-fired"; use a fresh key for the next
   occurrence (e.g. `deploy:2026-01-07`).

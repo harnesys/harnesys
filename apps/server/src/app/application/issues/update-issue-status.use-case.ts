@@ -250,7 +250,7 @@ export class UpdateIssueStatusUseCase {
         now,
       });
     }
-    return updated ?? this.issues.findById(orgId, issue.id) ?? issue;
+    return this.issues.findById(orgId, issue.id) ?? updated ?? issue;
   }
 
   private autoCreateWorktree(orgId: string, issue: IssueRecord): void {

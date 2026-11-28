@@ -32,21 +32,29 @@ export function resolveProgressiveTools(
   }
   return { toolNames, deferredPending };
 }
+function renderDeferredCatalog(
+  deferredPending: string[],
+  registry: Map<string, ToolDefinition>,
+  kept: number,
+): string {
+  const lines = deferredPending.slice(0, kept).map((n) => {
+    const def = registry.get(n);
+    return `- ${n}: ${def?.description ?? ''}`;
+  });
+  if (deferredPending.length > kept) {
+    lines.push(`+${deferredPending.length - kept} more`);
+  }
+  return `Deferred tools (schemas via load_tools):\n${lines.join('\n')}`;
+}
 export function formatDeferredCatalog(
   deferredPending: string[],
   registry: Map<string, ToolDefinition>,
 ): string {
-  const shown = deferredPending.slice(0, MAX_CATALOG_ENTRIES);
-  const lines = shown.map((n) => {
-    const def = registry.get(n);
-    return `- ${n}: ${def?.description ?? ''}`;
-  });
-  if (deferredPending.length > shown.length) {
-    lines.push(`+${deferredPending.length - shown.length} more`);
-  }
-  let text = `Deferred tools (schemas via load_tools):\n${lines.join('\n')}`;
-  if (text.length > MAX_CATALOG_CHARS) {
-    text = `${text.slice(0, MAX_CATALOG_CHARS)}\n…(catalog truncated)`;
+  let kept = Math.min(deferredPending.length, MAX_CATALOG_ENTRIES);
+  let text = renderDeferredCatalog(deferredPending, registry, kept);
+  while (kept > 1 && text.length > MAX_CATALOG_CHARS) {
+    kept -= 1;
+    text = renderDeferredCatalog(deferredPending, registry, kept);
   }
   return text;
 }

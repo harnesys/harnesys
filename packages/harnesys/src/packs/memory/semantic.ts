@@ -125,7 +125,10 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
         () => [
           {
             tag: 'semantic-memory',
-            text: 'Store stable facts and preferences that will improve future work. Keep one fact per memory and avoid secrets or temporary task state.',
+            text:
+              'Store stable facts and preferences that will improve future work. Keep one fact per memory and avoid secrets or temporary task state. ' +
+              'Threads and runs are ephemeral: they get deleted or compacted over time. A long-scope fact must be self-contained — readable with no context from this conversation. ' +
+              'Thread- or run-bound state belongs in session scope or the plan, never in long.',
           },
         ],
         async (noteCtx: LlmNoteContext) => {

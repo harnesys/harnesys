@@ -1,6 +1,6 @@
 # Capability Packs — canonical inventory
 
-The pack set and every tool below are taken from the pack definitions in `packages/harnesys/src/packs/*` (each `definePack` carries `meta.tools` and a `specSchema`) and from the host pack list in `apps/server/src/app/domain/runtime/org-pack-list.ts`. There are **17 host packs**; the host additionally injects `load_skill` and `load_tools`, which belong to no pack.
+The pack set and every tool below are taken from the pack definitions in `packages/harnesys/src/packs/*` (each `definePack` carries `meta.tools` and a `specSchema`) and from the host pack list in `apps/server/src/app/domain/runtime/org-pack-list.ts`. There are **20 host packs**; the host additionally injects `load_skill` and `load_tools`, which belong to no pack.
 
 A run only sees the subset granted by the agent's `packs` map. This file describes what each pack contains in general; the agent's own Tools section is authoritative for that agent.
 
@@ -19,7 +19,7 @@ A run only sees the subset granted by the agent's `packs` map. This file describ
 - Tool-name aliases are accepted in `disabledTools` and mode lists: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch` (`packages/harnesys/src/application/tool-aliases.ts`). Claude-Code-only names (`TodoWrite`, `WebSearch`, `Task`, …) have no analog and are ignored.
 - Unknown pack names are accepted at save time, then produce no tools and a `[capabilities] pack "x" is not registered by the host` warning at run start.
 - `packs.agents` is rejected for subagents (`packs.agents is forbidden for subagents (nesting ban)`).
-- Add-on packs are registered dynamically as `<addonId>.<packName>` and their tools are exposed as `<packName>_<toolName>`; they are not part of the 17 host packs.
+- Add-on packs are registered dynamically as `<addonId>.<packName>` and their tools are exposed as `<packName>_<toolName>`; they are not part of the 20 host packs.
 
 ## Exposure: direct, deferred, `load_tools`
 
@@ -269,3 +269,14 @@ No settings. Gates: `fs.write` for create/install, `network` for install and sea
 | `create_skill` | Create an org skill from a description and Markdown instructions. |
 | `install_skill` | Install skills into the org from a git repository. |
 | `search_skills` | Search the skills.sh registry. |
+
+### sources — project source management
+No settings. Gates: `read` for `sources_list`, `write` for `sources_attach` and `sources_update`; `sources_attach` additionally always asks the user (its per-call gate presents the folder path for approval).
+
+| Tool | Does |
+|---|---|
+| `sources_list` | List the project's sources (connected folders and repositories): id, name, whether it is the managed workspace, vcs, visibility (`org` \| `host`), host. |
+| `sources_attach` | Connect an existing directory on the host as a project source: `absolutePath` must already exist (create it first with the shell tools), `name` defaults to the folder name, `uiVisibility` `org` (default, whole project) or `host` (only its host). Returns the created source. |
+| `sources_update` | Reconfigure a connected source: `sourceId` (from `sources_list`) plus at least one of `name` / `uiVisibility`; omitted fields stay unchanged, passing neither errors (`sources_update requires name or uiVisibility`). |
+
+Use it when the task is the source list itself: attaching a folder the owner points at, renaming sources, or narrowing visibility. Do not confuse it with the `issues` pack's `source_list`, which only picks the source an issue runs in. Attaching a source does not grant any agent access to it — sharing is the agent's `sharedSourceIds`, patched via `agents_update`; a source only becomes searchable through `knowledge_search` after the owner shares it and indexing runs.

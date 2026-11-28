@@ -62,22 +62,26 @@ export function skillCatalogEntries(
     chars: skillCatalogLine(s).length + 1,
   }));
 }
+function renderSkillsCatalog(skills: SkillSummary[], kept: number): string {
+  const lines = [
+    '## Available skills',
+    'Catalog (full text via load_skill):',
+    ...skills.slice(0, kept).map(skillCatalogLine),
+  ];
+  if (skills.length > kept) {
+    lines.push(`+${skills.length - kept} more (raise the limit or trim skills)`);
+  }
+  return lines.join('\n');
+}
 export function formatSkillsCatalog(skills: SkillSummary[]): string {
   if (skills.length === 0) {
     return '';
   }
-  const shown = skills.slice(0, MAX_ENTRIES);
-  const lines = [
-    '## Available skills',
-    'Catalog (full text via load_skill):',
-    ...shown.map(skillCatalogLine),
-  ];
-  if (skills.length > shown.length) {
-    lines.push(`+${skills.length - shown.length} more (raise the limit or trim skills)`);
-  }
-  let text = lines.join('\n');
-  if (text.length > MAX_CHARS) {
-    text = `${text.slice(0, MAX_CHARS)}\n…(catalog truncated)`;
+  let kept = Math.min(skills.length, MAX_ENTRIES);
+  let text = renderSkillsCatalog(skills, kept);
+  while (kept > 1 && text.length > MAX_CHARS) {
+    kept -= 1;
+    text = renderSkillsCatalog(skills, kept);
   }
   return text;
 }

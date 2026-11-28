@@ -112,6 +112,11 @@ interface WaitSignalInput {
   signal: string;
   timeoutMs: number;
 }
+interface WaitResumeResult {
+  resumed: true;
+  timedOut: boolean;
+  cause: 'signal' | 'timer';
+}
 function parseWaitDelay(input: unknown): WaitToolInput {
   const rec = input as { delayMs?: unknown };
   const delayMs = rec.delayMs;
@@ -148,17 +153,18 @@ function parseWaitSignal(input: unknown): WaitSignalInput {
   }
   return { signal, timeoutMs };
 }
-function waitResumeText(resume: unknown): string {
+function waitResumeResult(resume: unknown): WaitResumeResult {
   const payload = resume as { timedOut?: unknown; cause?: unknown };
-  if (payload.timedOut === true) {
-    return 'wait timed out';
-  }
-  return payload.cause === 'signal' ? 'signal settled' : 'wait elapsed';
+  return {
+    resumed: true,
+    timedOut: payload.timedOut === true,
+    cause: payload.cause === 'signal' ? 'signal' : 'timer',
+  };
 }
 export function wait(): ToolDefinition {
   return tool(WAIT_TOOL, {
     description:
-      "Park this run until a wall-clock delay elapses (delayMs, 1 ms–7 d) or until a signal settles (signal, e.g. 'issue:<issueId>' resumes when the issue's dispatched execution is no longer active; optional timeoutMs bounds a signal wait, default 30 min, resume payload timedOut: true on expiry). Does not replace ask_user.",
+      "Park this run until a wall-clock delay elapses (delayMs, 1 ms–7 d) or until a signal settles (signal, e.g. 'issue:<issueId>' resumes when the issue's dispatched execution is no longer active; optional timeoutMs bounds a signal wait, default 30 min). On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' }: cause 'signal' with timedOut false when the signal settled, cause 'timer' when the wait elapsed, timedOut true when it expired on timeoutMs. Does not replace ask_user.",
     group: 'control',
     interactive: true,
     input: {
@@ -188,7 +194,7 @@ export function wait(): ToolDefinition {
     },
     execute(input, ctx: ToolContext) {
       if (ctx.resume !== undefined && ctx.resume !== null) {
-        return waitResumeText(ctx.resume);
+        return waitResumeResult(ctx.resume);
       }
       if (ctx.sandbox) {
         return sandboxDenyText(WAIT_TOOL, 'user input');

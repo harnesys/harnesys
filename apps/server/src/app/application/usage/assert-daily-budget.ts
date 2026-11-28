@@ -1,5 +1,5 @@
 import type { AgentRecord } from '../../domain/agent/agent.ts';
-import { RunConflictException } from '../../domain/thread/thread.error.ts';
+import { DailyBudgetExceededException } from '../../domain/usage/daily-budget.error.ts';
 import {
   DAILY_BUDGET_FULL_PERCENT,
   DAILY_BUDGET_SCOPE,
@@ -21,7 +21,8 @@ export function assertDailyBudget(input: {
     range.startIso,
     range.endIso,
   );
-  if (!dailyBudgetExceeded(input.agent.budgetUsdDaily, spent)) {
+  const limitUsd = input.agent.budgetUsdDaily;
+  if (limitUsd === null || !dailyBudgetExceeded(limitUsd, spent)) {
     return;
   }
   input.usage.markBudgetMark(
@@ -31,10 +32,10 @@ export function assertDailyBudget(input: {
     DAILY_BUDGET_FULL_PERCENT,
     new Date().toISOString(),
   );
-  throw new RunConflictException('Daily budget exceeded for agent', {
+  throw new DailyBudgetExceededException({
     agentId: input.agent.id,
     day: range.day,
     spentUsd: spent,
-    limitUsd: input.agent.budgetUsdDaily ?? 0,
+    limitUsd,
   });
 }

@@ -3,6 +3,9 @@ import type { LspPort } from '../../ports/lsp.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 
+export const LSP_RUN_ROOT_NOTE =
+  'The language server is rooted at the run root: files outside it are rejected — for a file in another project or a shared source, run its own checker from its directory instead, e.g. shell `cd <that dir> && npx tsc --noEmit`.';
+
 function lspRoots(ctx: ToolContext): string[] {
   return ctx.fileAccess ? [ctx.cwd] : ctx.paths.allow;
 }
@@ -11,8 +14,7 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
   return [
     tool('lsp_diagnostics', {
       group: 'lsp',
-      description:
-        'Language-server diagnostics for a file (errors/warnings). Requires an enabled plugin with lspServers (e.g. typescript-lsp). Line/character are 0-based in other lsp_* tools.',
+      description: `Language-server diagnostics for a file (errors/warnings). Requires an enabled plugin with lspServers (e.g. typescript-lsp). Line/character are 0-based in other lsp_* tools. ${LSP_RUN_ROOT_NOTE}`,
       operations: ['fs.read'],
       sideEffect: 'read',
       input: {
@@ -36,7 +38,7 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
     }),
     tool('lsp_definition', {
       group: 'lsp',
-      description: 'Go to definition via LSP. line and character are 0-based.',
+      description: `Go to definition via LSP. line and character are 0-based. ${LSP_RUN_ROOT_NOTE}`,
       operations: ['fs.read'],
       sideEffect: 'read',
       input: {
@@ -67,7 +69,7 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
     }),
     tool('lsp_references', {
       group: 'lsp',
-      description: 'Find references via LSP. line and character are 0-based.',
+      description: `Find references via LSP. line and character are 0-based. ${LSP_RUN_ROOT_NOTE}`,
       operations: ['fs.read'],
       sideEffect: 'read',
       input: {
@@ -98,7 +100,7 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
     }),
     tool('lsp_hover', {
       group: 'lsp',
-      description: 'Hover / type info via LSP. line and character are 0-based.',
+      description: `Hover / type info via LSP. line and character are 0-based. ${LSP_RUN_ROOT_NOTE}`,
       operations: ['fs.read'],
       sideEffect: 'read',
       input: {

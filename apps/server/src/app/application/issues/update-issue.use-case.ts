@@ -161,7 +161,7 @@ export class UpdateIssueUseCase {
       driver: this.driver,
       ...(this.contentProxy ? { contentProxy: this.contentProxy } : {}),
     });
-    return updated;
+    return this.issues.findById(orgId, updated.id) ?? updated;
   }
 
   private buildPatch(request: UpdateIssueRequest, issue: IssueRecord): IssuePatch {

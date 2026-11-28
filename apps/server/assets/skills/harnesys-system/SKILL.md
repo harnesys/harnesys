@@ -15,7 +15,7 @@ Load a reference file with `load_skill` when the question matches. Files are foc
 | File | Contents | Load when |
 |---|---|---|
 | `references/runtime.md` | Anatomy of one model call, system prompt sections, tail notes, budget and graph policies, tool pipeline (direct vs deferred), `load_tools` | You need to understand what drives your own loop, why a tool call was denied, or how budget exhaustion behaves |
-| `references/packs.md` | The canonical inventory: every capability pack (17) → every tool, settings, gates, value shapes, tool-name aliases | Before creating or editing an agent (`packs` field), or answering "can Harnesys do X" |
+| `references/packs.md` | The canonical inventory: every capability pack (20) → every tool, settings, gates, value shapes, tool-name aliases | Before creating or editing an agent (`packs` field), or answering "can Harnesys do X" |
 | `references/skills.md` | Skill system: roots and precedence, grant model (`skills` field), file format per the Agent Skills spec, seeding and restore | You need to author, install, or troubleshoot skills |
 | `references/presets.md` | Bundled agent presets catalog: role, packs, skills, budget, intended use; how presets are instantiated; team presets | Before the owner adds an agent from a preset, or advising on team composition |
 | `references/webui.md` | The owner-facing WebUI: routes, sidebar sections, boards and issues, dashboards, settings pages, onboarding, assistant panel | The owner asks where to configure or find anything in the app |
@@ -24,6 +24,10 @@ Load a reference file with `load_skill` when the question matches. Files are foc
 ## Platform in one paragraph
 
 One server process (`apps/server`, Bun + Hono) hosts many organizations. Each org has a fleet of agents; each agent runs a think/act loop driven by the runtime in `packages/harnesys`. What an agent can do is decided by three grants in its definition: `packs` (capability bundles → tools), `skills` (loadable instruction packages from the filesystem), `mcpServers` (external tool servers). Agents collaborate through delegation (`agents_spawn` — always background: children report into the parent thread when they settle and wake a new run — and `agents_handoff`), track shared work on issue boards, publish metrics on dashboards, and keep this thread's checklist in the plan pack. The owner drives everything from the WebUI; you (the agent) drive the same things through `agents_*`, `board_*`, `issue_*`, `dashboards_*`, `plan_*`, and memory tools.
+
+## Provider apps (connectors)
+
+Telegram, GitHub and Google are provider apps in the Apps/Accounts layer (`apps/server/src/app/infra/apps/*`). The owner connects them in the WebUI — opening the integration, authorizing or pasting secrets; there is no agent tool to connect, disconnect or configure them, and their credentials live in the apps layer's scoped secret namespace, not in the agent's `secretNames` grant. After a connect, the capability reaches agents indirectly: installed add-ons advertise automation trigger kinds, and `automation_kind_list` reports each kind's connection state (`requiresConnection` / `connected`). A kind whose connection is unbound reports `connected: false` and delivers nothing until the owner binds an account — relay that setup step instead of retrying. The boundary is fixed: connectors are owner-driven add-ons, agents only observe them through the automation read model.
 
 ## What the owner sees today
 

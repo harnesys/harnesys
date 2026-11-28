@@ -89,8 +89,9 @@ A coordinator that hands work to another agent parks on the issue signal instead
    The run parks immediately — no graph edits needed, the `wait` tool is core.
 3. The run resumes within ~1 s of the executor's run settling (completed, failed or
    cancelled). On timeout it resumes with `timedOut: true`.
-4. Read the tool result: `signal settled` → report the issue outcome (`issue_get`);
-   `wait timed out` → the executor is still working, report the timeout.
+4. Read the tool result `{ resumed: true, timedOut, cause }`: `cause: 'signal'` → report the
+   issue outcome (`issue_get`); `timedOut: true` with `cause: 'timer'` → the executor is still
+   working, report the timeout.
 
 Semantics: "settled" means the issue's latest execution is no longer active
 (`reserved`/`active`/`handoff`). A re-dispatch keeps the wait pending; a question the executor

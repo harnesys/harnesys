@@ -57,7 +57,7 @@ export class SkillsController {
   create(
     @Param('orgId') orgId: string,
     @Body(CreateOrgSkillBodySchema) body: CreateOrgSkillBody,
-  ): CreateOrgSkillResponse {
+  ): Promise<CreateOrgSkillResponse> {
     return this.createSkill.execute({ orgId, body });
   }
 

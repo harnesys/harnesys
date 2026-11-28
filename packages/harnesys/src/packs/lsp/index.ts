@@ -1,14 +1,13 @@
 import { definePack } from '../../domain/pack.ts';
 import type { LspPort } from '../../ports/lsp.ts';
-import { createLspTools } from './create-lsp-tools.ts';
+import { createLspTools, LSP_RUN_ROOT_NOTE } from './create-lsp-tools.ts';
 export interface LspCapabilityPorts {
   lsp: LspPort;
 }
 export const lspCapability = definePack<LspCapabilityPorts, Record<string, unknown>>({
   name: 'lsp',
   version: '1.0.0',
-  description:
-    'Language server tools: lsp_diagnostics / lsp_definition / lsp_references / lsp_hover',
+  description: `Language server tools: lsp_diagnostics / lsp_definition / lsp_references / lsp_hover. ${LSP_RUN_ROOT_NOTE}`,
   icon: 'lsp',
   meta: {
     tools: [

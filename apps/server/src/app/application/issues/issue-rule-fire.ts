@@ -199,7 +199,7 @@ export async function fireIssueRules(
     });
   }
   emitNotifications(deps, orgId, board.id, issue.id, resolved);
-  const result = updated ?? deps.issues.findById(orgId, issue.id) ?? issue;
+  const result = deps.issues.findById(orgId, issue.id) ?? updated ?? issue;
   await applyResolvedWakes(deps, orgId, issue.id, resolved);
   return { issue: result, fireSuppressed };
 }
