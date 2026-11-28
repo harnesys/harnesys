@@ -1,4 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -9,6 +11,7 @@ import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repo
 import { ThreadExportReaderPort } from '../../domain/thread/thread-export-reader.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { scheduleCleanup } from '../org-machine/export-org-backup.use-case.ts';
 import { membersOf, participantsOf } from './thread.helpers.ts';
 import {
   createThreadExportBundle,
@@ -20,6 +23,11 @@ import { isThreadRawModelRequestName } from './thread-raw-model-request-name.ts'
 export interface ExportThreadRequest {
   orgId: string;
   threadId: string;
+}
+
+export interface ThreadExportResult {
+  fileName: string;
+  filePath: string;
 }
 
 @Injectable()
@@ -34,7 +42,7 @@ export class ExportThreadUseCase {
     private readonly layout: HostFsLayoutPort,
   ) {}
 
-  async execute(request: ExportThreadRequest): Promise<ThreadExportBundle> {
+  async execute(request: ExportThreadRequest): Promise<ThreadExportResult> {
     const thread = this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
@@ -53,7 +61,7 @@ export class ExportThreadUseCase {
       participants: this.participants,
       agents: this.agents,
     };
-    return createThreadExportBundle({
+    const bundle = createThreadExportBundle({
       orgId: request.orgId,
       thread,
       members: membersOf(deps, request.orgId, request.threadId),
@@ -67,7 +75,21 @@ export class ExportThreadUseCase {
       toolOutputs,
       exportedAt: new Date().toISOString(),
     });
+    return { fileName: bundle.fileName, filePath: await packToTempFile(bundle) };
   }
+}
+
+async function packToTempFile(bundle: ThreadExportBundle): Promise<string> {
+  const workDir = mkdtempSync(join(tmpdir(), 'harnesys-thread-export-'));
+  const filePath = join(workDir, bundle.fileName);
+  try {
+    await Bun.write(filePath, bundle.stream);
+  } catch (error) {
+    rmSync(workDir, { recursive: true, force: true });
+    throw error;
+  }
+  scheduleCleanup(workDir);
+  return filePath;
 }
 
 function acceptAll(): boolean {

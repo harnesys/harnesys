@@ -1,6 +1,7 @@
 import type { MachineOrgEntry } from '@harnesys/studio-shared';
 import { ApiError, apiJson, apiUrl } from './client';
 import { authenticatedFetch } from './session';
+import type { DownloadProgressCallback } from './thread-export';
 import { streamBlobWithProgress } from './thread-export';
 
 export type { MachineOrgEntry };
@@ -50,7 +51,10 @@ export function deleteOrg(orgId: string): Promise<void> {
   });
 }
 
-export async function downloadOrgBackup(orgId: string): Promise<void> {
+export async function downloadOrgBackup(
+  orgId: string,
+  onProgress?: DownloadProgressCallback,
+): Promise<void> {
   const response = await authenticatedFetch(
     apiUrl(`/api/orgs/${encodeURIComponent(orgId)}/backup`),
   );
@@ -60,7 +64,7 @@ export async function downloadOrgBackup(orgId: string): Promise<void> {
   const fileName =
     fileNameFromDisposition(response.headers.get('Content-Disposition')) ??
     `harnesys-org-${orgId}.tar.gz`;
-  const blob = await response.blob();
+  const blob = await streamBlobWithProgress(response, onProgress, 'application/gzip');
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -71,7 +75,7 @@ export async function downloadOrgBackup(orgId: string): Promise<void> {
 
 export async function downloadOrgDatabase(
   orgId: string,
-  onProgress?: (receivedBytes: number) => void,
+  onProgress?: DownloadProgressCallback,
 ): Promise<void> {
   const response = await authenticatedFetch(
     apiUrl(`/api/orgs/${encodeURIComponent(orgId)}/database`),

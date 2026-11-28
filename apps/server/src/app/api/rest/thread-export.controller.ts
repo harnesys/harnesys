@@ -10,8 +10,9 @@ export class ThreadExportController {
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
   ): Promise<Response> {
-    const { fileName, stream } = await this.exportThread.execute({ orgId, threadId });
-    return new Response(stream, {
+    const { fileName, filePath } = await this.exportThread.execute({ orgId, threadId });
+    const file = Bun.file(filePath);
+    return new Response(file, {
       headers: {
         'Content-Type': 'application/zip',
         'Content-Disposition': `attachment; filename="${fileName}"`,

@@ -3,9 +3,11 @@ import { ApiError, apiUrl } from './client';
 import { authenticatedFetch } from './session';
 import { threadsBase } from './threads';
 
+export type DownloadProgressCallback = (receivedBytes: number, totalBytes: number | null) => void;
+
 export async function downloadThreadExport(
   threadId: string,
-  onProgress?: (receivedBytes: number) => void,
+  onProgress?: DownloadProgressCallback,
 ): Promise<void> {
   const orgId = getActiveOrgId();
   if (!orgId) {
@@ -31,22 +33,20 @@ export async function downloadThreadExport(
   URL.revokeObjectURL(url);
 }
 
-async function zipBlob(
-  response: Response,
-  onProgress?: (receivedBytes: number) => void,
-): Promise<Blob> {
+async function zipBlob(response: Response, onProgress?: DownloadProgressCallback): Promise<Blob> {
   return streamBlobWithProgress(response, onProgress, 'application/zip');
 }
 
 export async function streamBlobWithProgress(
   response: Response,
-  onProgress?: (receivedBytes: number) => void,
+  onProgress?: DownloadProgressCallback,
   blobType?: string,
 ): Promise<Blob> {
   const body = response.body;
   if (!body || !onProgress) {
     return response.blob();
   }
+  const totalBytes = totalBytesFromResponse(response);
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let received = 0;
@@ -60,9 +60,14 @@ export async function streamBlobWithProgress(
     }
     chunks.push(value);
     received += value.byteLength;
-    onProgress(received);
+    onProgress(received, totalBytes);
   }
   return new Blob(chunks as BlobPart[], { type: blobType ?? '' });
+}
+
+export function totalBytesFromResponse(response: Response): number | null {
+  const raw = Number(response.headers.get('Content-Length'));
+  return Number.isSafeInteger(raw) && raw > 0 ? raw : null;
 }
 
 async function assertCompleteZip(blob: Blob): Promise<void> {

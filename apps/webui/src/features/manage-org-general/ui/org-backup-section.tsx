@@ -7,19 +7,28 @@ import {
   listOrgs,
   restoreOrgBackup,
 } from '@/shared/api/orgs';
-import { formatBytes } from '@/shared/lib/file-meta';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
+import {
+  type DownloadProgress,
+  DownloadProgressBar,
+  downloadPhase,
+  downloadPhaseLabel,
+} from '@/shared/ui/download-progress';
 import { SettingsSection } from '@/shared/ui/settings-kit';
 import { toast } from '@/shared/ui/toast';
 
 export function OrgBackupSection({ orgId, orgName }: { orgId: string; orgName: string }) {
   const { upsertOrg, setOrgs } = useOrgStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [dbReceivedBytes, setDbReceivedBytes] = useState<number | null>(null);
+  const [backupProgress, setBackupProgress] = useState<DownloadProgress | null>(null);
+  const [dbProgress, setDbProgress] = useState<DownloadProgress | null>(null);
 
   const downloadMutation = useMutation({
-    mutationFn: () => downloadOrgBackup(orgId),
+    mutationFn: () =>
+      downloadOrgBackup(orgId, (receivedBytes, totalBytes) =>
+        setBackupProgress({ receivedBytes, totalBytes }),
+      ),
     onSuccess: () => {
       toast.add({ title: 'Backup downloaded' });
     },
@@ -28,21 +37,24 @@ export function OrgBackupSection({ orgId, orgName }: { orgId: string; orgName: s
         title: error instanceof Error ? error.message : 'Could not create backup',
       });
     },
+    onSettled: () => setBackupProgress(null),
   });
 
-  const downloadDatabase = () => {
-    setDbReceivedBytes(0);
-    void downloadOrgDatabase(orgId, (bytes) => setDbReceivedBytes(bytes))
-      .then(() => {
-        toast.add({ title: 'Database downloaded' });
-      })
-      .catch((error: unknown) => {
-        toast.add({
-          title: error instanceof Error ? error.message : 'Could not download database',
-        });
-      })
-      .finally(() => setDbReceivedBytes(null));
-  };
+  const downloadDatabaseMutation = useMutation({
+    mutationFn: () =>
+      downloadOrgDatabase(orgId, (receivedBytes, totalBytes) =>
+        setDbProgress({ receivedBytes, totalBytes }),
+      ),
+    onSuccess: () => {
+      toast.add({ title: 'Database downloaded' });
+    },
+    onError: (error: unknown) => {
+      toast.add({
+        title: error instanceof Error ? error.message : 'Could not download database',
+      });
+    },
+    onSettled: () => setDbProgress(null),
+  });
 
   const restoreMutation = useMutation({
     mutationFn: (file: File) => restoreOrgBackup(file),
@@ -62,7 +74,16 @@ export function OrgBackupSection({ orgId, orgName }: { orgId: string; orgName: s
   });
 
   const restoring = restoreMutation.isPending;
+  const backupLabel = downloadPhaseLabel(
+    downloadPhase(downloadMutation.isPending, backupProgress),
+    'Download backup',
+  );
+  const databaseLabel = downloadPhaseLabel(
+    downloadPhase(downloadDatabaseMutation.isPending, dbProgress),
+    'Download database',
+  );
   const downloading = downloadMutation.isPending;
+  const downloadingDatabase = downloadDatabaseMutation.isPending;
 
   const onFilePicked = (file: File | undefined) => {
     const input = fileInputRef.current;
@@ -93,46 +114,53 @@ export function OrgBackupSection({ orgId, orgName }: { orgId: string; orgName: s
       description="Download a full archive of this organization's database and files, or just the SQLite database file. Restoring creates a new local copy; secrets stay encrypted with this machine's master key, so restoring on another machine requires the same master.key."
       testId="org-general-backup"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={downloading}
-          data-testid="org-general-backup-download"
-          onClick={() => downloadMutation.mutate()}
-        >
-          {downloading ? 'Preparing...' : 'Download backup'}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={dbReceivedBytes !== null}
-          aria-busy={dbReceivedBytes !== null}
-          data-testid="org-general-database-download"
-          onClick={downloadDatabase}
-        >
-          {dbReceivedBytes === null
-            ? 'Download database'
-            : `Downloading… ${formatBytes(dbReceivedBytes)}`}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={restoring}
-          data-testid="org-general-backup-restore"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {restoring ? 'Restoring...' : 'Restore from archive'}
-        </Button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".tar.gz,.tgz,application/gzip"
-          className="hidden"
-          aria-label="Organization backup archive"
-          data-testid="org-general-backup-file"
-          onChange={(event) => onFilePicked(event.target.files?.[0])}
-        />
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={downloading}
+            aria-busy={downloading}
+            data-testid="org-general-backup-download"
+            onClick={() => downloadMutation.mutate()}
+          >
+            {backupLabel}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={downloadingDatabase}
+            aria-busy={downloadingDatabase}
+            data-testid="org-general-database-download"
+            onClick={() => downloadDatabaseMutation.mutate()}
+          >
+            {databaseLabel}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={restoring}
+            data-testid="org-general-backup-restore"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {restoring ? 'Restoring...' : 'Restore from archive'}
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".tar.gz,.tgz,application/gzip"
+            className="hidden"
+            aria-label="Organization backup archive"
+            data-testid="org-general-backup-file"
+            onChange={(event) => onFilePicked(event.target.files?.[0])}
+          />
+        </div>
+        {backupProgress ? (
+          <DownloadProgressBar label="Downloading backup" progress={backupProgress} />
+        ) : null}
+        {dbProgress ? (
+          <DownloadProgressBar label="Downloading database" progress={dbProgress} />
+        ) : null}
       </div>
     </SettingsSection>
   );
