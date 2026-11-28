@@ -51,13 +51,14 @@ Zone: `packages/harnesys` (+ its specs).
 6. Delete `agents_wait` cascade: `agentsWaitTool` + `statusPayload` (`run-control-tools.ts:35-42,104-133`), `AGENTS_WAIT_TOOL` (`constants.ts:211`), pack meta entry (`packs/agents/index.ts:58-61`), `RunToolControl.waitBackground` (`ports/tools.ts:54`), `createOrgRunControl.waitBackground` (`org-runtime-run-control.ts:179-182` — shared file, WP1 edits first), `RunEngine.awaitBackgroundByThread` (`run-engine.ts:420-425,442`, `run-engine-types.ts:94`), registry `awaitByThread/awaitAll/pendingCount/waitEntries` (`run-engine.ts:95-115,170-186`, `graph-spawn.ts:166-168`). Update surviving descriptions referencing `agents_wait` (`run-control-tools.ts:156,236`, `packs/agents/index.ts:55`).
 7. Public exports cleanup (`packages/harnesys/index.ts:77-79,80`): remove deleted types (`ChildRunner` stays — map uses its own; verify), keep `BackgroundSpawnHandle/Registry/ReportInput`.
 8. Specs: delete blocking-semantics tests (`graph-spawn.spec.ts` concurrency/timeout/delegated-resume/partial-fail cases, `graph-spawn-delegated-cycle.spec.ts` whole file, `graph-spawn-background.spec.ts` blocking test + `awaitAll/pendingCount` assertions, `graph-budget.spec.ts` spawn tree-accounting case, `run-control-tools.spec.ts` `waitBackground` fake) — deletions reported. Keep/extend: background settle/report/abort/effects tests, permission-grant caps, budget-exceeded salvage, capability allowlists. Add: old-graph normalization spec (deprecated fields stripped + diagnostic), placed-denial spec (tool error + `spawn_unavailable_placed`).
+9. Respawn identity (R3 producer fix): with carried results deleted, a re-executed spawn node regenerates `spawnId` for every call whose persisted id is already in the `STATE_SPAWN_STARTED_KEY` checkpoint — the respawned child is a new attempt with a fresh lifecycle row, `childJournal.create` never hits a stale row, and the old attempt keeps its recovery-failed row + failure report as honest history. First execution keeps tool-assigned ids untouched. No lifecycle-row deletion anywhere. The narrow crash window between background start and the atomic node-completion commit can respawn a child that already settled (at-least-once, documented limitation).
 
 ## WP2 — Wake-chain release safety (runtime)
 
 Zone: `apps/server/src/app/infra/runtime` (+ specs). Shared file `org-runtime-run-control.ts`: WP1 edits first, WP2 after.
 
-1. Recovery reports (`recover-orphaned-runs.ts`): child failed because parent **superseded** → enqueue background failure report per child (`backgroundReportTextOf` + `enqueueThreadMessage`, `origin: BACKGROUND_AGENT_ORIGIN`, `targetAgentIds: [parent agentId]`, deterministic `clientEventId: bg-report:<spawnId>`) + drain. Parent thread wakes with facts.
-2. Respawn honesty: parent **requeued** (spawn node will re-execute and respawn children) → delete non-terminal child lifecycle rows instead of failing them (events stay); `childJournal.create` gets a fresh row/epoch, no swallowed PK conflict, no stale `failed`. Superseded path keeps `failed` + report. Spec: respawned child `running`, superseded child `failed` + queued report.
+1. Recovery reports (`recover-orphaned-runs.ts`): EVERY non-terminal child failed by recovery (both superseded and requeued paths) gets a background failure report (`backgroundReportTextOf` + `enqueueThreadMessage`, `origin: BACKGROUND_AGENT_ORIGIN`, `targetAgentIds: [parent agentId]`, deterministic `clientEventId: bg-report:<spawnId>`) + drain. A requeued parent whose spawn node already completed will NOT respawn its children — they are orphans and must report, same as superseded. No row deletion anywhere.
+2. Respawn identity lives in WP1.9 (producer-side, `packages/harnesys`). WP2 owns the recovery half only: fail + report, never delete rows. Spec: orphaned children of both recovery paths are `failed` with queued reports; a requeued parent whose spawn node was mid-flight respawns under fresh spawnIds (WP1 spec).
 3. Startup queue sweep (`org-runtime.ts` open, after recovery): distinct thread ids with undelivered queue rows → `drainThreadQueueSoon` each. New store helper.
 4. Dead-run steering guard (`org-runtime-queue.ts:78-97`): never deliver run-targeted items (`targetRunId !== null`) whose target run is terminal/absent — mark delivered, no dispatch; thread-scoped items drain as before. Spec included.
 5. Report text (`org-runtime-run-control.ts:288-315`): one added line — full output via `agents_status` spawnId `output: true`. Keep 4000-char clip; update golden spec strings.
@@ -101,7 +102,7 @@ Zone: `apps/webui/src`. English only.
 |---|---|---|
 | R1 | Fleet/placed runs cannot run background children (no reports, engine kills them) | D3 explicit denial at tool + DSL seams |
 | R2 | Restart: children of completed parents die silently | Recovery failure reports (WP2.1) |
-| R3 | Restart: respawned child row stays `failed` (swallowed PK conflict) | Row delete on requeue-respawn (WP2.2) |
+| R3 | Restart: respawned child row stays `failed` (swallowed PK conflict) | Fresh respawn spawnId for started calls (WP1.9); recovery fails+reports orphans, never deletes rows (WP2.1) |
 | R4 | Crash: queued reports stuck without thread activity | Startup queue sweep (WP2.3) |
 | R5 | Stale run-targeted steering delivered as bogus parent run | Dead-run drain guard (WP2.4) |
 | R6 | Busy fires lost (webhook cached 202, telegram-bot drop), amplified by N triggers | Busy → queue + `queued` parity (WP3.3-3.5) |
@@ -114,15 +115,15 @@ Zone: `apps/webui/src`. English only.
 | R13 | Prod custom graphs with removed spawn-node fields fail validation | Normalization strip + visible diagnostic (WP1.4) |
 | R14 | Delegated approval UI/resume branches orphaned | Cascade delete (WP1.2, WP2.6, WP4.4) |
 
-Known limitations shipped knowingly: background handles are memory-only (post-restart `agents_status` board empty; events/history remain); mark-before-send crash window (pre-existing); one wake run per report, FIFO; a parent parked in `wait` blocks report delivery until its wait resolves (prose teaches "end the turn; reports wake you"); spawn unavailable on placed/fleet runs until fleet wiring lands.
+Known limitations shipped knowingly: background handles are memory-only (post-restart `agents_status` board empty; events/history remain); respawn is at-least-once — a crash in the narrow window between background start and the atomic node-completion commit can respawn a child that already settled (WP1.9); mark-before-send crash window (pre-existing); one wake run per report, FIFO; a parent parked in `wait` blocks report delivery until its wait resolves (prose teaches "end the turn; reports wake you"); spawn unavailable on placed/fleet runs until fleet wiring lands.
 
 ## Execution order and zones
 
-1. Seams first (one commit): `queued` outcome unions, drainer `onDelivered` signature, deferred-post DDL, spawn-node normalization shape, report-text hint. Agents code against these.
-2. Parallel subagents, disjoint zones: WP1 (`packages/harnesys`), WP2 (`infra/runtime`), WP3 (`application/addons` + `add-ons` + sdk), WP4+WP5 (webui + assets/docs). Shared `org-runtime-run-control.ts`: WP1 first, WP2 after.
+1. Seams first (one commit): `queued` outcome unions (SDK + domain), drainer `onDelivered(item, runId)` signature, deferred-post DDL + drizzle schema, spawn-node normalization shape, report-text hint. Agents code against these, not each other.
+2. Parallel subagents, disjoint zones: WP1 (`packages/harnesys`), WP2 (`infra/runtime`), WP3 (`application/addons` + `add-ons` + sdk), WP4+WP5 (webui + assets/docs). Shared `org-runtime-run-control.ts`: WP1 deletes `waitBackground` first, WP2 edits report text after. WP1.9 respawn identity and WP2.1 recovery reports are independent (producer vs recovery) and can land in either order.
 3. Gates per zone: `tsc --noEmit`, `biome check`, `bun test`, server boot on private port + temp `DEV_HARNEYSYS_HOME` (DI: deferred-post wiring, drainer hook). Live stand untouched.
 4. One whole-branch read-only review, one consolidated fix pass, re-gates.
-5. Test budget (8): spawn-forces-background + placed tool denial; `spawn_unavailable_placed` DSL denial; old-graph normalization + diagnostic; recovery report + respawn row; startup sweep + dead-run guard; multiplicity + workspace 422; busy→queued + deferred post delivery; background settle/report/abort (existing spec kept). Deleted tests reported: blocking/delegated/await cases listed in WP1.8.
+5. Test budget (8): spawn-forces-background + placed tool denial; `spawn_unavailable_placed` DSL denial; old-graph normalization + diagnostic; recovery fail+report + fresh respawn spawnId; startup sweep + dead-run guard; multiplicity + workspace 422; busy→queued + deferred post delivery; background settle/report/abort (existing spec kept). Deleted tests reported: blocking/delegated/await cases listed in WP1.8.
 
 ## Live verification prompts (dev stand)
 
