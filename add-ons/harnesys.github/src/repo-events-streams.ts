@@ -330,7 +330,11 @@ async function fireEvent(
       status: event.status,
     },
   });
-  if (result.outcome !== 'fired' && result.outcome !== 'script-only') {
+  if (
+    result.outcome !== 'fired' &&
+    result.outcome !== 'script-only' &&
+    result.outcome !== 'queued'
+  ) {
     await releaseRun(ctx, runKey);
   }
 }

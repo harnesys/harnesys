@@ -18,7 +18,7 @@ import { AutomationEventsPort } from '../../../domain/automations/automation-eve
 import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
-import { occupiedTriggerInstanceThreadId } from '../../threads/trigger-thread-binding.ts';
+import { triggerInstanceThreadId } from '../../threads/trigger-thread-binding.ts';
 import { requirePackage } from '../orgs/org-addon.helpers.ts';
 import { parseTriggerConfigJson, triggerDescriptorOf } from './trigger-descriptor.ts';
 import type { TriggerTarget } from './trigger-target.schema.ts';
@@ -286,13 +286,20 @@ export class ManageTriggerInstanceUseCase {
     if (!members.some((member) => member.agentId === parsed.data.agentId)) {
       throw new AddonException('invalid_params', 422, 'target.agentId is not a thread member');
     }
-    const occupied = occupiedTriggerInstanceThreadId(
-      this.triggers.list(orgId),
-      thread.id,
-      exceptInstanceId,
-    );
-    if (occupied) {
-      throw new AddonException('invalid_params', 422, 'thread already has a trigger');
+    const conflicting = this.triggers
+      .list(orgId)
+      .find(
+        (instance) =>
+          instance.id !== exceptInstanceId &&
+          triggerInstanceThreadId(instance) === thread.id &&
+          !sameWorkspace(workspaceOf(instance.targetJson), parsed.data.workspace),
+      );
+    if (conflicting) {
+      throw new AddonException(
+        'invalid_params',
+        422,
+        `all triggers on one thread must share the same workspace (or none): instance ${conflicting.id} binds this thread with a different workspace`,
+      );
     }
     return parsed.data;
   }

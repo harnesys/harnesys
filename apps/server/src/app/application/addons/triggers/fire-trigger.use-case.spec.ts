@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { TRIGGER_HUMAN_ORIGIN } from '@harnesys/studio-shared';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import {
   FakeDispatch,
+  FakeLocalExecutor,
   FakeMetrics,
   FakeRegistry,
   FakeTriggerWorkspace,
@@ -47,6 +49,7 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
   const dispatch = new FakeDispatch();
   const tracker = new FireWindowTracker();
   const scripts = buildTriggerScripts(triggers);
+  const executor = new FakeLocalExecutor();
   const useCase = new FireTriggerUseCase(
     triggers,
     registry,
@@ -55,9 +58,10 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     new FakeMetrics(),
     new FakeTriggerWorkspace(),
     scripts.useCase,
+    executor,
     new NullLogger(),
   );
-  return { useCase, triggers, dispatch, tracker, scripts };
+  return { useCase, triggers, dispatch, tracker, scripts, executor };
 }
 
 function fire(useCase: FireTriggerUseCase, runKey: string) {
@@ -135,7 +139,7 @@ describe('FireTriggerUseCase', () => {
   test('propagates dispatch outcome', async () => {
     const { useCase, dispatch } = build();
     dispatch.outcome = 'busy';
-    expect((await fire(useCase, 'k1')).outcome).toBe('busy');
+    expect((await fire(useCase, 'k1')).outcome).toBe('queued');
     dispatch.outcome = 'failed';
     expect((await fire(useCase, 'k2')).outcome).toBe('failed');
   });
@@ -152,9 +156,60 @@ describe('FireTriggerUseCase', () => {
       new FakeMetrics(),
       new FakeTriggerWorkspace(),
       buildTriggerScripts(triggers).useCase,
+      new FakeLocalExecutor(),
       new NullLogger(),
     );
     expect((await fire(useCase, 'k1')).outcome).toBe('suppressed');
+  });
+
+  test('queues the dispatched text on the thread when the run dispatch is busy', async () => {
+    const { useCase, dispatch, executor } = build();
+    dispatch.outcome = 'busy';
+    const result = await fire(useCase, 'k1');
+    expect(result).toEqual({ outcome: 'queued', runId: null });
+    expect(executor.enqueued).toHaveLength(1);
+    expect(executor.enqueued[0]).toMatchObject({
+      orgId: 'org1',
+      input: {
+        threadId: 'th1',
+        text: expect.stringContaining('hello'),
+        targetAgentIds: ['ag1'],
+        origin: TRIGGER_HUMAN_ORIGIN,
+        clientEventId: 'trigger-fire:inst1:k1',
+        threadScoped: true,
+      },
+    });
+  });
+
+  test('busy fire with a post script registers the deferred post for the queued item', async () => {
+    const { useCase, dispatch, scripts } = build(undefined, {
+      threadId: 'th1',
+      agentId: 'ag1',
+      scripts: { acknowledged: true, post: { script: { command: 'report' }, when: 'always' } },
+    });
+    dispatch.outcome = 'busy';
+    const result = await fire(useCase, 'k1');
+    expect(result.outcome).toBe('queued');
+    const deferred = scripts.runs.deferred.get('item-1');
+    expect(deferred).toBeDefined();
+    expect(JSON.parse(deferred ?? '{}')).toMatchObject({
+      itemId: 'item-1',
+      context: { instanceId: 'inst1', addonId: 'acme.tool', threadId: 'th1', agentId: 'ag1' },
+      cwd: '/workspace',
+    });
+  });
+
+  test('duplicate busy enqueue returns queued and registers no deferred post', async () => {
+    const { useCase, dispatch, executor, scripts } = build(undefined, {
+      threadId: 'th1',
+      agentId: 'ag1',
+      scripts: { acknowledged: true, post: { script: { command: 'report' }, when: 'always' } },
+    });
+    dispatch.outcome = 'busy';
+    executor.enqueueResult = { threadSeq: null, itemIds: [], duplicate: true };
+    const result = await fire(useCase, 'k1');
+    expect(result.outcome).toBe('queued');
+    expect(scripts.runs.deferred.size).toBe(0);
   });
 });
 

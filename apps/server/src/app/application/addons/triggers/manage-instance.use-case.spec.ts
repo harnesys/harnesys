@@ -151,4 +151,101 @@ describe('ManageTriggerInstanceUseCase', () => {
       threadId: THREAD_ID,
     });
   });
+
+  test('accepts a second instance on the same thread when workspaces are both absent', async () => {
+    const { useCase, triggers } = build();
+    await useCase.create({
+      orgId: ORG,
+      addonId: 'acme.tool',
+      triggerId: 'feed',
+      label: 'Feed',
+      config: {},
+      target: TARGET,
+      actor: ACTOR,
+    });
+    await useCase.create({
+      orgId: ORG,
+      addonId: 'acme.tool',
+      triggerId: 'feed',
+      label: 'Feed 2',
+      config: {},
+      target: TARGET,
+      actor: ACTOR,
+    });
+    expect(triggers.list(ORG)).toHaveLength(2);
+  });
+
+  test('accepts a second instance on the same thread with the same workspace', async () => {
+    const { useCase, triggers } = build();
+    const workspace = { kind: 'folder' as const, path: '/repo' };
+    await useCase.create({
+      orgId: ORG,
+      addonId: 'acme.tool',
+      triggerId: 'feed',
+      label: 'Feed',
+      config: {},
+      target: { ...TARGET, workspace },
+      actor: ACTOR,
+    });
+    await useCase.create({
+      orgId: ORG,
+      addonId: 'acme.tool',
+      triggerId: 'feed',
+      label: 'Feed 2',
+      config: {},
+      target: { ...TARGET, workspace },
+      actor: ACTOR,
+    });
+    expect(triggers.list(ORG)).toHaveLength(2);
+  });
+
+  test('rejects a second instance whose workspace diverges from the thread binding', async () => {
+    const { useCase } = build();
+    const first = await useCase.create({
+      orgId: ORG,
+      addonId: 'acme.tool',
+      triggerId: 'feed',
+      label: 'Feed',
+      config: {},
+      target: TARGET,
+      actor: ACTOR,
+    });
+    await expect(
+      useCase.create({
+        orgId: ORG,
+        addonId: 'acme.tool',
+        triggerId: 'feed',
+        label: 'Feed 2',
+        config: {},
+        target: { ...TARGET, workspace: { kind: 'folder', path: '/repo' } },
+        actor: ACTOR,
+      }),
+    ).rejects.toThrow(
+      `all triggers on one thread must share the same workspace (or none): instance ${first.id}`,
+    );
+  });
+
+  test('rejects a workspace-less instance on a thread already bound to a workspace', async () => {
+    const { useCase } = build();
+    await useCase.create({
+      orgId: ORG,
+      addonId: 'acme.tool',
+      triggerId: 'feed',
+      label: 'Feed',
+      config: {},
+      target: { ...TARGET, workspace: { kind: 'folder', path: '/repo' } },
+      actor: ACTOR,
+    });
+    await expect(
+      useCase.create({
+        orgId: ORG,
+        addonId: 'acme.tool',
+        triggerId: 'feed',
+        label: 'Feed 2',
+        config: {},
+        target: TARGET,
+        actor: ACTOR,
+      }),
+    ).rejects.toThrow('must share the same workspace');
+  });
 });

@@ -1,9 +1,10 @@
 import type { TransportMessage } from '@harnesys/sdk';
 import type { BridgeInboundOutcome } from '../../../application/addons/bridge/bridge-inbound.port.ts';
+import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
 import type { ResolvedInboundAttachment } from '../bridge/inbound-attachment.resolver.ts';
 
 export interface TriggerFireOutcome {
-  outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only';
+  outcome: TriggerFireOutcomeCode;
   runId?: string | null;
 }
 

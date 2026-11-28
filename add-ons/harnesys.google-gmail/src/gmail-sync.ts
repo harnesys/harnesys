@@ -176,7 +176,11 @@ async function fireMessage(
       url: `${MAIL_URL_BASE}/${snapshot.messageId}`,
     },
   });
-  if (result.outcome === 'fired' || result.outcome === 'script-only') {
+  if (
+    result.outcome === 'fired' ||
+    result.outcome === 'script-only' ||
+    result.outcome === 'queued'
+  ) {
     return true;
   }
   await ctx.db.run('delete from fired where run_key = ?', [runKey]);

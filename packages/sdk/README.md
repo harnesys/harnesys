@@ -83,7 +83,11 @@ manual messages in that thread execute there. Only chat threads accept it; issue
 threads reject it. `instructions` may be an empty string. Fire with
 `ctx.triggers.fire({ instanceId, runKey, text?, title?, fields?, payload? })`; `text` is
 the event body, `instructions` live on the instance and are edited in the trigger
-settings. One instance per thread is enforced by the core.
+settings. The core allows N instances per thread; every trigger bound to one thread must
+declare the same `target.workspace` (or none) — a divergent bind is rejected. A fire that
+finds the thread busy is not lost: the core queues it as a thread message and returns the
+`queued` outcome; the run starts when the queue drains, and `scripts.post` then executes
+against that queued run.
 
 `target.scripts` (pre/post shell commands with an optional gate) is part of the target: an
 add-on sets it through `ctx.triggers.create/update` and reads it with `ctx.triggers.get`. An

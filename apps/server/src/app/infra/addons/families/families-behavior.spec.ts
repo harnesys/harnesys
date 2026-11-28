@@ -1,13 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import type { AddonManifest } from '@harnesys/sdk';
-import {
-  FakeMetrics,
-  FakeRegistry,
-  FakeTriggerWorkspace,
-} from '../../../application/addons/addons.fakes.ts';
-import { buildTriggerScripts } from '../../../application/addons/trigger-script.fakes.ts';
-import { FireTriggerUseCase } from '../../../application/addons/triggers/fire-trigger.use-case.ts';
-import { FireWindowTracker } from '../../../application/addons/triggers/trigger-limits.ts';
 import { AccountHolderBridge } from '../apps-bridge/account-holder.bridge.ts';
 import { InboundEventBridge } from '../apps-bridge/inbound-event.bridge.ts';
 import { HookDeliveryService, HookFamilyModule } from './hook/hook.family.ts';
@@ -21,13 +13,8 @@ import {
 } from './testing/apps-fakes.ts';
 import { buildFamilyBundle, type FamilyBundle } from './testing/bundle.ts';
 import { FakeLogger, MANIFEST, OWNER } from './testing/fakes.ts';
-import {
-  FakeEventBus,
-  FakeInstanceSupervisor,
-  FakeTriggerInstanceRepository,
-} from './testing/repo-fakes.ts';
-import { FakePackageCatalog, FakeRunDispatchPort } from './testing/run-fakes.ts';
-import { TriggerFireService } from './trigger/trigger-fire.sink.ts';
+import { FakeEventBus, FakeInstanceSupervisor } from './testing/repo-fakes.ts';
+import { FakePackageCatalog } from './testing/run-fakes.ts';
 
 describe('route pattern matcher', () => {
   test('matches static and :param segments', () => {
@@ -171,72 +158,6 @@ describe('job scheduler', () => {
     expect(bundle.jobState.find(OWNER.orgId, OWNER.addonId, 'sync')?.lastStatus).toBe('boom');
   });
 });
-describe('trigger fire service', () => {
-  const buildFireService = (instances: FakeTriggerInstanceRepository, runs: FakeRunDispatchPort) =>
-    new TriggerFireService(
-      new FireTriggerUseCase(
-        instances,
-        new FakeRegistry(),
-        runs,
-        new FireWindowTracker(),
-        new FakeMetrics(),
-        new FakeTriggerWorkspace(),
-        buildTriggerScripts(instances).useCase,
-        new FakeLogger(),
-      ),
-      new FakeLogger(),
-    );
-
-  test('deduplicates by runKey and dispatches to the target', async () => {
-    const instances = new FakeTriggerInstanceRepository();
-    const runs = new FakeRunDispatchPort();
-    const service = buildFireService(instances, runs);
-    instances.create({
-      id: 'inst-1',
-      orgId: OWNER.orgId,
-      addonId: OWNER.addonId,
-      triggerId: 'feed',
-      label: 'Feed',
-      configJson: '{}',
-      instructions: '',
-      targetJson: JSON.stringify({ threadId: 't-1', agentId: 'a-1' }),
-      enabled: true,
-      createdByUserId: null,
-      createdAt: '',
-      updatedAt: '',
-    });
-    const fire = () =>
-      service.fire({
-        orgId: OWNER.orgId,
-        addonId: OWNER.addonId,
-        instanceId: 'inst-1',
-        runKey: 'rk-1',
-        text: 'hello',
-      });
-    const first = await fire();
-    const second = await fire();
-    expect(first.outcome).toBe('fired');
-    expect(second.outcome).toBe('suppressed');
-    expect(runs.dispatched).toHaveLength(1);
-    expect(runs.dispatched[0]).toMatchObject({ threadId: 't-1', agentId: 'a-1' });
-    expect(runs.dispatched[0]?.origin).toBe('trigger');
-  });
-
-  test('unknown or foreign instance fails closed', async () => {
-    const service = buildFireService(
-      new FakeTriggerInstanceRepository(),
-      new FakeRunDispatchPort(),
-    );
-    const outcome = await service.fire({
-      orgId: OWNER.orgId,
-      addonId: OWNER.addonId,
-      instanceId: 'nope',
-      runKey: 'rk',
-    });
-    expect(outcome.outcome).toBe('failed');
-  });
-});
-
 describe('provider event routing (apps-bridge inbound)', () => {
   const manifestWithKind: AddonManifest = {
     ...MANIFEST,

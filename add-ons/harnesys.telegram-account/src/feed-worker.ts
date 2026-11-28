@@ -174,9 +174,9 @@ async function fireInstances(ctx: AddonContext, input: FireInput): Promise<void>
 }
 
 function isAcceptedFire(
-  outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only',
+  outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only' | 'queued',
 ): boolean {
-  return outcome === 'fired' || outcome === 'script-only';
+  return outcome === 'fired' || outcome === 'script-only' || outcome === 'queued';
 }
 
 async function resolvePeer(

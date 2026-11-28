@@ -1,10 +1,5 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
-import {
-  type TriggerAgentMode,
-  type TriggerScripts,
-  TriggerScriptsSchema,
-  type WorkspaceRef,
-} from '@harnesys/contracts';
+import { type TriggerAgentMode, type TriggerScripts, type WorkspaceRef } from '@harnesys/contracts';
 import { TriggerDescriptorSchema } from '@harnesys/sdk';
 import {
   TRIGGER_HUMAN_ORIGIN,
@@ -17,9 +12,10 @@ import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-in
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
 import { MetricsPort } from '../../../domain/metrics/metrics.port.ts';
+import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
-import type { RunDispatchOutcome } from '../run-dispatch.port.ts';
 import { RunDispatchPort } from '../run-dispatch.port.ts';
+import { type FireTarget, fireScriptsOf, fireTargetOf } from './fire-target.ts';
 import {
   RunTriggerScriptsUseCase,
   type TriggerScriptContext,
@@ -41,14 +37,6 @@ export interface FireTriggerInput {
 export interface FireTriggerResult {
   outcome: TriggerFireOutcomeCode;
   runId?: string | null;
-}
-
-interface FireTarget {
-  agentId?: string;
-  threadId?: string;
-  modeId?: string;
-  workspace?: WorkspaceRef;
-  scripts?: unknown;
 }
 
 interface FireScriptContext {
@@ -75,6 +63,7 @@ export class FireTriggerUseCase {
     private readonly metrics: MetricsPort,
     private readonly triggerWorkspace: TriggerWorkspacePort,
     private readonly scripts: RunTriggerScriptsUseCase,
+    private readonly executor: LocalExecutorPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addons-fire-trigger');
@@ -99,14 +88,14 @@ export class FireTriggerUseCase {
     if (!this.triggers.recordFire(input.instanceId, input.runKey, now)) {
       return this.suppressed(input, 'dedup');
     }
-    const target = this.targetOf(instance);
+    const target = fireTargetOf(instance);
     if (!target.threadId) {
       return this.suppressed(input, 'no_target');
     }
     if (target.workspace !== undefined) {
       this.applyWorkspace(input.orgId, target.threadId, target.workspace);
     }
-    const scripts = this.scriptsOf(target.scripts);
+    const scripts = fireScriptsOf(target.scripts);
     const context: FireScriptContext = {
       input,
       instance,
@@ -137,6 +126,7 @@ export class FireTriggerUseCase {
     const { outcome, runId } = await this.dispatchAgent(
       context,
       pre.note === undefined ? text : `${text}\n\n${pre.note}`,
+      pre.cwd,
     );
     this.schedulePost(context, runId, pre.cwd);
     return this.finish(input, outcome, runId);
@@ -146,20 +136,11 @@ export class FireTriggerUseCase {
     context: FireScriptContext,
     mode: Exclude<TriggerAgentMode, 'always'>,
   ): Promise<FireTriggerResult> {
-    const { input, instance, target, scripts } = context;
+    const { input, instance, scripts } = context;
     if (scripts?.pre === undefined) {
       return this.suppressed(input, 'no-scripts');
     }
-    const scriptContext: TriggerScriptContext = {
-      orgId: input.orgId,
-      addonId: input.addonId,
-      instanceId: input.instanceId,
-      triggerId: instance.triggerId,
-      threadId: context.threadId,
-      agentId: target.agentId ?? '',
-      ...(input.payload === undefined ? {} : { payload: input.payload }),
-      firedAt: context.firedAt,
-    };
+    const scriptContext = scriptContextOf(context);
     const job = await this.scripts.runJob({
       ...scriptContext,
       pre: scripts.pre,
@@ -185,6 +166,7 @@ export class FireTriggerUseCase {
     const { outcome, runId } = await this.dispatchAgent(
       context,
       job.decision.note === undefined ? text : `${text}\n\n${job.decision.note}`,
+      job.cwd,
     );
     this.schedulePost(context, runId, job.cwd);
     return this.finish(input, outcome, runId);
@@ -193,9 +175,10 @@ export class FireTriggerUseCase {
   private async dispatchAgent(
     context: FireScriptContext,
     text: string,
-  ): Promise<{ outcome: RunDispatchOutcome; runId: string | null }> {
+    cwd: string | null,
+  ): Promise<{ outcome: TriggerFireOutcomeCode; runId: string | null }> {
     const { input, instance, target } = context;
-    return this.dispatch.dispatch({
+    const dispatched = await this.dispatch.dispatch({
       orgId: input.orgId,
       threadId: context.threadId,
       agentId: target.agentId ?? '',
@@ -207,6 +190,28 @@ export class FireTriggerUseCase {
       ...(input.payload === undefined ? {} : { payload: input.payload }),
       actorUserId: instance.createdByUserId,
     });
+    if (dispatched.outcome !== 'busy') {
+      return dispatched;
+    }
+    const enqueued = await this.executor.enqueueThreadMessage(input.orgId, {
+      threadId: context.threadId,
+      text,
+      targetAgentIds: [target.agentId ?? ''],
+      origin: TRIGGER_HUMAN_ORIGIN,
+      clientEventId: `trigger-fire:${input.instanceId}:${input.runKey}`,
+      threadScoped: true,
+      ...(target.modeId === undefined ? {} : { mode: target.modeId }),
+    });
+    const itemId = enqueued.itemIds[0];
+    if (context.scripts?.post !== undefined && itemId !== undefined) {
+      this.scripts.registerDeferredPost({
+        itemId,
+        context: scriptContextOf(context),
+        post: context.scripts.post,
+        cwd: cwd ?? this.scripts.resolveCwd({ orgId: input.orgId, threadId: context.threadId }),
+      });
+    }
+    return { outcome: 'queued', runId: null };
   }
 
   private finish(
@@ -229,19 +234,12 @@ export class FireTriggerUseCase {
   private async runPreScript(
     context: FireScriptContext,
   ): Promise<{ blocked?: string; cwd: string | null; note?: string }> {
-    const { input, instance, target, scripts, firedAt } = context;
+    const { scripts } = context;
     if (scripts?.pre === undefined) {
       return { cwd: null };
     }
     const pre = await this.scripts.runPre({
-      orgId: input.orgId,
-      addonId: input.addonId,
-      instanceId: input.instanceId,
-      triggerId: instance.triggerId,
-      threadId: context.threadId,
-      agentId: target.agentId ?? '',
-      ...(input.payload === undefined ? {} : { payload: input.payload }),
-      firedAt,
+      ...scriptContextOf(context),
       pre: scripts.pre,
     });
     if (!pre.proceed) {
@@ -251,21 +249,12 @@ export class FireTriggerUseCase {
   }
 
   private schedulePost(context: FireScriptContext, runId: string | null, cwd: string | null): void {
-    const { input, instance, target, scripts, firedAt } = context;
+    const { input, scripts } = context;
     if (runId === null || scripts?.post === undefined) {
       return;
     }
     this.scripts.registerPost({
-      context: {
-        orgId: input.orgId,
-        addonId: input.addonId,
-        instanceId: input.instanceId,
-        triggerId: instance.triggerId,
-        threadId: context.threadId,
-        agentId: target.agentId ?? '',
-        ...(input.payload === undefined ? {} : { payload: input.payload }),
-        firedAt,
-      },
+      context: scriptContextOf(context),
       post: scripts.post,
       runId,
       cwd: cwd ?? this.scripts.resolveCwd({ orgId: input.orgId, threadId: context.threadId }),
@@ -308,21 +297,6 @@ export class FireTriggerUseCase {
     }
   }
 
-  private scriptsOf(value: unknown): TriggerScripts | undefined {
-    if (value === undefined) {
-      return undefined;
-    }
-    const parsed = TriggerScriptsSchema.safeParse(value);
-    if (!parsed.success) {
-      return undefined;
-    }
-    const scripts = parsed.data;
-    if (!scripts.acknowledged && (scripts.pre !== undefined || scripts.post !== undefined)) {
-      return undefined;
-    }
-    return scripts;
-  }
-
   private limitsOf(orgId: string, instance: TriggerInstanceRow): TriggerLimits {
     const record = this.registry
       .contributions(orgId, 'trigger')
@@ -333,15 +307,18 @@ export class FireTriggerUseCase {
     const parsed = TriggerDescriptorSchema.pick({ limits: true }).safeParse(record.descriptor);
     return parsed.success ? (parsed.data.limits ?? NO_LIMITS) : NO_LIMITS;
   }
+}
 
-  private targetOf(instance: TriggerInstanceRow): FireTarget {
-    try {
-      const parsed: unknown = JSON.parse(instance.targetJson);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as FireTarget)
-        : {};
-    } catch {
-      return {};
-    }
-  }
+function scriptContextOf(context: FireScriptContext): TriggerScriptContext {
+  const { input, instance, target, firedAt } = context;
+  return {
+    orgId: input.orgId,
+    addonId: input.addonId,
+    instanceId: input.instanceId,
+    triggerId: instance.triggerId,
+    threadId: context.threadId,
+    agentId: target.agentId ?? '',
+    ...(input.payload === undefined ? {} : { payload: input.payload }),
+    firedAt,
+  };
 }

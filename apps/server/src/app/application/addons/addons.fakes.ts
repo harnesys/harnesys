@@ -32,6 +32,7 @@ import {
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerWorkspacePort } from '../../domain/thread/trigger-workspace.port.ts';
 
+export { FakeLocalExecutor } from './addons.fakes.executor.ts';
 export {
   FakeAccounts,
   FakeAddonData,

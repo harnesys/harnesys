@@ -183,7 +183,7 @@ interface FireReply {
 }
 
 function replyOf(
-  outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only',
+  outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only' | 'queued',
   config: HookConfig,
   runId: string | null,
 ): FireReply {
@@ -197,14 +197,14 @@ function replyOf(
       markFired: false,
     };
   }
-  if (outcome === 'busy') {
+  if (outcome === 'busy' || outcome === 'queued') {
     return {
       statusText: 'queued-behind-active-run',
       outcome: 'queued',
       status: 202,
       body: { status: 'queued-behind-active-run' },
       error: '',
-      markFired: false,
+      markFired: true,
     };
   }
   if (outcome === 'suppressed') {
