@@ -1,6 +1,6 @@
 {
   "id": "harnesys.openapi",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "platform": 1,
   "title": "OpenAPI Gateway",
   "description": "Call external HTTP APIs from agents through OpenAPI specifications. Import a spec, pick the operations to expose, store per-project credentials, and grant agents access project by project and operation by operation.",
@@ -46,7 +46,7 @@
       "descriptor": {
         "name": "api",
         "title": "API calls",
-        "description": "Call imported external APIs: list the operations granted to you, read an operation's schema, and execute GET/POST/PUT/PATCH/DELETE calls against the project",
+        "description": "Call imported external APIs: list the operations granted to you, read an operation's schema, and execute GET/POST/PUT/PATCH/DELETE calls against the project, one at a time or as a sequential batch",
         "skills": [
           "usage"
         ],
@@ -74,7 +74,7 @@
           },
           {
             "name": "docs",
-            "description": "Read the detailed schema of one granted operation: parameters (name, location, required, schema), JSON request body, documented responses. Always check docs before a first call with non-trivial parameters.",
+            "description": "Read the detailed schema of granted operations: one operation or an operations batch (up to 20) returning {total, done, ok: [{index, ...doc}], failed: [{index, operation, error}]}. Shows parameters (name, location, required, schema), JSON request body, documented responses. Always check docs before a first call with non-trivial parameters.",
             "effect": "read",
             "idempotent": true,
             "inputSchema": {
@@ -87,19 +87,29 @@
                 "operation": {
                   "type": "string",
                   "description": "Operation id from api_list"
+                },
+                "operations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "description": "Batch: operation ids from api_list (up to 20) in one tool call"
                 }
               },
               "required": [
-                "project",
-                "operation"
+                "project"
               ]
             }
           },
           {
             "name": "get",
-            "description": "Execute a granted GET operation. params is one flat object with path, query and header parameters as named in api_docs; the addon routes them to the right place. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body.",
+            "description": "Execute a granted GET operation, singly (operation) or as a batch (calls). params is one flat object with path, query and header parameters as named in api_docs; the addon routes them to the right place. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body. Batch: pass calls instead of operation — up to 20 entries run sequentially in one tool call (one approval for the whole batch) and return {project, total, done, skipped, ok: [{index, operation, ...response}], failed: [{index, operation, error}]}. fields/saveToFile/previewLimit apply to the whole batch; in batch mode saveToFile writes one aggregated file (JSON array of all entry bodies) and each ok entry carries the same savedTo with its own counters and preview.",
             "effect": "read",
             "idempotent": true,
+            "timeoutSec": 240,
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -109,7 +119,7 @@
                 },
                 "operation": {
                   "type": "string",
-                  "description": "Operation id from api_list"
+                  "description": "Operation id from api_list (single call; use calls instead for a batch)"
                 },
                 "params": {
                   "type": "object",
@@ -135,18 +145,45 @@
                   "minimum": 1,
                   "maximum": 10,
                   "description": "How many records per array to include in the preview when saveToFile is true (default 3)"
+                },
+                "calls": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "description": "Batch of calls: [{operation, params?}]",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "operation": {
+                        "type": "string",
+                        "description": "Operation id from api_list"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Flat object of path/query/header parameters"
+                      }
+                    },
+                    "required": [
+                      "operation"
+                    ]
+                  }
+                },
+                "stopOnError": {
+                  "type": "boolean",
+                  "description": "Batch only: stop after the first failed entry and report the rest as skipped (default false: all entries run)"
                 }
               },
               "required": [
-                "project",
-                "operation"
+                "project"
               ]
             }
           },
           {
             "name": "post",
-            "description": "Execute a granted POST operation. params carries path/query/header parameters; body is the JSON request body when the operation declares one. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body.",
+            "description": "Execute a granted POST operation, singly (operation) or as a batch (calls). params carries path/query/header parameters; body is the JSON request body when the operation declares one. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body. Batch: pass calls instead of operation — up to 20 entries run sequentially in one tool call (one approval for the whole batch) and return {project, total, done, skipped, ok: [{index, operation, ...response}], failed: [{index, operation, error}]}. fields/saveToFile/previewLimit apply to the whole batch; in batch mode saveToFile writes one aggregated file (JSON array of all entry bodies) and each ok entry carries the same savedTo with its own counters and preview.",
             "effect": "write",
+            "timeoutSec": 240,
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -156,7 +193,7 @@
                 },
                 "operation": {
                   "type": "string",
-                  "description": "Operation id from api_list"
+                  "description": "Operation id from api_list (single call; use calls instead for a batch)"
                 },
                 "params": {
                   "type": "object",
@@ -221,19 +258,85 @@
                   "minimum": 1,
                   "maximum": 10,
                   "description": "How many records per array to include in the preview when saveToFile is true (default 3)"
+                },
+                "calls": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "description": "Batch of calls: [{operation, params?, body?, files?}]",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "operation": {
+                        "type": "string",
+                        "description": "Operation id from api_list"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Flat object of path/query/header parameters"
+                      },
+                      "body": {
+                        "description": "JSON request body (only for operations that declare one)"
+                      },
+                      "files": {
+                        "type": "array",
+                        "description": "Files for multipart/form-data operations: [{name, path | content (text) | contentBase64}]. path is an absolute host path (any file the host can read, including thread and issue files by their absolute paths). Ignored for JSON operations.",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "description": "Form field name for the file"
+                            },
+                            "path": {
+                              "type": "string",
+                              "description": "Absolute host path to the file; thread files are addressed by their absolute paths, e.g. /Users/.../threads/<id>/attachments/<attId>/photo.jpg or /Users/.../threads/<id>/drafts/x.jpg"
+                            },
+                            "filename": {
+                              "type": "string",
+                              "description": "File name sent to the API; defaults to the path base name or name"
+                            },
+                            "contentType": {
+                              "type": "string",
+                              "description": "MIME type; defaults to application/octet-stream"
+                            },
+                            "content": {
+                              "type": "string",
+                              "description": "File content as text; exactly one of path/content/contentBase64"
+                            },
+                            "contentBase64": {
+                              "type": "string",
+                              "description": "File content as base64; exactly one of path/content/contentBase64"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "operation"
+                    ]
+                  }
+                },
+                "stopOnError": {
+                  "type": "boolean",
+                  "description": "Batch only: stop after the first failed entry and report the rest as skipped (default false: all entries run)"
                 }
               },
               "required": [
-                "project",
-                "operation"
+                "project"
               ]
             }
           },
           {
             "name": "put",
-            "description": "Execute a granted PUT operation. params carries path/query/header parameters; body is the JSON request body when the operation declares one. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body.",
+            "description": "Execute a granted PUT operation, singly (operation) or as a batch (calls). params carries path/query/header parameters; body is the JSON request body when the operation declares one. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body. Batch: pass calls instead of operation — up to 20 entries run sequentially in one tool call (one approval for the whole batch) and return {project, total, done, skipped, ok: [{index, operation, ...response}], failed: [{index, operation, error}]}. fields/saveToFile/previewLimit apply to the whole batch; in batch mode saveToFile writes one aggregated file (JSON array of all entry bodies) and each ok entry carries the same savedTo with its own counters and preview.",
             "effect": "write",
             "idempotent": true,
+            "timeoutSec": 240,
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -243,7 +346,7 @@
                 },
                 "operation": {
                   "type": "string",
-                  "description": "Operation id from api_list"
+                  "description": "Operation id from api_list (single call; use calls instead for a batch)"
                 },
                 "params": {
                   "type": "object",
@@ -308,18 +411,84 @@
                   "minimum": 1,
                   "maximum": 10,
                   "description": "How many records per array to include in the preview when saveToFile is true (default 3)"
+                },
+                "calls": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "description": "Batch of calls: [{operation, params?, body?, files?}]",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "operation": {
+                        "type": "string",
+                        "description": "Operation id from api_list"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Flat object of path/query/header parameters"
+                      },
+                      "body": {
+                        "description": "JSON request body (only for operations that declare one)"
+                      },
+                      "files": {
+                        "type": "array",
+                        "description": "Files for multipart/form-data operations: [{name, path | content (text) | contentBase64}]. path is an absolute host path (any file the host can read, including thread and issue files by their absolute paths). Ignored for JSON operations.",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "description": "Form field name for the file"
+                            },
+                            "path": {
+                              "type": "string",
+                              "description": "Absolute host path to the file; thread files are addressed by their absolute paths, e.g. /Users/.../threads/<id>/attachments/<attId>/photo.jpg or /Users/.../threads/<id>/drafts/x.jpg"
+                            },
+                            "filename": {
+                              "type": "string",
+                              "description": "File name sent to the API; defaults to the path base name or name"
+                            },
+                            "contentType": {
+                              "type": "string",
+                              "description": "MIME type; defaults to application/octet-stream"
+                            },
+                            "content": {
+                              "type": "string",
+                              "description": "File content as text; exactly one of path/content/contentBase64"
+                            },
+                            "contentBase64": {
+                              "type": "string",
+                              "description": "File content as base64; exactly one of path/content/contentBase64"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "operation"
+                    ]
+                  }
+                },
+                "stopOnError": {
+                  "type": "boolean",
+                  "description": "Batch only: stop after the first failed entry and report the rest as skipped (default false: all entries run)"
                 }
               },
               "required": [
-                "project",
-                "operation"
+                "project"
               ]
             }
           },
           {
             "name": "patch",
-            "description": "Execute a granted PATCH operation. params carries path/query/header parameters; body is the JSON request body when the operation declares one. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body.",
+            "description": "Execute a granted PATCH operation, singly (operation) or as a batch (calls). params carries path/query/header parameters; body is the JSON request body when the operation declares one. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body. Batch: pass calls instead of operation — up to 20 entries run sequentially in one tool call (one approval for the whole batch) and return {project, total, done, skipped, ok: [{index, operation, ...response}], failed: [{index, operation, error}]}. fields/saveToFile/previewLimit apply to the whole batch; in batch mode saveToFile writes one aggregated file (JSON array of all entry bodies) and each ok entry carries the same savedTo with its own counters and preview.",
             "effect": "write",
+            "timeoutSec": 240,
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -329,7 +498,7 @@
                 },
                 "operation": {
                   "type": "string",
-                  "description": "Operation id from api_list"
+                  "description": "Operation id from api_list (single call; use calls instead for a batch)"
                 },
                 "params": {
                   "type": "object",
@@ -394,18 +563,84 @@
                   "minimum": 1,
                   "maximum": 10,
                   "description": "How many records per array to include in the preview when saveToFile is true (default 3)"
+                },
+                "calls": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "description": "Batch of calls: [{operation, params?, body?, files?}]",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "operation": {
+                        "type": "string",
+                        "description": "Operation id from api_list"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Flat object of path/query/header parameters"
+                      },
+                      "body": {
+                        "description": "JSON request body (only for operations that declare one)"
+                      },
+                      "files": {
+                        "type": "array",
+                        "description": "Files for multipart/form-data operations: [{name, path | content (text) | contentBase64}]. path is an absolute host path (any file the host can read, including thread and issue files by their absolute paths). Ignored for JSON operations.",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "description": "Form field name for the file"
+                            },
+                            "path": {
+                              "type": "string",
+                              "description": "Absolute host path to the file; thread files are addressed by their absolute paths, e.g. /Users/.../threads/<id>/attachments/<attId>/photo.jpg or /Users/.../threads/<id>/drafts/x.jpg"
+                            },
+                            "filename": {
+                              "type": "string",
+                              "description": "File name sent to the API; defaults to the path base name or name"
+                            },
+                            "contentType": {
+                              "type": "string",
+                              "description": "MIME type; defaults to application/octet-stream"
+                            },
+                            "content": {
+                              "type": "string",
+                              "description": "File content as text; exactly one of path/content/contentBase64"
+                            },
+                            "contentBase64": {
+                              "type": "string",
+                              "description": "File content as base64; exactly one of path/content/contentBase64"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "operation"
+                    ]
+                  }
+                },
+                "stopOnError": {
+                  "type": "boolean",
+                  "description": "Batch only: stop after the first failed entry and report the rest as skipped (default false: all entries run)"
                 }
               },
               "required": [
-                "project",
-                "operation"
+                "project"
               ]
             }
           },
           {
             "name": "delete",
-            "description": "Execute a granted DELETE operation. This is a destructive call and may be subject to host approval. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body.",
+            "description": "Execute a granted DELETE operation, singly (operation) or as a batch (calls). This is a destructive call and may be subject to host approval; a batch runs under a single approval. Response shaping: fields projects array records to the listed keys; saveToFile stores the full body under the thread directory's tool-outputs/ and returns the absolute savedTo path + counters + a preview of the first records instead of the raw body. Batch: pass calls instead of operation — up to 20 entries run sequentially in one tool call (one approval for the whole batch) and return {project, total, done, skipped, ok: [{index, operation, ...response}], failed: [{index, operation, error}]}. fields/saveToFile/previewLimit apply to the whole batch; in batch mode saveToFile writes one aggregated file (JSON array of all entry bodies) and each ok entry carries the same savedTo with its own counters and preview.",
             "effect": "destructive",
+            "timeoutSec": 240,
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -415,7 +650,7 @@
                 },
                 "operation": {
                   "type": "string",
-                  "description": "Operation id from api_list"
+                  "description": "Operation id from api_list (single call; use calls instead for a batch)"
                 },
                 "params": {
                   "type": "object",
@@ -441,11 +676,37 @@
                   "minimum": 1,
                   "maximum": 10,
                   "description": "How many records per array to include in the preview when saveToFile is true (default 3)"
+                },
+                "calls": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "description": "Batch of calls: [{operation, params?}]",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "operation": {
+                        "type": "string",
+                        "description": "Operation id from api_list"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Flat object of path/query/header parameters"
+                      }
+                    },
+                    "required": [
+                      "operation"
+                    ]
+                  }
+                },
+                "stopOnError": {
+                  "type": "boolean",
+                  "description": "Batch only: stop after the first failed entry and report the rest as skipped (default false: all entries run)"
                 }
               },
               "required": [
-                "project",
-                "operation"
+                "project"
               ]
             }
           },
@@ -476,7 +737,7 @@
           },
           {
             "name": "grants_grant",
-            "description": "Grant one agent access to one imported API operation (project + operation from api_list). Destructive access change: requires user approval and is recorded in the addon grant audit log.",
+            "description": "Grant one agent access to imported API operations (project + operation from api_list): a single operation or an operations batch — a batch is one approval card for the whole set and returns {total, done, skipped, ok: [{index, operation, already}], failed: [{index, operation, error}]}. Destructive access change: requires user approval and is recorded in the addon grant audit log (one row per operation).",
             "effect": "destructive",
             "idempotent": true,
             "inputSchema": {
@@ -492,19 +753,32 @@
                 },
                 "operation": {
                   "type": "string",
-                  "description": "Operation id from api_list"
+                  "description": "Operation id from api_list (single call; use operations instead for a batch)"
+                },
+                "operations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "description": "Batch: grant many operations for the same agent+project in one tool call (one approval, one audit row per operation)"
+                },
+                "stopOnError": {
+                  "type": "boolean",
+                  "description": "Batch only: stop after the first failed entry and report the rest as skipped (default false: all entries run)"
                 }
               },
               "required": [
                 "agent",
-                "project",
-                "operation"
+                "project"
               ]
             }
           },
           {
             "name": "grants_revoke",
-            "description": "Revoke one agent's access to one API operation. Destructive access change: requires user approval and is recorded in the addon grant audit log.",
+            "description": "Revoke one agent's access to API operations: a single operation or an operations batch — a batch is one approval card for the whole set and returns {total, done, skipped, ok: [{index, operation, revoked}], failed: [{index, operation, error}]}. Destructive access change: requires user approval and is recorded in the addon grant audit log (one row per operation).",
             "effect": "destructive",
             "idempotent": true,
             "inputSchema": {
@@ -520,13 +794,26 @@
                 },
                 "operation": {
                   "type": "string",
-                  "description": "Operation id from api_list"
+                  "description": "Operation id from api_list (single call; use operations instead for a batch)"
+                },
+                "operations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "description": "Batch: revoke many operations for the same agent+project in one tool call (one approval, one audit row per operation)"
+                },
+                "stopOnError": {
+                  "type": "boolean",
+                  "description": "Batch only: stop after the first failed entry and report the rest as skipped (default false: all entries run)"
                 }
               },
               "required": [
                 "agent",
-                "project",
-                "operation"
+                "project"
               ]
             }
           }

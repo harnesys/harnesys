@@ -101,6 +101,8 @@ export function requireAgent(ctx: AddonContext): string {
   return agentId;
 }
 
+export const MAX_INLINE_BODY_BYTES = 256 * 1024;
+
 export async function executeCall(
   ctx: AddonContext,
   project: ProjectRecord,
@@ -108,6 +110,18 @@ export async function executeCall(
   spec: OperationSpec,
   input: Record<string, unknown>,
 ): Promise<unknown> {
+  const response = await performCall(ctx, project, operation, spec, input);
+  const shape = parseResponseShape(input);
+  return shapeResponse(ctx, operation.operationId, response, shape, MAX_INLINE_BODY_BYTES);
+}
+
+export async function performCall(
+  ctx: AddonContext,
+  project: ProjectRecord,
+  operation: { operationId: string; method: string; pathTemplate: string },
+  spec: OperationSpec,
+  input: Record<string, unknown>,
+): Promise<HttpResponse> {
   if (project.baseUrl.length === 0) {
     throw new AddonError('invalid_params', { detail: `project '${project.name}' has no base URL` });
   }
@@ -157,14 +171,13 @@ export async function executeCall(
     });
     throw error;
   }
-  const shape = parseResponseShape(input);
   await ctx.log.info('api call completed', {
     project: project.name,
     operation: operation.operationId,
     status: response.status,
     durationMs: Date.now() - startedAt,
   });
-  return shapeResponse(ctx, operation.operationId, response, shape, 256 * 1024);
+  return response;
 }
 
 interface BodyPayload {

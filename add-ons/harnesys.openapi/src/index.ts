@@ -12,7 +12,7 @@ import { grantsGrant, grantsList, grantsRevoke } from './tools-grants.ts';
 import { safe } from './validate.ts';
 
 const ADDON_ID = 'harnesys.openapi';
-const ADDON_VERSION = '1.1.0';
+const ADDON_VERSION = '1.2.0';
 
 export const addon = defineAddon({
   tools: {

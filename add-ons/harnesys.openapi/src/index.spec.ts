@@ -20,7 +20,7 @@ describe('harnesys.openapi manifest', () => {
   test('grant tools exist and verb tools accept shaping params', () => {
     interface ToolEntry {
       name: string;
-      inputSchema: { properties: Record<string, unknown> };
+      inputSchema: { properties: Record<string, unknown>; required?: string[] };
     }
     const pack = rawManifest.contributions.find((c) => c.id === 'api');
     if (pack === undefined) {
@@ -35,8 +35,19 @@ describe('harnesys.openapi manifest', () => {
       const schema = tools.find((tool) => tool.name === verb)?.inputSchema;
       const props = schema === undefined ? {} : schema.properties;
       expect(Object.keys(props)).toEqual(
-        expect.arrayContaining(['fields', 'saveToFile', 'previewLimit']),
+        expect.arrayContaining(['fields', 'saveToFile', 'previewLimit', 'calls', 'stopOnError']),
       );
+      expect(schema?.required).toEqual(['project']);
+    }
+    const docsSchema = tools.find((tool) => tool.name === 'docs')?.inputSchema;
+    expect(Object.keys(docsSchema?.properties ?? {})).toContain('operations');
+    expect(docsSchema?.required).toEqual(['project']);
+    for (const grant of ['grants_grant', 'grants_revoke']) {
+      const schema = tools.find((tool) => tool.name === grant)?.inputSchema;
+      expect(Object.keys(schema?.properties ?? {})).toEqual(
+        expect.arrayContaining(['operations', 'stopOnError']),
+      );
+      expect(schema?.required).toEqual(['agent', 'project']);
     }
   });
 });

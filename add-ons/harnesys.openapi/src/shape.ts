@@ -234,6 +234,14 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+export function responseBase(response: HttpResponse): Record<string, unknown> {
+  return {
+    status: response.status,
+    contentType: contentTypeOf(response) ?? null,
+    responseHeaders: selectHeaders(response.headers),
+  };
+}
+
 export async function shapeResponse(
   ctx: ShapingContext,
   operationId: string,
@@ -241,11 +249,7 @@ export async function shapeResponse(
   shape: ResponseShape | null,
   maxBytes: number,
 ): Promise<unknown> {
-  const base = {
-    status: response.status,
-    contentType: contentTypeOf(response) ?? null,
-    responseHeaders: selectHeaders(response.headers),
-  };
+  const base = responseBase(response);
   if (shape === null) {
     return { ...base, ...bodyPart(response.body, response, maxBytes) };
   }
@@ -293,7 +297,7 @@ async function saveToFileDigest({
   return { ...base, savedTo, bytes: byteLength(raw), ...counters, ...note };
 }
 
-function savedBodyNote(
+export function savedBodyNote(
   savedTo: string | null,
   parsed: unknown,
   digest: RecordDigest | null,

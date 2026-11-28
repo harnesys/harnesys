@@ -52,6 +52,34 @@ describing what is injected for the project.
   a flat object. JSON operations ignore `files`.
 - Unknown or missing parameters return `invalid_params` listing what is expected.
 
+## Batching
+
+Every verb tool also accepts `calls` instead of a single `operation`: up to 20 entries run
+sequentially inside one tool call — for destructive verbs a single user approval covers the
+whole batch.
+
+`{"project": "acme", "calls": [{"operation": "create_post", "body": {...}}, {"operation": "publish_post", "params": {"id": "42"}}]}`
+
+- An entry carries the same fields as a single call (`operation`, `params`, plus `body`/`files`
+  for post/put/patch); the top-level `project` applies to every entry.
+- Entries run one by one in order; a failure does not stop the rest unless you pass
+  `stopOnError: true` (the remaining entries are then counted in `skipped`).
+- Batch result: `{project, total, done, ok, failed}` — `ok` holds per-entry objects
+  `{index, operation, status, ...}` identical to a single response, `failed` holds
+  `{index, operation, error}` with the same reason text as single-call errors
+  (e.g. `permission_denied: ...`).
+- `fields`, `saveToFile` and `previewLimit` are batch-wide. With batch `saveToFile` all raw
+  bodies are aggregated into one `tool-outputs/<first-operation>-batch-<timestamp>.json`
+  (a JSON array of `{index, operation, status, body}`); each `ok` entry still reports its own
+  `bytes`, `records` and `preview`.
+- `api_docs` batches via `operations: ["a", "b"]` (up to 20) — read the schemas for a whole
+  wave in one call.
+- `api_grants_grant` / `api_grants_revoke` accept `operations: [...]` (up to 100): one approval
+  for the whole set, the audit log still records one row per operation.
+
+Batching removes per-call round-trips, it does not make calls concurrent: order is preserved
+and each entry runs after the previous one finished.
+
 ## Results and errors
 
 - A call returns `{status, contentType, responseHeaders, body}`. Non-2xx `status` is a
@@ -88,6 +116,8 @@ surfaces a user approval card and is written to the addon grant audit log:
 - `api_grants_list {project?, agent?}` — who currently can call what.
 - `api_grants_grant {agent, project, operation}` — grant one operation to one agent
   (agent: id or exact name). Idempotent: re-granting returns `already: true`.
+- `api_grants_grant {agent, project, operations: [...]}` — grant up to 100 operations at once:
+  one approval card for the batch, one audit row per operation. Same for `api_grants_revoke`.
 - `api_grants_revoke {agent, project, operation}` — remove the grant.
 
 Typical wave pattern: a researcher hits `permission_denied`, reports the missing
@@ -99,5 +129,6 @@ researcher retries the same call.
 - Inline response bodies larger than 256 KB are truncated (a marker at the end says
   so); prefer `saveToFile` or narrow with query parameters and `fields` instead of
   reading huge lists.
+- Batch caps: 20 `calls` per verb tool, 20 `operations` per `api_docs`, 100 per grants batch.
 - `api_delete` is destructive and may require user approval — state the consequence
   before calling it.

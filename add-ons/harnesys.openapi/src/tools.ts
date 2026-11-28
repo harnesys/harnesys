@@ -1,7 +1,18 @@
 import type { AddonContext, ToolHandler } from '@harnesys/sdk';
 import { AddonError } from '@harnesys/sdk';
-import { executeCall, requireAgent } from './call.ts';
+import {
+  BATCH_MAX_CALLS,
+  batchOutcomeResult,
+  type CallEntry,
+  parseCallEntries,
+  parseOperationList,
+  runBatch,
+  shapeBatchResponses,
+  stopOnErrorOf,
+} from './batch.ts';
+import { executeCall, MAX_INLINE_BODY_BYTES, performCall, requireAgent } from './call.ts';
 import type { OperationSpec } from './openapi/types.ts';
+import { parseResponseShape } from './shape.ts';
 import { getProject } from './store.ts';
 import { grantedOperationIds, hasGrant, listGrantedOperations } from './store-grants.ts';
 import { getOperation } from './store-operations.ts';
@@ -35,7 +46,62 @@ export const apiList: ToolHandler = async (input, ctx) => {
 
 export const apiDocs: ToolHandler = async (input, ctx) => {
   const agentId = requireAgent(ctx);
-  const { project, operation } = await resolveGranted(ctx, agentId, input);
+  const project = await requireProject(ctx, input);
+  const operations = parseOperationList(input, 'operations', BATCH_MAX_CALLS);
+  if (operations === null) {
+    const operation = await requireOperation(ctx, project, input);
+    await assertGrant(ctx, agentId, project, operation);
+    return docsOf(project, operation);
+  }
+  const outcome = await runBatch(
+    operations,
+    { stopOnError: false },
+    (id) => id,
+    async (id, index) => {
+      const operation = await requireOperation(ctx, project, { operation: id });
+      await assertGrant(ctx, agentId, project, operation);
+      return { index, ...docsOf(project, operation) };
+    },
+  );
+  return batchOutcomeResult(outcome, { project: project.name });
+};
+
+export const apiCall: ToolHandler = async (input, ctx) => {
+  const agentId = requireAgent(ctx);
+  const project = await requireProject(ctx, input);
+  const calls = parseCallEntries(input);
+  if (calls === null) {
+    const operation = await requireOperation(ctx, project, input);
+    await assertGrant(ctx, agentId, project, operation);
+    return executeCall(ctx, project, operation, operation.spec, input);
+  }
+  return runCallBatch(ctx, agentId, project, calls, input);
+};
+
+async function runCallBatch(
+  ctx: AddonContext,
+  agentId: string,
+  project: ProjectRow,
+  calls: readonly CallEntry[],
+  input: Record<string, unknown>,
+): Promise<unknown> {
+  const shape = parseResponseShape(input);
+  const outcome = await runBatch(
+    calls,
+    { stopOnError: stopOnErrorOf(input) },
+    (call) => call.operation,
+    async (call, index) => {
+      const operation = await requireOperation(ctx, project, { operation: call.operation });
+      await assertGrant(ctx, agentId, project, operation);
+      const response = await performCall(ctx, project, operation, operation.spec, call.input);
+      return { index, operation: operation.operationId, response };
+    },
+  );
+  const ok = await shapeBatchResponses(ctx, outcome.ok, shape, MAX_INLINE_BODY_BYTES);
+  return batchOutcomeResult({ ...outcome, ok }, { project: project.name });
+}
+
+function docsOf(project: ProjectRow, operation: OperationRow): Record<string, unknown> {
   return {
     project: project.name,
     operation: operation.operationId,
@@ -47,23 +113,6 @@ export const apiDocs: ToolHandler = async (input, ctx) => {
     body: docsBodyOf(operation.spec),
     responses: operation.spec.responses,
   };
-};
-
-export const apiCall: ToolHandler = async (input, ctx) => {
-  const agentId = requireAgent(ctx);
-  const { project, operation } = await resolveGranted(ctx, agentId, input);
-  return executeCall(ctx, project, operation, operation.spec, input);
-};
-
-async function resolveGranted(
-  ctx: AddonContext,
-  agentId: string,
-  input: Record<string, unknown>,
-): Promise<{ project: ProjectRow; operation: OperationRow }> {
-  const project = await requireProject(ctx, input);
-  const operation = await requireOperation(ctx, project, input);
-  await assertGrant(ctx, agentId, project, operation);
-  return { project, operation };
 }
 
 function matchesFilter(
