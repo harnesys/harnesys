@@ -212,6 +212,11 @@ export {
   nodeCommandsTable,
 } from './node-commands.ts';
 export {
+  type NotificationInsert,
+  type NotificationRow,
+  notificationsTable,
+} from './notifications.ts';
+export {
   type OrgAuditInsert,
   type OrgAuditRowTable,
   orgAuditTable,

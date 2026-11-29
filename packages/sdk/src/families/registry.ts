@@ -1,10 +1,12 @@
 import type { z } from 'zod';
 import { configFamily } from './config.ts';
 import { contentFamily } from './content.ts';
+import { eventFamily } from './event.ts';
 import { hookFamily } from './hook.ts';
 import { jobFamily } from './job.ts';
 import { lspFamily } from './lsp.ts';
 import { mcpFamily } from './mcp.ts';
+import { notificationFamily } from './notification.ts';
 import { routeFamily } from './route.ts';
 import { sourceKindFamily } from './source-kind.ts';
 import { toolPackFamily } from './tool-pack.ts';
@@ -23,11 +25,13 @@ export interface FamilyDefinition {
 export const familyRegistry: Record<string, FamilyDefinition> = {
   'tool-pack': toolPackFamily,
   trigger: triggerFamily,
+  event: eventFamily,
   job: jobFamily,
   worker: workerFamily,
   route: routeFamily,
   transport: transportFamily,
   hook: hookFamily,
+  notification: notificationFamily,
   content: contentFamily,
   config: configFamily,
   view: viewFamily,

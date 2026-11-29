@@ -239,7 +239,7 @@ export const AppCredentialsSchema = z.object({
 });
 
 export const TriggerFireOutcomeSchema = z.object({
-  outcome: z.enum(['fired', 'suppressed', 'busy', 'failed', 'script-only', 'queued']),
+  outcome: z.enum(['fired', 'suppressed', 'busy', 'failed', 'script-only', 'queued', 'notified']),
   runId: z.string().nullable().optional(),
 });
 

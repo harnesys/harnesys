@@ -183,7 +183,7 @@ interface FireReply {
 }
 
 function replyOf(
-  outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only' | 'queued',
+  outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only' | 'queued' | 'notified',
   config: HookConfig,
   runId: string | null,
 ): FireReply {

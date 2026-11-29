@@ -81,6 +81,18 @@ export interface EnqueueLocalThreadMessageResult {
   duplicate: boolean;
 }
 
+export interface QueuedThreadMessage {
+  itemId: string;
+  threadId: string;
+  targetAgentId: string | null;
+  targetRunId: string | null;
+  text: string;
+  origin: string | null;
+  clientEventId: string | null;
+  queuedAt: string;
+  deliveredAt: string | null;
+}
+
 export abstract class LocalExecutorPort {
   abstract lifecycle(orgId: string): Promise<RunLifecycleStore>;
   abstract events(orgId: string): Promise<RunEventStore>;
@@ -99,6 +111,13 @@ export abstract class LocalExecutorPort {
   abstract cancelCompact(orgId: string, threadId: string): Promise<boolean>;
   abstract undoThreadCompact(orgId: string, threadId: string): Promise<SessionEvent>;
   abstract drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult>;
+  listThreadQueue(
+    _orgId: string,
+    _threadId: string,
+    _limit?: number,
+  ): Promise<QueuedThreadMessage[]> {
+    return Promise.resolve([]);
+  }
   abstract cancel(orgId: string, runId: string): Promise<CancelRunResponse>;
   abstract retry(orgId: string, runId: string): Promise<RetryRunResponse>;
   abstract truncateThreadFrom(

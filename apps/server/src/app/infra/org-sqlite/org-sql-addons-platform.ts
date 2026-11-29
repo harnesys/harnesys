@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS addon_trigger_fires (
   instance_id TEXT NOT NULL,
   run_key     TEXT NOT NULL,
   fired_at    INTEGER NOT NULL,
+  outcome     TEXT,
+  reason      TEXT,
+  run_id      TEXT,
   PRIMARY KEY (instance_id, run_key)
 );
 `;
@@ -189,6 +192,25 @@ export function migrateTriggerInstructionsColumn(
   }
   if (!present.has('created_by_user_id')) {
     exec(`ALTER TABLE addon_trigger_instances ADD COLUMN created_by_user_id TEXT`);
+  }
+}
+
+export function migrateTriggerFireJournalColumns(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  const present = new Set(all('PRAGMA table_info(addon_trigger_fires)').map((col) => col.name));
+  if (present.size === 0) {
+    return;
+  }
+  if (!present.has('outcome')) {
+    exec(`ALTER TABLE addon_trigger_fires ADD COLUMN outcome TEXT`);
+  }
+  if (!present.has('reason')) {
+    exec(`ALTER TABLE addon_trigger_fires ADD COLUMN reason TEXT`);
+  }
+  if (!present.has('run_id')) {
+    exec(`ALTER TABLE addon_trigger_fires ADD COLUMN run_id TEXT`);
   }
 }
 

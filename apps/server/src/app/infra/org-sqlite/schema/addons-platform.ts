@@ -68,6 +68,9 @@ export const addonTriggerFiresTable = sqliteTable(
     instanceId: text('instance_id').notNull(),
     runKey: text('run_key').notNull(),
     firedAt: integer('fired_at').notNull(),
+    outcome: text('outcome'),
+    reason: text('reason'),
+    runId: text('run_id'),
   },
   (table) => ({
     pk: primaryKey({ columns: [table.instanceId, table.runKey] }),

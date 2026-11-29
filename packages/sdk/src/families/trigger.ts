@@ -44,6 +44,23 @@ export const StandardFieldOverrideSchema = z.object({
   required: z.boolean().optional(),
 });
 
+export interface TriggerSourceTerminal {
+  pattern: string;
+  bindConfigField: string;
+  bindPayloadField: string;
+  disableConfigKey?: string;
+}
+
+export interface TriggerSource {
+  pattern?: string;
+  patternField?: string;
+  textTemplate?: string;
+  dedupFields: string[];
+  dedupByOccurrence?: boolean;
+  watch?: boolean;
+  terminal?: TriggerSourceTerminal;
+}
+
 export interface TriggerActionDescriptor {
   /** Lowercase action id, e.g. `status`, `test`, `rotate_secret`. */
   id: string;
@@ -52,6 +69,27 @@ export interface TriggerActionDescriptor {
   /** JSON Schema subset for the action input; the host validates before the call. */
   inputSchema?: JsonSchemaSubset;
 }
+
+export const TriggerSourceTerminalSchema = z.object({
+  pattern: z.string().min(1),
+  bindConfigField: z.string().min(1),
+  bindPayloadField: z.string().min(1),
+  disableConfigKey: z.string().min(1).optional(),
+});
+
+export const TriggerSourceSchema = z
+  .object({
+    pattern: z.string().min(1).optional(),
+    patternField: z.string().min(1).optional(),
+    textTemplate: z.string().max(500).optional(),
+    dedupFields: z.array(z.string()).default([]),
+    dedupByOccurrence: z.boolean().optional(),
+    watch: z.boolean().optional(),
+    terminal: TriggerSourceTerminalSchema.optional(),
+  })
+  .refine((source) => (source.pattern === undefined) !== (source.patternField === undefined), {
+    message: 'exactly one of pattern or patternField is required',
+  });
 
 export const TriggerActionDescriptorSchema = z.object({
   id: z
@@ -77,6 +115,8 @@ export interface TriggerDescriptor {
   standard?: TriggerStandardBlocks;
   /** Add-on operations exposed to agents through the generic automations pack. */
   actions?: TriggerActionDescriptor[];
+  /** Event-source binding: the host engine subscribes this kind to bus patterns; absent means dispatch-only. */
+  source?: TriggerSource;
 }
 
 export const TriggerDescriptorSchema = z.object({
@@ -105,6 +145,7 @@ export const TriggerDescriptorSchema = z.object({
     })
     .optional(),
   actions: z.array(TriggerActionDescriptorSchema).optional(),
+  source: TriggerSourceSchema.optional(),
 });
 
 export const triggerFamily = {

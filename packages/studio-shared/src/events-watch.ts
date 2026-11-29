@@ -1,4 +1,4 @@
-import type { ThreadFileRoot } from '@harnesys/contracts';
+import type { NotificationRecord, ThreadFileRoot } from '@harnesys/contracts';
 import type { SessionEvent } from 'harnesys';
 import type { DeskEvent } from './desk-events.ts';
 import type { GitFileStatusMap, GitSourceSummary } from './git.ts';
@@ -112,6 +112,12 @@ export interface EventsWatchApprovalFrame {
   orgId: OrgId;
   type: 'requested' | 'decided' | 'cancelled';
   approval: EventsWatchApprovalRecord;
+}
+
+export interface EventsWatchNotificationFrame {
+  orgId: OrgId;
+  type: 'created';
+  notification: NotificationRecord;
 }
 
 export type EventsWatchThreadErrorEvent =

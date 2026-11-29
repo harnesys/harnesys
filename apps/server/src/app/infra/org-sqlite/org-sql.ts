@@ -800,6 +800,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS approvals_run_interrupt
   WHERE status <> 'superseded';
 CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status);
 `;
+
+export const CREATE_NOTIFICATIONS_SQL = `
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  title TEXT NOT NULL,
+  text TEXT NOT NULL,
+  fields_json TEXT NOT NULL DEFAULT '[]',
+  read_at TEXT,
+  created_at TEXT NOT NULL,
+  source_instance_id TEXT
+);
+CREATE INDEX IF NOT EXISTS notifications_org_idx ON notifications(org_id, created_at);
+`;
 export const CREATE_BROWSER_CREDENTIALS_SQL = `
 CREATE TABLE IF NOT EXISTS browser_credentials (
   id TEXT PRIMARY KEY,

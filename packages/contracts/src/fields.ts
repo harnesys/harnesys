@@ -69,6 +69,12 @@ export const FieldOptionsFromSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('agents'),
   }),
+  z.object({
+    kind: z.literal('issues'),
+  }),
+  z.object({
+    kind: z.literal('sources'),
+  }),
 ]);
 export type FieldOptionsFrom = z.infer<typeof FieldOptionsFromSchema>;
 

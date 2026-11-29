@@ -26,6 +26,8 @@ export const AutomationItemSchema = z.object({
   status: AutomationStatusSchema,
   threadId: z.string().uuid().nullable().default(null),
   targetAgentId: z.string().uuid().nullable().default(null),
+  targetKind: z.enum(['thread', 'notify']).optional(),
+  channel: z.string().nullable().optional(),
   connection: AutomationConnectionSchema,
   meta: z.record(z.string(), z.string()).default({}),
   availableAt: z.string().nullable().default(null),

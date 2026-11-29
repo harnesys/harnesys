@@ -125,11 +125,13 @@ describe('descriptor schemas', () => {
     expect(FAMILY_NAMES).toEqual([
       'tool-pack',
       'trigger',
+      'event',
       'job',
       'worker',
       'route',
       'transport',
       'hook',
+      'notification',
       'content',
       'config',
       'view',

@@ -40,6 +40,7 @@ export {
   type HookHandler,
   type JobHandler,
   type LifecycleHandlers,
+  type NotificationChannelHandler,
   type NotificationHandlers,
   type ResolvedAddonDefinition,
   type RouteHandler,
@@ -49,143 +50,7 @@ export {
   type TriggerPair,
   type WorkerPair,
 } from './define-addon.ts';
-export {
-  CONFIG_SCHEMA_VERSION,
-  type ConfigDescriptor,
-  ConfigDescriptorSchema,
-  configFamily,
-} from './families/config.ts';
-export {
-  CONTENT_SCHEMA_VERSION,
-  type ContentDescriptor,
-  ContentDescriptorSchema,
-  contentFamily,
-} from './families/content.ts';
-export {
-  defaultConfigValues,
-  type FieldOption,
-  FieldOptionSchema,
-  type FieldOptionsFrom,
-  FieldOptionsFromSchema,
-  type FieldSpec,
-  FieldSpecSchema,
-  type FieldType,
-  FieldTypeSchema,
-  type FieldValue,
-  FieldValueSchema,
-  type FieldVisibleWhen,
-  FieldVisibleWhenSchema,
-  type FieldWidget,
-  FieldWidgetSchema,
-} from './families/field-spec.ts';
-export {
-  HOOK_SCHEMA_VERSION,
-  type HookDescriptor,
-  HookDescriptorSchema,
-  HookOnSchema,
-  hookFamily,
-} from './families/hook.ts';
-export {
-  JOB_SCHEMA_VERSION,
-  type JobDescriptor,
-  JobDescriptorSchema,
-  JobScheduleSchema,
-  jobFamily,
-} from './families/job.ts';
-export {
-  INPUT_SCHEMA_MAX_BYTES,
-  INPUT_SCHEMA_MAX_DEPTH,
-  type JsonSchemaSubset,
-  JsonSchemaSubsetSchema,
-  type SchemaViolation,
-  validateInputSchema,
-} from './families/json-schema.ts';
-export {
-  type SchemaValueIssue,
-  schemaValueIssues,
-} from './families/json-schema-value.ts';
-export {
-  LSP_SCHEMA_VERSION,
-  type LspDescriptor,
-  LspDescriptorSchema,
-  lspFamily,
-} from './families/lsp.ts';
-export {
-  MCP_SCHEMA_VERSION,
-  type McpDescriptor,
-  McpDescriptorSchema,
-  mcpFamily,
-} from './families/mcp.ts';
-export {
-  FAMILY_NAMES,
-  type FamilyDefinition,
-  familyDefinition,
-  familyRegistry,
-} from './families/registry.ts';
-export {
-  ROUTE_SCHEMA_VERSION,
-  type RouteDescriptor,
-  RouteDescriptorSchema,
-  type RouteMethod,
-  routeFamily,
-} from './families/route.ts';
-export {
-  SOURCE_KIND_SCHEMA_VERSION,
-  type SourceKindDescriptor,
-  SourceKindDescriptorSchema,
-  sourceKindFamily,
-} from './families/source-kind.ts';
-export {
-  TOOL_PACK_SCHEMA_VERSION,
-  type ToolDescriptor,
-  ToolDescriptorSchema,
-  type ToolEffect,
-  type ToolPackDescriptor,
-  ToolPackDescriptorSchema,
-  toolPackFamily,
-} from './families/tool-pack.ts';
-export {
-  TRANSPORT_SCHEMA_VERSION,
-  type TransportCapabilities,
-  TransportCapabilitiesSchema,
-  type TransportDescriptor,
-  TransportDescriptorSchema,
-  transportFamily,
-} from './families/transport.ts';
-export {
-  TRIGGER_SCHEMA_VERSION,
-  type TriggerActionDescriptor,
-  type TriggerDescriptor,
-  TriggerDescriptorSchema,
-  triggerFamily,
-} from './families/trigger.ts';
-export {
-  type Action,
-  ActionSchema,
-  type Column,
-  ColumnSchema,
-  type RouteRef,
-  RouteRefSchema,
-  VIEW_SCHEMA_VERSION,
-  type ViewDescriptor,
-  ViewDescriptorSchema,
-  type ViewSection,
-  ViewSectionSchema,
-  viewFamily,
-} from './families/view.ts';
-export {
-  VIEWER_SCHEMA_VERSION,
-  type ViewerDescriptor,
-  ViewerDescriptorSchema,
-  ViewerExtensionSchema,
-  viewerFamily,
-} from './families/viewer.ts';
-export {
-  WORKER_SCHEMA_VERSION,
-  type WorkerDescriptor,
-  WorkerDescriptorSchema,
-  workerFamily,
-} from './families/worker.ts';
+export * from './families/index.ts';
 export { createHostClient, type HostChannel } from './host-client.ts';
 export { AddonIconRefSchema, HexColorSchema, LucideIconNameSchema } from './manifest/branding.ts';
 export { type ConnectionRequirement, ConnectionRequirementSchema } from './manifest/connections.ts';

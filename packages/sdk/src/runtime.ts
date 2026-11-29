@@ -59,6 +59,8 @@ export function createAddonRuntime(options: AddonRuntimeOptions): AddonRuntime {
       'route.handle': () => handlerTarget(definition.routes?.[str(params.routeId)], params, ctx),
       'job.run': () => handlerTarget(definition.jobs?.[str(params.jobId)], params, ctx),
       'hook.deliver': () => handlerTarget(definition.hooks?.[str(params.hookId)], params, ctx),
+      'notification.deliver': () =>
+        handlerTarget(definition.notificationChannels?.[str(params.channelKind)], params, ctx),
     };
     return lookups[method]?.();
   }

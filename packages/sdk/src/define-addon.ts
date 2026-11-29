@@ -45,6 +45,11 @@ export type HookHandler = (
   ctx: AddonContext,
 ) => Promise<void> | void;
 
+export type NotificationChannelHandler = (
+  params: Omit<HostMethodParams<'notification.deliver'>, '_meta'>,
+  ctx: AddonContext,
+) => Promise<void> | void;
+
 export interface TransportHandlers {
   send?(
     params: HostMethodParams<'transport.send'>,
@@ -111,6 +116,7 @@ export interface AddonDefinition {
   jobs?: Record<string, JobHandler>;
   workers?: Record<string, WorkerPair>;
   hooks?: Record<string, HookHandler>;
+  notificationChannels?: Record<string, NotificationChannelHandler>;
   transport?: TransportHandlers;
   sources?: Record<string, SourceBackendHandlers>;
   lifecycle?: LifecycleHandlers;
@@ -154,6 +160,9 @@ export function deriveHandlers(definition: AddonDefinition): string[] {
   }
   if (hasKeys(definition.hooks)) {
     handlers.push('hook.deliver');
+  }
+  if (hasKeys(definition.notificationChannels)) {
+    handlers.push('notification.deliver');
   }
   handlers.push(...sourceHandlerNames(definition.sources));
   if (definition.lifecycle?.upgrade !== undefined) {

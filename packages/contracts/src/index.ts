@@ -13,6 +13,7 @@ export * from './eula.ts';
 export * from './identity-links.ts';
 export * from './issue-dispatch.ts';
 export * from './memory-policy.ts';
+export * from './notifications.ts';
 export * from './permission-rules.ts';
 export * from './teams.ts';
 export {
@@ -44,5 +45,6 @@ export {
 } from './thread.ts';
 export * from './thread-files.ts';
 export * from './thread-issue.ts';
+export * from './trigger-fires.ts';
 export * from './trigger-scripts.ts';
 export * from './usage.ts';

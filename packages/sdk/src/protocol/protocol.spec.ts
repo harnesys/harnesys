@@ -46,6 +46,7 @@ describe('protocol method map conformance', () => {
       'transport.edit',
       'transport.typing',
       'hook.deliver',
+      'notification.deliver',
       'source.list',
       'source.stat',
       'source.download',

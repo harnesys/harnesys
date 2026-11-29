@@ -6,6 +6,7 @@ import { InitializeParamsSchema, InitializeResultSchema } from './handshake.ts';
 import { CallMetaSchema } from './meta.ts';
 import type { MethodDirection, MethodSpec } from './method-spec.ts';
 import { addonMethod, hostMethod, notificationSpec } from './method-spec.ts';
+import { notificationMethods } from './notification-methods.ts';
 import { orgServiceMethods } from './org-service-methods.ts';
 import {
   AccountSummarySchema,
@@ -41,6 +42,7 @@ export const protocolMap = {
   ...orgServiceMethods,
   ...threadServiceMethods,
   ...filesMethods,
+  ...notificationMethods,
   initialize: hostMethod(InitializeParamsSchema, InitializeResultSchema),
   initialized: notificationSpec(empty, 'host'),
   shutdown: hostMethod(

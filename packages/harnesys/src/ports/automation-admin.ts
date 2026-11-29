@@ -1,4 +1,8 @@
-import type { TriggerScriptRunList, TriggerScriptTestResponse } from '@harnesys/contracts';
+import type {
+  TriggerFireLogEntry,
+  TriggerScriptRunList,
+  TriggerScriptTestResponse,
+} from '@harnesys/contracts';
 
 export interface AutomationActionDescriptor {
   id: string;
@@ -29,6 +33,8 @@ export interface AutomationInstance {
   instructions: string;
   config: Record<string, unknown>;
   target: Record<string, unknown> | null;
+  targetKind?: 'thread' | 'notify';
+  channel?: string | null;
   actions?: AutomationActionDescriptor[];
   createdAt: string;
   updatedAt: string;
@@ -56,6 +62,11 @@ export interface AutomationUpdateInput {
 export interface AutomationScriptTestInput {
   script: Record<string, unknown>;
   gate?: Record<string, unknown>;
+}
+
+export interface AutomationFiresInput {
+  instanceId?: string;
+  limit?: number;
 }
 
 export abstract class AutomationAdminPort {
@@ -87,4 +98,8 @@ export abstract class AutomationAdminPort {
     instanceId: string,
     input: AutomationScriptTestInput,
   ): Promise<TriggerScriptTestResponse>;
+
+  fires(_orgId: string, _input: AutomationFiresInput): Promise<TriggerFireLogEntry[]> {
+    return Promise.resolve([]);
+  }
 }

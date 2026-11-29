@@ -2,11 +2,13 @@
 export const FAMILY_NAMES = [
   'tool-pack',
   'trigger',
+  'event',
   'job',
   'worker',
   'route',
   'transport',
   'hook',
+  'notification',
   'content',
   'config',
   'view',

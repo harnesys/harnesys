@@ -43,9 +43,34 @@ export interface ThreadSearchResult {
   hasMore: boolean;
 }
 
+export type ThreadWakeResult =
+  | { status: 'delivered'; runId: string }
+  | { status: 'queued'; reason: 'active_run' | 'pending_ask' }
+  | { status: 'coalesced' };
+
+export interface ThreadWakeInput {
+  text: string;
+  dedupKey?: string;
+}
+
+export interface ThreadQueueItem {
+  itemId: string;
+  text: string;
+  origin: string | null;
+  targetRunId: string | null;
+  clientEventId: string | null;
+  queuedAt: string;
+}
+
 export interface ThreadsPort {
   list(scope: CapabilityScope): Promise<ThreadSummary[]>;
   history(scope: CapabilityScope, query: ThreadHistoryQuery): Promise<ThreadHistoryPage>;
   search(scope: CapabilityScope, query: ThreadSearchQuery): Promise<ThreadSearchResult>;
   tail(scope: CapabilityScope, threadId: string, limit: number): Promise<ManagerThreadTailItem[]>;
+  wake?(
+    scope: CapabilityScope,
+    threadId: string,
+    input: ThreadWakeInput,
+  ): Promise<ThreadWakeResult>;
+  queue?(scope: CapabilityScope, threadId: string, limit: number): Promise<ThreadQueueItem[]>;
 }

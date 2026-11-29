@@ -29,6 +29,7 @@ import {
   CREATE_MODE_PRESETS_SQL,
   CREATE_MODEL_QUOTA_WINDOWS_SQL,
   CREATE_NODES_SQL,
+  CREATE_NOTIFICATIONS_SQL,
   CREATE_ORG_EXECUTION_SETTINGS_SQL,
   CREATE_ORG_MEMORY_SETTINGS_SQL,
   CREATE_ORGS_SQL,
@@ -66,6 +67,7 @@ import {
 } from './org-sql.ts';
 import {
   ensureAddonsPlatformSchema,
+  migrateTriggerFireJournalColumns,
   migrateTriggerInstructionsColumn,
 } from './org-sql-addons-platform.ts';
 import { ensureAppsSchema } from './org-sql-apps.ts';
@@ -221,6 +223,7 @@ export function ensureOrgSchema(
   ensureAddonsPlatformSchema(exec);
   if (all) {
     migrateTriggerInstructionsColumn(exec, all);
+    migrateTriggerFireJournalColumns(exec, all);
   }
   exec(CREATE_KNOWLEDGE_SQL);
   ensureKnowledgeFts(exec);
@@ -279,6 +282,7 @@ export function ensureOrgSchema(
   migrateBrowserCredentialPreLoginColumn(exec, all);
   exec(CREATE_BROWSER_LOGIN_ATTEMPTS_SQL);
   exec(CREATE_APPROVALS_SQL);
+  exec(CREATE_NOTIFICATIONS_SQL);
   if (all) {
     migrateApprovalsTable(exec, all);
     migrateApprovalsResumeStateColumn(exec, all);

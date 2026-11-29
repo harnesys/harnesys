@@ -1,4 +1,6 @@
+import { IssuePrioritySchema } from '@harnesys/contracts';
 import { z } from 'zod';
+import { IssueChangeKindSchema } from '../issue/issue-events.port.ts';
 
 export interface HostEventDefinition {
   name: string;
@@ -84,6 +86,63 @@ const dashboardsChangedPayload = z.object({
   reason: z.string(),
 });
 
+const issueChangedIssuePayload = z.object({
+  id: z.string(),
+  title: z.string(),
+  statusKey: z.string(),
+  priority: IssuePrioritySchema,
+  assigneeAgentId: z.string().nullable(),
+  labels: z.array(z.string()),
+  closedAt: z.string().nullable(),
+  updatedAt: z.string(),
+  sourceId: z.string().nullable(),
+});
+
+const issueChangedPayload = z.object({
+  orgId: z.string(),
+  issueId: z.string(),
+  boardId: z.string(),
+  change: IssueChangeKindSchema,
+  issue: issueChangedIssuePayload,
+  comment: z.object({ id: z.string(), text: z.string() }).nullable(),
+});
+
+const issueDeletedPayload = z.object({
+  orgId: z.string(),
+  issueId: z.string(),
+  boardId: z.string(),
+});
+
+const issueExecutionSettledPayload = z.object({
+  orgId: z.string(),
+  issueId: z.string(),
+  runId: z.string(),
+  agentId: z.string(),
+  budgetExhaustion: z.object({ message: z.string() }).nullable(),
+});
+
+const approvalEventPayload = z.object({
+  orgId: z.string(),
+  approvalId: z.string(),
+  runId: z.string(),
+  agentId: z.string(),
+  threadId: z.string().nullable(),
+  kind: z.string(),
+  question: z.string(),
+  status: z.string(),
+  decidedBy: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+const sourceChangedPayload = z.object({
+  orgId: z.string(),
+  sourceId: z.string(),
+  kind: z.enum(['fs', 'git', 'registry']),
+  fileKind: z.enum(['change', 'create', 'delete']).nullable(),
+  changedPath: z.string().nullable(),
+});
+
 const addonPermissionsChangedPayload = z.object({
   orgId: z.string(),
   addonId: z.string(),
@@ -111,6 +170,13 @@ export const HOST_EVENT_CATALOG: readonly HostEventDefinition[] = [
   { name: 'config.changed', version: 1, payload: addonConfigChangedPayload },
   { name: 'permissions.changed', version: 1, payload: addonPermissionsChangedPayload },
   { name: 'dashboards.changed', version: 1, payload: dashboardsChangedPayload },
+  { name: 'issue.changed', version: 1, payload: issueChangedPayload },
+  { name: 'issue.deleted', version: 1, payload: issueDeletedPayload },
+  { name: 'issue.execution_settled', version: 1, payload: issueExecutionSettledPayload },
+  { name: 'approval.requested', version: 1, payload: approvalEventPayload },
+  { name: 'approval.decided', version: 1, payload: approvalEventPayload },
+  { name: 'approval.cancelled', version: 1, payload: approvalEventPayload },
+  { name: 'source.changed', version: 1, payload: sourceChangedPayload },
 ];
 
 export function hostEventDefinition(name: string): HostEventDefinition | undefined {

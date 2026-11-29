@@ -1,9 +1,28 @@
+import { z } from 'zod';
 import type { IssueBoardRecord } from './board.ts';
 import type { IssueRecord } from './issue.ts';
 import type { IssueLabelRecord } from './label.ts';
 
+export const IssueChangeKindSchema = z.enum([
+  'created',
+  'status',
+  'closed',
+  'reopened',
+  'comment',
+  'assignment',
+  'updated',
+]);
+
+export type IssueChangeKind = z.infer<typeof IssueChangeKindSchema>;
+
+export interface IssueCommentEvent {
+  id: string;
+  text: string;
+  authorAgentId?: string;
+}
+
 export type IssueDomainEvent =
-  | { type: 'issue'; issue: IssueRecord }
+  | { type: 'issue'; issue: IssueRecord; change?: IssueChangeKind; comment?: IssueCommentEvent }
   | { type: 'issue-deleted'; issueId: string; boardId: string }
   | { type: 'board'; board: IssueBoardRecord }
   | { type: 'board-deleted'; boardId: string }
