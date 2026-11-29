@@ -121,12 +121,12 @@ function assertMatchesCatalog(name: string, payload: unknown): void {
 }
 
 describe('IssueEventsBridge', () => {
-  test('issue events map to issue.changed with change defaulting to updated', () => {
+  test('issue events map to platform:issues:changed with change defaulting to updated', () => {
     const { events, bus } = harness();
     const issue = issueRecord();
     events.emit(ORG, { type: 'issue', issue });
     const call = bus.last();
-    expect(call.name).toBe('issue.changed');
+    expect(call.name).toBe('platform:issues:changed');
     expect(call.payload).toEqual({
       orgId: ORG,
       issueId: 'issue-1',
@@ -145,7 +145,7 @@ describe('IssueEventsBridge', () => {
       },
       comment: null,
     });
-    assertMatchesCatalog('issue.changed', call.payload);
+    assertMatchesCatalog('platform:issues:changed', call.payload);
   });
 
   test('declared change kinds pass through unchanged', () => {
@@ -154,7 +154,7 @@ describe('IssueEventsBridge', () => {
       events.emit(ORG, { type: 'issue', issue: issueRecord(), change });
       const call = bus.last();
       expect((call.payload as { change: string }).change).toBe(change);
-      assertMatchesCatalog('issue.changed', call.payload);
+      assertMatchesCatalog('platform:issues:changed', call.payload);
     }
   });
 
@@ -171,19 +171,19 @@ describe('IssueEventsBridge', () => {
       id: 'c1',
       text: 'looks good',
     });
-    assertMatchesCatalog('issue.changed', call.payload);
+    assertMatchesCatalog('platform:issues:changed', call.payload);
   });
 
-  test('issue-deleted maps to issue.deleted', () => {
+  test('issue-deleted maps to platform:issues:deleted', () => {
     const { events, bus } = harness();
     events.emit(ORG, { type: 'issue-deleted', issueId: 'issue-1', boardId: 'board-1' });
     const call = bus.last();
-    expect(call.name).toBe('issue.deleted');
+    expect(call.name).toBe('platform:issues:deleted');
     expect(call.payload).toEqual({ orgId: ORG, issueId: 'issue-1', boardId: 'board-1' });
-    assertMatchesCatalog('issue.deleted', call.payload);
+    assertMatchesCatalog('platform:issues:deleted', call.payload);
   });
 
-  test('issue-execution-settled maps to issue.execution_settled with nullable exhaustion', () => {
+  test('issue-execution-settled maps to platform:issues:execution-settled with nullable exhaustion', () => {
     const { events, bus } = harness();
     events.emit(ORG, {
       type: 'issue-execution-settled',
@@ -192,7 +192,7 @@ describe('IssueEventsBridge', () => {
       agentId: 'a1',
     });
     const plain = bus.last();
-    expect(plain.name).toBe('issue.execution_settled');
+    expect(plain.name).toBe('platform:issues:execution-settled');
     expect(plain.payload).toEqual({
       orgId: ORG,
       issueId: 'i1',
@@ -200,7 +200,7 @@ describe('IssueEventsBridge', () => {
       agentId: 'a1',
       budgetExhaustion: null,
     });
-    assertMatchesCatalog('issue.execution_settled', plain.payload);
+    assertMatchesCatalog('platform:issues:execution-settled', plain.payload);
     events.emit(ORG, {
       type: 'issue-execution-settled',
       issueId: 'i1',
@@ -212,7 +212,7 @@ describe('IssueEventsBridge', () => {
     expect((withBudget.payload as { budgetExhaustion: unknown }).budgetExhaustion).toEqual({
       message: 'daily budget reached',
     });
-    assertMatchesCatalog('issue.execution_settled', withBudget.payload);
+    assertMatchesCatalog('platform:issues:execution-settled', withBudget.payload);
   });
 
   test('board, label and rule-notification events are not bridged', () => {

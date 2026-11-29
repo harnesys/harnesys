@@ -1,4 +1,5 @@
 import { IssuePrioritySchema } from '@harnesys/contracts';
+import type { EventDedup } from '@harnesys/sdk';
 import { z } from 'zod';
 import { IssueChangeKindSchema } from '../issue/issue-events.port.ts';
 
@@ -6,6 +7,7 @@ export interface HostEventDefinition {
   name: string;
   version: number;
   payload: z.ZodType;
+  dedup?: EventDedup;
 }
 
 const threadCreatedPayload = z.object({
@@ -62,8 +64,12 @@ const accountEventPayload = z.object({
   status: z.string().nullable(),
 });
 
+function appEvent(name: string): HostEventDefinition {
+  return { name, version: 1, payload: accountEventPayload, dedup: { fields: ['appId'] } };
+}
+
 function accountEvent(name: string): HostEventDefinition {
-  return { name, version: 1, payload: accountEventPayload };
+  return { name, version: 1, payload: accountEventPayload, dedup: { fields: ['accountId'] } };
 }
 
 const addonStateChangedPayload = z.object({
@@ -152,31 +158,89 @@ const addonPermissionsChangedPayload = z.object({
   revoked: z.array(z.string()),
 });
 
+function runEvent(name: string, payload: z.ZodType): HostEventDefinition {
+  return { name, version: 1, payload, dedup: { fields: ['runId'] } };
+}
+
+function approvalEvent(name: string): HostEventDefinition {
+  return {
+    name,
+    version: 1,
+    payload: approvalEventPayload,
+    dedup: { fields: ['approvalId', 'status'] },
+  };
+}
+
 export const HOST_EVENT_CATALOG: readonly HostEventDefinition[] = [
-  { name: 'thread.created', version: 1, payload: threadCreatedPayload },
-  { name: 'run.started', version: 1, payload: runStartedPayload },
-  { name: 'run.finished', version: 1, payload: runFinishedPayload },
-  { name: 'run.failed', version: 1, payload: runFailedPayload },
-  { name: 'run.parked', version: 1, payload: runParkedPayload },
-  { name: 'run.cleared', version: 1, payload: runClearedPayload },
-  accountEvent('app.created'),
-  accountEvent('app.updated'),
-  accountEvent('app.deleted'),
-  accountEvent('account.connected'),
-  accountEvent('account.updated'),
-  accountEvent('account.status_changed'),
-  accountEvent('account.removed'),
-  { name: 'addon.state_changed', version: 1, payload: addonStateChangedPayload },
-  { name: 'config.changed', version: 1, payload: addonConfigChangedPayload },
-  { name: 'permissions.changed', version: 1, payload: addonPermissionsChangedPayload },
-  { name: 'dashboards.changed', version: 1, payload: dashboardsChangedPayload },
-  { name: 'issue.changed', version: 1, payload: issueChangedPayload },
-  { name: 'issue.deleted', version: 1, payload: issueDeletedPayload },
-  { name: 'issue.execution_settled', version: 1, payload: issueExecutionSettledPayload },
-  { name: 'approval.requested', version: 1, payload: approvalEventPayload },
-  { name: 'approval.decided', version: 1, payload: approvalEventPayload },
-  { name: 'approval.cancelled', version: 1, payload: approvalEventPayload },
-  { name: 'source.changed', version: 1, payload: sourceChangedPayload },
+  {
+    name: 'platform:threads:created',
+    version: 1,
+    payload: threadCreatedPayload,
+    dedup: { fields: ['threadId'] },
+  },
+  runEvent('platform:runs:started', runStartedPayload),
+  runEvent('platform:runs:finished', runFinishedPayload),
+  runEvent('platform:runs:failed', runFailedPayload),
+  runEvent('platform:runs:parked', runParkedPayload),
+  runEvent('platform:runs:cleared', runClearedPayload),
+  appEvent('platform:apps:created'),
+  appEvent('platform:apps:updated'),
+  appEvent('platform:apps:deleted'),
+  accountEvent('platform:accounts:connected'),
+  accountEvent('platform:accounts:updated'),
+  accountEvent('platform:accounts:status-changed'),
+  accountEvent('platform:accounts:removed'),
+  {
+    name: 'platform:addons:state-changed',
+    version: 1,
+    payload: addonStateChangedPayload,
+    dedup: { fields: ['addonId'] },
+  },
+  {
+    name: 'platform:config:changed',
+    version: 1,
+    payload: addonConfigChangedPayload,
+    dedup: { byOccurrence: true },
+  },
+  {
+    name: 'platform:permissions:changed',
+    version: 1,
+    payload: addonPermissionsChangedPayload,
+    dedup: { byOccurrence: true },
+  },
+  {
+    name: 'platform:dashboards:changed',
+    version: 1,
+    payload: dashboardsChangedPayload,
+    dedup: { byOccurrence: true },
+  },
+  {
+    name: 'platform:issues:changed',
+    version: 1,
+    payload: issueChangedPayload,
+    dedup: { fields: ['issueId', 'change', 'issue.updatedAt'] },
+  },
+  {
+    name: 'platform:issues:deleted',
+    version: 1,
+    payload: issueDeletedPayload,
+    dedup: { fields: ['issueId'] },
+  },
+  {
+    name: 'platform:issues:execution-settled',
+    version: 1,
+    payload: issueExecutionSettledPayload,
+    dedup: { fields: ['issueId', 'runId'] },
+  },
+  approvalEvent('platform:approvals:requested'),
+  approvalEvent('platform:approvals:decided'),
+  approvalEvent('platform:approvals:cancelled'),
+  {
+    name: 'platform:sources:changed',
+    version: 1,
+    payload: sourceChangedPayload,
+    dedup: { fields: ['sourceId', 'changedPath', 'fileKind'], byOccurrence: true },
+  },
 ];
 
 export function hostEventDefinition(name: string): HostEventDefinition | undefined {

@@ -33,14 +33,14 @@ describe('InProcessEventBus subscriber isolation', () => {
     const logger = new RecordingLogger();
     const bus = new InProcessEventBus(logger);
     const seen: HostEventEnvelope[] = [];
-    bus.subscribe(ORG, ['dashboards.changed'], () => {
+    bus.subscribe(ORG, ['platform:dashboards:changed'], () => {
       throw new Error('boom');
     });
-    bus.subscribe(ORG, ['dashboards.*'], (envelope) => {
+    bus.subscribe(ORG, ['platform:dashboards:changed'], (envelope) => {
       seen.push(envelope);
     });
     expect(() => {
-      bus.publish(ORG, 'dashboards.changed', { dashboardId: 'd1', reason: 'test' });
+      bus.publish(ORG, 'platform:dashboards:changed', { dashboardId: 'd1', reason: 'test' });
     }).not.toThrow();
     expect(seen).toHaveLength(1);
     expect(seen[0]?.payload).toEqual({ dashboardId: 'd1', reason: 'test' });
@@ -86,12 +86,12 @@ describe('InProcessEventBus dynamic catalog', () => {
     const logger = new RecordingLogger();
     const bus = new InProcessEventBus(logger, new InMemoryDynamicEventCatalog());
     const seen: HostEventEnvelope[] = [];
-    bus.subscribe(ORG, ['run.cleared'], (envelope) => {
+    bus.subscribe(ORG, ['platform:runs:cleared'], (envelope) => {
       seen.push(envelope);
     });
-    bus.publish(ORG, 'run.cleared', { orgId: ORG, threadId: 't1', runId: 'r1' });
+    bus.publish(ORG, 'platform:runs:cleared', { orgId: ORG, threadId: 't1', runId: 'r1' });
     expect(seen).toHaveLength(1);
-    bus.publish(ORG, 'run.cleared', { nope: true });
+    bus.publish(ORG, 'platform:runs:cleared', { nope: true });
     expect(seen).toHaveLength(1);
     expect(warned(logger, 'dropped host event with invalid payload')).toBe(true);
   });

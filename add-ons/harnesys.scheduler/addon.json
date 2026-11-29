@@ -122,6 +122,7 @@
       "id": "missed",
       "family": "event",
       "descriptor": {
+        "domain": "schedules",
         "name": "missed",
         "title": "Missed schedule"
       }

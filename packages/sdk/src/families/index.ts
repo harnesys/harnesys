@@ -12,6 +12,8 @@ export {
 } from './content.ts';
 export {
   EVENT_SCHEMA_VERSION,
+  type EventDedup,
+  EventDedupSchema,
   type EventDescriptor,
   EventDescriptorSchema,
   eventFamily,

@@ -6,6 +6,7 @@ import type { FamilyModule, HandlerSpec } from '../../../../domain/addons/family
 import { handlerSpec } from '../../../../domain/addons/family-module.ts';
 import type { Disposable, OwnerKey } from '../../../../domain/addons/owner.ts';
 import { ownerKeyId } from '../../../../domain/addons/owner.ts';
+import { PLATFORM_TRIGGER_OWNER } from '../../../../domain/addons/platform-trigger.ts';
 import type {
   AddonCallOptions,
   TriggerStopReason,
@@ -34,6 +35,9 @@ interface KindEntry {
 }
 
 export function globalTriggerKind(addonId: string, kind: string): string {
+  if (addonId === PLATFORM_TRIGGER_OWNER) {
+    return kind;
+  }
   return `${addonId}.${kind}`;
 }
 

@@ -43,7 +43,7 @@ export class IssueEventsBridge implements ModuleInitHook, ModuleDestroyHook {
   private publishInner(orgId: string, event: IssueDomainEvent): void {
     switch (event.type) {
       case 'issue':
-        this.bus.publish(orgId, 'issue.changed', {
+        this.bus.publish(orgId, 'platform:issues:changed', {
           orgId,
           issueId: event.issue.id,
           boardId: event.issue.boardId,
@@ -53,14 +53,14 @@ export class IssueEventsBridge implements ModuleInitHook, ModuleDestroyHook {
         });
         return;
       case 'issue-deleted':
-        this.bus.publish(orgId, 'issue.deleted', {
+        this.bus.publish(orgId, 'platform:issues:deleted', {
           orgId,
           issueId: event.issueId,
           boardId: event.boardId,
         });
         return;
       case 'issue-execution-settled':
-        this.bus.publish(orgId, 'issue.execution_settled', {
+        this.bus.publish(orgId, 'platform:issues:execution-settled', {
           orgId,
           issueId: event.issueId,
           runId: event.runId,
