@@ -266,11 +266,27 @@ interface BackgroundReportEnqueueInput {
   caps?: string[];
 }
 
+interface BackgroundSpawnFailure {
+  threadId: string;
+  spawnId: string;
+  code: string;
+  message: string;
+}
+
 export function createBackgroundReportFn(
   db: OrgSqliteDb,
   onQueued?: (threadId: string) => void,
+  onSpawnFailed?: (failure: BackgroundSpawnFailure) => void,
 ): (input: BackgroundReportEnqueueInput) => void {
   return (input) => {
+    if (input.error !== undefined && input.error.code !== 'spawn_aborted') {
+      onSpawnFailed?.({
+        threadId: input.threadId,
+        spawnId: input.spawnId,
+        code: input.error.code,
+        message: input.error.message,
+      });
+    }
     enqueueThreadMessage(db, {
       threadId: input.threadId,
       text: backgroundReportTextOf(input),

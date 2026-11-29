@@ -79,6 +79,10 @@ export class FireTriggerUseCase {
     if (!this.triggers.recordFire(input.instanceId, input.runKey, now)) {
       return this.refused(input, 'dedup');
     }
+    const limits = this.limitsOf(input.orgId, instance);
+    if (!this.tracker.allow(input.instanceId, limits, now)) {
+      return this.suppressed(input, 'limits');
+    }
     const notifyTarget = notifyTargetOf(instance);
     if (notifyTarget !== null) {
       return await this.fireNotify(input, instance, notifyTarget, now);
@@ -112,10 +116,6 @@ export class FireTriggerUseCase {
     const pre = await this.runPreScript(context);
     if (pre.blocked !== undefined) {
       return this.suppressed(input, pre.blocked);
-    }
-    const limits = this.limitsOf(input.orgId, context.instance);
-    if (!this.tracker.allow(input.instanceId, limits, context.now)) {
-      return this.suppressed(input, 'limits');
     }
     const text = fireTaskText(input, context.instance);
     const { outcome, runId } = await this.dispatchAgent(
@@ -153,10 +153,6 @@ export class FireTriggerUseCase {
       }
       return this.finish(input, 'script-only');
     }
-    const limits = this.limitsOf(input.orgId, instance);
-    if (!this.tracker.allow(input.instanceId, limits, context.now)) {
-      return this.suppressed(input, 'limits');
-    }
     const text = fireTaskText(input, instance);
     const { outcome, runId } = await this.dispatchAgent(
       context,
@@ -173,10 +169,6 @@ export class FireTriggerUseCase {
     target: NotifyTriggerTarget,
     now: number,
   ): Promise<FireTriggerResult> {
-    const limits = this.limitsOf(input.orgId, instance);
-    if (!this.tracker.allow(input.instanceId, limits, now)) {
-      return this.suppressed(input, 'limits');
-    }
     const outcome = await this.notify.deliver({
       orgId: input.orgId,
       instanceId: input.instanceId,

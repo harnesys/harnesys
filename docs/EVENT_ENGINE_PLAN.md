@@ -192,7 +192,7 @@ Zone: `apps/webui/src/**` only. English-only. No manual memoization.
 | R18 | Platform sentinel breaks addon-coupled paths | manage-instance skips orgAddons/package/lifecycle RPC; contributor skips catalog.find/connection; bare-name rule (WP-N4) |
 | R19 | Dead subscriptions (pattern matches nothing) | Creation-time catalog validation with nearest-name 422 (D2, WP-N4) |
 
-Known limitations shipped knowingly: in-process bus, no replay; journal 7 days; `FireWindowTracker` in-memory; filters JSON invalid = matches nothing (logged); notify-webhook unsigned; wait-parked threads deliver after wait resolves; scheduler missed events only while the add-on re-plans.
+Known limitations shipped knowingly: in-process bus, no replay; journal 7 days; `FireWindowTracker` in-memory; filters JSON invalid = matches nothing (logged); notify-webhook unsigned; wait-parked threads deliver after wait resolves; scheduler missed events only while the add-on re-plans; subscription throttle is per instance — two changes of the same issue inside one second share the platform window (the second fire is `suppressed: limits`); `spawn_aborted` (user-initiated stop) is a cancellation, not a failure — background spawn failures publish `platform:runs:failed`, aborts do not.
 
 ## Test budget
 
@@ -220,7 +220,7 @@ Pass: while disabled — no fires, no errors (R16); after re-enable — the subs
 
 ## Release notes summary
 
-- Events are namespaced platform-wide: `platform:domain:event` core events on the host bus (runs, threads, issues with change kinds and comments, approvals, sources, apps, accounts, config, permissions, dashboards, addons); add-ons declare their own events (`harnesys.scheduler:schedules:missed`) — declaration is the only door into the subscribable catalog; bus isolates subscriber errors; glob patterns.
+- Events are namespaced platform-wide: `platform:domain:event` core events on the host bus (runs, threads, issues with change kinds and comments, approvals, sources, apps, accounts, config, permissions, dashboards, addons; background spawn failures publish `platform:runs:failed`, user-initiated aborts do not); add-ons declare their own events (`harnesys.scheduler:schedules:missed`) — declaration is the only door into the subscribable catalog; bus isolates subscriber errors; glob patterns.
 - Subscriptions: one platform kind `subscription` (glob patterns + payload filters + thread or notify target) on the trigger machinery — N per thread, limits, dedup from event declarations, fire journal with outcome/reason/runId (7-day window). No showcase add-on, no kind presets.
 - Notification targets: channels `inbox` (core), `telegram`, `email`, `webhook`; outcome `notified`; scripts rejected on notify targets.
 - Agent tools: `automation_events` (catalog), `automation_create` without addonId (subscription), `automation_fires` (journal), `threads_wake`/`threads_inbox` (queue semantics, dedupKey idempotency).

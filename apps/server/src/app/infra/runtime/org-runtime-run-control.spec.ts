@@ -1,6 +1,15 @@
+import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
+import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { SessionEvent } from 'harnesys';
-import { backgroundReportTextOf, tailTextOf } from './org-runtime-run-control.ts';
+import { CREATE_THREAD_MESSAGE_QUEUE_SQL } from '../org-sqlite/org-sql.ts';
+import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import * as schema from '../org-sqlite/schema/index.ts';
+import {
+  backgroundReportTextOf,
+  createBackgroundReportFn,
+  tailTextOf,
+} from './org-runtime-run-control.ts';
 
 function delta(text: string): SessionEvent {
   return { type: 'text-delta', text };
@@ -119,5 +128,61 @@ describe('backgroundReportTextOf', () => {
     expect(text).toBe(
       'Background agent **agent-9** (`spn-5`) failed.\n\n`restart_orphaned`: superseded by respawn',
     );
+  });
+});
+
+describe('createBackgroundReportFn spawn failure signal', () => {
+  interface Failure {
+    threadId: string;
+    spawnId: string;
+    code: string;
+    message: string;
+  }
+
+  function reportFn() {
+    const sqlite = new Database(':memory:');
+    sqlite.exec(CREATE_THREAD_MESSAGE_QUEUE_SQL);
+    const db = drizzle(sqlite, { schema }) as OrgSqliteDb;
+    const failures: Failure[] = [];
+    const report = createBackgroundReportFn(db, undefined, (failure) => failures.push(failure));
+    return { report, failures };
+  }
+
+  test('a failed spawn surfaces the failure with code and message', () => {
+    const { report, failures } = reportFn();
+    report({
+      threadId: 'th-1',
+      parentAgentId: 'ag-1',
+      spawnId: 'spn-1',
+      agentId: 'agent-9',
+      error: { code: 'budget_exceeded', message: 'budget exhausted' },
+    });
+    expect(failures).toEqual([
+      { threadId: 'th-1', spawnId: 'spn-1', code: 'budget_exceeded', message: 'budget exhausted' },
+    ]);
+  });
+
+  test('a user-initiated stop is not a failure', () => {
+    const { report, failures } = reportFn();
+    report({
+      threadId: 'th-1',
+      parentAgentId: 'ag-1',
+      spawnId: 'spn-2',
+      agentId: 'agent-9',
+      error: { code: 'spawn_aborted', message: 'spawn aborted before the child finished' },
+    });
+    expect(failures).toHaveLength(0);
+  });
+
+  test('a successful spawn reports no failure', () => {
+    const { report, failures } = reportFn();
+    report({
+      threadId: 'th-1',
+      parentAgentId: 'ag-1',
+      spawnId: 'spn-3',
+      agentId: 'agent-9',
+      output: 'done',
+    });
+    expect(failures).toHaveLength(0);
   });
 });

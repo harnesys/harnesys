@@ -125,8 +125,18 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     packRegistrations,
     ...(deps.modelQuotaFactory ? { modelQuota: deps.modelQuotaFactory.forOrg(deps.orgId) } : {}),
     logger: CONSOLE_LOGGER,
-    backgroundReport: createBackgroundReportFn(session.db, (threadId) =>
-      drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), threadId),
+    backgroundReport: createBackgroundReportFn(
+      session.db,
+      (threadId) => drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), threadId),
+      (failure) => {
+        deps.threadEvents?.emit(deps.orgId, {
+          type: 'failed',
+          threadId: failure.threadId,
+          runId: failure.spawnId,
+          message: `${failure.code}: ${failure.message}`,
+          at: new Date().toISOString(),
+        });
+      },
     ),
   });
 

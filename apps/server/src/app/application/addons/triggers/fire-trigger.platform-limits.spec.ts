@@ -78,4 +78,51 @@ describe('FireTriggerUseCase platform subscription limits', () => {
     expect(triggers.reasons.get('k2')).toBe('limits');
     expect(dispatch.calls).toHaveLength(1);
   });
+
+  test('a script-only platform fire is gated by limits before the script runs', async () => {
+    const triggers = new JournalingTriggers();
+    triggers.create({
+      id: 'inst-s',
+      orgId: 'org1',
+      addonId: PLATFORM_TRIGGER_OWNER,
+      triggerId: 'subscription',
+      label: 'subscription',
+      configJson: '{}',
+      instructions: '',
+      targetJson: JSON.stringify({
+        threadId: 'th1',
+        agentId: 'ag1',
+        scripts: { acknowledged: true, agent: 'never', pre: { script: { command: 'do' } } },
+      }),
+      enabled: true,
+      createdByUserId: null,
+      createdAt: 't0',
+      updatedAt: 't0',
+    });
+    const scripts = buildTriggerScripts(triggers);
+    const useCase = new FireTriggerUseCase(
+      triggers,
+      new FakeRegistry(),
+      new FakeDispatch(),
+      new FireWindowTracker(),
+      new FakeMetrics(),
+      new FakeTriggerWorkspace(),
+      scripts.useCase,
+      new FakeLocalExecutor(),
+      new FakeNotificationDispatch(),
+      new NullLogger(),
+    );
+    const scriptFire = (runKey: string) =>
+      useCase.execute({
+        orgId: 'org1',
+        addonId: PLATFORM_TRIGGER_OWNER,
+        instanceId: 'inst-s',
+        runKey,
+        text: 'event',
+      });
+    expect((await scriptFire('k1')).outcome).toBe('script-only');
+    expect((await scriptFire('k2')).outcome).toBe('suppressed');
+    expect(triggers.reasons.get('k2')).toBe('limits');
+    expect(scripts.process.calls).toHaveLength(1);
+  });
 });
