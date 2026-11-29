@@ -9,6 +9,7 @@ export const knowledgeChunksTable = sqliteTable(
     title: text('title'),
     text: text('text').notNull(),
     embedding: blob('embedding', { mode: 'buffer' }),
+    embedModel: text('embed_model'),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => ({

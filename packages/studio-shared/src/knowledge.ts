@@ -44,6 +44,7 @@ export interface KnowledgeIndexState {
   startedAt: string | null;
   finishedAt: string | null;
   currentUri?: string | null;
+  stale?: boolean;
 }
 export interface KnowledgeFilesByStatus {
   pending: number;

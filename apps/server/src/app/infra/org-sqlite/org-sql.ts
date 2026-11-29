@@ -365,6 +365,7 @@ CREATE TABLE IF NOT EXISTS knowledge_chunks (
   title TEXT,
   text TEXT NOT NULL,
   embedding BLOB,
+  embed_model TEXT,
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS knowledge_chunks_source_idx

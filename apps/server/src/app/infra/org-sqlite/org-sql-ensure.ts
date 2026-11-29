@@ -159,6 +159,23 @@ export function migrateAgentMemoryEmbeddingColumns(
   }
 }
 
+export function migrateKnowledgeChunksEmbedModel(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  const present = new Set(all('PRAGMA table_info(knowledge_chunks)').map((col) => col.name));
+  if (present.size > 0 && !present.has('embed_model')) {
+    exec('ALTER TABLE knowledge_chunks ADD COLUMN embed_model TEXT');
+  }
+}
+
+function ensureKnowledgeSchema(exec: (sql: string) => void, all?: (sql: string) => ColumnInfo[]): void {
+  exec(CREATE_KNOWLEDGE_SQL);
+  if (all) {
+    migrateKnowledgeChunksEmbedModel(exec, all);
+  }
+}
+
 export function cleanupMemoryFactsOrphanThreads(exec: (sql: string) => void): void {
   exec(
     'DELETE FROM memory_facts WHERE thread_id IS NOT NULL AND thread_id NOT IN (SELECT id FROM threads)',
@@ -232,7 +249,7 @@ export function ensureOrgSchema(
     migrateTriggerInstructionsColumn(exec, all);
     migrateTriggerFireJournalColumns(exec, all);
   }
-  exec(CREATE_KNOWLEDGE_SQL);
+  ensureKnowledgeSchema(exec, all);
   ensureKnowledgeFts(exec);
   exec(CREATE_THREADS_SQL);
   assertThreadsOwnMembership(all);

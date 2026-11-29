@@ -116,6 +116,12 @@ export function KnowledgeIndexStatus({
             SERVER_TRACE.
           </p>
         ) : null}
+        {state?.stale && !running ? (
+          <p className="text-amber-600 text-xs leading-snug">
+            Embed model changed since indexing — vectors are from an older model. Run Reindex all to
+            rebuild them; search may skip or reject stale chunks until then.
+          </p>
+        ) : null}
         {state?.lastError ? (
           <p className="break-all text-destructive text-xs leading-snug">{state.lastError}</p>
         ) : null}

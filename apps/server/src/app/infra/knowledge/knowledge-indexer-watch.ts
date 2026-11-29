@@ -1,5 +1,4 @@
 import { trace } from '../../libs/trace.ts';
-import { knowledgeIndexModeKey } from './knowledge-embeddings.ts';
 import { isAbortError, type KnowledgeIndexerHost } from './knowledge-indexer-shared.ts';
 import { indexOneUri } from './knowledge-indexer-uri.ts';
 import { uriUnderEnabledRoots } from './knowledge-walk-ignore.ts';
@@ -24,7 +23,6 @@ export async function drainIncremental(
     return;
   }
   const roots = settings.entireSource ? null : host.options.listEnabledRoots(sourceId);
-  const indexModeKey = knowledgeIndexModeKey(settings);
   const cur = host.repo.getState(sourceId);
   if (cur.status !== 'running') {
     const byStatus = host.repo.countFilesByStatus(sourceId);
@@ -82,7 +80,6 @@ export async function drainIncremental(
         uri,
         wantVector,
         embeddings,
-        indexModeKey,
         signal,
       });
     } catch (err) {

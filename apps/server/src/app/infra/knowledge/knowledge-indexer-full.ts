@@ -4,7 +4,6 @@ import {
   KnowledgeValidationException,
 } from '../../domain/knowledge/knowledge.error.ts';
 import { trace } from '../../libs/trace.ts';
-import { knowledgeIndexModeKey } from './knowledge-embeddings.ts';
 import { indexKnowledgeFile, upsertWalkEntry } from './knowledge-index-file.ts';
 import { isAbortError, type KnowledgeIndexerHost } from './knowledge-indexer-shared.ts';
 import { collectKnowledgePaths, type KnowledgePath } from './knowledge-walk.ts';
@@ -71,7 +70,6 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
         }
       >
     > = [];
-    const indexModeKey = knowledgeIndexModeKey(settings);
     for (const root of roots) {
       if (job.cancel) {
         trace('knowledge-indexer', 'scan cancelled', { sourceId, root });
@@ -141,7 +139,6 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
           wantVector,
           embeddings,
           updatedAt: new Date().toISOString(),
-          indexModeKey,
           force: true,
           signal,
         });

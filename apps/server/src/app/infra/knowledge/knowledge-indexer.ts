@@ -1,6 +1,6 @@
 import type { EmbeddingsPort } from '../../domain/knowledge/embeddings.ts';
 import { trace } from '../../libs/trace.ts';
-import { embeddingsForSettings } from './knowledge-embeddings.ts';
+import { embeddingsForSettings, embedRefOf } from './knowledge-embeddings.ts';
 import type { SqliteKnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import type {
   KnowledgeIndexStatePatch,
@@ -42,10 +42,25 @@ export class KnowledgeIndexer {
   getState(sourceId: string): KnowledgeIndexStateRecord {
     const base = this.repo.getState(sourceId);
     const job = this.jobs.get(sourceId);
-    if (job?.currentUri && base.status === 'running') {
-      return { ...base, currentUri: job.currentUri } as KnowledgeIndexStateRecord;
+    const withUri =
+      job?.currentUri && base.status === 'running'
+        ? ({ ...base, currentUri: job.currentUri } as KnowledgeIndexStateRecord)
+        : base;
+    if (withUri.status === 'running') {
+      return withUri;
     }
-    return base;
+    return { ...withUri, stale: this.isStale(sourceId) };
+  }
+  private isStale(sourceId: string): boolean {
+    const settings = this.repo.getSettingsOrDefault(sourceId);
+    if (settings.backend !== 'vector') {
+      return false;
+    }
+    const embeddings = this.resolveEmbeddings(sourceId, settings);
+    if (!embeddings?.available()) {
+      return false;
+    }
+    return this.repo.countStaleChunks(sourceId, embedRefOf(embeddings)) > 0;
   }
   listStates(): KnowledgeIndexStateRecord[] {
     return this.repo.listStates().map((row) => this.getState(row.sourceId));

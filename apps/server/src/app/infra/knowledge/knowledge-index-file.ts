@@ -5,13 +5,14 @@ import type { EmbeddingsPort } from '../../domain/knowledge/embeddings.ts';
 import { trace } from '../../libs/trace.ts';
 import { chunkText } from './chunk-text.ts';
 import { encodeEmbedding } from './embedding-vec.ts';
+import { embedRefOf } from './knowledge-embeddings.ts';
 import type { SqliteKnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import type { KnowledgePath } from './knowledge-walk.ts';
 export function sha1Hex(content: string): string {
   return createHash('sha1').update(content).digest('hex');
 }
-export function knowledgeContentHash(raw: string, indexModeKey: string): string {
-  return sha1Hex(`${indexModeKey}\0${raw}`);
+export function knowledgeContentHash(raw: string): string {
+  return sha1Hex(raw);
 }
 export function upsertWalkEntry(
   repo: SqliteKnowledgeIndexRepo,
@@ -68,28 +69,17 @@ export async function indexKnowledgeFile(input: {
   wantVector: boolean;
   embeddings: EmbeddingsPort | undefined;
   updatedAt: string;
-  indexModeKey: string;
   force?: boolean;
   signal?: AbortSignal;
 }): Promise<IndexFileResult> {
-  const {
-    repo,
-    sourceId,
-    entry,
-    wantVector,
-    embeddings,
-    updatedAt,
-    indexModeKey,
-    force = false,
-    signal,
-  } = input;
+  const { repo, sourceId, entry, wantVector, embeddings, updatedAt, force = false, signal } = input;
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError');
   }
   try {
     const existing = repo.getFile(sourceId, entry.uri);
     const raw = await readFile(entry.absPath, 'utf8');
-    const contentHash = knowledgeContentHash(raw, indexModeKey);
+    const contentHash = knowledgeContentHash(raw);
     if (
       !force &&
       existing?.status === 'indexed' &&
@@ -151,6 +141,7 @@ export async function indexKnowledgeFile(input: {
     }
     repo.deleteChunksForUri(sourceId, entry.uri);
     if (pieces.length > 0) {
+      const embedRef = wantVector ? embedRefOf(embeddings) : null;
       repo.insertChunks(
         pieces.map((text, i) => ({
           id: crypto.randomUUID(),
@@ -159,6 +150,7 @@ export async function indexKnowledgeFile(input: {
           title,
           text,
           embedding: vectors ? encodeEmbedding(vectors[i] ?? []) : null,
+          embedModel: embedRef,
           updatedAt,
         })),
       );

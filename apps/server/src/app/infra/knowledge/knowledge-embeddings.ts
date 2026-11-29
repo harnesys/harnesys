@@ -21,13 +21,9 @@ export function modelRefFromSettings(
   return { provider: settings.embedProvider, model: settings.embedModel };
 }
 
-export function knowledgeIndexModeKey(settings: KnowledgeSettingsRecord): string {
-  if (settings.backend !== 'vector') {
-    return 'fts';
-  }
-  const provider = settings.embedProvider?.trim() ?? '';
-  const model = settings.embedModel?.trim() ?? '';
-  return `vector:${provider}/${model}`;
+export function embedRefOf(embeddings: EmbeddingsPort | undefined): string | null {
+  const resolved = embeddings?.resolvedModel?.();
+  return resolved ? `${resolved.provider}/${resolved.model}` : null;
 }
 
 export function embeddingsForSettings(

@@ -46,7 +46,6 @@ export async function indexOneUri(input: {
   uri: string;
   wantVector: boolean;
   embeddings: EmbeddingsPort | undefined;
-  indexModeKey: string;
   signal?: AbortSignal;
 }): Promise<void> {
   const absProject = resolve(input.projectPath);
@@ -82,7 +81,6 @@ export async function indexOneUri(input: {
         wantVector: input.wantVector,
         embeddings: input.embeddings,
         updatedAt,
-        indexModeKey: input.indexModeKey,
         signal: input.signal,
       });
     }

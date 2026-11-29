@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import {
   type KnowledgeFileRow,
@@ -30,6 +30,7 @@ export interface KnowledgeChunkInsertInput {
   title: string;
   text: string;
   embedding: Buffer | null;
+  embedModel: string | null;
   updatedAt: string;
 }
 export class SqliteKnowledgeIndexRepo {
@@ -215,6 +216,22 @@ export class SqliteKnowledgeIndexRepo {
       return;
     }
     this.db.insert(knowledgeChunksTable).values(rows).run();
+  }
+  countStaleChunks(sourceId: string, embedRef: string | null): number {
+    const row = this.db
+      .select({ value: count() })
+      .from(knowledgeChunksTable)
+      .where(
+        and(
+          eq(knowledgeChunksTable.sourceId, sourceId),
+          sql`${knowledgeChunksTable.embedding} IS NOT NULL`,
+          embedRef === null
+            ? sql`1`
+            : sql`(${knowledgeChunksTable.embedModel} IS NULL OR ${knowledgeChunksTable.embedModel} != ${embedRef})`,
+        ),
+      )
+      .get();
+    return row?.value ?? 0;
   }
 }
 function toFile(row: KnowledgeFileRow): KnowledgeFileRecord {

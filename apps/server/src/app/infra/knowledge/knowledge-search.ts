@@ -6,6 +6,7 @@ import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { knowledgeChunksTable } from '../org-sqlite/schema/index.ts';
 import { cosineSimilarity, decodeEmbedding } from './embedding-vec.ts';
 import { buildFtsMatchQuery } from './fts-query.ts';
+import { embedRefOf } from './knowledge-embeddings.ts';
 import { sqliteClient } from './sqlite-client.ts';
 
 interface KnowledgeFtsRow {
@@ -63,15 +64,21 @@ export async function searchKnowledgeVector(
   if (!queryVec) {
     return [];
   }
+  const embedRef = embedRefOf(embeddings);
   const rows = db
     .select()
     .from(knowledgeChunksTable)
     .where(eq(knowledgeChunksTable.sourceId, sourceId))
     .all();
   const scored: KnowledgeHit[] = [];
+  let foreignChunks = 0;
   for (const row of rows) {
     const vec = decodeEmbedding(row.embedding as Buffer | null);
     if (!vec) {
+      continue;
+    }
+    if (embedRef === null || row.embedModel !== embedRef) {
+      foreignChunks += 1;
       continue;
     }
     scored.push({
@@ -81,6 +88,11 @@ export async function searchKnowledgeVector(
       ...(row.uri ? { uri: row.uri } : {}),
       score: cosineSimilarity(queryVec, vec),
     });
+  }
+  if (scored.length === 0 && foreignChunks > 0) {
+    throw new KnowledgeValidationException(
+      `knowledge index was built with a different embed model (${foreignChunks} chunks); run Reindex all for this source or switch backend to "fts"`,
+    );
   }
   scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
   return scored.slice(0, limit);
