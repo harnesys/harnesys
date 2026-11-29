@@ -57,7 +57,7 @@ Verify memory state after any change (`pin_list`, `memory_list`, `knowledge_sear
 
 ## Automations
 
-Recurring and event-driven runs are trigger instances of installed add-ons: the host stores each instance with its agent, thread, permission mode, workspace, instructions, add-on config and pre/post scripts. The `automations` pack manages every kind without per-add-on tools.
+Recurring and event-driven runs are trigger instances: installed add-ons provide their kinds, and the host itself offers a platform `subscription` kind (Event subscriptions bullet below). The host stores each instance with its agent, thread, permission mode, workspace, instructions, config and pre/post scripts. The `automations` pack manages every kind without per-add-on tools.
 
 - `automation_kind_list` returns each kind with its `configFields` (type, required, options, help, visibility). Build `config` from that schema; the host rejects missing required fields and values outside the options.
 - `automation_list` and `automation_get` show instances and their target. `automation_create` defaults threadId/agentId to this thread and agent; several instances may share one thread as long as they carry the same workspace (or none), and their fires serialize through the thread queue.
@@ -66,11 +66,12 @@ Recurring and event-driven runs are trigger instances of installed add-ons: the 
 - An instance can carry **pre/post scripts** with a gate. The pre script runs before the fire limits and can suppress the run (`exit 2`, unmatched gate, or a failed command under `skip-run`); the post script runs after the run reaches a terminal status (`always | success | failure`). Their `pwd` is the instance workspace. Debug with `automation_script_runs` and `automation_script_test`.
 - Instances created by an add-on from its own config (repo events, mail, chat feeds) are listed by `automation_list`; edit their scripts and config with `automation_update`.
 - Kind-specific operations (`status`, `test`, `deliveries`, `rotate_secret` and similar) are actions declared by the trigger kind: discover them with `automation_kind_list`/`automation_get` and invoke them with `automation_action`. Do not expect add-on-specific trigger tools; the `automations` pack is the single surface.
+- **Event subscriptions** sit next to schedules and need no add-on: read the catalog with `automation_events` (names are `namespace:domain:event` — `platform:issues:*`, `platform:runs:failed`, plus declared add-on events like `harnesys.scheduler:schedules:missed`), then `automation_create` without `addonId`/`kind` with `config { events: "comma-separated glob patterns", filters? }` and a thread target (wakes with the event payload; busy → queued) or a notify target (`channel` + `recipient` instead of `threadId`: `inbox`, `telegram`, `email`, `webhook`). `automation_fires` shows the 7-day journal: outcome `fired`/`queued`/`notified`/`failed`/`suppressed` with the reason.
 - For a one-off mid-run delay use `wait(delayMs)`; automations are for recurring or next-session fires.
 
 ## Delegate
 
-Decision rule: research (read-only, parallel) goes to `agents_spawn` delegates; ownership of a thread goes to a top-level specialist via `agents_handoff`.
+Decision rule: research (read-only, parallel) goes to `agents_spawn` delegates; ownership of a thread goes to a top-level specialist via `agents_handoff`; a note to a colleague's existing thread goes to `threads_wake` (below) without touching ownership.
 
 Spawn (delegation):
 
@@ -83,6 +84,11 @@ Handoff (ownership transfer):
 
 - `agentId` must resolve to a top-level agent; the host rejects handoff onto spawn delegates.
 - Input usually passes messages plus accumulated state. The run rebinds to the target definition and continues from its `core:start` with the parent's messages; the limits come from the target's stored `budget` (the same run, counters keep their values).
+
+Wake a colleague (threads_wake):
+
+- `threads_wake { threadId, text, dedupKey? }` (from the `threads` pack) posts into another thread's queue and never interrupts a step in progress: an idle thread starts a run now (`delivered` + `runId`), a busy one or a thread parked in `wait` gets it after the run finishes or the wait resolves (`queued`). `dedupKey` is permanent per thread — the same key enqueues at most once, ever — so a retry with the same key is safe. Group threads reject wakes; address that agent in the group chat. Read what is still pending with `threads_inbox`.
+- Use it to hand a fact or a request to the colleague who already owns the thread; use `agents_handoff` only when you are giving up the current thread, `agents_spawn` for throw-away research.
 
 State accumulation:
 
@@ -109,4 +115,5 @@ Track execution with the plan pack: each step names an owner and exit criteria; 
 | Handoff to a delegate or unknown agent | Handoff only to top-level; spawn delegates |
 | Cyclic graph without `budget.maxSteps`/`deadlineMs` | Set the budget; `policy: "error"` for subagents |
 | Binding triggers with divergent workspaces to one thread | Instances on one thread must share the same workspace (or none); the host rejects the create with 422 |
+| Polling another thread with repeated `threads_history` calls | `threads_wake` with a stable `dedupKey` (or an event subscription); the queue delivers without interrupting |
 | Changing the workspace without verifying afterwards | Run the verify list above |

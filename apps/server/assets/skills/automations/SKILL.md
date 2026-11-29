@@ -1,13 +1,13 @@
 ---
 name: automations
-description: "Manage add-on triggers through the automations pack: kinds and config fields, target threads and workspaces, pre/post scripts with gates, kind actions, and runtime verification."
-when_to_use: "Use when creating, editing, pausing or debugging an automation (cron schedule, webhook, repository event) for any installed add-on."
+description: "Manage automations through the automations pack: add-on trigger kinds and config fields, platform event subscriptions, target threads and notification channels, pre/post scripts with gates, kind actions, and runtime verification."
+when_to_use: "Use when creating, editing, pausing or debugging an automation (cron schedule, webhook, repository event, platform event subscription) for any installed add-on or the platform event catalog."
 ---
 
-# Automations: triggers of every add-on
+# Automations: add-on triggers and platform event subscriptions
 
 Use the `automation_*` tools whenever a user asks to react to something: a cron
-schedule, an incoming webhook, a repository event, or any other add-on trigger.
+schedule, an incoming webhook, a repository event, a host event, or any other trigger.
 
 References load with `load_skill` `{ "name": "automations", "file":
 "references/<name>.md" }`: `config-fields`, `scripts-gates`, `actions-and-lifecycle`.
@@ -30,6 +30,49 @@ References load with `load_skill` `{ "name": "automations", "file":
 6. Fire for real with `automation_action` (`test` on webhook-like kinds) or wait
    for the natural trigger, then read `automation_script_runs` and the thread.
 
+For host events (an issue moved, a run failed, a schedule was missed) skip the add-on
+and create a platform subscription — see Event subscriptions below.
+
+## Event subscriptions
+
+The platform itself is a trigger source: `automation_create` with `addonId` and `kind`
+omitted creates a `subscription` instance. Event names are `namespace:domain:event` —
+`platform:*` for host events (`platform:runs:failed`, `platform:issues:changed`,
+`platform:approvals:requested`, …), `<addonId>:*` for events an add-on declared (e.g.
+`harnesys.scheduler:schedules:missed`).
+
+1. `automation_events` — the catalog: every entry carries `name` and `source`
+   (`"platform"`, or `{ addonId, available }` for add-on events, which add their declared
+   `title`). `available: false` means the declaring add-on is disabled: a pattern hitting
+   only those events never fires until it is enabled again. List here first — never guess
+   names.
+2. `automation_create` with `config` `{ events, filters? }`: `events` is a
+   comma-separated list of glob patterns over full names (`platform:issues:*`,
+   `platform:runs:failed`, `harnesys.scheduler:schedules:missed`, `*:*:failed`). A
+   pattern that matches no catalog event is rejected (422, nearest names listed) on
+   create and on config update — fix the pattern. `filters` is an optional JSON string of dot-path matchers
+   (`{"issue.id": "…", "change": ["status","closed"], "fileKind": {"glob": "*.md"}}`:
+   equality, a value list, or a glob). Invalid filters JSON disables the instance's
+   matching entirely (the server log carries the reason); valid filters that simply do
+   not match only suppress that one event.
+3. Pick the target: a thread (default — the wake carries the event name, payload JSON
+   and flattened payload fields), or a notification — pass `channel` + `recipient`
+   instead of `threadId`/`agentId` (they are mutually exclusive): `inbox` is always
+   available (org inbox + bell), `telegram` needs `harnesys.telegram-bot` connected
+   (`{ chatId }`), `email` needs `harnesys.google-gmail` connected (`{ to }`), `webhook`
+   uses `harnesys.notify-webhook` (`{ url }`, unsigned v1: the unguessable URL is the
+   protection). A notify fire runs no agent and journals outcome `notified`; scripts are
+   rejected on notify targets.
+4. Verify with `automation_fires` — the per-fire journal, kept 7 days:
+   `{ instanceId, runKey, outcome, reason, runId, firedAt }`. Outcomes: `fired` (an agent
+   run started), `queued` (the thread was busy; the wake serializes through the thread
+   queue and is delivered later), `notified` (delivered to the channel), `script-only`,
+   `failed`, `suppressed` with the reason (`limits`, `no_target`, a pre-script verdict).
+   The subscription defaults are `limits { perDay: 200, throttleSec: 1 }`; the dedup
+   identity comes from the event declaration (fallback: one fire per occurrence), so a
+   burst of the same event is one fire. A thread can hold any number of subscription
+   instances.
+
 ## Config
 
 `configFields` is the contract: `type` (text, textarea, number, boolean, select,
@@ -43,7 +86,8 @@ be created: without one the host answers
 `requires connection <id>; connect the account first`. Connecting an account is a
 human action on the add-on page, never something to work around.
 
-See `references/config-fields.md` for every field type, `visibleWhen` and limits.
+See `references/config-fields.md` for every field type, `visibleWhen` and limits, and
+for the platform `subscription` config (`events`/`filters`).
 
 ## Target
 
@@ -89,6 +133,7 @@ Operations owned by the add-on are declared as actions: `automation_action` with
 available ids.
 
 Verify with evidence: `automation_get` (stored config and target),
+`automation_fires` (per-fire journal: outcome, reason, runId — see Event subscriptions),
 `automation_script_runs` (stage, status, exit code, gate verdict, output tails),
 `automation_action` returns, and the target thread's own runs. A paused instance
 keeps config, target and scripts and fires nothing; prefer

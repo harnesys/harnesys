@@ -77,6 +77,52 @@ A run does not have to execute on the server's own machine. An execution profile
 - Unknown keys are not an error: they simply wait for the timeout. Latency after a wake is
   at most one reconcile tick; `issue:` signals also wake instantly via the settle event.
 
+## Waking other threads (`threads_wake`, `threads_inbox`)
+
+`threads_wake { threadId, text (1..8000), dedupKey? }` (threads pack) puts a message into
+another thread's agent inbox — the same queue trigger fires use. It never interrupts a tool
+call or model step in progress. Delivery states by target thread state:
+
+- thread idle: a new run starts now → `{ status: 'delivered', runId }`;
+- a run is active: the message is queued and delivered when that run finishes →
+  `{ status: 'queued', reason: 'active_run' }` (a run parked on a human ask reports
+  `reason: 'pending_ask'` instead);
+- the thread is parked in `wait`: the message is delivered after the wait resolves, not
+  into it;
+- the same `dedupKey` again: nothing enqueues → `{ status: 'coalesced' }`. `dedupKey`
+  (1..128) is permanent per thread — the same key enqueues at most once, ever — so it is
+  the safe retry handle; without a key every call enqueues.
+
+Group threads are rejected: there you address the agent in the group chat.
+`threads_inbox { threadId, limit ≤100 }` lists the undelivered items of a thread in FIFO
+order (`{itemId, text, origin, targetRunId, clientEventId, queuedAt}`): items with a
+`targetRunId` steer that run at its next safe point, the rest are delivered as new input
+when the thread drains; delivered items disappear from the list.
+
+## The host event bus
+
+Each org has an in-process event bus carrying namespaced events, `namespace:domain:event`.
+The `platform` namespace is reserved for the host catalog — run lifecycle
+(`platform:runs:started|finished|failed|parked|cleared`), `platform:issues:changed|deleted|execution-settled`,
+`platform:approvals:requested|decided|cancelled`, `platform:threads:created`, and
+apps/accounts/addons/config/permissions/dashboards/sources lifecycle (authoritative list:
+`apps/server/src/app/domain/events/host-event-catalog.ts`, with the per-event dedup hints).
+Add-on events are namespaced by the add-on id: `${addonId}:${domain}:${name}`. Declaration
+is the only door: an `event` contribution in the manifest admits the name to the catalog,
+an undeclared emit is dropped with a server warning, and events of a disabled add-on are
+listed as unavailable and never fire a subscription until it is enabled again.
+
+Agents consume it through the `automations` pack without any add-on:
+`automation_events` lists the catalog (`{ name, source }`, add-on entries add their
+declared `title` and availability),
+`automation_create` without `addonId`/`kind` creates a platform `subscription` (config
+`{ events: comma-separated glob patterns, filters? }`, target = thread wake or notify
+channel), and `automation_fires` reads the per-fire journal (7 days):
+`{ instanceId, runKey, outcome, reason, runId, firedAt }` with outcomes
+`fired`/`queued`/`notified`/`script-only`/`failed`/`suppressed`. A subscription to a busy
+thread journals `queued` and serializes through the thread queue above. Full recipe:
+the `automations` skill.
+
 ## Sandboxed children
 
 - `agents_spawn` children run sandboxed: `ask` gates never escalate — hitting one settles the child with `delegated_ask`, so grants on the spawn call are the only approval path. `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.

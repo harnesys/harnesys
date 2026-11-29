@@ -14,9 +14,11 @@ A contribution is `{ id, family, v?, optional?, descriptor }`. The `id` matches
 | `tool-pack` | `tools` | `tools.call` | — |
 | `route` | `routes` | `route.handle` | `routes.public` for public routes |
 | `trigger` | `triggers` | `trigger.start` / `trigger.stop` + `ctx.triggers.fire/get/create/update` | `trigger` |
+| `event` | — (emit via `ctx.events.emit`) | catalog admission only (no RPC) | `events.emit.own` (baseline) |
 | `job` | `jobs` | `job.run` | — |
 | `worker` | `workers` | `worker.start` / `worker.stop` | `worker` |
 | `hook` | `hooks` | `hook.deliver` | `events.subscribe` / `accounts.use` |
+| `notification` | `notificationChannels` | `notification.deliver` | — |
 | `transport` | `transport` | `transport.send/edit/typing` | `bridge.inbound` |
 | `source-kind` | `sources` | `source.list/stat` (+ optional ops) | `source` |
 | `content` | — (package files) | host registers skills/prompts | — |
@@ -171,6 +173,116 @@ const cron: TriggerPair = {
   `automation_action`. The pack validates `input` against `inputSchema` before the call. Use
   actions for status, test, delivery listings, secret rotation and any other runtime operation
   instead of shipping trigger tools.
+- `source` binds the kind to the host event bus for event-driven kinds (see the `event`
+  family below): exactly one of `pattern` (fixed comma-separated glob patterns over event
+  names) or `patternField` (the config field that carries them). The host engine subscribes
+  the kind and fires instances itself: `title` is the event name, `text` the payload JSON
+  (≤4000 chars), `fields` up to 12 flattened payload values, and the run key is derived from
+  the event's `dedup` declaration. Your own events must be declared first, or the host drops
+  the emit; for a plain host-event subscription an agent needs no add-on kind at all — the
+  core `subscription` kind (the `automations` pack) covers it, so use `source` only for
+  add-on-owned kinds that need their own config or actions.
+- A trigger instance target is a union: a thread target (`{ threadId, agentId, modeId?,
+  workspace?, scripts? }`) or a notification target (`{ kind: 'notify', channel, recipient }`).
+  `channel` must be a registered `notification` channel (the `inbox` channel is always present;
+  others require their add-on's `notification` contribution) and `recipient` is validated
+  against that channel's `configFields` — a wrong channel or shape is rejected with 422. A
+  notify target runs no agent and journals the outcome `notified`; **scripts are rejected** on
+  a notify target (422), because there is no run to gate.
+
+## event
+
+An `event` contribution declares a name your add-on emits on the host event bus, so agents and
+`source`-bound triggers can subscribe to it. Names are `namespace:domain:event`; your events
+live in your add-on's namespace.
+
+```json
+{
+  "id": "missed", "family": "event",
+  "descriptor": {
+    "domain": "schedules",
+    "name": "missed",
+    "title": "Missed schedule",
+    "description": "A schedule's planned instant passed without a fire",
+    "dedup": { "fields": ["instanceId", "scheduledFor"] }
+  }
+}
+```
+
+```ts
+// Emit from a job, worker, trigger or hook handler once the miss is detected:
+await ctx.events.emit('acme.example:schedules:missed', {
+  instanceId: 'sched_1',
+  scheduledFor: '2026-11-29T09:00:00.000Z',
+});
+```
+
+- The full, subscribable name is `${addonId}:${domain}:${name}` (e.g.
+  `harnesys.scheduler:schedules:missed`). `domain` and `name` each match `^[a-z][a-z0-9-]*$`.
+- `ctx.events.emit(name, payload)` requires the name to start with your own `<addonId>:` (the
+  `platform:` namespace is reserved for the host) and the payload to be a JSON object ≤ 64 KiB
+  (baseline `events.emit.own`; no separate permission is needed to emit your own events).
+- **Declaration is the only door.** The host drops an emit whose name is not in the catalog
+  (`dropped event outside the host event catalog`) — undeclared names never reach a subscriber,
+  and the catalog the `automations` pack reads (`automation_events`) is built from these
+  declarations. While your add-on is disabled its events are listed with `source.available:
+  false` and a subscription matching only them never fires until it is enabled again.
+- `dedup.fields` are dot-paths into the payload that identify one logical event: a subscriber
+  collapses repeats with equal values while its fire journal row lives (7 days). Omit `dedup`
+  (or set `byOccurrence: true`) and every emission is its own fire.
+
+## notification
+
+A `notification` contribution registers a channel a trigger instance can target with
+`{ kind: 'notify', channel, recipient }` — the host delivers the fire there instead of waking a
+thread, and journals the outcome `notified` (no agent run, no scripts).
+
+```json
+{
+  "id": "webhook", "family": "notification",
+  "descriptor": {
+    "kind": "webhook",
+    "title": "Webhook",
+    "description": "POST the notification to a URL",
+    "configFields": [
+      { "key": "url", "type": "url", "required": true, "label": "Target URL" }
+    ]
+  }
+}
+```
+
+```ts
+import { defineAddon } from '@harnesys/sdk';
+import type { NotificationChannelHandler } from '@harnesys/sdk';
+
+const webhook: NotificationChannelHandler = async (
+  { channelKind, recipient, title, text, fields, event, instanceId },
+  ctx,
+) => {
+  await ctx.http.fetch({
+    url: recipient.url,
+    method: 'POST',
+    body: JSON.stringify({ title, text, fields, event, instanceId }),
+  });
+};
+
+export const addon = defineAddon({ notificationChannels: { webhook } });
+```
+
+- The key in `defineAddon.notificationChannels` is the descriptor `kind`; declaring any channel
+  handler adds `notification.deliver` to the handshake. The host calls it with
+  `{ channelKind, recipient, title, text, fields: [{ label, value, href? }], event: { name,
+  occurredAt }, instanceId }` and a 10 s deadline.
+- `recipient` is validated against the channel's `configFields`, so model one field per address
+  part (`url`, `chatId`, `to`). The core `inbox` channel needs none and is always available.
+- Return normally → the fire journals `notified`; throw or exceed the deadline → `failed` with a
+  server warning. There is no silent fallback to the inbox.
+- `connection` gates delivery on a bound account (e.g. telegram on `telegram-bot`, email on
+  `google`): while unconnected every fire fails with a fix note in the log.
+- Reference: `harnesys.notify-webhook` is an **unsigned v1** — it POSTs
+  `{ title, text, fields, event, instanceId }` to the recipient URL and the unique unguessable
+  URL is the documented protection (HMAC signing is a planned follow-up, not shipped). It stores
+  nothing (no tables, no migrations).
 
 ## job
 

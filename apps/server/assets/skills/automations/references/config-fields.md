@@ -57,6 +57,31 @@ They are enforced by the add-on on its own ingress path and cannot be changed
 through this pack. `connection` names the account store a kind needs; create fails
 until an account is connected in the add-on UI.
 
+## Platform subscription config
+
+The `subscription` kind has no add-on: `automation_create` without `addonId`/`kind`
+stores it. Its two fields:
+
+```json
+{
+  "events": "platform:issues:*, platform:runs:failed",
+  "filters": "{\"issue.id\": \"…\", \"change\": [\"status\", \"closed\"]}"
+}
+```
+
+- `events` (required): comma-separated glob patterns over full event names
+  `namespace:domain:event`. `platform:*` are host events, `<addonId>:*` are declared
+  by add-ons (`automation_events` is the catalog, availability included). A pattern
+  matching no catalog event fails with 422 and the nearest names.
+- `filters` (optional): a JSON string of dot-path matchers over the event payload —
+  equality (`{"change": "status"}`), a value list (`{"change": ["status","closed"]}`)
+  or a glob (`{"fileKind": {"glob": "*.md"}}`), all paths ANDed. Invalid JSON is
+  accepted at save but matches nothing afterwards (the server log carries the reason).
+
+Limits are platform-owned here: `{ perDay: 200, throttleSec: 1 }` default. Dedup runs
+per instance on the identity from the event declaration (`dedup.fields` dot-paths, else
+one fire per occurrence), inside the 7-day fire journal window.
+
 ## Examples
 
 Scheduler (`harnesys.scheduler`/`scheduler.cron`): `{ "cron": "0 9 * * 1-5",
@@ -65,3 +90,7 @@ Scheduler (`harnesys.scheduler`/`scheduler.cron`): `{ "cron": "0 9 * * 1-5",
 Webhook (`harnesys.webhook`/`webhook.http`): start from `{ "auth": "hmac",
 "signatureHeader": "x-hub-signature-256" }` and add `payload`/`noise`/`response`
 groups only when needed — `visibleWhen` hides the irrelevant ones.
+
+Platform subscription (create without `addonId`/`kind`): `{ "events":
+"platform:issues:*, harnesys.scheduler:schedules:missed", "filters":
+"{\"issue.priority\": \"high\"}" }`; the target is a thread or a notification channel.

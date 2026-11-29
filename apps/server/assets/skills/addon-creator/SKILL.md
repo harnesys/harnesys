@@ -16,7 +16,7 @@ Start with `references/workflow.md` - it is the end-to-end path from scaffold to
 |---|---|---|
 | `references/workflow.md` | Which built-in to copy, scaffold, dev loop, `bun run addon:build`, local checks, install, enable, connect, verify | Starting any add-on task |
 | `references/manifest.md` | `addon.json` fields, validation, id/version rules, `activation`, `permissions`, `connections`, what is forbidden | Writing or editing the manifest |
-| `references/contributions.md` | All 14 contribution families, each with a minimal descriptor and where to copy a full example | Adding a capability |
+| `references/contributions.md` | All 16 contribution families, each with a minimal descriptor and where to copy a full example | Adding a capability |
 | `references/code-contract.md` | `defineAddon`, `startAddonProcess`, handler/contribution parity, idempotency, errors, code style | Writing the handler code |
 | `references/context-and-permissions.md` | The `ctx.*` services table, permission catalog, consent flow, skills shipped by add-ons | Touching host services or rights |
 | `references/install-and-handoff.md` | Host directories, WebUI and REST install/enable/bind paths, curl recipes, health check, what to tell the user | Shipping and handing off |

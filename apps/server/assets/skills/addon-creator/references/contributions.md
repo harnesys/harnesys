@@ -12,6 +12,8 @@ The `family` names the core extension point (authoritative list: `packages/sdk/s
 |---|---|---|---|---|
 | `tool-pack` | `tools` (by tool name) | `tools.call` | — | `harnesys.webhook`, `harnesys.telegram-tools` |
 | `trigger` | `triggers` (by descriptor `kind`) | `trigger.start/stop` + `ctx.triggers.fire` | `trigger` | `harnesys.webhook` (`webhook.http`) |
+| `event` | — (data; emit via `ctx.events.emit`) | host lists it in the subscription catalog | `events.emit.own` (baseline) | `harnesys.scheduler` (`schedules:missed`) |
+| `notification` | `notificationChannels` (by descriptor `kind`) | `notification.deliver` | — | `harnesys.notify-webhook`, `harnesys.telegram-bot` |
 | `job` | `jobs` (by descriptor `id`) | `job.run` | — | `harnesys.scheduler` (`tick`) |
 | `worker` | `workers` (by descriptor `id`) | `worker.start/stop` + `ctx.workers.*` | `worker` (for `ctx.workers.*`) | `harnesys.github` (`repo-poller`) |
 | `route` | `routes` (by contribution `id`) | `route.handle` | `routes.public` for `exposure: public` | `harnesys.webhook` |
@@ -62,6 +64,42 @@ Rule: a contribution without a handler fails the handshake (`incompatible_handle
 - Several instances may target one thread; all instances on the same thread must agree on the workspace (or none) or the bind is rejected with 422. A fire on a busy thread is queued and delivered later (outcome `queued`). The trigger settings dialog edits thread, mode and workspace.
 - Fire events with `ctx.triggers.fire({ instanceId, runKey, text?, title?, fields?, payload? })`; the host dedups by `(instanceId, runKey)` over 7 days and enforces `perDay`/`throttleSec`/`maxBurst`. `text` is the event body, `fields` are labelled chips.
 - `trigger.start` runs at instance enable and again on every process start (replay): make it idempotent (upsert).
+- `source` is the third-party path for an event-driven kind of your own: `{ pattern }` (fixed comma-separated globs over event names) or `{ patternField }` (a config field holds the patterns) — exactly one. The host engine subscribes the kind on the bus and fires instances like a `ctx.triggers.fire`: the dedup identity comes from the event's declaration (see `event`), the text is the payload JSON, the fields are flattened payload values. Your own events must be declared as `event` contributions; platform subscriptions need no add-on kind at all, so do not rebuild them.
+- The stored target is a union: `{ threadId, agentId, ... }` or `{ kind: 'notify', channel, recipient }`. A notify fire runs no agent and journals outcome `notified`; `channel` must be a registered `notification` channel and `recipient` must satisfy its `configFields` (422 otherwise). Scripts on a notify target are rejected (422).
+
+## event
+
+```json
+{ "id": "missed", "family": "event", "descriptor": {
+  "domain": "schedules", "name": "missed", "title": "Missed schedule",
+  "dedup": { "fields": ["instanceId", "scheduledFor"] } } }
+```
+
+- The subscribable name is `${addonId}:${domain}:${name}` (`harnesys.scheduler:schedules:missed`); `domain` and `name` match `^[a-z][a-z0-9-]*$`. Emit with `ctx.events.emit(name, payload)`: your own namespace only, payload a JSON object ≤ 64 KiB, the `platform:` prefix is reserved.
+- Declaration is the only door into the catalog (`automation_events` shows it): an emit of an undeclared name is dropped with a server warning, and while your add-on is disabled its events stay listed with `available: false` and no subscription fires on them.
+- `dedup.fields` are payload dot-paths identifying one logical event: subscription fires collapse repeats with equal values (per instance, 7-day journal window); `byOccurrence: true` or no `dedup` means every emission is its own fire.
+
+## notification
+
+```json
+{ "id": "webhook", "family": "notification", "descriptor": {
+  "kind": "webhook", "title": "Webhook",
+  "configFields": [{ "key": "url", "type": "url", "required": true, "label": "Target URL" }] } }
+```
+
+```ts
+const channels = {
+  webhook: async ({ recipient, title, text, fields, event, instanceId }, ctx) => {
+    await ctx.http.fetch({ url: recipient.url, method: 'POST',
+      body: JSON.stringify({ title, text, fields, event, instanceId }) });
+  },
+};
+```
+
+- Key in `defineAddon.notificationChannels` is the descriptor `kind`; the host then calls your `notification.deliver` handler with `{ channelKind, recipient, title, text, fields, event: { name, occurredAt }, instanceId }` (10 s). Return normally → the fire journals `notified`; throw → `failed` with a server warn. No fallback to the inbox.
+- The channel appears in the automation target picker; `recipient` is validated against your `configFields`, so declare one field per address part (`url`, `chatId`, `to`).
+- `connection` gates delivery on a bound account (e.g. telegram on `telegram-bot`, email on `google`): while unconnected every fire fails with a fix note in the log.
+- Reference: `harnesys.notify-webhook` — unsigned v1, the unique unguessable recipient URL is the documented protection (HMAC is a follow-up, not implemented); it stores nothing.
 
 ## job
 

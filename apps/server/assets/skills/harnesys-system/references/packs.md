@@ -125,19 +125,21 @@ Forbidden on subagents.
 
 `agents_create` and `agents_create_subagent` accept `hooks` (lifecycle handlers, same schema as `agents_update`); `agents_list` returns them when present.
 
-### automations — trigger management
-No settings. No permission gate. Manages trigger instances of every installed add-on without per-add-on tools. Trigger kinds are read from installed manifests; config is validated against the kind's `configFields` (required, type, select options, pattern, `visibleWhen`, groups). Kind-specific operations are declared as actions and invoked with `automation_action`.
+### automations — trigger management and event subscriptions
+No settings. No permission gate. Manages trigger instances of every installed add-on without per-add-on tools, and subscribes directly to the host event bus. Trigger kinds are read from installed manifests; config is validated against the kind's `configFields` (required, type, select options, pattern, `visibleWhen`, groups). Kind-specific operations are declared as actions and invoked with `automation_action`.
 
 | Tool | Does |
 |---|---|
 | `automation_kind_list` | List installed trigger kinds with `configFields`, `connection`, `limits` and `actions`; optional `addonId` filter. |
 | `automation_list` | List instances with addonId, kind, label, enabled, config and target. |
 | `automation_get` | Read one instance including the full target and pre/post scripts. |
-| `automation_create` | Create an instance for any kind; threadId/agentId default to the caller; config must satisfy the kind's fields. |
+| `automation_create` | Create an instance for any kind; threadId/agentId default to the caller; config must satisfy the kind's fields. Omit `addonId`/`kind` to create a platform event subscription instead: `config { events: "comma-separated glob patterns over the catalog, e.g. platform:issues:*, harnesys.scheduler:schedules:missed", filters? }`, target = thread or notify (`channel` + `recipient`, mutually exclusive with `threadId`/`agentId`; `inbox`/`telegram`/`email`/`webhook`, scripts rejected). A pattern matching no catalog event is refused (422, nearest names). |
 | `automation_update` | Patch label/config/instructions/enabled or target fields; target fields merge into the stored target, so `scripts` alone updates only scripts. |
 | `automation_action` | Invoke a kind-declared action (`status`, `test`, `deliveries`, `rotate_secret`, ...) with input validated against the action `inputSchema`. |
 | `automation_set_enabled` | Pause or resume an instance. |
 | `automation_delete` | Delete an instance permanently; requires `confirm=true`. |
+| `automation_events` | The event catalog for subscriptions: every entry `{name, source}` where `source` is `"platform"` or `{addonId, available}` (add-on entries add their declared `title`/`description`); `available: false` marks a disabled add-on's events. Names are `namespace:domain:event`, matched by glob. |
+| `automation_fires` | The per-fire journal (7 days), newest first: `{instanceId, runKey, outcome, reason, runId, firedAt}`; outcomes `fired`/`queued`/`notified`/`script-only`/`failed`/`suppressed` (reason says why). `instanceId` filter, `limit` default 20. |
 | `automation_script_runs` | Recent pre/post script runs with status, exit code, gate verdict and output tails. |
 | `automation_script_test` | Run a pre script and gate in the workspace without firing. |
 
@@ -164,8 +166,8 @@ No settings. No permission gate. Adds the `active-plan` tail note while a plan h
 | `plan_delete` | Delete the thread plan and clear it from the inspector. |
 | `plan_get` | Read the current plan and item statuses. |
 
-### threads — thread discovery and transcripts
-No settings. Gate: `read` on the history/list/read paths.
+### threads — thread discovery, transcripts and wakes
+No settings. Gate: `read` on the history/list/read paths; `threads_wake` is a `write` and `threads_inbox` a `read`.
 
 | Tool | Does |
 |---|---|
@@ -173,6 +175,10 @@ No settings. Gate: `read` on the history/list/read paths.
 | `threads_history` | Read older messages of this or another thread, paged with `beforeSeq`. |
 | `threads_search` | Keyword search over transcripts (`scope=thread` or `scope=org`). |
 | `threads_tail` | Last run-journal events of a thread (runId, kind, time, preview). |
+| `threads_wake` | Enqueue a message for a thread's agent (`threadId` from `threads_list`, `text` 1..8000, optional `dedupKey` 1..128): idle thread → `{status: 'delivered', runId}` starts a new run; active run or parked `wait` → `{status: 'queued', reason: 'active_run' \| 'pending_ask'}` delivered after the run finishes or the wait resolves; `dedupKey` is permanent — the same key enqueues at most once per thread, ever (`{status: 'coalesced'}` on repeat). Group threads are rejected. |
+| `threads_inbox` | List the thread's undelivered inbox items (FIFO, `limit` 1..100, default 20): `{itemId, text, origin, targetRunId, clientEventId, queuedAt}`; a `targetRunId` item steers that run at its next safe point, the rest deliver as new input when the thread drains. |
+
+The wake goes through the same queue platform trigger fires use: a message never interrupts a tool call or model step in progress. `references/runtime.md` covers the delivery states in full.
 
 ### issues — boards, issues, dispatch
 No settings. No permission gate. Adds the `issue-workflow` tail note.

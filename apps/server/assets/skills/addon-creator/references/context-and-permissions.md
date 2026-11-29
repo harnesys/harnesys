@@ -12,7 +12,7 @@
 | `ctx.db` | `exec`, `all`, `get`, `run`, `batch` | `db` (baseline) |
 | `ctx.config` | `get(keys?)` | `config.read` (baseline) |
 | `ctx.secrets` | `get`, `set`, `delete` (namespace `addon:<org>:<addonId>:`) | `secrets.own` (baseline) |
-| `ctx.events` | `emit(name, payload)` — name must start with `<addonId>.` | `events.emit.own` (baseline) |
+| `ctx.events` | `emit(name, payload)` — `<addonId>:<domain>:<name>`, declared in an `event` contribution (undeclared names are dropped) | `events.emit.own` (baseline) |
 | `ctx.org` | `settings()` → `{ timezone }` | `org.read` (baseline) |
 | `ctx.progress` | `progress(token, value)` | — |
 | `ctx.http` | `fetch({ url, method?, headers?, body?, bodyBase64?, responseEncoding?, auth? })` | `http.fetch` (scope `hosts`) |

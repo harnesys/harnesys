@@ -133,6 +133,7 @@ Handler keys are matched to contributions exactly:
 | `jobs` (`descriptor.id`) | `job` | `job.run` | — |
 | `workers` (`descriptor.id`) | `worker` | `worker.start` / `worker.stop` | `worker` |
 | `hooks` (`descriptor.id`) | `hook` | `hook.deliver` | `events.subscribe` / `accounts.use` |
+| `notificationChannels` (`descriptor.kind`) | `notification` | `notification.deliver` | — |
 | `transport` | `transport` | `transport.send/edit/typing` | `bridge.inbound` |
 | `sources` (source-kind id) | `source-kind` | `source.*` | `source` |
 | `lifecycle.upgrade` | — | `lifecycle.upgrade` | — |
@@ -140,7 +141,8 @@ Handler keys are matched to contributions exactly:
 
 `defineAddon` computes `handlers` (the methods declared in the handshake): always `ping`
 and `shutdown`, then `tools.call`, `route.handle`, `trigger.start`/`trigger.stop`/`trigger.action`,
-`job.run`, `worker.start`/`worker.stop`, `hook.deliver`, the transport methods you
+`job.run`, `worker.start`/`worker.stop`, `hook.deliver`, `notification.deliver` (when any
+`notificationChannels` handler exists), the transport methods you
 defined, the source methods you implemented, and `lifecycle.upgrade`. An undeclared
 handler is dead code; the host never calls it. A declaration without a handler fails the
 handshake with `incompatible_handlers`.
