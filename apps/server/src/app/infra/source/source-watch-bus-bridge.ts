@@ -33,7 +33,7 @@ export class SourceWatchBusBridge implements ModuleInitHook, ModuleDestroyHook {
 
   private publish(frame: EventsWatchSourceChangeFrame): void {
     try {
-      this.bus.publish(frame.orgId, 'source.changed', {
+      this.bus.publish(frame.orgId, 'platform:sources:changed', {
         orgId: frame.orgId,
         sourceId: frame.sourceId,
         kind: frame.event.kind,

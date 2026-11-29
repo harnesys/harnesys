@@ -325,7 +325,7 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
   private mirror(orgId: string, addonId: string, health: OrgAddonHealth, lastError?: string): void {
     try {
       this.mirrorHealth(orgId, addonId, health, lastError ?? null);
-      this.events.publish(orgId, 'addon.state_changed', {
+      this.events.publish(orgId, 'platform:addons:state-changed', {
         type: 'addon.state_changed',
         orgId,
         addonId,

@@ -3,7 +3,6 @@ import { EventDescriptorSchema } from '@harnesys/sdk';
 import type { z } from 'zod';
 import type { FamilyModule, HandlerSpec } from '../../../../domain/addons/family-module.ts';
 import type { Disposable, OwnerKey } from '../../../../domain/addons/owner.ts';
-import { DynamicEventCatalogPort } from '../../../../domain/events/dynamic-event-catalog.port.ts';
 
 type EventSchema = z.infer<typeof EventDescriptorSchema>;
 
@@ -16,19 +15,13 @@ export class EventFamilyModule implements FamilyModule<EventSchema> {
   readonly handlers = HANDLERS;
   readonly permissions: readonly string[] = [];
 
-  constructor(private readonly catalog: DynamicEventCatalogPort) {}
-
   schema(_v: number): z.ZodType<EventSchema> {
     return EventDescriptorSchema as z.ZodType<EventSchema>;
   }
 
-  register(owner: OwnerKey, d: EventSchema): Disposable {
-    const name = `${owner.addonId}.${d.name}`;
-    this.catalog.add(name);
+  register(_owner: OwnerKey, _d: EventSchema): Disposable {
     return {
-      dispose: () => {
-        this.catalog.remove(name);
-      },
+      dispose: () => {},
     };
   }
 }

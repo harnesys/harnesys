@@ -4,7 +4,7 @@ import { AddonEventSchema } from '@harnesys/contracts';
 import { EventBusPort } from '../../domain/events/event-bus.port.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 
-const ADDON_EVENT_PATTERNS = ['addon.*'] as const;
+const ADDON_EVENT_PATTERNS = ['platform:addons:*'] as const;
 const QUEUE_LIMIT = 256;
 const FLUSH_MS = 250;
 

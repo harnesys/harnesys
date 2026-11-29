@@ -30,7 +30,7 @@ export class ThreadRunEventsBridge implements ModuleInitHook, ModuleDestroyHook 
       case 'files-changed':
         return;
       case 'failed':
-        this.bus.publish(orgId, 'run.failed', {
+        this.bus.publish(orgId, 'platform:runs:failed', {
           orgId,
           threadId: event.threadId,
           runId: event.runId,
@@ -39,7 +39,7 @@ export class ThreadRunEventsBridge implements ModuleInitHook, ModuleDestroyHook 
         });
         return;
       case 'finished':
-        this.bus.publish(orgId, 'run.finished', {
+        this.bus.publish(orgId, 'platform:runs:finished', {
           orgId,
           threadId: event.threadId,
           runId: event.runId,
@@ -47,7 +47,7 @@ export class ThreadRunEventsBridge implements ModuleInitHook, ModuleDestroyHook 
         });
         return;
       case 'parked':
-        this.bus.publish(orgId, 'run.parked', {
+        this.bus.publish(orgId, 'platform:runs:parked', {
           orgId,
           threadId: event.threadId,
           runId: event.runId,
@@ -55,7 +55,7 @@ export class ThreadRunEventsBridge implements ModuleInitHook, ModuleDestroyHook 
         });
         return;
       case 'cleared':
-        this.bus.publish(orgId, 'run.cleared', {
+        this.bus.publish(orgId, 'platform:runs:cleared', {
           orgId,
           threadId: event.threadId,
           runId: event.runId,

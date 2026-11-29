@@ -97,7 +97,7 @@ export class CreateThreadUseCase {
     for (const row of participantRows) {
       this.participants.ensure(row);
     }
-    this.events.publish(request.orgId, 'thread.created', {
+    this.events.publish(request.orgId, 'platform:threads:created', {
       orgId: request.orgId,
       threadId: thread.id,
       title: thread.title,

@@ -55,7 +55,7 @@ export class SetConfigUseCase {
       await this.secrets.set(request.orgId, `${prefix}${key}`, value);
     }
     const touchedKeys = [...Object.keys(request.values), ...Object.keys(request.secrets ?? {})];
-    this.events.publish(request.orgId, 'config.changed', {
+    this.events.publish(request.orgId, 'platform:config:changed', {
       orgId: request.orgId,
       addonId: request.addonId,
       keys: touchedKeys,

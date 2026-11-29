@@ -49,13 +49,13 @@ export class ApprovalEventsBridge implements ModuleInitHook, ModuleDestroyHook {
     try {
       switch (event.type) {
         case 'requested':
-          this.bus.publish(orgId, 'approval.requested', payload);
+          this.bus.publish(orgId, 'platform:approvals:requested', payload);
           return;
         case 'decided':
-          this.bus.publish(orgId, 'approval.decided', payload);
+          this.bus.publish(orgId, 'platform:approvals:decided', payload);
           return;
         case 'cancelled':
-          this.bus.publish(orgId, 'approval.cancelled', payload);
+          this.bus.publish(orgId, 'platform:approvals:cancelled', payload);
           return;
       }
     } catch (error) {

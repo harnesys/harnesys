@@ -3,7 +3,9 @@ import { DashboardsNotifierPort } from '../../domain/dashboards/dashboards-notif
 import { EventBusPort } from '../../domain/events/event-bus.port.ts';
 import { EventsWatchHubPort } from '../../domain/events-watch/events-watch-hub.port.ts';
 
-export const DASHBOARDS_CHANGED_EVENT = 'dashboards.changed';
+export const DASHBOARDS_CHANGED_EVENT = 'platform:dashboards:changed';
+
+const DASHBOARDS_CHANGED_TOPIC = 'dashboards.changed';
 
 @Injectable()
 export class DashboardsNotifierAdapter extends DashboardsNotifierPort {
@@ -22,6 +24,6 @@ export class DashboardsNotifierAdapter extends DashboardsNotifierPort {
   ): void {
     const frame = { dashboardId, reason, ...payload };
     this.events.publish(orgId, DASHBOARDS_CHANGED_EVENT, frame);
-    this.watchHub.publish(orgId, DASHBOARDS_CHANGED_EVENT, frame);
+    this.watchHub.publish(orgId, DASHBOARDS_CHANGED_TOPIC, frame);
   }
 }

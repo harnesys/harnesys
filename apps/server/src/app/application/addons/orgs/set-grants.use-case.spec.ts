@@ -91,6 +91,8 @@ describe('SetGrantsUseCase', () => {
     });
     expect(supervisor.stopped).toContain('org1/acme.tool');
     expect(orgAddons.find('org1', 'acme.tool')?.lastError).toBe('permission_revoked');
-    expect(events.published.some((entry) => entry.name === 'permissions.changed')).toBe(true);
+    expect(events.published.some((entry) => entry.name === 'platform:permissions:changed')).toBe(
+      true,
+    );
   });
 });

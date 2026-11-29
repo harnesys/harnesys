@@ -5,7 +5,7 @@ import type { HostEventSubscription } from '../../../domain/events/event-bus.por
 import { EventBusPort } from '../../../domain/events/event-bus.port.ts';
 import type { AccountsChangedEvent, AccountsChangedSink } from '../families/sinks-reference.ts';
 
-const PATTERNS = ['account.status_changed', 'account.removed'] as const;
+const PATTERNS = ['platform:accounts:status-changed', 'platform:accounts:removed'] as const;
 
 @Injectable()
 export class AccountsChangedForwarder {

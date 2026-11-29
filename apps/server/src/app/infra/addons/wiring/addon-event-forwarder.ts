@@ -9,13 +9,14 @@ import { EventBusPort } from '../../../domain/events/event-bus.port.ts';
 import { ConfigNotifier } from '../families/config/config.family.ts';
 import { ManifestPermissionProvider } from './supervisor-hooks/manifest-permission-provider.ts';
 
-const FORWARD_PATTERNS = ['config.changed', 'permissions.changed'] as const;
+const FORWARD_PATTERNS = ['platform:config:changed', 'platform:permissions:changed'] as const;
 
 /**
- * Forwards host-bus `config.changed` / `permissions.changed` events to running
- * addon instances over the notify path (§6.3). Subscriptions are per org and
- * idempotent: the lifecycle service syncs at boot, and the request handler
- * ensures the org of every started instance (new orgs after boot included).
+ * Forwards host-bus `platform:config:changed` / `platform:permissions:changed`
+ * events to running addon instances over the notify path (§6.3). Subscriptions
+ * are per org and idempotent: the lifecycle service syncs at boot, and the
+ * request handler ensures the org of every started instance (new orgs after
+ * boot included).
  */
 @Injectable()
 export class AddonEventForwarder {
@@ -68,12 +69,12 @@ export class AddonEventForwarder {
       return;
     }
     try {
-      if (envelope.name === 'config.changed') {
+      if (envelope.name === 'platform:config:changed') {
         const keys = Array.isArray(payload.keys) ? payload.keys.map(String) : [];
         void this.configNotifier.notify(orgId, addonId, keys);
         return;
       }
-      if (envelope.name === 'permissions.changed') {
+      if (envelope.name === 'platform:permissions:changed') {
         this.notify.notify(orgId, addonId, 'permissions.changed', {
           permissions: this.permissions.effectivePermissions(orgId, addonId),
         });

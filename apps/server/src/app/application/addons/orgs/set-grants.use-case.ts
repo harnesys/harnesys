@@ -62,7 +62,7 @@ export class SetGrantsUseCase {
       await this.supervisor.stop(request.orgId, request.addonId, 'permission_revoked');
       this.orgAddons.updateHealth(request.orgId, request.addonId, 'stopped', 'permission_revoked');
     }
-    this.events.publish(request.orgId, 'permissions.changed', {
+    this.events.publish(request.orgId, 'platform:permissions:changed', {
       orgId: request.orgId,
       addonId: request.addonId,
       grants: request.grants,

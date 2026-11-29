@@ -78,6 +78,6 @@ describe('SetConfigUseCase', () => {
       values: { region: 'us' },
       actor: ACTOR,
     });
-    expect(events.published.map((entry) => entry.name)).toEqual(['config.changed']);
+    expect(events.published.map((entry) => entry.name)).toEqual(['platform:config:changed']);
   });
 });

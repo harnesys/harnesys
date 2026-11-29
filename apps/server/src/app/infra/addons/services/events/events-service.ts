@@ -6,6 +6,7 @@ import type {
   HostServiceModule,
 } from '../../../../domain/addons/host-service.ts';
 import { EventBusPort } from '../../../../domain/events/event-bus.port.ts';
+import { PLATFORM_NAMESPACE } from '../../../../domain/events/event-name.ts';
 import { serviceMethod } from '../method.ts';
 
 const MAX_PAYLOAD_BYTES = 64 * 1024;
@@ -27,9 +28,14 @@ export class EventsHostService implements HostServiceModule {
   }
 
   private assertOwnNamespace(ctx: HostCallContext, name: string): void {
-    if (!name.startsWith(`${ctx.addonId}.`)) {
+    if (!name.startsWith(`${ctx.addonId}:`)) {
       throw new AddonError('invalid_params', {
-        detail: `event name must start with the add-on namespace '${ctx.addonId}.'`,
+        detail: `event name must start with the add-on namespace '${ctx.addonId}:'`,
+      });
+    }
+    if (name.startsWith(`${PLATFORM_NAMESPACE}:`)) {
+      throw new AddonError('invalid_params', {
+        detail: 'the platform namespace is reserved for host events',
       });
     }
   }

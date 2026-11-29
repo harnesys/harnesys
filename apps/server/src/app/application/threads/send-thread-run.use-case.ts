@@ -210,7 +210,7 @@ export class SendThreadRunUseCase {
         text: request.body.text,
       });
       this.threads.touch(request.orgId, thread.id);
-      this.events.publish(request.orgId, 'run.started', {
+      this.events.publish(request.orgId, 'platform:runs:started', {
         orgId: request.orgId,
         threadId: request.threadId,
         runId: accepted.runId,
