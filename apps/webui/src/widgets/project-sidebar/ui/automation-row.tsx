@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { automationInk, automationStatusLabel, type ClientAutomation } from '@/entities/automation';
 import { automationKindLabel } from '@/integrations/registry';
 import { cn } from '@/shared/lib/utils';
+import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 export function AutomationRow({
   automation,
@@ -37,8 +38,15 @@ export function AutomationRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm leading-4">{automation.label}</span>
           <span className="mt-0.5 flex items-baseline justify-between gap-2">
-            <span className="min-w-0 truncate text-[11px] text-muted-foreground leading-4">
-              {automationKindLabel(automation.integrationId, automation.kind) ?? automation.kind}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 truncate text-[11px] text-muted-foreground leading-4">
+                {automationKindLabel(automation.integrationId, automation.kind) ?? automation.kind}
+              </span>
+              {automation.targetKind === 'notify' ? (
+                <Badge variant="outline" className="shrink-0 text-[9px] leading-4">
+                  Notify: {automation.channel ?? 'unknown'}
+                </Badge>
+              ) : null}
             </span>
             <span className={cn('shrink-0 font-mono text-[8px]', automationInk(automation.status))}>
               {automationStatusLabel(automation.status)}

@@ -32,16 +32,23 @@ describe('events service', () => {
   test('publishes in the add-on namespace', async () => {
     const bus = new FakeBus();
     const svc = new EventsHostService(bus);
-    await svc.methods[0]?.handle(callCtx(), { name: `${ADDON}.deployed`, payload: { ok: true } });
-    expect(bus.published).toEqual([
-      { orgId: 'org1', name: `${ADDON}.deployed`, payload: { ok: true } },
-    ]);
+    const name = `${ADDON}:deploys:deployed`;
+    await svc.methods[0]?.handle(callCtx(), { name, payload: { ok: true } });
+    expect(bus.published).toEqual([{ orgId: 'org1', name, payload: { ok: true } }]);
   });
 
   test('rejects a foreign namespace', async () => {
     const svc = new EventsHostService(new FakeBus());
     await expect(
-      svc.methods[0]?.handle(callCtx(), { name: 'other.addon.event', payload: {} }),
+      svc.methods[0]?.handle(callCtx(), { name: 'other:addon:event', payload: {} }),
+    ).rejects.toMatchObject({ reason: 'invalid_params' });
+  });
+
+  test('rejects the reserved platform namespace', async () => {
+    const svc = new EventsHostService(new FakeBus());
+    const ctx = { ...callCtx(), addonId: 'platform' };
+    await expect(
+      svc.methods[0]?.handle(ctx, { name: 'platform:runs:failed', payload: {} }),
     ).rejects.toMatchObject({ reason: 'invalid_params' });
   });
 
@@ -49,7 +56,7 @@ describe('events service', () => {
     const svc = new EventsHostService(new FakeBus());
     await expect(
       svc.methods[0]?.handle(callCtx(), {
-        name: `${ADDON}.x`,
+        name: `${ADDON}:t:blob`,
         payload: { blob: 'x'.repeat(70 * 1024) },
       }),
     ).rejects.toMatchObject({ reason: 'invalid_params' });

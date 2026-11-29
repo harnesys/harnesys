@@ -3,6 +3,7 @@ import { BellIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { inboxPendingQuery, inboxQueryKey } from '@/entities/approval';
 import { useErroredThreads } from '@/features/desk';
+import { useUnreadNotifications } from '@/features/manage-inbox/model/use-notifications';
 import { watchApprovalEvents } from '@/shared/api/events';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
@@ -15,6 +16,7 @@ export function InboxBell({ className }: { className?: string }) {
   const queryClient = useQueryClient();
   const { data } = useQuery(inboxPendingQuery(orgId));
   const erroredThreads = useErroredThreads(orgId ? [orgId] : []);
+  const unreadNotifications = useUnreadNotifications(orgId);
   useEffect(() => {
     if (!orgId) {
       return;
@@ -25,7 +27,8 @@ export function InboxBell({ className }: { className?: string }) {
       }
     });
   }, [orgId, queryClient]);
-  const count = (data?.items.length ?? 0) + erroredThreads.length;
+  const count =
+    (data?.items.length ?? 0) + erroredThreads.length + (unreadNotifications.data?.unread ?? 0);
   return (
     <Button
       variant="ghost"

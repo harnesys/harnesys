@@ -7,6 +7,7 @@ import {
   setApprovalChimeMuted,
   setApprovalChimeScheme,
 } from '@/features/desk';
+import { SubscriptionsSection } from '@/features/manage-automations';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { SettingsField, SettingsSection, SettingsToggle } from '@/shared/ui/settings-kit';
@@ -86,6 +87,7 @@ export function NotificationSettingsPane() {
           </Button>
         </SettingsField>
       </SettingsSection>
+      <SubscriptionsSection />
     </div>
   );
 }
