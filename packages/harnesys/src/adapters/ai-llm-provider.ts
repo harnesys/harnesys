@@ -93,26 +93,41 @@ export function effortStreamOptions(
   }
   return out;
 }
-function openAiCompatibleModel(
+export interface SdkProviderBundle {
+  chat: (modelId: string) => unknown;
+  embedding: (modelId: string) => unknown;
+}
+
+function unsupportedEmbedding(driver: string): (modelId: string) => unknown {
+  return () => {
+    throw Object.assign(new Error(`driver ${driver} does not provide embedding models`), {
+      code: 'model_unresolved',
+    });
+  };
+}
+
+function openAiCompatibleBundle(
   binding: ModelBinding,
   headers: Record<string, string>,
   baseURL: string,
-): (modelId: string) => unknown {
-  return (modelId: string) =>
-    createOpenAICompatible({
-      baseURL,
-      apiKey: binding.apiKey,
-      headers,
-      name: binding.name,
-      includeUsage: true,
-    } as never)(modelId);
+): SdkProviderBundle {
+  const provider = createOpenAICompatible({
+    baseURL,
+    apiKey: binding.apiKey,
+    headers,
+    name: binding.name,
+    includeUsage: true,
+  } as never);
+  return {
+    chat: (modelId: string) => provider(modelId),
+    embedding: (modelId: string) => provider.embeddingModel(modelId),
+  };
 }
 
-export function buildProvider(
+function createSdkBundle(
   binding: ModelBinding,
-  sessionId?: string,
-): (modelId: string) => unknown {
-  const headers = withAppHeaders(binding.headers, sessionId);
+  headers: Record<string, string>,
+): SdkProviderBundle {
   const opts = {
     apiKey: binding.apiKey,
     baseURL: binding.apiUrl,
@@ -120,54 +135,96 @@ export function buildProvider(
   };
   const driver = binding.driver as string;
   switch (driver) {
-    case 'openai':
-      return (m: string) => createOpenAI(opts as never)(m);
+    case 'openai': {
+      const provider = createOpenAI(opts as never);
+      return {
+        chat: (m: string) => provider(m),
+        embedding: (m: string) => provider.embedding(m),
+      };
+    }
     case 'openai-compatible':
-      return openAiCompatibleModel(binding, headers, binding.apiUrl ?? 'http://localhost');
-    case 'anthropic':
-      return (m: string) => createAnthropic(opts as never)(m);
-    case 'google':
-      return (m: string) => createGoogleGenerativeAI(opts as never)(m);
-    case 'mistral':
-      return (m: string) => createMistral(opts as never)(m);
-    case 'xai':
-      return (m: string) => createXai(opts as never)(m);
-    case 'minimax':
-      return (m: string) => createMiniMax(opts as never)(m);
+      return openAiCompatibleBundle(binding, headers, binding.apiUrl ?? 'http://localhost');
+    case 'anthropic': {
+      const provider = createAnthropic(opts as never);
+      return {
+        chat: (m: string) => provider(m),
+        embedding: (m: string) => provider.textEmbeddingModel(m),
+      };
+    }
+    case 'google': {
+      const provider = createGoogleGenerativeAI(opts as never);
+      return {
+        chat: (m: string) => provider(m),
+        embedding: (m: string) => provider.embeddingModel(m),
+      };
+    }
+    case 'mistral': {
+      const provider = createMistral(opts as never);
+      return {
+        chat: (m: string) => provider(m),
+        embedding: (m: string) => provider.embeddingModel(m),
+      };
+    }
+    case 'xai': {
+      const provider = createXai(opts as never);
+      return {
+        chat: (m: string) => provider(m),
+        embedding: (m: string) => provider.textEmbeddingModel(m),
+      };
+    }
+    case 'minimax': {
+      const provider = createMiniMax(opts as never);
+      return {
+        chat: (m: string) => provider(m),
+        embedding: (m: string) => provider.textEmbeddingModel(m),
+      };
+    }
     case 'alibaba':
-    case 'qwen':
-      return (m: string) => createAlibaba(opts as never)(m);
-    case 'deepseek':
-      return (m: string) => createDeepSeek(opts as never)(m);
+    case 'qwen': {
+      const provider = createAlibaba(opts as never);
+      return {
+        chat: (m: string) => provider(m),
+        embedding: (m: string) => provider.embeddingModel(m),
+      };
+    }
+    case 'deepseek': {
+      const provider = createDeepSeek(opts as never);
+      return {
+        chat: (m: string) => provider(m),
+        embedding: (m: string) => provider.textEmbeddingModel(m),
+      };
+    }
     case 'moonshot':
-    case 'kimi':
-      return (m: string) => createMoonshotAI(opts as never)(m);
+    case 'kimi': {
+      const provider = createMoonshotAI(opts as never);
+      return { chat: (m: string) => provider(m), embedding: unsupportedEmbedding(driver) };
+    }
     case 'xiaomi':
-      return openAiCompatibleModel(
+      return openAiCompatibleBundle(
         binding,
         headers,
         binding.apiUrl ?? 'https://api.xiaomimimo.com/v1',
       );
     case 'openrouter':
-      return openAiCompatibleModel(binding, headers, binding.apiUrl ?? OPENROUTER_DEFAULT_URL);
+      return openAiCompatibleBundle(binding, headers, binding.apiUrl ?? OPENROUTER_DEFAULT_URL);
     case 'groq':
-      return openAiCompatibleModel(binding, headers, binding.apiUrl ?? GROQ_DEFAULT_URL);
+      return openAiCompatibleBundle(binding, headers, binding.apiUrl ?? GROQ_DEFAULT_URL);
     case 'together':
-      return openAiCompatibleModel(binding, headers, binding.apiUrl ?? TOGETHER_DEFAULT_URL);
+      return openAiCompatibleBundle(binding, headers, binding.apiUrl ?? TOGETHER_DEFAULT_URL);
     case 'cerebras':
-      return openAiCompatibleModel(binding, headers, binding.apiUrl ?? CEREBRAS_DEFAULT_URL);
+      return openAiCompatibleBundle(binding, headers, binding.apiUrl ?? CEREBRAS_DEFAULT_URL);
     case 'nvidia':
-      return openAiCompatibleModel(binding, headers, binding.apiUrl ?? NVIDIA_DEFAULT_URL);
+      return openAiCompatibleBundle(binding, headers, binding.apiUrl ?? NVIDIA_DEFAULT_URL);
     case 'zai':
-      return openAiCompatibleModel(binding, headers, binding.apiUrl ?? ZAI_DEFAULT_URL);
+      return openAiCompatibleBundle(binding, headers, binding.apiUrl ?? ZAI_DEFAULT_URL);
     case 'ollama':
-      return openAiCompatibleModel(
+      return openAiCompatibleBundle(
         binding,
         headers,
         ollamaChatBase(binding.apiUrl, OLLAMA_DEFAULT_URL),
       );
     case 'ollama-cloud':
-      return openAiCompatibleModel(
+      return openAiCompatibleBundle(
         binding,
         headers,
         ollamaChatBase(binding.apiUrl, OLLAMA_CLOUD_DEFAULT_URL),
@@ -177,6 +234,18 @@ export function buildProvider(
         code: 'model_unresolved',
       });
   }
+}
+
+export function buildProvider(
+  binding: ModelBinding,
+  sessionId?: string,
+): (modelId: string) => unknown {
+  return createSdkBundle(binding, withAppHeaders(binding.headers, sessionId)).chat;
+}
+
+export function buildEmbeddingModel(binding: ModelBinding, sessionId?: string): unknown {
+  const bundle = createSdkBundle(binding, withAppHeaders(binding.headers, sessionId));
+  return bundle.embedding(binding.model.name);
 }
 function ollamaChatBase(apiUrl: string | undefined, fallback: string): string {
   const base = (apiUrl ?? fallback).replace(/\/+$/, '');

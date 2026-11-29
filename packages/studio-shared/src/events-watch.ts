@@ -62,6 +62,16 @@ export interface EventsWatchAutomationsFrame {
   action: 'changed' | 'removed';
 }
 
+export interface EventsWatchMemoryFactsFrame {
+  orgId: OrgId;
+  type: 'memory-facts-changed';
+  agentName: string;
+  phase: 'progress' | 'done';
+  done?: number;
+  total?: number;
+  failed?: number;
+}
+
 export interface EventsWatchReleaseFrame {
   orgId: OrgId;
   type: 'release-available';

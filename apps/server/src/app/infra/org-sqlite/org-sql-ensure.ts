@@ -150,12 +150,19 @@ export function migrateAgentMemoryEmbeddingColumns(
   const columns = [
     { name: 'embedding', ddl: 'BLOB' },
     { name: 'embedding_model', ddl: 'TEXT' },
+    { name: 'embed_error', ddl: 'TEXT' },
   ];
   for (const column of columns) {
     if (!present.has(column.name)) {
       exec(`ALTER TABLE memory_facts ADD COLUMN ${column.name} ${column.ddl}`);
     }
   }
+}
+
+export function cleanupMemoryFactsOrphanThreads(exec: (sql: string) => void): void {
+  exec(
+    'DELETE FROM memory_facts WHERE thread_id IS NOT NULL AND thread_id NOT IN (SELECT id FROM threads)',
+  );
 }
 
 export function migrateOrgMemorySettingsModelColumns(
@@ -310,6 +317,7 @@ export function ensureOrgSchema(
     migrateAgentMemoryConsolidationColumns(exec, all);
     migrateAgentMemoryEmbeddingColumns(exec, all);
   }
+  cleanupMemoryFactsOrphanThreads(exec);
   exec(CREATE_USAGE_SQL);
   if (all) {
     migrateUsageTable(exec, all);

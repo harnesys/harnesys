@@ -1,5 +1,12 @@
-import { isDriver } from 'harnesys';
-import { EMBEDDING_ERROR_PREVIEW_CHARS, OLLAMA_EMBED_KEEP_ALIVE } from '../../../const.ts';
+import { embedMany } from 'ai';
+import {
+  buildEmbeddingModel,
+  type Driver,
+  isDriver,
+  type ModelBinding,
+  type ModelKind,
+} from 'harnesys';
+import { EMBEDDING_ERROR_PREVIEW_CHARS } from '../../../const.ts';
 import type {
   LlmModel,
   LlmModelPort,
@@ -31,13 +38,6 @@ export interface StudioEmbeddingsDeps {
   orgId: string;
   modelRef?: EmbeddingModelRef;
   resolveApiKey?: (provider: LlmProvider) => Promise<string | undefined>;
-}
-
-interface ResolvedEmbedTarget {
-  apiUrl: string;
-  apiKey: string | undefined;
-  headers: Record<string, string>;
-  modelName: string;
 }
 
 export class StudioEmbeddings implements EmbeddingsPort {
@@ -72,53 +72,38 @@ export class StudioEmbeddings implements EmbeddingsPort {
     if (texts.length === 0) {
       return [];
     }
-    const target = await resolveEmbedTarget({ ...this.deps, modelRef: this.modelRef });
-    if (!target) {
+    const found = findEmbedProvider(this.deps, this.modelRef);
+    if (!found) {
       throw new KnowledgeValidationException(
         'vector memory requires an embeddings model; add a model with kind "embed" or set embedding model ref',
       );
     }
-    const url = `${trimTrailingSlash(target.apiUrl)}/embeddings`;
-    const headers: Record<string, string> = {
-      'content-type': 'application/json',
-      ...target.headers,
+    const apiKey = await resolveProviderApiKey(this.deps, found.provider);
+    const binding: ModelBinding = {
+      name: found.provider.name,
+      driver: found.provider.driver as Driver,
+      apiUrl: found.provider.apiUrl ?? undefined,
+      headers: found.provider.headers,
+      ...(apiKey === null ? {} : { apiKey }),
+      enabled: found.provider.enabled,
+      model: { name: found.model.name, kind: found.model.kind as ModelKind },
     };
-    if (target.apiKey) {
-      headers.authorization = `Bearer ${target.apiKey}`;
-    }
-    const response = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: target.modelName,
-        input: texts,
-        keep_alive: OLLAMA_EMBED_KEEP_ALIVE,
-      }),
-      signal: options?.signal,
-    });
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '');
+    try {
+      const { embeddings } = await embedMany({
+        model: buildEmbeddingModel(binding) as never,
+        values: texts,
+        abortSignal: options?.signal,
+      });
+      return embeddings;
+    } catch (error) {
+      if (error instanceof KnowledgeValidationException) {
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : String(error);
       throw new KnowledgeValidationException(
-        `embeddings request failed (${response.status}): ${detail.slice(0, EMBEDDING_ERROR_PREVIEW_CHARS) || response.statusText}`,
+        `embeddings request failed: ${message.slice(0, EMBEDDING_ERROR_PREVIEW_CHARS)}`,
       );
     }
-    const body = (await response.json()) as {
-      data?: Array<{
-        embedding?: number[];
-        index?: number;
-      }>;
-    };
-    const rows = body.data ?? [];
-    if (rows.length !== texts.length) {
-      throw new KnowledgeValidationException('embeddings response length mismatch');
-    }
-    const ordered = [...rows].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-    return ordered.map((row, i) => {
-      if (!Array.isArray(row.embedding) || row.embedding.length === 0) {
-        throw new KnowledgeValidationException(`missing embedding for input ${i}`);
-      }
-      return row.embedding;
-    });
   }
 }
 
@@ -152,23 +137,6 @@ function findEmbedProvider(
   return undefined;
 }
 
-async function resolveEmbedTarget(
-  deps: StudioEmbeddingsDeps,
-): Promise<ResolvedEmbedTarget | undefined> {
-  const found = findEmbedProvider(deps, deps.modelRef);
-  if (!found) {
-    return undefined;
-  }
-  const apiKey = await resolveProviderApiKey(deps, found.provider);
-  return toTarget({
-    driver: found.provider.driver,
-    apiUrl: found.provider.apiUrl,
-    apiKey,
-    headers: found.provider.headers,
-    model: found.model,
-  });
-}
-
 async function resolveProviderApiKey(
   deps: StudioEmbeddingsDeps,
   provider: LlmProvider,
@@ -184,34 +152,4 @@ async function resolveProviderApiKey(
     return null;
   }
   return raw;
-}
-
-interface ToTargetInput {
-  driver: string;
-  apiUrl: string | null;
-  apiKey: string | null;
-  headers: Record<string, string>;
-  model: LlmModel;
-}
-
-function toTarget(input: ToTargetInput): ResolvedEmbedTarget {
-  const base = input.apiUrl ?? 'https://api.openai.com/v1';
-  return {
-    apiUrl: normalizeEmbedBase(input.driver, base),
-    apiKey: input.apiKey ?? undefined,
-    headers: input.headers,
-    modelName: input.model.name,
-  };
-}
-
-function normalizeEmbedBase(driver: string, apiUrl: string): string {
-  const trimmed = trimTrailingSlash(apiUrl);
-  if (driver === 'ollama' && !trimmed.endsWith('/v1')) {
-    return `${trimmed}/v1`;
-  }
-  return trimmed;
-}
-
-function trimTrailingSlash(value: string): string {
-  return value.endsWith('/') ? value.slice(0, -1) : value;
 }

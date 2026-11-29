@@ -12,13 +12,10 @@ import type {
 } from 'harnesys';
 import { formatFactLine, relevanceScore } from 'harnesys';
 import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
-import {
-  cosineSimilarity,
-  decodeEmbedding,
-  encodeEmbedding,
-} from '../../knowledge/embedding-vec.ts';
+import { cosineSimilarity, decodeEmbedding } from '../../knowledge/embedding-vec.ts';
 import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
 import { type MemoryFactRow, memoryFactsTable } from '../../org-sqlite/schema/agent-memory.ts';
+import { storeEmbedding, storeEmbeddingFailure } from './org-semantic-index.ts';
 import {
   idOrder,
   threadOf,
@@ -28,6 +25,11 @@ import {
 } from './org-semantic-rows.ts';
 
 const SCAN_LIMIT = 1000;
+
+interface EmbeddingWriteResult {
+  embeddingModel: string | null;
+  embeddingError: string | null;
+}
 
 export class OrgSemanticPort implements SemanticMemoryPort {
   constructor(
@@ -63,13 +65,14 @@ export class OrgSemanticPort implements SemanticMemoryPort {
           .set({ text: input.text, source: input.source, threadId, updatedAt: now })
           .where(eq(memoryFactsTable.id, existing.id))
           .run();
-        await this.writeEmbedding(existing.id, input.text);
+        const embedding = await this.writeEmbedding(existing.id, input.text);
         return {
           ...toMemoryRecord(existing),
           text: input.text,
           source: input.source,
           threadId: threadId ?? undefined,
           updatedAt: now,
+          ...embedding,
         };
       }
     }
@@ -89,7 +92,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
         updatedAt: now,
       })
       .run();
-    await this.writeEmbedding(id, input.text);
+    const embedding = await this.writeEmbedding(id, input.text);
     return {
       id,
       scope: input.scope,
@@ -99,6 +102,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       updatedAt: now,
       source: input.source,
       threadId: input.threadId,
+      ...embedding,
     };
   }
 
@@ -123,8 +127,8 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       .set({ text: input.text, updatedAt })
       .where(eq(memoryFactsTable.id, input.id))
       .run();
-    await this.writeEmbedding(input.id, input.text);
-    return { ...toMemoryRecord(row), text: input.text, updatedAt };
+    const embedding = await this.writeEmbedding(input.id, input.text);
+    return { ...toMemoryRecord(row), text: input.text, updatedAt, ...embedding };
   }
 
   projectForWindow(scopeId: MemoryScopeId, input: SemanticProjectInput): Promise<string> {
@@ -228,6 +232,14 @@ export class OrgSemanticPort implements SemanticMemoryPort {
     return Promise.resolve(true);
   }
 
+  removeThreadFacts(orgId: string, threadId: string): Promise<void> {
+    this.db
+      .delete(memoryFactsTable)
+      .where(and(eq(memoryFactsTable.orgId, orgId), eq(memoryFactsTable.threadId, threadId)))
+      .run();
+    return Promise.resolve();
+  }
+
   private findKeyed(
     scopeId: MemoryScopeId,
     scope: SemanticScope,
@@ -297,32 +309,23 @@ export class OrgSemanticPort implements SemanticMemoryPort {
     }
   }
 
-  private async writeEmbedding(id: string, text: string): Promise<void> {
+  private async writeEmbedding(id: string, text: string): Promise<EmbeddingWriteResult> {
     const model = this.embedModel();
     if (model === undefined || this.embeddings === undefined) {
-      return;
+      return { embeddingModel: null, embeddingError: null };
     }
     try {
       const [vec] = await this.embeddings.embed([text]);
       if (vec === undefined) {
-        this.clearEmbedding(id);
-        return;
+        return {
+          embeddingModel: null,
+          embeddingError: storeEmbeddingFailure(this.db, id, new Error('no embedding returned')),
+        };
       }
-      this.db
-        .update(memoryFactsTable)
-        .set({ embedding: encodeEmbedding(vec), embeddingModel: model })
-        .where(eq(memoryFactsTable.id, id))
-        .run();
-    } catch {
-      this.clearEmbedding(id);
+      storeEmbedding(this.db, id, vec, model);
+      return { embeddingModel: model, embeddingError: null };
+    } catch (error) {
+      return { embeddingModel: null, embeddingError: storeEmbeddingFailure(this.db, id, error) };
     }
-  }
-
-  private clearEmbedding(id: string): void {
-    this.db
-      .update(memoryFactsTable)
-      .set({ embedding: null, embeddingModel: null })
-      .where(eq(memoryFactsTable.id, id))
-      .run();
   }
 }

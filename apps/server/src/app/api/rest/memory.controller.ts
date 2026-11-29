@@ -22,6 +22,8 @@ import {
   ListSemanticQuerySchema,
   type MemorySettingsBody,
   MemorySettingsBodySchema,
+  type MemoryStatusQuery,
+  MemoryStatusQuerySchema,
   UpdateSemanticBodySchema,
   UpsertPinBodySchema,
   UpsertSemanticBodySchema,
@@ -39,6 +41,8 @@ import {
 import { ListPinsUseCase } from '../../application/memory/list-pins.use-case.ts';
 import { ListPromotionsUseCase } from '../../application/memory/list-promotions.use-case.ts';
 import { ListSemanticUseCase } from '../../application/memory/list-semantic.use-case.ts';
+import { ReindexMemoryUseCase } from '../../application/memory/reindex-memory.use-case.ts';
+import { ReindexSemanticUseCase } from '../../application/memory/reindex-semantic.use-case.ts';
 import { RejectPromotionUseCase } from '../../application/memory/reject-promotion.use-case.ts';
 import { RunMemoryPassUseCase } from '../../application/memory/run-memory-pass.use-case.ts';
 import { UpdateSemanticUseCase } from '../../application/memory/update-semantic.use-case.ts';
@@ -46,6 +50,7 @@ import { UpsertMemorySettingsUseCase } from '../../application/memory/upsert-mem
 import { UpsertPinUseCase } from '../../application/memory/upsert-pin.use-case.ts';
 import { UpsertSemanticUseCase } from '../../application/memory/upsert-semantic.use-case.ts';
 import type { PromotionFactRow } from '../../domain/agent/agent-memory.port.ts';
+import { streamJobSse } from './sse-job.ts';
 
 @Controller('orgs/:orgId/agents/:agentId')
 export class MemoryController {
@@ -60,6 +65,8 @@ export class MemoryController {
     private readonly listPromotions: ListPromotionsUseCase,
     private readonly approvePromotion: ApprovePromotionUseCase,
     private readonly rejectPromotion: RejectPromotionUseCase,
+    private readonly reindexSemantic: ReindexSemanticUseCase,
+    private readonly reindex: ReindexMemoryUseCase,
   ) {}
 
   @Get('pins')
@@ -131,6 +138,27 @@ export class MemoryController {
     return this.deleteSemantic.execute({ orgId, agentId, id });
   }
 
+  @Post('semantic/:id/reindex')
+  @HttpCode(200)
+  reindexSemanticFact(
+    @Param('orgId') orgId: string,
+    @Param('agentId') agentId: string,
+    @Param('id') id: string,
+  ): Promise<MemoryRecord> {
+    return this.reindexSemantic.execute({ orgId, agentId, id });
+  }
+
+  @Post('memory/reindex')
+  reindexAgentMemory(@Param('orgId') orgId: string, @Param('agentId') agentId: string): Response {
+    return streamJobSse('reindex.result', 'Memory reindex failed', (emit) =>
+      this.reindex.execute({
+        orgId,
+        agentId,
+        onProgress: (progress) => emit('reindex.progress', JSON.stringify(progress)),
+      }),
+    );
+  }
+
   @Get('memory/promotions')
   promotions(
     @Param('orgId') orgId: string,
@@ -169,8 +197,11 @@ export class MemoryStatusController {
   ) {}
 
   @Get('status')
-  status(@Param('orgId') orgId: string): Promise<MemoryEmbeddingsStatus> {
-    return this.memoryStatus.execute(orgId);
+  status(
+    @Param('orgId') orgId: string,
+    @Query(MemoryStatusQuerySchema) query: MemoryStatusQuery,
+  ): Promise<MemoryEmbeddingsStatus> {
+    return this.memoryStatus.execute(orgId, query.agentId);
   }
 
   @Post('run')

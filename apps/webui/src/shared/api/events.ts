@@ -6,6 +6,7 @@ import type {
   EventsWatchFleetFrame,
   EventsWatchIndexStateFrame,
   EventsWatchMaterializationFrame,
+  EventsWatchMemoryFactsFrame,
   EventsWatchReleaseFrame,
   EventsWatchResyncFrame,
   EventsWatchSkillsFrame,
@@ -113,6 +114,27 @@ export function watchResync(
     (data) => {
       try {
         onResync(JSON.parse(data) as EventsWatchResyncFrame);
+      } catch {
+        // ignore malformed frames
+      }
+    },
+    { orgId },
+  );
+}
+
+export function watchMemoryFacts(
+  orgId: string,
+  onFrame: (frame: EventsWatchMemoryFactsFrame) => void,
+): () => void {
+  return watchEventSource(
+    eventsWatchUrl,
+    'memory-facts-changed',
+    (data) => {
+      try {
+        const frame = JSON.parse(data) as EventsWatchMemoryFactsFrame;
+        if (frame.orgId === orgId) {
+          onFrame(frame);
+        }
       } catch {
         // ignore malformed frames
       }

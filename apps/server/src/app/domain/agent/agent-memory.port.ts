@@ -14,11 +14,41 @@ export abstract class AgentPinStorePort {
   abstract remove(scope: MemoryScopeId, key: string): Promise<void>;
 }
 
+export interface MemoryIndexStats {
+  model: string | null;
+  total: number;
+  current: number;
+  stale: number;
+  missing: number;
+  failed: number;
+}
+
+export interface MemoryReindexProgress {
+  model: string;
+  total: number;
+  done: number;
+  failed: number;
+}
+
+export interface MemoryReindexResult {
+  model: string;
+  reindexed: number;
+  failed: number;
+}
+
 export abstract class AgentSemanticStorePort {
   abstract list(scope: MemoryScopeId, query: SemanticListQuery): Promise<MemoryRecord[]>;
   abstract upsert(scope: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord>;
   abstract update(scope: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord>;
   abstract remove(scope: MemoryScopeId, id: string): Promise<void>;
+  abstract removeThreadFacts(orgId: string, threadId: string): Promise<void>;
+  abstract indexStats(orgId: string, agentName?: string): Promise<MemoryIndexStats>;
+  abstract reindexAll(
+    orgId: string,
+    agentName: string,
+    onProgress?: (progress: MemoryReindexProgress) => void,
+  ): Promise<MemoryReindexResult>;
+  abstract reindex(scope: MemoryScopeId, id: string): Promise<MemoryRecord>;
 }
 
 export type PromotionDecision = 'approved' | 'rejected';

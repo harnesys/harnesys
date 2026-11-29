@@ -8,7 +8,11 @@ import type {
   SemanticUpdateInput,
   SemanticUpsertInput,
 } from 'harnesys';
+import { MemorySettingsValidationException } from '../../domain/agent/agent-memory.error.ts';
 import type {
+  MemoryIndexStats,
+  MemoryReindexProgress,
+  MemoryReindexResult,
   PromotionDecision,
   PromotionFactRow,
   PromotionPendingInput,
@@ -37,12 +41,16 @@ import {
 import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { OrgPinPort } from '../runtime/packs/org-pin.port.ts';
 import { OrgSemanticPort } from '../runtime/packs/org-semantic.port.ts';
+import { indexStatsOf, reindexAllFacts, reindexFact } from '../runtime/packs/org-semantic-index.ts';
 
 export class AgentMemoryNotFoundException extends EntityNotFoundException {
   constructor(memoryId: string) {
     super(`Memory fact not found: ${memoryId}`, { memoryId });
   }
 }
+
+const NO_EMBEDDING_MODEL_MESSAGE =
+  'no embedding model available: add a model with kind "embed" in Models, then pin it in Memory settings';
 
 @Injectable()
 export class AgentMemoryAdapter extends AgentPinStorePort {
@@ -110,16 +118,77 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
     ).then(() => undefined);
   }
 
-  private semanticOf(scope: MemoryScopeId, db: OrgSqliteDb): OrgSemanticPort {
-    const embeddings = new StudioEmbeddings({
+  removeThreadFacts(orgId: string, threadId: string): Promise<void> {
+    return withOrgSqlite(this.layout, orgId, (db) =>
+      new OrgSemanticPort(db).removeThreadFacts(orgId, threadId),
+    ).then(() => undefined);
+  }
+
+  indexStats(orgId: string, agentName?: string): Promise<MemoryIndexStats> {
+    return Promise.resolve(
+      withOrgSqlite(this.layout, orgId, (db) =>
+        indexStatsOf(db, this.embedModelName(db, orgId), orgId, agentName),
+      ),
+    );
+  }
+
+  reindexAll(
+    orgId: string,
+    agentName: string,
+    onProgress?: (progress: MemoryReindexProgress) => void,
+  ): Promise<MemoryReindexResult> {
+    return withOrgSqlite(this.layout, orgId, async (db) => {
+      const model = this.embedModelName(db, orgId);
+      if (model === undefined) {
+        throw new MemorySettingsValidationException(NO_EMBEDDING_MODEL_MESSAGE);
+      }
+      return reindexAllFacts({
+        db,
+        embeddings: this.embeddingsFor(db, orgId),
+        model,
+        orgId,
+        agentName,
+        onProgress,
+      });
+    });
+  }
+
+  reindex(scope: MemoryScopeId, id: string): Promise<MemoryRecord> {
+    return withOrgSqlite(this.layout, scope.orgId, async (db) => {
+      const model = this.embedModelName(db, scope.orgId);
+      if (model === undefined) {
+        throw new MemorySettingsValidationException(NO_EMBEDDING_MODEL_MESSAGE);
+      }
+      const record = await reindexFact(db, this.embeddingsFor(db, scope.orgId), model, scope, id);
+      if (record === null) {
+        throw new AgentMemoryNotFoundException(id);
+      }
+      return record;
+    });
+  }
+
+  private embedModelName(db: OrgSqliteDb, orgId: string): string | undefined {
+    const embeddings = this.embeddingsFor(db, orgId);
+    return embeddings.available() ? embeddings.resolvedModel?.()?.model : undefined;
+  }
+
+  private embeddingsFor(db: OrgSqliteDb, orgId: string): StudioEmbeddings {
+    return new StudioEmbeddings({
       providers: this.providers,
       models: this.models,
-      orgId: scope.orgId,
-      modelRef: this.pinnedEmbeddingRef(db, scope.orgId),
+      orgId,
+      modelRef: this.pinnedEmbeddingRef(db, orgId),
       resolveApiKey: (provider) =>
-        resolveProviderApiKey(this.secrets, scope.orgId, provider.id, provider.apiKey),
+        resolveProviderApiKey(this.secrets, orgId, provider.id, provider.apiKey),
     });
-    return new OrgSemanticPort(db, embeddings);
+  }
+
+  private portOf(db: OrgSqliteDb, orgId: string): OrgSemanticPort {
+    return new OrgSemanticPort(db, this.embeddingsFor(db, orgId));
+  }
+
+  private semanticOf(scope: MemoryScopeId, db: OrgSqliteDb): OrgSemanticPort {
+    return this.portOf(db, scope.orgId);
   }
 
   private pinnedEmbeddingRef(db: OrgSqliteDb, orgId: string): EmbeddingModelRef | undefined {

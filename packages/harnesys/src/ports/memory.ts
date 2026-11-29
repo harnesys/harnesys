@@ -34,6 +34,8 @@ export interface MemoryRecord {
   threadId?: string;
   accessCount?: number;
   lastAccessedAt?: string | null;
+  embeddingModel?: string | null;
+  embeddingError?: string | null;
 }
 export interface SemanticListQuery {
   scope?: SemanticScope;

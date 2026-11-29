@@ -1,6 +1,8 @@
 import type { MemoryRecord, PinRecord, SemanticScope } from '@harnesys/studio-shared';
 import { queryOptions } from '@tanstack/react-query';
-import { apiJson } from './client';
+import { ApiError, apiJson, apiUrl } from './client';
+import { authenticatedFetch } from './session';
+import { readSse } from './sse-read';
 export interface UpsertPinBody {
   text: string;
 }
@@ -22,6 +24,13 @@ export function agentPinsQueryKey(projectId: string, agentId: string) {
 }
 export function agentSemanticQueryKey(projectId: string, agentId: string, scope?: SemanticScope) {
   return ['projects', projectId, 'agents', agentId, 'semantic', scope ?? 'all'] as const;
+}
+export function isAgentSemanticListQuery(orgId: string) {
+  return (queryKey: readonly unknown[]): boolean =>
+    queryKey[0] === 'projects' &&
+    queryKey[1] === orgId &&
+    queryKey[2] === 'agents' &&
+    queryKey[4] === 'semantic';
 }
 export function listAgentPins(projectId: string, agentId: string) {
   return apiJson<PinRecord[]>(`/api/orgs/${projectId}/agents/${agentId}/pins`);
@@ -109,23 +118,48 @@ export interface MemoryLastPassStatus {
   at: string;
   summary: string;
 }
+export interface MemoryIndexStatus {
+  model: string | null;
+  total: number;
+  current: number;
+  stale: number;
+  missing: number;
+  failed: number;
+}
 export interface MemoryStatusResponse {
   embeddingsAvailable: boolean;
   embedding: MemoryEmbeddingStatus | null;
   embedPinned: boolean;
+  indexing: MemoryIndexStatus;
   decision: MemoryEmbeddingStatus | null;
   decisionPinned: boolean;
   lastPass: MemoryLastPassStatus | null;
+}
+export interface MemoryReindexResult {
+  model: string;
+  reindexed: number;
+  failed: number;
+}
+export interface MemoryReindexProgress {
+  model: string;
+  total: number;
+  done: number;
+  failed: number;
 }
 export interface SaveMemorySettingsBody {
   embedModelId?: string | null;
   decisionModelId?: string | null;
 }
-export function memoryStatusQueryKey(orgId: string) {
-  return ['orgs', orgId, 'memory', 'status'] as const;
+export function memoryStatusQueryKey(orgId: string, agentId?: string) {
+  return agentId === undefined
+    ? (['orgs', orgId, 'memory', 'status'] as const)
+    : (['orgs', orgId, 'memory', 'status', agentId] as const);
 }
-export function getMemoryStatus(orgId: string) {
-  return apiJson<MemoryStatusResponse>(`/api/orgs/${encodeURIComponent(orgId)}/memory/status`);
+export function getMemoryStatus(orgId: string, agentId?: string) {
+  const suffix = agentId ? `?agentId=${encodeURIComponent(agentId)}` : '';
+  return apiJson<MemoryStatusResponse>(
+    `/api/orgs/${encodeURIComponent(orgId)}/memory/status${suffix}`,
+  );
 }
 export function saveMemorySettings(orgId: string, body: SaveMemorySettingsBody) {
   return apiJson<MemoryStatusResponse>(`/api/orgs/${encodeURIComponent(orgId)}/memory/settings`, {
@@ -138,10 +172,60 @@ export function runMemoryPass(orgId: string) {
     method: 'POST',
   });
 }
-export function memoryStatusQuery(orgId: string) {
+export function reindexMemoryStream(
+  orgId: string,
+  agentId: string,
+  onProgress: (progress: MemoryReindexProgress) => void,
+  signal?: AbortSignal,
+): Promise<MemoryReindexResult> {
+  return (async () => {
+    const response = await authenticatedFetch(
+      apiUrl(
+        `/api/orgs/${encodeURIComponent(orgId)}/agents/${encodeURIComponent(agentId)}/memory/reindex`,
+      ),
+      {
+        method: 'POST',
+        headers: new Headers({ Accept: 'text/event-stream' }),
+        signal,
+      },
+    );
+    if (!response.ok) {
+      let message = response.statusText || 'Reindex failed';
+      try {
+        const body = (await response.json()) as { message?: string };
+        if (body.message) {
+          message = body.message;
+        }
+      } catch {}
+      throw new ApiError(response.status, message);
+    }
+    let result: MemoryReindexResult | null = null;
+    for await (const frame of readSse(response)) {
+      if (frame.event === 'reindex.progress') {
+        onProgress(JSON.parse(frame.data) as MemoryReindexProgress);
+      } else if (frame.event === 'reindex.result') {
+        result = JSON.parse(frame.data) as MemoryReindexResult;
+      } else if (frame.event === 'error') {
+        const body = JSON.parse(frame.data) as { message?: string };
+        throw new Error(body.message ?? 'Reindex failed');
+      }
+    }
+    if (result === null) {
+      throw new Error('Reindex stream ended without a result');
+    }
+    return result;
+  })();
+}
+export function reindexAgentSemantic(projectId: string, agentId: string, id: string) {
+  return apiJson<MemoryRecord>(
+    `/api/orgs/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/semantic/${encodeURIComponent(id)}/reindex`,
+    { method: 'POST' },
+  );
+}
+export function memoryStatusQuery(orgId: string, agentId?: string) {
   return queryOptions({
-    queryKey: memoryStatusQueryKey(orgId),
-    queryFn: () => getMemoryStatus(orgId),
+    queryKey: memoryStatusQueryKey(orgId, agentId),
+    queryFn: () => getMemoryStatus(orgId, agentId),
     staleTime: 30000,
     enabled: Boolean(orgId),
   });

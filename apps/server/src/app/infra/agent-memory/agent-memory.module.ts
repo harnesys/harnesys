@@ -6,6 +6,7 @@ import {
   OrgMemorySettingsPort,
 } from '../../domain/agent/agent-memory.port.ts';
 import { MemoryCrawlerPort } from '../../domain/agent/memory-crawler.port.ts';
+import { MemoryEventsPort } from '../../domain/agent/memory-events.port.ts';
 import { AgentModule } from '../agent/agent.module.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { MemoryCrawler } from '../memory/memory-crawler.ts';
@@ -17,6 +18,7 @@ import {
   AgentSemanticAdapter,
   OrgMemorySettingsAdapter,
 } from './agent-memory.adapter.ts';
+import { MemoryEventsAdapter } from './memory-events.adapter.ts';
 
 @Module({
   global: true,
@@ -27,6 +29,8 @@ import {
     AgentPromotionAdapter,
     OrgMemorySettingsAdapter,
     MemoryCrawler,
+    MemoryEventsAdapter,
+    { provide: MemoryEventsPort, useClass: MemoryEventsAdapter },
     {
       provide: AgentPinStorePort,
       useFactory: (adapter: AgentMemoryAdapter) => adapter,
@@ -56,6 +60,7 @@ import {
     OrgMemorySettingsPort,
     MemoryCrawler,
     MemoryCrawlerPort,
+    MemoryEventsPort,
   ],
 })
 export class AgentMemoryModule {}

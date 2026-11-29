@@ -34,6 +34,8 @@ export function toMemoryRecord(row: MemoryFactRow): MemoryRecord {
     threadId: row.threadId ?? undefined,
     accessCount: row.accessCount,
     lastAccessedAt: row.lastAccessedAt,
+    embeddingModel: row.embedding === null ? null : row.embeddingModel,
+    embeddingError: row.embedError,
   };
 }
 

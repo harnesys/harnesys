@@ -10,6 +10,7 @@ import type {
   EventsWatchGitSummaryFrame,
   EventsWatchIndexStateFrame,
   EventsWatchMaterializationFrame,
+  EventsWatchMemoryFactsFrame,
   EventsWatchReleaseFrame,
   EventsWatchSkillsFrame,
   EventsWatchSourceChangeFrame,
@@ -21,6 +22,8 @@ import type {
   KnowledgeIndexState,
   TerminalWatchEvent,
 } from '@harnesys/studio-shared';
+import type { MemoryFactsChangedEvent } from '../../domain/agent/memory-events.port.ts';
+import { MemoryEventsPort } from '../../domain/agent/memory-events.port.ts';
 import type { ApprovalRecord } from '../../domain/approval/approval.ts';
 import type { ApprovalEvent } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
@@ -69,6 +72,7 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
     private readonly releaseEvents: ReleaseEventsPort,
     private readonly terminalEvents: TerminalEventsPort,
     private readonly automationEvents: AutomationEventsPort,
+    private readonly memoryEvents: MemoryEventsPort,
   ) {}
 
   onModuleInit(): void {
@@ -89,6 +93,7 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
       this.releaseEvents.subscribe((frame) => this.publishRelease(frame)),
       this.terminalEvents.subscribe((orgId, event) => this.publishTerminal(orgId, event)),
       this.automationEvents.subscribe((frame) => this.publishAutomation(frame)),
+      this.memoryEvents.subscribe((frame) => this.publishMemoryFacts(frame)),
     ];
   }
 
@@ -209,6 +214,19 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
       action: frame.action,
     };
     this.hub.publish(frame.orgId, 'automations-changed', watchFrame);
+  }
+
+  private publishMemoryFacts(frame: MemoryFactsChangedEvent & { orgId: string }): void {
+    const watchFrame: EventsWatchMemoryFactsFrame = {
+      orgId: frame.orgId,
+      type: 'memory-facts-changed',
+      agentName: frame.agentName,
+      phase: frame.phase,
+      ...(frame.done === undefined ? {} : { done: frame.done }),
+      ...(frame.total === undefined ? {} : { total: frame.total }),
+      ...(frame.failed === undefined ? {} : { failed: frame.failed }),
+    };
+    this.hub.publish(frame.orgId, 'memory-facts-changed', watchFrame);
   }
 
   private publishMaterialization(event: MaterializationChangedEvent): void {

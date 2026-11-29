@@ -43,7 +43,7 @@ export function AgentMemoryPolicyPane({
       description="Agent memory policy for this agent."
     >
       <div className="flex flex-col gap-5">
-        <MemoryEmbeddingsSection orgId={orgId} />
+        <MemoryEmbeddingsSection orgId={orgId} agentId={agentId} />
         <MemoryBackgroundSection orgId={orgId} />
         <MemoryReadingSection policy={policy} patch={patch} disabled={gated} />
         <MemoryRelevanceSection policy={policy} patch={patch} disabled={gated} />

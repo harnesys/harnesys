@@ -49,6 +49,7 @@ export const memoryFactsTable = sqliteTable(
     supersededBy: text('superseded_by'),
     embedding: blob('embedding', { mode: 'buffer' }),
     embeddingModel: text('embedding_model'),
+    embedError: text('embed_error'),
   },
   (table) => ({
     lookupIdx: index('memory_facts_lookup_idx').on(

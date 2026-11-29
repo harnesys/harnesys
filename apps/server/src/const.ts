@@ -68,11 +68,11 @@ export const DEFAULT_CHUNK_CHARS = 1200;
 export const DEFAULT_OVERLAP = 150;
 export const EMBEDDING_ERROR_PREVIEW_CHARS = 240;
 export const KNOWLEDGE_EMBED_BATCH_SIZE = 64;
+export const MEMORY_EMBED_BATCH_SIZE = 16;
 export const FILES_WATCHER_DEBOUNCE_MS = 200;
 export const KNOWLEDGE_WATCH_ENSURE_INTERVAL_MS = 30_000;
 export const KNOWLEDGE_INDEX_SLOW_FILE_MS = 5000;
 export const KNOWLEDGE_EMBED_SLOW_MS = 8000;
-export const OLLAMA_EMBED_KEEP_ALIVE = '10m';
 
 export const KNOWLEDGE_TEXT_EXTS = new Set([
   '.txt',

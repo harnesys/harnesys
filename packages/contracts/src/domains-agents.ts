@@ -203,6 +203,8 @@ export {
   MemoryRecordSourceSchema,
   type MemorySettingsBody,
   MemorySettingsBodySchema,
+  type MemoryStatusQuery,
+  MemoryStatusQuerySchema,
   type PinRecord,
   PinRecordSchema,
   type PinSource,

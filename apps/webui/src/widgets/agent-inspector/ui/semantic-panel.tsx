@@ -1,4 +1,4 @@
-import type { SemanticScope } from '@harnesys/studio-shared';
+import type { MemoryRecord, SemanticScope } from '@harnesys/studio-shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlusIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -10,14 +10,23 @@ import {
   openAddSemanticDialog,
   openEditSemanticDialog,
   type SemanticDraft,
+  useMemoryIndexStore,
 } from '@/features/manage-agent-memory';
-import { agentSemanticQuery, deleteAgentSemantic, upsertAgentSemantic } from '@/shared/api';
+import {
+  agentSemanticQuery,
+  deleteAgentSemantic,
+  memoryStatusQuery,
+  memoryStatusQueryKey,
+  reindexAgentSemantic,
+  upsertAgentSemantic,
+  watchMemoryFacts,
+} from '@/shared/api';
 import { studioFocusProjectId, useStudioLocation } from '@/shared/config/location';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { toast } from '@/shared/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
-import { MemoryRow } from './memory-row';
+import { type MemoryIndexState, MemoryRow } from './memory-row';
 import { Section, SectionEmpty } from './section';
 
 const SCOPES: ReadonlyArray<{
@@ -28,6 +37,30 @@ const SCOPES: ReadonlyArray<{
   { value: 'long', label: 'Long' },
   { value: 'session', label: 'Session' },
 ];
+
+function indexStateOf(row: MemoryRecord, model: string | null): MemoryIndexState {
+  if (row.embeddingModel) {
+    return model !== null && row.embeddingModel === model ? 'indexed' : 'stale';
+  }
+  return row.embeddingError ? 'failed' : 'missing';
+}
+
+function indexHintOf(state: MemoryIndexState, row: MemoryRecord, model: string | null): string {
+  if (state === 'indexed') {
+    return `Indexed for semantic retrieval (${row.embeddingModel})`;
+  }
+  if (state === 'stale') {
+    return row.embeddingModel
+      ? `Indexed with an older model (${row.embeddingModel}) — reindex to make it searchable`
+      : 'Not indexed for semantic retrieval — reindex to make it searchable';
+  }
+  if (state === 'failed') {
+    return `Embedding failed and was not retried: ${row.embeddingError}`;
+  }
+  return model === null
+    ? 'Not indexed — no embedding model configured'
+    : 'Not indexed for semantic retrieval — reindex to make it searchable';
+}
 
 export function SemanticPanel({ agent }: { agent: Agent }) {
   const projectId = studioFocusProjectId(useStudioLocation().focus);
@@ -43,6 +76,14 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
     ...agentSemanticQuery(projectId ?? '', agent.id, { scope: filterScope }),
     enabled: Boolean(projectId),
   });
+  const status = useQuery({
+    ...memoryStatusQuery(projectId ?? ''),
+    enabled: Boolean(projectId),
+  });
+  const embedModel = status.data?.embedding?.model ?? null;
+  const indexingProgress = useMemoryIndexStore((state) =>
+    projectId ? state.progress[`${projectId}:${agent.name}`] : undefined,
+  );
   const rows = query.data ?? [];
   let hint: string | undefined;
   if (streaming) {
@@ -58,6 +99,31 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
     }
     wasStreaming.current = streaming;
   }, [streaming, projectId, agent.id, queryClient]);
+  useEffect(() => {
+    if (!projectId) {
+      return;
+    }
+    return watchMemoryFacts(projectId, (frame) => {
+      if (frame.agentName !== agent.name) {
+        return;
+      }
+      useMemoryIndexStore
+        .getState()
+        .setProgress(
+          projectId,
+          agent.name,
+          frame.phase === 'progress'
+            ? { done: frame.done ?? 0, total: frame.total ?? 0, failed: frame.failed ?? 0 }
+            : null,
+        );
+      if (frame.phase === 'done') {
+        void queryClient.invalidateQueries({
+          queryKey: ['projects', projectId, 'agents', agent.id, 'semantic'],
+        });
+        void queryClient.invalidateQueries({ queryKey: memoryStatusQueryKey(projectId) });
+      }
+    });
+  }, [projectId, agent.id, agent.name, queryClient]);
   async function invalidate() {
     if (!projectId) {
       return;
@@ -102,7 +168,19 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
       toast.add({ title: 'Memory deleted' });
     },
   });
-  const busy = save.isPending || remove.isPending;
+  const reindex = useMutation({
+    mutationFn: (id: string) => {
+      if (!projectId) {
+        throw new Error('No project');
+      }
+      return reindexAgentSemantic(projectId, agent.id, id);
+    },
+    onSuccess: async () => {
+      await invalidate();
+      await queryClient.invalidateQueries({ queryKey: memoryStatusQueryKey(projectId ?? '') });
+    },
+  });
+  const busy = save.isPending || remove.isPending || reindex.isPending;
   let content: ReactNode;
   if (query.isPending) {
     content = (
@@ -118,6 +196,10 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
       <div className="flex flex-col gap-0.5">
         {rows.map((row) => {
           const title = row.key ?? row.id.slice(0, 8);
+          const indexState = indexStateOf(row, embedModel);
+          const indexing =
+            (reindex.isPending && reindex.variables === row.id) ||
+            (indexingProgress !== undefined && indexState !== 'indexed');
           return (
             <MemoryRow
               key={row.id}
@@ -128,6 +210,9 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
               badge={row.scope}
               busy={busy}
               testId={`semantic-${row.id}`}
+              indexState={indexState}
+              indexHint={indexHintOf(indexState, row, embedModel)}
+              indexing={indexing}
               onEdit={() => {
                 void openEditSemanticDialog(row).then((draft) => {
                   if (draft) {
@@ -142,6 +227,9 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
                   }
                 });
               }}
+              {...(indexState !== 'indexed' && embedModel !== null
+                ? { onReindex: () => reindex.mutate(row.id) }
+                : {})}
             />
           );
         })}

@@ -6,6 +6,8 @@ import { GetMemoryStatusUseCase } from './get-memory-status.use-case.ts';
 import { ListPinsUseCase } from './list-pins.use-case.ts';
 import { ListPromotionsUseCase } from './list-promotions.use-case.ts';
 import { ListSemanticUseCase } from './list-semantic.use-case.ts';
+import { ReindexMemoryUseCase } from './reindex-memory.use-case.ts';
+import { ReindexSemanticUseCase } from './reindex-semantic.use-case.ts';
 import { RejectPromotionUseCase } from './reject-promotion.use-case.ts';
 import { RunMemoryPassUseCase } from './run-memory-pass.use-case.ts';
 import { UpdateSemanticUseCase } from './update-semantic.use-case.ts';
@@ -24,6 +26,8 @@ const useCases = [
   GetMemoryStatusUseCase,
   UpsertMemorySettingsUseCase,
   RunMemoryPassUseCase,
+  ReindexMemoryUseCase,
+  ReindexSemanticUseCase,
   ListPromotionsUseCase,
   ApprovePromotionUseCase,
   RejectPromotionUseCase,

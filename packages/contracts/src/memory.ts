@@ -26,6 +26,8 @@ export const MemoryRecordSchema = z.object({
   updatedAt: z.string().min(1),
   source: MemoryRecordSourceSchema,
   threadId: z.string().optional(),
+  embeddingModel: z.string().min(1).nullable().optional(),
+  embeddingError: z.string().nullable().optional(),
 });
 export type MemoryRecord = z.infer<typeof MemoryRecordSchema>;
 
@@ -58,3 +60,8 @@ export const MemorySettingsBodySchema = z.object({
   decisionModelId: z.string().trim().min(1).nullable().optional(),
 });
 export type MemorySettingsBody = z.infer<typeof MemorySettingsBodySchema>;
+
+export const MemoryStatusQuerySchema = z.object({
+  agentId: z.string().trim().min(1).optional(),
+});
+export type MemoryStatusQuery = z.infer<typeof MemoryStatusQuerySchema>;

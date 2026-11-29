@@ -19,6 +19,7 @@ export {
   watchKnowledgeIndexState,
   watchKnowledgeIndexStates,
   watchMaterializationChanged,
+  watchMemoryFacts,
   watchSourceChanges,
   watchThreadErrors,
 } from './events';

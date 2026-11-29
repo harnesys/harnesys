@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { AgentSemanticStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { AttachmentStoragePort } from '../../domain/thread/attachment-storage.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
@@ -20,6 +21,7 @@ export class DeleteThreadUseCase {
     private readonly layout: HostFsLayoutPort,
     private readonly executor: LocalExecutorPort,
     private readonly triggerInstances: TriggerInstanceRepositoryPort,
+    private readonly semantic: AgentSemanticStorePort,
   ) {}
 
   async execute(request: DeleteThreadRequest): Promise<void> {
@@ -30,6 +32,7 @@ export class DeleteThreadUseCase {
     await this.cancelActiveRun(request.orgId, request.threadId);
     this.disableThreadTriggers(request.orgId, request.threadId);
     this.threads.delete(request.orgId, request.threadId);
+    await this.semantic.removeThreadFacts(request.orgId, request.threadId);
     await this.storage.removeThread(this.layout.threadDir(request.orgId, request.threadId));
   }
 

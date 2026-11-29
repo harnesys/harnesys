@@ -3,6 +3,7 @@ export { isPathBlocked } from './src/adapters/actions/path-blocklist.ts';
 export { canonicalizePath, displayPath } from './src/adapters/actions/path-resolve.ts';
 export type { CallModelResult, StreamChunk } from './src/adapters/ai-llm-adapter.ts';
 export { callModel } from './src/adapters/ai-llm-adapter.ts';
+export { buildEmbeddingModel } from './src/adapters/ai-llm-provider.ts';
 export { InMemoryModelQuota } from './src/adapters/in-memory-model-quota.ts';
 export { InMemoryRunEventStore } from './src/adapters/in-memory-run-event-store.ts';
 export { InMemoryRunLifecycleStore } from './src/adapters/in-memory-run-lifecycle-store.ts';

@@ -1,3 +1,7 @@
+export {
+  type MemoryIndexProgress,
+  useMemoryIndexStore,
+} from './model/memory-index-progress';
 export { confirmDeletePin, openAddPinDialog, openEditPinDialog } from './model/pin-dialogs';
 export type { PinDraft } from './model/pin-fields';
 export {
