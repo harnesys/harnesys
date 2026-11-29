@@ -307,8 +307,8 @@ function InlineThreadRow({
         <span className="block truncate font-mono text-[10px] text-muted-foreground/60 leading-snug">
           {formatDayTime(thread.updatedAt, timeZone)}
         </span>
-        {dot}
       </span>
+      {dot ? <span className="absolute right-2.5 bottom-2 flex">{dot}</span> : null}
     </SidebarRow>
   );
 }
