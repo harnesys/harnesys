@@ -201,7 +201,7 @@ Bus glob + isolation + declaration acceptance; catalog listing (declared-only, a
 ## Live verification prompts (dev stand)
 
 A — event-driven wakeup (runs): "Call automation_events. Then automation_create WITHOUT addonId: kind 'subscription', label 'watch-failures', config {events: 'platform:runs:failed'}, thread target = THIS thread. Start a run on another thread and make it fail. End your turn. When woken, report the fire text."
-Pass: new run here contains the platform:runs:failed fire text with runId; `automation_fires` shows outcome `fired` (or `queued`) with reason null. Fail: no wake; journal empty; `suppressed` reason `dedup` on a single failure.
+Pass: new run here contains the platform:runs:failed fire text with runId; `automation_fires` shows outcome `fired` (or `queued`) with reason null. Fail: no wake; journal empty (no row for the instance); a second identical failure fires again with no journal row (dedup refusals never journal by design).
 
 B — issue lifecycle: "issue_create, then automation_create without addonId: kind 'subscription', config {events: 'platform:issues:*', filters: '{\"issue.id\": \"<id>\"}'}, thread target = THIS thread. Move the issue, add a comment, close it, then delete it. End your turn. When woken, report each change."
 Pass: separate wakes for status (new statusKey in text), comment (comment text), closed, deleted; filters held the scope to that issue. Fail: one coalesced run; fires for other issues.
