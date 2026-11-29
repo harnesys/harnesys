@@ -75,7 +75,12 @@ export function coalesceStreamDeltas(events: SessionEvent[]): SessionEvent[] {
   }
   return out;
 }
-const IDENTITY_FIELDS = ['clientEventId', 'threadSeq', 'runId', 'seq'] as const;
+
+function clientEventIdOf(event: SessionEvent): string | undefined {
+  return 'clientEventId' in event ? event.clientEventId : undefined;
+}
+
+type IdentityEvent = SessionEvent & { clientEventId?: string };
 
 export function mergeIncomingEvent(
   existing: SessionEvent | undefined,
@@ -88,12 +93,12 @@ export function mergeIncomingEvent(
   if (merged !== null) {
     return merged;
   }
-  const next: Record<string, unknown> = { ...incoming };
-  const previous = existing as Record<string, unknown>;
-  for (const field of IDENTITY_FIELDS) {
-    if (next[field] === undefined && previous[field] !== undefined) {
-      next[field] = previous[field];
-    }
-  }
-  return next as SessionEvent;
+  const next: IdentityEvent = {
+    ...incoming,
+    clientEventId: clientEventIdOf(incoming) ?? clientEventIdOf(existing),
+    threadSeq: incoming.threadSeq ?? existing.threadSeq,
+    runId: incoming.runId ?? existing.runId,
+    seq: incoming.seq ?? existing.seq,
+  };
+  return next;
 }
