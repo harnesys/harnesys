@@ -5,6 +5,7 @@ import { DeskModule } from '../desk/desk.module.ts';
 import { FleetHubModule } from '../fleet-hub/fleet-hub.module.ts';
 import { IssueInfraModule } from '../issues/issue.module.ts';
 import { KnowledgeModule } from '../knowledge/knowledge.module.ts';
+import { NotificationsInfraModule } from '../notifications/notifications.module.ts';
 import { PlanModule } from '../plan/plan.module.ts';
 import { ReleaseModule } from '../release/release.module.ts';
 import { SkillsModule } from '../skills/skills.module.ts';
@@ -29,6 +30,7 @@ import { EVENTS_WATCH_HUB_OPTIONS, EventsWatchHub } from './events-watch-hub.ts'
     FleetHubModule,
     ReleaseModule,
     TerminalModule,
+    NotificationsInfraModule,
   ],
   providers: [
     { provide: EventsWatchHubPort, useClass: EventsWatchHub },

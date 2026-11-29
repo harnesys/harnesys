@@ -1,5 +1,11 @@
 import type { NotificationField } from '@harnesys/contracts';
 
+export const NOTIFICATION_LIST_DEFAULT_LIMIT = 50;
+export const NOTIFICATION_LIST_MAX_LIMIT = 500;
+
+export const INBOX_CHANNEL = 'inbox';
+export const INBOX_CHANNEL_OWNER = 'platform';
+
 export interface NotificationRecord {
   id: string;
   orgId: string;

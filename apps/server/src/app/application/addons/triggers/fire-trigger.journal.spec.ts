@@ -4,6 +4,7 @@ import {
   FakeDispatch,
   FakeLocalExecutor,
   FakeMetrics,
+  FakeNotificationDispatch,
   FakeRegistry,
   FakeTriggerWorkspace,
   InMemoryTriggers,
@@ -73,6 +74,7 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     new FakeTriggerWorkspace(),
     scripts.useCase,
     new FakeLocalExecutor(),
+    new FakeNotificationDispatch(),
     new NullLogger(),
   );
   return { useCase, triggers, dispatch, scripts };

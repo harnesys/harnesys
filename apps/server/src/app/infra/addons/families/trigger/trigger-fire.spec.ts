@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   FakeLocalExecutor,
   FakeMetrics,
+  FakeNotificationDispatch,
   FakeRegistry,
   FakeTriggerWorkspace,
 } from '../../../../application/addons/addons.fakes.ts';
@@ -25,6 +26,7 @@ describe('trigger fire service', () => {
         new FakeTriggerWorkspace(),
         buildTriggerScripts(instances).useCase,
         new FakeLocalExecutor(),
+        new FakeNotificationDispatch(),
         new FakeLogger(),
       ),
       new FakeLogger(),

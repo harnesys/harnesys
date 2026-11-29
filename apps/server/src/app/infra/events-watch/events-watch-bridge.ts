@@ -11,6 +11,7 @@ import type {
   EventsWatchIndexStateFrame,
   EventsWatchMaterializationFrame,
   EventsWatchMemoryFactsFrame,
+  EventsWatchNotificationFrame,
   EventsWatchReleaseFrame,
   EventsWatchSkillsFrame,
   EventsWatchSourceChangeFrame,
@@ -35,6 +36,10 @@ import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { KnowledgeIndexEventsPort } from '../../domain/knowledge/knowledge-index-events.port.ts';
+import {
+  type NotificationEvent,
+  NotificationEventsPort,
+} from '../../domain/notifications/notification-events.port.ts';
 import type { PlanEvent } from '../../domain/plan/plan-events.port.ts';
 import { PlanEventsPort } from '../../domain/plan/plan-events.port.ts';
 import { ReleaseEventsPort } from '../../domain/release/release-events.port.ts';
@@ -73,6 +78,7 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
     private readonly terminalEvents: TerminalEventsPort,
     private readonly automationEvents: AutomationEventsPort,
     private readonly memoryEvents: MemoryEventsPort,
+    private readonly notificationEvents: NotificationEventsPort,
   ) {}
 
   onModuleInit(): void {
@@ -94,6 +100,7 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
       this.terminalEvents.subscribe((orgId, event) => this.publishTerminal(orgId, event)),
       this.automationEvents.subscribe((frame) => this.publishAutomation(frame)),
       this.memoryEvents.subscribe((frame) => this.publishMemoryFacts(frame)),
+      this.notificationEvents.subscribe((orgId, event) => this.publishNotification(orgId, event)),
     ];
   }
 
@@ -227,6 +234,15 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
       ...(frame.failed === undefined ? {} : { failed: frame.failed }),
     };
     this.hub.publish(frame.orgId, 'memory-facts-changed', watchFrame);
+  }
+
+  private publishNotification(orgId: string, event: NotificationEvent): void {
+    const frame: EventsWatchNotificationFrame = {
+      orgId,
+      type: 'created',
+      notification: event.notification,
+    };
+    this.hub.publish(orgId, 'notifications', frame);
   }
 
   private publishMaterialization(event: MaterializationChangedEvent): void {

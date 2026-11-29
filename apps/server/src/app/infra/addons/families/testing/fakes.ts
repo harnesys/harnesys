@@ -6,6 +6,7 @@ import {
   type AddonCallOptions,
   AddonCallPort,
   type HookDeliverParams,
+  type NotificationDeliverParams,
   type RouteCallParams,
   type SourceRequestMethod,
   type ToolCallParams,
@@ -215,5 +216,14 @@ export class FakeAddonCallPort extends AddonCallPort {
   ): Promise<JsonObject> {
     this.record(method, params, opts);
     return {};
+  }
+
+  override async notificationDeliver(
+    _orgId: string,
+    _addonId: string,
+    params: NotificationDeliverParams,
+    opts?: AddonCallOptions,
+  ): Promise<void> {
+    this.record('notification.deliver', params, opts);
   }
 }

@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { ListTriggerScriptRunsUseCase } from '../../application/addons/triggers/list-trigger-script-runs.use-case.ts';
 import { ManageTriggerInstanceUseCase } from '../../application/addons/triggers/manage-instance.use-case.ts';
 import { TestTriggerScriptUseCase } from '../../application/addons/triggers/test-trigger-script.use-case.ts';
-import { TriggerTargetSchema } from '../../application/addons/triggers/trigger-target.schema.ts';
+import { TriggerTargetUnionSchema } from '../../application/addons/triggers/trigger-target.schema.ts';
 import { principalUserId } from '../../application/threads/run-attribution.ts';
 import { AddonException } from '../../domain/addons/errors.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
@@ -36,14 +36,14 @@ const UpsertBodySchema = z.object({
   label: z.string().min(1),
   config: z.record(z.string(), z.unknown()).default({}),
   instructions: z.string().default(''),
-  target: TriggerTargetSchema.optional(),
+  target: TriggerTargetUnionSchema.optional(),
   enabled: z.boolean().default(true),
 });
 const PatchBodySchema = z.object({
   label: z.string().min(1).optional(),
   config: z.record(z.string(), z.unknown()).optional(),
   instructions: z.string().optional(),
-  target: TriggerTargetSchema.optional(),
+  target: TriggerTargetUnionSchema.optional(),
   enabled: z.boolean().optional(),
 });
 const TriggerPageQuerySchema = z.object({

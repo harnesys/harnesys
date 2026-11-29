@@ -17,6 +17,14 @@ import {
   type InstanceSnapshot,
   InstanceSupervisorPort,
 } from '../../domain/addons/ports/instance-supervisor.port.ts';
+import {
+  NotificationChannelCatalogPort,
+  type NotificationChannelDescriptor,
+} from '../../domain/addons/ports/notification-channel-catalog.port.ts';
+import {
+  type NotificationDispatchInput,
+  NotificationDispatchPort,
+} from '../../domain/addons/ports/notification-dispatch.port.ts';
 import { ClockPort } from '../../domain/apps/ports/clock.port.ts';
 import type { AccountView } from '../../domain/apps/records.ts';
 import { EventBusPort } from '../../domain/events/event-bus.port.ts';
@@ -244,6 +252,7 @@ export class NoopCalls extends AddonCallPort {
     this.calls.push(method);
     return {};
   }
+  async notificationDeliver(): Promise<void> {}
 }
 
 export interface TestManifest {
@@ -276,4 +285,32 @@ export function testManifest(overrides?: Partial<AddonManifest>): TestManifest {
     installedAt: new Date().toISOString(),
   };
   return { manifest, pkg };
+}
+
+export class FakeNotificationDispatch extends NotificationDispatchPort {
+  readonly delivered: NotificationDispatchInput[] = [];
+  outcome: 'notified' | 'failed' = 'notified';
+
+  override async deliver(input: NotificationDispatchInput): Promise<'notified' | 'failed'> {
+    this.delivered.push(input);
+    return this.outcome;
+  }
+}
+
+export class FakeChannelCatalog extends NotificationChannelCatalogPort {
+  items: NotificationChannelDescriptor[] = [inboxDescriptor()];
+
+  override channels(_orgId: string): NotificationChannelDescriptor[] {
+    return this.items;
+  }
+}
+
+function inboxDescriptor(): NotificationChannelDescriptor {
+  return {
+    addonId: 'platform',
+    kind: 'inbox',
+    title: 'Inbox',
+    configFields: [],
+    connection: { required: false, connected: true },
+  };
 }

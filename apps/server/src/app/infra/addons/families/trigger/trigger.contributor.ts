@@ -116,6 +116,8 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
       status: row.enabled ? 'active' : 'paused',
       threadId: typeof target.threadId === 'string' ? target.threadId : null,
       targetAgentId: typeof target.agentId === 'string' ? target.agentId : null,
+      targetKind: target.kind === 'notify' ? 'notify' : 'thread',
+      channel: typeof target.channel === 'string' ? target.channel : null,
       connection: {
         required: entry.descriptor.connection !== undefined,
         connected,

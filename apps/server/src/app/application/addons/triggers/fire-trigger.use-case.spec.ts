@@ -5,6 +5,7 @@ import {
   FakeDispatch,
   FakeLocalExecutor,
   FakeMetrics,
+  FakeNotificationDispatch,
   FakeRegistry,
   FakeTriggerWorkspace,
   InMemoryTriggers,
@@ -59,6 +60,7 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     new FakeTriggerWorkspace(),
     scripts.useCase,
     executor,
+    new FakeNotificationDispatch(),
     new NullLogger(),
   );
   return { useCase, triggers, dispatch, tracker, scripts, executor };
@@ -157,6 +159,7 @@ describe('FireTriggerUseCase', () => {
       new FakeTriggerWorkspace(),
       buildTriggerScripts(triggers).useCase,
       new FakeLocalExecutor(),
+      new FakeNotificationDispatch(),
       new NullLogger(),
     );
     expect((await fire(useCase, 'k1')).outcome).toBe('suppressed');

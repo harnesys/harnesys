@@ -22,6 +22,18 @@ export function mergeTriggerConfig(
   return config;
 }
 
+export function validateConfigFields(
+  fields: FieldSpec[],
+  values: Record<string, unknown>,
+): string[] {
+  const flat = flattenConfig(fields, values);
+  const config = { ...flat.values };
+  for (const key of flat.cleared) {
+    delete config[key];
+  }
+  return configIssues(fields, config, flat.groups);
+}
+
 export function normalizeTargetScripts(target: Record<string, unknown>): Record<string, unknown> {
   const scripts = target.scripts;
   if (scripts === null || typeof scripts !== 'object' || Array.isArray(scripts)) {

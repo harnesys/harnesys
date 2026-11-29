@@ -39,6 +39,7 @@ export function actionsOf(descriptor: TriggerDescriptor): AutomationActionDescri
 }
 
 export function toInstance(row: TriggerInstanceRow): AutomationInstance {
+  const target = parseObject(row.targetJson);
   return {
     instanceId: row.id,
     addonId: row.addonId,
@@ -47,7 +48,9 @@ export function toInstance(row: TriggerInstanceRow): AutomationInstance {
     enabled: row.enabled,
     instructions: row.instructions,
     config: parseObject(row.configJson) ?? {},
-    target: parseObject(row.targetJson),
+    target,
+    targetKind: target?.kind === 'notify' ? 'notify' : 'thread',
+    channel: typeof target?.channel === 'string' ? target.channel : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

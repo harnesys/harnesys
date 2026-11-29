@@ -37,6 +37,9 @@ export class SlowCalls extends AddonCallPort {
   override sourceRequest(): Promise<never> {
     return Promise.reject(new Error('not used'));
   }
+  override notificationDeliver(): Promise<never> {
+    return Promise.reject(new Error('not used'));
+  }
 
   override async transportTyping(
     _orgId: string,

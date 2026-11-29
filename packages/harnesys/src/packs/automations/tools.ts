@@ -4,6 +4,12 @@ import type { AutomationAdminPort } from '../../ports/automation-admin.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runGuard } from '../issues/run-guard.ts';
 import { createAutomationActionTool } from './action-tool.ts';
+import {
+  type AutomationCreateToolInput,
+  createPayloadOf,
+  type TargetFields,
+  targetPatchOf,
+} from './automation-target.ts';
 import { GATE_ARMS_SHAPE } from './gate-shape.ts';
 import { createScriptTools } from './script-tools.ts';
 import { createSubscriptionTools } from './subscription-tools.ts';
@@ -46,23 +52,6 @@ const WORKSPACE_SCHEMA: JsonSchema = {
     'Workspace binding: { kind: inherit | thread | folder { path } | source { sourceId, subpath? } | worktree { sourceId, worktreeId, subpath? } }. Applies to the target thread.',
 };
 
-interface TargetFields {
-  threadId?: string;
-  agentId?: string;
-  modeId?: string;
-  workspace?: Record<string, unknown>;
-  scripts?: Record<string, unknown>;
-}
-
-interface CreateInput extends TargetFields {
-  addonId?: string;
-  kind?: string;
-  label: string;
-  config?: Record<string, unknown>;
-  instructions?: string;
-  enabled?: boolean;
-}
-
 interface UpdateInput extends TargetFields {
   instanceId: string;
   label?: string;
@@ -79,49 +68,6 @@ interface EnabledInput {
 interface DeleteInput {
   instanceId: string;
   confirm?: boolean;
-}
-
-function scriptsOf(scripts: Record<string, unknown>): Record<string, unknown> {
-  return scripts.pre === undefined && scripts.post === undefined
-    ? {}
-    : { ...scripts, acknowledged: true };
-}
-
-function targetOf(input: TargetFields, scope: CapabilityScope): Record<string, unknown> {
-  const target: Record<string, unknown> = {
-    threadId: input.threadId ?? scope.threadId,
-    agentId: input.agentId ?? scope.agentId,
-  };
-  if (input.modeId !== undefined) {
-    target.modeId = input.modeId;
-  }
-  if (input.workspace !== undefined) {
-    target.workspace = input.workspace;
-  }
-  if (input.scripts !== undefined) {
-    target.scripts = scriptsOf(input.scripts);
-  }
-  return target;
-}
-
-function targetPatchOf(input: TargetFields): Record<string, unknown> | undefined {
-  const patch: Record<string, unknown> = {};
-  if (input.threadId !== undefined) {
-    patch.threadId = input.threadId;
-  }
-  if (input.agentId !== undefined) {
-    patch.agentId = input.agentId;
-  }
-  if (input.modeId !== undefined) {
-    patch.modeId = input.modeId;
-  }
-  if (input.workspace !== undefined) {
-    patch.workspace = input.workspace;
-  }
-  if (input.scripts !== undefined) {
-    patch.scripts = scriptsOf(input.scripts);
-  }
-  return Object.keys(patch).length === 0 ? undefined : patch;
 }
 
 export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition[] {
@@ -178,7 +124,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_create', {
       group: 'automations',
       description:
-        'Create a trigger instance: pass addonId+kind of an installed add-on (learn the config fields from automation_kind_list), or omit both to create a platform event subscription (kind "subscription", config { events, filters? } where events are comma-separated glob patterns from automation_events, e.g. "platform:issues:*, acme.github:pulls:*", and filters is an optional JSON string of dot-path matchers). A subscription fires when a catalog event matches a pattern (and the filters), waking the target thread with the event payload. Defaults threadId/agentId to the calling thread and agent. A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
+        'Create a trigger instance: pass addonId+kind of an installed add-on (learn the config fields from automation_kind_list), or omit both to create a platform event subscription (kind "subscription", config { events, filters? } where events are comma-separated glob patterns from automation_events, e.g. "platform:issues:*, acme.github:pulls:*", and filters is an optional JSON string of dot-path matchers). A subscription fires when a catalog event matches a pattern (and the filters): a thread target wakes the thread with the event payload; a notify target (channel + recipient instead of threadId/agentId) delivers a notification through that channel with outcome "notified" and runs no agent. Channels: inbox always available; telegram/email/webhook require their add-on connected. Scripts are not allowed on notify targets. Defaults threadId/agentId to the calling thread and agent. A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
       input: {
         type: 'object',
         properties: {
@@ -207,23 +153,29 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           workspace: WORKSPACE_SCHEMA,
           scripts: SCRIPTS_SCHEMA,
           enabled: { type: 'boolean' },
+          channel: {
+            type: 'string',
+            minLength: 1,
+            description:
+              'Notification channel kind for a notify target: inbox, telegram, email, webhook — mutually exclusive with threadId/agentId',
+          },
+          recipient: {
+            type: 'object',
+            description:
+              'Recipient fields validated against the channel configFields, e.g. { chatId: "123" } for telegram, { to: "a@b.c" } for email, { url: "https://…" } for webhook; inbox needs none',
+          },
         },
         required: ['label'],
         additionalProperties: false,
       },
       execute: (raw) =>
         runGuard(async () => {
-          const input = raw as CreateInput;
+          const input = raw as AutomationCreateToolInput;
           const scope = deps.resolveScope();
-          const instance = await deps.automations.create(scope.orgId, {
-            ...(input.addonId === undefined ? {} : { addonId: input.addonId }),
-            ...(input.kind === undefined ? {} : { kind: input.kind }),
-            label: input.label,
-            target: targetOf(input, scope),
-            ...(input.config === undefined ? {} : { config: input.config }),
-            ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
-            ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
-          });
+          const instance = await deps.automations.create(
+            scope.orgId,
+            createPayloadOf(input, scope),
+          );
           return { instance };
         }),
     }),

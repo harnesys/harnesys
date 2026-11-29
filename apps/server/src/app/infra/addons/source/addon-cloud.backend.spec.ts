@@ -71,6 +71,7 @@ class FakeSourceCalls extends AddonCallPort {
   }
   override async transportEdit(): Promise<void> {}
   override async transportTyping(): Promise<void> {}
+  override async notificationDeliver(): Promise<void> {}
 }
 
 function backend(): { calls: FakeSourceCalls; drive: AddonCloudBackend } {

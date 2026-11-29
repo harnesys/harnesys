@@ -1,3 +1,4 @@
+import type { NotificationField } from '@harnesys/contracts';
 import type { JsonObject, RouteHandleResult, RouteRequest, TransportMessage } from '@harnesys/sdk';
 
 export interface AddonCallOptions {
@@ -153,4 +154,21 @@ export abstract class AddonCallPort {
     params: JsonObject,
     opts?: AddonCallOptions,
   ): Promise<JsonObject>;
+
+  abstract notificationDeliver(
+    orgId: string,
+    addonId: string,
+    params: NotificationDeliverParams,
+    opts?: AddonCallOptions,
+  ): Promise<void>;
+}
+
+export interface NotificationDeliverParams {
+  channelKind: string;
+  recipient: Record<string, string>;
+  title: string;
+  text: string;
+  fields: NotificationField[];
+  event: { name: string; occurredAt: string };
+  instanceId: string;
 }

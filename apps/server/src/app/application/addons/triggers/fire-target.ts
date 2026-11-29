@@ -1,5 +1,6 @@
 import { type TriggerScripts, TriggerScriptsSchema, type WorkspaceRef } from '@harnesys/contracts';
 import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { type NotifyTriggerTarget, TriggerTargetUnionSchema } from './trigger-target.schema.ts';
 
 export interface FireTarget {
   agentId?: string;
@@ -9,15 +10,24 @@ export interface FireTarget {
   scripts?: unknown;
 }
 
-export function fireTargetOf(instance: TriggerInstanceRow): FireTarget {
+function parseTargetObject(instance: TriggerInstanceRow): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(instance.targetJson);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as FireTarget)
+      ? (parsed as Record<string, unknown>)
       : {};
   } catch {
     return {};
   }
+}
+
+export function fireTargetOf(instance: TriggerInstanceRow): FireTarget {
+  return parseTargetObject(instance) as FireTarget;
+}
+
+export function notifyTargetOf(instance: TriggerInstanceRow): NotifyTriggerTarget | null {
+  const parsed = TriggerTargetUnionSchema.safeParse(parseTargetObject(instance));
+  return parsed.success && parsed.data.kind === 'notify' ? parsed.data : null;
 }
 
 export function fireScriptsOf(value: unknown): TriggerScripts | undefined {

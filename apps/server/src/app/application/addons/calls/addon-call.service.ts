@@ -11,6 +11,7 @@ import type { AddonCallOptions } from '../../../domain/addons/ports/addon-call.p
 import {
   AddonCallPort,
   type HookDeliverParams,
+  type NotificationDeliverParams,
   type RouteCallParams,
   type SourceRequestMethod,
   type ToolCallParams,
@@ -168,6 +169,15 @@ export class AddonCallService extends AddonCallPort {
   ): Promise<JsonObject> {
     const result = await this.request(orgId, addonId, method, params, opts);
     return result !== null && typeof result === 'object' ? (result as JsonObject) : {};
+  }
+
+  async notificationDeliver(
+    orgId: string,
+    addonId: string,
+    params: NotificationDeliverParams,
+    opts?: AddonCallOptions,
+  ): Promise<void> {
+    await this.request(orgId, addonId, 'notification.deliver', params, opts);
   }
 
   private async resolveAttachments(

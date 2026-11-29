@@ -7,6 +7,7 @@ import type { TriggerStopReason } from '../../../domain/addons/ports/addon-call.
 import { AddonCallPort } from '../../../domain/addons/ports/addon-call.port.ts';
 import { AddonPackageCatalogPort } from '../../../domain/addons/ports/addon-package-catalog.port.ts';
 import { AddonAuditPort } from '../../../domain/addons/ports/audit.port.ts';
+import { NotificationChannelCatalogPort } from '../../../domain/addons/ports/notification-channel-catalog.port.ts';
 import { OrgAddonRepositoryPort } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import type {
   TriggerInstancePatch,
@@ -21,10 +22,9 @@ import { assertSubscriptionConfig } from '../../../domain/events/subscription-pa
 import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
-import { triggerInstanceThreadId } from '../../threads/trigger-thread-binding.ts';
+import { assertStoredTarget, sameWorkspace, workspaceOf } from './target-validation.ts';
 import { descriptorFor, parseTriggerConfigJson } from './trigger-descriptor.ts';
-import type { TriggerTarget } from './trigger-target.schema.ts';
-import { scriptsIssueMessages, TriggerTargetSchema } from './trigger-target.schema.ts';
+import type { TriggerTarget, TriggerTargetUnion } from './trigger-target.schema.ts';
 
 export interface CreateTriggerInstanceInput {
   orgId: string;
@@ -60,6 +60,7 @@ export class ManageTriggerInstanceUseCase {
     private readonly automationEvents: AutomationEventsPort,
     private readonly triggerWorkspace: TriggerWorkspacePort,
     private readonly scriptRuns: TriggerScriptRunRepositoryPort,
+    private readonly channelCatalog: NotificationChannelCatalogPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addons-trigger-instances');
@@ -68,7 +69,9 @@ export class ManageTriggerInstanceUseCase {
   async create(input: CreateTriggerInstanceInput): Promise<TriggerInstanceRow> {
     const descriptor = this.descriptor(input.orgId, input.addonId, input.triggerId, true);
     const target = this.assertTarget(input.orgId, input.target);
-    this.applyTargetWorkspace(input.orgId, target);
+    if (target.kind === 'thread') {
+      this.applyTargetWorkspace(input.orgId, target);
+    }
     const config = mergeTriggerConfig(descriptor, {}, input.config);
     assertSubscriptionConfig(input.addonId, config, this.eventCatalog.list(input.orgId));
     const now = new Date().toISOString();
@@ -147,6 +150,7 @@ export class ManageTriggerInstanceUseCase {
         : this.assertTarget(orgId, this.parseTarget(effective.targetJson), instanceId);
     if (
       patchedTarget !== undefined &&
+      patchedTarget.kind === 'thread' &&
       !sameWorkspace(workspaceOf(current.targetJson), patchedTarget.workspace)
     ) {
       this.applyTargetWorkspace(orgId, patchedTarget);
@@ -261,52 +265,22 @@ export class ManageTriggerInstanceUseCase {
     return descriptorFor(this.orgAddons, this.catalog, orgId, addonId, triggerId, strict);
   }
 
-  private assertTarget(orgId: string, target: unknown, exceptInstanceId?: string): TriggerTarget {
-    const parsed = TriggerTargetSchema.safeParse(target);
-    if (!parsed.success) {
-      const scriptsIssues = scriptsIssueMessages(parsed.error);
-      throw new AddonException(
-        'invalid_params',
-        422,
-        scriptsIssues.length === 0
-          ? 'target must be an object with threadId, agentId, optional modeId, workspace and scripts'
-          : scriptsIssues.join('; '),
-      );
-    }
-    const thread = this.threads.findById(orgId, parsed.data.threadId);
-    if (!thread || thread.orgId !== orgId) {
-      throw new AddonException('invalid_params', 422, 'target.threadId not found');
-    }
-    if (
-      parsed.data.workspace !== undefined &&
-      (thread.kind === 'issue' || thread.kind === 'group')
-    ) {
-      throw new AddonException(
-        'invalid_params',
-        422,
-        `target.workspace is not supported for ${thread.kind} threads`,
-      );
-    }
-    const members = this.threadAgents.listByThread(orgId, thread.id);
-    if (!members.some((member) => member.agentId === parsed.data.agentId)) {
-      throw new AddonException('invalid_params', 422, 'target.agentId is not a thread member');
-    }
-    const conflicting = this.triggers
-      .list(orgId)
-      .find(
-        (instance) =>
-          instance.id !== exceptInstanceId &&
-          triggerInstanceThreadId(instance) === thread.id &&
-          !sameWorkspace(workspaceOf(instance.targetJson), parsed.data.workspace),
-      );
-    if (conflicting) {
-      throw new AddonException(
-        'invalid_params',
-        422,
-        `all triggers on one thread must share the same workspace (or none): instance ${conflicting.id} binds this thread with a different workspace`,
-      );
-    }
-    return parsed.data;
+  private assertTarget(
+    orgId: string,
+    target: unknown,
+    exceptInstanceId?: string,
+  ): TriggerTargetUnion {
+    return assertStoredTarget(
+      {
+        threads: this.threads,
+        threadAgents: this.threadAgents,
+        triggers: this.triggers,
+        channels: this.channelCatalog,
+      },
+      orgId,
+      target,
+      exceptInstanceId,
+    );
   }
 
   private applyTargetWorkspace(orgId: string, target: TriggerTarget): void {
@@ -332,19 +306,4 @@ export class ManageTriggerInstanceUseCase {
       return null;
     }
   }
-}
-
-function workspaceOf(targetJson: string): unknown {
-  try {
-    const parsed: unknown = JSON.parse(targetJson);
-    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>).workspace
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function sameWorkspace(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 }

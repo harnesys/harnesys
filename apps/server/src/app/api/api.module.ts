@@ -24,6 +24,7 @@ import { MemoryUseCaseModule } from '../application/memory/memory.use-case.modul
 import { ModePresetsUseCaseModule } from '../application/mode-presets/mode-presets.use-case.module.ts';
 import { AudioUseCaseModule } from '../application/model-execution/audio.use-case.module.ts';
 import { ImageUseCaseModule } from '../application/model-execution/image.use-case.module.ts';
+import { NotificationsUseCaseModule } from '../application/notifications/notifications-use-case.module.ts';
 import { OrgMachineUseCaseModule } from '../application/org-machine/org-machine.use-case.module.ts';
 import { PluginsUseCaseModule } from '../application/plugins/plugins.use-case.module.ts';
 import { PresetUseCaseModule } from '../application/presets/preset.use-case.module.ts';
@@ -59,6 +60,7 @@ import { AudioModule } from '../infra/model-execution/audio.module.ts';
 import { ImageModule } from '../infra/model-execution/image.module.ts';
 import { TextModule } from '../infra/model-execution/text.module.ts';
 import { ModelQuotaModule } from '../infra/model-quota/model-quota.module.ts';
+import { NotificationsInfraModule } from '../infra/notifications/notifications.module.ts';
 import { PresetsModule } from '../infra/presets/presets.module.ts';
 import { ReleaseModule } from '../infra/release/release.module.ts';
 import { RuntimeModule } from '../infra/runtime/runtime.module.ts';
@@ -123,6 +125,10 @@ import { ModelImageController } from './rest/model-image.controller.ts';
 import { ModelSpeechController } from './rest/model-speech.controller.ts';
 import { ModelTranscriptionController } from './rest/model-transcription.controller.ts';
 import { ModelVoicesController } from './rest/model-voices.controller.ts';
+import {
+  NotificationChannelsController,
+  NotificationsController,
+} from './rest/notifications.controller.ts';
 import { OrgBackupController } from './rest/org-backup.controller.ts';
 import { OrgGitController } from './rest/org-git.controller.ts';
 import { OrgsController } from './rest/orgs.controller.ts';
@@ -231,6 +237,8 @@ import { VaultController } from './rest/vault.controller.ts';
     MachineHomeModule,
     DashboardsInfraModule,
     AddonWiringModule,
+    NotificationsInfraModule,
+    NotificationsUseCaseModule,
   ],
   controllers: [
     HealthController,
@@ -325,6 +333,8 @@ import { VaultController } from './rest/vault.controller.ts';
     ModelTranscriptionController,
     ModelVoicesController,
     DashboardsController,
+    NotificationsController,
+    NotificationChannelsController,
   ],
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }],
 })

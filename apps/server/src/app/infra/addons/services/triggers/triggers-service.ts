@@ -8,7 +8,7 @@ import type {
 } from '@harnesys/sdk';
 import { AddonError } from '@harnesys/sdk';
 import { ManageTriggerInstanceUseCase } from '../../../../application/addons/triggers/manage-instance.use-case.ts';
-import { TriggerTargetSchema } from '../../../../application/addons/triggers/trigger-target.schema.ts';
+import { TriggerTargetUnionSchema } from '../../../../application/addons/triggers/trigger-target.schema.ts';
 import type {
   HostCallContext,
   HostMethodSpec,
@@ -144,8 +144,12 @@ export class TriggersHostService implements HostServiceModule {
   }
 
   private storedTarget(targetJson: string): AddonTriggerTarget | null {
-    const parsed = TriggerTargetSchema.safeParse(parseJson(targetJson));
-    return parsed.success ? parsed.data : null;
+    const parsed = TriggerTargetUnionSchema.safeParse(parseJson(targetJson));
+    if (!parsed.success || parsed.data.kind === 'notify') {
+      return null;
+    }
+    const { kind: _kind, ...thread } = parsed.data;
+    return thread;
   }
 
   private targetOf(target: TriggerTargetParams): TriggerTargetParams {

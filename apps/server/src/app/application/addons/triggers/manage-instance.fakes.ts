@@ -5,6 +5,7 @@ import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
 import { FakeThreadAgents, FakeThreads } from '../../threads/thread.fakes.ts';
 import {
   FakeAudit,
+  FakeChannelCatalog,
   FakeTriggerWorkspace,
   InMemoryCatalog,
   InMemoryOrgAddons,
@@ -121,6 +122,7 @@ export function build(
   });
   threadAgents.ensure(ORG, THREAD_ID, AGENT_ID);
   const automationEvents = new FakeAutomationEvents();
+  const channelCatalog = new FakeChannelCatalog();
   const useCase = new ManageTriggerInstanceUseCase(
     orgAddons,
     catalog,
@@ -133,7 +135,17 @@ export function build(
     automationEvents,
     new FakeTriggerWorkspace(),
     buildTriggerScripts(triggers).runs,
+    channelCatalog,
     new NullLogger(),
   );
-  return { useCase, triggers, calls, threads, threadAgents, eventCatalog, automationEvents };
+  return {
+    useCase,
+    triggers,
+    calls,
+    threads,
+    threadAgents,
+    eventCatalog,
+    automationEvents,
+    channelCatalog,
+  };
 }

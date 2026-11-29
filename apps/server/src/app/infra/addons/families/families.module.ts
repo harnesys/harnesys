@@ -23,6 +23,10 @@ import {
 import { JobFamilyModule } from './job/job.family.ts';
 import { AddonLspRegistry, LspFamilyModule } from './lsp/lsp.family.ts';
 import { AddonMcpRegistry, McpFamilyModule } from './mcp/mcp.family.ts';
+import {
+  AddonNotificationChannelRegistry,
+  NotificationFamilyModule,
+} from './notification/notification.family.ts';
 import { AddonRouteTable, RouteFamilyModule } from './route/route.family.ts';
 import {
   AddonSourceKindRegistry,
@@ -74,6 +78,7 @@ import {
     AddonSourceKindRegistry,
     AddonMcpRegistry,
     AddonLspRegistry,
+    AddonNotificationChannelRegistry,
     AddonViewerTable,
     ToolPackFamilyModule,
     TriggerFamilyModule,
@@ -89,6 +94,7 @@ import {
     SourceKindFamilyModule,
     McpFamilyModule,
     LspFamilyModule,
+    NotificationFamilyModule,
     ViewerFamilyModule,
     {
       provide: FamilyModuleList,
@@ -108,6 +114,7 @@ import {
         SourceKindFamilyModule,
         McpFamilyModule,
         LspFamilyModule,
+        NotificationFamilyModule,
         ViewerFamilyModule,
       ],
     },
@@ -132,10 +139,12 @@ import {
     AddonSourceKindRegistry,
     AddonMcpRegistry,
     AddonLspRegistry,
+    AddonNotificationChannelRegistry,
     AddonViewerTable,
     TriggerFamilyModule,
     WorkerFamilyModule,
     TransportFamilyModule,
+    NotificationFamilyModule,
   ],
 })
 export class AddonFamiliesModule {}

@@ -80,6 +80,10 @@ import { AddonConfigReadModel, ConfigNotifier } from '../families/config/config.
 import { AddonFamiliesModule } from '../families/families.module.ts';
 import { FamilyModuleList } from '../families/family-module-list.ts';
 import { HookDeliveryService } from '../families/hook/hook.family.ts';
+import {
+  AddonNotificationChannelRegistry,
+  NotificationFamilyModule,
+} from '../families/notification/notification.family.ts';
 import { AddonRouteTable } from '../families/route/route.family.ts';
 import { TransportInboundService } from '../families/transport/transport.family.ts';
 import { EventTriggerEngineModule } from '../families/trigger/event-trigger.engine.module.ts';
@@ -308,6 +312,8 @@ import { WiredSupervisorHooks } from './supervisor-hooks/wired-supervisor-hooks.
     HookDeliveryService,
     ConfigNotifier,
     AddonConfigReadModel,
+    NotificationFamilyModule,
+    AddonNotificationChannelRegistry,
     FamilyModuleList,
     PermissionEngine,
     PermissionDefinitionRegistry,
