@@ -39,7 +39,9 @@ const TONE_LABEL: Record<FeedNoticeTone, string> = {
 export function FeedNotice({
   tone = 'neutral',
   icon: Icon,
+  iconSlot,
   label,
+  labelColor,
   meta,
   pending = false,
   actions,
@@ -50,7 +52,9 @@ export function FeedNotice({
 }: {
   tone?: FeedNoticeTone;
   icon: LucideIcon;
+  iconSlot?: ReactNode;
   label: string;
+  labelColor?: string;
   meta?: ReactNode;
   pending?: boolean;
   actions?: ReactNode;
@@ -80,10 +84,15 @@ export function FeedNotice({
         <span
           className={cn(
             'inline-flex items-center gap-1.5 font-medium text-[11px]',
-            TONE_LABEL[tone],
+            labelColor ? '' : TONE_LABEL[tone],
           )}
+          style={labelColor ? { color: labelColor } : undefined}
         >
-          <Icon className={cn('size-3.5 shrink-0 opacity-80', pending && 'thinking-icon-pulse')} />
+          {iconSlot ?? (
+            <Icon
+              className={cn('size-3.5 shrink-0 opacity-80', pending && 'thinking-icon-pulse')}
+            />
+          )}
           <span className={cn(pending && 'thinking-text-pulse')}>{label}</span>
         </span>
         {meta ? (

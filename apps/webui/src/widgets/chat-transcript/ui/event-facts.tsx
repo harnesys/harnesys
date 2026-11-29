@@ -1,20 +1,17 @@
+import type { AutomationKind } from '@harnesys/contracts';
 import type { ThreadEventField, ThreadEventKind, ThreadEventView } from '@harnesys/studio-shared';
 import { issueCode } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDownIcon, ChevronUpIcon, ExternalLinkIcon, ZapIcon } from 'lucide-react';
+import { ChevronDownIcon, ChevronUpIcon, ExternalLinkIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
 import { useIssueStore } from '@/entities/issue';
 import { useThreadStore } from '@/entities/thread';
-import { AddonMark } from '@/features/manage-addons/addon-mark';
 import { useIssueDrawerStore } from '@/features/manage-issues/model/issue-drawer.store';
-import { getActiveOrgId } from '@/shared/api/active-org';
-import { orgAddonsQuery } from '@/shared/api/addons';
+import { automationKindsQuery } from '@/shared/api/automations';
+import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
-import { studioPath } from '@/shared/config/routes';
 import { cn } from '@/shared/lib/utils';
-import { Badge } from '@/shared/ui/badge';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/shared/ui/hover-card';
 
 const UUID_VALUE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -235,44 +232,27 @@ function BoardName({ name }: { name: string }) {
   return <span className="truncate text-muted-foreground">{name}</span>;
 }
 
-function TriggerIdentity({ view }: { view: ThreadEventView }) {
-  const orgId = getActiveOrgId();
-  const navigate = useNavigate();
-  const addons = useQuery({ ...orgAddonsQuery(orgId ?? ''), enabled: Boolean(orgId) });
-  const addon = addons.data?.items.find((item) => item.addonId === view.source);
-  const badgeText = view.badge || view.code;
-  const openAddon =
-    view.source && orgId ? () => navigate(studioPath.addon(orgId, view.source)) : undefined;
+export function useTriggerKindMeta(view: ThreadEventView): AutomationKind | null {
+  const orgId = useOrgId();
+  const kinds = useQuery({
+    ...automationKindsQuery(orgId ?? ''),
+    enabled: Boolean(orgId) && view.kind === 'trigger',
+  });
   return (
-    <>
-      <AddonMark size="sm" icon={addon?.icon} color={addon?.color} />
-      {openAddon ? (
-        <button
-          type="button"
-          className="inline-flex min-w-0 items-center gap-1 truncate font-medium text-foreground/80 transition-colors hover:text-foreground"
-          title="Open add-on"
-          onClick={openAddon}
-        >
-          {addon?.title || view.source}
-          <ExternalLinkIcon className="size-3 shrink-0" />
-        </button>
-      ) : (
-        <span className="truncate font-medium text-foreground/80">
-          {addon?.title || view.source || 'Add-on'}
-        </span>
-      )}
-      {badgeText ? (
-        <Badge
-          variant="secondary"
-          className="h-4 max-w-[16rem] gap-1 overflow-hidden px-1.5 py-0 font-normal text-[10px]"
-          aria-label={`Subscription ${badgeText}`}
-        >
-          <ZapIcon className="size-2.5 shrink-0" />
-          <span className="truncate">{badgeText}</span>
-        </Badge>
-      ) : null}
-    </>
+    (kinds.data ?? []).find(
+      (kind) =>
+        kind.source === 'addon' && kind.integrationId === view.source && kind.kind === view.code,
+    ) ?? null
   );
+}
+
+function TriggerIdentity({ view }: { view: ThreadEventView }) {
+  const name = view.badge || view.code;
+  return name ? (
+    <span className="max-w-[18rem] truncate rounded bg-muted/60 px-1.5 py-px text-[10px] text-muted-foreground">
+      {name}
+    </span>
+  ) : null;
 }
 
 function BackgroundIdentity({ view, threadId }: { view: ThreadEventView; threadId?: string }) {

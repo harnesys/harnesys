@@ -14,6 +14,7 @@ import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/shared/ui/hover-card';
+import { IconRef } from '@/shared/ui/icon';
 import { ThreadMarkdown } from '../model/thread-markdown';
 import {
   EventFacts,
@@ -21,6 +22,7 @@ import {
   EventPayloadDisclosure,
   EventStatus,
   isJsonLikeBody,
+  useTriggerKindMeta,
 } from './event-facts';
 import { FeedNotice, type FeedNoticeTone } from './feed-notice';
 
@@ -57,12 +59,19 @@ export function EventWakeCard({
 }) {
   const failed = view.status.toLowerCase() === 'failed';
   const tone = failed ? 'danger' : KIND_TONE[view.kind];
+  const triggerKind = useTriggerKindMeta(view);
   return (
     <div className="flex w-full flex-col items-end gap-2">
       <FeedNotice
         tone={tone}
         icon={KIND_ICON[view.kind]}
-        label={KIND_LABEL[view.kind]}
+        iconSlot={
+          triggerKind ? (
+            <IconRef icon={triggerKind.icon || 'zap'} className="size-3.5 shrink-0 opacity-90" />
+          ) : undefined
+        }
+        label={triggerKind?.label || KIND_LABEL[view.kind]}
+        labelColor={triggerKind?.color || undefined}
         meta={<EventHeader view={view} threadId={threadId} />}
         footer={<EventFooter view={view} />}
         className="w-full max-w-[min(100%,40rem)]"

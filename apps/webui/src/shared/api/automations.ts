@@ -4,6 +4,7 @@ import type {
   ListAutomationKindsResponse,
   ListAutomationsResponse,
 } from '@harnesys/contracts';
+import { queryOptions } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { ApiError, apiJson } from './client';
 
@@ -29,4 +30,15 @@ export function listAutomationKinds(orgId?: string): Promise<AutomationKind[]> {
   return apiJson<ListAutomationKindsResponse>(`${automationsBase(resolved)}/kinds`).then(
     (res) => res.items,
   );
+}
+
+export function automationKindsQueryKey(orgId: string) {
+  return ['automations', orgId, 'kinds'] as const;
+}
+
+export function automationKindsQuery(orgId: string) {
+  return queryOptions({
+    queryKey: automationKindsQueryKey(orgId),
+    queryFn: () => listAutomationKinds(orgId),
+  });
 }
