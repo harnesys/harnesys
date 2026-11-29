@@ -91,7 +91,7 @@ export function AttachmentTile({
     }
     return (
       <div className="flex size-full items-center justify-center">
-        <FileTypeIcon name={name} mediaType={mediaType} size="lg" />
+        <FileTypeIcon name={name} mediaType={mediaType} size="xl" />
       </div>
     );
   }
