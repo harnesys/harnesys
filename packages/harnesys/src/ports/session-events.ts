@@ -203,6 +203,7 @@ export type SessionEvent = SessionEventScope &
     | {
         type: 'run.failed';
         message: string;
+        code?: string;
         seq?: number;
         runId?: string;
       }

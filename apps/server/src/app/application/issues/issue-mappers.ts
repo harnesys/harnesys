@@ -97,6 +97,7 @@ export function toBoardPublic(record: IssueBoardRecord): IssueBoardPublic {
 export function toRulePublic(record: BoardRuleRecord): BoardRule {
   return {
     id: record.id,
+    ...(record.name ? { name: record.name } : {}),
     trigger: record.trigger,
     conditions: record.conditions,
     guards: record.guards,

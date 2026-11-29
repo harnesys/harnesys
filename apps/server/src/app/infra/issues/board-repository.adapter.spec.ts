@@ -44,6 +44,7 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
       }),
     ).toThrow(RuleValidationException);
     const saved = adapter.saveRule(orgId, boardId, {
+      name: 'Deploy watchdog',
       trigger: { type: 'status_entered', statusKey: 'doing' },
       conditions: [],
       guards: [],
@@ -61,6 +62,20 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
     expect(board?.rules[0]?.actions).toHaveLength(2);
     expect(board?.rules[0]?.createdByUserId).toBe('user-1');
     expect(saved.enabled).toBe(true);
+    expect(saved.name).toBe('Deploy watchdog');
+    expect(board?.rules[0]?.name).toBe('Deploy watchdog');
+    const renamed = adapter.saveRule(orgId, boardId, {
+      id: saved.id,
+      name: 'Renamed watchdog',
+      trigger: { type: 'status_entered', statusKey: 'doing' },
+      conditions: [],
+      guards: [],
+      actions: [{ type: 'assign_agent', agentId: crypto.randomUUID() }],
+      position: 0,
+      enabled: true,
+    });
+    expect(renamed.name).toBe('Renamed watchdog');
+    expect(adapter.findById(orgId, boardId)?.rules[0]?.name).toBe('Renamed watchdog');
   });
 
   test('ensure creates board tables and issues.status_key column', () => {

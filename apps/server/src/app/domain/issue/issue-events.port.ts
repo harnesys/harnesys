@@ -10,7 +10,17 @@ export type IssueDomainEvent =
   | { type: 'rule-notification'; boardId: string; issueId: string; text: string }
   | { type: 'label'; label: IssueLabelRecord }
   | { type: 'label-deleted'; labelId: string }
-  | { type: 'issue-execution-settled'; issueId: string; runId: string; agentId: string };
+  | {
+      type: 'issue-execution-settled';
+      issueId: string;
+      runId: string;
+      agentId: string;
+      budgetExhaustion?: IssueBudgetExhaustion;
+    };
+
+export interface IssueBudgetExhaustion {
+  message: string;
+}
 
 export type IssueDomainEventListener = (orgId: string, event: IssueDomainEvent) => void;
 

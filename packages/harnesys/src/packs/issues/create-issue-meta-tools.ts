@@ -1,4 +1,3 @@
-import type { RuleGuard } from '@harnesys/contracts';
 import { ENTITY_COLOR_NAMES, RULE_CONDITION_TYPES } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
@@ -7,7 +6,6 @@ import type {
   IssueBoardUpdateInput,
   IssueTrackerPort,
   RuleAction,
-  RuleCondition,
   RuleTrigger,
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
@@ -31,15 +29,11 @@ interface LabelDeleteToolInput {
   labelIds?: string[];
   confirm: boolean;
 }
-interface BoardRuleSaveInput {
+interface BoardRuleSaveInput extends Partial<BoardRuleInput> {
   boardId: string;
   ruleId?: string;
   trigger: RuleTrigger;
-  conditions?: RuleCondition[];
-  guards?: RuleGuard[];
   actions: RuleAction[];
-  position?: number;
-  enabled?: boolean;
 }
 interface BoardRuleDeleteInput {
   boardId: string;
@@ -228,12 +222,16 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     tool('board_rule_save', {
       group: 'issues',
       description:
-        'Create or update a board automation rule (trigger -> conditions -> actions). Omit ruleId to create a new rule (appended last); pass ruleId to update an existing rule of that board. position orders rules; when several matching rules assign an agent, the first one by position wins (place a specific or guarded rule before a generic fallback). Conditions are ANDed: has_label / has_not_label (labelId), has_priority (priority), has_type (issueType), has_open_blockers (value: true matches an issue with open blocks dependencies, false one without). List labels with label_list; list agents and statuses with issue_board_list.',
+        'Create or update a board automation rule (trigger -> conditions -> actions). Omit ruleId to create a new rule (appended last); pass ruleId to update an existing rule of that board. position orders rules; when several matching rules assign an agent, the first one by position wins (place a specific or guarded rule before a generic fallback). Conditions are ANDed: has_label / has_not_label (labelId), has_priority (priority), has_type (issueType), has_open_blockers (value: true matches an issue with open blocks dependencies, false one without). List labels with label_list; list agents and statuses with issue_board_list. A rule accepts an optional name, a human-readable title shown in the board rules list instead of the generated summary.',
       input: {
         type: 'object',
         properties: {
           boardId: { type: 'string' },
           ruleId: { type: 'string', description: 'Pass to update an existing rule of this board.' },
+          name: {
+            type: 'string',
+            description: 'Optional human-readable rule title shown in the board rules list.',
+          },
           trigger: {
             type: 'object',
             properties: {
@@ -291,6 +289,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
             : undefined;
           const rule: BoardRuleInput = {
             trigger: input.trigger,
+            name: input.name ?? existing?.name,
             conditions: input.conditions ?? [],
             guards: input.guards ?? existing?.guards ?? [],
             actions: input.actions,

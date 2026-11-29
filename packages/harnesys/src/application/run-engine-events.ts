@@ -551,8 +551,12 @@ export function runCompletedEvent(text?: string): PendingSessionEvent {
 export function runCancelledEvent(reason: string): PendingSessionEvent {
   return { type: 'run.cancelled', reason } as PendingSessionEvent;
 }
-export function runFailedEvent(message: string): PendingSessionEvent {
-  return { type: 'run.failed', message } as PendingSessionEvent;
+export function runFailedEvent(message: string, code?: string): PendingSessionEvent {
+  return {
+    type: 'run.failed',
+    message,
+    ...(code === undefined ? {} : { code }),
+  } as PendingSessionEvent;
 }
 export function agentHandoffEvent(agentId: string): PendingSessionEvent {
   return { type: 'agent.handoff', agentId } as PendingSessionEvent;

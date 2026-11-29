@@ -31,6 +31,7 @@ export function toRuleRecord(row: BoardRuleRow): BoardRuleRecord {
   }
   return {
     id: row.id,
+    ...(row.name ? { name: row.name } : {}),
     trigger: parsedTrigger.data,
     conditions: parsedConditions.data,
     guards: parsedGuards.data,

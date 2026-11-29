@@ -53,7 +53,7 @@ export function toRecord(row: AgentRow, sourceRoots: SourceRoot[]): AgentRecord 
   const mcpServers = parseStringArray(packed[CONFIG_MCP]);
   const enabledPlugins = parseBooleanRecord(packed[CONFIG_PLUGINS]);
   const defaultModeId = parseNullableString(packed[CONFIG_DEFAULT_MODE]);
-  const hooks = parseHooks(packed[CONFIG_HOOKS] ?? packed[CONFIG_HOOKS_LEGACY]);
+  const hooks = parseHooks(packed[CONFIG_HOOKS] ?? packed[CONFIG_HOOKS_LEGACY], row.id);
   const sharedSourceIds = parseStringArray(packed[CONFIG_SHARED_SOURCES]);
   const sourceLevels = parseLevelRecord(packed[CONFIG_SOURCE_LEVELS]);
   const secretNames = parseStringArray(packed[CONFIG_SECRET_NAMES]);
@@ -115,7 +115,7 @@ function workspaceRefOf(
   return mapLegacyDirectory({ runDirectory: defaultRunDirectory, sourceRoots });
 }
 
-function parseHooks(value: unknown): AgentHook[] {
+function parseHooks(value: unknown, agentId: string): AgentHook[] {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -126,7 +126,7 @@ function parseHooks(value: unknown): AgentHook[] {
       return;
     }
     hooks.push(
-      parsed.id === undefined ? { ...parsed, id: `legacy-${parsed.event}-${index}` } : parsed,
+      parsed.id === undefined ? { ...parsed, id: `${agentId}:${parsed.event}:${index}` } : parsed,
     );
   });
   return hooks;

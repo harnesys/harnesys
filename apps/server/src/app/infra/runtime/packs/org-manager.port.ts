@@ -108,7 +108,7 @@ export class OrgManagerPort extends ManagerObservationPort {
       key: row.key,
       ...(agentNames && row.key !== null
         ? {
-            name: agentNames.get(row.key)?.name ?? null,
+            name: agentNames.get(row.key)?.name ?? `(deleted agent ${row.key.slice(0, 8)})`,
             level: agentNames.get(row.key)?.level,
           }
         : {}),

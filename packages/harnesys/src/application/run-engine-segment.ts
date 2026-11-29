@@ -33,6 +33,7 @@ export interface SegmentCtx {
 interface SegmentTail {
   doneText?: string;
   failMessage?: string;
+  failCode?: string;
   cancelReason?: string;
 }
 function isToolBoundary(event: SessionEvent): boolean {
@@ -371,7 +372,7 @@ async function settleTerminal(
     await guardedTransition(env, ctx.runId, ctx.epoch, {
       from: 'running',
       to: 'failed',
-      events: [runFailedEvent(tail.failMessage ?? 'run timed out')],
+      events: [runFailedEvent(tail.failMessage ?? 'run timed out', tail.failCode)],
     });
     return;
   }
@@ -394,7 +395,7 @@ async function settleTerminal(
   await guardedTransition(env, ctx.runId, ctx.epoch, {
     from: 'running',
     to: 'failed',
-    events: [runFailedEvent(tail.failMessage ?? `run failed: ${status}`)],
+    events: [runFailedEvent(tail.failMessage ?? `run failed: ${status}`, tail.failCode)],
   });
 }
 async function failSegment(
@@ -476,6 +477,7 @@ export async function runSegment(
           tail.cancelReason = mapped.message;
         } else {
           tail.failMessage = mapped.message;
+          tail.failCode = mapped.code;
         }
         continue;
       }

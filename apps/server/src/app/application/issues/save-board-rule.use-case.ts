@@ -46,6 +46,7 @@ export class SaveBoardRuleUseCase {
     this.validateReferences(orgId, board, input);
     const write: BoardRuleWrite = {
       ...(request.ruleId !== undefined ? { id: request.ruleId } : {}),
+      ...(input.name !== undefined ? { name: input.name } : {}),
       createdByUserId: request.actorUserId ?? null,
       trigger: input.trigger,
       conditions: input.conditions,

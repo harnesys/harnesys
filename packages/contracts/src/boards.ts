@@ -167,6 +167,7 @@ export type RuleAction = z.infer<typeof RuleActionSchema>;
 
 export const BoardRuleSchema = z.object({
   id: z.string().uuid(),
+  name: z.string().trim().min(1).max(120).optional(),
   trigger: RuleTriggerSchema,
   conditions: z.array(RuleConditionSchema),
   guards: z.array(RuleGuardSchema).default([]),

@@ -200,22 +200,8 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
           if (!existing || existing.boardId !== boardId) {
             throw new RuleValidationException(`unknown rule: ${input.id}`);
           }
-          tx.update(boardRulesTable)
-            .set({
-              triggerType: input.trigger.type,
-              triggerPayload: JSON.stringify(triggerPayload(input.trigger)),
-              conditions: JSON.stringify(input.conditions),
-              guards: JSON.stringify(input.guards),
-              actions: JSON.stringify(input.actions),
-              position: input.position,
-              enabled: input.enabled,
-              createdByUserId: input.createdByUserId ?? existing.createdByUserId,
-              updatedAt: now,
-            })
-            .where(eq(boardRulesTable.id, input.id))
-            .run();
-          return toRuleRecord({
-            ...existing,
+          const patch = {
+            name: input.name ?? null,
             triggerType: input.trigger.type,
             triggerPayload: JSON.stringify(triggerPayload(input.trigger)),
             conditions: JSON.stringify(input.conditions),
@@ -225,12 +211,15 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
             enabled: input.enabled,
             createdByUserId: input.createdByUserId ?? existing.createdByUserId,
             updatedAt: now,
-          });
+          };
+          tx.update(boardRulesTable).set(patch).where(eq(boardRulesTable.id, input.id)).run();
+          return toRuleRecord({ ...existing, ...patch });
         }
         const row: BoardRuleRow = {
           id: crypto.randomUUID(),
           orgId,
           boardId,
+          name: input.name ?? null,
           triggerType: input.trigger.type,
           triggerPayload: JSON.stringify(triggerPayload(input.trigger)),
           conditions: JSON.stringify(input.conditions),

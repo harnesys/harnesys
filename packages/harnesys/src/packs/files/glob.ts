@@ -1,31 +1,42 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessAllows } from '../../adapters/actions/file-guard.ts';
+import { fileAccessAllows, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { createSearchFilter } from '../../adapters/actions/path-blocklist.ts';
 import { canonicalizePath, resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
 import type { FileAction } from '../../ports/file-access.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+
+interface GlobInput {
+  pattern: string;
+  path?: string;
+}
 export function globTool(options: FilesOptions = {}): ToolDefinition {
   return tool('glob', {
     group: 'files',
-    description: 'Find files by glob pattern under the workdir.',
+    description:
+      'Find files by glob pattern. Scans the workdir, or a single directory under `path` (relative to the workdir, or an absolute path inside an attached source root that file access allows). Matches are returned relative to the workdir.',
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {
       type: 'object',
-      properties: { pattern: { type: 'string' } },
+      properties: {
+        pattern: { type: 'string' },
+        path: {
+          type: 'string',
+          description:
+            'Directory to scan. Defaults to the workdir. Accepts an absolute source path when file access allows it.',
+        },
+      },
       required: ['pattern'],
     },
     async execute(input, ctx) {
-      const parsed = input as {
-        pattern: string;
-      };
+      const parsed = input as GlobInput;
       return {
         pattern: parsed.pattern,
-        matches: await globMatches(ctx, parsed.pattern, options, 'read'),
+        matches: await globMatches(ctx, parsed.pattern, options, 'read', parsed.path),
       };
     },
   });
@@ -35,10 +46,12 @@ export async function globMatches(
   pattern: string,
   options: FilesOptions = {},
   action: FileAction = 'read',
+  searchPath?: string,
 ): Promise<string[]> {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   const workdir = resolveWorkdirPath(ctx.cwd, '.', options.root);
-  const scanDirs = existingDirs([workdir]);
+  const root = resolveFileTarget(ctx, searchPath ?? '.', action, options);
+  const scanDirs = existingDirs([root]);
   const hidden = await createSearchFilter(workdir, blocklist);
   const keep = keepFilter(ctx, workdir, action);
   const matches: string[] = [];

@@ -90,6 +90,7 @@ export function BoardRulesEditor({
   const patchRule = (rule: BoardRule, patch: Partial<BoardRuleInput>): void => {
     void persist({
       id: rule.id,
+      name: patch.name ?? rule.name,
       trigger: patch.trigger ?? rule.trigger,
       conditions: patch.conditions ?? rule.conditions,
       actions: patch.actions ?? rule.actions,

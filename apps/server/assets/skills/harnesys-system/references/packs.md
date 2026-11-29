@@ -57,7 +57,7 @@ Settings: `root` (string), `blocklist` (string[]). Gates: `fs.read` for reads, `
 | `delete_file` | Delete a file by path, a `paths` batch, or files by glob pattern (`pattern` defaults to dry-run, `dry_run: false` executes; directories need `recursive: true`). |
 | `move_file` | Move or rename a file or a `moves` batch; creates the target parent directory, refuses an existing target unless `overwrite: true`. |
 | `list_dir` | List directory entries under the workdir. |
-| `glob` | Find files by glob pattern. |
+| `glob` | Find files by glob pattern (`path` scans another directory, e.g. an attached source root; results stay workdir-relative). |
 | `grep` | Search file contents with a regular expression. |
 | `attach_file` | Attach a file to the agent reply for the user: `mode: 'copy'` (default) snapshots bytes as a thread attachment (generated deliverables), `mode: 'link'` references an existing thread-dir or connected-source file in place and follows it (moved/deleted file means the link no longer opens — copy to keep). Read-gated; `name` overrides the display name. |
 
@@ -90,7 +90,7 @@ Pack skill: `browser` (bypasses the agent's `skills` allowlist).
 
 | Tool | Does |
 |---|---|
-| `web_search` | Web search for current information. Single `query` or batched `queries` (up to 5, answers in request order); searxng adds `language`, `time_range`, `categories`, `pageno`, `engines` and returns `engines_used` / `unresponsive_engines` / `infoboxes`; relative/proxy links are resolved against the searxng base and unusable ones dropped with `dropped_unusable_links`. |
+| `web_search` | Web search for current information. Every entry echoes the `provider` that served it (`duckduckgo`\|`searxng`). Single `query` or batched `queries` (up to 5, answers in request order); searxng adds `language`, `time_range`, `categories`, `pageno`, `engines` and returns `engines_used` / `unresponsive_engines` / `infoboxes`; relative/proxy links are resolved against the searxng base and unusable ones dropped with `dropped_unusable_links`. |
 | `fetch` | HTTP request (GET/POST/PUT/PATCH/DELETE/HEAD) for http/https URLs. |
 | `browser_fetch` | One-shot page scrape to Markdown without a browser session; only on one-shot engines (obscura, lightpanda) — not registered on system browsers (chrome/chromium), use `browser` there. Returns `bytes` and an `empty body` note when a page is unreadable. |
 | `browser` | Full agent-browser CLI surface in a thread session; load the `browser` skill for commands. |
@@ -177,7 +177,7 @@ No settings. Gate: `read` on the history/list/read paths.
 ### issues — boards, issues, dispatch
 No settings. No permission gate. Adds the `issue-workflow` tail note.
 
-Bulk writes take a batch field instead of repeated single calls: `issue_create` `issues`, `issue_move` `moves`, `issue_update` `updates`, `issue_comment` `comments`, `issue_dependency` `links`, `issue_nudge` `issueIds`, `issue_attachment_add` `attachments`, `label_create` `labels`, `label_delete` `labelIds`. Entries apply in order; the result reports per-entry `failed` and never blocks the rest.
+Bulk writes take a batch field instead of repeated single calls: `issue_create` `issues`, `issue_move` `moves`, `issue_update` `updates`, `issue_comment` `comments`, `issue_dependency` `links`, `issue_nudge` `issueIds`, `issue_attachment_add` `attachments`, `label_create` `labels`, `label_delete` `labelIds`. Entries apply in order; the result reports per-entry `failed` and never blocks the rest. When a dispatched run dies on budget exhaustion, the host posts a `Host notice: budget exhaustion.` comment on the still-in-progress issue (no auto-move, no auto-retry).
 
 | Tool | Does |
 |---|---|

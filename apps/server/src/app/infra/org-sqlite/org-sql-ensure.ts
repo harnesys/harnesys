@@ -100,6 +100,7 @@ import {
 import { CREATE_INTEGRATIONS_SQL } from './org-sql-integrations.ts';
 import {
   migrateBoardRulesGuardsColumn,
+  migrateBoardRulesNameColumn,
   migrateIssuesDispatchColumns,
 } from './org-sql-issue-migrations.ts';
 import {
@@ -240,6 +241,7 @@ export function ensureOrgSchema(
   exec(CREATE_BOARD_STATUSES_SQL);
   exec(CREATE_BOARD_RULES_SQL);
   migrateBoardRulesGuardsColumn(exec, all);
+  migrateBoardRulesNameColumn(exec, all);
   exec(CREATE_ISSUE_LABELS_SQL);
   exec(CREATE_ISSUES_SQL);
   assertIssuesStatusKey(all);

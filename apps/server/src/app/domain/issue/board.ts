@@ -50,6 +50,7 @@ export type IssueBoardPatch = Partial<{
 
 export interface BoardRuleRecord {
   id: string;
+  name?: string;
   trigger: RuleTrigger;
   conditions: RuleCondition[];
   guards: RuleGuard[];

@@ -26,7 +26,7 @@ export interface ManagerPulse {
 }
 export interface ManagerUsageRow {
   key: string | null;
-  /** Display name resolved for groupBy=agent; null when the agent row is gone (deleted). */
+  /** Display name resolved for groupBy=agent; deleted agents read "(deleted agent <id-prefix>)". */
   name?: string | null;
   level?: AgentLevel;
   /** Usage rows with no price match: their cost is missing from costUsd, not free. */

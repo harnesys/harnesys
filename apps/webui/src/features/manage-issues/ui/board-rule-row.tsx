@@ -81,7 +81,7 @@ export function RuleRow({
               !rule.enabled && 'text-muted-foreground',
             )}
           >
-            {ruleSummary({ rule, agents, statuses, labels, showTrigger })}
+            {rule.name ?? ruleSummary({ rule, agents, statuses, labels, showTrigger })}
           </span>
           {rule.enabled ? null : (
             <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground">

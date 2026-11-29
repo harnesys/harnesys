@@ -32,6 +32,7 @@ export interface WebSearchInput {
 }
 interface WebSearchEntry {
   query: string;
+  provider?: WebSearchProviderName;
   results?: SearchResult[];
   error?: string;
   number_of_results?: number;
@@ -40,8 +41,10 @@ interface WebSearchEntry {
   answers?: string[];
   infoboxes?: SearchInfobox[];
 }
-type WebSearchMetaFields = Omit<WebSearchEntry, 'query'>;
+type WebSearchMetaFields = Omit<WebSearchEntry, 'query' | 'provider'>;
 export function webSearchTool(spec: WebSearchPackSpec): ToolDefinition {
+  const providerName: WebSearchProviderName =
+    spec.provider === 'searxng' ? 'searxng' : 'duckduckgo';
   const provider =
     spec.provider === 'searxng'
       ? searxngSearch({
@@ -53,7 +56,7 @@ export function webSearchTool(spec: WebSearchPackSpec): ToolDefinition {
   return tool('web_search', {
     group: 'web_search',
     description:
-      'Search the web for current information. Use for facts that may be missing or outdated in the knowledge base. Batch up to 5 requests with `queries` (answers return in request order). `language`, `time_range`, `categories`, `pageno`, `engines` apply to the searxng provider; responses carry engines_used / unresponsive_engines / infoboxes when available.',
+      'Search the web for current information. Use for facts that may be missing or outdated in the knowledge base. Every entry echoes the `provider` that served it (duckduckgo|searxng). Batch up to 5 requests with `queries` (answers return in request order). `language`, `time_range`, `categories`, `pageno`, `engines` apply to the searxng provider; searxng responses also carry engines_used / unresponsive_engines / infoboxes when available.',
     operations: ['network'],
     sideEffect: 'read',
     input: {
@@ -104,7 +107,7 @@ export function webSearchTool(spec: WebSearchPackSpec): ToolDefinition {
         input.max_results === undefined ? defaultMaxResults : clampMaxResults(input.max_results);
       const options = toSearchOptions(input);
       const entries = await Promise.all(
-        resolved.queries.map((query) => searchOne(provider, query, options, limit)),
+        resolved.queries.map((query) => searchOne(provider, providerName, query, options, limit)),
       );
       return entries.length === 1 ? entries[0] : { queries: entries };
     },
@@ -142,6 +145,7 @@ function toSearchOptions(input: WebSearchInput): SearchOptions {
 }
 async function searchOne(
   provider: SearchProvider,
+  providerName: WebSearchProviderName,
   query: string,
   options: SearchOptions,
   limit: number,
@@ -150,11 +154,16 @@ async function searchOne(
     const response = await provider.search(query, options);
     return {
       query,
+      provider: providerName,
       results: response.results.slice(0, limit),
       ...toMetaFields(response.meta),
     };
   } catch (error) {
-    return { query, error: error instanceof Error ? error.message : String(error) };
+    return {
+      query,
+      provider: providerName,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 function toMetaFields(meta: SearchMeta | undefined): WebSearchMetaFields {

@@ -6,6 +6,7 @@ import { AddBoardStatusUseCase } from './add-board-status.use-case.ts';
 import { AddIssueCommentUseCase } from './add-issue-comment.use-case.ts';
 import { AddIssueDependencyUseCase } from './add-issue-dependency.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from './add-issue-source-attachment.use-case.ts';
+import { BudgetDeathNoticeUseCase } from './budget-death-notice.use-case.ts';
 import { CreateIssueUseCase } from './create-issue.use-case.ts';
 import { CreateIssueBoardUseCase } from './create-issue-board.use-case.ts';
 import { CreateIssueLabelUseCase } from './create-issue-label.use-case.ts';
@@ -79,6 +80,7 @@ const useCases = [
   NudgeIssueUseCase,
   CreateIssueWorktreeUseCase,
   RunSettledRulesUseCase,
+  BudgetDeathNoticeUseCase,
   ReconcileIssueUseCase,
   RedispatchIssueUseCase,
 ];

@@ -193,7 +193,7 @@ describe('OrgManagerPort', () => {
     });
     expect(report.rows[1]).toMatchObject({
       key: 'ghost-agent',
-      name: null,
+      name: '(deleted agent ghost-ag)',
       unpriced: 0,
       zeroPriced: 1,
     });

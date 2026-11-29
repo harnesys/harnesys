@@ -61,6 +61,7 @@ export const boardRulesTable = sqliteTable(
     boardId: text('board_id')
       .notNull()
       .references((): AnySQLiteColumn => issueBoardsTable.id, { onDelete: 'cascade' }),
+    name: text('name'),
     triggerType: text('trigger_type').notNull(),
     triggerPayload: text('trigger_payload').notNull().default('{}'),
     conditions: text('conditions').notNull().default('[]'),

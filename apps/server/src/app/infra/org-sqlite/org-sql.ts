@@ -575,6 +575,7 @@ CREATE TABLE IF NOT EXISTS board_rules (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,
   board_id TEXT NOT NULL REFERENCES issue_boards(id) ON DELETE CASCADE,
+  name TEXT,
   trigger_type TEXT NOT NULL,
   trigger_payload TEXT NOT NULL DEFAULT '{}',
   conditions TEXT NOT NULL DEFAULT '[]',

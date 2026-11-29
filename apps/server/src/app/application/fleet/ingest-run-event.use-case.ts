@@ -10,7 +10,7 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
-import { releaseIssueExecution } from '../issues/release-issue-execution.ts';
+import { budgetDeathOf, releaseIssueExecution } from '../issues/release-issue-execution.ts';
 
 export interface IngestRunEventInput {
   orgId: string;
@@ -111,6 +111,7 @@ export class IngestRunEventUseCase {
         },
         input.runId,
         now,
+        budgetDeathOf(incoming),
       );
       const after = await lifecycle.get(input.runId);
       if (after && after.status === 'running') {
