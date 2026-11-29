@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { type JsonObject } from '@harnesys/sdk';
 import { AddonException } from '../../../domain/addons/errors.ts';
+import { PLATFORM_TRIGGER_OWNER } from '../../../domain/addons/platform-trigger.ts';
 import type { TriggerStopReason } from '../../../domain/addons/ports/addon-call.port.ts';
 import { AddonCallPort } from '../../../domain/addons/ports/addon-call.port.ts';
 import { AddonPackageCatalogPort } from '../../../domain/addons/ports/addon-package-catalog.port.ts';
@@ -15,12 +16,13 @@ import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trig
 import { TriggerScriptRunRepositoryPort } from '../../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import { mergeTriggerConfig } from '../../../domain/addons/trigger-config.ts';
 import { AutomationEventsPort } from '../../../domain/automations/automation-events.port.ts';
+import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
+import { assertSubscriptionConfig } from '../../../domain/events/subscription-patterns.ts';
 import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
 import { triggerInstanceThreadId } from '../../threads/trigger-thread-binding.ts';
-import { requirePackage } from '../orgs/org-addon.helpers.ts';
-import { parseTriggerConfigJson, triggerDescriptorOf } from './trigger-descriptor.ts';
+import { descriptorFor, parseTriggerConfigJson } from './trigger-descriptor.ts';
 import type { TriggerTarget } from './trigger-target.schema.ts';
 import { scriptsIssueMessages, TriggerTargetSchema } from './trigger-target.schema.ts';
 
@@ -49,6 +51,7 @@ export class ManageTriggerInstanceUseCase {
   constructor(
     private readonly orgAddons: OrgAddonRepositoryPort,
     private readonly catalog: AddonPackageCatalogPort,
+    private readonly eventCatalog: EventCatalogPort,
     private readonly triggers: TriggerInstanceRepositoryPort,
     private readonly calls: AddonCallPort,
     private readonly audit: AddonAuditPort,
@@ -63,15 +66,11 @@ export class ManageTriggerInstanceUseCase {
   }
 
   async create(input: CreateTriggerInstanceInput): Promise<TriggerInstanceRow> {
-    const row = this.orgAddons.find(input.orgId, input.addonId);
-    if (!row?.enabled) {
-      throw new AddonException('conflict', 409, `Addon is not enabled: ${input.addonId}`);
-    }
-    const pkg = requirePackage(this.catalog, input.addonId, row.version);
-    const descriptor = triggerDescriptorOf(pkg.manifest, input.triggerId);
+    const descriptor = this.descriptor(input.orgId, input.addonId, input.triggerId, true);
     const target = this.assertTarget(input.orgId, input.target);
     this.applyTargetWorkspace(input.orgId, target);
     const config = mergeTriggerConfig(descriptor, {}, input.config);
+    assertSubscriptionConfig(input.addonId, config, this.eventCatalog.list(input.orgId));
     const now = new Date().toISOString();
     const created = this.triggers.create({
       id: randomUUID(),
@@ -181,14 +180,16 @@ export class ManageTriggerInstanceUseCase {
   }
 
   private async start(instance: TriggerInstanceRow): Promise<void> {
-    await this.calls.triggerStart(instance.orgId, instance.addonId, {
-      instanceId: instance.id,
-      kind: instance.triggerId,
-      label: instance.label,
-      config: this.configOf(instance),
-      target: this.targetOf(instance),
-      instructions: instance.instructions,
-    });
+    if (instance.addonId !== PLATFORM_TRIGGER_OWNER) {
+      await this.calls.triggerStart(instance.orgId, instance.addonId, {
+        instanceId: instance.id,
+        kind: instance.triggerId,
+        label: instance.label,
+        config: this.configOf(instance),
+        target: this.targetOf(instance),
+        instructions: instance.instructions,
+      });
+    }
   }
 
   private configOf(instance: TriggerInstanceRow): JsonObject {
@@ -216,10 +217,15 @@ export class ManageTriggerInstanceUseCase {
     addonId: string,
     reason: TriggerStopReason,
   ): Promise<void> {
-    try {
-      await this.calls.triggerStop(orgId, addonId, { instanceId, reason });
-    } catch (error) {
-      this.logger.warn({ orgId, addonId, instanceId, error: String(error) }, 'trigger stop failed');
+    if (addonId !== PLATFORM_TRIGGER_OWNER) {
+      try {
+        await this.calls.triggerStop(orgId, addonId, { instanceId, reason });
+      } catch (error) {
+        this.logger.warn(
+          { orgId, addonId, instanceId, error: String(error) },
+          'trigger stop failed',
+        );
+      }
     }
   }
 
@@ -246,14 +252,13 @@ export class ManageTriggerInstanceUseCase {
     configJson: string,
   ): string {
     const parsed = parseTriggerConfigJson(configJson);
-    const addon = this.orgAddons.find(orgId, instance.addonId);
-    if (!addon) {
-      throw new AddonException('conflict', 409, `Addon is not installed: ${instance.addonId}`);
-    }
-    const pkg = requirePackage(this.catalog, instance.addonId, addon.version);
-    const descriptor = triggerDescriptorOf(pkg.manifest, instance.triggerId);
+    const descriptor = this.descriptor(orgId, instance.addonId, instance.triggerId, false);
     const config = mergeTriggerConfig(descriptor, this.configOf(instance), parsed);
+    assertSubscriptionConfig(instance.addonId, config, this.eventCatalog.list(orgId));
     return JSON.stringify(config);
+  }
+  private descriptor(orgId: string, addonId: string, triggerId: string, strict: boolean) {
+    return descriptorFor(this.orgAddons, this.catalog, orgId, addonId, triggerId, strict);
   }
 
   private assertTarget(orgId: string, target: unknown, exceptInstanceId?: string): TriggerTarget {

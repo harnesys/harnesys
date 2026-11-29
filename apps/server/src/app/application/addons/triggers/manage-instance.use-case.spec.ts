@@ -249,3 +249,94 @@ describe('ManageTriggerInstanceUseCase', () => {
     ).rejects.toThrow('must share the same workspace');
   });
 });
+
+describe('ManageTriggerInstanceUseCase platform subscriptions', () => {
+  const platformCreate = {
+    orgId: ORG,
+    addonId: 'platform',
+    triggerId: 'subscription',
+    label: 'Watch issues',
+    config: { events: 'platform:issues:*' },
+    target: TARGET,
+    actor: ACTOR,
+  };
+
+  test('creates a platform subscription without addon checks or RPC', async () => {
+    const { useCase, triggers, calls, automationEvents } = build();
+    const row = await useCase.create(platformCreate);
+    expect(row.addonId).toBe('platform');
+    expect(row.enabled).toBe(true);
+    expect(calls.calls).toEqual([]);
+    expect(automationEvents.published.at(-1)).toEqual({
+      orgId: ORG,
+      kind: 'platform.subscription',
+      action: 'changed',
+    });
+    await useCase.disable({ orgId: ORG, instanceId: row.id });
+    await useCase.delete({ orgId: ORG, instanceId: row.id });
+    expect(calls.calls).toEqual([]);
+    expect(triggers.find(ORG, row.id)).toBeNull();
+  });
+
+  test('rejects unknown platform trigger kinds', async () => {
+    const { useCase } = build();
+    await expect(useCase.create({ ...platformCreate, triggerId: 'ghost' })).rejects.toThrow(
+      'not declared',
+    );
+  });
+
+  test('rejects dead event patterns with nearest catalog names', async () => {
+    const { useCase, triggers } = build();
+    const error = await useCase
+      .create({ ...platformCreate, config: { events: 'platform:issuez:chnged' } })
+      .catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(AddonException);
+    expect((error as AddonException).status).toBe(422);
+    expect((error as Error).message).toContain('platform:issuez:chnged');
+    expect((error as Error).message).toContain('platform:issues:changed');
+    expect(triggers.rows.size).toBe(0);
+  });
+
+  test('rejects empty events config on create and patch', async () => {
+    const { useCase } = build();
+    await expect(useCase.create({ ...platformCreate, config: { events: ' , ' } })).rejects.toThrow(
+      'at least one event pattern',
+    );
+    const row = await useCase.create(platformCreate);
+    await expect(
+      useCase.patch(ORG, row.id, { configJson: JSON.stringify({ events: '' }) }),
+    ).rejects.toThrow('events: required');
+  });
+
+  test('accepts patterns that only match unavailable addon entries', async () => {
+    const { useCase, eventCatalog } = build();
+    eventCatalog.entries = [
+      {
+        name: 'harnesys.scheduler:schedules:missed',
+        source: { addonId: 'harnesys.scheduler', available: false },
+      },
+    ];
+    const row = await useCase.create({
+      ...platformCreate,
+      config: { events: 'harnesys.scheduler:schedules:*' },
+    });
+    expect(row.id).toBeDefined();
+  });
+
+  test('validates patterns again on config patch', async () => {
+    const { useCase, triggers } = build();
+    const row = await useCase.create(platformCreate);
+    await expect(
+      useCase.patch(ORG, row.id, { configJson: JSON.stringify({ events: 'platform:nope:*' }) }),
+    ).rejects.toThrow('matches no catalog event');
+    expect(JSON.parse(String(triggers.find(ORG, row.id)?.configJson)).events).toBe(
+      'platform:issues:*',
+    );
+    await useCase.patch(ORG, row.id, {
+      configJson: JSON.stringify({ events: 'platform:runs:failed' }),
+    });
+    expect(JSON.parse(String(triggers.find(ORG, row.id)?.configJson)).events).toBe(
+      'platform:runs:failed',
+    );
+  });
+});

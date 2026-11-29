@@ -1,6 +1,9 @@
 import type { TriggerDescriptor } from '@harnesys/sdk';
+import { AddonException } from './errors.ts';
 
 export const PLATFORM_TRIGGER_OWNER = 'platform';
+
+export const PLATFORM_TRIGGER_VERSION = '1.0.0';
 
 export interface PlatformSubscriptionConfig {
   events: string;
@@ -33,3 +36,10 @@ export const PLATFORM_SUBSCRIPTION_DESCRIPTOR: TriggerDescriptor = {
   ],
   limits: { perDay: 200, throttleSec: 1 },
 };
+
+export function platformSubscriptionDescriptor(triggerId: string): TriggerDescriptor {
+  if (triggerId !== PLATFORM_SUBSCRIPTION_DESCRIPTOR.kind) {
+    throw new AddonException('not_found', 404, `Trigger kind is not declared: ${triggerId}`);
+  }
+  return PLATFORM_SUBSCRIPTION_DESCRIPTOR;
+}

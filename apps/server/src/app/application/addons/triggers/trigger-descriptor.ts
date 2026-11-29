@@ -1,9 +1,42 @@
 import type { JsonObject, TriggerDescriptor } from '@harnesys/sdk';
 import { TriggerDescriptorSchema } from '@harnesys/sdk';
 import { AddonException } from '../../../domain/addons/errors.ts';
+import {
+  PLATFORM_TRIGGER_OWNER,
+  platformSubscriptionDescriptor,
+} from '../../../domain/addons/platform-trigger.ts';
+import type { AddonPackageCatalogPort } from '../../../domain/addons/ports/addon-package-catalog.port.ts';
+import type { OrgAddonRepositoryPort } from '../../../domain/addons/ports/org-addon-repository.port.ts';
+import { requirePackage } from '../orgs/org-addon.helpers.ts';
 
 export interface AddonManifestLike {
   contributions: Array<{ family: string; descriptor: JsonObject }>;
+}
+
+export function descriptorFor(
+  orgAddons: OrgAddonRepositoryPort,
+  catalog: AddonPackageCatalogPort,
+  orgId: string,
+  addonId: string,
+  triggerId: string,
+  requireEnabled: boolean,
+): TriggerDescriptor {
+  if (addonId === PLATFORM_TRIGGER_OWNER) {
+    return platformSubscriptionDescriptor(triggerId);
+  }
+  const row = orgAddons.find(orgId, addonId);
+  if (row === null) {
+    throw new AddonException(
+      'conflict',
+      409,
+      requireEnabled ? `Addon is not enabled: ${addonId}` : `Addon is not installed: ${addonId}`,
+    );
+  }
+  if (requireEnabled && !row.enabled) {
+    throw new AddonException('conflict', 409, `Addon is not enabled: ${addonId}`);
+  }
+  const pkg = requirePackage(catalog, addonId, row.version);
+  return triggerDescriptorOf(pkg.manifest, triggerId);
 }
 
 export function triggerDescriptorOf(

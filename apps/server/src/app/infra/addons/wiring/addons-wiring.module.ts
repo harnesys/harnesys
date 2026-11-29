@@ -82,6 +82,7 @@ import { FamilyModuleList } from '../families/family-module-list.ts';
 import { HookDeliveryService } from '../families/hook/hook.family.ts';
 import { AddonRouteTable } from '../families/route/route.family.ts';
 import { TransportInboundService } from '../families/transport/transport.family.ts';
+import { EventTriggerEngineModule } from '../families/trigger/event-trigger.engine.module.ts';
 import {
   AddonTriggerCatalogContributor,
   TriggerFamilyModule,
@@ -165,6 +166,7 @@ import { WiredSupervisorHooks } from './supervisor-hooks/wired-supervisor-hooks.
     AppsUseCaseModule,
     FleetHubModule,
     TriggerScriptsModule,
+    EventTriggerEngineModule,
   ],
   providers: [
     { provide: GrantPolicyPort, useClass: FileGrantPolicyAdapter },

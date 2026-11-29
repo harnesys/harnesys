@@ -1,5 +1,7 @@
 import { type TriggerStartParams } from '../../../domain/addons/ports/addon-call.port.ts';
 import { AutomationEventsPort } from '../../../domain/automations/automation-events.port.ts';
+import type { EventCatalogEntry } from '../../../domain/events/event-catalog.port.ts';
+import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
 import { FakeThreadAgents, FakeThreads } from '../../threads/thread.fakes.ts';
 import {
   FakeAudit,
@@ -29,6 +31,21 @@ export class FakeAutomationEvents extends AutomationEventsPort {
   }
   subscribe(): () => void {
     return () => {};
+  }
+}
+
+export class FakeEventCatalog extends EventCatalogPort {
+  entries: EventCatalogEntry[] = [
+    { name: 'platform:issues:changed', source: 'platform' },
+    { name: 'platform:issues:deleted', source: 'platform' },
+    { name: 'platform:runs:failed', source: 'platform' },
+    { name: 'platform:sources:changed', source: 'platform' },
+  ];
+  override list(): EventCatalogEntry[] {
+    return this.entries;
+  }
+  override accepts(_orgId: string, name: string): boolean {
+    return this.entries.some((entry) => entry.name === name);
   }
 }
 
@@ -85,6 +102,7 @@ export function build(
   const triggers = new InMemoryTriggers();
   const calls = callsArg ?? new NoopCalls();
   const threads = new FakeThreads();
+  const eventCatalog = new FakeEventCatalog();
   const threadAgents = new FakeThreadAgents();
   threads.insert({
     id: THREAD_ID,
@@ -102,18 +120,20 @@ export function build(
     lastReadAt: 't0',
   });
   threadAgents.ensure(ORG, THREAD_ID, AGENT_ID);
+  const automationEvents = new FakeAutomationEvents();
   const useCase = new ManageTriggerInstanceUseCase(
     orgAddons,
     catalog,
+    eventCatalog,
     triggers,
     calls,
     new FakeAudit(),
     threads,
     threadAgents,
-    new FakeAutomationEvents(),
+    automationEvents,
     new FakeTriggerWorkspace(),
     buildTriggerScripts(triggers).runs,
     new NullLogger(),
   );
-  return { useCase, triggers, calls, threads, threadAgents };
+  return { useCase, triggers, calls, threads, threadAgents, eventCatalog, automationEvents };
 }
