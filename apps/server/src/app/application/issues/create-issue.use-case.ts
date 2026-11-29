@@ -112,7 +112,7 @@ export class CreateIssueUseCase {
       return this.publicIssue(issue);
     }
     const fired = await this.fireRules(orgId, issue, board, body.assigneeAgentId ?? null);
-    this.events.emit(orgId, { type: 'issue', issue: fired.issue });
+    this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
     return this.publicIssue(fired.issue, fired.fireSuppressed);
   }
 
@@ -132,7 +132,7 @@ export class CreateIssueUseCase {
     }
     const issue = this.applyCommitStatus(orgId, found, board, request.statusKey);
     const fired = await this.fireRules(orgId, issue, board, issue.assigneeAgentId);
-    this.events.emit(orgId, { type: 'issue', issue: fired.issue });
+    this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
     return this.publicIssue(fired.issue, fired.fireSuppressed);
   }
 

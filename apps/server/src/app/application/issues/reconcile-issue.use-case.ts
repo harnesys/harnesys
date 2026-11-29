@@ -264,7 +264,7 @@ export class ReconcileIssueUseCase {
             retryAt: null,
             updatedAt: now,
           });
-          this.events.emit(orgId, { type: 'issue', issue: reserved });
+          this.events.emit(orgId, { type: 'issue', issue: reserved, change: 'assignment' });
         },
         executions: this.executions,
         fire: this.fire,

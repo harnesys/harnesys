@@ -1,10 +1,13 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import type { DynamicEventDefinition } from '../../domain/events/dynamic-event-catalog.port.ts';
+import { DynamicEventCatalogPort } from '../../domain/events/dynamic-event-catalog.port.ts';
 import type {
   HostEventEnvelope,
   HostEventHandler,
   HostEventSubscription,
 } from '../../domain/events/event-bus.port.ts';
 import { EventBusPort } from '../../domain/events/event-bus.port.ts';
+import type { HostEventDefinition } from '../../domain/events/host-event-catalog.ts';
 import { hostEventDefinition } from '../../domain/events/host-event-catalog.ts';
 
 interface BusSubscription {
@@ -18,13 +21,16 @@ export class InProcessEventBus extends EventBusPort {
   private readonly logger: Logger;
   private readonly subscriptions = new Map<string, Set<BusSubscription>>();
 
-  constructor(@Inject(Logger) logger: Logger) {
+  constructor(
+    @Inject(Logger) logger: Logger,
+    @Inject(DynamicEventCatalogPort) private readonly dynamicCatalog?: DynamicEventCatalogPort,
+  ) {
     super();
     this.logger = logger.child('host-events');
   }
 
   override publish(orgId: string, name: string, payload: unknown): void {
-    const definition = hostEventDefinition(name);
+    const definition = this.resolveDefinition(name);
     if (!definition) {
       this.logger.warn({ event: name, orgId }, 'dropped event outside the host event catalog');
       return;
@@ -41,11 +47,26 @@ export class InProcessEventBus extends EventBusPort {
       occurredAt: new Date().toISOString(),
       payload: parsed.data,
     };
+    let index = 0;
     for (const subscription of this.subscriptions.get(orgId) ?? []) {
       if (!subscription.closed && matchesPattern(subscription.patterns, name)) {
-        subscription.handler(envelope);
+        try {
+          subscription.handler(envelope);
+        } catch (error) {
+          this.logger.warn(
+            { err: error, event: name, orgId, subscriber: index },
+            'event subscriber failed',
+          );
+        }
+        index += 1;
       }
     }
+  }
+
+  private resolveDefinition(
+    name: string,
+  ): HostEventDefinition | DynamicEventDefinition | undefined {
+    return hostEventDefinition(name) ?? this.dynamicCatalog?.definition(name);
   }
 
   override subscribe(

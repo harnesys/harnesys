@@ -3,6 +3,7 @@ import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueChangeKind } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import type { ResolvedFire } from '../../domain/issue/resolve-fire.ts';
@@ -49,6 +50,27 @@ export function issueClosedChecker(input: {
     const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
     return category === 'finished' || category === 'cancelled';
   };
+}
+
+export function boardStatusIsClosed(board: IssueBoardRecord, statusKey: string): boolean {
+  const category = board.statuses.find((status) => status.key === statusKey)?.category;
+  return category === 'finished' || category === 'cancelled';
+}
+
+export function issueStatusChangeKind(
+  board: IssueBoardRecord,
+  previousStatusKey: string,
+  nextStatusKey: string,
+): IssueChangeKind {
+  const wasClosed = boardStatusIsClosed(board, previousStatusKey);
+  const isClosed = boardStatusIsClosed(board, nextStatusKey);
+  if (isClosed && !wasClosed) {
+    return 'closed';
+  }
+  if (!isClosed && wasClosed) {
+    return 'reopened';
+  }
+  return 'status';
 }
 
 export function resolveAssignee(

@@ -11,6 +11,8 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { toCommentPublic } from './issue-mappers.ts';
 
+const COMMENT_EVENT_TEXT_LIMIT = 500;
+
 export interface AddIssueCommentRequest {
   orgId: string;
   issueId: string;
@@ -47,7 +49,16 @@ export class AddIssueCommentUseCase {
       createdAt: new Date().toISOString(),
     };
     const comment = this.comments.insert(record);
-    this.events.emit(request.orgId, { type: 'issue', issue });
+    this.events.emit(request.orgId, {
+      type: 'issue',
+      issue,
+      change: 'comment',
+      comment: {
+        id: comment.id,
+        text: comment.body.slice(0, COMMENT_EVENT_TEXT_LIMIT),
+        ...(comment.authorAgentId === null ? {} : { authorAgentId: comment.authorAgentId }),
+      },
+    });
     return { items: [toCommentPublic(comment)] };
   }
 }

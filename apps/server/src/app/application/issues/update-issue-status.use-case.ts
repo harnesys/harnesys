@@ -44,7 +44,12 @@ import {
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
 import { toIssuePublic } from './issue-mappers.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-rule-fire.ts';
-import { engineRefs, resolveAssignee, warnResolvedOutcome } from './issue-rule-support.ts';
+import {
+  engineRefs,
+  issueStatusChangeKind,
+  resolveAssignee,
+  warnResolvedOutcome,
+} from './issue-rule-support.ts';
 
 export interface UpdateIssueStatusRequest {
   orgId: string;
@@ -123,7 +128,11 @@ export class UpdateIssueStatusUseCase {
       actorAgentId: request.actorAgentId ?? null,
     });
     await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
-    this.events.emit(orgId, { type: 'issue', issue: finalIssue });
+    this.events.emit(orgId, {
+      type: 'issue',
+      issue: finalIssue,
+      change: issueStatusChangeKind(board, issue.statusKey, finalIssue.statusKey),
+    });
     this.autoCreateWorktree(orgId, finalIssue);
     for (const text of resolved.notifications) {
       this.events.emit(orgId, {

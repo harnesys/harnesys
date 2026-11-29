@@ -13,6 +13,7 @@ import {
   ConfigNotifier,
 } from './config/config.family.ts';
 import { AddonContentRegistry, ContentFamilyModule } from './content/content.family.ts';
+import { EventFamilyModule } from './event/event.family.ts';
 import { type AnyFamilyModule, FamilyModuleList } from './family-module-list.ts';
 import {
   AddonHookRoutingTable,
@@ -76,6 +77,7 @@ import {
     AddonViewerTable,
     ToolPackFamilyModule,
     TriggerFamilyModule,
+    EventFamilyModule,
     JobFamilyModule,
     WorkerFamilyModule,
     RouteFamilyModule,
@@ -94,6 +96,7 @@ import {
       inject: [
         ToolPackFamilyModule,
         TriggerFamilyModule,
+        EventFamilyModule,
         JobFamilyModule,
         WorkerFamilyModule,
         RouteFamilyModule,
