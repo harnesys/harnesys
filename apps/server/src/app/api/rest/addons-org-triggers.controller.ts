@@ -9,7 +9,11 @@ import {
   Query,
   UseGuards,
 } from '@harnesys/brix';
-import type { TriggerInstanceView, TriggerScriptRunList } from '@harnesys/contracts';
+import type {
+  TriggerFireListResponse,
+  TriggerInstanceView,
+  TriggerScriptRunList,
+} from '@harnesys/contracts';
 import { TriggerScriptTestRequestSchema } from '@harnesys/contracts';
 import type { JsonObject } from '@harnesys/sdk';
 import { z } from 'zod';
@@ -42,7 +46,7 @@ const PatchBodySchema = z.object({
   target: TriggerTargetSchema.optional(),
   enabled: z.boolean().optional(),
 });
-const ScriptRunsQuerySchema = z.object({
+const TriggerPageQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).default(20),
 });
 
@@ -144,10 +148,21 @@ export class AddonsOrgTriggersController {
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
     @Param('tid') tid: string,
-    @Query(ScriptRunsQuerySchema) query: z.infer<typeof ScriptRunsQuerySchema>,
+    @Query(TriggerPageQuerySchema) query: z.infer<typeof TriggerPageQuerySchema>,
   ): TriggerScriptRunList {
     this.assertRow(orgId, addonId);
     return this.scriptRunList.execute({ orgId, addonId, instanceId: tid, limit: query.limit });
+  }
+
+  @Get(':tid/fires')
+  fires(
+    @Param('orgId') orgId: string,
+    @Param('addonId') addonId: string,
+    @Param('tid') tid: string,
+    @Query(TriggerPageQuerySchema) query: z.infer<typeof TriggerPageQuerySchema>,
+  ): TriggerFireListResponse {
+    this.assertInstanceOwner(orgId, addonId, tid);
+    return { items: this.instances.listFires(orgId, tid, query.limit) };
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -165,6 +180,13 @@ export class AddonsOrgTriggersController {
   private assertRow(orgId: string, addonId: string): void {
     if (!this.orgAddons.find(orgId, addonId)) {
       throw new AddonException('not_found', 404, `Addon is not installed here: ${addonId}`);
+    }
+  }
+
+  private assertInstanceOwner(orgId: string, addonId: string, instanceId: string): void {
+    const row = this.instances.find(orgId, instanceId);
+    if (row === null || row.addonId !== addonId) {
+      throw new AddonException('not_found', 404, `Trigger instance not found: ${instanceId}`);
     }
   }
 

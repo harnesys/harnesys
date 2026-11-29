@@ -100,6 +100,7 @@ import { DashboardsController } from './rest/dashboards.controller.ts';
 import { DepartmentsController } from './rest/departments.controller.ts';
 import { DiscoveryController } from './rest/discovery.controller.ts';
 import { EulaController } from './rest/eula.controller.ts';
+import { EventsCatalogController } from './rest/events-catalog.controller.ts';
 import { EventsWatchController } from './rest/events-watch.controller.ts';
 import { FileRulesController } from './rest/file-rules.controller.ts';
 import { FleetController } from './rest/fleet.controller.ts';
@@ -313,6 +314,7 @@ import { VaultController } from './rest/vault.controller.ts';
     IssuesController,
     IssueDispatchController,
     LabelsController,
+    EventsCatalogController,
     EventsWatchController,
     UsageController,
     MemoryController,

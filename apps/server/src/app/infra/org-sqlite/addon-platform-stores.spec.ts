@@ -165,7 +165,9 @@ describe('AddonTriggerInstanceStore', () => {
       expect(store.recordFire('org-1/inst-1', 'run-1', 2000)).toBe(false);
       expect(store.recordFire('org-1/inst-1', 'run-2', 2000)).toBe(true);
       store.cleanupFires(1500);
-      expect(store.listFires('org-1/inst-1').map((fire) => fire.runKey)).toEqual(['run-2']);
+      expect(store.listFires('org-1', 'org-1/inst-1').map((fire) => fire.runKey)).toEqual([
+        'run-2',
+      ]);
     } finally {
       db.close();
     }

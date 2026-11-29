@@ -590,6 +590,7 @@ export {
   type AutomationActionDescriptor,
   AutomationAdminPort,
   type AutomationCreateInput,
+  type AutomationFiresInput,
   type AutomationInstance,
   type AutomationScriptTestInput,
   type AutomationTriggerKind,

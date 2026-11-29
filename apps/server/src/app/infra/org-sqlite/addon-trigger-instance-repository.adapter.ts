@@ -1,9 +1,11 @@
 import { Injectable } from '@harnesys/brix';
+import type { TriggerFireLogEntry } from '@harnesys/contracts';
 import type {
   TriggerInstancePatch,
   TriggerInstanceRow,
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
+import type { TriggerFireOutcomeCode } from '../../domain/addons/run-dispatch.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { AddonTriggerInstanceStore, orgIdOfInstanceKey } from './addon-trigger-instance.store.ts';
 import { listOrgIds } from './list-org-ids.ts';
@@ -45,6 +47,23 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
       return false;
     }
     return this.withStore(orgId, (store) => store.recordFire(instanceId, runKey, firedAt));
+  }
+
+  override completeFire(
+    orgId: string,
+    instanceId: string,
+    runKey: string,
+    outcome: TriggerFireOutcomeCode,
+    reason?: string,
+    runId?: string,
+  ): void {
+    this.withStore(orgId, (store) =>
+      store.completeFire(orgId, instanceId, runKey, outcome, reason, runId),
+    );
+  }
+
+  override listFires(orgId: string, instanceId?: string, limit?: number): TriggerFireLogEntry[] {
+    return this.withStore(orgId, (store) => store.listFires(orgId, instanceId, limit));
   }
 
   override cleanupFires(olderThan: number): void {

@@ -13,7 +13,7 @@ export const automationsCapability = definePack<
   name: 'automations',
   version: '1.0.0',
   description:
-    'Automations: automation_kind_list / automation_list / automation_get / automation_create / automation_update / automation_action / automation_set_enabled / automation_delete / automation_script_runs / automation_script_test',
+    'Automations: automation_kind_list / automation_list / automation_get / automation_create / automation_update / automation_action / automation_set_enabled / automation_delete / automation_events / automation_fires / automation_script_runs / automation_script_test',
   icon: 'zap',
   meta: {
     tools: [
@@ -34,7 +34,7 @@ export const automationsCapability = definePack<
       {
         name: 'automation_create',
         description:
-          'Create a trigger instance for any installed add-on kind, with optional workspace and pre/post scripts.',
+          'Create a trigger instance for an installed add-on kind, or a platform event subscription when addonId and kind are omitted, with optional workspace and pre/post scripts.',
       },
       {
         name: 'automation_update',
@@ -53,6 +53,16 @@ export const automationsCapability = definePack<
       {
         name: 'automation_delete',
         description: 'Delete a trigger instance permanently. Requires confirm=true.',
+      },
+      {
+        name: 'automation_events',
+        description:
+          'Event catalog for platform subscriptions: name, title and source; patterns are globs over these names.',
+      },
+      {
+        name: 'automation_fires',
+        description:
+          'Fire journal (7 days): per-fire outcome, reason and runId for an instance or the whole org.',
       },
       {
         name: 'automation_script_runs',
@@ -77,6 +87,7 @@ export const automationsCapability = definePack<
         tag: 'automations',
         text:
           'Every add-on trigger is managed through the automation_* tools: list kinds with automation_kind_list, create with automation_create, inspect with automation_get, edit with automation_update. ' +
+          'Platform event subscriptions skip the add-on: read the catalog with automation_events, then call automation_create without addonId/kind with config { events: "comma-separated glob patterns", filters?: "JSON string" } and a thread target; automation_fires reads the per-fire journal (7 days) with outcome and reason. ' +
           'A trigger kind carries its own config fields; automation_kind_list returns them with type, required, options and help, so build config from that schema instead of guessing. ' +
           'Kind-specific operations (status, test, deliveries, rotate_secret, and any other) are declared as actions: discover them in automation_kind_list or automation_get and invoke them with automation_action. ' +
           'Pre/post scripts are part of the target: pass scripts to automation_create/automation_update, or update only the scripts by passing scripts to automation_update. ' +

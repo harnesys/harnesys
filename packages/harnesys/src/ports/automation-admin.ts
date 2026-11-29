@@ -1,4 +1,5 @@
 import type {
+  EventCatalogEntry,
   TriggerFireLogEntry,
   TriggerScriptRunList,
   TriggerScriptTestResponse,
@@ -41,8 +42,8 @@ export interface AutomationInstance {
 }
 
 export interface AutomationCreateInput {
-  addonId: string;
-  kind: string;
+  addonId?: string;
+  kind?: string;
   label: string;
   config?: Record<string, unknown>;
   instructions?: string;
@@ -100,6 +101,10 @@ export abstract class AutomationAdminPort {
   ): Promise<TriggerScriptTestResponse>;
 
   fires(_orgId: string, _input: AutomationFiresInput): Promise<TriggerFireLogEntry[]> {
+    return Promise.resolve([]);
+  }
+
+  events(_orgId: string): Promise<EventCatalogEntry[]> {
     return Promise.resolve([]);
   }
 }

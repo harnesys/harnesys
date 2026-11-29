@@ -6,6 +6,7 @@ import { runGuard } from '../issues/run-guard.ts';
 import { createAutomationActionTool } from './action-tool.ts';
 import { GATE_ARMS_SHAPE } from './gate-shape.ts';
 import { createScriptTools } from './script-tools.ts';
+import { createSubscriptionTools } from './subscription-tools.ts';
 
 export interface AutomationToolsDeps {
   automations: AutomationAdminPort;
@@ -54,8 +55,8 @@ interface TargetFields {
 }
 
 interface CreateInput extends TargetFields {
-  addonId: string;
-  kind: string;
+  addonId?: string;
+  kind?: string;
   label: string;
   config?: Record<string, unknown>;
   instructions?: string;
@@ -177,14 +178,28 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_create', {
       group: 'automations',
       description:
-        'Create a trigger instance for any installed add-on kind. Defaults threadId/agentId to the calling thread and agent. A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
+        'Create a trigger instance: pass addonId+kind of an installed add-on (learn the config fields from automation_kind_list), or omit both to create a platform event subscription (kind "subscription", config { events, filters? } where events are comma-separated glob patterns from automation_events, e.g. "platform:issues:*, acme.github:pulls:*", and filters is an optional JSON string of dot-path matchers). A subscription fires when a catalog event matches a pattern (and the filters), waking the target thread with the event payload. Defaults threadId/agentId to the calling thread and agent. A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
       input: {
         type: 'object',
         properties: {
-          addonId: { type: 'string', minLength: 1 },
-          kind: { type: 'string', minLength: 1 },
+          addonId: {
+            type: 'string',
+            minLength: 1,
+            description:
+              'Add-on providing the kind (from automation_kind_list). Omit together with kind to create a platform event subscription',
+          },
+          kind: {
+            type: 'string',
+            minLength: 1,
+            description:
+              'Trigger kind of the add-on. Omit together with addonId to create a platform event subscription',
+          },
           label: { type: 'string', minLength: 1 },
-          config: { type: 'object' },
+          config: {
+            type: 'object',
+            description:
+              'Kind config validated against its configFields; for a platform subscription { events: "comma-separated glob patterns", filters?: "JSON string of dot-path matchers" } — names come from automation_events',
+          },
           instructions: { type: 'string' },
           threadId: { type: 'string' },
           agentId: { type: 'string' },
@@ -193,7 +208,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           scripts: SCRIPTS_SCHEMA,
           enabled: { type: 'boolean' },
         },
-        required: ['addonId', 'kind', 'label'],
+        required: ['label'],
         additionalProperties: false,
       },
       execute: (raw) =>
@@ -201,8 +216,8 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           const input = raw as CreateInput;
           const scope = deps.resolveScope();
           const instance = await deps.automations.create(scope.orgId, {
-            addonId: input.addonId,
-            kind: input.kind,
+            ...(input.addonId === undefined ? {} : { addonId: input.addonId }),
+            ...(input.kind === undefined ? {} : { kind: input.kind }),
             label: input.label,
             target: targetOf(input, scope),
             ...(input.config === undefined ? {} : { config: input.config }),
@@ -296,6 +311,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           return { ok: true, instanceId: input.instanceId, deleted: true };
         }),
     }),
+    ...createSubscriptionTools(deps),
     ...createScriptTools(deps),
   ];
 }

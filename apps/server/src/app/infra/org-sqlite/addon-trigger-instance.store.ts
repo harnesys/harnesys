@@ -1,8 +1,10 @@
 import type { Database } from 'bun:sqlite';
+import type { TriggerFireLogEntry } from '@harnesys/contracts';
 import type {
   TriggerInstancePatch,
   TriggerInstanceRow,
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
+import type { TriggerFireOutcomeCode } from '../../domain/addons/run-dispatch.ts';
 
 interface TriggerInstancesRecord {
   id: string;
@@ -23,6 +25,9 @@ interface TriggerFiresRecord {
   instance_id: string;
   run_key: string;
   fired_at: number;
+  outcome: string | null;
+  reason: string | null;
+  run_id: string | null;
 }
 
 export class AddonTriggerInstanceStore {
@@ -128,18 +133,53 @@ export class AddonTriggerInstanceStore {
     return result.changes === 1;
   }
 
+  completeFire(
+    orgId: string,
+    instanceId: string,
+    runKey: string,
+    outcome: TriggerFireOutcomeCode,
+    reason?: string,
+    runId?: string,
+  ): void {
+    this.db
+      .query(
+        `UPDATE addon_trigger_fires
+         SET outcome = ?, reason = ?, run_id = ?
+         WHERE instance_id = ? AND run_key = ?`,
+      )
+      .run(outcome, reason ?? null, runId ?? null, instanceKey(orgId, instanceId), runKey);
+  }
+
   cleanupFires(olderThan: number): void {
     this.db.query('DELETE FROM addon_trigger_fires WHERE fired_at < ?').run(olderThan);
   }
 
-  listFires(instanceId: string): Array<{ runKey: string; firedAt: number }> {
-    return (
-      this.db
-        .query(
-          'SELECT run_key, fired_at FROM addon_trigger_fires WHERE instance_id = ? ORDER BY run_key',
-        )
-        .all(instanceId) as TriggerFiresRecord[]
-    ).map((record) => ({ runKey: record.run_key, firedAt: record.fired_at }));
+  listFires(orgId: string, instanceId?: string, limit = 20): TriggerFireLogEntry[] {
+    const key = instanceId === undefined ? null : instanceKey(orgId, instanceId);
+    const records = (
+      key === null
+        ? this.db
+            .query(
+              `SELECT instance_id, run_key, fired_at, outcome, reason, run_id
+               FROM addon_trigger_fires ORDER BY fired_at DESC, run_key LIMIT ?`,
+            )
+            .all(limit)
+        : this.db
+            .query(
+              `SELECT instance_id, run_key, fired_at, outcome, reason, run_id
+               FROM addon_trigger_fires WHERE instance_id = ?
+               ORDER BY fired_at DESC, run_key LIMIT ?`,
+            )
+            .all(key, limit)
+    ) as TriggerFiresRecord[];
+    return records.map((record) => ({
+      instanceId: record.instance_id,
+      runKey: record.run_key,
+      outcome: record.outcome,
+      reason: record.reason,
+      runId: record.run_id,
+      firedAt: record.fired_at,
+    }));
   }
 }
 

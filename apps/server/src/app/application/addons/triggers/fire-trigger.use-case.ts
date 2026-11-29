@@ -82,11 +82,11 @@ export class FireTriggerUseCase {
       );
     }
     if (!instance.enabled) {
-      return this.suppressed(input, 'disabled');
+      return this.refused(input, 'disabled');
     }
     const now = Date.now();
     if (!this.triggers.recordFire(input.instanceId, input.runKey, now)) {
-      return this.suppressed(input, 'dedup');
+      return this.refused(input, 'dedup');
     }
     const target = fireTargetOf(instance);
     if (!target.threadId) {
@@ -226,6 +226,14 @@ export class FireTriggerUseCase {
     outcome: TriggerFireOutcomeCode,
     runId?: string | null,
   ): FireTriggerResult {
+    this.triggers.completeFire(
+      input.orgId,
+      input.instanceId,
+      input.runKey,
+      outcome,
+      undefined,
+      runId ?? undefined,
+    );
     this.metrics.increment('addon.trigger.fire', {
       orgId: input.orgId,
       addonId: input.addonId,
@@ -281,6 +289,15 @@ export class FireTriggerUseCase {
   }
 
   private suppressed(input: FireTriggerInput, reason: string): FireTriggerResult {
+    this.triggers.completeFire(input.orgId, input.instanceId, input.runKey, 'suppressed', reason);
+    return this.countSuppressed(input, reason);
+  }
+
+  private refused(input: FireTriggerInput, reason: string): FireTriggerResult {
+    return this.countSuppressed(input, reason);
+  }
+
+  private countSuppressed(input: FireTriggerInput, reason: string): FireTriggerResult {
     this.metrics.increment('addon.trigger.fire', {
       orgId: input.orgId,
       addonId: input.addonId,

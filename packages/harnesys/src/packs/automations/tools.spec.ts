@@ -1,9 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import type { TriggerScriptRunList, TriggerScriptTestResponse } from '@harnesys/contracts';
+import type {
+  EventCatalogEntry,
+  TriggerFireLogEntry,
+  TriggerScriptRunList,
+  TriggerScriptTestResponse,
+} from '@harnesys/contracts';
 import type { LlmNote, LlmNoteProvider } from '../../application/llm-notes.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   AutomationCreateInput,
+  AutomationFiresInput,
   AutomationInstance,
   AutomationTriggerKind,
   AutomationUpdateInput,
@@ -24,6 +30,8 @@ class FakeAutomations extends AutomationAdminPort {
   readonly created: AutomationCreateInput[] = [];
   readonly updated: AutomationUpdateInput[] = [];
   readonly removed: string[] = [];
+  readonly firesInputs: AutomationFiresInput[] = [];
+  readonly eventsCalls: string[] = [];
   readonly actions: Array<{ instanceId: string; action: string; input?: Record<string, unknown> }> =
     [];
 
@@ -77,6 +85,31 @@ class FakeAutomations extends AutomationAdminPort {
     return { items: [] };
   }
 
+  override events(orgId: string): Promise<EventCatalogEntry[]> {
+    this.eventsCalls.push(orgId);
+    return Promise.resolve([
+      { name: 'platform:issues:updated', title: 'Issue updated', source: 'platform' },
+      {
+        name: 'acme.crm:deals:closed',
+        source: { addonId: 'acme.crm', available: false },
+      },
+    ]);
+  }
+
+  override fires(_orgId: string, input: AutomationFiresInput): Promise<TriggerFireLogEntry[]> {
+    this.firesInputs.push(input);
+    return Promise.resolve([
+      {
+        instanceId: 'org-1/ti-1',
+        runKey: 'rk-1',
+        outcome: 'fired',
+        reason: null,
+        runId: 'run-9',
+        firedAt: 1000,
+      },
+    ]);
+  }
+
   override async testScript(): Promise<TriggerScriptTestResponse> {
     return {
       status: 'ok',
@@ -93,8 +126,8 @@ class FakeAutomations extends AutomationAdminPort {
 function instanceOf(input: AutomationCreateInput): AutomationInstance {
   return {
     instanceId: 'ti-1',
-    addonId: input.addonId,
-    kind: input.kind,
+    addonId: input.addonId ?? 'platform',
+    kind: input.kind ?? 'subscription',
     label: input.label,
     enabled: input.enabled ?? true,
     instructions: input.instructions ?? '',
@@ -163,6 +196,50 @@ describe('automations pack tools', () => {
       scripts: { pre: { script: { command: 'check.sh' } }, acknowledged: true },
     });
     expect(port.created[0]?.config).toEqual({ query: 'x' });
+  });
+
+  test('create without addonId and kind sends the platform subscription create', async () => {
+    const port = new FakeAutomations();
+    const create = toolsOf(port).get('automation_create');
+    await create?.execute(
+      {
+        label: 'Issues watch',
+        config: { events: 'platform:issues:*', filters: '{"issue.status": "closed"}' },
+      },
+      ctx,
+    );
+    expect(port.created[0]).toEqual({
+      label: 'Issues watch',
+      target: { threadId: 'thread-1', agentId: 'agent-1' },
+      config: { events: 'platform:issues:*', filters: '{"issue.status": "closed"}' },
+    });
+  });
+
+  test('events tool lists the catalog for the org scope', async () => {
+    const port = new FakeAutomations();
+    const events = toolsOf(port).get('automation_events');
+    const out = (await events?.execute({}, ctx)) as { items: EventCatalogEntry[] };
+    expect(port.eventsCalls).toEqual(['org-1']);
+    expect(out.items).toEqual([
+      { name: 'platform:issues:updated', title: 'Issue updated', source: 'platform' },
+      { name: 'acme.crm:deals:closed', source: { addonId: 'acme.crm', available: false } },
+    ]);
+  });
+
+  test('fires tool forwards the filter and defaults the limit', async () => {
+    const port = new FakeAutomations();
+    const fires = toolsOf(port).get('automation_fires');
+    const out = (await fires?.execute({ instanceId: 'ti-1' }, ctx)) as {
+      items: TriggerFireLogEntry[];
+    };
+    expect(port.firesInputs).toEqual([{ instanceId: 'ti-1', limit: 20 }]);
+    expect(out.items[0]).toMatchObject({
+      instanceId: 'org-1/ti-1',
+      outcome: 'fired',
+      runId: 'run-9',
+    });
+    await fires?.execute({}, ctx);
+    expect(port.firesInputs[1]).toEqual({ limit: 20 });
   });
 
   test('update with scripts alone sends only the scripts target patch', async () => {
