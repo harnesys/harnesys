@@ -61,12 +61,9 @@ describe('EventTriggerEngine.rescan', () => {
     );
     contributor.add(
       owner('acme.feed'),
-      triggerKind('feed', { pattern: 'acme.feed:entries:created', dedupFields: [] }),
+      triggerKind('feed', { pattern: 'acme.feed:entries:created' }),
     );
-    contributor.add(
-      owner('acme.blog'),
-      triggerKind('post', { patternField: 'events', dedupFields: [] }),
-    );
+    contributor.add(owner('acme.blog'), triggerKind('post', { patternField: 'events' }));
     contributor.add(owner('acme.plain'), triggerKind('kind'));
     engine.rescan(ORG);
     expect(bus.subs.has(`${ORG}::acme.feed:entries:created`)).toBe(true);
@@ -82,10 +79,7 @@ describe('EventTriggerEngine.rescan', () => {
       `${ORG}/a1`,
       instanceRow({ id: 'a1', addonId: 'acme.feed', triggerId: 'feed' }),
     );
-    contributor.add(
-      owner('acme.feed'),
-      triggerKind('feed', { pattern: 'acme.feed:e:c', dedupFields: [] }),
-    );
+    contributor.add(owner('acme.feed'), triggerKind('feed', { pattern: 'acme.feed:e:c' }));
     engine.rescan(ORG);
     expect(bus.subs.size).toBe(1);
     contributor.removeOwner(owner('acme.feed'));

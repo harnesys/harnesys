@@ -10,10 +10,8 @@ import type {
 } from '../../../../domain/addons/ports/addon-call.port.ts';
 import { AddonCallPort } from '../../../../domain/addons/ports/addon-call.port.ts';
 import { InstanceSupervisorPort } from '../../../../domain/addons/ports/instance-supervisor.port.ts';
-import { AddonTriggerCatalogContributor, type TriggerSchema } from './trigger.contributor.ts';
-
-export type { KindEntry, TriggerSchema } from './trigger.contributor.ts';
-export { AddonTriggerCatalogContributor, globalTriggerKind } from './trigger.contributor.ts';
+import type { TriggerSchema } from './trigger.contributor.ts';
+import { AddonTriggerCatalogContributor } from './trigger.contributor.ts';
 
 const HANDLERS: readonly HandlerSpec[] = [
   handlerSpec('trigger.start'),

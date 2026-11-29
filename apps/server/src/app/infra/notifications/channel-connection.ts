@@ -23,15 +23,12 @@ export function channelConnectionState(
 export function channelConnectionFix(
   addonId: string,
   connection: string | undefined,
-  state: ChannelConnectionState,
+  state: Exclude<ChannelConnectionState, 'connected'>,
 ): string {
   if (state === 'disabled') {
     return `add-on ${addonId} is not enabled; enable it in Settings -> Add-ons -> ${addonId}`;
   }
-  if (state === 'unbound') {
-    return `no account is connected to ${addonId} for connection "${String(
-      connection,
-    )}"; connect it in Settings -> Add-ons -> ${addonId} -> Connections -> ${String(connection)}`;
-  }
-  return 'channel is connected';
+  return `no account is connected to ${addonId} for connection "${String(
+    connection,
+  )}"; connect it in Settings -> Add-ons -> ${addonId} -> Connections -> ${String(connection)}`;
 }

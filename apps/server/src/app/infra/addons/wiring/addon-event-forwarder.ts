@@ -51,7 +51,7 @@ export class AddonEventForwarder {
   }
 
   progress(orgId: string, addonId: string, token: string, value: unknown): void {
-    this.bus.publish(orgId, 'addon.progress', { orgId, addonId, token, value });
+    this.bus.publish(orgId, 'platform:addons:progress', { orgId, addonId, token, value });
   }
 
   stop(): void {

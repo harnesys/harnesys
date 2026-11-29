@@ -75,8 +75,6 @@ export interface FieldSpec {
   multi?: boolean;
   /** Options resolved by the host at render time; static `options` stay the fallback. */
   optionsFrom?: FieldOptionsFrom;
-  /** Declarative event-filter binding for engine-driven trigger kinds (D10). */
-  match?: { path: string; op?: 'equals' | 'includes' | 'glob' };
   pattern?: { regex: string; hint: string };
   editable?: boolean;
   generated?: boolean;
@@ -152,12 +150,6 @@ export const FieldSpecSchema: z.ZodType<FieldSpec> = z.object({
   options: z.array(FieldOptionSchema).optional(),
   multi: z.boolean().optional(),
   optionsFrom: FieldOptionsFromSchema.optional(),
-  match: z
-    .object({
-      path: z.string().min(1),
-      op: z.enum(['equals', 'includes', 'glob']).optional(),
-    })
-    .optional(),
   pattern: z.object({ regex: z.string(), hint: z.string() }).optional(),
   editable: z.boolean().optional(),
   generated: z.boolean().optional(),

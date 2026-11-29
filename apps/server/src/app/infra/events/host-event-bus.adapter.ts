@@ -27,7 +27,7 @@ export class InProcessEventBus extends EventBusPort {
 
   constructor(
     @Inject(Logger) logger: Logger,
-    @Inject(EventCatalogPort) private readonly catalog?: EventCatalogPort,
+    @Inject(EventCatalogPort) private readonly catalog: EventCatalogPort,
   ) {
     super();
     this.logger = logger.child('host-events');
@@ -35,7 +35,7 @@ export class InProcessEventBus extends EventBusPort {
 
   override publish(orgId: string, name: string, payload: unknown): void {
     const definition = hostEventDefinition(name);
-    if (!definition && !this.catalog?.accepts(orgId, name)) {
+    if (!definition && !this.catalog.accepts(orgId, name)) {
       this.logger.warn({ event: name, orgId }, 'dropped event outside the host event catalog');
       return;
     }

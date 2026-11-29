@@ -1,14 +1,10 @@
-import type { TriggerInstanceView } from '@harnesys/contracts';
+import { PLATFORM_TRIGGER_OWNER, type TriggerInstanceView } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useAgentStore } from '@/entities/agent';
 import { useThreadStore } from '@/entities/thread';
-import {
-  PLATFORM_TRIGGER_ADDON_ID,
-  SUBSCRIPTION_TRIGGER_ID,
-  subscriptionsQuery,
-} from '@/shared/api/subscriptions';
+import { SUBSCRIPTION_TRIGGER_ID, subscriptionsQuery } from '@/shared/api/subscriptions';
 import { useOrgId } from '@/shared/config/location';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -61,7 +57,7 @@ export function SubscriptionsSection() {
   const openEditor = (instance: TriggerInstanceView | null) => {
     void openAddonTriggerConfigDialog({
       orgId,
-      addonId: PLATFORM_TRIGGER_ADDON_ID,
+      addonId: PLATFORM_TRIGGER_OWNER,
       kind: SUBSCRIPTION_TRIGGER_ID,
       agents: useAgentStore.getState().inOrg(orgId),
       automation: instance ? subscriptionAutomationOf(instance, orgId) : null,

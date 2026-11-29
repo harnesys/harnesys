@@ -1,11 +1,9 @@
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
 import type { EventDedup } from '@harnesys/sdk';
 import type { FireTriggerInput } from '../../../../application/addons/triggers/fire-trigger.use-case.ts';
-import type { OwnerKey } from '../../../../domain/addons/owner.ts';
 import {
   PLATFORM_SUBSCRIPTION_DESCRIPTOR,
   PLATFORM_TRIGGER_OWNER,
-  PLATFORM_TRIGGER_VERSION,
 } from '../../../../domain/addons/platform-trigger.ts';
 import { ContributionRegistryPort } from '../../../../domain/addons/ports/contribution-registry.port.ts';
 import type { TriggerInstanceRow } from '../../../../domain/addons/ports/trigger-instance-repository.port.ts';
@@ -45,10 +43,6 @@ interface OrgEngineState {
   subs: Map<string, HostEventSubscription>;
   gateReleases: Map<string, () => void>;
   dedupByName: DedupCache;
-}
-
-function platformOwner(orgId: string): OwnerKey {
-  return { orgId, addonId: PLATFORM_TRIGGER_OWNER, version: PLATFORM_TRIGGER_VERSION };
 }
 
 function errorText(error: unknown): string {
@@ -106,7 +100,6 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
   }
 
   rescan(orgId: string): void {
-    this.contributor.add(platformOwner(orgId), PLATFORM_SUBSCRIPTION_DESCRIPTOR);
     this.ensureChangeSubscription(orgId);
     const index = new Map<string, SubscriptionEntry[]>();
     for (const row of this.triggers.list(orgId)) {

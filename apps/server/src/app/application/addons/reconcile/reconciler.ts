@@ -142,7 +142,7 @@ export class AddonReconciler {
       return;
     }
     this.notifiedUpdates.add(key);
-    this.events.publish(row.orgId, 'addon.update_available', {
+    this.events.publish(row.orgId, 'platform:addons:update-available', {
       type: 'addon.update_available',
       orgId: row.orgId,
       addonId: row.addonId,

@@ -16,6 +16,7 @@ export * from './issue-dispatch.ts';
 export * from './memory-policy.ts';
 export * from './notifications.ts';
 export * from './permission-rules.ts';
+export * from './platform-trigger.ts';
 export * from './teams.ts';
 export {
   type AddThreadAgentBody,

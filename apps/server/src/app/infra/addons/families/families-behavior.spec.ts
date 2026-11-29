@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { PLATFORM_TRIGGER_OWNER } from '@harnesys/contracts';
 import type { AddonManifest } from '@harnesys/sdk';
 import { AccountHolderBridge } from '../apps-bridge/account-holder.bridge.ts';
 import { InboundEventBridge } from '../apps-bridge/inbound-event.bridge.ts';
@@ -65,12 +66,18 @@ describe('trigger contributor unavailable-state semantics', () => {
       configFields: [],
       connection: 'github',
     });
-    const kinds = bundle.triggerContributor.kinds(OWNER.orgId);
-    expect(kinds).toHaveLength(1);
-    expect(kinds[0]?.requiresConnection).toBe(true);
-    expect(kinds[0]?.connected).toBe(false);
+    const addonKinds = bundle.triggerContributor
+      .kinds(OWNER.orgId)
+      .filter((kind) => kind.integrationId !== PLATFORM_TRIGGER_OWNER);
+    expect(addonKinds).toHaveLength(1);
+    expect(addonKinds[0]?.requiresConnection).toBe(true);
+    expect(addonKinds[0]?.connected).toBe(false);
     disposable.dispose();
-    expect(bundle.triggerContributor.kinds(OWNER.orgId)).toHaveLength(0);
+    expect(
+      bundle.triggerContributor
+        .kinds(OWNER.orgId)
+        .filter((kind) => kind.integrationId !== PLATFORM_TRIGGER_OWNER),
+    ).toHaveLength(0);
   });
 
   test('kind connected when binding exists and addon enabled', () => {
@@ -84,7 +91,11 @@ describe('trigger contributor unavailable-state semantics', () => {
       configFields: [],
       connection: 'github',
     });
-    expect(bundle.triggerContributor.kinds(OWNER.orgId)[0]?.connected).toBe(true);
+    expect(
+      bundle.triggerContributor
+        .kinds(OWNER.orgId)
+        .find((kind) => kind.integrationId === OWNER.addonId)?.connected,
+    ).toBe(true);
   });
 });
 

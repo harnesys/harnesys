@@ -39,7 +39,8 @@ import {
   TransportInboundService,
 } from './transport/transport.family.ts';
 import { TransportAskRegistry } from './transport/transport-ask.registry.ts';
-import { AddonTriggerCatalogContributor, TriggerFamilyModule } from './trigger/trigger.family.ts';
+import { AddonTriggerCatalogContributor } from './trigger/trigger.contributor.ts';
+import { TriggerFamilyModule } from './trigger/trigger.family.ts';
 import { TriggerFireService } from './trigger/trigger-fire.sink.ts';
 import { AddonViewRegistry, ViewFamilyModule } from './view/view.family.ts';
 import { AddonViewerTable, ViewerFamilyModule } from './viewer/viewer.family.ts';

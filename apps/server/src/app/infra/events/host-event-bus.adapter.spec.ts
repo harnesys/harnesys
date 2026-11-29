@@ -67,7 +67,7 @@ function collect(patterns: readonly string[]): {
 describe('InProcessEventBus subscriber isolation', () => {
   test('a throwing subscriber does not break the publisher and other subscribers still run', () => {
     const logger = new RecordingLogger();
-    const bus = new InProcessEventBus(logger);
+    const bus = new InProcessEventBus(logger, new FakeEventCatalog());
     const seen: HostEventEnvelope[] = [];
     bus.subscribe(ORG, ['platform:dashboards:changed'], () => {
       throw new Error('boom');

@@ -88,7 +88,7 @@ class FakeAutomations extends AutomationAdminPort {
   override events(orgId: string): Promise<EventCatalogEntry[]> {
     this.eventsCalls.push(orgId);
     return Promise.resolve([
-      { name: 'platform:issues:updated', title: 'Issue updated', source: 'platform' },
+      { name: 'platform:issues:changed', source: 'platform' },
       {
         name: 'acme.crm:deals:closed',
         source: { addonId: 'acme.crm', available: false },
@@ -221,7 +221,7 @@ describe('automations pack tools', () => {
     const out = (await events?.execute({}, ctx)) as { items: EventCatalogEntry[] };
     expect(port.eventsCalls).toEqual(['org-1']);
     expect(out.items).toEqual([
-      { name: 'platform:issues:updated', title: 'Issue updated', source: 'platform' },
+      { name: 'platform:issues:changed', source: 'platform' },
       { name: 'acme.crm:deals:closed', source: { addonId: 'acme.crm', available: false } },
     ]);
   });

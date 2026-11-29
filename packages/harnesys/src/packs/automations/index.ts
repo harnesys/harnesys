@@ -57,7 +57,7 @@ export const automationsCapability = definePack<
       {
         name: 'automation_events',
         description:
-          'Event catalog for platform subscriptions: name, title and source; patterns are globs over these names.',
+          'Event catalog for platform subscriptions: name and source per entry, title only on add-on entries; patterns are globs over the full event name.',
       },
       {
         name: 'automation_fires',

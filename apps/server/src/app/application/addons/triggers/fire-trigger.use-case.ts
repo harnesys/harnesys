@@ -3,6 +3,10 @@ import type { TriggerAgentMode, WorkspaceRef } from '@harnesys/contracts';
 import { TriggerDescriptorSchema } from '@harnesys/sdk';
 import { TRIGGER_HUMAN_ORIGIN, type TriggerTaskField } from '@harnesys/studio-shared';
 import { AddonException } from '../../../domain/addons/errors.ts';
+import {
+  PLATFORM_SUBSCRIPTION_DESCRIPTOR,
+  PLATFORM_TRIGGER_OWNER,
+} from '../../../domain/addons/platform-trigger.ts';
 import { ContributionRegistryPort } from '../../../domain/addons/ports/contribution-registry.port.ts';
 import { NotificationDispatchPort } from '../../../domain/addons/ports/notification-dispatch.port.ts';
 import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
@@ -327,6 +331,9 @@ export class FireTriggerUseCase {
   }
 
   private limitsOf(orgId: string, instance: TriggerInstanceRow): TriggerLimits {
+    if (instance.addonId === PLATFORM_TRIGGER_OWNER) {
+      return PLATFORM_SUBSCRIPTION_DESCRIPTOR.limits ?? NO_LIMITS;
+    }
     const record = this.registry
       .contributions(orgId, 'trigger')
       .find((entry) => entry.descriptor.kind === instance.triggerId);

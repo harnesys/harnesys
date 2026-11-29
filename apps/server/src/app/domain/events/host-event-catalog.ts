@@ -1,4 +1,4 @@
-import { IssuePrioritySchema } from '@harnesys/contracts';
+import { AddonPermissionViewSchema, IssuePrioritySchema } from '@harnesys/contracts';
 import type { EventDedup } from '@harnesys/sdk';
 import { z } from 'zod';
 import { IssueChangeKindSchema } from '../issue/issue-events.port.ts';
@@ -85,6 +85,32 @@ const addonConfigChangedPayload = z.object({
   orgId: z.string(),
   addonId: z.string(),
   keys: z.array(z.string()),
+});
+
+const addonProgressPayload = z.object({
+  orgId: z.string(),
+  addonId: z.string(),
+  token: z.string(),
+  value: z.unknown(),
+});
+
+const addonUpdateAvailablePayload = z.object({
+  type: z.literal('addon.update_available'),
+  orgId: z.string(),
+  addonId: z.string(),
+  at: z.string(),
+  currentVersion: z.string(),
+  availableVersion: z.string(),
+});
+
+const addonConsentRequiredPayload = z.object({
+  type: z.literal('addon.consent_required'),
+  orgId: z.string(),
+  addonId: z.string(),
+  at: z.string(),
+  currentVersion: z.string(),
+  pendingVersion: z.string(),
+  addedPermissions: z.array(AddonPermissionViewSchema),
 });
 
 const dashboardsChangedPayload = z.object({
@@ -197,6 +223,24 @@ export const HOST_EVENT_CATALOG: readonly HostEventDefinition[] = [
     dedup: { fields: ['addonId'] },
   },
   {
+    name: 'platform:addons:progress',
+    version: 1,
+    payload: addonProgressPayload,
+    dedup: { byOccurrence: true },
+  },
+  {
+    name: 'platform:addons:update-available',
+    version: 1,
+    payload: addonUpdateAvailablePayload,
+    dedup: { fields: ['addonId', 'availableVersion'] },
+  },
+  {
+    name: 'platform:addons:consent-required',
+    version: 1,
+    payload: addonConsentRequiredPayload,
+    dedup: { fields: ['addonId', 'pendingVersion'] },
+  },
+  {
     name: 'platform:config:changed',
     version: 1,
     payload: addonConfigChangedPayload,
@@ -239,7 +283,7 @@ export const HOST_EVENT_CATALOG: readonly HostEventDefinition[] = [
     name: 'platform:sources:changed',
     version: 1,
     payload: sourceChangedPayload,
-    dedup: { fields: ['sourceId', 'changedPath', 'fileKind'], byOccurrence: true },
+    dedup: { byOccurrence: true },
   },
 ];
 

@@ -1,4 +1,5 @@
 import type { FieldValue, OrgAddonDetail, TriggerInstanceView } from '@harnesys/contracts';
+import { PLATFORM_TRIGGER_OWNER } from '@harnesys/contracts';
 import { DEFAULT_MODE_ID } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -9,7 +10,7 @@ import { useThreadStore } from '@/entities/thread';
 import type { AddonTriggerDescriptor } from '@/features/manage-addons/lib/view-sections';
 import { setOrgAddonTriggerEnabled } from '@/shared/api/addons';
 import { notificationChannelsQuery } from '@/shared/api/notifications';
-import { PLATFORM_TRIGGER_ADDON_ID, SUBSCRIPTION_TRIGGER_ID } from '@/shared/api/subscriptions';
+import { SUBSCRIPTION_TRIGGER_ID } from '@/shared/api/subscriptions';
 import { studioPath } from '@/shared/config/routes';
 import { buildValidator } from '@/shared/descriptor-forms';
 import { FieldGroup } from '@/shared/ui/field';
@@ -62,7 +63,7 @@ export function AddonTriggerForm({
   );
   const [error, setError] = useState<string | null>(null);
   const supportsNotify =
-    addonId === PLATFORM_TRIGGER_ADDON_ID && descriptor.kind === SUBSCRIPTION_TRIGGER_ID;
+    addonId === PLATFORM_TRIGGER_OWNER && descriptor.kind === SUBSCRIPTION_TRIGGER_ID;
   const notify = supportsNotify && draft.targetKind === 'notify';
   const channels = useQuery({
     ...notificationChannelsQuery(orgId),

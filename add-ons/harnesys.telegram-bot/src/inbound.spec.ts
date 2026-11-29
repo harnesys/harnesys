@@ -62,7 +62,7 @@ describe('pairing gate', () => {
         get: async () => null,
         run: async (_sql: string, params?: SqlParam[]) => {
           pairingRows.push(params ?? []);
-          return { changes: 1 };
+          return { changes: 1, lastInsertRowid: 0 };
         },
         batch: async () => [],
       },
@@ -73,9 +73,11 @@ describe('pairing gate', () => {
         error: async () => {},
       },
       http: {
-        fetch: async (params: { body: string }) => {
-          sent.push(JSON.parse(params.body) as SentMessage);
-          return { status: 200, body: JSON.stringify({ ok: true, result: true }) };
+        fetch: async (params) => {
+          if (typeof params.body === 'string') {
+            sent.push(JSON.parse(params.body) as SentMessage);
+          }
+          return { status: 200, headers: {}, body: JSON.stringify({ ok: true, result: true }) };
         },
       },
     };

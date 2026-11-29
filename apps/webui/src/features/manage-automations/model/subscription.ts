@@ -1,7 +1,10 @@
-import type { FieldValue, TriggerInstanceView } from '@harnesys/contracts';
+import {
+  type FieldValue,
+  PLATFORM_TRIGGER_OWNER,
+  type TriggerInstanceView,
+} from '@harnesys/contracts';
 import type { ClientAutomation } from '@/entities/automation';
 import type { NotificationChannelView } from '@/shared/api/notifications';
-import { PLATFORM_TRIGGER_ADDON_ID } from '@/shared/api/subscriptions';
 import { buildValidator, type FieldErrors } from '@/shared/descriptor-forms';
 import { parseCommaList } from '@/shared/descriptor-forms/model/comma-list';
 import { targetOf } from '../ui/addon-trigger-draft';
@@ -189,7 +192,7 @@ export function subscriptionAutomationOf(
   return {
     id: instance.instanceId,
     projectId: orgId,
-    integrationId: PLATFORM_TRIGGER_ADDON_ID,
+    integrationId: PLATFORM_TRIGGER_OWNER,
     kind: instance.triggerId,
     source: 'addon',
     label: instance.label,

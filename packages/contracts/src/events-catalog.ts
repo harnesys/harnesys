@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLATFORM_TRIGGER_OWNER } from './platform-trigger.ts';
 
 export const EventCatalogDedupSchema = z.object({
   fields: z.array(z.string()).optional(),
@@ -7,7 +8,7 @@ export const EventCatalogDedupSchema = z.object({
 export type EventCatalogDedup = z.infer<typeof EventCatalogDedupSchema>;
 
 export const EventCatalogSourceSchema = z.union([
-  z.literal('platform'),
+  z.literal(PLATFORM_TRIGGER_OWNER),
   z.object({ addonId: z.string().min(1), available: z.boolean() }),
 ]);
 export type EventCatalogSource = z.infer<typeof EventCatalogSourceSchema>;

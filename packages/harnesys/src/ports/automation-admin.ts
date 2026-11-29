@@ -100,11 +100,7 @@ export abstract class AutomationAdminPort {
     input: AutomationScriptTestInput,
   ): Promise<TriggerScriptTestResponse>;
 
-  fires(_orgId: string, _input: AutomationFiresInput): Promise<TriggerFireLogEntry[]> {
-    return Promise.resolve([]);
-  }
+  abstract fires(orgId: string, input: AutomationFiresInput): Promise<TriggerFireLogEntry[]>;
 
-  events(_orgId: string): Promise<EventCatalogEntry[]> {
-    return Promise.resolve([]);
-  }
+  abstract events(orgId: string): Promise<EventCatalogEntry[]>;
 }

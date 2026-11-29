@@ -1,9 +1,10 @@
-import type { TriggerInstanceView, WorkspaceRef } from '@harnesys/contracts';
+import {
+  PLATFORM_TRIGGER_OWNER,
+  type TriggerInstanceView,
+  type WorkspaceRef,
+} from '@harnesys/contracts';
 import { addonBase, orgAddonTriggersQuery } from './addons';
 import { apiJson } from './client';
-
-/** Sentinel owner of the `subscription` trigger kind (WP-N4/N5 REST decision). */
-export const PLATFORM_TRIGGER_ADDON_ID = 'platform';
 
 export const SUBSCRIPTION_TRIGGER_ID = 'subscription';
 
@@ -38,12 +39,12 @@ export interface SubscriptionUpsertBody {
 }
 
 function subscriptionTriggersBase(orgId: string) {
-  return `${addonBase(orgId, PLATFORM_TRIGGER_ADDON_ID)}/triggers`;
+  return `${addonBase(orgId, PLATFORM_TRIGGER_OWNER)}/triggers`;
 }
 
 /** Subscription instances are platform trigger instances on the sentinel owner. */
 export function subscriptionsQuery(orgId: string) {
-  return orgAddonTriggersQuery(orgId, PLATFORM_TRIGGER_ADDON_ID);
+  return orgAddonTriggersQuery(orgId, PLATFORM_TRIGGER_OWNER);
 }
 
 export function createSubscriptionTrigger(

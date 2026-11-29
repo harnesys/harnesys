@@ -124,7 +124,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_create', {
       group: 'automations',
       description:
-        'Create a trigger instance: pass addonId+kind of an installed add-on (learn the config fields from automation_kind_list), or omit both to create a platform event subscription (kind "subscription", config { events, filters? } where events are comma-separated glob patterns from automation_events, e.g. "platform:issues:*, acme.github:pulls:*", and filters is an optional JSON string of dot-path matchers). A subscription fires when a catalog event matches a pattern (and the filters): a thread target wakes the thread with the event payload; a notify target (channel + recipient instead of threadId/agentId) delivers a notification through that channel with outcome "notified" and runs no agent. Channels: inbox always available; telegram/email/webhook require their add-on connected. Scripts are not allowed on notify targets. Defaults threadId/agentId to the calling thread and agent. A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
+        'Create a trigger instance: pass addonId+kind of an installed add-on (learn the config fields from automation_kind_list), or omit both to create a platform event subscription (kind "subscription", config { events, filters? } where events are comma-separated glob patterns from automation_events, e.g. "platform:issues:*, acme.github:pulls:*", and filters is an optional JSON string of dot-path matchers). A subscription fires when a catalog event matches a pattern (and the filters): a thread target wakes the thread with the event payload; a notify target (channel + recipient instead of threadId/agentId) delivers a notification through that channel with outcome "notified" and runs no agent. Channels: inbox always available (its recipient is the empty object {}); telegram/email/webhook require their add-on connected. Scripts are not allowed on notify targets. Defaults threadId/agentId to the calling thread and agent. A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
       input: {
         type: 'object',
         properties: {
@@ -162,7 +162,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           recipient: {
             type: 'object',
             description:
-              'Recipient fields validated against the channel configFields, e.g. { chatId: "123" } for telegram, { to: "a@b.c" } for email, { url: "https://…" } for webhook; inbox needs none',
+              'Recipient fields validated against the channel configFields, e.g. { chatId: "123" } for telegram, { to: "a@b.c" } for email, { url: "https://…" } for webhook; the inbox channel has no fields, pass {}',
           },
         },
         required: ['label'],

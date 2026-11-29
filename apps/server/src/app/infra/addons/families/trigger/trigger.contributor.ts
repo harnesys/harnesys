@@ -4,13 +4,18 @@ import { TriggerDescriptorSchema } from '@harnesys/sdk';
 import type { z } from 'zod';
 import type { OwnerKey } from '../../../../domain/addons/owner.ts';
 import { ownerKeyId } from '../../../../domain/addons/owner.ts';
-import { PLATFORM_TRIGGER_OWNER } from '../../../../domain/addons/platform-trigger.ts';
+import {
+  PLATFORM_SUBSCRIPTION_DESCRIPTOR,
+  PLATFORM_TRIGGER_OWNER,
+  PLATFORM_TRIGGER_VERSION,
+} from '../../../../domain/addons/platform-trigger.ts';
 import { AddonPackageCatalogPort } from '../../../../domain/addons/ports/addon-package-catalog.port.ts';
 import { BindingRepositoryPort } from '../../../../domain/addons/ports/binding-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../../../domain/addons/ports/org-addon-repository.port.ts';
 import type { TriggerInstanceRow } from '../../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AutomationCatalogContributorPort } from '../../../../domain/automations/automation-catalog-contributor.port.ts';
+import { channelConnectionState } from '../../../notifications/channel-connection.ts';
 import { l10nText } from '../shared.ts';
 
 export type TriggerSchema = z.infer<typeof TriggerDescriptorSchema>;
@@ -54,14 +59,13 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
   }
 
   override kinds(orgId: string): AutomationKind[] {
-    const kinds: AutomationKind[] = [];
+    const kinds: AutomationKind[] = [this.platformKind()];
     for (const entry of this.entries.values()) {
-      if (entry.owner.orgId !== orgId) {
+      if (entry.owner.orgId !== orgId || entry.owner.addonId === PLATFORM_TRIGGER_OWNER) {
         continue;
       }
-      const platform = entry.owner.addonId === PLATFORM_TRIGGER_OWNER;
-      const connected = platform || this.connectionConnected(entry.owner, entry.descriptor);
-      const pkg = platform ? undefined : this.catalog.find(entry.owner.addonId);
+      const connected = this.connectionConnected(entry.owner, entry.descriptor);
+      const pkg = this.catalog.find(entry.owner.addonId);
       kinds.push({
         kind: globalTriggerKind(entry.owner.addonId, entry.descriptor.kind),
         integrationId: entry.owner.addonId,
@@ -78,14 +82,35 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
   }
 
   override items(orgId: string): AutomationItem[] {
-    const items: AutomationItem[] = [];
+    const items: AutomationItem[] = this.itemsForEntry(orgId, this.platformEntry(orgId));
     for (const entry of this.entries.values()) {
-      if (entry.owner.orgId !== orgId) {
+      if (entry.owner.orgId !== orgId || entry.owner.addonId === PLATFORM_TRIGGER_OWNER) {
         continue;
       }
       items.push(...this.itemsForEntry(orgId, entry));
     }
     return items;
+  }
+
+  private platformEntry(orgId: string): KindEntry {
+    return {
+      owner: { orgId, addonId: PLATFORM_TRIGGER_OWNER, version: PLATFORM_TRIGGER_VERSION },
+      descriptor: PLATFORM_SUBSCRIPTION_DESCRIPTOR,
+    };
+  }
+
+  private platformKind(): AutomationKind {
+    return {
+      kind: globalTriggerKind(PLATFORM_TRIGGER_OWNER, PLATFORM_SUBSCRIPTION_DESCRIPTOR.kind),
+      integrationId: PLATFORM_TRIGGER_OWNER,
+      source: 'addon',
+      label: l10nText(PLATFORM_SUBSCRIPTION_DESCRIPTOR.title),
+      description: l10nText(PLATFORM_SUBSCRIPTION_DESCRIPTOR.description),
+      icon: PLATFORM_SUBSCRIPTION_DESCRIPTOR.icon ?? 'zap',
+      color: PLATFORM_SUBSCRIPTION_DESCRIPTOR.color ?? '',
+      requiresConnection: false,
+      connected: true,
+    };
   }
 
   private itemsForEntry(orgId: string, entry: KindEntry): AutomationItem[] {
@@ -129,14 +154,15 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
   }
 
   private connectionConnected(owner: OwnerKey, descriptor: TriggerSchema): boolean {
-    const addon = this.orgAddons.find(owner.orgId, owner.addonId);
-    if (addon === null || !addon.enabled) {
-      return false;
-    }
-    if (descriptor.connection === undefined) {
-      return true;
-    }
-    return this.bindings.accountsFor(owner.orgId, owner.addonId, descriptor.connection).length > 0;
+    return (
+      channelConnectionState(
+        owner.orgId,
+        owner.addonId,
+        descriptor.connection,
+        this.orgAddons,
+        this.bindings,
+      ) === 'connected'
+    );
   }
 
   constructor(

@@ -87,10 +87,8 @@ import {
 import { AddonRouteTable } from '../families/route/route.family.ts';
 import { TransportInboundService } from '../families/transport/transport.family.ts';
 import { EventTriggerEngineModule } from '../families/trigger/event-trigger.engine.module.ts';
-import {
-  AddonTriggerCatalogContributor,
-  TriggerFamilyModule,
-} from '../families/trigger/trigger.family.ts';
+import { AddonTriggerCatalogContributor } from '../families/trigger/trigger.contributor.ts';
+import { TriggerFamilyModule } from '../families/trigger/trigger.family.ts';
 import { TriggerFireService } from '../families/trigger/trigger-fire.sink.ts';
 import { WorkerDescriptorStore, WorkerFamilyModule } from '../families/worker/worker.family.ts';
 import {

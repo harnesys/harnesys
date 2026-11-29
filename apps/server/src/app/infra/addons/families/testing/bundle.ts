@@ -35,7 +35,8 @@ import {
   TransportInboundService,
 } from '../transport/transport.family.ts';
 import { TransportAskRegistry } from '../transport/transport-ask.registry.ts';
-import { AddonTriggerCatalogContributor, TriggerFamilyModule } from '../trigger/trigger.family.ts';
+import { AddonTriggerCatalogContributor } from '../trigger/trigger.contributor.ts';
+import { TriggerFamilyModule } from '../trigger/trigger.family.ts';
 import { AddonViewRegistry, ViewFamilyModule } from '../view/view.family.ts';
 import {
   WorkerDescriptorStore,

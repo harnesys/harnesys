@@ -1,0 +1,81 @@
+import { describe, expect, test } from 'bun:test';
+import { PLATFORM_TRIGGER_OWNER } from '../../../domain/addons/platform-trigger.ts';
+import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
+import {
+  FakeDispatch,
+  FakeLocalExecutor,
+  FakeMetrics,
+  FakeNotificationDispatch,
+  FakeRegistry,
+  FakeTriggerWorkspace,
+  InMemoryTriggers,
+  NullLogger,
+} from '../addons.fakes.ts';
+import { buildTriggerScripts } from '../trigger-script.fakes.ts';
+import { FireTriggerUseCase } from './fire-trigger.use-case.ts';
+import { FireWindowTracker } from './trigger-limits.ts';
+
+class JournalingTriggers extends InMemoryTriggers {
+  readonly reasons = new Map<string, string>();
+
+  override completeFire(
+    orgId: string,
+    instanceId: string,
+    runKey: string,
+    outcome: TriggerFireOutcomeCode,
+    reason?: string,
+    runId?: string,
+  ): void {
+    if (outcome === 'suppressed' && reason !== undefined) {
+      this.reasons.set(runKey, reason);
+    }
+    super.completeFire(orgId, instanceId, runKey, outcome, reason, runId);
+  }
+}
+
+describe('FireTriggerUseCase platform subscription limits', () => {
+  test('a platform instance is suppressed with reason limits when the window is exhausted', async () => {
+    const triggers = new JournalingTriggers();
+    triggers.create({
+      id: 'inst-p',
+      orgId: 'org1',
+      addonId: PLATFORM_TRIGGER_OWNER,
+      triggerId: 'subscription',
+      label: 'subscription',
+      configJson: '{}',
+      instructions: '',
+      targetJson: JSON.stringify({ threadId: 'th1', agentId: 'ag1' }),
+      enabled: true,
+      createdByUserId: null,
+      createdAt: 't0',
+      updatedAt: 't0',
+    });
+    const registry = new FakeRegistry();
+    const dispatch = new FakeDispatch();
+    const useCase = new FireTriggerUseCase(
+      triggers,
+      registry,
+      dispatch,
+      new FireWindowTracker(),
+      new FakeMetrics(),
+      new FakeTriggerWorkspace(),
+      buildTriggerScripts(triggers).useCase,
+      new FakeLocalExecutor(),
+      new FakeNotificationDispatch(),
+      new NullLogger(),
+    );
+    const platformFire = (runKey: string) =>
+      useCase.execute({
+        orgId: 'org1',
+        addonId: PLATFORM_TRIGGER_OWNER,
+        instanceId: 'inst-p',
+        runKey,
+        text: 'event',
+      });
+    expect(registry.contributions('org1', 'trigger')).toHaveLength(0);
+    expect((await platformFire('k1')).outcome).toBe('fired');
+    expect((await platformFire('k2')).outcome).toBe('suppressed');
+    expect(triggers.reasons.get('k2')).toBe('limits');
+    expect(dispatch.calls).toHaveLength(1);
+  });
+});

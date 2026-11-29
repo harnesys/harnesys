@@ -11,7 +11,7 @@ export interface ConsentRequiredNotice {
 }
 
 export function publishConsentRequired(events: EventBusPort, notice: ConsentRequiredNotice): void {
-  events.publish(notice.orgId, 'addon.consent_required', {
+  events.publish(notice.orgId, 'platform:addons:consent-required', {
     type: 'addon.consent_required',
     orgId: notice.orgId,
     addonId: notice.addonId,

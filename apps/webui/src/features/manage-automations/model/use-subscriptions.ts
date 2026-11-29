@@ -1,3 +1,4 @@
+import { PLATFORM_TRIGGER_OWNER } from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { deskAutomationsQueryKey } from '@/features/desk';
 import {
@@ -5,7 +6,6 @@ import {
   orgAddonDetailQueryKey,
   setOrgAddonTriggerEnabled,
 } from '@/shared/api/addons';
-import { PLATFORM_TRIGGER_ADDON_ID } from '@/shared/api/subscriptions';
 
 export interface SubscriptionActions {
   remove: (instanceId: string) => Promise<void>;
@@ -22,17 +22,17 @@ export function useSubscriptionActions(orgId: string): SubscriptionActions {
   const invalidate = async () => {
     await Promise.all([
       queryClient.invalidateQueries({
-        queryKey: orgAddonDetailQueryKey(orgId, PLATFORM_TRIGGER_ADDON_ID),
+        queryKey: orgAddonDetailQueryKey(orgId, PLATFORM_TRIGGER_OWNER),
       }),
       queryClient.invalidateQueries({ queryKey: deskAutomationsQueryKey(orgId) }),
     ]);
   };
   const remove = async (instanceId: string) => {
-    await deleteOrgAddonTrigger(orgId, PLATFORM_TRIGGER_ADDON_ID, instanceId);
+    await deleteOrgAddonTrigger(orgId, PLATFORM_TRIGGER_OWNER, instanceId);
     await invalidate();
   };
   const setEnabled = async (instanceId: string, enabled: boolean) => {
-    await setOrgAddonTriggerEnabled(orgId, PLATFORM_TRIGGER_ADDON_ID, instanceId, enabled);
+    await setOrgAddonTriggerEnabled(orgId, PLATFORM_TRIGGER_OWNER, instanceId, enabled);
     await invalidate();
   };
   return { remove, setEnabled };

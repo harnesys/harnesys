@@ -6,7 +6,24 @@ interface RunRow {
   runId: string;
   status: string;
   startedAt: string | null;
+  agentId?: string | null;
 }
+
+interface CompactDone {
+  compacted: true;
+  id: string;
+  coveredFrom: number;
+  coveredUntil: number;
+  tokensBefore: number;
+  tokensAfter: number;
+}
+
+interface CompactSkipped {
+  compacted: false;
+  reason?: string;
+}
+
+type CompactResult = CompactDone | CompactSkipped;
 
 interface ModelUsage {
   model: string;
@@ -32,7 +49,7 @@ interface SkillRow {
 interface FakeServices {
   bindings?: Array<{ channel: string; threadId: string }>;
   runs?: RunRow[];
-  compact?: Record<string, unknown>;
+  compact?: CompactResult;
   usage?: UsageSummary;
   skills?: SkillRow[];
   failOn?: string;
@@ -57,28 +74,51 @@ function fakeCtx(services: FakeServices): FakeHarness {
   };
   const partial: Partial<AddonContext> = {
     http: {
-      fetch: async (params: { body: string }) => {
-        const payload = JSON.parse(params.body) as { text?: string };
-        if (typeof payload.text === 'string') {
-          sent.push(payload.text);
+      fetch: async (params) => {
+        if (typeof params.body === 'string') {
+          const payload = JSON.parse(params.body) as { text?: string };
+          if (typeof payload.text === 'string') {
+            sent.push(payload.text);
+          }
         }
-        return { status: 200, body: JSON.stringify({ ok: true, result: true }) };
+        return {
+          status: 200,
+          headers: {},
+          body: JSON.stringify({ ok: true, result: true }),
+        };
       },
     },
     log: {
+      debug: async () => {},
+      info: async () => {},
+      warn: async () => {},
       error: async (message: string) => {
         logged.push(message);
       },
     },
     bindings: {
-      channels: async () => services.bindings ?? [],
+      channels: async () =>
+        (services.bindings ?? []).map((binding) => ({
+          provider: 'telegram',
+          createdAt: '2026-01-01T00:00:00Z',
+          ...binding,
+        })),
+      bind: async () => {
+        throw fail();
+      },
+      unbind: async () => {
+        throw fail();
+      },
     },
     runs: {
+      dispatch: async () => {
+        throw fail();
+      },
       list: async () => {
         if (services.failOn === 'runs.list') {
           throw fail();
         }
-        return services.runs ?? [];
+        return (services.runs ?? []).map((run) => ({ ...run, agentId: run.agentId ?? null }));
       },
       cancel: async (params: { runId: string }) => {
         cancelled.push(params.runId);
@@ -86,6 +126,11 @@ function fakeCtx(services: FakeServices): FakeHarness {
       },
     },
     threads: {
+      create: async () => {
+        throw fail();
+      },
+      get: async () => null,
+      patch: async () => {},
       compact: async () => {
         if (services.failOn === 'threads.compact') {
           throw fail();
@@ -154,7 +199,14 @@ describe('thread commands', () => {
   test('/compact reports tokens before and after', async () => {
     const fake = fakeCtx({
       bindings: [{ channel: '100', threadId: 't-1' }],
-      compact: { compacted: true, tokensBefore: 12345, tokensAfter: 2345 },
+      compact: {
+        compacted: true,
+        id: 'cmp-1',
+        coveredFrom: 0,
+        coveredUntil: 40,
+        tokensBefore: 12345,
+        tokensAfter: 2345,
+      },
     });
     await handleCommand(fake.ctx, command('/compact'));
     expect(fake.sent).toEqual(['Compacted: 12,345 → 2,345 tokens.']);

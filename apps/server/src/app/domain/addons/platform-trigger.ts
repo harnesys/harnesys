@@ -1,7 +1,7 @@
 import type { TriggerDescriptor } from '@harnesys/sdk';
 import { AddonException } from './errors.ts';
 
-export const PLATFORM_TRIGGER_OWNER = 'platform';
+export { PLATFORM_TRIGGER_OWNER } from '@harnesys/contracts';
 
 export const PLATFORM_TRIGGER_VERSION = '1.0.0';
 

@@ -153,7 +153,9 @@ export class AddonsOrgTriggersController {
     @Param('tid') tid: string,
     @Query(TriggerPageQuerySchema) query: z.infer<typeof TriggerPageQuerySchema>,
   ): TriggerScriptRunList {
-    this.assertRow(orgId, addonId);
+    if (addonId !== PLATFORM_TRIGGER_OWNER) {
+      this.assertRow(orgId, addonId);
+    }
     return this.scriptRunList.execute({ orgId, addonId, instanceId: tid, limit: query.limit });
   }
 
@@ -176,7 +178,9 @@ export class AddonsOrgTriggersController {
     @Param('tid') tid: string,
     @Body(TriggerScriptTestRequestSchema) body: z.infer<typeof TriggerScriptTestRequestSchema>,
   ) {
-    this.assertRow(orgId, addonId);
+    if (addonId !== PLATFORM_TRIGGER_OWNER) {
+      this.assertRow(orgId, addonId);
+    }
     return this.testScript.execute({ orgId, addonId, instanceId: tid, body });
   }
 
@@ -213,7 +217,7 @@ export class AddonsOrgTriggersController {
       label: row.label,
       config: this.jsonOf(row.configJson),
       instructions: row.instructions,
-      target: JSON.parse(row.targetJson) as unknown,
+      target: this.parseOf(row.targetJson),
       status: row.enabled ? 'active' : 'paused',
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -230,5 +234,14 @@ export class AddonsOrgTriggersController {
       // Malformed rows surface as empty config.
     }
     return {};
+  }
+
+  private parseOf(json: string): unknown {
+    try {
+      return JSON.parse(json) as unknown;
+    } catch {
+      // Malformed rows surface as a null target.
+      return null;
+    }
   }
 }
