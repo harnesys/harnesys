@@ -227,6 +227,16 @@ function replyOf(
       markFired: true,
     };
   }
+  if (outcome === 'notified') {
+    return {
+      statusText: 'notified',
+      outcome: 'notified',
+      status: 202,
+      body: { status: 'notified' },
+      error: '',
+      markFired: true,
+    };
+  }
   const response = firedResponse(config, runId);
   return {
     statusText: 'fired',
