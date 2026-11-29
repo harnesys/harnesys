@@ -66,11 +66,11 @@ function missedScheduleHarness(options: { emitFails?: boolean } = {}) {
 }
 
 describe('schedule miss path', () => {
-  test('emits harnesys.scheduler.missed with the planned payload', async () => {
+  test('emits harnesys.scheduler:schedules:missed with the planned payload', async () => {
     const { ctx, emitted, updated, nextRunAt } = missedScheduleHarness();
     await tick({ jobId: 'tick' }, ctx);
     expect(emitted).toHaveLength(1);
-    expect(emitted[0]?.name).toBe('harnesys.scheduler.missed');
+    expect(emitted[0]?.name).toBe('harnesys.scheduler:schedules:missed');
     expect(emitted[0]?.payload).toEqual({
       instanceId: 'inst-1',
       label: 'Nightly build',

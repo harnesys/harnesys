@@ -1,6 +1,6 @@
 {
   "id": "harnesys.scheduler",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "platform": 1,
   "title": "Scheduler",
   "description": "Cron schedules for agent threads. Every scheduler.cron trigger instance is bound to a thread and fires it when its cron expression is due, evaluated in the organization timezone. Missed runs follow the selected policy: catch up within an hour, skip, or skip and open an approval inbox item.",
@@ -124,36 +124,10 @@
       "descriptor": {
         "domain": "schedules",
         "name": "missed",
-        "title": "Missed schedule"
-      }
-    },
-    {
-      "id": "missed-subscription",
-      "family": "trigger",
-      "descriptor": {
-        "kind": "missed",
         "title": "Missed schedule",
-        "description": "Fires when the planner drops a missed run (stale or offline) for one of the schedules in this organization",
-        "source": {
-          "pattern": "harnesys.scheduler.missed",
-          "dedupFields": ["instanceId", "scheduledFor"],
-          "textTemplate": "Schedule {{label}} missed ({{action}})"
-        },
-        "configFields": [
-          {
-            "key": "instanceId",
-            "label": "Schedule instance id",
-            "type": "text",
-            "required": false,
-            "match": { "path": "instanceId" },
-            "help": "Only fires for this schedule instance; leave empty to watch every schedule"
-          }
-        ],
-        "limits": {
-          "perDay": 50
-        },
-        "icon": "calendar-x",
-        "color": "#ef4444"
+        "dedup": {
+          "fields": ["instanceId", "scheduledFor"]
+        }
       }
     },
     {

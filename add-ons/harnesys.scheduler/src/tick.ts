@@ -119,7 +119,7 @@ async function emitMissed(
   action: 'miss_stale' | 'miss_offline',
 ): Promise<void> {
   try {
-    await ctx.events.emit('harnesys.scheduler.missed', {
+    await ctx.events.emit('harnesys.scheduler:schedules:missed', {
       instanceId: row.instanceId,
       label: row.name,
       cron: row.cron,
