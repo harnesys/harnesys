@@ -5,9 +5,10 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { useInbox } from '../model/use-inbox';
 import { InboxCard } from './inbox-card';
+import { NotificationsList } from './notifications-list';
 
 export function InboxBoard() {
-  const [tab, setTab] = useState<'pending' | 'history'>('pending');
+  const [tab, setTab] = useState<'pending' | 'history' | 'notifications'>('pending');
   const pending = useInbox('pending');
   const all = useInbox();
   const decided = (all.data?.items ?? [])
@@ -17,7 +18,7 @@ export function InboxBoard() {
     <Tabs
       value={tab}
       onValueChange={(value) => {
-        setTab(value as 'pending' | 'history');
+        setTab(value as 'pending' | 'history' | 'notifications');
       }}
     >
       <TabsList className="h-8 w-full">
@@ -26,6 +27,9 @@ export function InboxBoard() {
         </TabsTrigger>
         <TabsTrigger value="history" className="flex-1" data-testid="inbox-tab-history">
           History{all.data ? ` (${decided.length})` : ''}
+        </TabsTrigger>
+        <TabsTrigger value="notifications" className="flex-1" data-testid="inbox-tab-notifications">
+          Notifications
         </TabsTrigger>
       </TabsList>
       <TabsContent value="pending" className="mt-4">
@@ -43,6 +47,9 @@ export function InboxBoard() {
           emptyTitle="No decisions yet"
           emptyDescription="Approved and denied requests are kept here."
         />
+      </TabsContent>
+      <TabsContent value="notifications" className="mt-4">
+        <NotificationsList />
       </TabsContent>
     </Tabs>
   );

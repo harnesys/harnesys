@@ -191,6 +191,12 @@ function automationFromInstance(
   orgId: string,
   addonId: string,
 ): ClientAutomation {
+  const target =
+    instance.target !== null &&
+    typeof instance.target === 'object' &&
+    !Array.isArray(instance.target)
+      ? (instance.target as Record<string, unknown>)
+      : {};
   return {
     id: instance.instanceId,
     projectId: orgId,
@@ -200,8 +206,10 @@ function automationFromInstance(
     label: instance.label,
     description: '',
     status: instance.status,
-    threadId: null,
-    targetAgentId: null,
+    threadId: typeof target.threadId === 'string' ? target.threadId : null,
+    targetAgentId: typeof target.agentId === 'string' ? target.agentId : null,
+    targetKind: target.kind === 'notify' ? 'notify' : 'thread',
+    channel: typeof target.channel === 'string' ? target.channel : null,
     connection: { required: false, connected: true },
     meta: {},
     availableAt: null,

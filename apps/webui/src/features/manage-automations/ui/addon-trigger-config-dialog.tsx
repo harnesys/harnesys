@@ -37,6 +37,7 @@ import type {
 import { useAddonTriggerActions } from '../model/addon-trigger';
 import { initialDraft, targetOf } from './addon-trigger-draft';
 import { AddonTriggerFooter } from './addon-trigger-footer';
+import { TriggerFiresList } from './trigger-fires';
 import { TriggerScriptRunsList } from './trigger-script-runs';
 import { TriggerScriptsField, validateTriggerScripts } from './trigger-scripts-field';
 import {
@@ -326,7 +327,10 @@ function AddonTriggerForm({
             />
           )}
           {automation === null ? null : (
-            <TriggerScriptRunsList orgId={orgId} addonId={addonId} instanceId={automation.id} />
+            <>
+              <TriggerScriptRunsList orgId={orgId} addonId={addonId} instanceId={automation.id} />
+              <TriggerFiresList orgId={orgId} addonId={addonId} instanceId={automation.id} />
+            </>
           )}
           {scriptsError === null ? null : (
             <p className="text-destructive text-xs">{scriptsError}</p>

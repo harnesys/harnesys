@@ -40,6 +40,8 @@ export interface ClientAutomation {
   status: AutomationStatus;
   threadId: string | null;
   targetAgentId: string | null;
+  targetKind: 'thread' | 'notify';
+  channel: string | null;
   connection: AutomationConnection;
   meta: Record<string, string>;
   availableAt: string | null;
@@ -60,6 +62,8 @@ export function toClientAutomation(item: AutomationItem): ClientAutomation {
     status: item.status,
     threadId: item.threadId,
     targetAgentId: item.targetAgentId,
+    targetKind: item.targetKind ?? 'thread',
+    channel: item.channel ?? null,
     connection: item.connection,
     meta: item.meta,
     availableAt: item.availableAt,
