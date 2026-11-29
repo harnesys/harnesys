@@ -63,9 +63,9 @@ export class AgentMemoryAdapter extends AgentPinStorePort {
   }
 
   remove(scope: MemoryScopeId, key: string): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, scope.orgId, (db) => new OrgPinPort(db).remove(scope, key)),
-    );
+    return withOrgSqlite(this.layout, scope.orgId, (db) =>
+      new OrgPinPort(db).remove(scope, key),
+    ).then(() => undefined);
   }
 }
 
@@ -105,9 +105,9 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
   }
 
   remove(scope: MemoryScopeId, id: string): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, scope.orgId, (db) => this.semanticOf(scope, db).remove(scope, id)),
-    );
+    return withOrgSqlite(this.layout, scope.orgId, (db) =>
+      this.semanticOf(scope, db).remove(scope, id),
+    ).then(() => undefined);
   }
 
   private semanticOf(scope: MemoryScopeId, db: OrgSqliteDb): OrgSemanticPort {

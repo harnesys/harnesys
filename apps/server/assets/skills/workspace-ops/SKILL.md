@@ -48,8 +48,8 @@ Capability packs: a pack is a bundle of tools; value shapes are `{}` (enabled wi
 
 ## Memory and knowledge
 
-- `memory_write`: curated semantic fact, `scope: session` or `long`
-- `pin_set`: persistent rules for all agents (conventions, forbidden patterns, budget policies); keep focused, max 32 items
+- `memory_write`: curated semantic fact, `scope: session` or `long`; store several facts in one call with `facts: [{scope, text, key?}]`
+- `pin_set`: persistent rules for all agents (conventions, forbidden patterns, budget policies); keep focused, max 32 items; batch with `pins: [{key, text}]`
 - `knowledge_search` / `knowledge_read`: search the indexed corpus, read a hit by id; the index is built from knowledge roots, not from a write tool
 - `threads_search`: past thread transcripts, read-only (`scope: thread` for this chat, `scope: org` for the project)
 

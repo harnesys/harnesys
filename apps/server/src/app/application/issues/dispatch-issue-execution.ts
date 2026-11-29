@@ -232,6 +232,7 @@ async function fireReservedExecution(args: {
     statusKey: input.statusKey,
     reason: input.reason,
     matchedLabelId: input.matchedLabelId,
+    ...(input.ruleId ? { ruleId: input.ruleId } : {}),
     ownerUserId: input.ownerUserId ?? null,
     correlationId,
     issueRuleProfileId: input.issueRuleProfileId ?? null,

@@ -18,7 +18,7 @@ export interface PinUpsertInput {
 export interface PinPort {
   list(scope: MemoryScopeId): Promise<PinRecord[]>;
   upsert(scope: MemoryScopeId, input: PinUpsertInput): Promise<PinRecord>;
-  remove(scope: MemoryScopeId, key: string): Promise<void>;
+  remove(scope: MemoryScopeId, key: string): Promise<boolean>;
   projectForWindow(scope: MemoryScopeId, budgetTokens: number): Promise<string>;
 }
 export type SemanticScope = 'session' | 'long';
@@ -67,7 +67,7 @@ export interface SemanticMemoryPort {
   list(scopeId: MemoryScopeId, query: SemanticListQuery): Promise<MemoryRecord[]>;
   upsert(scopeId: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord>;
   update(scopeId: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord>;
-  remove(scopeId: MemoryScopeId, id: string): Promise<void>;
+  remove(scopeId: MemoryScopeId, id: string): Promise<boolean>;
   projectForWindow?(scopeId: MemoryScopeId, input: SemanticProjectInput): Promise<string>;
   projectForQuery?(scopeId: MemoryScopeId, input: SemanticProjectQueryInput): Promise<string>;
 }

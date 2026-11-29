@@ -49,6 +49,7 @@ export type IssueWorktreeRef = z.infer<typeof IssueWorktreeRefSchema>;
 export const IssueFireTrailEntrySchema = z.object({
   agentId: z.string().uuid(),
   statusKey: z.string().min(1),
+  ruleId: z.string().uuid().optional(),
   reason: IssueFireReasonSchema,
   outcome: IssueFireOutcomeSchema.optional(),
   error: z.string().optional(),

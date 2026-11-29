@@ -6,6 +6,7 @@ export interface IssueFireRequest {
   agentId: string;
   statusKey: string;
   reason: IssueFireReason;
+  ruleId?: string | null;
   matchedLabelId: string | null;
   ownerUserId?: string | null;
   correlationId?: string;

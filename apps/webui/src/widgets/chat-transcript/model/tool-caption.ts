@@ -47,6 +47,38 @@ const CAPTION_SPECS: Record<string, CaptionSpec> = {
     batch: { field: 'items', unit: 'item' },
   },
   plan_get: { kind: 'search', title: 'Plan' },
+  memory_write: {
+    kind: 'pencil',
+    title: 'Memory Write',
+    fields: ['text'],
+    batch: { field: 'facts', unit: 'fact' },
+  },
+  memory_list: { kind: 'search', title: 'Memory List' },
+  memory_update: {
+    kind: 'pencil',
+    title: 'Memory Update',
+    fields: ['id'],
+    batch: { field: 'updates', unit: 'update' },
+  },
+  memory_delete: {
+    kind: 'pencil',
+    title: 'Memory Delete',
+    fields: ['id'],
+    batch: { field: 'ids', unit: 'id' },
+  },
+  pin_set: {
+    kind: 'pencil',
+    title: 'Pin Set',
+    fields: ['key'],
+    batch: { field: 'pins', unit: 'pin' },
+  },
+  pin_remove: {
+    kind: 'pencil',
+    title: 'Pin Remove',
+    fields: ['key'],
+    batch: { field: 'keys', unit: 'key' },
+  },
+  pin_list: { kind: 'search', title: 'Pin List' },
 };
 
 export function toolCaption(

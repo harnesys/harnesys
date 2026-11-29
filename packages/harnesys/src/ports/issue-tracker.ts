@@ -38,6 +38,7 @@ export interface IssueRecord {
   fireTrail: Array<{
     agentId: string;
     statusKey: string;
+    ruleId?: string;
     reason: 'rule' | 'override';
     outcome?: 'fired' | 'thread-busy' | 'failed' | 'suppressed';
     error?: string;

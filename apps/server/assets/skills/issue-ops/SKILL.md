@@ -16,7 +16,8 @@ Rules evaluate on `issue_created` and `status_entered` events, in `position` ord
 |---|---|
 | Trigger | `issue_created`, `status_entered` with a `statusKey`, or `run_settled` (the issue's execution finished or failed) |
 | Conditions | AND of `has_label` / `has_not_label` (labelId), `has_priority` (priority), `has_type` (issueType), `has_open_blockers` (value); all must match |
-| `assign_agent` | Last matching rule wins; rejected on `run_settled` rules (a settled execution must not re-dispatch itself) |
+| `assign_agent` | When several matching rules assign an agent, the first one by `position` wins (place a specific or guarded rule before a generic fallback); rejected on `run_settled` rules (a settled execution must not re-dispatch itself) |
+| Winning rule | Each fireTrail entry and the active execution carry the `ruleId` of the rule that won; `issue_get` also returns `launchPreview.ruleId` — the rule that assigns this issue in its current status (null only for an explicit assignee no matching rule assigns) |
 | `wake_agent` | Resume runs of that agent parked on this issue via `wait` with `signal: 'issue:<id>'` |
 | `set_status` | Cascades; cap 5 transitions, repeats blocked within one cascade |
 | `notify_owner` | UI toast to the owner |
@@ -135,7 +136,7 @@ For keys that are not issue-bound, use the `signals` pack: agree on a key
 |---|---|
 | Rule references a non-existent label or agent | Rule is skipped as dead-ref; warning in the server log |
 | Expecting a fire on `finished`/`cancelled` columns | Only the `started` category fires |
-| Duplicate `assign_agent` rules on one column | Last by `position` wins |
+| Duplicate `assign_agent` rules on one column | First by `position` wins, later assigns are ignored — the winning `ruleId` is recorded on the fireTrail entry |
 | Re-entering the same status to refire | Engine blocks repeats within one cascade |
 | Editing rules with `board_update` | It edits board fields only; rules go through `board_rule_save` |
 | One call per issue for a round of moves/comments/updates | Use the batch field (`moves`, `comments`, `updates`, …): one call, per-entry `failed` still reported |

@@ -210,18 +210,22 @@ export class OrgSemanticPort implements SemanticMemoryPort {
     return lines.join('\n');
   }
 
-  remove(scopeId: MemoryScopeId, id: string): Promise<void> {
-    this.db
-      .delete(memoryFactsTable)
-      .where(
-        and(
-          eq(memoryFactsTable.id, id),
-          eq(memoryFactsTable.orgId, scopeId.orgId),
-          eq(memoryFactsTable.agentName, scopeId.agentName),
-        ),
-      )
-      .run();
-    return Promise.resolve();
+  remove(scopeId: MemoryScopeId, id: string): Promise<boolean> {
+    const where = and(
+      eq(memoryFactsTable.id, id),
+      eq(memoryFactsTable.orgId, scopeId.orgId),
+      eq(memoryFactsTable.agentName, scopeId.agentName),
+    );
+    const existing = this.db
+      .select({ id: memoryFactsTable.id })
+      .from(memoryFactsTable)
+      .where(where)
+      .get();
+    if (!existing) {
+      return Promise.resolve(false);
+    }
+    this.db.delete(memoryFactsTable).where(where).run();
+    return Promise.resolve(true);
   }
 
   private findKeyed(

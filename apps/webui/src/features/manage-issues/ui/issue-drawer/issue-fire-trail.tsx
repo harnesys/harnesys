@@ -1,4 +1,4 @@
-import type { IssueFireOutcome, IssueFireTrailEntry } from '@harnesys/contracts';
+import type { BoardRule, IssueFireOutcome, IssueFireTrailEntry } from '@harnesys/contracts';
 import type { BoardStatus } from '@harnesys/studio-shared';
 import { RotateCcwIcon } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
@@ -15,12 +15,14 @@ export function IssueFireTrail({
   fireTrail,
   agents,
   statuses,
+  rules,
 }: {
   orgId: string;
   issueId: string;
   fireTrail: IssueFireTrailEntry[];
   agents: Agent[];
   statuses: BoardStatus[];
+  rules: BoardRule[];
 }) {
   const timeZone = useOrgTimeZone();
   return (
@@ -47,8 +49,11 @@ export function IssueFireTrail({
               ) : null}
             </span>
             <span className="text-[10px] text-muted-foreground/70">
-              {statusOf(statuses, entry.statusKey)?.label ?? entry.statusKey} ·{' '}
-              {formatFullDate(entry.at, timeZone)}
+              {statusOf(statuses, entry.statusKey)?.label ?? entry.statusKey}
+              {entry.ruleId
+                ? ` · via ${rules.find((rule) => rule.id === entry.ruleId)?.name ?? entry.ruleId.slice(0, 8)}`
+                : null}{' '}
+              · {formatFullDate(entry.at, timeZone)}
             </span>
             {entry.retryAt ? (
               <span className="text-[10px] text-muted-foreground/70">

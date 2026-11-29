@@ -179,7 +179,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_get', {
       group: 'issues',
       description:
-        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which agent picks the issue up in a status).',
+        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which agent picks the issue up in a status). When several rules match, the first one by position wins: fireTrail entries carry the winning ruleId, and launchPreview.ruleId names the rule that assigns the issue in its current status (null only when the assignee was set explicitly and no matching rule assigns the same agent).',
       input: {
         type: 'object',
         properties: { issueId: { type: 'string' } },

@@ -245,9 +245,9 @@ Settings: `store` (`kv-pin`), `maxItems`. No permission gate.
 
 | Tool | Does |
 |---|---|
-| `pin_set` | Upsert a pin that stays visible in the agent window. |
+| `pin_set` | Upsert a pin that stays visible in the agent window: one key/text or a `pins` batch. |
 | `pin_list` | List pins for this agent scope. |
-| `pin_remove` | Remove a pin by key. |
+| `pin_remove` | Remove pins: one key or a `keys` batch; reports removed/not_found. |
 
 ### semantic-memory — curated facts
 Settings: `store` (`record-store`), `autoProjectSession`, `autoProjectLong`. No permission gate.
@@ -255,10 +255,10 @@ Adds the `semantic-memory` guidance note and, when projection is on, a `memory-s
 
 | Tool | Does |
 |---|---|
-| `memory_write` | Write a curated fact (session or long). |
+| `memory_write` | Write curated facts (session or long): one scope/text or a `facts` batch. |
 | `memory_list` | List curated facts. |
-| `memory_update` | Update a fact's text by id. |
-| `memory_delete` | Delete a fact by id. |
+| `memory_update` | Update fact texts: one id/text or an `updates` batch. |
+| `memory_delete` | Delete facts: one id or an `ids` batch; reports deleted/not_found. |
 
 ### knowledge-memory — indexed corpus
 Settings: `store` (`knowledge`), `topK`. No permission gate. The tools and the `knowledge-memory` guidance note are exposed only when the run has at least one shared knowledge source; a run without shared sources sees neither (an explicit `sourceId` cannot bypass this — it must be among the shared sources).

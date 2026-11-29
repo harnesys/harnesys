@@ -30,18 +30,22 @@ export class OrgPinPort implements PinPort {
     return Promise.resolve({ key: input.key, text: input.text, updatedAt, source: input.source });
   }
 
-  remove(scope: MemoryScopeId, key: string): Promise<void> {
-    this.db
-      .delete(memoryPinsTable)
-      .where(
-        and(
-          eq(memoryPinsTable.orgId, scope.orgId),
-          eq(memoryPinsTable.agentName, scope.agentName),
-          eq(memoryPinsTable.key, key),
-        ),
-      )
-      .run();
-    return Promise.resolve();
+  remove(scope: MemoryScopeId, key: string): Promise<boolean> {
+    const where = and(
+      eq(memoryPinsTable.orgId, scope.orgId),
+      eq(memoryPinsTable.agentName, scope.agentName),
+      eq(memoryPinsTable.key, key),
+    );
+    const existing = this.db
+      .select({ key: memoryPinsTable.key })
+      .from(memoryPinsTable)
+      .where(where)
+      .get();
+    if (!existing) {
+      return Promise.resolve(false);
+    }
+    this.db.delete(memoryPinsTable).where(where).run();
+    return Promise.resolve(true);
   }
 
   projectForWindow(scope: MemoryScopeId, budgetTokens: number): Promise<string> {

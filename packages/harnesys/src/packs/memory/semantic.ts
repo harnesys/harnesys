@@ -105,11 +105,11 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
     tools: [
       {
         name: 'memory_write',
-        description: 'Write a curated semantic memory fact (session or long)',
+        description: 'Write curated semantic memory facts (session or long), single or facts batch',
       },
       { name: 'memory_list', description: 'List curated semantic memory facts' },
-      { name: 'memory_update', description: 'Update a semantic memory fact text by id' },
-      { name: 'memory_delete', description: 'Delete a semantic memory fact by id' },
+      { name: 'memory_update', description: 'Update semantic memory fact texts, single or batch' },
+      { name: 'memory_delete', description: 'Delete semantic memory facts by id, single or batch' },
     ],
     skills: [],
     hasSettings: true,
@@ -127,6 +127,7 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
             tag: 'semantic-memory',
             text:
               'Store stable facts and preferences that will improve future work. Keep one fact per memory and avoid secrets or temporary task state. ' +
+              'When several facts accumulate at once, store them in one memory_write call with the facts batch instead of repeated calls. ' +
               'Threads and runs are ephemeral: they get deleted or compacted over time. A long-scope fact must be self-contained — readable with no context from this conversation. ' +
               'Thread- or run-bound state belongs in session scope or the plan, never in long.',
           },

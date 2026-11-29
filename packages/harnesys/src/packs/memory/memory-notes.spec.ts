@@ -44,7 +44,7 @@ function pinPortFake(projected: string, calls: number[][]): PinPort {
     upsert: () => {
       throw new Error('not used');
     },
-    remove: () => Promise.resolve(),
+    remove: () => Promise.resolve(false),
     projectForWindow: (_scope, budgetTokens) => {
       calls.push([budgetTokens]);
       return Promise.resolve(projected);
@@ -65,7 +65,7 @@ function semanticPortFake(
     update: () => {
       throw new Error('not used');
     },
-    remove: () => Promise.resolve(),
+    remove: () => Promise.resolve(false),
   };
   if (!withProjection) {
     return base as SemanticMemoryPort;
@@ -92,7 +92,7 @@ function semanticQueryPortFake(
     update: () => {
       throw new Error('not used');
     },
-    remove: () => Promise.resolve(),
+    remove: () => Promise.resolve(false),
     projectForWindow: (_scope, input) => {
       windowCalls.push({ scopes: input.scopes });
       return Promise.resolve(projected);

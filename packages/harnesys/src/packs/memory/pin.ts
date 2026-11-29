@@ -21,8 +21,11 @@ export const pinMemoryCapability = definePack<PinMemoryPorts, Record<string, unk
   },
   meta: {
     tools: [
-      { name: 'pin_set', description: 'Upsert a pin that stays visible in the agent window' },
-      { name: 'pin_remove', description: 'Remove a pin by key' },
+      {
+        name: 'pin_set',
+        description: 'Upsert pins that stay visible in the agent window, single or pins batch',
+      },
+      { name: 'pin_remove', description: 'Remove pins by key, single or keys batch' },
       { name: 'pin_list', description: 'List all pins for this agent scope' },
     ],
     skills: [],

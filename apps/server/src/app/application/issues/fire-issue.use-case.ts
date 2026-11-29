@@ -178,6 +178,7 @@ export class FireIssueUseCase {
     const entry: IssueFireTrailEntry = {
       agentId: request.agentId,
       statusKey: issue.statusKey,
+      ...(request.ruleId ? { ruleId: request.ruleId } : {}),
       reason: request.reason,
       outcome,
       ...(error ? { error } : {}),

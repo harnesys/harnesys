@@ -15,11 +15,12 @@ interface SuppressInput {
   orgId: string;
   issue: IssueRecord;
   agentId: string;
+  ruleId?: string | null;
   now: string;
 }
 
 export function recordGuardBlock(input: SuppressInput, reason: string): void {
-  const { ports, orgId, issue, agentId, now } = input;
+  const { ports, orgId, issue, agentId, ruleId, now } = input;
   if (issue.blockedReason === reason) {
     return;
   }
@@ -29,6 +30,7 @@ export function recordGuardBlock(input: SuppressInput, reason: string): void {
     agentId,
     statusKey: issue.statusKey,
     reason: 'rule',
+    ruleId,
     now,
     blockedReason: reason,
     patch: { retryAt: null },
@@ -37,7 +39,7 @@ export function recordGuardBlock(input: SuppressInput, reason: string): void {
 }
 
 export function recordGuardSkip(input: SuppressInput): void {
-  const { ports, orgId, issue, agentId, now } = input;
+  const { ports, orgId, issue, agentId, ruleId, now } = input;
   const last = issue.fireTrail.at(-1);
   if (
     last !== undefined &&
@@ -53,6 +55,7 @@ export function recordGuardSkip(input: SuppressInput): void {
     agentId,
     statusKey: issue.statusKey,
     reason: 'rule',
+    ruleId,
     now,
     blockedReason: null,
   });
@@ -60,13 +63,14 @@ export function recordGuardSkip(input: SuppressInput): void {
 }
 
 export function recordBlockedAttempt(input: SuppressInput & { notification: string }): void {
-  const { ports, orgId, issue, agentId, now, notification } = input;
+  const { ports, orgId, issue, agentId, ruleId, now, notification } = input;
   const updated = ports.issues.update(orgId, issue.id, {
     blockedReason: null,
     retryAt: new Date(Date.parse(now) + FAILED_RETRY_MS).toISOString(),
     fireTrail: appendFireTrail(issue.fireTrail, {
       agentId,
       statusKey: issue.statusKey,
+      ...(ruleId ? { ruleId } : {}),
       reason: 'rule',
       outcome: 'failed',
       error: notification,

@@ -163,20 +163,6 @@ export class GetIssueUseCase {
     issue: IssueRecord;
   }): IssueLaunchPreview {
     const { orgId, board, issue } = input;
-    if (issue.assigneeAgentId !== null) {
-      const agent = this.agents.findById(orgId, issue.assigneeAgentId);
-      const effective = resolveEffectiveProfile({
-        issueRuleProfileId: null,
-        agentProfileId: agent?.executionProfileId ?? null,
-        orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
-      });
-      return {
-        agentId: issue.assigneeAgentId,
-        ruleId: null,
-        profileId: effective.profileId,
-        profileSource: effective.selectedBy,
-      };
-    }
     const isClosed = issueClosedChecker({ orgId, issues: this.issues, boards: this.boards });
     const openBlockers = hasOpenBlockers(this.dependencies.listAll(orgId), issue.id, isClosed);
     const picked = pickAssignment({
@@ -184,15 +170,21 @@ export class GetIssueUseCase {
       issue: toEngineIssue(issue, openBlockers),
       refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
     });
-    const agent = picked ? this.agents.findById(orgId, picked.agentId) : undefined;
+    const ruleDriven =
+      picked !== null &&
+      (issue.assigneeAgentId === null || picked.agentId === issue.assigneeAgentId)
+        ? picked
+        : null;
+    const agentId = issue.assigneeAgentId ?? picked?.agentId ?? null;
+    const agent = agentId === null ? undefined : this.agents.findById(orgId, agentId);
     const effective = resolveEffectiveProfile({
-      issueRuleProfileId: picked?.executionProfileId ?? null,
+      issueRuleProfileId: ruleDriven?.executionProfileId ?? null,
       agentProfileId: agent?.executionProfileId ?? null,
       orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
     return {
-      agentId: picked?.agentId ?? null,
-      ruleId: picked?.ruleId ?? null,
+      agentId,
+      ruleId: ruleDriven?.ruleId ?? null,
       profileId: effective.profileId,
       profileSource: effective.selectedBy,
     };

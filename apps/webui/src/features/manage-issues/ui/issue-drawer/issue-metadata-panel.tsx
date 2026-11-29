@@ -317,6 +317,7 @@ export function IssueMetadataPanel({
             fireTrail={fireTrail}
             agents={agents}
             statuses={statuses}
+            rules={boards.find((board) => board.id === issue.boardId)?.rules ?? []}
           />
         </MetaField>
       ) : null}

@@ -54,6 +54,7 @@ export type IssueFireOutcome = 'fired' | 'thread-busy' | 'failed' | 'suppressed'
 export interface IssueFireTrailEntry {
   agentId: string;
   statusKey: string;
+  ruleId?: string;
   reason: IssueFireReason;
   outcome?: IssueFireOutcome;
   error?: string;

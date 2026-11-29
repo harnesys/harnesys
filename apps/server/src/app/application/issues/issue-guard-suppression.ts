@@ -37,18 +37,20 @@ export function persistSuppressedGuardFire(
     agentId: string;
     statusKey: string;
     reason: IssueFireReason;
+    ruleId?: string | null;
     now: string;
     blockedReason: string | null;
     patch?: IssuePatch;
   },
 ): IssueRecord {
-  const { orgId, issue, agentId, statusKey, reason, now, blockedReason, patch } = input;
+  const { orgId, issue, agentId, statusKey, reason, ruleId, now, blockedReason, patch } = input;
   return issues.update(orgId, issue.id, {
     ...patch,
     blockedReason,
     fireTrail: appendFireTrail(issue.fireTrail, {
       agentId,
       statusKey,
+      ...(ruleId ? { ruleId } : {}),
       reason,
       outcome: 'suppressed',
       at: now,
@@ -81,6 +83,7 @@ export function persistSuppressedGuardTransition(
     agentId,
     statusKey: resolved.finalStatusKey,
     reason: resolved.reason,
+    ruleId: resolved.ruleId,
     now,
     blockedReason,
     patch: {

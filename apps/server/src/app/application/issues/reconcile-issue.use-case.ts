@@ -133,13 +133,20 @@ export class ReconcileIssueUseCase {
     }
     if (decision.kind === 'blocked' && desired !== null) {
       recordGuardBlock(
-        { ports: state, orgId, issue, agentId: desired.agentId, now },
+        { ports: state, orgId, issue, agentId: desired.agentId, ruleId: desired.ruleId, now },
         decision.reason,
       );
       return;
     }
     if (decision.kind === 'suppressed' && desired !== null) {
-      recordGuardSkip({ ports: state, orgId, issue, agentId: desired.agentId, now });
+      recordGuardSkip({
+        ports: state,
+        orgId,
+        issue,
+        agentId: desired.agentId,
+        ruleId: desired.ruleId,
+        now,
+      });
       return;
     }
     if (decision.kind === 'wait') {
@@ -277,6 +284,7 @@ export class ReconcileIssueUseCase {
           orgId,
           issue: current.issue,
           agentId: target.agentId,
+          ruleId: target.ruleId,
           now,
           notification: result.notification,
         });
