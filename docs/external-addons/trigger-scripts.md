@@ -65,11 +65,11 @@ not burn the add-on's `perDay` while its condition is false.
 | spawn failure | `onError` policy, reason `script-unavailable` |
 | workspace missing | `onWorkspaceMissing`: quiet skip or `failed` audit row |
 
-A suppressed pre script creates no run row. `run-with-note` starts the run and appends a
-`<pre-run-failure>` block to the task text, so the agent can repair the checkout.
-`injectStdout` appends `<pre-run-output>` on a successful pre script. When `run-with-note`
-or `ignore` lets a failed pre script through, the audit row keeps the real outcome
-(`failed`/`timeout`) with `summary: pre failed: onError=<policy>`, never `ok`.
+A suppressed pre script creates no run row. `run-with-note` starts the run and attaches a
+`<note kind="failure">` inside the `<event kind="trigger">` block, so the agent can repair the
+checkout. `injectStdout` attaches a `<note kind="output">` on a successful pre script. When
+`run-with-note` or `ignore` lets a failed pre script through, the audit row keeps the real
+outcome (`failed`/`timeout`) with `summary: pre failed: onError=<policy>`, never `ok`.
 
 The gate parser lives in `trigger-script-policy.ts` and is unit-tested; JSON paths are
 dotted (`result.items.0.ready`), with `exists`, `truthy` and `equals` operators. Stdout is
@@ -102,8 +102,8 @@ returns, so the post script never re-resolves a workspace that may have been reb
   against the script result; a passed gate escalates even on a non-zero exit, which lets a
   dedicated exit code mean "wake the agent". stdout/JSON gates keep requiring exit 0. Without
   escalation the fire behaves like `never`. The escalated run receives the trigger instructions
-  plus a diagnostic note (`escalation-condition` for a passed gate, `pre-run-failure` for a
-  failed script).
+  plus a diagnostic note inside the `<event kind="trigger">` block: `<note kind="output">` for
+  a passed gate, `<note kind="failure">` for a failed script.
 - A non-`always` mode requires a `pre` script; `escalate` must have at least one live rule.
 - In both modes `pre.gate` and `pre.onError` do not apply: the script is the job, not a filter.
 - `escalate` is valid only with `agent: conditional`; conditional requires it.

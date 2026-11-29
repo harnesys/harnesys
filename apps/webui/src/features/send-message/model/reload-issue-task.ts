@@ -1,4 +1,4 @@
-import { isIssueHumanText } from '@harnesys/studio-shared';
+import { isIssueWakeText } from '@harnesys/studio-shared';
 import { useSessionStore } from '@/entities/session';
 import { getThreadEvent, nudgeIssueRecord } from '@/shared/api';
 import { deleteUserMessage } from './delete-turn';
@@ -21,7 +21,7 @@ async function firstIssueTaskSeq(threadId: string): Promise<number | undefined> 
   const firstUserThreadSeq = useSessionStore.getState().history[threadId]?.firstUserThreadSeq;
   if (firstUserThreadSeq !== undefined && firstUserThreadSeq !== null) {
     const event = await loadEvent(threadId, firstUserThreadSeq);
-    if (event !== undefined && event.type === 'user' && isIssueHumanText(event.text)) {
+    if (event !== undefined && event.type === 'user' && isIssueWakeText(event.text)) {
       return firstUserThreadSeq;
     }
   }
@@ -42,7 +42,7 @@ async function loadEvent(threadId: string, threadSeq: number) {
 // An issue thread's task is its first user event; a changed shape moves this lookup server-side.
 function scanIssueTaskSeq(threadId: string): number | undefined {
   for (const event of useSessionStore.getState().eventsOf(threadId)) {
-    if (event.type === 'user' && event.threadSeq !== undefined && isIssueHumanText(event.text)) {
+    if (event.type === 'user' && event.threadSeq !== undefined && isIssueWakeText(event.text)) {
       return event.threadSeq;
     }
   }

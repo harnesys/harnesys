@@ -99,6 +99,23 @@ order (`{itemId, text, origin, targetRunId, clientEventId, queuedAt}`): items wi
 `targetRunId` steer that run at its next safe point, the rest are delivered as new input
 when the thread drains; delivered items disappear from the list.
 
+## Wake event blocks (`<event>`)
+
+Issue fires, automation trigger fires and background-agent reports enter a thread as user
+messages that wake the agent. All of them share one machine-readable format, an
+`<event kind="...">` block. Attributes: `kind` (`issue` | `trigger` | `background` |
+`schedule` | `webhook`), optional `source` (board name, add-on id, agent name), `code`
+(issue id, trigger id, spawn id), `status` (issue status; `finished`/`failed`/`stopped`
+for background reports), `badge` (issue fire reason, trigger label), `at` (ISO timestamp).
+Sections: `<title>` (one-line subject), `<field label="...">` (payload chips, optional
+`href`), `<body>` (markdown or JSON payload), `<instructions>` (what the owner asked the
+agent to do), `<note kind="output|failure">` (pre-run script results). Section text is
+raw except reserved tags (`<event`, `<body`, `<field`, …), which appear as `&lt;`;
+attributes and field values are XML-escaped. The WebUI renders the same block as a colored
+card with the identical fields. Older threads may still carry the pre-unification dialects
+(`<issue>`, `<trigger>`, `<schedule>`, `[webhook:...]`, plain "Background agent … finished"
+text): same semantics, but new code never emits them.
+
 ## The host event bus
 
 Each org has an in-process event bus carrying namespaced events, `namespace:domain:event`.

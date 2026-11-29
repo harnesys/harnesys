@@ -1,24 +1,40 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
-export type FeedNoticeTone = 'neutral' | 'live' | 'accent' | 'danger';
+export type FeedNoticeTone =
+  | 'neutral'
+  | 'live'
+  | 'accent'
+  | 'danger'
+  | 'info'
+  | 'violet'
+  | 'success';
 const TONE_RAIL: Record<FeedNoticeTone, string> = {
   neutral: 'bg-muted-foreground/35',
   live: 'bg-live',
   accent: 'bg-foreground/25',
   danger: 'bg-destructive',
+  info: 'bg-sky-500',
+  violet: 'bg-violet-500',
+  success: 'bg-emerald-500',
 };
 const TONE_SURFACE: Record<FeedNoticeTone, string> = {
   neutral: 'bg-muted/25',
   live: 'bg-[color-mix(in_oklab,var(--live)_7%,transparent)]',
   accent: 'bg-muted/20',
   danger: 'bg-destructive/8',
+  info: 'bg-sky-500/8',
+  violet: 'bg-violet-500/8',
+  success: 'bg-emerald-500/8',
 };
 const TONE_LABEL: Record<FeedNoticeTone, string> = {
   neutral: 'text-muted-foreground',
   live: 'text-live',
   accent: 'text-foreground/80',
   danger: 'text-destructive',
+  info: 'text-sky-600 dark:text-sky-400',
+  violet: 'text-violet-600 dark:text-violet-400',
+  success: 'text-emerald-600 dark:text-emerald-400',
 };
 export function FeedNotice({
   tone = 'neutral',
@@ -28,6 +44,7 @@ export function FeedNotice({
   pending = false,
   actions,
   children,
+  footer,
   className,
   testId,
 }: {
@@ -38,6 +55,7 @@ export function FeedNotice({
   pending?: boolean;
   actions?: ReactNode;
   children?: ReactNode;
+  footer?: ReactNode;
   className?: string;
   testId?: string;
 }) {
@@ -80,6 +98,11 @@ export function FeedNotice({
       {children ? (
         <div className="border-border/50 border-t px-3.5 py-2.5 text-sm leading-relaxed">
           {children}
+        </div>
+      ) : null}
+      {footer ? (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-border/50 border-t px-3.5 py-1.5 text-[11px] text-muted-foreground">
+          {footer}
         </div>
       ) : null}
     </div>

@@ -136,7 +136,9 @@ describe('recoverOrphanedRuns', () => {
         clientEventId: 'bg-report:run-child-1',
       });
       expect(reports[0]?.text).toContain('`restart_orphaned`: superseded by respawn');
-      expect(reports[0]?.text).toContain('**Researcher** (`run-child-1`) failed');
+      expect(reports[0]?.text).toContain(
+        '<event kind="background" source="Researcher" code="run-child-1" status="failed"',
+      );
       expect(reports[0]?.text).not.toContain('agents_status');
     } finally {
       close();
@@ -232,6 +234,7 @@ describe('recoverOrphanedRuns', () => {
       expect(new Set(reports.map((row) => row.targetAgentId))).toEqual(new Set(['parent-agent']));
       const childReport = reports.find((row) => row.clientEventId === 'bg-report:run-child-1');
       expect(childReport?.text).toContain('`restart_orphaned`: superseded by newer run');
+      expect(childReport?.text).toContain('<event kind="background"');
 
       await recoverOrphanedRuns({ db, lifecycle });
       expect(queuedReports()).toHaveLength(2);

@@ -80,6 +80,15 @@ export {
 } from './src/catalog.ts';
 export * from './src/desk-events.ts';
 export * from './src/discovery.ts';
+export { isIssueWakeText, threadWakeView } from './src/event-legacy.ts';
+export type {
+  ThreadEventField,
+  ThreadEventInput,
+  ThreadEventKind,
+  ThreadEventNote,
+  ThreadEventView,
+} from './src/event-prompt.ts';
+export { parseThreadEventText, THREAD_EVENT_KINDS, threadEventText } from './src/event-prompt.ts';
 export * from './src/events-watch.ts';
 export type {
   GitBranch,
@@ -209,7 +218,6 @@ export {
   isScheduledHumanText,
   SCHEDULE_HUMAN_ORIGIN,
   scheduledTaskName,
-  scheduledTaskText,
   visibleScheduledText,
 } from './src/schedule-prompt.ts';
 export * from './src/semver.ts';
@@ -256,16 +264,11 @@ export type { TranscriptItem } from './src/transcript.ts';
 export { toTranscript } from './src/transcript.ts';
 export type {
   TriggerTaskField,
-  TriggerTaskInput,
   TriggerTaskNote,
   TriggerTaskView,
 } from './src/trigger-prompt.ts';
-export {
-  parseTriggerTaskText,
-  TRIGGER_HUMAN_ORIGIN,
-  triggerTaskText,
-} from './src/trigger-prompt.ts';
-export { WEBHOOK_HUMAN_ORIGIN, webhookTaskText } from './src/webhook-prompt.ts';
+export { parseTriggerTaskText, TRIGGER_HUMAN_ORIGIN } from './src/trigger-prompt.ts';
+export { WEBHOOK_HUMAN_ORIGIN } from './src/webhook-prompt.ts';
 export type {
   HostNetworkAddress,
   HostNetworkResponse,

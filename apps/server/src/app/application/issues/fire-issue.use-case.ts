@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@harnesys/brix';
 import type { WorkspaceRef } from '@harnesys/contracts';
-import { issueTaskText } from '@harnesys/studio-shared';
+import { type ThreadEventField, threadEventText } from '@harnesys/studio-shared';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { retryDelayForOutcome } from '../../domain/issue/dispatch-decision.ts';
 import type {
@@ -71,21 +71,32 @@ export class FireIssueUseCase {
       const board = this.boards.findById(request.orgId, issue.boardId);
       const thread = this.ensureThread(request.orgId, issue.id, request.agentId, issue.title);
       const sourceRefs = this.sourceRefs(request.orgId, issue.id);
+      const labels = this.labelTitles(request.orgId, issue.labels);
+      const fields: ThreadEventField[] = [
+        { label: 'priority', value: String(issue.priority) },
+        { label: 'type', value: issue.type },
+      ];
+      const body = [
+        this.descriptionWithSources(issue.description, sourceRefs),
+        labels.length > 0 ? `labels: ${labels.join(', ')}` : '',
+      ]
+        .filter((part) => part.trim() !== '')
+        .join('\n\n');
       const accepted = requireRunAccepted(
         await this.sendThreadRun.execute({
           orgId: request.orgId,
           threadId: thread.id,
           body: {
-            text: issueTaskText({
-              issueId: issue.id,
-              title: issue.title,
-              description: this.descriptionWithSources(issue.description, sourceRefs),
+            text: threadEventText({
+              kind: 'issue',
+              code: issue.id,
               status: issue.statusKey,
-              priority: issue.priority,
-              type: issue.type,
-              labels: this.labelTitles(request.orgId, issue.labels),
-              ...(board ? { board: board.name } : {}),
-              reason: request.reason,
+              badge: request.reason,
+              ...(board ? { source: board.name } : {}),
+              at: new Date().toISOString(),
+              title: issue.title,
+              fields,
+              body,
             }),
             correlationId:
               request.correlationId ??

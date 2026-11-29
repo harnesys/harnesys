@@ -1,10 +1,5 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
-import {
-  issueCode,
-  issueTaskAttrs,
-  scheduledTaskName,
-  visibleIssueText,
-} from '@harnesys/studio-shared';
+import { issueCode, threadWakeView } from '@harnesys/studio-shared';
 import { type ReactNode, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Agent } from '@/entities/agent';
@@ -199,13 +194,12 @@ function runTask(events: SessionEvent[]): string {
     return '';
   }
   const text = first.text ?? '';
-  const attrs = issueTaskAttrs(text);
-  if (attrs) {
-    const title = visibleIssueText(text).split('\n')[0] ?? '';
-    const code = attrs.issueId ? issueCode(attrs.issueId) : 'ISSUE';
-    return `${code} · ${title}`;
+  const view = threadWakeView(text, first.origin);
+  if (view?.kind === 'issue' && view.code) {
+    const label = view.title || view.badge;
+    return label ? `${issueCode(view.code)} · ${label}` : issueCode(view.code);
   }
-  return scheduledTaskName(text) ?? text;
+  return view?.title || view?.badge || text;
 }
 function EmptyThreadReadSync({ threadId }: { threadId: string }) {
   useEffect(() => {

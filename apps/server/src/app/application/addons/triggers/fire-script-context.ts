@@ -1,5 +1,5 @@
 import type { TriggerScripts } from '@harnesys/contracts';
-import { triggerTaskText } from '@harnesys/studio-shared';
+import { type ThreadEventNote, threadEventText } from '@harnesys/studio-shared';
 import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { FireTarget } from './fire-target.ts';
 import type { FireTriggerInput } from './fire-trigger.use-case.ts';
@@ -29,14 +29,22 @@ export function scriptContextOf(context: FireScriptContext): TriggerScriptContex
   };
 }
 
-export function fireTaskText(input: FireTriggerInput, instance: TriggerInstanceRow): string {
-  return triggerTaskText({
-    addonId: input.addonId,
-    triggerId: instance.triggerId,
-    label: instance.label,
-    ...(input.title === undefined ? {} : { title: input.title }),
-    ...(input.text === undefined ? {} : { text: input.text }),
-    ...(input.fields === undefined ? {} : { fields: input.fields }),
+export function fireTaskText(
+  input: FireTriggerInput,
+  instance: TriggerInstanceRow,
+  firedAt: string,
+  note?: ThreadEventNote,
+): string {
+  return threadEventText({
+    kind: 'trigger',
+    source: input.addonId,
+    code: instance.triggerId,
+    badge: instance.label,
+    at: firedAt,
+    title: input.title ?? instance.label,
+    fields: input.fields ?? [],
+    body: input.text,
     instructions: instance.instructions,
+    ...(note === undefined ? {} : { notes: [note] }),
   });
 }

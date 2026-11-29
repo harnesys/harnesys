@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
+import { parseThreadEventText } from '@harnesys/studio-shared';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { SessionEvent } from 'harnesys';
 import { CREATE_THREAD_MESSAGE_QUEUE_SQL } from '../org-sqlite/org-sql.ts';
@@ -56,78 +57,103 @@ describe('tailTextOf', () => {
 
 describe('backgroundReportTextOf', () => {
   test('lists the performed write effects when an agent was stopped', () => {
-    const text = backgroundReportTextOf({
-      spawnId: 'spn-1',
-      agentName: 'uploader',
-      agentId: 'agent-1',
-      error: { code: 'spawn_aborted', message: 'spawn aborted before the child finished' },
-      effects: {
-        entries: [
-          { tool: 'mcp__api__upload', ok: true, note: '{"status":201,"id":"f-1"}' },
-          { tool: 'shell', ok: false, note: 'connection reset' },
-        ],
-        omitted: 6,
-      },
-    });
-    expect(text).toContain('**uploader** (`spn-1`) was stopped.');
-    expect(text).toContain('Write effects performed (8):');
-    expect(text).toContain('- `mcp__api__upload` {"status":201,"id":"f-1"}');
-    expect(text).toContain('- `shell` → FAILED connection reset');
-    expect(text).toContain('+6 more write operations not shown');
+    const event = parseThreadEventText(
+      backgroundReportTextOf({
+        spawnId: 'spn-1',
+        agentName: 'uploader',
+        agentId: 'agent-1',
+        error: { code: 'spawn_aborted', message: 'spawn aborted before the child finished' },
+        effects: {
+          entries: [
+            { tool: 'mcp__api__upload', ok: true, note: '{"status":201,"id":"f-1"}' },
+            { tool: 'shell', ok: false, note: 'connection reset' },
+          ],
+          omitted: 6,
+        },
+      }),
+    );
+    expect(event?.kind).toBe('background');
+    expect(event?.status).toBe('stopped');
+    expect(event?.source).toBe('uploader');
+    expect(event?.code).toBe('spn-1');
+    expect(event?.body).toContain('Write effects performed (8):');
+    expect(event?.body).toContain('- `mcp__api__upload` {"status":201,"id":"f-1"}');
+    expect(event?.body).toContain('- `shell` → FAILED connection reset');
+    expect(event?.body).toContain('+6 more write operations not shown');
+    expect(event?.instructions).toBe('');
   });
 
-  test('keeps the plain stop line when there are no write effects', () => {
-    expect(
+  test('keeps a bare stop event when there are no write effects', () => {
+    const event = parseThreadEventText(
       backgroundReportTextOf({
         spawnId: 'spn-9',
         agentId: 'agent-1',
         error: { code: 'spawn_aborted', message: 'spawn aborted before the child finished' },
         effects: { entries: [], omitted: 0 },
       }),
-    ).toBe('Background agent **agent-1** (`spn-9`) was stopped.');
+    );
+    expect(event?.kind).toBe('background');
+    expect(event?.status).toBe('stopped');
+    expect(event?.source).toBe('agent-1');
+    expect(event?.code).toBe('spn-9');
+    expect(event?.body).toBe('');
   });
 
   test('appends absent capabilities to the stop report', () => {
-    const text = backgroundReportTextOf({
-      spawnId: 'spn-3',
-      agentId: 'coder',
-      error: { code: 'spawn_aborted', message: 'spawn aborted before the child finished' },
-      caps: ['wait — interactive tool: this run has no user to answer'],
-    });
-    expect(text).toContain('Capabilities absent for this agent:');
-    expect(text).toContain('- wait — interactive tool');
+    const event = parseThreadEventText(
+      backgroundReportTextOf({
+        spawnId: 'spn-3',
+        agentId: 'coder',
+        error: { code: 'spawn_aborted', message: 'spawn aborted before the child finished' },
+        caps: ['wait — interactive tool: this run has no user to answer'],
+      }),
+    );
+    expect(event?.status).toBe('stopped');
+    expect(event?.body).toContain('Capabilities absent for this agent:');
+    expect(event?.body).toContain('- wait — interactive tool');
   });
 
   test('finished report points to agents_status for the full output', () => {
-    expect(
+    const event = parseThreadEventText(
       backgroundReportTextOf({
         spawnId: 'spn-7',
         agentName: 'researcher',
         agentId: 'agent-9',
         output: 'done here',
       }),
-    ).toBe(
-      'Background agent **researcher** (`spn-7`) finished.\n\ndone here\n\n' +
-        'Use `agents_status` with spawnId `spn-7` and `output: true` for the full output.',
     );
+    expect(event?.kind).toBe('background');
+    expect(event?.status).toBe('finished');
+    expect(event?.source).toBe('researcher');
+    expect(event?.code).toBe('spn-7');
+    expect(event?.body).toBe('done here');
+    expect(event?.instructions).toContain('agents_status');
+    expect(event?.instructions).toContain('spn-7');
   });
 
   test('empty finished report still carries the agents_status hint', () => {
-    expect(backgroundReportTextOf({ spawnId: 'spn-8', agentId: 'agent-9', output: '' })).toBe(
-      'Background agent **agent-9** (`spn-8`) finished.\n\n' +
-        'Use `agents_status` with spawnId `spn-8` and `output: true` for the full output.',
+    const event = parseThreadEventText(
+      backgroundReportTextOf({ spawnId: 'spn-8', agentId: 'agent-9', output: '' }),
+    );
+    expect(event?.status).toBe('finished');
+    expect(event?.body).toBe('');
+    expect(event?.instructions).toContain(
+      'Use `agents_status` with spawnId `spn-8` and `output: true` for the full output.',
     );
   });
 
   test('failure reports never point at the agents_status board', () => {
-    const text = backgroundReportTextOf({
-      spawnId: 'spn-5',
-      agentId: 'agent-9',
-      error: { code: 'restart_orphaned', message: 'superseded by respawn' },
-    });
-    expect(text).toBe(
-      'Background agent **agent-9** (`spn-5`) failed.\n\n`restart_orphaned`: superseded by respawn',
+    const event = parseThreadEventText(
+      backgroundReportTextOf({
+        spawnId: 'spn-5',
+        agentId: 'agent-9',
+        error: { code: 'restart_orphaned', message: 'superseded by respawn' },
+      }),
     );
+    expect(event?.kind).toBe('background');
+    expect(event?.status).toBe('failed');
+    expect(event?.body).toContain('`restart_orphaned`: superseded by respawn');
+    expect(event?.instructions).toBe('');
   });
 });
 

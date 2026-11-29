@@ -194,7 +194,7 @@ no fire, no trail.)
   full prior conversation is never fed into the new agent's context.
 - P2 handoff artifact: outgoing run produces a structured brief (changes,
   branch/SHA, acceptance status, next steps); incoming thread seeded with
-  `issueTaskText` + brief + workspace. Full history stays owner-visible only.
+  `threadEventText` (kind `issue`) + brief + workspace. Full history stays owner-visible only.
 
 ## Phases
 

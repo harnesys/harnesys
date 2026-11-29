@@ -6,7 +6,7 @@ import type {
   ThreadPublic,
   ThreadSummary,
 } from '@harnesys/contracts';
-import { parseTriggerTaskText } from '@harnesys/studio-shared';
+import { parseThreadEventText, parseTriggerTaskText } from '@harnesys/studio-shared';
 import type { RunAttribution, RunVia } from 'harnesys';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ThreadInvariantException } from '../../domain/thread/thread.error.ts';
@@ -117,6 +117,10 @@ export function applyDerivedThreadTitle(input: {
 }
 
 function titleSourceOf(text: string): string {
+  const event = parseThreadEventText(text);
+  if (event !== null) {
+    return event.title || event.badge || text;
+  }
   const trigger = parseTriggerTaskText(text);
   if (trigger === null) {
     return text;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { triggerTaskText } from '@harnesys/studio-shared';
+import { threadEventText } from '@harnesys/studio-shared';
 import { MemoryThreads, memoryThread } from './thread.fakes.ts';
 import { applyDerivedThreadTitle, DEFAULT_THREAD_TITLE } from './thread.helpers.ts';
 
@@ -9,22 +9,55 @@ function threadsWith(title: string): MemoryThreads {
   return threads;
 }
 
+function titleFromText(text: string): string | undefined {
+  const threads = threadsWith(DEFAULT_THREAD_TITLE);
+  applyDerivedThreadTitle({
+    threads,
+    orgId: 'org-1',
+    thread: { id: 't1', kind: 'chat', title: DEFAULT_THREAD_TITLE },
+    text,
+  });
+  return threads.rows.get('t1')?.title;
+}
+
 describe('applyDerivedThreadTitle', () => {
-  test('names an untitled chat after the trigger label, not the trigger tag', () => {
-    const threads = threadsWith(DEFAULT_THREAD_TITLE);
-    applyDerivedThreadTitle({
-      threads,
-      orgId: 'org-1',
-      thread: { id: 't1', kind: 'chat', title: DEFAULT_THREAD_TITLE },
-      text: triggerTaskText({
-        addonId: 'harnesys.webhook',
-        triggerId: 'webhook.http',
-        label: 'Release hook',
-        title: 'Release hook',
-        text: 'body',
-      }),
-    });
-    expect(threads.rows.get('t1')?.title).toBe('Release hook');
+  test('names an untitled chat after the event title, not the event block', () => {
+    expect(
+      titleFromText(
+        threadEventText({
+          kind: 'trigger',
+          source: 'harnesys.webhook',
+          code: 'webhook.http',
+          badge: 'Release hook',
+          title: 'Release hook',
+          body: 'body',
+        }),
+      ),
+    ).toBe('Release hook');
+  });
+
+  test('falls back to the badge when the event carries no title', () => {
+    expect(
+      titleFromText(
+        threadEventText({
+          kind: 'background',
+          source: 'researcher',
+          code: 'spn-1',
+          badge: 'stopped by user',
+          status: 'stopped',
+        }),
+      ),
+    ).toBe('stopped by user');
+  });
+
+  test('still derives a title from a legacy trigger message', () => {
+    const legacy = [
+      '<trigger addon="harnesys.webhook" trigger="webhook.http" label="Release hook">',
+      '<title>Release hook</title>',
+      '<body>\nbody\n</body>',
+      '</trigger>',
+    ].join('\n');
+    expect(titleFromText(legacy)).toBe('Release hook');
   });
 
   test('keeps a title the user already set', () => {
@@ -33,24 +66,18 @@ describe('applyDerivedThreadTitle', () => {
       threads,
       orgId: 'org-1',
       thread: { id: 't1', kind: 'chat', title: 'My thread' },
-      text: triggerTaskText({
-        addonId: 'harnesys.webhook',
-        triggerId: 'webhook.http',
-        label: 'Release hook',
-        text: 'body',
+      text: threadEventText({
+        kind: 'trigger',
+        source: 'harnesys.webhook',
+        code: 'webhook.http',
+        badge: 'Release hook',
+        body: 'body',
       }),
     });
     expect(threads.rows.get('t1')?.title).toBe('My thread');
   });
 
   test('falls back to the message text for plain messages', () => {
-    const threads = threadsWith(DEFAULT_THREAD_TITLE);
-    applyDerivedThreadTitle({
-      threads,
-      orgId: 'org-1',
-      thread: { id: 't1', kind: 'chat', title: DEFAULT_THREAD_TITLE },
-      text: 'Hello there',
-    });
-    expect(threads.rows.get('t1')?.title).toBe('Hello there');
+    expect(titleFromText('Hello there')).toBe('Hello there');
   });
 });

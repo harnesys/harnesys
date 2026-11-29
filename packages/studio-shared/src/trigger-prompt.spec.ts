@@ -1,20 +1,17 @@
 import { describe, expect, test } from 'bun:test';
-import { parseTriggerTaskText, triggerTaskText } from './trigger-prompt.ts';
+import { parseTriggerTaskText } from './trigger-prompt.ts';
 
-describe('trigger task prompt', () => {
-  test('round-trips title, fields, body and instructions', () => {
-    const text = triggerTaskText({
-      addonId: 'harnesys.google-gmail',
-      triggerId: 'gmail.message',
-      label: 'New Gmail message',
-      title: 'Re: <deploy> & "audit"',
-      text: 'Body with </trigger> and <instructions> markers',
-      fields: [
-        { label: 'From', value: 'Alice <alice@example.com>' },
-        { label: 'Link', value: 'Open in Gmail', href: 'https://mail.google.com/x?a=1&b=2' },
-      ],
-      instructions: 'Summarize the mail & reply',
-    });
+describe('legacy trigger task parser', () => {
+  test('parses title, fields, body and instructions', () => {
+    const text = [
+      '<trigger addon="harnesys.google-gmail" trigger="gmail.message" label="New Gmail message">',
+      '<title>Re: &lt;deploy&gt; &amp; "audit"</title>',
+      '<field label="From">Alice &lt;alice@example.com&gt;</field>',
+      '<field label="Link" href="https://mail.google.com/x?a=1&amp;b=2">Open in Gmail</field>',
+      '<body>\nBody with &lt;/trigger&gt; and &lt;instructions&gt; markers\n</body>',
+      '<instructions>\nSummarize the mail &amp; reply\n</instructions>',
+      '</trigger>',
+    ].join('\n');
     const view = parseTriggerTaskText(text);
     expect(view).not.toBeNull();
     expect(view?.addonId).toBe('harnesys.google-gmail');
@@ -31,11 +28,7 @@ describe('trigger task prompt', () => {
 
   test('falls back to the label as title', () => {
     const view = parseTriggerTaskText(
-      triggerTaskText({
-        addonId: 'acme.tool',
-        triggerId: 'ping',
-        label: 'Ping',
-      }),
+      '<trigger addon="acme.tool" trigger="ping" label="Ping">\n</trigger>',
     );
     expect(view?.title).toBe('Ping');
     expect(view?.body).toBe('');
@@ -44,11 +37,8 @@ describe('trigger task prompt', () => {
   });
 
   test('parses pre-run notes appended after the trigger block', () => {
-    const text = `${triggerTaskText({
-      addonId: 'harnesys.webhook',
-      triggerId: 'webhook.http',
-      label: 'QA automations',
-    })}\n\n<pre-run-failure>\nPre-run script failed (exit 3).\n</pre-run-failure>`;
+    const text =
+      '<trigger addon="harnesys.webhook" trigger="webhook.http" label="QA automations">\n</trigger>\n\n<pre-run-failure>\nPre-run script failed (exit 3).\n</pre-run-failure>';
     const view = parseTriggerTaskText(text);
     expect(view?.notes).toEqual([{ kind: 'failure', text: 'Pre-run script failed (exit 3).' }]);
   });

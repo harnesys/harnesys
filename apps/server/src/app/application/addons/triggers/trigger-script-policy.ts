@@ -7,6 +7,7 @@ import type {
   TriggerPostWhen,
   TriggerPre,
 } from '@harnesys/contracts';
+import type { ThreadEventNote } from '@harnesys/studio-shared';
 
 const OUTPUT_NOTE_MAX = 4000;
 
@@ -20,11 +21,11 @@ export type PreScriptSkipReason =
   | 'denied';
 
 export type TriggerScriptOutcome =
-  | { kind: 'run'; note?: string }
+  | { kind: 'run'; note?: ThreadEventNote }
   | { kind: 'skip'; reason: PreScriptSkipReason; status: HookRunStatus };
 
 export type AgentlessDecision =
-  | { kind: 'escalate'; note?: string }
+  | { kind: 'escalate'; note?: ThreadEventNote }
   | { kind: 'quiet'; runStatus: 'completed' | 'failed' | 'cancelled' };
 
 export interface ScriptResultFacts {
@@ -185,7 +186,7 @@ export function failureExitOf(result: ScriptResultFacts): string {
   return result.exitCode === null ? 'signal' : `exit ${result.exitCode}`;
 }
 
-export function preFailureNote(result: ScriptResultFacts): string {
+export function preFailureNote(result: ScriptResultFacts): ThreadEventNote {
   const lines = [`Pre-run script failed (${failureExitOf(result)}).`];
   const stderr = result.stderr.trim();
   const stdout = result.stdout.trim();
@@ -196,18 +197,18 @@ export function preFailureNote(result: ScriptResultFacts): string {
     lines.push(`stdout:\n${clip(stdout)}`);
   }
   lines.push('Fix the reported problem in the workspace before doing the task.');
-  return `<pre-run-failure>\n${lines.join('\n')}\n</pre-run-failure>`;
+  return { kind: 'failure', text: lines.join('\n') };
 }
 
-export function preOutputNote(stdout: string): string | undefined {
+export function preOutputNote(stdout: string): ThreadEventNote | undefined {
   const text = stdout.trim();
   if (text.length === 0) {
     return undefined;
   }
-  return `<pre-run-output>\n${clip(text)}\n</pre-run-output>`;
+  return { kind: 'output', text: clip(text) };
 }
 
-export function gateEscalationNote(stdout: string): string | undefined {
+export function gateEscalationNote(stdout: string): ThreadEventNote | undefined {
   const text = stdout.trim();
   if (text.length === 0) {
     return undefined;
@@ -216,7 +217,7 @@ export function gateEscalationNote(stdout: string): string | undefined {
     'The script finished successfully and matched the escalation condition.',
     `output:\n${clip(text)}`,
   ];
-  return `<escalation-condition>\n${lines.join('\n')}\n</escalation-condition>`;
+  return { kind: 'output', text: lines.join('\n') };
 }
 
 function passed(pre: TriggerPre, result: ScriptResultFacts): TriggerScriptOutcome {

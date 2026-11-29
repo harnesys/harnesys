@@ -72,7 +72,8 @@ describe('decidePreScript', () => {
       gateVerdict: 'not-applied',
     });
     expect(noted.kind).toBe('run');
-    expect(noted.kind === 'run' ? noted.note?.includes('boom') : false).toBe(true);
+    expect(noted.kind === 'run' ? noted.note?.text.includes('boom') : false).toBe(true);
+    expect(noted.kind === 'run' ? noted.note?.kind : undefined).toBe('failure');
   });
 
   test('a gate mismatch suppresses without an error', () => {
@@ -116,7 +117,9 @@ describe('decideAgentless', () => {
       result: failing,
     });
     expect(escalated.kind).toBe('escalate');
-    expect(escalated.kind === 'escalate' ? escalated.note?.includes('boom') : false).toBe(true);
+    expect(escalated.kind === 'escalate' ? escalated.note?.text.includes('boom') : false).toBe(
+      true,
+    );
 
     expect(
       decideAgentless({ mode: 'conditional', escalate: { onFailure: false }, result: failing }),
@@ -145,7 +148,8 @@ describe('decideAgentless', () => {
       result: { ...CLEAN, stdout: '{"need":true}' },
     });
     expect(matched.kind).toBe('escalate');
-    expect(matched.kind === 'escalate' ? matched.note?.includes('need') : false).toBe(true);
+    expect(matched.kind === 'escalate' ? matched.note?.text.includes('need') : false).toBe(true);
+    expect(matched.kind === 'escalate' ? matched.note?.kind : undefined).toBe('output');
 
     expect(
       decideAgentless({
@@ -176,7 +180,9 @@ describe('decideAgentless', () => {
       result: { ...CLEAN, exitCode: 3 },
     });
     expect(decision.kind).toBe('escalate');
-    expect(decision.kind === 'escalate' ? decision.note?.includes('exit 3') : false).toBe(true);
+    expect(decision.kind === 'escalate' ? decision.note?.text.includes('exit 3') : false).toBe(
+      true,
+    );
   });
 
   test('an unspawnable script escalates with the spawn reason', () => {
@@ -187,7 +193,7 @@ describe('decideAgentless', () => {
     });
     expect(decision.kind).toBe('escalate');
     expect(
-      decision.kind === 'escalate' ? decision.note?.includes('workspace unavailable') : false,
+      decision.kind === 'escalate' ? decision.note?.text.includes('workspace unavailable') : false,
     ).toBe(true);
   });
 });

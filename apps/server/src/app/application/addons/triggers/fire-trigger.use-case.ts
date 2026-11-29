@@ -1,7 +1,11 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { TriggerAgentMode, WorkspaceRef } from '@harnesys/contracts';
 import { TriggerDescriptorSchema } from '@harnesys/sdk';
-import { TRIGGER_HUMAN_ORIGIN, type TriggerTaskField } from '@harnesys/studio-shared';
+import {
+  type ThreadEventNote,
+  TRIGGER_HUMAN_ORIGIN,
+  type TriggerTaskField,
+} from '@harnesys/studio-shared';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import {
   PLATFORM_SUBSCRIPTION_DESCRIPTOR,
@@ -117,12 +121,8 @@ export class FireTriggerUseCase {
     if (pre.blocked !== undefined) {
       return this.suppressed(input, pre.blocked);
     }
-    const text = fireTaskText(input, context.instance);
-    const { outcome, runId } = await this.dispatchAgent(
-      context,
-      pre.note === undefined ? text : `${text}\n\n${pre.note}`,
-      pre.cwd,
-    );
+    const text = fireTaskText(input, context.instance, context.firedAt, pre.note);
+    const { outcome, runId } = await this.dispatchAgent(context, text, pre.cwd);
     this.schedulePost(context, runId, pre.cwd);
     return this.finish(input, outcome, runId);
   }
@@ -153,12 +153,8 @@ export class FireTriggerUseCase {
       }
       return this.finish(input, 'script-only');
     }
-    const text = fireTaskText(input, instance);
-    const { outcome, runId } = await this.dispatchAgent(
-      context,
-      job.decision.note === undefined ? text : `${text}\n\n${job.decision.note}`,
-      job.cwd,
-    );
+    const text = fireTaskText(input, instance, context.firedAt, job.decision.note);
+    const { outcome, runId } = await this.dispatchAgent(context, text, job.cwd);
     this.schedulePost(context, runId, job.cwd);
     return this.finish(input, outcome, runId);
   }
@@ -261,7 +257,7 @@ export class FireTriggerUseCase {
 
   private async runPreScript(
     context: FireScriptContext,
-  ): Promise<{ blocked?: string; cwd: string | null; note?: string }> {
+  ): Promise<{ blocked?: string; cwd: string | null; note?: ThreadEventNote }> {
     const { scripts } = context;
     if (scripts?.pre === undefined) {
       return { cwd: null };

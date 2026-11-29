@@ -1,4 +1,4 @@
-import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
+import { BACKGROUND_AGENT_ORIGIN, threadEventText } from '@harnesys/studio-shared';
 import type {
   BackgroundSpawnHandle,
   BackgroundToolStatus,
@@ -306,23 +306,33 @@ export function backgroundReportTextOf(input: {
   effects?: SpawnEffectsJournal;
   caps?: string[];
 }): string {
-  const label = `**${input.agentName ?? input.agentId}** (\`${input.spawnId}\`)`;
+  const base = {
+    kind: 'background' as const,
+    source: input.agentName ?? input.agentId,
+    code: input.spawnId,
+    at: new Date().toISOString(),
+  };
   if (input.error !== undefined) {
     const extras = [effectsTextOf(input.effects), capsTextOf(input.caps)]
       .filter((part): part is string => part !== null)
       .join('\n\n');
     if (input.error.code === 'spawn_aborted') {
-      const base = `Background agent ${label} was stopped.`;
-      return extras === '' ? base : `${base}\n\n${extras}`;
+      return threadEventText({ ...base, status: 'stopped', body: extras });
     }
-    const base = `Background agent ${label} failed.\n\n\`${input.error.code}\`: ${input.error.message}`;
-    return extras === '' ? base : `${base}\n\n${extras}`;
+    const failure = `\`${input.error.code}\`: ${input.error.message}`;
+    return threadEventText({ ...base, status: 'failed', body: joinBodyParts(failure, extras) });
   }
   const text = outputTextOf(input.output);
   const trimmed =
     text.length > REPORT_OUTPUT_MAX_CHARS ? `${text.slice(0, REPORT_OUTPUT_MAX_CHARS)}...` : text;
-  const hint = `Use \`agents_status\` with spawnId \`${input.spawnId}\` and \`output: true\` for the full output.`;
-  return trimmed
-    ? `Background agent ${label} finished.\n\n${trimmed}\n\n${hint}`
-    : `Background agent ${label} finished.\n\n${hint}`;
+  return threadEventText({
+    ...base,
+    status: 'finished',
+    body: trimmed,
+    instructions: `Use \`agents_status\` with spawnId \`${input.spawnId}\` and \`output: true\` for the full output.`,
+  });
+}
+
+function joinBodyParts(...parts: string[]): string {
+  return parts.filter((part) => part.trim() !== '').join('\n\n');
 }

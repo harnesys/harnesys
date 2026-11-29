@@ -1,13 +1,6 @@
 import type { MessageQuote } from '@harnesys/contracts';
-import type { SessionEvent } from '@harnesys/studio-shared';
-import {
-  isIssueHumanText,
-  isScheduledHumanText,
-  issueTaskAttrs,
-  scheduledTaskName,
-  visibleScheduledText,
-} from '@harnesys/studio-shared';
-import { CalendarClockIcon } from 'lucide-react';
+import type { SessionEvent, ThreadEventView } from '@harnesys/studio-shared';
+import { TRIGGER_HUMAN_ORIGIN, threadWakeView } from '@harnesys/studio-shared';
 import { useState } from 'react';
 import { useSessionStore } from '@/entities/session';
 import { jumpHandlerOf, QuoteBlock, quoteOfEvent, replyHandlerOf } from '@/features/message-quote';
@@ -18,11 +11,9 @@ import { toast } from '@/shared/ui/toast';
 import { splitDirectiveTags } from '../model/directive-tag';
 import type { MessageSide } from '../model/use-user-message-side';
 import { useUserMessageSide } from '../model/use-user-message-side';
-import { FeedNotice } from './feed-notice';
-import { IssueWakeBanner } from './issue-wake-message';
+import { EventWakeCard } from './event-wake-card';
 import { MessageActions } from './message-actions';
 import { ModeTagBadges } from './mode-tag-badge';
-import { originNoticeOf } from './origin-notice';
 import { AttachmentPreview, uniqueAttachments } from './user-attachments';
 import { AuthorLabel } from './user-author-label';
 import { UserMessageBubble } from './user-message-bubble';
@@ -70,9 +61,8 @@ export function UserSegment({
   readOnly?: boolean;
 }) {
   const atts = event.attachments;
-  const wake = isScheduleWakeEvent(event);
-  const issueWake = !wake && isIssueWakeEvent(event);
   const rawText = event.text ?? '';
+  const view = wakeViewOf(rawText, event.origin);
   const side = useUserMessageSide(event, threadId);
   const seq = event.threadSeq;
   const anchored = isAnchorSeq(anchorSeq, seq);
@@ -84,18 +74,13 @@ export function UserSegment({
       ? useSessionStore.getState().sentSkillsFor(clientEventId)
       : undefined;
   const [editing, setEditing] = useState(false);
-  const originNotice = originNoticeOf(event, rawText, threadId);
-  if (originNotice !== null) {
-    return <>{originNotice}</>;
-  }
   const sendInput = buildSendInput(atts, sidecarSkills, event.quote);
   const onReply = replyHandlerOf(threadId, quoteOfEvent(event));
   const editable = Boolean(
     !inherited &&
       !readOnly &&
       threadId &&
-      !wake &&
-      !issueWake &&
+      view === null &&
       (event.threadSeq !== undefined || clientEventId),
   );
   function saveEdit(text: string): void {
@@ -114,17 +99,14 @@ export function UserSegment({
       });
     });
   }
-  if (wake) {
-    return <ScheduleWakeBanner text={rawText} />;
-  }
-  if (issueWake) {
+  if (view !== null) {
     return (
-      <IssueWakeSegment
-        rawText={rawText}
+      <WakeSegment
+        event={event}
+        view={view}
         segmentKey={segmentKey}
         threadId={threadId}
         runId={runId}
-        event={event}
         inherited={inherited}
         readOnly={readOnly}
       />
@@ -192,6 +174,26 @@ export function UserSegment({
   );
 }
 
+function wakeViewOf(rawText: string, origin: string | undefined): ThreadEventView | null {
+  const view = threadWakeView(rawText, origin);
+  if (view !== null || origin !== TRIGGER_HUMAN_ORIGIN) {
+    return view;
+  }
+  return {
+    kind: 'trigger',
+    source: '',
+    code: '',
+    status: '',
+    badge: '',
+    at: '',
+    title: '',
+    fields: [],
+    body: rawText,
+    instructions: '',
+    notes: [],
+  };
+}
+
 function QuotedReply({ quote, threadId }: { quote?: MessageQuote; threadId?: string }) {
   if (!quote) {
     return null;
@@ -203,41 +205,38 @@ function QuotedReply({ quote, threadId }: { quote?: MessageQuote; threadId?: str
   );
 }
 
-function IssueWakeSegment({
-  rawText,
+function WakeSegment({
+  event,
+  view,
   segmentKey,
   threadId,
   runId,
-  event,
   inherited,
   readOnly,
 }: {
-  rawText: string;
+  event: SessionEvent & { type: 'user' };
+  view: ThreadEventView;
   segmentKey: string;
   threadId?: string;
   runId?: string;
-  event: SessionEvent & { type: 'user' };
   inherited: boolean;
   readOnly: boolean;
 }) {
-  const actions =
-    !inherited && !readOnly && threadId ? (
+  const wakeActions =
+    view.kind === 'issue' && !inherited && !readOnly && threadId ? (
       <IssueSegmentActions
         entryId={
           event.clientEventId ??
           (runId && event.seq !== undefined ? `${runId}:${event.seq}` : segmentKey)
         }
-        rawText={rawText}
+        rawText={event.text ?? ''}
         threadId={threadId}
-        issueId={issueTaskAttrs(rawText)?.issueId ?? null}
+        issueId={view.code || null}
       />
     ) : null;
   return (
-    <div className="group/message flex flex-col items-end gap-2">
-      <div className="flex justify-end">
-        <IssueWakeBanner text={rawText} />
-      </div>
-      {actions}
+    <div data-thread-seq={event.threadSeq} className="group/message flex flex-col gap-2">
+      <EventWakeCard view={view} threadId={threadId} actions={wakeActions} />
     </div>
   );
 }
@@ -275,37 +274,5 @@ function IssueSegmentActions({
           : undefined
       }
     />
-  );
-}
-
-function isScheduleWakeEvent(
-  event: SessionEvent & {
-    type: 'user';
-  },
-): boolean {
-  return (
-    event.origin === 'schedule' || (event.text !== undefined && isScheduledHumanText(event.text))
-  );
-}
-function isIssueWakeEvent(
-  event: SessionEvent & {
-    type: 'user';
-  },
-): boolean {
-  return event.origin === 'issue' || (event.text !== undefined && isIssueHumanText(event.text));
-}
-function ScheduleWakeBanner({ text }: { text: string }) {
-  const title = scheduledTaskName(text) ?? 'Schedule';
-  const body = visibleScheduledText(text);
-  return (
-    <FeedNotice
-      tone="live"
-      icon={CalendarClockIcon}
-      label="Schedule"
-      meta={<span className="truncate">{title}</span>}
-      className="max-w-[min(100%,36rem)] self-end"
-    >
-      {body ? <p className="whitespace-pre-wrap text-sm">{body}</p> : null}
-    </FeedNotice>
   );
 }

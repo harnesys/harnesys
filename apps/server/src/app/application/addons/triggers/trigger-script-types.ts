@@ -4,6 +4,7 @@ import type {
   TriggerPost,
   TriggerPre,
 } from '@harnesys/contracts';
+import type { ThreadEventNote } from '@harnesys/studio-shared';
 import type { TriggerScriptPendingPost } from '../../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import type { TriggerRunStatus } from './trigger-script-harness.ts';
 import type { AgentlessDecision, PreScriptSkipReason } from './trigger-script-policy.ts';
@@ -38,7 +39,7 @@ export interface PreScriptRunOutcome {
   proceed: boolean;
   cwd: string | null;
   reason?: PreScriptSkipReason;
-  note?: string;
+  note?: ThreadEventNote;
 }
 
 export interface RegisterPostScriptInput {

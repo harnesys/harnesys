@@ -64,10 +64,11 @@ dry run from a real fire. `HARNESYS_STAGE`, `HARNESYS_WORKSPACE`,
 | value | failed pre produces |
 | --- | --- |
 | `skip-run` (default) | no run, audit `failed` |
-| `run-with-note` | run with a `<pre-run-failure>` note: stderr, stdout, fix hint |
+| `run-with-note` | run with a `<note kind="failure">` inside the `<event>` block: stderr, stdout, fix hint |
 | `ignore` | plain run, no note |
 
-`injectStdout: true` adds `<pre-run-output>` with the trimmed stdout to the run text.
+`injectStdout: true` adds a `<note kind="output">` with the trimmed stdout inside the
+`<event kind="trigger">` block.
 
 `onWorkspaceMissing`: `skip-run` records `skipped`, `fail` records `failed`; no
 script runs. The same verdict is returned by `automation_script_test`.
