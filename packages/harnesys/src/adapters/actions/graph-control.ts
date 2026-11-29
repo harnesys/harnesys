@@ -174,7 +174,7 @@ function waitResumeResult(resume: unknown): WaitResumeResult {
 export function wait(): ToolDefinition {
   return tool(WAIT_TOOL, {
     description:
-      "Park this run until a wall-clock delay elapses (delayMs, 1 ms–7 d) or until a signal settles (signal, e.g. 'issue:<issueId>' resumes when the issue's dispatched execution is no longer active; optional timeoutMs bounds a signal wait, default 30 min). On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' | 'respond' }: cause 'signal' when the awaited signal settled (timedOut false), cause 'timer' when the delay elapsed or a signal wait expired on timeoutMs (timedOut true in that last case), cause 'respond' when a human reply resumed the run. Does not replace ask_user.",
+      "Park this run until a wall-clock delay elapses (delayMs, 1 ms–7 d) or until a signal settles (signal, e.g. 'issue:<issueId>' resumes when the issue's dispatched execution is no longer active; optional timeoutMs bounds a signal wait, default 30 min). On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' | 'respond' }: cause 'signal' when the awaited signal settled (timedOut false), cause 'timer' when the delay elapsed or a signal wait expired on timeoutMs (timedOut true in that last case), cause 'respond' when a human reply resumed the run. Use it to join work that must continue in THIS run (a fan-out result, an issue execution) or for a one-time pause; while parked, this thread's queued messages are held until the run resumes. For 'tell me when something happens elsewhere', do not park — end the turn and let a subscription or a background report wake you. Does not replace ask_user.",
     group: 'control',
     interactive: true,
     input: {

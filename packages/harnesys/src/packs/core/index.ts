@@ -20,7 +20,7 @@ export const coreCapability = definePack<Record<string, unknown>, Record<string,
       {
         name: 'wait',
         description:
-          "Park this run until a wall-clock delay elapses (delayMs, 1 ms–7 d) or until a signal settles (signal, e.g. 'issue:<issueId>' resumes the run when the issue's dispatched execution is no longer active; optional timeoutMs bounds a signal wait, default 30 min). Does not replace ask_user.",
+          "Park this run until a wall-clock delay elapses (delayMs, 1 ms–7 d) or until a signal settles (signal, e.g. 'issue:<issueId>' resumes the run when the issue's dispatched execution is no longer active; optional timeoutMs bounds a signal wait, default 30 min). For joining work that must continue in this run or a one-time pause; for events elsewhere, end the turn and let a subscription wake you. Does not replace ask_user.",
       },
     ],
     skills: [],
@@ -33,7 +33,8 @@ export const coreCapability = definePack<Record<string, unknown>, Record<string,
         tag: 'core-tools',
         text:
           'Use map to fan out independent items within this graph; workers see only their item, so keep items self-contained and shared context in instruction. ' +
-          'Use wait for a one-time pause in this run. ' +
+          'Use wait only to join work that must continue in this run (a fan-out result, an issue execution) or for a one-time pause — while parked, this thread holds its queued messages. ' +
+          'To learn when something happens elsewhere, end the turn: subscriptions and background reports wake you in a new run. ' +
           'Use ask_user only when a real user decision or missing information blocks progress.',
       },
     ],
