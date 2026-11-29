@@ -63,9 +63,6 @@ function handleFollowUps(threadId: string, event: SessionEvent, orgId: string | 
     event.type === 'run.failed' ||
     event.type === 'run.cancelled'
   ) {
-    if (event.type === 'run.failed') {
-      setError(threadId, (event as { message?: string }).message ?? 'Run failed');
-    }
     handleTerminal(threadId, event, orgId);
   } else if (event.type === 'user') {
     const candidate = event as { clientEventId?: string };
