@@ -53,11 +53,13 @@ import { SourceLocationPort } from '../../domain/source/source-location.port.ts'
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
-import type {
-  CompactThreadResult,
-  EnqueueLocalThreadMessageInput,
-  EnqueueLocalThreadMessageResult,
-  ThreadQueueDrainResult,
+import {
+  type CompactThreadResult,
+  type EnqueueLocalThreadMessageInput,
+  type EnqueueLocalThreadMessageResult,
+  LocalExecutorPort,
+  type QueuedThreadMessage,
+  type ThreadQueueDrainResult,
 } from '../../domain/thread/local-executor.port.ts';
 import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
@@ -97,6 +99,7 @@ export interface OrgRuntime {
   sessionFor(threadId: string, agentId: string): Promise<SessionHandle>;
   send(input: OrgRuntimeSendInput): Promise<RunAcceptedResponse>;
   enqueueMessage(input: EnqueueLocalThreadMessageInput): EnqueueLocalThreadMessageResult;
+  listThreadQueue(threadId: string, limit?: number): QueuedThreadMessage[];
   compact(
     threadId: string,
     signal?: AbortSignal,
@@ -159,6 +162,7 @@ export interface OrgRuntimeDeps {
   triggerInstances?: TriggerInstanceRepositoryPort;
   triggerScripts: { deliverDeferredPost(orgId: string, itemId: string, runId: string): void };
   automations?: AutomationAdminPort;
+  executor?: LocalExecutorPort;
   knowledge?: OrgKnowledgeDeps;
   issues?: OrgIssueDeps;
   issueExecutions?: IssueExecutionPort;

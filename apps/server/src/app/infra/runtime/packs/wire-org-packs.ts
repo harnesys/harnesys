@@ -31,6 +31,7 @@ import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 import { SourceLocationPort } from '../../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import { TerminalSessionsPort } from '../../../domain/terminal/terminal-session.port.ts';
+import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { ExecutionProfileAdapter } from '../../execution-profile/execution-profile.adapter.ts';
@@ -58,6 +59,7 @@ export interface WireOrgPacksDeps {
   secrets?: SecretStorePort;
   threads?: ThreadRepositoryPort;
   threadAgents?: ThreadAgentRepositoryPort;
+  executor?: LocalExecutorPort;
   events?: RunEventStore;
   deskEvents?: DeskEventsPort;
   triggerInstances?: TriggerInstanceRepositoryPort;
@@ -171,6 +173,7 @@ function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
     ...(deps.sourcesPack ? { sourcesPack: deps.sourcesPack } : {}),
     ...(deps.lsp ? { lsp: deps.lsp } : {}),
     ...(deps.signals ? { signals: deps.signals } : {}),
+    ...(deps.executor ? { executor: deps.executor } : {}),
   };
 }
 

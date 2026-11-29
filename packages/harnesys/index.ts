@@ -892,11 +892,14 @@ export type {
   ThreadHistoryMessage,
   ThreadHistoryPage,
   ThreadHistoryQuery,
+  ThreadQueueItem,
   ThreadSearchQuery,
   ThreadSearchResult,
   ThreadSearchScope,
   ThreadSummary,
   ThreadsPort,
+  ThreadWakeInput,
+  ThreadWakeResult,
 } from './src/ports/threads.ts';
 export type {
   BackgroundToolStatus,

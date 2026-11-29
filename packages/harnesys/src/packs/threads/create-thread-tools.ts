@@ -12,7 +12,19 @@ interface ThreadTailToolInput {
   limit?: number;
 }
 
+interface ThreadWakeToolInput {
+  threadId: string;
+  text: string;
+  dedupKey?: string;
+}
+
+interface ThreadInboxToolInput {
+  threadId: string;
+  limit?: number;
+}
+
 const TAIL_DEFAULT_LIMIT = 20;
+const INBOX_DEFAULT_LIMIT = 20;
 const SEARCH_SCOPES = ['thread', 'org'];
 
 async function runGuard<T>(fn: () => Promise<T>): Promise<
@@ -124,6 +136,71 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
             deps.resolveScope(),
             input.threadId,
             input.limit ?? TAIL_DEFAULT_LIMIT,
+          );
+        }),
+    }),
+    tool('threads_wake', {
+      group: 'thread',
+      operations: ['write'],
+      sideEffect: 'write',
+      description:
+        'Wake the agent of a thread with a message. The message goes into the thread inbox (it never interrupts a tool call or model step in progress): thread idle → a new run starts now; a run is active → the message is queued and delivered when that run finishes; the thread is parked in a wait → it is delivered after the wait resolves. dedupKey gives permanent idempotency — the same key enqueues at most once per thread, ever (use it to retry safely); without a key every call enqueues. Group threads are rejected: address the agent in the group chat instead. threadId must be a thread you can see in threads_list. Returns {status: delivered (runId), queued (reason active_run|pending_ask) or coalesced}.',
+      input: {
+        type: 'object',
+        properties: {
+          threadId: { type: 'string', description: 'Thread to wake (from threads_list).' },
+          text: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 8000,
+            description: 'Message delivered to the thread agent.',
+          },
+          dedupKey: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 128,
+            description:
+              'Optional idempotency key: the same key enqueues at most once per thread, ever. Omit to always enqueue.',
+          },
+        },
+        required: ['threadId', 'text'],
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          if (deps.threads.wake === undefined) {
+            throw new Error('threads_wake is unavailable: thread wake is not wired on this host');
+          }
+          const input = raw as ThreadWakeToolInput;
+          return await deps.threads.wake(deps.resolveScope(), input.threadId, {
+            text: input.text,
+            ...(input.dedupKey === undefined ? {} : { dedupKey: input.dedupKey }),
+          });
+        }),
+    }),
+    tool('threads_inbox', {
+      group: 'thread',
+      operations: ['read'],
+      sideEffect: 'read',
+      description:
+        'List the undelivered inbox items of a thread in FIFO order: {itemId, text, origin, targetRunId, clientEventId, queuedAt}. Items with a targetRunId steer that run at its next safe point; the rest are delivered as new input when the thread drains (after the active run or wait settles). Delivered items disappear from the list — use threads_wake to enqueue one. threadId comes from threads_list; limit 1..100, default 20.',
+      input: {
+        type: 'object',
+        properties: {
+          threadId: { type: 'string', description: 'Thread whose queue to read.' },
+          limit: { type: 'integer', minimum: 1, maximum: 100 },
+        },
+        required: ['threadId'],
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          if (deps.threads.queue === undefined) {
+            throw new Error('threads_inbox is unavailable: thread queue is not wired on this host');
+          }
+          const input = raw as ThreadInboxToolInput;
+          return await deps.threads.queue(
+            deps.resolveScope(),
+            input.threadId,
+            input.limit ?? INBOX_DEFAULT_LIMIT,
           );
         }),
     }),

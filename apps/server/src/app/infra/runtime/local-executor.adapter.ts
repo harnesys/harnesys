@@ -224,7 +224,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       waitGate: this.waitGate,
       issueExecutions: this.issueExecutions,
       issueEvents: this.issueEvents,
-      ...packToolsDeps(),
+      ...packToolsDeps(this),
       ...(this.lsp ? { lsp: this.lsp } : {}),
       ...(browserLogin !== undefined ? { browserLogin } : {}),
     });
@@ -275,6 +275,9 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   async drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult> {
     return (await this.ensure(orgId)).drainMessageQueue(threadId);
   }
+
+  override listThreadQueue = (orgId: string, threadId: string, limit?: number) =>
+    this.ensure(orgId).then((runtime) => runtime.listThreadQueue(threadId, limit));
 
   async cancel(orgId: string, runId: string): Promise<CancelRunResponse> {
     const rt = await this.ensure(orgId);

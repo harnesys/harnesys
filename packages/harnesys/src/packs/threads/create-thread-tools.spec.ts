@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type { ThreadsPort } from '../../ports/threads.ts';
+import type { ThreadQueueItem, ThreadsPort, ThreadWakeResult } from '../../ports/threads.ts';
 import { createThreadTools } from './create-thread-tools.ts';
 
 const scope: CapabilityScope = {
@@ -14,6 +15,11 @@ const ctx = { cwd: '/tmp', paths: { allow: [] }, agentId: 'agent-1' };
 
 class FakeThreads implements ThreadsPort {
   calls: Array<{ method: string; scope: CapabilityScope }> = [];
+  wakeCalls: Array<{ threadId: string; text: string; dedupKey?: string }> = [];
+  wakeResult: ThreadWakeResult = { status: 'delivered', runId: 'run-9' };
+  wakeFailure?: Error;
+  queueCalls: Array<{ threadId: string; limit: number }> = [];
+  queueItems: ThreadQueueItem[] = [];
 
   list(input: CapabilityScope) {
     this.calls.push({ method: 'list', scope: input });
@@ -44,6 +50,21 @@ class FakeThreads implements ThreadsPort {
     expect(limit).toBe(20);
     return Promise.resolve([]);
   }
+
+  wake(input: CapabilityScope, threadId: string, message: { text: string; dedupKey?: string }) {
+    this.calls.push({ method: 'wake', scope: input });
+    this.wakeCalls.push({ threadId, ...message });
+    if (this.wakeFailure !== undefined) {
+      return Promise.reject(this.wakeFailure);
+    }
+    return Promise.resolve(this.wakeResult);
+  }
+
+  queue(input: CapabilityScope, threadId: string, limit: number) {
+    this.calls.push({ method: 'queue', scope: input });
+    this.queueCalls.push({ threadId, limit });
+    return Promise.resolve(this.queueItems);
+  }
 }
 
 function toolMap(port: ThreadsPort) {
@@ -63,6 +84,8 @@ describe('threads pack tools', () => {
       'threads_history',
       'threads_search',
       'threads_tail',
+      'threads_wake',
+      'threads_inbox',
     ]);
   });
 
@@ -76,5 +99,76 @@ describe('threads pack tools', () => {
     await byName.get('threads_tail')?.execute({ threadId: 'thread-2' }, ctx);
     expect(port.calls.map((call) => call.method)).toEqual(['list', 'history', 'search', 'tail']);
     expect(port.calls.every((call) => call.scope === scope)).toBe(true);
+  });
+
+  test('threads_wake forwards threadId, text and dedupKey', async () => {
+    const port = new FakeThreads();
+    const result = await toolMap(port)
+      .get('threads_wake')
+      ?.execute({ threadId: 'thread-2', text: 'resume the migration', dedupKey: 'retry-1' }, ctx);
+    expect(port.wakeCalls).toEqual([
+      { threadId: 'thread-2', text: 'resume the migration', dedupKey: 'retry-1' },
+    ]);
+    expect(result).toEqual({ status: 'delivered', runId: 'run-9' });
+  });
+
+  test('threads_wake input schema bounds', () => {
+    const wake = toolMap(new FakeThreads()).get('threads_wake');
+    if (!wake) {
+      throw new Error('threads_wake missing');
+    }
+    expect(validateToolInput(wake.input, { threadId: 't', text: 'hi' }).ok).toBe(true);
+    expect(validateToolInput(wake.input, { threadId: 't' }).ok).toBe(false);
+    expect(validateToolInput(wake.input, { text: 'hi' }).ok).toBe(false);
+    expect(validateToolInput(wake.input, { threadId: 't', text: '' }).ok).toBe(false);
+    expect(validateToolInput(wake.input, { threadId: 't', text: 'x'.repeat(8001) }).ok).toBe(false);
+    expect(
+      validateToolInput(wake.input, { threadId: 't', text: 'hi', dedupKey: 'k'.repeat(129) }).ok,
+    ).toBe(false);
+  });
+
+  test('threads_wake maps port failures to { error }', async () => {
+    const port = new FakeThreads();
+    port.wakeFailure = new Error('threads_wake is not available in group threads: thread-2');
+    const result = await toolMap(port)
+      .get('threads_wake')
+      ?.execute({ threadId: 'thread-2', text: 'hi' }, ctx);
+    expect(result).toEqual({ error: 'threads_wake is not available in group threads: thread-2' });
+  });
+
+  test('threads_inbox forwards the limit and defaults to 20', async () => {
+    const port = new FakeThreads();
+    port.queueItems = [
+      {
+        itemId: 'item-1',
+        text: 'queued note',
+        origin: 'agent',
+        targetRunId: null,
+        clientEventId: null,
+        queuedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ];
+    const byName = toolMap(port);
+    const listed = await byName.get('threads_inbox')?.execute({ threadId: 'thread-2' }, ctx);
+    expect(port.queueCalls).toEqual([{ threadId: 'thread-2', limit: 20 }]);
+    expect(listed).toMatchObject([{ itemId: 'item-1' }]);
+    await byName.get('threads_inbox')?.execute({ threadId: 'thread-2', limit: 5 }, ctx);
+    expect(port.queueCalls[1]).toEqual({ threadId: 'thread-2', limit: 5 });
+  });
+
+  test('wake and inbox degrade on hosts without the port members', async () => {
+    const bare: ThreadsPort = {
+      list: () => Promise.resolve([]),
+      history: () => Promise.resolve({ messages: [], hasMore: false, oldestSeq: null }),
+      search: () => Promise.resolve({ hits: [], hasMore: false }),
+      tail: () => Promise.resolve([]),
+    };
+    const byName = toolMap(bare);
+    expect(
+      await byName.get('threads_wake')?.execute({ threadId: 'thread-2', text: 'hi' }, ctx),
+    ).toEqual({ error: 'threads_wake is unavailable: thread wake is not wired on this host' });
+    expect(await byName.get('threads_inbox')?.execute({ threadId: 'thread-2' }, ctx)).toEqual({
+      error: 'threads_inbox is unavailable: thread queue is not wired on this host',
+    });
   });
 });

@@ -13,7 +13,7 @@ import {
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
+import * as queueStore from '../org-sqlite/thread-message-queue.store.ts';
 import { type ApprovalResumeSweep, createApprovalResumeSweep } from './approval-resume-sweep.ts';
 import { createAwaitSignalCheck } from './await-signal-resolvers.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
@@ -291,10 +291,12 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     sessionFor,
     send: (input) => sendThreadMessage(runControl, input),
     enqueueMessage: (input) => {
-      const result = enqueueThreadMessage(session.db, input);
+      const result = queueStore.enqueueThreadMessage(session.db, input);
       drainThreadQueueSoon(drainMessageQueue, runControl.kick, input.threadId);
       return result;
     },
+    listThreadQueue: (threadId, limit) =>
+      queueStore.listQueuedThreadMessages(session.db, threadId).slice(0, limit),
     compact: (threadId, signal, onRun) => compactGuard.compact(threadId, signal, onRun),
     cancelCompact: (threadId) => compactGuard.cancelCompact(threadId),
     undoThreadCompact: (threadId) => compactGuard.undoThreadCompact(threadId),

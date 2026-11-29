@@ -10,13 +10,17 @@ import {
   snippetText,
   type ThreadHistoryPage,
   type ThreadHistoryQuery,
+  type ThreadQueueItem,
   type ThreadSearchQuery,
   type ThreadSearchResult,
   type ThreadSummary,
   type ThreadsPort,
+  type ThreadWakeInput,
+  type ThreadWakeResult,
 } from 'harnesys';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
+import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 
@@ -27,9 +31,11 @@ export interface OrgThreadsPortDeps {
   events?: RunEventStore;
   episodic?: EpisodicPort;
   tail?: ManagerTailPort;
+  executor?: LocalExecutorPort;
 }
 
 const TAIL_LIMIT_MAX = 100;
+const INBOX_LIMIT_MAX = 100;
 
 export class OrgThreadsPort implements ThreadsPort {
   constructor(private readonly deps: OrgThreadsPortDeps) {}
@@ -85,6 +91,64 @@ export class OrgThreadsPort implements ThreadsPort {
     }
     const requested = Math.max(1, Math.min(limit, TAIL_LIMIT_MAX));
     return this.deps.tail.tail(scope.orgId, target, requested);
+  }
+
+  async wake(
+    scope: CapabilityScope,
+    threadId: string,
+    input: ThreadWakeInput,
+  ): Promise<ThreadWakeResult> {
+    const thread = this.deps.threads.findById(scope.orgId, threadId);
+    if (thread === undefined) {
+      throw new Error(`thread not found: ${threadId} — list threads with threads_list`);
+    }
+    if (thread.kind === 'group') {
+      throw new Error(
+        `threads_wake is not available in group threads: ${threadId} — address the agent in the group chat instead`,
+      );
+    }
+    if (this.deps.executor === undefined) {
+      throw new Error('threads_wake is unavailable: executor is not wired');
+    }
+    const agentId = this.deps.threadAgents.listByThread(scope.orgId, threadId).at(0)?.agentId;
+    if (agentId === undefined) {
+      throw new Error(`thread ${threadId} has no agent to wake`);
+    }
+    const enqueued = await this.deps.executor.enqueueThreadMessage(scope.orgId, {
+      threadId,
+      text: input.text,
+      origin: 'agent',
+      targetAgentIds: [agentId],
+      clientEventId: input.dedupKey ? `agent-wake:${scope.agentId}:${input.dedupKey}` : null,
+    });
+    if (enqueued.duplicate) {
+      return { status: 'coalesced' };
+    }
+    const drained = await this.deps.executor.drainMessageQueue(scope.orgId, threadId);
+    if (drained.status === 'delivered') {
+      return { status: 'delivered', runId: drained.runId };
+    }
+    if (drained.status === 'busy' && drained.reason === 'pending_ask') {
+      return { status: 'queued', reason: 'pending_ask' };
+    }
+    return { status: 'queued', reason: 'active_run' };
+  }
+
+  async queue(scope: CapabilityScope, threadId: string, limit: number): Promise<ThreadQueueItem[]> {
+    const target = this.threadInOrg(scope, threadId);
+    if (this.deps.executor === undefined) {
+      throw new Error('threads_inbox is unavailable: executor is not wired');
+    }
+    const requested = Math.max(1, Math.min(limit, INBOX_LIMIT_MAX));
+    const items = await this.deps.executor.listThreadQueue(scope.orgId, target, requested);
+    return items.map((item) => ({
+      itemId: item.itemId,
+      text: item.text,
+      origin: item.origin,
+      targetRunId: item.targetRunId,
+      clientEventId: item.clientEventId,
+      queuedAt: item.queuedAt,
+    }));
   }
 
   private async searchOrg(

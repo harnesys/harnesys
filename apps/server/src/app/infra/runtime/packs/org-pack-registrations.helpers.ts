@@ -194,6 +194,7 @@ export function threadsRegistration(ctx: WireOrgPackContext) {
         ...(ctx.deps.events ? { events: ctx.deps.events } : {}),
         ...(memoryDb ? { episodic: new OrgEpisodicPort(memoryDb) } : {}),
         ...(ctx.deps.manager ? { tail: ctx.deps.manager.tail } : {}),
+        ...(ctx.deps.executor ? { executor: ctx.deps.executor } : {}),
       }),
     },
     resolveScope: ctx.liveScope,

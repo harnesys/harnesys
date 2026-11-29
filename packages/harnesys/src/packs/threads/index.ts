@@ -9,7 +9,8 @@ export interface ThreadsCapabilityPorts {
 export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<string, unknown>>({
   name: 'threads',
   version: '1.0.0',
-  description: 'Thread tools: threads_list / threads_history / threads_search / threads_tail',
+  description:
+    'Thread tools: threads_list / threads_history / threads_search / threads_tail / threads_wake / threads_inbox',
   icon: 'threads',
   meta: {
     tools: [
@@ -32,6 +33,16 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
         name: 'threads_tail',
         description:
           'Last events of a thread (run journal: runId, kind, timestamp, preview). threadId comes from threads_list rows or manager_pulse failedThreads; load missing tools via load_tools. limit 1..100, default 20.',
+      },
+      {
+        name: 'threads_wake',
+        description:
+          'Wake the agent of a thread with a message: idle → a new run starts, active run → delivered when it finishes, parked wait → delivered after the wait resolves. dedupKey makes the enqueue permanently idempotent per thread; group threads are rejected.',
+      },
+      {
+        name: 'threads_inbox',
+        description:
+          'List the undelivered inbox items of a thread (FIFO): text, origin, targetRunId (items with one steer that run). limit 1..100, default 20.',
       },
     ],
     skills: [],
