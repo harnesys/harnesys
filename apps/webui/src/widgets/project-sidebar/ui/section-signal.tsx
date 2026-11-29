@@ -16,7 +16,7 @@ export function SectionSignalBadge({ signal }: { signal: SectionSignal }) {
   return (
     <span
       className={cn(
-        'flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 font-medium text-[9px] text-white tabular-nums leading-none ring-2 ring-sidebar',
+        'flex h-3 min-w-3 items-center justify-center rounded-full px-0.5 font-medium text-[8px] text-white tabular-nums leading-none ring-2 ring-sidebar',
         signal.critical ? 'bg-destructive' : 'bg-live',
       )}
     >
