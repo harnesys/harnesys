@@ -234,6 +234,7 @@ Zone: `apps/server/assets/skills/**`, `docs/external-addons/**`, `packages/harne
 | R13 | `trigger.family.ts` / `fire-trigger.use-case.ts` shared by WP2/WP5/WP6 | Landing order WP2 → WP5 → WP6; each WP re-gates and boots |
 | R14 | threads_wake bypasses daily budget | Pre-existing queue-drain semantics (D12); documented in tool description; direct dispatch unchanged |
 | R15 | Group-thread wake / no-agent-thread wake | Actionable errors with what/valid-set/next-step (WP4.1) |
+| R16 | Disabling or removing any add-on affects core or other add-ons | Manifests reference only the add-on's own namespace (user decision); engine skips instances of unresolved kinds on rescan; channel registry miss → `'failed'` + actionable warn (R9); bus drops undeclared names with a warn, subscriber isolation (D3) protects publishers |
 
 Known limitations shipped knowingly: in-process bus, no event persistence or replay (missed-while-down events are gone; source events resume on next change, issue state is re-derivable); journal window 7 days; `FireWindowTracker` in-memory (restart resets windows; persisted dedup still blocks duplicate fires); custom-kind invalid filters JSON matches nothing with a server-log reason; notify-webhook unsigned; `events.emit` requires manifest declaration of the event name; a thread parked in `wait` receives wake messages only after the wait resolves; scheduler missed events fire only while the add-on re-plans (no missed detection while the whole host is down).
 
