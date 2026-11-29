@@ -23,6 +23,7 @@ import { TestTriggerScriptUseCase } from '../../application/addons/triggers/test
 import { TriggerTargetUnionSchema } from '../../application/addons/triggers/trigger-target.schema.ts';
 import { principalUserId } from '../../application/threads/run-attribution.ts';
 import { AddonException } from '../../domain/addons/errors.ts';
+import { PLATFORM_TRIGGER_OWNER } from '../../domain/addons/platform-trigger.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import type { TriggerInstancePatch } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
@@ -99,7 +100,9 @@ export class AddonsOrgTriggersController {
     @Param('tid') tid: string,
     @Body(PatchBodySchema) body: z.infer<typeof PatchBodySchema>,
   ): Promise<TriggerInstanceView> {
-    this.assertRow(orgId, addonId);
+    if (addonId !== PLATFORM_TRIGGER_OWNER) {
+      this.assertRow(orgId, addonId);
+    }
     const patch: TriggerInstancePatch = {};
     if (body.label !== undefined) {
       patch.label = body.label;
