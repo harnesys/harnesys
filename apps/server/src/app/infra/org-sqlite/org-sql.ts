@@ -990,7 +990,8 @@ CREATE TABLE IF NOT EXISTS memory_facts (
   access_count INTEGER NOT NULL DEFAULT 0,
   superseded_by TEXT,
   embedding BLOB,
-  embedding_model TEXT
+  embedding_model TEXT,
+  embed_error TEXT
 );
 CREATE INDEX IF NOT EXISTS memory_facts_lookup_idx
   ON memory_facts(org_id, agent_name, scope, key);
