@@ -73,7 +73,10 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
   const wasStreaming = useRef(streaming);
   const filterScope = scope === 'all' ? undefined : scope;
   const query = useQuery({
-    ...agentSemanticQuery(projectId ?? '', agent.id, { scope: filterScope }),
+    ...agentSemanticQuery(projectId ?? '', agent.id, {
+      scope: filterScope,
+      ...(thread ? { threadId: thread.id } : {}),
+    }),
     enabled: Boolean(projectId),
   });
   const status = useQuery({

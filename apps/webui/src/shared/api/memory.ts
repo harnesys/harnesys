@@ -18,12 +18,26 @@ export interface UpdateSemanticBody {
 export interface ListSemanticParams {
   scope?: SemanticScope;
   limit?: number;
+  threadId?: string;
 }
 export function agentPinsQueryKey(projectId: string, agentId: string) {
   return ['projects', projectId, 'agents', agentId, 'pins'] as const;
 }
-export function agentSemanticQueryKey(projectId: string, agentId: string, scope?: SemanticScope) {
-  return ['projects', projectId, 'agents', agentId, 'semantic', scope ?? 'all'] as const;
+export function agentSemanticQueryKey(
+  projectId: string,
+  agentId: string,
+  scope?: SemanticScope,
+  threadId?: string,
+) {
+  return [
+    'projects',
+    projectId,
+    'agents',
+    agentId,
+    'semantic',
+    scope ?? 'all',
+    threadId ?? 'any-thread',
+  ] as const;
 }
 export function isAgentSemanticListQuery(orgId: string) {
   return (queryKey: readonly unknown[]): boolean =>
@@ -73,6 +87,9 @@ export function listAgentSemantic(
   if (params.limit !== undefined) {
     search.set('limit', String(params.limit));
   }
+  if (params.threadId) {
+    search.set('threadId', params.threadId);
+  }
   const query = search.toString();
   const suffix = query ? `?${query}` : '';
   return apiJson<MemoryRecord[]>(`/api/orgs/${projectId}/agents/${agentId}/semantic${suffix}`);
@@ -105,7 +122,7 @@ export function agentSemanticQuery(
   params: ListSemanticParams = {},
 ) {
   return queryOptions({
-    queryKey: agentSemanticQueryKey(projectId, agentId, params.scope),
+    queryKey: agentSemanticQueryKey(projectId, agentId, params.scope, params.threadId),
     queryFn: () => listAgentSemantic(projectId, agentId, params),
     staleTime: 10000,
   });

@@ -105,7 +105,13 @@ export class MemoryController {
     @Param('agentId') agentId: string,
     @Query(ListSemanticQuerySchema) query: ListSemanticQuery,
   ): Promise<MemoryRecord[]> {
-    return this.listSemantic.execute({ orgId, agentId, scope: query.scope, limit: query.limit });
+    return this.listSemantic.execute({
+      orgId,
+      agentId,
+      scope: query.scope,
+      limit: query.limit,
+      threadId: query.threadId,
+    });
   }
 
   @Post('semantic')

@@ -39,6 +39,7 @@ export type UpsertPinBody = z.infer<typeof UpsertPinBodySchema>;
 export const ListSemanticQuerySchema = z.object({
   scope: SemanticScopeSchema.optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
+  threadId: z.string().trim().min(1).optional(),
 });
 export type ListSemanticQuery = z.infer<typeof ListSemanticQuerySchema>;
 
