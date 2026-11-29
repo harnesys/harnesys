@@ -1,0 +1,315 @@
+{
+  "id": "harnesys.events",
+  "version": "1.0.0",
+  "platform": 1,
+  "title": "Event subscriptions",
+  "description": "Event-driven automations on the platform bus: subscribe a thread or a notification channel to run lifecycle, issue lifecycle, approval, source-change and arbitrary bus patterns with declarative filters. Matching events fire through the trigger pipeline; dedupe, limits and the fire journal apply as usual.",
+  "runtime": {
+    "entry": "dist/index.js",
+    "profile": "trusted"
+  },
+  "activation": "lazy",
+  "connections": [],
+  "permissions": [
+    {
+      "id": "trigger",
+      "reason": "receive trigger lifecycle calls"
+    }
+  ],
+  "contributions": [
+    {
+      "id": "run",
+      "family": "trigger",
+      "descriptor": {
+        "kind": "run",
+        "title": "Run lifecycle",
+        "description": "Fires when a run on a watched thread starts, finishes, fails, parks or clears",
+        "source": {
+          "pattern": "run.*",
+          "dedupFields": ["runId"],
+          "textTemplate": "Run {{runId}} {{status}} on thread {{threadId}}"
+        },
+        "configFields": [
+          {
+            "key": "events",
+            "label": "Run events",
+            "type": "select",
+            "required": true,
+            "default": "run.failed,run.finished",
+            "multi": true,
+            "options": [
+              { "value": "run.started", "label": "run.started" },
+              { "value": "run.finished", "label": "run.finished" },
+              { "value": "run.failed", "label": "run.failed" },
+              { "value": "run.parked", "label": "run.parked" },
+              { "value": "run.cleared", "label": "run.cleared" }
+            ],
+            "match": { "path": "@name" }
+          },
+          {
+            "key": "agentId",
+            "label": "Agent",
+            "type": "select",
+            "required": false,
+            "optionsFrom": { "kind": "agents" },
+            "match": { "path": "agentId" },
+            "help": "Only fires for runs of this agent; leave empty to watch every agent"
+          },
+          {
+            "key": "threadId",
+            "label": "Thread id",
+            "type": "text",
+            "required": false,
+            "match": { "path": "threadId" },
+            "help": "Only fires for runs on this thread; leave empty to watch every thread"
+          }
+        ],
+        "limits": {
+          "perDay": 200,
+          "throttleSec": 1
+        },
+        "icon": "activity",
+        "color": "#6366f1"
+      }
+    },
+    {
+      "id": "issue",
+      "family": "trigger",
+      "descriptor": {
+        "kind": "issue",
+        "title": "Issue lifecycle",
+        "description": "Fires when a watched issue is created, changes status, is closed, reopened, commented, reassigned, settles an execution or is deleted; the subscription auto-disables after the issue is deleted",
+        "source": {
+          "pattern": "issue.*",
+          "dedupFields": ["issueId", "change", "issue.updatedAt"],
+          "terminal": {
+            "pattern": "issue.deleted",
+            "bindConfigField": "issueId",
+            "bindPayloadField": "issueId",
+            "disableConfigKey": "autoDisable"
+          },
+          "textTemplate": "Issue {{issue.title}}: {{change}}"
+        },
+        "configFields": [
+          {
+            "key": "issueId",
+            "label": "Issue",
+            "type": "text",
+            "required": false,
+            "optionsFrom": { "kind": "issues" },
+            "match": { "path": "issueId" },
+            "help": "Subscribe to one issue; leave empty with boardId/label for board-wide"
+          },
+          {
+            "key": "boardId",
+            "label": "Board id",
+            "type": "text",
+            "required": false,
+            "match": { "path": "boardId" },
+            "help": "Only fires for issues on this board; leave empty for every board"
+          },
+          {
+            "key": "label",
+            "label": "Label",
+            "type": "text",
+            "required": false,
+            "match": { "path": "issue.labels", "op": "includes" },
+            "help": "Only fires for issues carrying this label"
+          },
+          {
+            "key": "statusKey",
+            "label": "Status",
+            "type": "text",
+            "required": false,
+            "match": { "path": "issue.statusKey" },
+            "help": "Only fires when the issue status matches this key"
+          },
+          {
+            "key": "stages",
+            "label": "Stages",
+            "type": "select",
+            "required": true,
+            "default": "created,status,closed,reopened,comment,assignment,execution_settled,deleted",
+            "multi": true,
+            "options": [
+              { "value": "created", "label": "created" },
+              { "value": "status", "label": "status" },
+              { "value": "closed", "label": "closed" },
+              { "value": "reopened", "label": "reopened" },
+              { "value": "comment", "label": "comment" },
+              { "value": "assignment", "label": "assignment" },
+              { "value": "execution_settled", "label": "execution_settled" },
+              { "value": "deleted", "label": "deleted" }
+            ],
+            "match": { "path": "change" }
+          },
+          {
+            "key": "autoDisable",
+            "label": "Auto-disable on delete",
+            "type": "boolean",
+            "required": false,
+            "default": true,
+            "help": "Disable this subscription when the issue is deleted"
+          }
+        ],
+        "limits": {
+          "perDay": 500,
+          "throttleSec": 1
+        },
+        "icon": "circle-dot",
+        "color": "#8b5cf6"
+      }
+    },
+    {
+      "id": "approval",
+      "family": "trigger",
+      "descriptor": {
+        "kind": "approval",
+        "title": "Approval decisions",
+        "description": "Fires when an approval is requested, decided or cancelled",
+        "source": {
+          "pattern": "approval.*",
+          "dedupFields": ["approvalId", "status"],
+          "textTemplate": "Approval {{question}}: {{status}}"
+        },
+        "configFields": [
+          {
+            "key": "events",
+            "label": "Approval events",
+            "type": "select",
+            "required": true,
+            "default": "approval.decided",
+            "multi": true,
+            "options": [
+              { "value": "approval.requested", "label": "approval.requested" },
+              { "value": "approval.decided", "label": "approval.decided" },
+              { "value": "approval.cancelled", "label": "approval.cancelled" }
+            ],
+            "match": { "path": "@name" }
+          },
+          {
+            "key": "agentId",
+            "label": "Agent",
+            "type": "select",
+            "required": false,
+            "optionsFrom": { "kind": "agents" },
+            "match": { "path": "agentId" },
+            "help": "Only fires for approvals of this agent; leave empty for every agent"
+          },
+          {
+            "key": "threadId",
+            "label": "Thread id",
+            "type": "text",
+            "required": false,
+            "match": { "path": "threadId" },
+            "help": "Only fires for approvals on this thread; leave empty for every thread"
+          }
+        ],
+        "limits": {
+          "perDay": 200,
+          "throttleSec": 1
+        },
+        "icon": "shield-check",
+        "color": "#f59e0b"
+      }
+    },
+    {
+      "id": "source",
+      "family": "trigger",
+      "descriptor": {
+        "kind": "source",
+        "title": "Source changes",
+        "description": "Fires when a watched source changes on disk, in git or in the registry; watchers run headless while at least one subscription is enabled",
+        "source": {
+          "pattern": "source.*",
+          "dedupByOccurrence": true,
+          "dedupFields": ["sourceId", "changedPath", "fileKind"],
+          "watch": true,
+          "textTemplate": "{{sourceId}} {{fileKind}}: {{changedPath}}"
+        },
+        "configFields": [
+          {
+            "key": "sourceId",
+            "label": "Source",
+            "type": "text",
+            "required": true,
+            "optionsFrom": { "kind": "sources" },
+            "match": { "path": "sourceId" }
+          },
+          {
+            "key": "glob",
+            "label": "Path glob",
+            "type": "text",
+            "required": false,
+            "default": "**",
+            "match": { "path": "changedPath", "op": "glob" },
+            "help": "Only paths matching this glob fire"
+          },
+          {
+            "key": "fileKind",
+            "label": "Change kinds",
+            "type": "select",
+            "required": false,
+            "multi": true,
+            "options": [
+              { "value": "change", "label": "change" },
+              { "value": "create", "label": "create" },
+              { "value": "delete", "label": "delete" }
+            ],
+            "match": { "path": "fileKind" },
+            "help": "Only fires for these change kinds; leave empty for all"
+          }
+        ],
+        "limits": {
+          "perDay": 1000,
+          "throttleSec": 10,
+          "maxBurst": 20
+        },
+        "icon": "folder-open",
+        "color": "#10b981"
+      }
+    },
+    {
+      "id": "custom",
+      "family": "trigger",
+      "descriptor": {
+        "kind": "custom",
+        "title": "Custom event",
+        "description": "Fires on any bus event matching the pattern. Invalid filters JSON disables matching for this instance (the server log carries the reason).",
+        "source": {
+          "patternField": "pattern",
+          "dedupByOccurrence": true,
+          "dedupFields": []
+        },
+        "configFields": [
+          {
+            "key": "pattern",
+            "label": "Bus pattern",
+            "type": "text",
+            "required": true,
+            "help": "Bus pattern like run.* or issue.changed; exact name or prefix.*"
+          },
+          {
+            "key": "filters",
+            "label": "Filters JSON",
+            "type": "textarea",
+            "required": false,
+            "pattern": {
+              "regex": "^\\s*\\{[\\s\\S]*\\}\\s*$",
+              "hint": "JSON object: {\"path\": value or [values]}"
+            },
+            "help": "Optional payload filters keyed by dot path, e.g. {\"status\": \"failed\"}"
+          }
+        ],
+        "limits": {
+          "perDay": 200,
+          "throttleSec": 1
+        },
+        "icon": "radio",
+        "color": "#0ea5e9"
+      }
+    }
+  ],
+  "icon": "radio",
+  "color": "#6366f1"
+}

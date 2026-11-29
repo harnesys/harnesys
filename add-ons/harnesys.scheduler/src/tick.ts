@@ -1,6 +1,6 @@
 import type { AddonContext, JobHandler } from '@harnesys/sdk';
 import { nextCronRunAt } from './cron.ts';
-import { type DueDecision, planDueBatch } from './planner.ts';
+import { type DueDecision, type MissPolicy, planDueBatch } from './planner.ts';
 import type { ScheduleTarget } from './store.ts';
 import {
   advanceActive,
@@ -47,6 +47,7 @@ interface PlannedRow {
   name: string;
   cron: string;
   detail: string;
+  missPolicy: MissPolicy;
   nextRunAt: string | null;
   target: ScheduleTarget;
 }
@@ -62,6 +63,7 @@ async function handlePlanned(
     return;
   }
   if (decision.action === 'miss_stale' || decision.action === 'miss_offline') {
+    await emitMissed(ctx, row, decision.action);
     if (decision.needsInbox) {
       await openMissInbox(ctx, row, decision.action);
     }
@@ -102,7 +104,35 @@ async function handlePlanned(
       runKey: decision.fireId,
     });
   }
+  if (result.outcome === 'notified') {
+    await ctx.log.info('schedule fire delivered to a notification channel, advancing anyway', {
+      instanceId: row.instanceId,
+      runKey: decision.fireId,
+    });
+  }
   await advance(ctx, row, now, timezone);
+}
+
+async function emitMissed(
+  ctx: AddonContext,
+  row: PlannedRow,
+  action: 'miss_stale' | 'miss_offline',
+): Promise<void> {
+  try {
+    await ctx.events.emit('harnesys.scheduler.missed', {
+      instanceId: row.instanceId,
+      label: row.name,
+      cron: row.cron,
+      scheduledFor: row.nextRunAt ?? '',
+      action,
+      missPolicy: row.missPolicy,
+    });
+  } catch (error) {
+    await ctx.log.warn('missed schedule event emit failed', {
+      instanceId: row.instanceId,
+      err: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 async function advance(

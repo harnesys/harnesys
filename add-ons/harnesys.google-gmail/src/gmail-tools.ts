@@ -1,5 +1,5 @@
 import { type AddonContext, AddonError, type ToolHandler } from '@harnesys/sdk';
-import { decodeBase64Url, encodeBase64Url, GMAIL_API, gmailJson } from './gmail-client.ts';
+import { decodeBase64Url, GMAIL_API, gmailJson } from './gmail-client.ts';
 import {
   type GmailAttachmentRef,
   type GmailMessageMeta,
@@ -10,6 +10,7 @@ import {
   messageSummaryOf,
   threadMessagesOf,
 } from './gmail-message.ts';
+import { sendGmailMessage } from './send.ts';
 
 const SEARCH_MAX = 25;
 const DEFAULT_SEARCH_MAX = 10;
@@ -75,14 +76,7 @@ const sendMessage: ToolHandler = async (input: Record<string, unknown>, ctx: Add
   const subject = requiredTextOf(input, 'subject');
   const body = requiredTextOf(input, 'body');
   const cc = optionalTextOf(input, 'cc');
-  const account = accountOf(input);
-  const raw = encodeBase64Url(new TextEncoder().encode(rfc822Of({ to, subject, body, cc })));
-  const sent = await gmailJson<GmailMessageWire>(ctx, {
-    ...account,
-    method: 'POST',
-    url: `${GMAIL_API}/messages/send`,
-    body: JSON.stringify({ raw }),
-  });
+  const sent = await sendGmailMessage(ctx, { to, subject, body, cc, ...accountOf(input) });
   const meta = messageMetaOf(sent);
   await ctx.log.info('gmail message sent', { messageId: meta.id, threadId: meta.threadId });
   return { id: meta.id, threadId: meta.threadId } satisfies { id: string; threadId: string };
@@ -145,22 +139,6 @@ export const gmailTools: Record<string, ToolHandler> = {
   send_message: sendMessage,
   save_attachment: saveAttachment,
 };
-
-function rfc822Of(message: {
-  to: string;
-  subject: string;
-  body: string;
-  cc: string | undefined;
-}): string {
-  const headers = [
-    `To: ${message.to}`,
-    ...(message.cc === undefined ? [] : [`Cc: ${message.cc}`]),
-    `Subject: ${message.subject}`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset="UTF-8"',
-  ];
-  return `${headers.join('\r\n')}\r\n\r\n${message.body.replace(/\r?\n/g, '\r\n')}\r\n`;
-}
 
 function attachmentOf(wire: GmailMessageWire, attachmentId: string): GmailAttachmentRef {
   const found = messageSummaryOf(wire).attachments.find(

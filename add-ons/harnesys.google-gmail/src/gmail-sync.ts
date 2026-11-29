@@ -179,7 +179,8 @@ async function fireMessage(
   if (
     result.outcome === 'fired' ||
     result.outcome === 'script-only' ||
-    result.outcome === 'queued'
+    result.outcome === 'queued' ||
+    result.outcome === 'notified'
   ) {
     return true;
   }

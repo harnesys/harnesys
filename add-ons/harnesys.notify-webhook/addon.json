@@ -1,0 +1,39 @@
+{
+  "id": "harnesys.notify-webhook",
+  "version": "1.0.0",
+  "platform": 1,
+  "title": "Webhook notifications",
+  "description": "Delivers trigger notifications to an outbound HTTP endpoint: every fire targeted at the webhook channel sends a JSON POST (title, text, fields, event, instanceId) to the configured URL. A non-2xx response fails the delivery so the fire journal records it.",
+  "runtime": {
+    "entry": "dist/index.js",
+    "profile": "trusted"
+  },
+  "activation": "lazy",
+  "connections": [],
+  "permissions": [
+    {
+      "id": "http.fetch",
+      "reason": "deliver notifications to user-configured URLs"
+    }
+  ],
+  "contributions": [
+    {
+      "id": "webhook",
+      "family": "notification",
+      "descriptor": {
+        "kind": "webhook",
+        "title": "Webhook",
+        "configFields": [
+          {
+            "key": "url",
+            "type": "url",
+            "required": true,
+            "label": "Target URL"
+          }
+        ]
+      }
+    }
+  ],
+  "icon": "webhook",
+  "color": "#0f766e"
+}
