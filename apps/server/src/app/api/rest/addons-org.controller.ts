@@ -16,6 +16,7 @@ import { SetGrantsUseCase } from '../../application/addons/orgs/set-grants.use-c
 import { UninstallAddonUseCase } from '../../application/addons/orgs/uninstall.use-case.ts';
 import { UpdateAddonUseCase } from '../../application/addons/orgs/update.use-case.ts';
 import { AddonException } from '../../domain/addons/errors.ts';
+import { PLATFORM_TRIGGER_OWNER } from '../../domain/addons/platform-trigger.ts';
 import { AddonPackageCatalogPort } from '../../domain/addons/ports/addon-package-catalog.port.ts';
 import { AddonConfigReadPort } from '../../domain/addons/ports/addon-read-models.port.ts';
 import { BindingRepositoryPort } from '../../domain/addons/ports/binding-repository.port.ts';
@@ -29,6 +30,7 @@ import {
   orgAddonDetailOf,
   orgAddonSummaryOf,
   orgAvailableDetailOf,
+  platformAddonDetailOf,
 } from './addons-org-views.ts';
 
 const EnableBodySchema = AddonGrantBodySchema;
@@ -77,6 +79,9 @@ export class AddonsOrgController {
 
   @Get(':id')
   detail(@Param('orgId') orgId: string, @Param('id') id: string): OrgAddonDetail {
+    if (id === PLATFORM_TRIGGER_OWNER) {
+      return platformAddonDetailOf(orgId);
+    }
     const row = this.orgAddons.find(orgId, id);
     if (row) {
       return orgAddonDetailOf({

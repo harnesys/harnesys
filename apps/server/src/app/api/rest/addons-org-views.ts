@@ -1,15 +1,22 @@
 import type {
   AddonCompatibilityView,
   AddonConnectionView,
+  AddonContributionView,
   AddonGrantDiffView,
   AddonPermissionView,
   OrgAddonDetail,
   OrgAddonSummary,
 } from '@harnesys/contracts';
-import type { PermissionRequest } from '@harnesys/sdk';
+import type { PermissionRequest, TriggerDescriptor } from '@harnesys/sdk';
+import { TriggerDescriptorSchema } from '@harnesys/sdk';
 import { checkPackageCompatibility } from '../../application/addons/addon-platform.ts';
 import type { CompatibilityResult } from '../../domain/addons/compatibility.ts';
 import { type GrantEntry, grantDiff } from '../../domain/addons/permissions.ts';
+import {
+  PLATFORM_SUBSCRIPTION_DESCRIPTOR,
+  PLATFORM_TRIGGER_OWNER,
+  PLATFORM_TRIGGER_VERSION,
+} from '../../domain/addons/platform-trigger.ts';
 import type { InstalledAddonPackage } from '../../domain/addons/ports/addon-package-catalog.port.ts';
 import type { AddonBindingRow } from '../../domain/addons/ports/binding-repository.port.ts';
 import type { OrgAddonRow } from '../../domain/addons/ports/org-addon-repository.port.ts';
@@ -223,6 +230,50 @@ export function orgAvailableDetailOf(input: {
     connections: connectionsViewOf(pkg, []),
     configValues: {},
     notes: pkg.notes ?? null,
+  };
+}
+
+function triggerContributionOf(descriptor: TriggerDescriptor): AddonContributionView {
+  const normalized: Record<string, unknown> = TriggerDescriptorSchema.parse(descriptor);
+  return {
+    id: descriptor.kind,
+    family: 'trigger',
+    optional: false,
+    descriptor: normalized,
+  };
+}
+
+/** Synthetic detail for the `platform` sentinel owner: only trigger contributions. */
+export function platformAddonDetailOf(orgId: string): OrgAddonDetail {
+  return {
+    orgId,
+    addonId: PLATFORM_TRIGGER_OWNER,
+    version: PLATFORM_TRIGGER_VERSION,
+    title: 'Platform',
+    description: 'Built-in platform triggers, driven by the organization event bus',
+    enabled: true,
+    installed: true,
+    health: 'running',
+    lastError: null,
+    compatibility: { outcome: 'ok', reasons: [], skipped: [] },
+    updateAvailable: null,
+    warnings: [],
+    manifest: {
+      platform: 1,
+      activation: 'resident',
+      runtimeProfile: 'trusted',
+      features: [],
+    },
+    contributions: [triggerContributionOf(PLATFORM_SUBSCRIPTION_DESCRIPTOR)],
+    capabilities: [],
+    permissions: {
+      declared: [],
+      granted: [],
+      diff: { added: [], removed: [] },
+    },
+    connections: [],
+    configValues: {},
+    notes: null,
   };
 }
 

@@ -3,6 +3,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { Agent } from '@/entities/agent';
 import type { ClientAutomation } from '@/entities/automation';
 import { deskAutomationsQueryKey } from '@/features/desk';
+import type {
+  AddonTriggerNotifyTargetBody,
+  AddonTriggerThreadTargetBody,
+} from '@/shared/api/addon-trigger-targets';
 import {
   createOrgAddonTrigger,
   deleteOrgAddonTrigger,
@@ -20,14 +24,19 @@ export interface AddonTriggerDialogData {
 
 export type AddonTriggerDialogResult = { deleted: true } | { deleted: false };
 
+export type AddonTriggerTargetKind = 'thread' | 'notify';
+
 export interface AddonTriggerDraft {
   label: string;
   agentId: string;
+  targetKind: AddonTriggerTargetKind;
   threadId: string;
   modeId: string;
   workspace: WorkspaceRef | null;
   scripts: TriggerScripts;
   instructions: string;
+  channel: string;
+  recipient: Record<string, FieldValue>;
   enabled: boolean;
   config: Record<string, FieldValue>;
 }
@@ -37,13 +46,7 @@ export interface AddonTriggerBody {
   label: string;
   config: Record<string, FieldValue>;
   instructions: string;
-  target: {
-    threadId: string;
-    agentId: string;
-    modeId: string;
-    workspace?: WorkspaceRef;
-    scripts?: TriggerScripts;
-  };
+  target: AddonTriggerThreadTargetBody | AddonTriggerNotifyTargetBody;
   enabled: boolean;
 }
 
@@ -52,7 +55,7 @@ export function useAddonTriggerActions(
   addonId: string,
   automation: ClientAutomation | null,
 ): {
-  save: (body: AddonTriggerBody, threadId: string) => Promise<void>;
+  save: (body: AddonTriggerBody) => Promise<void>;
   remove: () => Promise<boolean>;
   invalidate: () => Promise<void>;
 } {
@@ -63,12 +66,11 @@ export function useAddonTriggerActions(
       queryClient.invalidateQueries({ queryKey: deskAutomationsQueryKey(orgId) }),
     ]);
   };
-  const save = async (body: AddonTriggerBody, threadId: string) => {
-    const payload = { ...body, target: { ...body.target, threadId } };
+  const save = async (body: AddonTriggerBody) => {
     if (automation) {
-      await patchOrgAddonTrigger(orgId, addonId, automation.id, payload);
+      await patchOrgAddonTrigger(orgId, addonId, automation.id, body);
     } else {
-      await createOrgAddonTrigger(orgId, addonId, payload);
+      await createOrgAddonTrigger(orgId, addonId, body);
     }
     await invalidate();
   };

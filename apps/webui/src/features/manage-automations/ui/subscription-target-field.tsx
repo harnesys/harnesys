@@ -1,11 +1,6 @@
 import type { FieldSpec, FieldValue } from '@harnesys/contracts';
-import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import type { Agent } from '@/entities/agent';
-import {
-  type NotificationChannelView,
-  notificationChannelsQuery,
-} from '@/shared/api/notifications';
+import type { NotificationChannelView } from '@/shared/api/notifications';
 import { studioPath } from '@/shared/config/routes';
 import { FieldsRenderer } from '@/shared/descriptor-forms';
 import { Badge } from '@/shared/ui/badge';
@@ -18,158 +13,82 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
-import type {
-  SubscriptionDraft,
-  SubscriptionNotifyReadiness,
-  SubscriptionTargetKind,
-} from '../model/subscription';
+import type { AddonTriggerTargetKind } from '../model/addon-trigger';
+import type { SubscriptionNotifyReadiness } from '../model/subscription';
 import { subscriptionNotifyReadiness } from '../model/subscription';
 import { ConnectionMissingBanner } from './trigger-standard-blocks';
-import { TriggerTargetField } from './trigger-target-field';
 
-const TARGET_ITEMS: Array<{ value: SubscriptionTargetKind; label: string }> = [
+const TARGET_ITEMS: Array<{ value: AddonTriggerTargetKind; label: string }> = [
   { value: 'thread', label: 'Wake a thread' },
   { value: 'notify', label: 'Send a notification' },
 ];
 
-export function SubscriptionTargetField({
-  orgId,
-  agents,
-  draft,
+/** Target-kind picker for triggers whose delivery may be a notification instead of a thread. */
+export function SubscriptionTargetKindSelect({
+  value,
   onChange,
 }: {
-  orgId: string;
-  agents: Agent[];
-  draft: SubscriptionDraft;
-  onChange: (patch: Partial<SubscriptionDraft>) => void;
+  value: AddonTriggerTargetKind;
+  onChange: (kind: AddonTriggerTargetKind) => void;
 }) {
-  const channels = useQuery(notificationChannelsQuery(orgId));
-  const setKind = (kind: SubscriptionTargetKind) => {
-    onChange({ targetKind: kind });
-  };
   return (
     <Field>
       <FieldLabel>Target</FieldLabel>
-      <div className="flex flex-col gap-3">
-        <Select
-          items={TARGET_ITEMS}
-          value={draft.targetKind}
-          onValueChange={(next) => {
-            if (next === 'thread' || next === 'notify') {
-              setKind(next);
-            }
-          }}
-          aria-label="Subscription target kind"
-        >
-          <SelectTrigger className="w-full" data-testid="subscription-target-kind">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" className="w-full">
-            <SelectGroup>
-              {TARGET_ITEMS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-        {draft.targetKind === 'thread' ? (
-          <ThreadTarget orgId={orgId} agents={agents} draft={draft} onChange={onChange} />
-        ) : (
-          <NotifyTarget
-            orgId={orgId}
-            channels={channels.data?.items ?? []}
-            draft={draft}
-            onChange={onChange}
-          />
-        )}
-      </div>
+      <Select
+        items={TARGET_ITEMS}
+        value={value}
+        onValueChange={(next) => {
+          if (next === 'thread' || next === 'notify') {
+            onChange(next);
+          }
+        }}
+        aria-label="Subscription target kind"
+      >
+        <SelectTrigger className="w-full" data-testid="subscription-target-kind">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="start" className="w-full">
+          <SelectGroup>
+            {TARGET_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
     </Field>
   );
 }
 
-function ThreadTarget({
-  orgId,
-  agents,
-  draft,
-  onChange,
-}: {
-  orgId: string;
-  agents: Agent[];
-  draft: SubscriptionDraft;
-  onChange: (patch: Partial<SubscriptionDraft>) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className="text-[11px] text-muted-foreground">Agent</span>
-        <Select
-          items={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
-          value={draft.agentId || null}
-          onValueChange={(value) => {
-            if (typeof value === 'string') {
-              onChange({ agentId: value, threadId: '' });
-            }
-          }}
-          aria-label="Target agent"
-        >
-          <SelectTrigger
-            id="subscription-agent"
-            className="w-full"
-            data-testid="subscription-agent"
-          >
-            <SelectValue placeholder="Select agent" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {agents.map((agent) => (
-                <SelectItem key={agent.id} value={agent.id}>
-                  {agent.name}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-      <TriggerTargetField
-        orgId={orgId}
-        agentId={draft.agentId}
-        value={draft.threadId}
-        onChange={(threadId) => onChange({ threadId })}
-        workspace={draft.workspace}
-        onWorkspace={(ref) => onChange({ workspace: ref })}
-      />
-    </div>
-  );
-}
-
-function NotifyTarget({
+/** Notify delivery fields: channel select, connection gate, and recipient descriptor form. */
+export function SubscriptionNotifyTargetFields({
   orgId,
   channels,
-  draft,
-  onChange,
+  channel,
+  recipient,
+  onChannel,
+  onRecipient,
 }: {
   orgId: string;
-  channels: NotificationChannelView[];
-  draft: SubscriptionDraft;
-  onChange: (patch: Partial<SubscriptionDraft>) => void;
+  channels: readonly NotificationChannelView[];
+  channel: string;
+  recipient: Record<string, FieldValue>;
+  onChannel: (channel: string) => void;
+  onRecipient: (key: string, value: FieldValue) => void;
 }) {
   const navigate = useNavigate();
-  const readiness = subscriptionNotifyReadiness(draft, channels);
+  const readiness = subscriptionNotifyReadiness({ channel, recipient }, channels);
   const selected = readiness.channel;
   const recipientFields = selected?.configFields ?? [];
-  const setRecipient = (key: string, value: FieldValue) => {
-    onChange({ recipient: { ...draft.recipient, [key]: value } });
-  };
   return (
     <div className="flex flex-col gap-3">
       <Select
-        items={channels.map((channel) => ({ value: channel.kind, label: channel.title }))}
-        value={draft.channel || null}
+        items={channels.map((entry) => ({ value: entry.kind, label: entry.title }))}
+        value={channel || null}
         onValueChange={(value) => {
           if (typeof value === 'string') {
-            onChange({ channel: value, recipient: {} });
+            onChannel(value);
           }
         }}
         aria-label="Notification channel"
@@ -179,12 +98,10 @@ function NotifyTarget({
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {channels.map((channel) => (
-              <SelectItem key={channel.kind} value={channel.kind}>
-                {channel.title}
-                {channel.connection.required && !channel.connection.connected
-                  ? ' · needs setup'
-                  : ''}
+            {channels.map((entry) => (
+              <SelectItem key={entry.kind} value={entry.kind}>
+                {entry.title}
+                {entry.connection.required && !entry.connection.connected ? ' · needs setup' : ''}
               </SelectItem>
             ))}
           </SelectGroup>
@@ -207,9 +124,9 @@ function NotifyTarget({
         recipientFields,
         readiness,
         selected,
-        draft,
-        setRecipient,
+        recipient,
         orgId,
+        onRecipient,
       })}
     </div>
   );
@@ -219,9 +136,9 @@ interface NotifyBodyArgs {
   recipientFields: FieldSpec[];
   readiness: SubscriptionNotifyReadiness;
   selected: NotificationChannelView | undefined;
-  draft: SubscriptionDraft;
-  setRecipient: (key: string, value: FieldValue) => void;
+  recipient: Record<string, FieldValue>;
   orgId: string;
+  onRecipient: (key: string, value: FieldValue) => void;
 }
 
 function renderNotifyBody(args: NotifyBodyArgs) {
@@ -229,10 +146,10 @@ function renderNotifyBody(args: NotifyBodyArgs) {
     return (
       <FieldsRenderer
         fields={args.recipientFields}
-        values={args.draft.recipient}
+        values={args.recipient}
         errors={args.readiness.recipientErrors}
         addon={{ orgId: args.orgId, addonId: args.selected?.addonId ?? '', connections: [] }}
-        onChange={args.setRecipient}
+        onChange={args.onRecipient}
       />
     );
   }

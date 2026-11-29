@@ -1,0 +1,232 @@
+import type { FieldSpec, FieldValue, OrgAddonDetail, TriggerScripts } from '@harnesys/contracts';
+import type { Agent } from '@/entities/agent';
+import type { ClientAutomation } from '@/entities/automation';
+import type {
+  AddonTriggerDescriptor,
+  TriggerStandardOverrides,
+} from '@/features/manage-addons/lib/view-sections';
+import type { NotificationChannelView } from '@/shared/api/notifications';
+import type { AddonFormContext } from '@/shared/descriptor-forms';
+import { FieldsRenderer } from '@/shared/descriptor-forms';
+import { resolveL10n } from '@/shared/lib/l10n';
+import { Badge } from '@/shared/ui/badge';
+import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import type { AddonTriggerDraft } from '../model/addon-trigger';
+import {
+  SubscriptionNotifyTargetFields,
+  SubscriptionTargetKindSelect,
+} from './subscription-target-field';
+import { TriggerFiresList } from './trigger-fires';
+import { TriggerScriptRunsList } from './trigger-script-runs';
+import { TriggerScriptsField } from './trigger-scripts-field';
+import { ConnectionMissingBanner, NameAgentBlock } from './trigger-standard-blocks';
+import { TriggerTargetField } from './trigger-target-field';
+
+export function TriggerHeader({
+  detail,
+  descriptor,
+  standard,
+  error,
+  connectionLabel,
+  missingConnection,
+  onOpenAddon,
+  draft,
+  agents,
+  notify,
+  onLabel,
+  onAgent,
+}: {
+  detail: OrgAddonDetail;
+  descriptor: AddonTriggerDescriptor;
+  standard: TriggerStandardOverrides;
+  error: string | null;
+  connectionLabel: string;
+  missingConnection: boolean;
+  onOpenAddon: () => void;
+  draft: AddonTriggerDraft;
+  agents: Agent[];
+  notify: boolean;
+  onLabel: (value: string) => void;
+  onAgent: (value: string) => void;
+}) {
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <Badge variant="outline">{detail.title}</Badge>
+        <span className="text-muted-foreground text-xs">{resolveL10n(descriptor.title, 'en')}</span>
+      </div>
+      {error ? <SettingsErrorBanner message={error} testId="addon-trigger-error" /> : null}
+      {missingConnection ? (
+        <ConnectionMissingBanner label={connectionLabel} onOpen={onOpenAddon} />
+      ) : null}
+      {standard.name?.disabled ? null : (
+        <NameAgentBlock
+          standard={
+            notify ? { ...standard, agent: { ...standard.agent, disabled: true } } : standard
+          }
+          label={draft.label}
+          agents={agents}
+          agentId={draft.agentId}
+          onLabel={onLabel}
+          onAgent={onAgent}
+        />
+      )}
+    </>
+  );
+}
+
+export function TriggerTargetSection({
+  orgId,
+  draft,
+  supportsNotify,
+  channels,
+  currentThreadId,
+  setDraft,
+}: {
+  orgId: string;
+  draft: AddonTriggerDraft;
+  supportsNotify: boolean;
+  channels: readonly NotificationChannelView[];
+  currentThreadId: string | undefined;
+  setDraft: (update: (current: AddonTriggerDraft) => AddonTriggerDraft) => void;
+}) {
+  const notify = supportsNotify && draft.targetKind === 'notify';
+  return (
+    <>
+      {supportsNotify ? (
+        <SubscriptionTargetKindSelect
+          value={draft.targetKind}
+          onChange={(targetKind) => setDraft((current) => ({ ...current, targetKind }))}
+        />
+      ) : null}
+      {notify ? (
+        <SubscriptionNotifyTargetFields
+          orgId={orgId}
+          channels={channels}
+          channel={draft.channel}
+          recipient={draft.recipient}
+          onChannel={(channel) => setDraft((current) => ({ ...current, channel, recipient: {} }))}
+          onRecipient={(key, value) =>
+            setDraft((current) => ({
+              ...current,
+              recipient: { ...current.recipient, [key]: value },
+            }))
+          }
+        />
+      ) : (
+        <TriggerTargetField
+          orgId={orgId}
+          agentId={draft.agentId}
+          value={draft.threadId}
+          onChange={(threadId) => setDraft((current) => ({ ...current, threadId }))}
+          currentThreadId={currentThreadId}
+          workspace={draft.workspace}
+          onWorkspace={(ref) => setDraft((current) => ({ ...current, workspace: ref }))}
+        />
+      )}
+    </>
+  );
+}
+
+export function TriggerSettingsSection({
+  descriptor,
+  fields,
+  draft,
+  validation,
+  addon,
+  onConfig,
+}: {
+  descriptor: AddonTriggerDescriptor;
+  fields: FieldSpec[];
+  draft: AddonTriggerDraft;
+  validation: Record<string, string>;
+  addon: AddonFormContext;
+  onConfig: (key: string, value: FieldValue) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3 border-border/40 border-t pt-3">
+      <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
+        {resolveL10n(descriptor.title, 'en')} settings
+      </p>
+      <FieldsRenderer
+        fields={fields}
+        values={draft.config}
+        errors={validation}
+        addon={addon}
+        onChange={onConfig}
+      />
+    </div>
+  );
+}
+
+export function TriggerScriptsSection({
+  orgId,
+  addonId,
+  instanceId,
+  standard,
+  notify,
+  scripts,
+  onChange,
+}: {
+  orgId: string;
+  addonId: string;
+  instanceId: string | undefined;
+  standard: TriggerStandardOverrides;
+  notify: boolean;
+  scripts: TriggerScripts;
+  onChange: (scripts: TriggerScripts) => void;
+}) {
+  if (standard.scripts?.disabled === true) {
+    return null;
+  }
+  if (notify) {
+    return (
+      <p className="text-muted-foreground text-xs" data-testid="addon-trigger-scripts-notify-hint">
+        Notification targets do not support scripts.
+      </p>
+    );
+  }
+  return (
+    <TriggerScriptsField
+      orgId={orgId}
+      addonId={addonId}
+      instanceId={instanceId}
+      scripts={scripts}
+      {...(standard.scripts?.label === undefined ? {} : { title: standard.scripts.label })}
+      {...(standard.scripts?.help === undefined ? {} : { description: standard.scripts.help })}
+      onChange={onChange}
+    />
+  );
+}
+
+export function TriggerInspectionBlocks({
+  orgId,
+  addonId,
+  automation,
+  notify,
+  scriptsError,
+  validation,
+}: {
+  orgId: string;
+  addonId: string;
+  automation: ClientAutomation | null;
+  notify: boolean;
+  scriptsError: string | null;
+  validation: Record<string, string>;
+}) {
+  const hasErrors = Object.keys(validation).length > 0;
+  return (
+    <>
+      {automation === null || notify ? null : (
+        <TriggerScriptRunsList orgId={orgId} addonId={addonId} instanceId={automation.id} />
+      )}
+      {automation === null ? null : (
+        <TriggerFiresList orgId={orgId} addonId={addonId} instanceId={automation.id} />
+      )}
+      {scriptsError === null ? null : <p className="text-destructive text-xs">{scriptsError}</p>}
+      {hasErrors ? (
+        <p className="text-destructive text-xs">Fill the required settings before saving.</p>
+      ) : null}
+    </>
+  );
+}

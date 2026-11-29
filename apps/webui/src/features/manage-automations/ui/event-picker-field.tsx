@@ -6,7 +6,6 @@ import { eventCatalogQuery } from '@/shared/api/event-catalog';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
-import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { RowListSkeleton, SettingsErrorBanner } from '@/shared/ui/settings-kit';
 
@@ -61,76 +60,69 @@ export function EventPickerField({
     setQuery('');
   };
   return (
-    <Field>
-      <FieldLabel>Events</FieldLabel>
-      <div className="flex flex-col gap-2 rounded-lg border px-3 py-2" data-testid="event-picker">
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              placeholder="Search events; Enter adds the text as a pattern"
-              className="h-8 pl-8"
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  addPattern();
-                }
-              }}
-              data-testid="event-picker-search"
-            />
-          </div>
-          <span className="shrink-0 text-muted-foreground text-xs" data-testid="event-picker-count">
-            {value.length} selected
-          </span>
+    <div className="flex flex-col gap-2 rounded-lg border px-3 py-2" data-testid="event-picker">
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            placeholder="Search events; Enter adds the text as a pattern"
+            className="h-8 pl-8"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                addPattern();
+              }
+            }}
+            data-testid="event-picker-search"
+          />
         </div>
-        {value.length > 0 ? (
-          <div className="flex flex-wrap gap-1">
-            {value.map((event) => (
-              <Badge key={event} variant="secondary" className="gap-1 font-mono text-[10px]">
-                {event}
-                <button
-                  type="button"
-                  aria-label={`Remove ${event}`}
-                  className="inline-flex cursor-pointer items-center"
-                  onClick={() => onChange(value.filter((item) => item !== event))}
-                  data-testid={`event-token-remove-${event}`}
-                >
-                  <XIcon className="size-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
-        ) : null}
-        {catalog.isPending ? <RowListSkeleton rows={2} testId="event-picker-loading" /> : null}
-        {catalog.isError ? (
-          <SettingsErrorBanner message="The event catalog is unavailable right now." />
-        ) : null}
-        {!catalog.isPending && !catalog.isError && entries.length === 0 ? (
-          <p className="text-muted-foreground text-xs">
-            {catalog.data?.items.length === 0 ? 'No events declared yet' : 'No matches'}
-          </p>
-        ) : null}
-        {entries.length > 0 ? (
-          <div className="max-h-64 overflow-y-auto">
-            {entries.map((entry) => (
-              <EventOptionRow
-                key={entry.name}
-                entry={entry}
-                checked={selected.has(entry.name)}
-                onToggle={() => toggle(entry.name)}
-                onOpenAddon={onOpenAddon}
-              />
-            ))}
-          </div>
-        ) : null}
+        <span className="shrink-0 text-muted-foreground text-xs" data-testid="event-picker-count">
+          {value.length} selected
+        </span>
       </div>
-      <FieldDescription>
-        Selected events build the comma-separated pattern list. A pattern with a `*` matches a whole
-        namespace, domain or event segment.
-      </FieldDescription>
-    </Field>
+      {value.length > 0 ? (
+        <div className="flex flex-wrap gap-1">
+          {value.map((event) => (
+            <Badge key={event} variant="secondary" className="gap-1 font-mono text-[10px]">
+              {event}
+              <button
+                type="button"
+                aria-label={`Remove ${event}`}
+                className="inline-flex cursor-pointer items-center"
+                onClick={() => onChange(value.filter((item) => item !== event))}
+                data-testid={`event-token-remove-${event}`}
+              >
+                <XIcon className="size-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      {catalog.isPending ? <RowListSkeleton rows={2} testId="event-picker-loading" /> : null}
+      {catalog.isError ? (
+        <SettingsErrorBanner message="The event catalog is unavailable right now." />
+      ) : null}
+      {!catalog.isPending && !catalog.isError && entries.length === 0 ? (
+        <p className="text-muted-foreground text-xs">
+          {catalog.data?.items.length === 0 ? 'No events declared yet' : 'No matches'}
+        </p>
+      ) : null}
+      {entries.length > 0 ? (
+        <div className="max-h-64 overflow-y-auto">
+          {entries.map((entry) => (
+            <EventOptionRow
+              key={entry.name}
+              entry={entry}
+              checked={selected.has(entry.name)}
+              onToggle={() => toggle(entry.name)}
+              onOpenAddon={onOpenAddon}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

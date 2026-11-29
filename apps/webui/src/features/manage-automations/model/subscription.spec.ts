@@ -1,51 +1,27 @@
 import { describe, expect, test } from 'bun:test';
-import type { TriggerInstanceView } from '@harnesys/contracts';
+import type { NotificationChannelView } from '@/shared/api/notifications';
 import {
   buildFiltersJson,
-  draftFromInstance,
+  filtersStateOf,
   parseFilterRows,
-  type SubscriptionDraft,
-  subscriptionBodyOf,
-  subscriptionInfoOf,
+  type SubscriptionFiltersState,
+  subscriptionEventsSummary,
+  subscriptionNotifyReadiness,
 } from './subscription.ts';
 
-function draftOf(overrides: Partial<SubscriptionDraft> = {}): SubscriptionDraft {
-  const base: SubscriptionDraft = {
-    label: 'Sub',
-    events: [],
+function stateOf(overrides: Partial<SubscriptionFiltersState> = {}): SubscriptionFiltersState {
+  const base: SubscriptionFiltersState = {
     filterRows: [],
     rawFilters: '',
     useRawFilters: false,
-    targetKind: 'thread',
-    agentId: '',
-    threadId: '',
-    workspace: null,
-    channel: 'inbox',
-    recipient: {},
-    enabled: true,
   };
   return { ...base, ...overrides };
-}
-
-function instanceOf(config: Record<string, unknown>, target: unknown): TriggerInstanceView {
-  return {
-    instanceId: 'i1',
-    addonId: 'platform',
-    triggerId: 'subscription',
-    label: 'Sub',
-    config,
-    instructions: '',
-    target,
-    status: 'active',
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-  } as TriggerInstanceView;
 }
 
 describe('subscription filters codec', () => {
   test('rows build equality, list, and glob matchers', () => {
     const built = buildFiltersJson(
-      draftOf({
+      stateOf({
         filterRows: [
           { path: 'issue.status', kind: 'equals', value: 'closed' },
           { path: 'change', kind: 'list', value: 'status, priority' },
@@ -64,17 +40,17 @@ describe('subscription filters codec', () => {
 
   test('numeric scalars are coerced through JSON', () => {
     const built = buildFiltersJson(
-      draftOf({ filterRows: [{ path: 'count', kind: 'equals', value: '3' }] }),
+      stateOf({ filterRows: [{ path: 'count', kind: 'equals', value: '3' }] }),
     );
     expect(JSON.parse(built.json ?? '')).toEqual({ count: 3 });
   });
 
   test('raw mode validates the JSON object', () => {
     expect(
-      buildFiltersJson(draftOf({ useRawFilters: true, rawFilters: '[1]' })).error,
+      buildFiltersJson(stateOf({ useRawFilters: true, rawFilters: '[1]' })).error,
     ).toBeString();
-    expect(buildFiltersJson(draftOf({ useRawFilters: true, rawFilters: '{' })).error).toBeString();
-    expect(buildFiltersJson(draftOf({ useRawFilters: true, rawFilters: ' ' })).json).toBeNull();
+    expect(buildFiltersJson(stateOf({ useRawFilters: true, rawFilters: '{' })).error).toBeString();
+    expect(buildFiltersJson(stateOf({ useRawFilters: true, rawFilters: ' ' })).json).toBeNull();
   });
 
   test('rows round-trip through parseFilterRows', () => {
@@ -88,32 +64,68 @@ describe('subscription filters codec', () => {
     expect(parseFilterRows('{"a": {"nested": 1}}')).toBeNull();
   });
 
-  test('instance config and target parse into a draft', () => {
-    const instance = instanceOf(
-      { events: 'platform:issues:changed', filters: '{"a": "b"}' },
-      { kind: 'notify', channel: 'telegram', recipient: { chatId: '42' } },
+  test('unreadable filters seed the raw editor mode', () => {
+    expect(filtersStateOf('nope')).toEqual({
+      filterRows: [],
+      rawFilters: 'nope',
+      useRawFilters: true,
+    });
+    expect(filtersStateOf('{"a": "b"}').useRawFilters).toBe(false);
+  });
+});
+
+describe('subscription notify readiness', () => {
+  const channels: NotificationChannelView[] = [
+    {
+      kind: 'inbox',
+      title: 'Inbox',
+      configFields: [],
+      connection: { required: false, connected: true },
+    },
+    {
+      kind: 'telegram',
+      title: 'Telegram',
+      configFields: [{ key: 'chatId', label: 'Chat', type: 'text', required: true }],
+      connection: { required: true, connected: false, label: 'Telegram' },
+    },
+  ];
+
+  test('an empty channel or an unconnected required connection is not ready', () => {
+    expect(subscriptionNotifyReadiness({ channel: '', recipient: {} }, channels).ready).toBe(false);
+    const disconnected = subscriptionNotifyReadiness(
+      { channel: 'telegram', recipient: { chatId: '42' } },
+      channels,
     );
-    const draft = draftFromInstance(instance, []);
-    expect(draft.events).toEqual(['platform:issues:changed']);
-    expect(draft.filterRows).toEqual([{ path: 'a', kind: 'equals', value: 'b' }]);
-    expect(draft.targetKind).toBe('notify');
-    expect(draft.channel).toBe('telegram');
-    const body = subscriptionBodyOf(draft, '');
-    expect(body.error).toBeNull();
-    expect(body.body?.config).toEqual({
-      events: 'platform:issues:changed',
-      filters: '{"a":"b"}',
-    });
-    expect(body.body?.target).toEqual({
-      kind: 'notify',
-      channel: 'telegram',
-      recipient: { chatId: '42' },
-    });
+    expect(disconnected.missingConnection).toBe(true);
+    expect(disconnected.ready).toBe(false);
   });
 
-  test('unreadable filters fall back to raw mode', () => {
-    const info = subscriptionInfoOf(instanceOf({ events: 'x', filters: 'nope' }, {}));
-    expect(info.useRawFilters).toBe(true);
-    expect(info.rawFilters).toBe('nope');
+  test('required recipient fields gate readiness', () => {
+    const emptyRecipient = subscriptionNotifyReadiness(
+      { channel: 'inbox', recipient: { chatId: '' } },
+      channels,
+    );
+    expect(emptyRecipient.ready).toBe(true);
+    const telegram = subscriptionNotifyReadiness(
+      { channel: 'telegram', recipient: { chatId: '42' } },
+      channels,
+    );
+    expect(telegram.channel?.kind).toBe('telegram');
+  });
+
+  test('events summary falls back to a dash for empty configs', () => {
+    const instance = {
+      instanceId: 'i1',
+      addonId: 'platform',
+      triggerId: 'subscription',
+      label: 'Sub',
+      config: { events: '  ' },
+      instructions: '',
+      target: {},
+      status: 'active',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    } as never;
+    expect(subscriptionEventsSummary(instance)).toBe('—');
   });
 });

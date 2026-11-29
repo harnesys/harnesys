@@ -4,7 +4,11 @@ import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useAgentStore } from '@/entities/agent';
 import { useThreadStore } from '@/entities/thread';
-import { SUBSCRIPTION_TRIGGER_ID, subscriptionsQuery } from '@/shared/api/subscriptions';
+import {
+  PLATFORM_TRIGGER_ADDON_ID,
+  SUBSCRIPTION_TRIGGER_ID,
+  subscriptionsQuery,
+} from '@/shared/api/subscriptions';
 import { useOrgId } from '@/shared/config/location';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -15,9 +19,9 @@ import {
   SettingsSection,
 } from '@/shared/ui/settings-kit';
 import { Switch } from '@/shared/ui/switch';
-import { subscriptionEventsSummary } from '../model/subscription';
+import { subscriptionAutomationOf, subscriptionEventsSummary } from '../model/subscription';
 import { useSubscriptionActions } from '../model/use-subscriptions';
-import { openSubscriptionEditorDialog } from './subscription-editor-dialog';
+import { openAddonTriggerConfigDialog } from './addon-trigger-config-dialog';
 
 function targetSummary(instance: TriggerInstanceView, threadTitles: Map<string, string>): string {
   const target =
@@ -55,10 +59,12 @@ export function SubscriptionsSection() {
   );
   const rows = (instances.data?.items ?? []).filter(isSubscription);
   const openEditor = (instance: TriggerInstanceView | null) => {
-    void openSubscriptionEditorDialog({
+    void openAddonTriggerConfigDialog({
       orgId,
+      addonId: PLATFORM_TRIGGER_ADDON_ID,
+      kind: SUBSCRIPTION_TRIGGER_ID,
       agents: useAgentStore.getState().inOrg(orgId),
-      instanceId: instance?.instanceId ?? null,
+      automation: instance ? subscriptionAutomationOf(instance, orgId) : null,
     });
   };
   const toggle = async (instance: TriggerInstanceView) => {

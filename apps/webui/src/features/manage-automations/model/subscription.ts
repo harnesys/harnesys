@@ -1,15 +1,10 @@
-import type { FieldValue, TriggerInstanceView, WorkspaceRef } from '@harnesys/contracts';
-import { WorkspaceRefSchema } from '@harnesys/contracts';
-import type { Agent } from '@/entities/agent';
+import type { FieldValue, TriggerInstanceView } from '@harnesys/contracts';
+import type { ClientAutomation } from '@/entities/automation';
 import type { NotificationChannelView } from '@/shared/api/notifications';
-import type {
-  SubscriptionConfigBody,
-  SubscriptionTargetBody,
-  SubscriptionUpsertBody,
-} from '@/shared/api/subscriptions';
-import { SUBSCRIPTION_TRIGGER_ID } from '@/shared/api/subscriptions';
+import { PLATFORM_TRIGGER_ADDON_ID } from '@/shared/api/subscriptions';
 import { buildValidator, type FieldErrors } from '@/shared/descriptor-forms';
-import { parseCommaList, serializeCommaList } from '@/shared/descriptor-forms/model/comma-list';
+import { parseCommaList } from '@/shared/descriptor-forms/model/comma-list';
+import { targetOf } from '../ui/addon-trigger-draft';
 
 export type SubscriptionFilterKind = 'equals' | 'list' | 'glob';
 
@@ -20,26 +15,10 @@ export interface SubscriptionFilterRow {
   value: string;
 }
 
-export type SubscriptionTargetKind = 'thread' | 'notify';
-
-export interface SubscriptionDraft {
-  label: string;
-  events: string[];
+export interface SubscriptionFiltersState {
   filterRows: SubscriptionFilterRow[];
   rawFilters: string;
   useRawFilters: boolean;
-  targetKind: SubscriptionTargetKind;
-  agentId: string;
-  threadId: string;
-  workspace: WorkspaceRef | null;
-  channel: string;
-  recipient: Record<string, FieldValue>;
-  enabled: boolean;
-}
-
-export interface SubscriptionBodyResult {
-  body: SubscriptionUpsertBody | null;
-  error: string | null;
 }
 
 /** Parses a filter JSON string; `{}`-shaped matchers only, else `null`. */
@@ -110,9 +89,9 @@ export interface FiltersBuildResult {
   error: string | null;
 }
 
-export function buildFiltersJson(draft: SubscriptionDraft): FiltersBuildResult {
-  if (draft.useRawFilters) {
-    const trimmed = draft.rawFilters.trim();
+export function buildFiltersJson(state: SubscriptionFiltersState): FiltersBuildResult {
+  if (state.useRawFilters) {
+    const trimmed = state.rawFilters.trim();
     if (trimmed === '') {
       return { json: null, error: null };
     }
@@ -127,7 +106,7 @@ export function buildFiltersJson(draft: SubscriptionDraft): FiltersBuildResult {
     return { json: trimmed, error: null };
   }
   const matchers: Record<string, unknown> = {};
-  for (const row of draft.filterRows) {
+  for (const row of state.filterRows) {
     const path = row.path.trim();
     if (path === '') {
       continue;
@@ -152,117 +131,14 @@ export function buildFiltersJson(draft: SubscriptionDraft): FiltersBuildResult {
 }
 
 /** Errors when rows carry paths but produce no usable matcher object. */
-export function subscriptionRowsError(draft: SubscriptionDraft): string | null {
-  const hasPath = draft.filterRows.some((row) => row.path.trim() !== '');
-  const globMissing = draft.filterRows.some(
+export function subscriptionRowsError(state: SubscriptionFiltersState): string | null {
+  const globMissing = state.filterRows.some(
     (row) => row.kind === 'glob' && row.path.trim() !== '' && row.value.trim() === '',
   );
-  if (hasPath && globMissing) {
+  if (globMissing) {
     return 'Glob filters need a pattern value.';
   }
   return null;
-}
-
-export interface SubscriptionInstanceInfo {
-  events: string[];
-  filterRows: SubscriptionFilterRow[];
-  rawFilters: string;
-  useRawFilters: boolean;
-  targetKind: 'thread' | 'notify';
-  threadId: string;
-  agentId: string;
-  workspace: WorkspaceRef | null;
-  channel: string;
-  recipient: Record<string, FieldValue>;
-}
-
-export function subscriptionInfoOf(instance: TriggerInstanceView): SubscriptionInstanceInfo {
-  const config = instance.config as Record<string, unknown>;
-  const events = typeof config.events === 'string' ? parseCommaList(config.events) : [];
-  const filtersText = typeof config.filters === 'string' ? config.filters : '';
-  const rows = parseFilterRows(filtersText);
-  const target =
-    instance.target !== null &&
-    typeof instance.target === 'object' &&
-    !Array.isArray(instance.target)
-      ? (instance.target as Record<string, unknown>)
-      : {};
-  const recipient: Record<string, FieldValue> = {};
-  if (
-    target.recipient !== null &&
-    typeof target.recipient === 'object' &&
-    !Array.isArray(target.recipient)
-  ) {
-    for (const [key, value] of Object.entries(target.recipient as Record<string, unknown>)) {
-      recipient[key] = typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
-    }
-  }
-  const workspace = WorkspaceRefSchema.safeParse(target.workspace);
-  return {
-    events,
-    filterRows: rows ?? [],
-    rawFilters: rows === null ? filtersText : filtersText.trim(),
-    useRawFilters: rows === null,
-    targetKind: target.kind === 'notify' ? 'notify' : 'thread',
-    threadId: typeof target.threadId === 'string' ? target.threadId : '',
-    agentId: typeof target.agentId === 'string' ? target.agentId : '',
-    workspace: workspace.success ? workspace.data : null,
-    channel: typeof target.channel === 'string' ? target.channel : 'inbox',
-    recipient,
-  };
-}
-
-export function subscriptionConfigOf(draft: SubscriptionDraft): SubscriptionConfigBody | null {
-  const filters = buildFiltersJson(draft);
-  if (filters.error !== null) {
-    return null;
-  }
-  return {
-    events: serializeCommaList(draft.events),
-    ...(filters.json === null ? {} : { filters: filters.json }),
-  };
-}
-
-export function subscriptionTargetOf(
-  draft: SubscriptionDraft,
-  threadId: string,
-): SubscriptionTargetBody {
-  if (draft.targetKind === 'notify') {
-    const recipient: Record<string, string> = {};
-    for (const [key, value] of Object.entries(draft.recipient)) {
-      const text = typeof value === 'string' ? value : String(value ?? '');
-      if (text !== '') {
-        recipient[key] = text;
-      }
-    }
-    return { kind: 'notify', channel: draft.channel, recipient };
-  }
-  return {
-    kind: 'thread',
-    threadId,
-    agentId: draft.agentId,
-    ...(draft.workspace === null ? {} : { workspace: draft.workspace }),
-  };
-}
-
-export function subscriptionBodyOf(
-  draft: SubscriptionDraft,
-  threadId: string,
-): SubscriptionBodyResult {
-  const config = subscriptionConfigOf(draft);
-  if (config === null) {
-    return { body: null, error: 'Fix the filters before saving.' };
-  }
-  return {
-    body: {
-      triggerId: SUBSCRIPTION_TRIGGER_ID,
-      label: draft.label.trim(),
-      config,
-      target: subscriptionTargetOf(draft, threadId),
-      enabled: draft.enabled,
-    },
-    error: null,
-  };
 }
 
 export function subscriptionEventsSummary(instance: TriggerInstanceView): string {
@@ -270,42 +146,17 @@ export function subscriptionEventsSummary(instance: TriggerInstanceView): string
   return typeof config.events === 'string' && config.events.trim() !== '' ? config.events : '—';
 }
 
-export function emptySubscriptionDraft(agents: Agent[]): SubscriptionDraft {
-  return {
-    label: '',
-    events: [],
-    filterRows: [],
-    rawFilters: '',
-    useRawFilters: false,
-    targetKind: 'thread',
-    agentId: agents[0]?.id ?? '',
-    threadId: '',
-    workspace: null,
-    channel: 'inbox',
-    recipient: {},
-    enabled: true,
-  };
+/** Rows/raw editor state seeded from the stored filters JSON string. */
+export function filtersStateOf(filters: string): SubscriptionFiltersState {
+  const rows = parseFilterRows(filters);
+  return rows === null
+    ? { filterRows: [], rawFilters: filters, useRawFilters: true }
+    : { filterRows: rows, rawFilters: filters, useRawFilters: false };
 }
 
-export function draftFromInstance(
-  instance: TriggerInstanceView,
-  agents: Agent[],
-): SubscriptionDraft {
-  const info = subscriptionInfoOf(instance);
-  return {
-    label: instance.label,
-    events: info.events,
-    filterRows: info.filterRows,
-    rawFilters: info.rawFilters,
-    useRawFilters: info.useRawFilters,
-    targetKind: info.targetKind,
-    agentId: info.agentId || agents[0]?.id || '',
-    threadId: info.threadId,
-    workspace: info.workspace,
-    channel: info.channel,
-    recipient: info.recipient,
-    enabled: instance.status !== 'paused',
-  };
+export interface SubscriptionTargetState {
+  channel: string;
+  recipient: Record<string, FieldValue>;
 }
 
 export interface SubscriptionNotifyReadiness {
@@ -317,14 +168,40 @@ export interface SubscriptionNotifyReadiness {
 
 /** Single owner of notify-target readiness: channel picked, connected, recipients valid. */
 export function subscriptionNotifyReadiness(
-  draft: SubscriptionDraft,
+  target: SubscriptionTargetState,
   channels: readonly NotificationChannelView[],
 ): SubscriptionNotifyReadiness {
-  const channel = channels.find((entry) => entry.kind === draft.channel);
-  const recipientErrors = buildValidator(channel?.configFields ?? [])(draft.recipient, {});
+  const channel = channels.find((entry) => entry.kind === target.channel);
+  const recipientErrors = buildValidator(channel?.configFields ?? [])(target.recipient, {});
   const missingConnection =
     channel?.connection.required === true && channel.connection.connected === false;
   const ready =
-    draft.channel.length > 0 && !missingConnection && Object.keys(recipientErrors).length === 0;
+    target.channel.length > 0 && !missingConnection && Object.keys(recipientErrors).length === 0;
   return { channel, recipientErrors, missingConnection, ready };
+}
+
+/** Desk-automation view of a platform subscription instance for the shared trigger dialog. */
+export function subscriptionAutomationOf(
+  instance: TriggerInstanceView,
+  orgId: string,
+): ClientAutomation {
+  const target = targetOf(instance.target);
+  return {
+    id: instance.instanceId,
+    projectId: orgId,
+    integrationId: PLATFORM_TRIGGER_ADDON_ID,
+    kind: instance.triggerId,
+    source: 'addon',
+    label: instance.label,
+    description: '',
+    status: instance.status === 'paused' ? 'paused' : 'active',
+    threadId: target.threadId ?? null,
+    targetAgentId: target.agentId ?? null,
+    targetKind: target.kind === 'notify' ? 'notify' : 'thread',
+    channel: target.channel ?? null,
+    connection: { required: false, connected: true },
+    meta: {},
+    availableAt: null,
+    updatedAt: instance.updatedAt,
+  };
 }

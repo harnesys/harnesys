@@ -12,10 +12,13 @@ import type {
   OrgAddonListResponse,
   TriggerInstanceUpsertBody,
   TriggerInstanceView,
-  TriggerScripts,
 } from '@harnesys/contracts';
-import { AddonEventSchema, LogLineViewSchema, type WorkspaceRef } from '@harnesys/contracts';
+import { AddonEventSchema, LogLineViewSchema } from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
+import type {
+  AddonTriggerNotifyTargetBody,
+  AddonTriggerThreadTargetBody,
+} from './addon-trigger-targets.ts';
 import { apiJson } from './client';
 import { watchEventSource } from './sse';
 export function addonsQueryKey(orgId: string) {
@@ -125,13 +128,7 @@ export function putOrgAddonBindings(
 }
 
 export type AddonTriggerUpsertBody = Omit<TriggerInstanceUpsertBody, 'target'> & {
-  target: {
-    threadId: string;
-    agentId: string;
-    modeId?: string;
-    workspace?: WorkspaceRef;
-    scripts?: TriggerScripts;
-  };
+  target: AddonTriggerThreadTargetBody | AddonTriggerNotifyTargetBody;
 };
 
 export function orgAddonTriggersQuery(orgId: string, addonId: string) {

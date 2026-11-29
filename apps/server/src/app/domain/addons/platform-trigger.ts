@@ -24,6 +24,7 @@ export const PLATFORM_SUBSCRIPTION_DESCRIPTOR: TriggerDescriptor = {
       required: true,
       placeholder: 'platform:issues:*, platform:runs:failed',
       help: 'Comma-separated event name patterns; * matches inside a namespace, domain or event segment',
+      widget: { kind: 'event-patterns' },
     },
     {
       key: 'filters',
@@ -32,6 +33,7 @@ export const PLATFORM_SUBSCRIPTION_DESCRIPTOR: TriggerDescriptor = {
       required: false,
       placeholder: '{"issue.id": "…", "change": ["status", "closed"]}',
       help: 'Optional dot-path matchers: equality, value list, or {"glob": pattern}; invalid JSON matches nothing',
+      widget: { kind: 'event-filters' },
     },
   ],
   limits: { perDay: 200, throttleSec: 1 },

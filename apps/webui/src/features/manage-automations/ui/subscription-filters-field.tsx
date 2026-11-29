@@ -1,6 +1,5 @@
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
-import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import {
   Select,
@@ -55,13 +54,13 @@ export function SubscriptionFiltersField({
     onRows(rows.filter((_, position) => position !== index));
   };
   return (
-    <Field>
+    <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
-        <FieldLabel>Payload filters</FieldLabel>
         <Button
           type="button"
           variant="ghost"
           size="xs"
+          className="ml-auto"
           onClick={() => onRawMode(!rawMode)}
           data-testid="filters-mode-toggle"
         >
@@ -156,10 +155,6 @@ export function SubscriptionFiltersField({
           </Button>
         </div>
       )}
-      <FieldDescription>
-        Dot-path matchers on the event payload: equality, a comma-separated value list, or a glob.
-        Invalid JSON matches nothing.
-      </FieldDescription>
-    </Field>
+    </div>
   );
 }
