@@ -108,7 +108,7 @@ Files: `apps/server/src/app/application/use-cases/memory/promote-triage.ts`, `pr
 
 New tool in the pack registry, following the existing tool declaration pattern in `packages/harnesys/src/packs/`.
 
-- Name: `decide`. Input schema: optional model reference (defaults to the org's pinned decision model), `state` (string, object, or file parts referencing thread attachments), `questions` (all four types).
+- Name: `decide`. Input schema: `state` (string, object, or file parts referencing thread attachments), `questions` (all four types), optional base64 `images`. The model is fixed by the Decision pack settings or the org decision model; the tool cannot choose a provider/model, so a hallucinated model name cannot turn a chat model into the judge.
 - This is the surface that gives `score` and `box` real consumers without inventing new graph node types: agents rank, verify, and localize on their own.
 - Tool result carries answers with probabilities, confidences, provider warnings, and token usage; a declined request returns an explicit error instead of a fabricated verdict.
 

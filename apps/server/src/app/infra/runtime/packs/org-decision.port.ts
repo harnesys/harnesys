@@ -102,8 +102,9 @@ export class OrgDecisionPort extends DecisionEvaluationPort {
     );
     const binding = await modelsPort.get(coords.provider, coords.model);
     if (binding.model.kind !== 'decision') {
+      const kind = binding.model.kind ?? 'chat';
       throw new Error(
-        `model ${binding.name} is not a decision model: attach a model of kind Decision on the Models page`,
+        `model ${binding.name}/${binding.model.name} is kind ${kind}, not decision: set Kind to Decision on the model editor or pin a decision model in the Decision pack settings`,
       );
     }
     return binding;

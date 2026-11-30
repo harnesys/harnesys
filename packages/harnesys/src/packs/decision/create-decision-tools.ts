@@ -26,12 +26,11 @@ export interface CreateDecisionToolsParams {
 }
 
 export const DECIDE_TOOL_DESCRIPTION =
-  'Estimate calibrated probabilities for questions about one shared state with a decision model. This returns probabilities, not generated text: `boolean` gives P(true); `choice` gives the winning key plus the full probability map; `score` gives the expected level index plus the distribution; `box` gives normalized top/bottom/left/right fractions and requires exactly one image (only models that support box questions; the OpenRouter provider currently rejects them). A model that declines to answer fails the whole call and the tool returns an error, never a verdict. Images are base64 data URLs. At most 16 questions per request, so split larger sets across calls.';
+  'Estimate calibrated probabilities for questions about one shared state with a decision model. This returns probabilities, not generated text: `boolean` gives P(true); `choice` gives the winning key plus the full probability map; `score` gives the expected level index plus the distribution; `box` gives normalized top/bottom/left/right fractions and requires exactly one image (only models that support box questions; the OpenRouter provider currently rejects them). A model that declines to answer fails the whole call and the tool returns an error, never a verdict. Images are base64 data URLs. At most 16 questions per request, so split larger sets across calls. The decision model is fixed by the pack settings or the org decision model; a tool call cannot choose another model.';
 
 interface ParsedDecisionInput {
   state: DecisionState;
   questions: Record<string, DecisionQuestion>;
-  selection: DecisionModelSelection;
 }
 
 interface DecisionToolResult {
@@ -211,21 +210,6 @@ function selectionOf(selection: DecisionModelSelection | undefined): DecisionMod
     : {};
 }
 
-function parseSelection(input: Record<string, unknown>): DecisionModelSelection {
-  const provider = input.provider;
-  const model = input.model;
-  if (provider !== undefined && (typeof provider !== 'string' || provider === '')) {
-    throw new Error('provider must be a non-empty string');
-  }
-  if (model !== undefined && (typeof model !== 'string' || model === '')) {
-    throw new Error('model must be a non-empty string');
-  }
-  if ((provider === undefined) !== (model === undefined)) {
-    throw new Error('provider and model must be provided together');
-  }
-  return selectionOf({ provider, model });
-}
-
 function parseInput(input: unknown): ParsedDecisionInput {
   if (!isRecord(input)) {
     throw new Error('input must be an object');
@@ -236,7 +220,7 @@ function parseInput(input: unknown): ParsedDecisionInput {
   if (hasBox && images.length !== 1) {
     throw new Error('box questions need exactly one image: pass one entry in images');
   }
-  return { state: stateOf(input.state, images), questions, selection: parseSelection(input) };
+  return { state: stateOf(input.state, images), questions };
 }
 
 function compactResultOf(result: DecisionResult): DecisionToolResult {
@@ -294,18 +278,13 @@ export function createDecisionTools(deps: CreateDecisionToolsParams): ToolDefini
             description:
               'Optional images for multimodal and box questions: base64 data URLs (data:image/png or data:image/jpeg)',
           },
-          provider: { type: 'string', description: 'Optional provider name; requires model' },
-          model: { type: 'string', description: 'Optional decision model name; requires provider' },
         },
         required: ['state', 'questions'],
       },
       execute: (input) =>
         runGuard(async () => {
           const parsed = parseInput(input);
-          const selection =
-            Object.keys(parsed.selection).length > 0
-              ? parsed.selection
-              : selectionOf(deps.modelSelection);
+          const selection = selectionOf(deps.modelSelection);
           const result = await deps.decision.evaluate(deps.resolveScope(), {
             state: parsed.state,
             questions: parsed.questions,

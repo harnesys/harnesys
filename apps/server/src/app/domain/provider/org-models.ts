@@ -1,5 +1,6 @@
 import {
   isDriver,
+  isModelKind,
   type ModelBinding,
   ModelLookupError,
   type ModelRecord,
@@ -37,7 +38,12 @@ export function createOrgModelsPort(
       }
       const metadata =
         typeof model.metadata === 'object' && model.metadata !== null ? model.metadata : {};
-      const record = { ...metadata, id: model.id, name: model.name } as ModelRecord;
+      const record = {
+        ...metadata,
+        id: model.id,
+        name: model.name,
+        kind: isModelKind(model.kind) ? model.kind : 'chat',
+      } as ModelRecord;
       const apiKey = await resolveProviderApiKey(secrets, orgId, provider.id, provider.apiKey);
       return {
         name: provider.name,
