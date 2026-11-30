@@ -88,6 +88,7 @@ describe('toAgentDefinition memoryPolicy', () => {
       reflectInterval: 24,
       decayHalfLifeDays: 30,
       promoteThreshold: 8,
+      promoteConfidence: 0.5,
       projectLimit: 20,
       projectBudgetTokens: 800,
       pinBudgetTokens: 1500,

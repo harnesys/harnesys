@@ -184,11 +184,6 @@ export function saveMemorySettings(orgId: string, body: SaveMemorySettingsBody) 
     body: JSON.stringify(body),
   });
 }
-export function runMemoryPass(orgId: string) {
-  return apiJson<MemoryStatusResponse>(`/api/orgs/${encodeURIComponent(orgId)}/memory/run`, {
-    method: 'POST',
-  });
-}
 export function reindexMemoryStream(
   orgId: string,
   agentId: string,

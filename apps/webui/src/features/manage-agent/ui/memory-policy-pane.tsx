@@ -1,5 +1,5 @@
 import { Pane } from '@/shared/ui/capability-rows';
-import { MemoryBackgroundSection, MemoryEmbeddingsSection } from './memory-embeddings-section';
+import { MemorySemanticIndexSection } from './memory-index-section';
 import {
   MemoryConsolidationSection,
   MemoryPromoteSection,
@@ -43,8 +43,7 @@ export function AgentMemoryPolicyPane({
       description="Agent memory policy for this agent."
     >
       <div className="flex flex-col gap-5">
-        <MemoryEmbeddingsSection orgId={orgId} agentId={agentId} />
-        <MemoryBackgroundSection orgId={orgId} />
+        <MemorySemanticIndexSection orgId={orgId} agentId={agentId} />
         <MemoryReadingSection policy={policy} patch={patch} disabled={gated} />
         <MemoryRelevanceSection policy={policy} patch={patch} disabled={gated} />
         <MemoryConsolidationSection policy={policy} patch={patch} />

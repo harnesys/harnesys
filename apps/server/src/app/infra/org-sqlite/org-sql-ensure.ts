@@ -106,6 +106,11 @@ import {
   migrateIssuesDispatchColumns,
 } from './org-sql-issue-migrations.ts';
 import {
+  CREATE_MEMORY_TRACES_SQL,
+  migrateAgentMemoryConsolidationColumns,
+  migrateAgentMemoryEmbeddingColumns,
+} from './org-sql-memory.ts';
+import {
   type ColumnInfo,
   migrateIssuesBranchColumns,
   migrateModePresetToolColumns,
@@ -124,40 +129,10 @@ import {
 } from './org-sql-migrations.ts';
 import { CREATE_PERMISSION_RULES_SQL, migratePermissionRules } from './org-sql-permission-rules.ts';
 
-export function migrateAgentMemoryConsolidationColumns(
-  exec: (sql: string) => void,
-  all: (sql: string) => ColumnInfo[],
-): void {
-  const present = new Set(all('PRAGMA table_info(memory_facts)').map((col) => col.name));
-  const columns = [
-    { name: 'importance', ddl: 'INTEGER NOT NULL DEFAULT 5' },
-    { name: 'last_accessed_at', ddl: 'TEXT' },
-    { name: 'access_count', ddl: 'INTEGER NOT NULL DEFAULT 0' },
-    { name: 'superseded_by', ddl: 'TEXT' },
-  ];
-  for (const column of columns) {
-    if (!present.has(column.name)) {
-      exec(`ALTER TABLE memory_facts ADD COLUMN ${column.name} ${column.ddl}`);
-    }
-  }
-}
-
-export function migrateAgentMemoryEmbeddingColumns(
-  exec: (sql: string) => void,
-  all: (sql: string) => ColumnInfo[],
-): void {
-  const present = new Set(all('PRAGMA table_info(memory_facts)').map((col) => col.name));
-  const columns = [
-    { name: 'embedding', ddl: 'BLOB' },
-    { name: 'embedding_model', ddl: 'TEXT' },
-    { name: 'embed_error', ddl: 'TEXT' },
-  ];
-  for (const column of columns) {
-    if (!present.has(column.name)) {
-      exec(`ALTER TABLE memory_facts ADD COLUMN ${column.name} ${column.ddl}`);
-    }
-  }
-}
+export {
+  migrateAgentMemoryConsolidationColumns,
+  migrateAgentMemoryEmbeddingColumns,
+} from './org-sql-memory.ts';
 
 export function migrateKnowledgeChunksEmbedModel(
   exec: (sql: string) => void,
@@ -169,7 +144,10 @@ export function migrateKnowledgeChunksEmbedModel(
   }
 }
 
-function ensureKnowledgeSchema(exec: (sql: string) => void, all?: (sql: string) => ColumnInfo[]): void {
+function ensureKnowledgeSchema(
+  exec: (sql: string) => void,
+  all?: (sql: string) => ColumnInfo[],
+): void {
   exec(CREATE_KNOWLEDGE_SQL);
   if (all) {
     migrateKnowledgeChunksEmbedModel(exec, all);
@@ -330,6 +308,7 @@ export function ensureOrgSchema(
   exec(CREATE_MEMORY_CONSOLIDATIONS_SQL);
   exec(CREATE_MEMORY_REFLECTS_SQL);
   exec(CREATE_MEMORY_PROMOTIONS_SQL);
+  exec(CREATE_MEMORY_TRACES_SQL);
   if (all) {
     migrateAgentMemoryConsolidationColumns(exec, all);
     migrateAgentMemoryEmbeddingColumns(exec, all);

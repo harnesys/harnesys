@@ -1,19 +1,16 @@
 import { Injectable } from '@harnesys/brix';
+import type { MemoryPassAgentRow, MemoryPassResult } from '@harnesys/contracts';
 import { MemoryCrawlerPort } from '../../domain/agent/memory-crawler.port.ts';
-import {
-  GetMemoryStatusUseCase,
-  type MemoryEmbeddingsStatus,
-} from './get-memory-status.use-case.ts';
 
 @Injectable()
 export class RunMemoryPassUseCase {
-  constructor(
-    private readonly crawler: MemoryCrawlerPort,
-    private readonly status: GetMemoryStatusUseCase,
-  ) {}
+  constructor(private readonly crawler: MemoryCrawlerPort) {}
 
-  async execute(orgId: string): Promise<MemoryEmbeddingsStatus> {
-    await this.crawler.runNow(orgId);
-    return this.status.execute(orgId);
+  execute(
+    orgId: string,
+    onAgentDone?: (row: MemoryPassAgentRow) => void,
+    onPassStart?: (total: number) => void,
+  ): Promise<MemoryPassResult> {
+    return this.crawler.runNow(orgId, onAgentDone, onPassStart);
   }
 }

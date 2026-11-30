@@ -1,3 +1,4 @@
+import type { MemoryTraceRow } from '@harnesys/contracts';
 import type {
   MemoryRecord,
   MemoryScopeId,
@@ -103,4 +104,20 @@ export abstract class OrgMemorySettingsPort {
   abstract setDecisionModelId(orgId: string, modelId: string | null): Promise<void>;
   abstract crawlInfo(orgId: string): Promise<MemoryCrawlInfo | undefined>;
   abstract saveCrawlInfo(orgId: string, info: MemoryCrawlInfo): Promise<void>;
+}
+
+export abstract class MemoryTraceStorePort {
+  abstract list(orgId: string, agentName: string, limit: number): Promise<MemoryTraceRow[]>;
+}
+
+export interface MemoryAgentStats {
+  agentName: string;
+  longFacts: number;
+  sessionFacts: number;
+  pendingPromotions: number;
+  lastTriageAt: string | null;
+}
+
+export abstract class MemoryStatsStorePort {
+  abstract agentStats(orgId: string): Promise<MemoryAgentStats[]>;
 }

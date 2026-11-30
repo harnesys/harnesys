@@ -1,4 +1,5 @@
 import { EntityNotFoundException, Injectable } from '@harnesys/brix';
+import type { MemoryTraceRow } from '@harnesys/contracts';
 import type {
   MemoryRecord,
   MemoryScopeId,
@@ -10,6 +11,7 @@ import type {
 } from 'harnesys';
 import { MemorySettingsValidationException } from '../../domain/agent/agent-memory.error.ts';
 import type {
+  MemoryAgentStats,
   MemoryIndexStats,
   MemoryReindexProgress,
   MemoryReindexResult,
@@ -22,6 +24,8 @@ import {
   AgentPromotionStorePort,
   AgentSemanticStorePort,
   type MemoryCrawlInfo,
+  MemoryStatsStorePort,
+  MemoryTraceStorePort,
   OrgMemorySettingsPort,
 } from '../../domain/agent/agent-memory.port.ts';
 import { type EmbeddingModelRef, StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
@@ -38,6 +42,8 @@ import {
   saveEmbedModelId,
   saveMemoryCrawlRecord,
 } from '../memory/org-memory-settings.store.ts';
+import { OrgMemoryStatsStore } from '../memory/org-memory-stats.store.ts';
+import { OrgMemoryTraceStore } from '../memory/org-memory-trace.store.ts';
 import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { OrgPinPort } from '../runtime/packs/org-pin.port.ts';
 import { OrgSemanticPort } from '../runtime/packs/org-semantic.port.ts';
@@ -290,6 +296,34 @@ export class OrgMemorySettingsAdapter extends OrgMemorySettingsPort {
   saveCrawlInfo(orgId: string, info: MemoryCrawlInfo): Promise<void> {
     return Promise.resolve(
       withOrgSqlite(this.layout, orgId, (db) => saveMemoryCrawlRecord(db, orgId, info)),
+    );
+  }
+}
+
+@Injectable()
+export class MemoryTraceAdapter extends MemoryTraceStorePort {
+  constructor(private readonly layout: HostFsLayoutPort) {
+    super();
+  }
+
+  list(orgId: string, agentName: string, limit: number): Promise<MemoryTraceRow[]> {
+    return Promise.resolve(
+      withOrgSqlite(this.layout, orgId, (db) =>
+        new OrgMemoryTraceStore(db).list(orgId, agentName, limit),
+      ),
+    );
+  }
+}
+
+@Injectable()
+export class MemoryStatsAdapter extends MemoryStatsStorePort {
+  constructor(private readonly layout: HostFsLayoutPort) {
+    super();
+  }
+
+  agentStats(orgId: string): Promise<MemoryAgentStats[]> {
+    return Promise.resolve(
+      withOrgSqlite(this.layout, orgId, (db) => new OrgMemoryStatsStore(db).agentStats(orgId)),
     );
   }
 }

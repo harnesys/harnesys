@@ -66,3 +66,73 @@ export const MemoryStatusQuerySchema = z.object({
   agentId: z.string().trim().min(1).optional(),
 });
 export type MemoryStatusQuery = z.infer<typeof MemoryStatusQuerySchema>;
+
+export const MemoryPassAgentStatusSchema = z.enum(['done', 'failed', 'skipped']);
+export type MemoryPassAgentStatus = z.infer<typeof MemoryPassAgentStatusSchema>;
+
+export const MemoryPassAgentRowSchema = z.object({
+  agentId: z.string().min(1),
+  agentName: z.string().min(1),
+  status: MemoryPassAgentStatusSchema,
+  threads: z.number().int().min(0),
+  facts: z.number().int().min(0),
+  reflections: z.number().int().min(0),
+  promotions: z.number().int().min(0),
+  error: z.string().optional(),
+});
+export type MemoryPassAgentRow = z.infer<typeof MemoryPassAgentRowSchema>;
+
+export const MemoryPassProgressSchema = z.object({
+  phase: z.enum(['start', 'agent']),
+  total: z.number().int().min(0).optional(),
+  agent: MemoryPassAgentRowSchema.optional(),
+});
+export type MemoryPassProgress = z.infer<typeof MemoryPassProgressSchema>;
+
+export const MemoryPassResultSchema = z.object({
+  at: z.string().min(1),
+  summary: z.string(),
+  agents: z.array(MemoryPassAgentRowSchema),
+});
+export type MemoryPassResult = z.infer<typeof MemoryPassResultSchema>;
+
+export const MEMORY_PASS_PROGRESS_EVENT = 'memorypass.progress';
+export const MEMORY_PASS_RESULT_EVENT = 'memorypass.result';
+
+export const MemoryTriageVerdictSchema = z.enum(['promoted', 'dropped', 'fallback']);
+export type MemoryTriageVerdict = z.infer<typeof MemoryTriageVerdictSchema>;
+
+export const MemoryTraceRowSchema = z.object({
+  id: z.string().min(1),
+  agentName: z.string().min(1),
+  factId: z.string().min(1),
+  text: z.string(),
+  importance: z.number().int(),
+  verdict: MemoryTriageVerdictSchema,
+  probability: z.number().min(0).max(1).nullable(),
+  threshold: z.number().min(0).max(1),
+  model: z.string().nullable(),
+  reason: z.string().nullable(),
+  createdAt: z.string().min(1),
+});
+export type MemoryTraceRow = z.infer<typeof MemoryTraceRowSchema>;
+
+export const ListMemoryTracesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+});
+export type ListMemoryTracesQuery = z.infer<typeof ListMemoryTracesQuerySchema>;
+
+export const MemoryOverviewAgentRowSchema = z.object({
+  agentId: z.string().min(1),
+  agentName: z.string().min(1),
+  crawled: z.boolean(),
+  consolidate: z.boolean(),
+  promote: z.boolean(),
+  reflect: z.boolean(),
+  promoteThreshold: z.number().int().nullable(),
+  longFacts: z.number().int().min(0),
+  sessionFacts: z.number().int().min(0),
+  pendingPromotions: z.number().int().min(0),
+  lastTriageAt: z.string().nullable(),
+});
+export type MemoryOverviewAgentRow = z.infer<typeof MemoryOverviewAgentRowSchema>;

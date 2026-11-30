@@ -1,0 +1,55 @@
+import type { ColumnInfo } from './org-sql-usage.ts';
+
+export const CREATE_MEMORY_TRACES_SQL = `
+CREATE TABLE IF NOT EXISTS memory_traces (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  agent_name TEXT NOT NULL,
+  fact_id TEXT NOT NULL,
+  text TEXT NOT NULL,
+  importance INTEGER NOT NULL,
+  verdict TEXT NOT NULL CHECK (verdict IN ('promoted', 'dropped', 'fallback')),
+  probability REAL,
+  threshold REAL NOT NULL,
+  model TEXT,
+  reason TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS memory_traces_org_agent_created_idx
+  ON memory_traces(org_id, agent_name, created_at);
+`;
+
+export function migrateAgentMemoryConsolidationColumns(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  const present = new Set(all('PRAGMA table_info(memory_facts)').map((col) => col.name));
+  const columns = [
+    { name: 'importance', ddl: 'INTEGER NOT NULL DEFAULT 5' },
+    { name: 'last_accessed_at', ddl: 'TEXT' },
+    { name: 'access_count', ddl: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'superseded_by', ddl: 'TEXT' },
+  ];
+  for (const column of columns) {
+    if (!present.has(column.name)) {
+      exec(`ALTER TABLE memory_facts ADD COLUMN ${column.name} ${column.ddl}`);
+    }
+  }
+}
+
+export function migrateAgentMemoryEmbeddingColumns(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  const present = new Set(all('PRAGMA table_info(memory_facts)').map((col) => col.name));
+  const columns = [
+    { name: 'embedding', ddl: 'BLOB' },
+    { name: 'embedding_model', ddl: 'TEXT' },
+    { name: 'embed_error', ddl: 'TEXT' },
+  ];
+  for (const column of columns) {
+    if (!present.has(column.name)) {
+      exec(`ALTER TABLE memory_facts ADD COLUMN ${column.name} ${column.ddl}`);
+    }
+  }
+}

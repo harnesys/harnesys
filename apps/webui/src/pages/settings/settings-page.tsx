@@ -71,6 +71,11 @@ const OrgModePresetsPane = lazy(() =>
     default: module.OrgModePresetsPane,
   })),
 );
+const MemorySettingsPage = lazy(() =>
+  import('@/features/manage-org-memory').then((module) => ({
+    default: module.MemorySettingsPage,
+  })),
+);
 const OrgPluginsPane = lazy(() =>
   import('@/features/manage-org-plugins/org-plugins-pane').then((module) => ({
     default: module.OrgPluginsPane,
@@ -211,6 +216,8 @@ function SettingsPane({ category, orgId }: { category: WindowSettingsCategory; o
       return <OrgMcpPane orgId={orgId} />;
     case 'modes':
       return <OrgModePresetsPane orgId={orgId} />;
+    case 'memory':
+      return <MemorySettingsPage key={orgId} orgId={orgId} />;
     case 'plugins':
       return <OrgPluginsPane orgId={orgId} />;
     case 'packages':

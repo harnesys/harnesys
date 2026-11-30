@@ -4,6 +4,7 @@ import {
   BlocksIcon,
   BoxesIcon,
   BracesIcon,
+  BrainIcon,
   Building2Icon,
   ChartColumnIcon,
   CircleDotIcon,
@@ -37,6 +38,7 @@ export const WINDOW_SETTINGS_CATEGORIES = [
   'skills',
   'mcp',
   'modes',
+  'memory',
   'plugins',
   'packages',
   'lsp',
@@ -144,6 +146,12 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
         label: 'Mode presets',
         description: 'Permission and pack presets for agent modes.',
         icon: CircleDotIcon,
+      },
+      {
+        id: 'memory',
+        label: 'Memory',
+        description: 'Model pins and background passes shared by all agents in this organization.',
+        icon: BrainIcon,
       },
       {
         id: 'plugins',

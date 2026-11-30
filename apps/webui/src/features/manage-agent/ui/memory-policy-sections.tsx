@@ -206,6 +206,16 @@ export function MemoryPromoteSection({ policy, patch }: PolicySectionProps) {
         fallback={DEFAULT_MEMORY_POLICY.promoteThreshold}
         onCommit={(next) => patch({ promoteThreshold: next ?? undefined })}
       />
+      <PolicyNumber
+        id="agent-memory-promote-confidence"
+        name="promoteConfidence"
+        label="Promotion confidence"
+        description="Minimum P(yes) for a candidate fact to enter the promotion queue. Default 0.5."
+        value={policyNumber(policy, 'promoteConfidence')}
+        fallback={DEFAULT_MEMORY_POLICY.promoteConfidence}
+        step={0.05}
+        onCommit={(next) => patch({ promoteConfidence: next ?? undefined })}
+      />
     </PolicySection>
   );
 }
@@ -276,6 +286,7 @@ function PolicyNumber({
   description,
   value,
   fallback,
+  step,
   disabled,
   onCommit,
 }: {
@@ -285,6 +296,7 @@ function PolicyNumber({
   description: string;
   value: number | null;
   fallback: number;
+  step?: number;
   disabled?: boolean;
   onCommit: (next: number | null) => void;
 }) {
@@ -294,6 +306,7 @@ function PolicyNumber({
       <Input
         id={id}
         type="number"
+        step={step}
         placeholder={String(fallback)}
         value={value === null ? '' : String(value)}
         disabled={disabled}
@@ -305,7 +318,7 @@ function PolicyNumber({
           }
           const next = Number(raw);
           if (Number.isFinite(next)) {
-            onCommit(clampPolicyNumber(name, Math.trunc(next)));
+            onCommit(clampPolicyNumber(name, step === undefined ? Math.trunc(next) : next));
           }
         }}
       />

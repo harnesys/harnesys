@@ -57,7 +57,6 @@ export {
   reindexAgentSemantic,
   reindexMemoryStream,
   rejectMemoryPromotion,
-  runMemoryPass,
   type SaveMemorySettingsBody,
   saveMemorySettings,
   type UpsertPinBody,
@@ -65,3 +64,13 @@ export {
   upsertAgentPin,
   upsertAgentSemantic,
 } from './memory';
+export {
+  isAgentMemoryQuery,
+  listMemoryOverview,
+  listMemoryTraces,
+  memoryOverviewQuery,
+  memoryOverviewQueryKey,
+  memoryRunPassStream,
+  memoryTracesQuery,
+  memoryTracesQueryKey,
+} from './memory-pass';

@@ -10,6 +10,7 @@ const POLICY_NUMBER_BOUNDS = {
   reflectInterval: { min: 1, max: 720 },
   decayHalfLifeDays: { min: 1, max: 3650 },
   promoteThreshold: { min: 0, max: 10 },
+  promoteConfidence: { min: 0, max: 1 },
 } as const;
 
 export type PolicyNumberKey = keyof typeof POLICY_NUMBER_BOUNDS;

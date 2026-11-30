@@ -11,15 +11,22 @@ import {
   Query,
 } from '@harnesys/brix';
 import type {
+  ListMemoryTracesQuery,
   ListSemanticQuery,
+  MemoryOverviewAgentRow,
+  MemoryPassProgress,
   MemoryRecord,
+  MemoryTraceRow,
   PinRecord,
   UpdateSemanticBody,
   UpsertPinBody,
   UpsertSemanticBody,
 } from '@harnesys/contracts';
 import {
+  ListMemoryTracesQuerySchema,
   ListSemanticQuerySchema,
+  MEMORY_PASS_PROGRESS_EVENT,
+  MEMORY_PASS_RESULT_EVENT,
   type MemorySettingsBody,
   MemorySettingsBodySchema,
   type MemoryStatusQuery,
@@ -34,10 +41,12 @@ import {
 } from '../../application/memory/approve-promotion.use-case.ts';
 import { DeletePinUseCase } from '../../application/memory/delete-pin.use-case.ts';
 import { DeleteSemanticUseCase } from '../../application/memory/delete-semantic.use-case.ts';
+import { GetMemoryOverviewUseCase } from '../../application/memory/get-memory-overview.use-case.ts';
 import {
   GetMemoryStatusUseCase,
   type MemoryEmbeddingsStatus,
 } from '../../application/memory/get-memory-status.use-case.ts';
+import { ListMemoryTracesUseCase } from '../../application/memory/list-memory-traces.use-case.ts';
 import { ListPinsUseCase } from '../../application/memory/list-pins.use-case.ts';
 import { ListPromotionsUseCase } from '../../application/memory/list-promotions.use-case.ts';
 import { ListSemanticUseCase } from '../../application/memory/list-semantic.use-case.ts';
@@ -65,6 +74,7 @@ export class MemoryController {
     private readonly listPromotions: ListPromotionsUseCase,
     private readonly approvePromotion: ApprovePromotionUseCase,
     private readonly rejectPromotion: RejectPromotionUseCase,
+    private readonly listTraces: ListMemoryTracesUseCase,
     private readonly reindexSemantic: ReindexSemanticUseCase,
     private readonly reindex: ReindexMemoryUseCase,
   ) {}
@@ -173,6 +183,15 @@ export class MemoryController {
     return this.listPromotions.execute({ orgId, agentId });
   }
 
+  @Get('memory/traces')
+  traces(
+    @Param('orgId') orgId: string,
+    @Param('agentId') agentId: string,
+    @Query(ListMemoryTracesQuerySchema) query: ListMemoryTracesQuery,
+  ): Promise<MemoryTraceRow[]> {
+    return this.listTraces.execute({ orgId, agentId, limit: query.limit });
+  }
+
   @Post('memory/promotions/:promotionId/approve')
   @HttpCode(200)
   approve(
@@ -198,6 +217,7 @@ export class MemoryController {
 export class MemoryStatusController {
   constructor(
     private readonly memoryStatus: GetMemoryStatusUseCase,
+    private readonly memoryOverview: GetMemoryOverviewUseCase,
     private readonly upsertSettings: UpsertMemorySettingsUseCase,
     private readonly runPass: RunMemoryPassUseCase,
   ) {}
@@ -210,10 +230,28 @@ export class MemoryStatusController {
     return this.memoryStatus.execute(orgId, query.agentId);
   }
 
+  @Get('overview')
+  overview(@Param('orgId') orgId: string): Promise<MemoryOverviewAgentRow[]> {
+    return this.memoryOverview.execute(orgId);
+  }
+
   @Post('run')
-  @HttpCode(200)
-  run(@Param('orgId') orgId: string): Promise<MemoryEmbeddingsStatus> {
-    return this.runPass.execute(orgId);
+  run(@Param('orgId') orgId: string): Response {
+    return streamJobSse(MEMORY_PASS_RESULT_EVENT, 'Memory pass failed', (emit) =>
+      this.runPass.execute(
+        orgId,
+        (agent) =>
+          emit(
+            MEMORY_PASS_PROGRESS_EVENT,
+            JSON.stringify({ phase: 'agent', agent } satisfies MemoryPassProgress),
+          ),
+        (total) =>
+          emit(
+            MEMORY_PASS_PROGRESS_EVENT,
+            JSON.stringify({ phase: 'start', total } satisfies MemoryPassProgress),
+          ),
+      ),
+    );
   }
 
   @Put('settings')

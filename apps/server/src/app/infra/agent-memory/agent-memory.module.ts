@@ -3,6 +3,8 @@ import {
   AgentPinStorePort,
   AgentPromotionStorePort,
   AgentSemanticStorePort,
+  MemoryStatsStorePort,
+  MemoryTraceStorePort,
   OrgMemorySettingsPort,
 } from '../../domain/agent/agent-memory.port.ts';
 import { MemoryCrawlerPort } from '../../domain/agent/memory-crawler.port.ts';
@@ -16,6 +18,8 @@ import {
   AgentMemoryAdapter,
   AgentPromotionAdapter,
   AgentSemanticAdapter,
+  MemoryStatsAdapter,
+  MemoryTraceAdapter,
   OrgMemorySettingsAdapter,
 } from './agent-memory.adapter.ts';
 import { MemoryEventsAdapter } from './memory-events.adapter.ts';
@@ -28,6 +32,8 @@ import { MemoryEventsAdapter } from './memory-events.adapter.ts';
     AgentSemanticAdapter,
     AgentPromotionAdapter,
     OrgMemorySettingsAdapter,
+    MemoryTraceAdapter,
+    MemoryStatsAdapter,
     MemoryCrawler,
     MemoryEventsAdapter,
     { provide: MemoryEventsPort, useClass: MemoryEventsAdapter },
@@ -51,6 +57,16 @@ import { MemoryEventsAdapter } from './memory-events.adapter.ts';
       useFactory: (adapter: OrgMemorySettingsAdapter) => adapter,
       inject: [OrgMemorySettingsAdapter],
     },
+    {
+      provide: MemoryTraceStorePort,
+      useFactory: (adapter: MemoryTraceAdapter) => adapter,
+      inject: [MemoryTraceAdapter],
+    },
+    {
+      provide: MemoryStatsStorePort,
+      useFactory: (adapter: MemoryStatsAdapter) => adapter,
+      inject: [MemoryStatsAdapter],
+    },
     { provide: MemoryCrawlerPort, useClass: MemoryCrawler },
   ],
   exports: [
@@ -58,6 +74,8 @@ import { MemoryEventsAdapter } from './memory-events.adapter.ts';
     AgentSemanticStorePort,
     AgentPromotionStorePort,
     OrgMemorySettingsPort,
+    MemoryTraceStorePort,
+    MemoryStatsStorePort,
     MemoryCrawler,
     MemoryCrawlerPort,
     MemoryEventsPort,

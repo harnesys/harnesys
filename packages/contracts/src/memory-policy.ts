@@ -12,6 +12,7 @@ export const MemoryPolicySchema = z
     reflectInterval: z.number().int().min(1).max(720).optional(),
     decayHalfLifeDays: z.number().int().min(1).max(3650).optional(),
     promoteThreshold: z.number().int().min(0).max(10).optional(),
+    promoteConfidence: z.number().min(0).max(1).optional(),
     consolidateModelId: z.string().optional(),
     projectLimit: z.number().int().min(1).max(100).optional(),
     projectBudgetTokens: z.number().int().min(100).max(8000).optional(),
@@ -22,6 +23,8 @@ export const MemoryPolicySchema = z
   })
   .strict();
 export type MemoryPolicy = z.infer<typeof MemoryPolicySchema>;
+
+export const DEFAULT_PROMOTE_CONFIDENCE = 0.5;
 
 export const DEFAULT_MEMORY_POLICY = {
   read: true,
@@ -34,6 +37,7 @@ export const DEFAULT_MEMORY_POLICY = {
   reflectInterval: 24,
   decayHalfLifeDays: 30,
   promoteThreshold: 8,
+  promoteConfidence: DEFAULT_PROMOTE_CONFIDENCE,
   projectLimit: 20,
   projectBudgetTokens: 800,
   pinBudgetTokens: 1500,

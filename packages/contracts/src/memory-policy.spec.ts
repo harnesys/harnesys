@@ -12,6 +12,7 @@ describe('MemoryPolicySchema', () => {
     expect(MemoryPolicySchema.safeParse({ maxNudges: 100 }).success).toBe(false);
     expect(MemoryPolicySchema.safeParse({ decayHalfLifeDays: 0 }).success).toBe(false);
     expect(MemoryPolicySchema.safeParse({ promoteThreshold: 11 }).success).toBe(false);
+    expect(MemoryPolicySchema.safeParse({ promoteConfidence: 1.5 }).success).toBe(false);
   });
 
   test('rejects unknown keys', () => {
@@ -58,11 +59,14 @@ describe('parseMemoryPolicy', () => {
   });
 
   test('explicit values win over defaults', () => {
-    expect(parseMemoryPolicy({ read: false, minSteps: 7, promoteThreshold: 4 })).toEqual({
+    expect(
+      parseMemoryPolicy({ read: false, minSteps: 7, promoteThreshold: 4, promoteConfidence: 0.7 }),
+    ).toEqual({
       ...DEFAULT_MEMORY_POLICY,
       read: false,
       minSteps: 7,
       promoteThreshold: 4,
+      promoteConfidence: 0.7,
     });
   });
 });

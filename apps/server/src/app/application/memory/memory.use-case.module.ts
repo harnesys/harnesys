@@ -2,7 +2,9 @@ import { Module } from '@harnesys/brix';
 import { ApprovePromotionUseCase } from './approve-promotion.use-case.ts';
 import { DeletePinUseCase } from './delete-pin.use-case.ts';
 import { DeleteSemanticUseCase } from './delete-semantic.use-case.ts';
+import { GetMemoryOverviewUseCase } from './get-memory-overview.use-case.ts';
 import { GetMemoryStatusUseCase } from './get-memory-status.use-case.ts';
+import { ListMemoryTracesUseCase } from './list-memory-traces.use-case.ts';
 import { ListPinsUseCase } from './list-pins.use-case.ts';
 import { ListPromotionsUseCase } from './list-promotions.use-case.ts';
 import { ListSemanticUseCase } from './list-semantic.use-case.ts';
@@ -24,6 +26,8 @@ const useCases = [
   UpdateSemanticUseCase,
   DeleteSemanticUseCase,
   GetMemoryStatusUseCase,
+  GetMemoryOverviewUseCase,
+  ListMemoryTracesUseCase,
   UpsertMemorySettingsUseCase,
   RunMemoryPassUseCase,
   ReindexMemoryUseCase,

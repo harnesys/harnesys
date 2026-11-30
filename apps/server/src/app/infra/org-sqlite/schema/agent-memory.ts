@@ -3,6 +3,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -121,6 +122,33 @@ export const memoryPromotionsTable = sqliteTable(
 
 export type MemoryPromotionRow = typeof memoryPromotionsTable.$inferSelect;
 export type MemoryPromotionInsert = typeof memoryPromotionsTable.$inferInsert;
+
+export const memoryTracesTable = sqliteTable(
+  'memory_traces',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull(),
+    agentName: text('agent_name').notNull(),
+    factId: text('fact_id').notNull(),
+    text: text('text').notNull(),
+    importance: integer('importance').notNull(),
+    verdict: text('verdict').notNull(),
+    probability: real('probability'),
+    threshold: real('threshold').notNull(),
+    model: text('model'),
+    reason: text('reason'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => ({
+    orgAgentCreatedIdx: index('memory_traces_org_agent_created_idx').on(
+      table.orgId,
+      table.agentName,
+      table.createdAt,
+    ),
+  }),
+);
+
+export type MemoryTraceInsert = typeof memoryTracesTable.$inferInsert;
 
 export const orgMemorySettingsTable = sqliteTable('org_memory_settings', {
   orgId: text('org_id').primaryKey(),
