@@ -121,7 +121,7 @@ function ThreadTabContent({
           <ThreadPanel threadId={thread.id} agent={agent} active />
         </div>
         <HitlPrompt />
-        <ChatComposer thread={thread} agent={agent} />
+        <ChatComposer key={thread.id} thread={thread} agent={agent} />
       </div>
     );
   }
@@ -129,7 +129,7 @@ function ThreadTabContent({
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
       <ThreadJournal threadId={thread.id} agent={agent} kind={thread.kind} />
       <HitlPrompt />
-      <JournalComposer thread={thread} agent={agent} />
+      <JournalComposer key={thread.id} thread={thread} agent={agent} />
       <ThreadDock threadId={thread.id} issueId={thread.issueId} />
     </div>
   );

@@ -20,6 +20,7 @@ import { createPortal } from 'react-dom';
 import { type DraggedEntity, parseEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { parseFileRefDrag } from '@/shared/lib/file-ref-drag';
 import { type ComposerPayload, serializeComposerDoc } from '../model/composer-doc';
+import { clearComposerDraft, readComposerDraft, saveComposerDraft } from '../model/composer-drafts';
 import { fileItems } from '../model/composer-providers';
 import { isValidEntityRef } from '../model/entity-kinds';
 import type { FileOption } from '../model/file-source';
@@ -53,6 +54,7 @@ export interface ComposerEditorHandle {
   insertFileLinks(links: FileChipInput[], at?: number | null): void;
 }
 export interface ComposerEditorProps {
+  draftKey: string;
   placeholder: string;
   disabled: boolean;
   fileOptions: FileOption[];
@@ -182,10 +184,17 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     const editor = useEditor({
       extensions,
       editable: !props.disabled,
+      content: readComposerDraft(props.draftKey)?.content ?? undefined,
       editorProps,
       onBlur: () => closePicker(),
       onUpdate: ({ editor }) => {
-        latest.current.onChange(serializeComposerDoc(editor.state.doc));
+        const payload = serializeComposerDoc(editor.state.doc);
+        if (editor.isEmpty) {
+          clearComposerDraft(latest.current.draftKey);
+        } else {
+          saveComposerDraft(latest.current.draftKey, editor.getJSON(), payload);
+        }
+        latest.current.onChange(payload);
       },
     });
     useEffect(() => {
@@ -275,7 +284,10 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       ref,
       () => ({
         getPayload: () => serializeComposerDoc(editor.state.doc),
-        clear: () => editor.commands.clearContent(),
+        clear: () => {
+          clearComposerDraft(latest.current.draftKey);
+          editor.commands.clearContent();
+        },
         focus: () => editor.commands.focus(),
         insertFileMention,
         insertEntity,

@@ -52,3 +52,4 @@ apps/desktop/src-tauri/binaries/*
 .shots/
 AGENTS.md
 inner-docs/
+tmp/

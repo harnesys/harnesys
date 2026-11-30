@@ -27,6 +27,7 @@ import {
 } from '../model/agent-effort';
 import { composerUsage } from '../model/composer-context';
 import type { ComposerPayload } from '../model/composer-doc';
+import { clearComposerDraft, readComposerDraft } from '../model/composer-drafts';
 import { type ComposerMode, composerModeItems, resolveComposerMode } from '../model/composer-mode';
 import { executeComposerSlash, submitComposer } from '../model/composer-submit';
 import {
@@ -90,8 +91,10 @@ export function ChatComposer({
     thread?.activeRun?.runId ??
     null;
   const hitl = pendingHitl(events);
-  const [hasText, setHasText] = useState(false);
-  const [pendingTokens, setPendingTokens] = useState<string[]>([]);
+  const [hasText, setHasText] = useState(() => Boolean(readComposerDraft(thread.id)?.payload.text));
+  const [pendingTokens, setPendingTokens] = useState<string[]>(
+    () => readComposerDraft(thread.id)?.payload.attachments ?? [],
+  );
   const [sending, setSending] = useState(false);
   const [dropPrompt, setDropPrompt] = useState<ComposerDropPrompt | null>(null);
   const [mode, setMode] = useState<ComposerMode>(DEFAULT_MODE_ID);
@@ -180,6 +183,7 @@ export function ChatComposer({
           />
           <ComposerEditor
             ref={editorRef}
+            draftKey={thread.id}
             disabled={disabled}
             placeholder={placeholder}
             fileOptions={fileOptions.options}
@@ -350,7 +354,10 @@ export function ChatComposer({
       mode,
       disabled,
       setSending,
-      clear: () => editorRef.current?.clear(),
+      clear: () => {
+        clearComposerDraft(thread.id);
+        editorRef.current?.clear();
+      },
       ...replyOptions,
     });
   }

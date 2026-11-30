@@ -12,6 +12,7 @@ const DEV_SERVER_PORT = trimmed(process.env.DEV_SERVER_PORT) ?? trimmed(process.
 const DEV_HOME =
   resolve(trimmed(process.env.DEV_HARNEYSYS_HOME) ?? join(homedir(), '.harnesys-dev'));
 const DEV_UI_PORT = trimmed(process.env.DEV_UI_PORT) ?? '5173';
+const DEV_UI_HOST = trimmed(process.env.DEV_UI_HOST);
 const root = join(import.meta.dir, '..');
 
 // Builtin add-ons are scanned from add-ons/ (manifest) while their runtime
@@ -28,7 +29,7 @@ if (addonBuild.exitCode !== 0) {
 }
 
 const ui = Bun.spawn({
-  cmd: ['bunx', 'vite'],
+  cmd: ['bunx', 'vite', ...(DEV_UI_HOST ? ['--host', DEV_UI_HOST] : [])],
   cwd: join(root, 'apps', 'webui'),
   env: {
     ...process.env,

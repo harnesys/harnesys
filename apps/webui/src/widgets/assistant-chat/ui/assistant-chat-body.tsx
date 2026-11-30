@@ -29,7 +29,7 @@ export function AssistantChatBody({ open }: { open: boolean }) {
           <ThreadPanel threadId={thread.id} agent={agent} active={open} assistant />
         </div>
         <HitlPrompt threadId={thread.id} />
-        <ChatComposer thread={thread} agent={agent} assistant />
+        <ChatComposer key={thread.id} thread={thread} agent={agent} assistant />
       </>
     );
   }
