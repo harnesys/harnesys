@@ -50,6 +50,7 @@ import { EventsWatchModule } from '../infra/events-watch/events-watch.module.ts'
 import { ExecutionProfileModule } from '../infra/execution-profile/execution-profile.module.ts';
 import { FleetHubModule } from '../infra/fleet-hub/fleet-hub.module.ts';
 import { FleetWorkerModule } from '../infra/fleet-hub/fleet-worker.module.ts';
+import { HostsModule } from '../infra/hosts/hosts.module.ts';
 import { IdentitySqliteModule } from '../infra/identity-sqlite/identity-sqlite.module.ts';
 import { IssueInfraModule } from '../infra/issues/issue.module.ts';
 import { IssueReconcilerModule } from '../infra/issues/issue-reconciler.module.ts';
@@ -202,6 +203,7 @@ import { VaultController } from './rest/vault.controller.ts';
     ModelQuotaModule,
     ExecutionProfileModule,
     FleetWorkerModule,
+    HostsModule,
     IdentitySqliteModule,
     ManagerInfraModule,
     PresetsModule,

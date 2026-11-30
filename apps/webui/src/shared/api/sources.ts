@@ -281,5 +281,8 @@ export function sourceDisplayPath(source: Source): string {
   if (source.distribution.kind === 'host-bound') {
     return `host:${source.distribution.hostId}`;
   }
+  if (source.distribution.kind === 'ssh') {
+    return source.distribution.remotePath;
+  }
   return `remote:${source.distribution.remoteFolderId}`;
 }

@@ -1,5 +1,5 @@
 import type { TerminalSessionRecord } from '@harnesys/studio-shared';
-import type { ProcessJobRegistry } from 'harnesys';
+import type { ProcessJobRegistry, ProcessJobTarget } from 'harnesys';
 
 export type TerminalDataListener = (chunk: string) => void;
 
@@ -10,6 +10,9 @@ export interface CreateTerminalSessionInput {
   cwd: string;
   orgId?: string;
   shell?: string;
+  target?: ProcessJobTarget;
+  command?: string;
+  title?: string;
 }
 
 export interface TerminalScrollback {

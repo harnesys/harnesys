@@ -66,6 +66,8 @@ function createLayout(home: string): HostFsLayoutPort {
       return dir;
     },
     ensureNodesDir: () => undefined,
+    runDir: () => join(home, 'run'),
+    ensureRunDir: () => join(home, 'run'),
     removeOrgDir: () => undefined,
     removeOrgDataDir: () => undefined,
   } as HostFsLayoutPort;

@@ -113,6 +113,14 @@ export {
   hookRunsTable,
 } from './hook-runs.ts';
 export {
+  type HostConnectionInsertRow,
+  type HostConnectionRow,
+  type HostJobInsertRow,
+  type HostJobRow,
+  hostConnectionsTable,
+  hostJobsTable,
+} from './hosts.ts';
+export {
   type IntegrationEventInsertRow,
   type IntegrationEventRow,
   integrationEventsTable,

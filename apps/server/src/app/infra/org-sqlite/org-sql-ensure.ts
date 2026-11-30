@@ -91,6 +91,7 @@ import {
   assertThreadsThreadSeq,
 } from './org-sql-guards.ts';
 import { CREATE_HOOK_RUNS_SQL } from './org-sql-hooks.ts';
+import { CREATE_HOST_CONNECTIONS_SQL, CREATE_HOST_JOBS_SQL } from './org-sql-hosts.ts';
 import {
   CREATE_INTEGRATION_EVENTS_DELIVERY_IDX_SQL,
   CREATE_INTEGRATION_EVENTS_SQL,
@@ -342,6 +343,8 @@ export function ensureOrgSchema(
   }
   exec(CREATE_MODEL_QUOTA_WINDOWS_SQL);
   ensureFleetSchema(exec);
+  exec(CREATE_HOST_CONNECTIONS_SQL);
+  exec(CREATE_HOST_JOBS_SQL);
   migratePendingRunEventsAttributionColumns(exec, all);
   if (all) {
     migratePendingPlacementsEnvironmentColumn(exec, all);

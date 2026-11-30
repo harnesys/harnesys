@@ -93,3 +93,5 @@ export const sourceMaterializationProjections = sqliteTable(
     pk: primaryKey({ columns: [table.orgId, table.sourceId, table.hostId] }),
   }),
 );
+
+export { hostConnectionsTable, hostJobsTable } from './schema/hosts.ts';

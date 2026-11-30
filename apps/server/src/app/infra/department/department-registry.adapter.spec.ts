@@ -47,6 +47,8 @@ function createLayout(home: string): HostFsLayoutPort {
     nodesDir: () => join(home, 'nodes'),
     nodeIdentityPath: (orgId) => join(home, 'nodes', `${orgId}.json`),
     ensureNodesDir: () => undefined,
+    runDir: () => join(home, 'run'),
+    ensureRunDir: () => join(home, 'run'),
     ensureHome: () => undefined,
     ensureMarketplacesDir: () => join(home, 'marketplaces'),
     ensureOrgDir: (orgId) => {

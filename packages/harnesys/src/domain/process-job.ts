@@ -15,6 +15,7 @@ export interface SshProcessJobTarget {
   host: string;
   user?: string;
   port?: number;
+  controlPath?: string;
 }
 export type ProcessJobTarget =
   | HostProcessJobTarget

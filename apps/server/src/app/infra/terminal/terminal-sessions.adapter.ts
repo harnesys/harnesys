@@ -7,6 +7,7 @@ import {
   type ProcessJobRecord,
   sweepSshSockets,
 } from 'harnesys';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { TerminalNameConflictException } from '../../domain/terminal/terminal.error.ts';
 import { TerminalEventsPort } from '../../domain/terminal/terminal-events.port.ts';
 import {
@@ -22,11 +23,12 @@ import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 interface SessionMeta {
   projectId: string;
   orgId: string;
+  hostId?: string;
 }
 
 function targetLabelOf(job: ProcessJobRecord | TerminalJobSnapshot): string {
   const target = job.target as
-    | { kind?: string; host?: string; user?: string; containerId?: string }
+    | { kind?: string; host?: string; user?: string; port?: number; containerId?: string }
     | undefined;
   if (target === undefined || target.kind === undefined || target.kind === 'host') {
     return 'host';
@@ -35,7 +37,8 @@ function targetLabelOf(job: ProcessJobRecord | TerminalJobSnapshot): string {
     return `container:${target.containerId ?? ''}`;
   }
   const userPart = target.user === undefined ? '' : `${target.user}@`;
-  return `ssh:${userPart}${target.host ?? ''}`;
+  const portPart = target.port === undefined || target.port === 22 ? '' : `:${String(target.port)}`;
+  return `ssh:${userPart}${target.host ?? ''}${portPart}`;
 }
 
 function toSessionRecord(job: ProcessJobRecord, meta: SessionMeta): TerminalSessionRecord {
@@ -50,6 +53,7 @@ function toSessionRecord(job: ProcessJobRecord, meta: SessionMeta): TerminalSess
     origin: job.origin ?? 'user',
     ...(meta.orgId === '' ? {} : { orgId: meta.orgId }),
     ...(job.name === undefined ? {} : { name: job.name }),
+    ...(meta.hostId === undefined ? {} : { hostId: meta.hostId }),
     target: targetLabelOf(job),
   };
 }
@@ -66,6 +70,7 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
   constructor(
     private readonly events: TerminalEventsPort,
     private readonly toolchain: ToolchainPort,
+    private readonly layout: HostFsLayoutPort,
   ) {
     super();
     this.jobs = createProcessJobRegistry();
@@ -74,10 +79,8 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
 
   private sweepSshSockets(): void {
     try {
-      sweepSshSockets(`${process.env.HOME ?? ''}/.harnesys/run/ssh`, SWEEP_SSH_SOCKET_MAX_AGE_MS);
-    } catch {
-      // best effort: ssh socket sweep must never block boot
-    }
+      sweepSshSockets(`${this.layout.runDir()}/ssh`, SWEEP_SSH_SOCKET_MAX_AGE_MS);
+    } catch {}
   }
 
   list(projectId: string): TerminalSessionRecord[] {
@@ -110,24 +113,42 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
   }
 
   create(input: CreateTerminalSessionInput): TerminalSessionRecord {
-    const titleIndex = (this.titleIndexByProject.get(input.projectId) ?? 0) + 1;
-    this.titleIndexByProject.set(input.projectId, titleIndex);
-    const title = titleIndex === 1 ? 'Terminal' : `Terminal ${titleIndex}`;
     const resolution = input.orgId === undefined ? undefined : this.toolchain.resolve(input.orgId);
     const job = this.jobs.start({
       cwd: input.cwd,
       mode: 'pty',
-      command: input.shell ?? resolution?.shell ?? defaultShell(),
-      title,
+      command: input.command ?? input.shell ?? resolution?.shell ?? defaultShell(),
+      title: this.resolveTitle(input.projectId, input.title),
       origin: 'user',
       ...(input.orgId === undefined ? {} : { orgId: input.orgId }),
+      ...(input.target === undefined ? {} : { process: input.target }),
       ...(resolution === undefined ? {} : { env: { PATH: resolution.pathEnv } }),
     });
-    const meta: SessionMeta = { projectId: input.projectId, orgId: input.orgId ?? '' };
+    const meta: SessionMeta = {
+      projectId: input.projectId,
+      orgId: input.orgId ?? '',
+      ...(input.target?.kind === 'ssh' ? { hostId: input.target.host } : {}),
+    };
     this.metaBySession.set(job.id, meta);
     this.watchExit(job.id);
     this.emitChanged(job.id);
     return toSessionRecord(job, meta);
+  }
+
+  private resolveTitle(projectId: string, title: string | undefined): string {
+    if (title === undefined || title.trim() === '') {
+      const titleIndex = (this.titleIndexByProject.get(projectId) ?? 0) + 1;
+      this.titleIndexByProject.set(projectId, titleIndex);
+      return titleIndex === 1 ? 'Terminal' : `Terminal ${titleIndex}`;
+    }
+    const taken = new Set(this.list(projectId).map((record) => record.title));
+    let candidate = title.trim();
+    let suffix = 2;
+    while (taken.has(candidate)) {
+      candidate = `${title.trim()} ${suffix}`;
+      suffix += 1;
+    }
+    return candidate;
   }
 
   private watchExit(sessionId: string): void {

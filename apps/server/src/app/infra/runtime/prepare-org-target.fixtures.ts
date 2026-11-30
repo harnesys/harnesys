@@ -127,6 +127,10 @@ export class StubLayout extends HostFsLayoutPort {
     return notUsed();
   }
 
+  runDir(): string {
+    return notUsed();
+  }
+
   ensureHome(): void {}
 
   ensureMarketplacesDir(): string {
@@ -162,6 +166,10 @@ export class StubLayout extends HostFsLayoutPort {
   }
 
   ensureNodesDir(): void {}
+
+  ensureRunDir(): string {
+    return notUsed();
+  }
 
   removeOrgDir(): void {}
 

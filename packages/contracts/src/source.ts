@@ -14,6 +14,17 @@ export const SourceDistributionSchema = z.discriminatedUnion('kind', [
     accountId: z.string().min(1).optional(),
     remoteFolderId: z.string().min(1),
   }),
+  z.object({
+    kind: z.literal('ssh'),
+    connectionId: z.string().uuid(),
+    remotePath: z
+      .string()
+      .min(1)
+      .refine(
+        (value) => value.startsWith('/') && !value.split('/').includes('..'),
+        'remotePath must be an absolute posix path without ".." segments',
+      ),
+  }),
 ]);
 export type SourceDistribution = z.infer<typeof SourceDistributionSchema>;
 export type SourceDistributionKind = SourceDistribution extends { kind: infer Kind } ? Kind : never;

@@ -54,6 +54,8 @@ export function createTestLayout(home: string): HostFsLayoutPort {
     ensurePluginsDir: (_orgId) => join(home, 'plugins'),
     ensureThreadDir: (orgId, threadId) => join(home, 'orgs', orgId, 'threads', threadId),
     ensureNodesDir: () => undefined,
+    runDir: () => join(home, 'run'),
+    ensureRunDir: () => join(home, 'run'),
     removeOrgDir: () => undefined,
     removeOrgDataDir: () => undefined,
   } as HostFsLayoutPort;

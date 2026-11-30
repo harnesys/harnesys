@@ -110,6 +110,10 @@ export class FakeLayout extends HostFsLayoutPort {
     return this.resolve('nodes', `${orgId}.json`);
   }
 
+  override runDir(): string {
+    return this.resolve('run');
+  }
+
   override ensureHome(): void {
     mkdirSync(this.root, { recursive: true });
   }
@@ -159,6 +163,11 @@ export class FakeLayout extends HostFsLayoutPort {
 
   override ensureNodesDir(): void {
     mkdirSync(this.nodesDir(), { recursive: true });
+  }
+
+  override ensureRunDir(): string {
+    mkdirSync(this.runDir(), { recursive: true });
+    return this.runDir();
   }
 
   override removeOrgDir(orgId: string): void {

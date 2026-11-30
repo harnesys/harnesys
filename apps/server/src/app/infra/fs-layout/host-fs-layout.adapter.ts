@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
-import { Configuration, Injectable } from '@harnesys/brix';
+import { Configuration, Inject, Injectable, Logger } from '@harnesys/brix';
 import type { AppConfig } from '../../../config.schema.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 
@@ -14,6 +14,8 @@ const MARKETPLACES_DIR = 'marketplaces';
 const ORGS_DIR = 'orgs';
 const DATA_DIR = 'data';
 const NODES_DIR = 'nodes';
+const RUN_DIR = 'run';
+const SSH_DIR = 'ssh';
 const ORG_DB_FILE = 'org.db';
 const WORKSPACE_DIR = 'workspace';
 const SOURCES_DIR = 'sources';
@@ -26,6 +28,8 @@ const PLUGINS_DATA_DIR = 'plugins-data';
 const LSP_CONFIG_FILE = 'lsp.json';
 const THREADS_DIR = 'threads';
 const DIR_MODE = 0o700;
+const UNIX_SOCKET_PATH_MAX = 100;
+const SSH_SOCKET_BASENAME_BYTES = 40;
 
 function resolveHome(configured: string): string {
   const fromConfig = configured.trim();
@@ -52,8 +56,12 @@ function assertInside(root: string, candidate: string): void {
 @Injectable()
 export class HostFsLayoutAdapter extends HostFsLayoutPort {
   private readonly root: string;
+  private resolvedRunDir: string | null = null;
 
-  constructor(@Configuration() config: AppConfig) {
+  constructor(
+    @Configuration() config: AppConfig,
+    @Inject(Logger) private readonly logger?: Logger,
+  ) {
     super();
     this.root = resolveHome(config.harnesys.home);
   }
@@ -168,6 +176,26 @@ export class HostFsLayoutAdapter extends HostFsLayoutPort {
     return join(this.nodesDir(), `${orgId}.json`);
   }
 
+  runDir(): string {
+    if (this.resolvedRunDir !== null) {
+      return this.resolvedRunDir;
+    }
+    const preferred = join(this.root, RUN_DIR);
+    const sshSocketPath = join(preferred, SSH_DIR);
+    if (sshSocketPath.length + 1 + SSH_SOCKET_BASENAME_BYTES <= UNIX_SOCKET_PATH_MAX) {
+      this.resolvedRunDir = preferred;
+      return preferred;
+    }
+    const uid = typeof process.getuid === 'function' ? String(process.getuid()) : 'default';
+    const fallback = join(tmpdir(), `harnesys-${uid}`, RUN_DIR);
+    this.resolvedRunDir = fallback;
+    this.logger?.warn(
+      { preferred, fallback, sshSocketPath, socketPathMax: UNIX_SOCKET_PATH_MAX },
+      'harnesys home is too deep for ssh control sockets, using a temporary runtime dir',
+    );
+    return fallback;
+  }
+
   ensureHome(): void {
     mkdirSync(this.root, { recursive: true, mode: DIR_MODE });
     chmodSync(this.root, DIR_MODE);
@@ -248,6 +276,13 @@ export class HostFsLayoutAdapter extends HostFsLayoutPort {
     const dir = this.nodesDir();
     mkdirSync(dir, { recursive: true, mode: DIR_MODE });
     chmodSync(dir, DIR_MODE);
+  }
+
+  ensureRunDir(): string {
+    const dir = this.runDir();
+    mkdirSync(dir, { recursive: true, mode: DIR_MODE });
+    chmodSync(dir, DIR_MODE);
+    return dir;
   }
 
   removeOrgDir(orgId: string): void {

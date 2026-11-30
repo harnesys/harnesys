@@ -22,7 +22,8 @@ export interface SshProcessBackendOptions {
   runtimeDir?: string;
 }
 export function defaultSshRuntimeDir(): string {
-  return `${process.env.HOME ?? ''}/.harnesys/run/ssh`;
+  const home = process.env.HARNESYS_HOME ?? `${process.env.HOME ?? ''}/.harnesys`;
+  return `${home}/run/ssh`;
 }
 function masterAlive(socketPath: string, target: SshEndpointInput): boolean {
   const proc = Bun.spawnSync(masterCheckArgs(target, socketPath), {
@@ -61,7 +62,7 @@ export function createSshProcessBackend(
       if (target?.kind !== 'ssh') {
         throw new Error('ssh backend requires an ssh target');
       }
-      const socketPath = ensureMaster(target);
+      const socketPath = target.controlPath ?? ensureMaster(target);
       if (input.mode === 'pty') {
         return Bun.spawn(
           ptyExecArgs({
@@ -123,7 +124,7 @@ export function createSshProcessBackend(
         }
         return;
       }
-      const socketPath = sshSocketPath(runtimeDir, target);
+      const socketPath = target.controlPath ?? sshSocketPath(runtimeDir, target);
       if (!masterAlive(socketPath, target)) {
         return;
       }

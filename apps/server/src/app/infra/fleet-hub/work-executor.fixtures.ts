@@ -79,6 +79,9 @@ export class FakeLayout extends HostFsLayoutPort {
   nodeIdentityPath(): string {
     return `${this.nodesDir()}/${fakeOrgId}.json`;
   }
+  runDir(): string {
+    return '/tmp/harnesys-test/run';
+  }
   ensureHome(): void {}
   ensureMarketplacesDir(): string {
     return this.marketplacesDir();
@@ -104,6 +107,9 @@ export class FakeLayout extends HostFsLayoutPort {
     return this.threadDir(o, tid);
   }
   ensureNodesDir(): void {}
+  ensureRunDir(): string {
+    return `${this.runDir()}`;
+  }
   removeOrgDir(): void {}
   removeOrgDataDir(): void {}
 }

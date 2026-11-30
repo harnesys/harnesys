@@ -11,6 +11,7 @@ export interface TerminalSessionRecord {
   orgId?: string;
   name?: string;
   target?: string;
+  hostId?: string;
 }
 export type TerminalWatchEvent =
   | { type: 'changed'; session: TerminalSessionRecord }

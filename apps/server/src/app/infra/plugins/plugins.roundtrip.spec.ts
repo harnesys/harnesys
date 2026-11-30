@@ -128,6 +128,8 @@ function createLayout(home: string): HostFsLayoutPort {
     },
     ensureThreadDir: (orgId, threadId) => join(home, 'orgs', orgId, 'threads', threadId),
     ensureNodesDir: () => undefined,
+    runDir: () => join(home, 'run'),
+    ensureRunDir: () => join(home, 'run'),
     removeOrgDir: () => undefined,
     removeOrgDataDir: () => undefined,
   } as HostFsLayoutPort;

@@ -11,6 +11,7 @@ export * from './domains-work.ts';
 export * from './entity-colors.ts';
 export * from './eula.ts';
 export * from './events-catalog.ts';
+export * from './hosts.ts';
 export * from './identity-links.ts';
 export * from './issue-dispatch.ts';
 export * from './memory-policy.ts';

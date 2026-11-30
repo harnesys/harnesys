@@ -24,6 +24,7 @@ export abstract class HostFsLayoutPort {
   abstract threadDir(orgId: string, threadId: string): string;
   abstract nodesDir(): string;
   abstract nodeIdentityPath(orgId: string): string;
+  abstract runDir(): string;
   abstract ensureHome(): void;
   abstract ensureMarketplacesDir(): string;
   abstract ensureOrgDir(orgId: string): void;
@@ -35,6 +36,7 @@ export abstract class HostFsLayoutPort {
   abstract ensurePluginsDir(orgId: string): string;
   abstract ensureThreadDir(orgId: string, threadId: string): string;
   abstract ensureNodesDir(): void;
+  abstract ensureRunDir(): string;
   abstract removeOrgDir(orgId: string): void;
   abstract removeOrgDataDir(orgId: string): void;
 }
