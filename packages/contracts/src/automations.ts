@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { OrgIdSchema } from './org-machine.ts';
+import { PLATFORM_TRIGGER_OWNER } from './platform-trigger.ts';
 
 export const AutomationStatusSchema = z.enum(['active', 'paused', 'failed']);
 export type AutomationStatus = z.infer<typeof AutomationStatusSchema>;
@@ -14,6 +15,14 @@ export type AutomationConnection = z.infer<typeof AutomationConnectionSchema>;
 
 export const AutomationSourceSchema = z.enum(['core', 'integration', 'addon']);
 export type AutomationSource = z.infer<typeof AutomationSourceSchema>;
+
+/**
+ * Stable AutomationKind id: bare descriptor kind for the platform owner,
+ * `<addonId>.<kind>` for add-on contributions.
+ */
+export function globalTriggerKind(addonId: string, kind: string): string {
+  return addonId === PLATFORM_TRIGGER_OWNER ? kind : `${addonId}.${kind}`;
+}
 
 export const AutomationItemSchema = z.object({
   id: z.string().min(1),

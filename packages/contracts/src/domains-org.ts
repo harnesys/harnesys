@@ -13,6 +13,7 @@ export {
   ListAutomationKindsResponseSchema,
   type ListAutomationsResponse,
   ListAutomationsResponseSchema,
+  globalTriggerKind,
 } from './automations.ts';
 export {
   type CreateExecutionProfileBody,

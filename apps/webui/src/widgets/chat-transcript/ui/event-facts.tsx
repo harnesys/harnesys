@@ -1,4 +1,5 @@
 import type { AutomationKind } from '@harnesys/contracts';
+import { globalTriggerKind } from '@harnesys/contracts';
 import type { ThreadEventField, ThreadEventKind, ThreadEventView } from '@harnesys/studio-shared';
 import { issueCode } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
@@ -238,12 +239,8 @@ export function useTriggerKindMeta(view: ThreadEventView): AutomationKind | null
     ...automationKindsQuery(orgId ?? ''),
     enabled: Boolean(orgId) && view.kind === 'trigger',
   });
-  return (
-    (kinds.data ?? []).find(
-      (kind) =>
-        kind.source === 'addon' && kind.integrationId === view.source && kind.kind === view.code,
-    ) ?? null
-  );
+  const globalKind = globalTriggerKind(view.source, view.code);
+  return (kinds.data ?? []).find((kind) => kind.kind === globalKind) ?? null;
 }
 
 function TriggerIdentity({ view }: { view: ThreadEventView }) {

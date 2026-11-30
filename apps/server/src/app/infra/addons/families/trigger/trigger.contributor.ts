@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { AutomationItem, AutomationKind } from '@harnesys/contracts';
+import { globalTriggerKind } from '@harnesys/contracts';
 import { TriggerDescriptorSchema } from '@harnesys/sdk';
 import type { z } from 'zod';
 import type { OwnerKey } from '../../../../domain/addons/owner.ts';
@@ -23,13 +24,6 @@ export type TriggerSchema = z.infer<typeof TriggerDescriptorSchema>;
 export interface KindEntry {
   owner: OwnerKey;
   descriptor: TriggerSchema;
-}
-
-export function globalTriggerKind(addonId: string, kind: string): string {
-  if (addonId === PLATFORM_TRIGGER_OWNER) {
-    return kind;
-  }
-  return `${addonId}.${kind}`;
 }
 
 @Injectable()
