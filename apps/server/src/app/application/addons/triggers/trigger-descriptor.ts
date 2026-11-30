@@ -13,14 +13,17 @@ export interface AddonManifestLike {
   contributions: Array<{ family: string; descriptor: JsonObject }>;
 }
 
-export function descriptorFor(
-  orgAddons: OrgAddonRepositoryPort,
-  catalog: AddonPackageCatalogPort,
-  orgId: string,
-  addonId: string,
-  triggerId: string,
-  requireEnabled: boolean,
-): TriggerDescriptor {
+export interface TriggerDescriptorRequest {
+  orgAddons: OrgAddonRepositoryPort;
+  catalog: AddonPackageCatalogPort;
+  orgId: string;
+  addonId: string;
+  triggerId: string;
+  requireEnabled: boolean;
+}
+
+export function descriptorFor(request: TriggerDescriptorRequest): TriggerDescriptor {
+  const { orgAddons, catalog, orgId, addonId, triggerId, requireEnabled } = request;
   if (addonId === PLATFORM_TRIGGER_OWNER) {
     return platformSubscriptionDescriptor(triggerId);
   }

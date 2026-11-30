@@ -1,10 +1,10 @@
 import type { Database } from 'bun:sqlite';
 import type { TriggerFireLogEntry } from '@harnesys/contracts';
 import type {
+  TriggerFireCompletion,
   TriggerInstancePatch,
   TriggerInstanceRow,
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
-import type { TriggerFireOutcomeCode } from '../../domain/addons/run-dispatch.ts';
 
 interface TriggerInstancesRecord {
   id: string;
@@ -133,21 +133,20 @@ export class AddonTriggerInstanceStore {
     return result.changes === 1;
   }
 
-  completeFire(
-    orgId: string,
-    instanceId: string,
-    runKey: string,
-    outcome: TriggerFireOutcomeCode,
-    reason?: string,
-    runId?: string,
-  ): void {
+  completeFire(completion: TriggerFireCompletion): void {
     this.db
       .query(
         `UPDATE addon_trigger_fires
          SET outcome = ?, reason = ?, run_id = ?
          WHERE instance_id = ? AND run_key = ?`,
       )
-      .run(outcome, reason ?? null, runId ?? null, instanceKey(orgId, instanceId), runKey);
+      .run(
+        completion.outcome,
+        completion.reason ?? null,
+        completion.runId ?? null,
+        instanceKey(completion.orgId, completion.instanceId),
+        completion.runKey,
+      );
   }
 
   cleanupFires(olderThan: number): void {

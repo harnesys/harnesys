@@ -9,11 +9,11 @@ export {
   AutomationSourceSchema,
   type AutomationStatus,
   AutomationStatusSchema,
+  globalTriggerKind,
   type ListAutomationKindsResponse,
   ListAutomationKindsResponseSchema,
   type ListAutomationsResponse,
   ListAutomationsResponseSchema,
-  globalTriggerKind,
 } from './automations.ts';
 export {
   type CreateExecutionProfileBody,

@@ -15,9 +15,21 @@ describe('AddonTriggerInstanceStore fire journal', () => {
     try {
       const store = new AddonTriggerInstanceStore(db);
       expect(store.recordFire('org-1/inst-1', 'run-1', 1000)).toBe(true);
-      store.completeFire('org-1', 'org-1/inst-1', 'run-1', 'fired', undefined, 'run-7');
+      store.completeFire({
+        orgId: 'org-1',
+        instanceId: 'org-1/inst-1',
+        runKey: 'run-1',
+        outcome: 'fired',
+        runId: 'run-7',
+      });
       store.recordFire('org-1/inst-1', 'run-2', 2000);
-      store.completeFire('org-1', 'inst-1', 'run-2', 'suppressed', 'limits');
+      store.completeFire({
+        orgId: 'org-1',
+        instanceId: 'inst-1',
+        runKey: 'run-2',
+        outcome: 'suppressed',
+        reason: 'limits',
+      });
       const fires = store.listFires('org-1');
       expect(fires).toEqual([
         {
@@ -46,7 +58,12 @@ describe('AddonTriggerInstanceStore fire journal', () => {
     const db = openDb();
     try {
       const store = new AddonTriggerInstanceStore(db);
-      store.completeFire('org-1', 'org-1/inst-x', 'run-1', 'fired');
+      store.completeFire({
+        orgId: 'org-1',
+        instanceId: 'org-1/inst-x',
+        runKey: 'run-1',
+        outcome: 'fired',
+      });
       expect(store.listFires('org-1')).toEqual([]);
     } finally {
       db.close();

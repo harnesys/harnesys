@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { PLATFORM_TRIGGER_OWNER } from '../../../domain/addons/platform-trigger.ts';
-import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
+import type { TriggerFireCompletion } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import {
   FakeDispatch,
   FakeLocalExecutor,
@@ -18,18 +18,11 @@ import { FireWindowTracker } from './trigger-limits.ts';
 class JournalingTriggers extends InMemoryTriggers {
   readonly reasons = new Map<string, string>();
 
-  override completeFire(
-    orgId: string,
-    instanceId: string,
-    runKey: string,
-    outcome: TriggerFireOutcomeCode,
-    reason?: string,
-    runId?: string,
-  ): void {
-    if (outcome === 'suppressed' && reason !== undefined) {
-      this.reasons.set(runKey, reason);
+  override completeFire(completion: TriggerFireCompletion): void {
+    if (completion.outcome === 'suppressed' && completion.reason !== undefined) {
+      this.reasons.set(completion.runKey, completion.reason);
     }
-    super.completeFire(orgId, instanceId, runKey, outcome, reason, runId);
+    super.completeFire(completion);
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
+import type { TriggerFireCompletion } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import {
   FakeDispatch,
   FakeLocalExecutor,
@@ -14,27 +14,11 @@ import { buildTriggerScripts } from '../trigger-script.fakes.ts';
 import { FireTriggerUseCase } from './fire-trigger.use-case.ts';
 import { FireWindowTracker } from './trigger-limits.ts';
 
-interface Completion {
-  orgId: string;
-  instanceId: string;
-  runKey: string;
-  outcome: TriggerFireOutcomeCode;
-  reason?: string;
-  runId?: string;
-}
-
 class JournalingTriggers extends InMemoryTriggers {
-  readonly completions: Completion[] = [];
+  readonly completions: TriggerFireCompletion[] = [];
 
-  override completeFire(
-    orgId: string,
-    instanceId: string,
-    runKey: string,
-    outcome: TriggerFireOutcomeCode,
-    reason?: string,
-    runId?: string,
-  ): void {
-    this.completions.push({ orgId, instanceId, runKey, outcome, reason, runId });
+  override completeFire(completion: TriggerFireCompletion): void {
+    this.completions.push(completion);
   }
 }
 

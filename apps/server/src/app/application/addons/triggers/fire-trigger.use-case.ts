@@ -235,14 +235,13 @@ export class FireTriggerUseCase {
     outcome: TriggerFireOutcomeCode,
     runId?: string | null,
   ): FireTriggerResult {
-    this.triggers.completeFire(
-      input.orgId,
-      input.instanceId,
-      input.runKey,
+    this.triggers.completeFire({
+      orgId: input.orgId,
+      instanceId: input.instanceId,
+      runKey: input.runKey,
       outcome,
-      undefined,
-      runId ?? undefined,
-    );
+      runId: runId ?? undefined,
+    });
     this.metrics.increment('addon.trigger.fire', {
       orgId: input.orgId,
       addonId: input.addonId,
@@ -286,7 +285,13 @@ export class FireTriggerUseCase {
   }
 
   private suppressed(input: FireTriggerInput, reason: string): FireTriggerResult {
-    this.triggers.completeFire(input.orgId, input.instanceId, input.runKey, 'suppressed', reason);
+    this.triggers.completeFire({
+      orgId: input.orgId,
+      instanceId: input.instanceId,
+      runKey: input.runKey,
+      outcome: 'suppressed',
+      reason,
+    });
     return this.countSuppressed(input, reason);
   }
 

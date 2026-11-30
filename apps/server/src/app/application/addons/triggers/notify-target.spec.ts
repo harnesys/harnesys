@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import type {
+  TriggerFireCompletion,
+  TriggerInstanceRow,
+} from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
 import {
   FakeDispatch,
@@ -23,13 +26,8 @@ const THREAD_INSTANCE = { threadId: 'th1', agentId: 'ag1' };
 class JournalingTriggers extends InMemoryTriggers {
   readonly completions: Array<{ runKey: string; outcome: TriggerFireOutcomeCode }> = [];
 
-  override completeFire(
-    _orgId: string,
-    _instanceId: string,
-    runKey: string,
-    outcome: TriggerFireOutcomeCode,
-  ): void {
-    this.completions.push({ runKey, outcome });
+  override completeFire(completion: TriggerFireCompletion): void {
+    this.completions.push({ runKey: completion.runKey, outcome: completion.outcome });
   }
 }
 

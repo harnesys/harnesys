@@ -21,6 +21,7 @@ import { wireOrgPlugins } from './org-plugin-wiring.ts';
 import { createOrgRunStores } from './org-run-stores.ts';
 import type { OrgRuntime, OrgRuntimeDeps } from './org-runtime.types.ts';
 import { createAgentsResolve } from './org-runtime-agents.ts';
+import { createOrgRuntimeCloser } from './org-runtime-close.ts';
 import { createOrgCompactGuard } from './org-runtime-compact-guard.ts';
 import { compactRequestDepsOf, requestThreadCompact } from './org-runtime-compact-request.ts';
 import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
@@ -48,10 +49,8 @@ import {
   truncateThreadHistory,
   undoThreadCompaction,
 } from './truncate-thread-state.ts';
-import { createWaitTicker, type ThreadSessionRef } from './wait-ticker.ts';
+import { countWaitingRuns, createWaitTicker, type ThreadSessionRef } from './wait-ticker.ts';
 import { reconcileWorkspaces } from './workspace-target.ts';
-
-const WAITING_RUNS_SQL = `SELECT COUNT(*) AS c FROM runs WHERE status = 'waiting' AND wait_fire_at IS NOT NULL`;
 
 export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> {
   const session = openOrgSqlite(deps.layout, deps.orgId);
@@ -258,8 +257,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
       issueExecutions: deps.issueExecutions,
       signals: deps.signals?.store,
     }),
-    countWaitingTimers: () =>
-      (session.sqlite.query(WAITING_RUNS_SQL).get() as { c: number } | undefined)?.c ?? 0,
+    countWaitingTimers: () => countWaitingRuns(session.sqlite),
     releaseGate: () => deps.waitGate?.release(deps.orgId),
   });
 
@@ -292,6 +290,17 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
         { lifecycle: runLifecycle, events: runEvents, sessions: threadSessions, sessionFor },
         threadId,
       ),
+  });
+  const closer = createOrgRuntimeCloser({
+    runtime,
+    plugin,
+    session,
+    engine,
+    claimerOf: () => claimer,
+    threadSessions,
+    targetCache,
+    sessionRequested,
+    sessionRequestedModes,
   });
   return {
     orgId: deps.orgId,
@@ -333,27 +342,6 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     wakeRuns: waitTicker.wake,
     listMcpServers: () => plugin.listMcp(),
     reloadMcp: (serverId, entry) => plugin.applyMcp(serverId, entry),
-    close() {
-      claimer?.stop();
-      engine.stop();
-      dispose();
-    },
-    closeWhenIdle() {
-      claimer?.halt();
-      void engine.whenIdle().then(() => {
-        engine.stop();
-        dispose();
-      });
-    },
+    ...closer,
   };
-
-  function dispose(): void {
-    void runtime.close();
-    void plugin.close();
-    session.close();
-    threadSessions.clear();
-    targetCache.clear();
-    sessionRequested.clear();
-    sessionRequestedModes.clear();
-  }
 }

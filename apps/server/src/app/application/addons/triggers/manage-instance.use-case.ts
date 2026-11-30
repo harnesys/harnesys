@@ -262,7 +262,14 @@ export class ManageTriggerInstanceUseCase {
     return JSON.stringify(config);
   }
   private descriptor(orgId: string, addonId: string, triggerId: string, strict: boolean) {
-    return descriptorFor(this.orgAddons, this.catalog, orgId, addonId, triggerId, strict);
+    return descriptorFor({
+      orgAddons: this.orgAddons,
+      catalog: this.catalog,
+      orgId,
+      addonId,
+      triggerId,
+      requireEnabled: strict,
+    });
   }
 
   private assertTarget(

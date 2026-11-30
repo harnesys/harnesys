@@ -24,6 +24,15 @@ export interface TriggerInstancePatch {
   enabled?: boolean;
 }
 
+export interface TriggerFireCompletion {
+  orgId: string;
+  instanceId: string;
+  runKey: string;
+  outcome: TriggerFireOutcomeCode;
+  reason?: string;
+  runId?: string;
+}
+
 export abstract class TriggerInstanceRepositoryPort {
   abstract list(orgId: string, addonId?: string): TriggerInstanceRow[];
 
@@ -39,14 +48,7 @@ export abstract class TriggerInstanceRepositoryPort {
 
   abstract recordFire(instanceId: string, runKey: string, firedAt: number): boolean;
 
-  completeFire(
-    _orgId: string,
-    _instanceId: string,
-    _runKey: string,
-    _outcome: TriggerFireOutcomeCode,
-    _reason?: string,
-    _runId?: string,
-  ): void {}
+  completeFire(_completion: TriggerFireCompletion): void {}
 
   listFires(_orgId: string, _instanceId?: string, _limit?: number): TriggerFireLogEntry[] {
     return [];

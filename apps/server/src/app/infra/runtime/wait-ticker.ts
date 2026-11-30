@@ -1,3 +1,4 @@
+import type { Database } from 'bun:sqlite';
 import type {
   JsonSchema,
   RunEventStore,
@@ -8,6 +9,12 @@ import type {
 } from 'harnesys';
 import { InMemoryRuntimeState } from 'harnesys';
 import { WAIT_TICK_BATCH, WAIT_TICK_SCAN } from '../../domain/thread/run-wait-timer.ts';
+
+const WAITING_RUNS_SQL = `SELECT COUNT(*) AS c FROM runs WHERE status = 'waiting' AND wait_fire_at IS NOT NULL`;
+
+export function countWaitingRuns(sqlite: Database): number {
+  return (sqlite.query(WAITING_RUNS_SQL).get() as { c: number } | undefined)?.c ?? 0;
+}
 
 export interface WaitTickerDeps {
   lifecycle: RunLifecycleStore;
