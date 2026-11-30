@@ -172,7 +172,7 @@ export const routes: RouteObject[] = [
         children: [
           {
             path: 'fleet',
-            element: <Navigate to="settings/fleet" replace />,
+            element: <Navigate to="settings/hosts" replace />,
           },
           { path: 'settings', element: <SettingsIndexRedirect /> },
           { path: 'settings/:category', element: <SettingsPage /> },

@@ -1,4 +1,4 @@
-import { CloudIcon, GitBranchIcon, HardDriveIcon, StarIcon } from 'lucide-react';
+import { CloudIcon, GitBranchIcon, HardDriveIcon, ServerIcon, StarIcon } from 'lucide-react';
 import type { SourceDistributionKind } from '@/shared/api/sources';
 import { cn } from '@/shared/lib/utils';
 import { FolderTypeIcon } from '@/shared/ui/icons';
@@ -18,6 +18,9 @@ function DistributionBadge({
 }) {
   if (kind === 'addon-cloud') {
     return <BadgeIcon icon={CloudIcon} color="text-sky-500/75" />;
+  }
+  if (kind === 'ssh') {
+    return <BadgeIcon icon={ServerIcon} color="text-teal-500/75" />;
   }
   if (hasGit) {
     return (

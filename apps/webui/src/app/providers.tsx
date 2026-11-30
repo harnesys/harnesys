@@ -4,6 +4,7 @@ import { EulaGate } from '@/app/eula-gate';
 import { QueryProvider } from '@/app/query-provider';
 import { SessionGate } from '@/app/session-gate';
 import { AppUpdateCheck } from '@/features/app-update/app-update-check';
+import { PwaToaster } from '@/features/pwa';
 import { OrgProvider } from '@/features/switch-org/org-context';
 import { enableSystemNotifications } from '@/shared/lib/system-notification';
 import { ThemeProvider } from '@/shared/ui/theme-provider';
@@ -29,6 +30,7 @@ export function Providers({ children }: { children: ReactNode }) {
               <Toaster>
                 {children}
                 <AppUpdateCheck />
+                <PwaToaster />
               </Toaster>
             </OrgProvider>
           </SessionGate>

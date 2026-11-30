@@ -22,6 +22,7 @@ import {
   SettingsSave,
   SettingsSection,
 } from '@/shared/ui/settings-kit';
+import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
 
 const KIND_ITEMS = [
@@ -181,13 +182,13 @@ export function VaultPane({ orgId }: { orgId: string }) {
           </Select>
         </SettingsField>
         <SettingsField label="Value" htmlFor="vault-value" error={error}>
-          <Input
+          <Textarea
             id="vault-value"
-            type={kind === 'secret' ? 'password' : 'text'}
             value={value}
             autoComplete="off"
-            className="font-mono"
-            placeholder={kind === 'secret' ? '••••••••' : 'https://example.com'}
+            spellCheck={false}
+            className="max-h-40 min-h-20 font-mono"
+            placeholder={kind === 'secret' ? 'Paste the secret value' : 'https://example.com'}
             onChange={(event) => setValue(event.target.value)}
           />
         </SettingsField>
@@ -333,20 +334,14 @@ function VaultRow({
         </Button>
       }
     >
-      <div className="flex items-center gap-2 px-1 pt-1">
-        <Input
-          type={secret ? 'password' : 'text'}
+      <div className="flex items-start gap-2 px-1 pt-1">
+        <Textarea
           value={draft}
           placeholder={secret ? 'New value' : 'Value'}
           autoComplete="off"
-          className="font-mono"
+          spellCheck={false}
+          className="max-h-32 min-h-16 font-mono text-xs"
           onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && draft.length > 0) {
-              event.preventDefault();
-              onUpdate(draft);
-            }
-          }}
           data-testid={`vault-value-${entry.name}`}
         />
         <Button

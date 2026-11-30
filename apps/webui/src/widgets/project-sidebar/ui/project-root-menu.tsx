@@ -100,7 +100,12 @@ export function ProjectRootMenuItems({
   const isRoot = dirPath === '';
   const hasGit = project?.hasGit === true;
   const hasRemote = project?.gitRemote != null;
-  const mayHaveGit = project ? project.driver === 'host-bound' || hasGit : false;
+  const mayHaveGit = project
+    ? project.capabilities.git && (project.driver === 'host-bound' || hasGit)
+    : false;
+  const canRefreshManually = project
+    ? project.capabilities.files && !project.capabilities.watch
+    : false;
   const isCloud = project?.driver === 'addon-cloud';
   const refreshMutation = useMutation({
     mutationFn: async (): Promise<{ conflicts?: string[] } | undefined> => {
@@ -156,6 +161,15 @@ export function ProjectRootMenuItems({
     } catch {
       toast.add({ title: 'Could not copy path' });
     }
+  };
+  const refreshTree = () => {
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) }),
+      queryClient.invalidateQueries({ queryKey: ['source-file-content', projectId] }),
+      queryClient.invalidateQueries({ queryKey: ['source-files', projectId] }),
+    ]).then(() => {
+      toast.add({ title: 'Refreshed' });
+    });
   };
   return (
     <>
@@ -247,6 +261,12 @@ export function ProjectRootMenuItems({
           <ScanSearchIcon className="size-3.5" />
           Reveal in Finder
         </DropdownMenuItem>
+        {canRefreshManually ? (
+          <DropdownMenuItem data-testid="project-tree-refresh" onClick={refreshTree}>
+            <RefreshCwIcon className="size-3.5" />
+            Refresh
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuGroup>
       {isRoot && mayHaveGit ? (
         <>

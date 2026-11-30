@@ -1,5 +1,7 @@
 import type {
+  HostView,
   Source,
+  SourceCapabilities,
   SourceDistribution,
   SourceDistributionKind,
   SourceHostStatus,
@@ -12,7 +14,9 @@ import { selfNodeCached } from './fleet';
 import { authenticatedFetch } from './session';
 
 export type {
+  HostView,
   Source,
+  SourceCapabilities,
   SourceDistribution,
   SourceDistributionKind,
   SourceHostStatus,
@@ -166,6 +170,20 @@ export function attachGit(orgId: string, input: AttachGitInput): Promise<Source>
   });
 }
 
+export interface AttachSshSourceInput {
+  connectionId: string;
+  remotePath: string;
+  name?: string;
+  uiVisibility?: 'org' | 'host';
+}
+
+export function attachSshSource(orgId: string, input: AttachSshSourceInput): Promise<Source> {
+  return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/sources/attach-ssh`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export function refreshGitSource(
   orgId: string,
   sourceId: string,
@@ -277,12 +295,19 @@ export function sourceBoundHostId(source: Source): string | null {
   return source.distribution.kind === 'host-bound' ? source.distribution.hostId : null;
 }
 
-export function sourceDisplayPath(source: Source): string {
+export function sourceDisplayPath(source: Source, hosts: readonly HostView[] = []): string {
   if (source.distribution.kind === 'host-bound') {
     return `host:${source.distribution.hostId}`;
   }
   if (source.distribution.kind === 'ssh') {
-    return source.distribution.remotePath;
+    const { connectionId, remotePath } = source.distribution;
+    const host = hosts.find((item) => item.connection?.id === connectionId);
+    const summary = host?.connection?.summary;
+    if (summary) {
+      const port = summary.port === 22 ? '' : `:${summary.port}`;
+      return `${summary.username}@${summary.host}${port}:${remotePath}`;
+    }
+    return host ? `${host.name}:${remotePath}` : remotePath;
   }
   return `remote:${source.distribution.remoteFolderId}`;
 }

@@ -250,6 +250,8 @@ export function TerminalView({ sessionId, projectId }: { sessionId: string; proj
         title={session?.title ?? 'Terminal'}
         origin={session?.origin ?? 'user'}
         cwd={session?.cwd ?? ''}
+        {...(session?.target === undefined ? {} : { target: session.target })}
+        {...(session?.hostId === undefined ? {} : { hostId: session.hostId })}
         status={status}
         exitCode={exitCode}
         readOnly={readOnly}

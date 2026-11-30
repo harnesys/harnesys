@@ -11,8 +11,8 @@ export function useStudioNavigation() {
     openOrg() {
       void navigate(studioPath.org(orgId));
     },
-    openFleet() {
-      void navigate(studioPath.fleet(orgId));
+    openHosts() {
+      void navigate(studioPath.hosts(orgId));
     },
     openUsage() {
       void navigate(studioPath.usage(orgId));

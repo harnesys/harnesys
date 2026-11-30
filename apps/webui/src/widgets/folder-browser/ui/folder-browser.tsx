@@ -15,6 +15,7 @@ export interface FolderBrowserHandle {
 export interface FolderBrowserProps {
   orgId?: string;
   hostId?: string;
+  connectionId?: string;
   invalid?: boolean;
   autoFocus?: boolean;
   inputId?: string;
@@ -37,6 +38,7 @@ export interface FolderBrowserProps {
 export function FolderBrowser({
   orgId,
   hostId,
+  connectionId,
   invalid,
   autoFocus = false,
   inputId,
@@ -71,11 +73,12 @@ export function FolderBrowser({
   );
 
   const listingQuery = useQuery({
-    queryKey: ['host-dirs', resolvedOrgId ?? '', hostId ?? null, dirPath],
+    queryKey: ['host-dirs', resolvedOrgId ?? '', hostId ?? null, connectionId ?? null, dirPath],
     queryFn: () =>
       browseDirs(resolvedOrgId ?? '', {
         ...(dirPath ? { path: dirPath } : {}),
         ...(hostId ? { hostId } : {}),
+        ...(connectionId ? { connectionId } : {}),
       }),
     enabled: Boolean(resolvedOrgId),
   });
@@ -109,7 +112,11 @@ export function FolderBrowser({
 
   const createMutation = useMutation({
     mutationFn: (path: string) =>
-      createDir(resolvedOrgId ?? '', { path, ...(hostId ? { hostId } : {}) }),
+      createDir(resolvedOrgId ?? '', {
+        path,
+        ...(hostId ? { hostId } : {}),
+        ...(connectionId ? { connectionId } : {}),
+      }),
     onSuccess: () => {
       setCreating(false);
       setNewName('');

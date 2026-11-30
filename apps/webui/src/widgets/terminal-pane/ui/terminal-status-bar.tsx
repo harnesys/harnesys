@@ -25,6 +25,8 @@ export function TerminalStatusBar({
   title,
   origin,
   cwd,
+  target,
+  hostId,
   status,
   exitCode,
   readOnly,
@@ -35,6 +37,8 @@ export function TerminalStatusBar({
   title: string;
   origin: TerminalSessionOrigin;
   cwd: string;
+  target?: string;
+  hostId?: string;
   status: TerminalConnectionStatus;
   exitCode: number | null;
   readOnly: boolean;
@@ -67,6 +71,15 @@ export function TerminalStatusBar({
       >
         {origin}
       </span>
+      {hostId !== undefined || target?.startsWith('ssh:') ? (
+        <span
+          title={`Running over ${target ?? 'ssh'}`}
+          data-testid="terminal-status-target"
+          className="max-w-40 shrink-0 truncate rounded bg-muted px-1 py-px text-[9px] text-muted-foreground tracking-wide"
+        >
+          ssh · {title}
+        </span>
+      ) : null}
       <span title={title} className="max-w-48 shrink-0 truncate px-1 text-foreground/80">
         {title}
       </span>

@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
 import type { ProjectSettingsCategory } from '../model/project-settings-nav.ts';
 import { ProjectSettingsCategoryPanes } from './project-settings-category-panes.tsx';
-import { ProjectSettingsNav } from './project-settings-nav.tsx';
+import { isProjectSettingsCategoryAvailable, ProjectSettingsNav } from './project-settings-nav.tsx';
 
 const DIALOG_CLASS =
   'flex min-h-0 h-[min(78vh,48rem)] w-full max-w-4xl sm:max-w-4xl overflow-hidden';
@@ -38,10 +38,20 @@ export function ProjectSettingsDialog({
       title: project ? `${project.name} · Source settings` : 'Source settings',
     });
   }, [project]);
+  useEffect(() => {
+    if (project && !isProjectSettingsCategoryAvailable(category, project.capabilities)) {
+      setCategory('general');
+    }
+  }, [project, category]);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
       <div className="flex min-h-0 min-w-0 flex-1 gap-4">
-        <ProjectSettingsNav category={category} onSelect={setCategory} className="pr-1" />
+        <ProjectSettingsNav
+          category={category}
+          capabilities={project?.capabilities ?? null}
+          onSelect={setCategory}
+          className="pr-1"
+        />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {project ? (
             <p
@@ -53,6 +63,7 @@ export function ProjectSettingsDialog({
           ) : null}
           <ProjectSettingsCategoryPanes
             category={category}
+            capabilities={project?.capabilities ?? null}
             projectId={projectId}
             onClose={() => onResolve?.()}
           />

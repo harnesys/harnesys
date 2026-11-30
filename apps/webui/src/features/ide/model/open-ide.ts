@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { deskTerminalsKey, useDeskStore } from '@/features/desk';
 import { type FileRef, fileRefProjectId } from '@/features/open-file';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { createTerminal } from '@/shared/api/terminals';
+import { createHostTerminal, createTerminal } from '@/shared/api/terminals';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { studioPath } from '@/shared/config/routes';
@@ -140,5 +140,20 @@ export function useOpenNewTerminal() {
         return session;
       }),
     [openTerminalTab, queryClient],
+  );
+}
+
+export function useOpenHostTerminal() {
+  const openTerminalTab = useOpenTerminalTab();
+  const queryClient = useQueryClient();
+  const routeOrgId = useOrgId() ?? '';
+  return useCallback(
+    (orgId: string, connectionId: string, cwd?: string, purpose?: 'logs') =>
+      createHostTerminal(orgId, connectionId, cwd, purpose).then((session) => {
+        void queryClient.invalidateQueries({ queryKey: deskTerminalsKey });
+        openTerminalTab(routeOrgId || '', session.id);
+        return session;
+      }),
+    [openTerminalTab, queryClient, routeOrgId],
   );
 }

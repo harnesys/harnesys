@@ -53,7 +53,9 @@ export function ExplorerContent({
   const qc = useQueryClient();
   const projects = useProjects().data ?? [];
   const project = projects.find((row) => row.id === projectId);
-  const mayHaveGit = project ? project.driver === 'host-bound' || project.hasGit : false;
+  const mayHaveGit = project
+    ? project.capabilities.git && (project.driver === 'host-bound' || project.hasGit)
+    : false;
   const draft = useExplorerDraftStore((store) => store.draft);
   const createDraft = draft?.projectId === projectId ? draft : null;
   const startCreate = useExplorerDraftStore((store) => store.start);

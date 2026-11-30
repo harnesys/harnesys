@@ -27,11 +27,11 @@ export function ShellFrame() {
                 Desk
               </Link>
               <Link
-                to={studioPath.fleet(orgId)}
+                to={studioPath.hosts(orgId)}
                 className="rounded-md px-2.5 py-1.5 text-sidebar-foreground text-sm hover:bg-sidebar-accent"
-                data-testid="shell-fleet-link"
+                data-testid="shell-hosts-link"
               >
-                Fleet
+                Hosts
               </Link>
             </>
           ) : null}

@@ -1,6 +1,5 @@
 import type {
   MaterializationState,
-  SourceDistributionKind,
   SourceHostNodeStatus,
   SourceHostStatus,
 } from '@harnesys/contracts';
@@ -33,10 +32,7 @@ export function nodeRoleLabel(role: 'relay' | 'worker' | undefined): string {
   return 'Node';
 }
 
-export function detailCopy(
-  row: SourceHostStatus,
-  distributionKind: SourceDistributionKind,
-): string {
+export function detailCopy(row: SourceHostStatus, isMirrored: boolean): string {
   if (row.errorCode) {
     return row.errorCode;
   }
@@ -46,16 +42,14 @@ export function detailCopy(
   if (row.refreshRequired) {
     return 'Provider changed elsewhere; refresh required';
   }
-  if (row.materialization === 'absent' && distributionKind !== 'host-bound') {
+  if (row.materialization === 'absent' && isMirrored) {
     return 'Node not prepared yet';
   }
   if (row.stale) {
     return 'Last confirmed state; node is not online';
   }
   if (row.materialization === 'ready') {
-    return distributionKind === 'host-bound'
-      ? 'Directory confirmed ready'
-      : 'Mirror confirmed ready';
+    return isMirrored ? 'Mirror confirmed ready' : 'Directory confirmed ready';
   }
   if (row.materialization === 'materializing') {
     return 'Materialization in progress';

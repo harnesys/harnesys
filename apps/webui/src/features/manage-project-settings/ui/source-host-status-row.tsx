@@ -1,4 +1,4 @@
-import type { FleetNode, SourceDistributionKind, SourceHostStatus } from '@harnesys/contracts';
+import type { FleetNode, SourceHostStatus } from '@harnesys/contracts';
 import { LockIcon } from 'lucide-react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
@@ -16,11 +16,14 @@ import {
 export interface HostStatusRowProps {
   row: SourceHostStatus;
   node: FleetNode | undefined;
-  distributionKind: SourceDistributionKind;
+  hostName?: string;
+  hostRole?: string;
+  isMirrored: boolean;
   showActions: boolean;
   isOrigin: boolean;
   canAllow: boolean;
   allowed: boolean;
+  allowedHint: string;
   allowBusy: boolean;
   onToggleAllowed: (next: boolean) => void;
   onPrepare?: () => void;
@@ -33,11 +36,14 @@ export interface HostStatusRowProps {
 export function HostStatusRow({
   row,
   node,
-  distributionKind,
+  hostName,
+  hostRole,
+  isMirrored,
   showActions,
   isOrigin,
   canAllow,
   allowed,
+  allowedHint,
   allowBusy,
   onToggleAllowed,
   onPrepare,
@@ -47,22 +53,18 @@ export function HostStatusRow({
   actionError,
 }: HostStatusRowProps) {
   const timeZone = useOrgTimeZone();
-  const name = node?.name ?? shortId(row.hostId);
-  const role = nodeRoleLabel(node?.role);
-  const detail = detailCopy(row, distributionKind);
+  const name = hostName ?? node?.name ?? shortId(row.hostId);
+  const role = hostRole ?? nodeRoleLabel(node?.role);
+  const detail = detailCopy(row, isMirrored);
+  const needsPrepare =
+    row.materialization === 'absent' || row.materialization === 'failed' || row.refreshRequired;
   const canPrepare =
-    onPrepare &&
-    row.nodeStatus === 'online' &&
-    (row.materialization === 'absent' ||
-      row.materialization === 'failed' ||
-      (distributionKind !== 'host-bound' && row.refreshRequired)) &&
-    !preparing &&
-    !refreshing;
+    Boolean(onPrepare) && row.nodeStatus === 'online' && needsPrepare && !preparing && !refreshing;
   const canRefresh =
-    distributionKind !== 'host-bound' &&
-    onRefresh &&
+    Boolean(onRefresh) &&
     row.nodeStatus === 'online' &&
     row.materialization === 'ready' &&
+    !row.refreshRequired &&
     !preparing &&
     !refreshing;
   return (
@@ -103,6 +105,7 @@ export function HostStatusRow({
           isOrigin={isOrigin}
           canAllow={canAllow}
           allowed={allowed}
+          hint={allowedHint}
           busy={allowBusy}
           onToggle={onToggleAllowed}
         />
@@ -222,12 +225,14 @@ function AllowedCell({
   isOrigin,
   canAllow,
   allowed,
+  hint,
   busy,
   onToggle,
 }: {
   isOrigin: boolean;
   canAllow: boolean;
   allowed: boolean;
+  hint: string;
   busy: boolean;
   onToggle: (next: boolean) => void;
 }) {
@@ -235,12 +240,7 @@ function AllowedCell({
     return <Switch checked disabled aria-label="Origin host is always allowed" />;
   }
   if (!canAllow) {
-    return (
-      <LockIcon
-        className="size-3.5 text-muted-foreground"
-        aria-label="Add a git remote to allow other hosts"
-      />
-    );
+    return <LockIcon className="size-3.5 text-muted-foreground" aria-label={hint} />;
   }
   return (
     <Switch

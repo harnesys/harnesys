@@ -32,7 +32,7 @@ function PromoteCollapsible({
   );
 }
 
-interface FleetPromoteStartProps {
+interface PromoteStartProps {
   nodes: FleetNode[];
   promoteNodeId: string;
   onPromoteNodeIdChange: (value: string) => void;
@@ -43,7 +43,7 @@ interface FleetPromoteStartProps {
   onStart: () => void;
 }
 
-export function FleetPromoteStartSection({
+export function PromoteStartSection({
   nodes,
   promoteNodeId,
   onPromoteNodeIdChange,
@@ -52,10 +52,10 @@ export function FleetPromoteStartSection({
   promoteToken,
   busy,
   onStart,
-}: FleetPromoteStartProps) {
+}: PromoteStartProps) {
   const workers = nodes.filter((node) => node.role === 'worker');
   return (
-    <PromoteCollapsible action="Promote relay" testId="fleet-promote">
+    <PromoteCollapsible action="Promote relay" testId="hosts-promote">
       <p className="text-muted-foreground text-xs leading-relaxed">
         Move the server role to another machine. The target becomes relay; this machine stays a
         worker after the target accepts.
@@ -73,7 +73,7 @@ export function FleetPromoteStartSection({
             }
           }}
         >
-          <SelectTrigger id="promote-node" className="w-full" data-testid="promote-node-select">
+          <SelectTrigger id="promote-node" className="w-full" data-testid="hosts-promote-node">
             <SelectValue placeholder="Select worker..." />
           </SelectTrigger>
           <SelectContent>
@@ -91,7 +91,7 @@ export function FleetPromoteStartSection({
           value={promoteUrl}
           onChange={(event) => onPromoteUrlChange(event.target.value)}
           placeholder="https://relay.example"
-          data-testid="promote-url"
+          data-testid="hosts-promote-url"
         />
       </SettingsField>
       <Button
@@ -101,14 +101,14 @@ export function FleetPromoteStartSection({
         className="w-fit"
         disabled={busy || workers.length === 0}
         onClick={() => void onStart()}
-        data-testid="promote-start"
+        data-testid="hosts-promote-start"
       >
         Start promote
       </Button>
       {promoteToken ? (
         <p
           className="wrap-anywhere rounded-md border bg-muted/30 px-3 py-2 font-mono text-xs"
-          data-testid="promote-token"
+          data-testid="hosts-promote-token"
         >
           Token: {promoteToken}
         </p>
@@ -117,7 +117,7 @@ export function FleetPromoteStartSection({
   );
 }
 
-interface FleetPromoteAcceptProps {
+interface PromoteAcceptProps {
   acceptFrom: string;
   onAcceptFromChange: (value: string) => void;
   acceptToken: string;
@@ -126,16 +126,16 @@ interface FleetPromoteAcceptProps {
   onAccept: () => void;
 }
 
-export function FleetPromoteAcceptSection({
+export function PromoteAcceptSection({
   acceptFrom,
   onAcceptFromChange,
   acceptToken,
   onAcceptTokenChange,
   busy,
   onAccept,
-}: FleetPromoteAcceptProps) {
+}: PromoteAcceptProps) {
   return (
-    <PromoteCollapsible action="Accept promote" testId="fleet-promote-accept">
+    <PromoteCollapsible action="Accept promote" testId="hosts-promote-accept">
       <p className="text-muted-foreground text-xs leading-relaxed">
         Become the relay for this organization. Paste the token issued on the current server.
       </p>
@@ -144,7 +144,7 @@ export function FleetPromoteAcceptSection({
           id="accept-from"
           value={acceptFrom}
           onChange={(event) => onAcceptFromChange(event.target.value)}
-          data-testid="promote-accept-from"
+          data-testid="hosts-promote-accept-from"
         />
       </SettingsField>
       <SettingsField label="Promote token" htmlFor="accept-token">
@@ -152,7 +152,7 @@ export function FleetPromoteAcceptSection({
           id="accept-token"
           value={acceptToken}
           onChange={(event) => onAcceptTokenChange(event.target.value)}
-          data-testid="promote-accept-token"
+          data-testid="hosts-promote-accept-token"
         />
       </SettingsField>
       <Button
@@ -162,7 +162,7 @@ export function FleetPromoteAcceptSection({
         className="w-fit"
         disabled={busy}
         onClick={() => void onAccept()}
-        data-testid="promote-accept"
+        data-testid="hosts-promote-accept"
       >
         Accept promote
       </Button>

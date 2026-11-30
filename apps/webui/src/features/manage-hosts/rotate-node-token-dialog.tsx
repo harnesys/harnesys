@@ -20,7 +20,7 @@ export function openRotateNodeTokenDialog(data: RotateResultData): Promise<void>
       data,
       className: 'sm:max-w-lg',
       cancellable: false,
-      testId: 'fleet-rotate-result-dialog',
+      testId: 'hosts-rotate-result-dialog',
     })
     .then(() => undefined);
 }
@@ -46,17 +46,17 @@ function RotateNodeTokenDialog({ onResolve, data }: DialogComponentProps<void, R
       </p>
       <dl
         className="grid gap-1.5 rounded-md border bg-background p-3 font-mono text-xs"
-        data-testid="fleet-rotate-secret"
+        data-testid="hosts-rotate-secret"
       >
         <RotateField label="Node token" value={token} highlight />
         <RotateField label="Ticket key" value={ticketKey} />
       </dl>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={copy} data-testid="fleet-rotate-copy">
+        <Button type="button" variant="outline" onClick={copy} data-testid="hosts-rotate-copy">
           {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
           {copied ? 'Copied' : 'Copy token'}
         </Button>
-        <Button type="button" onClick={() => onResolve?.()} data-testid="fleet-rotate-done">
+        <Button type="button" onClick={() => onResolve?.()} data-testid="hosts-rotate-done">
           Done
         </Button>
       </DialogFooter>

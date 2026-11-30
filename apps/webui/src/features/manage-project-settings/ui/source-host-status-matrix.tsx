@@ -1,7 +1,13 @@
-import type { SourceDistributionKind } from '@harnesys/contracts';
+import type { HostView } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { fleetNodesQuery, watchFleetChanged, watchMaterializationChanged } from '@/shared/api';
+import {
+  fleetNodesQuery,
+  hostsQuery,
+  watchFleetChanged,
+  watchHostsChanged,
+  watchMaterializationChanged,
+} from '@/shared/api';
 import { refreshOrgAddonSource } from '@/shared/api/addon-sources';
 import {
   listSources,
@@ -16,7 +22,6 @@ import { availabilityActionError, HostStatusRow } from './source-host-status-row
 interface SourceHostStatusMatrixProps {
   orgId: string;
   sourceId: string;
-  distributionKind: SourceDistributionKind;
   hasRemote: boolean;
   originHostId: string | null;
 }
@@ -24,7 +29,6 @@ interface SourceHostStatusMatrixProps {
 export function SourceHostStatusMatrix({
   orgId,
   sourceId,
-  distributionKind,
   hasRemote,
   originHostId,
 }: SourceHostStatusMatrixProps) {
@@ -38,6 +42,16 @@ export function SourceHostStatusMatrix({
   const source = sourcesQuery.data?.sources.find((item) => item.id === sourceId) ?? null;
   const allowlist = source?.availability.hostIds ?? [];
   const { data: nodes = [] } = useQuery(fleetNodesQuery);
+  const { data: hosts = [] } = useQuery({
+    ...hostsQuery(orgId),
+    enabled: Boolean(orgId) && source?.distribution.kind === 'ssh',
+  });
+  const sshHostByConnection = new Map<string, HostView>();
+  for (const host of hosts) {
+    if (host.kind === 'ssh' && host.connection !== undefined) {
+      sshHostByConnection.set(host.connection.id, host);
+    }
+  }
   const [live, setLive] = useState(false);
   const prepareMutation = useMutation({
     mutationFn: (hostId: string) => prepareGitSource(orgId, sourceId, hostId),
@@ -65,8 +79,9 @@ export function SourceHostStatusMatrix({
       void queryClient.invalidateQueries({ queryKey: sourceHostStatusQueryKey(orgId, sourceId) });
     },
   });
-  const isMirrored = distributionKind !== 'host-bound';
-  const showActions = isMirrored || hasRemote;
+  const isMirrored = source?.distribution.kind === 'addon-cloud';
+  const supportsGit = source?.capabilities.git === true;
+  const showActions = supportsGit && (isMirrored || hasRemote);
 
   useEffect(() => {
     if (!orgId || !sourceId) {
@@ -100,9 +115,14 @@ export function SourceHostStatusMatrix({
         },
       },
     );
+    const stopHosts = watchHostsChanged(orgId, invalidate, {
+      onOpen: () => setLive(true),
+      onError: () => setLive(false),
+    });
     return () => {
       stopFleet();
       stopMat();
+      stopHosts();
     };
   }, [orgId, sourceId, queryClient]);
 
@@ -115,7 +135,7 @@ export function SourceHostStatusMatrix({
         <h2 className="font-medium text-sm">Availability by node</h2>
         <span className="text-muted-foreground text-xs">{live ? 'Live' : 'Reconnect pending'}</span>
       </div>
-      {distributionKind === 'host-bound' ? (
+      {!isMirrored && supportsGit ? (
         <p className="text-muted-foreground text-xs">
           The origin host is always allowed. Other hosts can clone only when a git remote is set —
           toggle them in the Allowed column.
@@ -148,50 +168,60 @@ export function SourceHostStatusMatrix({
             </tr>
           </thead>
           <tbody>
-            {statuses.map((row) => (
-              <HostStatusRow
-                key={row.hostId}
-                row={row}
-                node={nodeById.get(row.hostId)}
-                distributionKind={distributionKind}
-                showActions={showActions}
-                isOrigin={row.hostId === originHostId}
-                canAllow={isMirrored || hasRemote}
-                allowed={allowlist.includes(row.hostId)}
-                allowBusy={
-                  availabilityMutation.isPending &&
-                  availabilityMutation.variables?.includes(row.hostId) === true
-                }
-                onToggleAllowed={(next) => {
-                  const nextIds = next
-                    ? [...allowlist, row.hostId]
-                    : allowlist.filter((id) => id !== row.hostId);
-                  availabilityMutation.mutate(nextIds);
-                }}
-                preparing={prepareMutation.isPending && prepareMutation.variables === row.hostId}
-                refreshing={refreshMutation.isPending && refreshMutation.variables === row.hostId}
-                onPrepare={
-                  showActions
-                    ? () => {
-                        prepareMutation.mutate(row.hostId);
-                      }
-                    : undefined
-                }
-                onRefresh={
-                  isMirrored
-                    ? () => {
-                        refreshMutation.mutate(row.hostId);
-                      }
-                    : undefined
-                }
-                actionError={availabilityActionError({
-                  prepare: prepareMutation,
-                  refresh: refreshMutation,
-                  availability: availabilityMutation,
-                  hostId: row.hostId,
-                })}
-              />
-            ))}
+            {statuses.map((row) => {
+              const sshHost = sshHostByConnection.get(row.hostId);
+              return (
+                <HostStatusRow
+                  key={row.hostId}
+                  row={row}
+                  node={nodeById.get(row.hostId)}
+                  hostName={sshHost?.name}
+                  hostRole={sshHost ? 'SSH connection' : undefined}
+                  isMirrored={isMirrored}
+                  showActions={showActions}
+                  isOrigin={row.hostId === originHostId}
+                  canAllow={showActions}
+                  allowed={allowlist.includes(row.hostId)}
+                  allowedHint={
+                    supportsGit
+                      ? 'Add a git remote to allow other hosts'
+                      : 'Availability does not apply to this source'
+                  }
+                  allowBusy={
+                    availabilityMutation.isPending &&
+                    availabilityMutation.variables?.includes(row.hostId) === true
+                  }
+                  onToggleAllowed={(next) => {
+                    const nextIds = next
+                      ? [...allowlist, row.hostId]
+                      : allowlist.filter((id) => id !== row.hostId);
+                    availabilityMutation.mutate(nextIds);
+                  }}
+                  preparing={prepareMutation.isPending && prepareMutation.variables === row.hostId}
+                  refreshing={refreshMutation.isPending && refreshMutation.variables === row.hostId}
+                  onPrepare={
+                    showActions
+                      ? () => {
+                          prepareMutation.mutate(row.hostId);
+                        }
+                      : undefined
+                  }
+                  onRefresh={
+                    isMirrored
+                      ? () => {
+                          refreshMutation.mutate(row.hostId);
+                        }
+                      : undefined
+                  }
+                  actionError={availabilityActionError({
+                    prepare: prepareMutation,
+                    refresh: refreshMutation,
+                    availability: availabilityMutation,
+                    hostId: row.hostId,
+                  })}
+                />
+              );
+            })}
             {statuses.length === 0 && !statusQuery.isPending ? (
               <tr>
                 <td className="px-3 py-3 text-muted-foreground" colSpan={showActions ? 7 : 6}>

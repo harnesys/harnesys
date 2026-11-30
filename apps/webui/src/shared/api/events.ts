@@ -22,6 +22,7 @@ import type {
   TerminalWatchEvent,
 } from '@harnesys/studio-shared';
 import { env } from '@/shared/config/env';
+import type { HostJobChangedFrame, HostsChangedFrame } from './hosts';
 import { watchEventSource } from './sse';
 
 export { watchEventSource };
@@ -277,7 +278,42 @@ export function watchFleetChanged(
     options,
   );
 }
-
+function watchHostFrame<T extends { orgId: string }>(
+  event: string,
+  orgId: string,
+  onFrame: (frame: T) => void,
+  options?: { onOpen?: () => void; onError?: () => void },
+): () => void {
+  return watchEventSource(
+    eventsWatchUrl,
+    event,
+    (data) => {
+      try {
+        const frame = JSON.parse(data) as T;
+        if (frame.orgId === orgId) {
+          onFrame(frame);
+        }
+      } catch {
+        return;
+      }
+    },
+    { orgId, ...options },
+  );
+}
+export function watchHostsChanged(
+  orgId: string,
+  onEvent: () => void,
+  options?: { onOpen?: () => void; onError?: () => void },
+): () => void {
+  return watchHostFrame<HostsChangedFrame>('hosts-changed', orgId, () => onEvent(), options);
+}
+export function watchHostJobChanged(
+  orgId: string,
+  onFrame: (frame: HostJobChangedFrame) => void,
+  options?: { onOpen?: () => void; onError?: () => void },
+): () => void {
+  return watchHostFrame<HostJobChangedFrame>('host-job-changed', orgId, onFrame, options);
+}
 export function watchMaterializationChanged(
   orgId: string,
   onEvent: (frame: EventsWatchMaterializationFrame) => void,

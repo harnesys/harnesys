@@ -1,30 +1,57 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlusIcon, SquareTerminalIcon } from 'lucide-react';
 import { useProjects } from '@/entities/project';
 import { deskTerminalsKey, useOrgTerminals } from '@/features/desk';
 import { useIdeStore, useOpenNewTerminal, useOpenTerminalTab } from '@/features/ide';
+import { useOpenHostTerminal } from '@/features/ide/model/open-ide';
+import { connectionStatusLabel, connectionStatusTone } from '@/features/manage-hosts/host-status';
+import { hostsQuery } from '@/shared/api/hosts';
 import {
   deleteOrgTerminal,
   deleteTerminal,
+  isHostTerminalError,
   renameOrgTerminal,
   renameTerminal,
   stopOrgTerminal,
   stopTerminal,
   type TerminalSessionRecord,
-} from '@/shared/api';
+} from '@/shared/api/terminals';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { Button } from '@/shared/ui/button';
+import { RowChip } from '@/shared/ui/capability-rows';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
 import { SidebarEmpty } from './sidebar-empty';
 import { TerminalRow } from './terminal-row';
+
+function showCreateError(error: unknown, openHosts: () => void): void {
+  const description = error instanceof Error ? error.message : undefined;
+  if (isHostTerminalError(error)) {
+    toast.add({
+      type: 'error',
+      title: 'Failed to create terminal',
+      description,
+      actionProps: { children: 'Open Hosts', onClick: openHosts },
+      data: { onClick: openHosts },
+    });
+    return;
+  }
+  toast.add({ type: 'error', title: 'Failed to create terminal', description });
+}
+
+function isOrgLevelTerminal(session: TerminalSessionRecord): boolean {
+  return session.origin === 'agent' || session.projectId === '';
+}
 
 function TerminalCreateMenu({
   trigger,
@@ -33,37 +60,68 @@ function TerminalCreateMenu({
   trigger: React.ReactElement;
   onCreated?: () => void;
 }) {
+  const orgId = useOrgId() ?? '';
   const openNewTerminal = useOpenNewTerminal();
-  const projectQuery = useProjects();
-  const projects = projectQuery.data ?? [];
+  const openHostTerminal = useOpenHostTerminal();
+  const { openHosts } = useStudioNavigation();
+  const projects = useProjects().data ?? [];
+  const hosts = (useQuery(hostsQuery(orgId)).data ?? []).flatMap((host) =>
+    host.kind === 'ssh' && host.connection !== undefined
+      ? [{ id: host.id, name: host.name, connection: host.connection }]
+      : [],
+  );
+  const run = (open: () => Promise<unknown>) => {
+    void open().catch((error: unknown) => showCreateError(error, openHosts));
+    onCreated?.();
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={trigger} />
-      <DropdownMenuContent align="start" className="min-w-44">
-        <DropdownMenuGroup>
-          {projects.length === 0 ? (
-            <DropdownMenuItem disabled>No sources</DropdownMenuItem>
-          ) : (
-            projects.map((project) => (
+      <DropdownMenuContent align="start" className="min-w-48">
+        {projects.length === 0 && hosts.length === 0 ? (
+          <DropdownMenuItem disabled>
+            Open a shell in one of your sources or hosts.
+          </DropdownMenuItem>
+        ) : null}
+        {projects.length > 0 ? (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Sources</DropdownMenuLabel>
+            {projects.map((project) => (
               <DropdownMenuItem
                 key={project.id}
                 data-testid={`terminals-create-${project.id}`}
-                onClick={() => {
-                  void openNewTerminal(project.id).catch((error: unknown) => {
-                    toast.add({
-                      title: 'Failed to create terminal',
-                      description: error instanceof Error ? error.message : undefined,
-                    });
-                  });
-                  onCreated?.();
-                }}
+                onClick={() => run(() => openNewTerminal(project.id))}
               >
                 <SquareTerminalIcon className="size-3.5" />
-                {project.name}
+                <span className="truncate">{project.name}</span>
+                {project.driver === 'ssh' ? (
+                  <span className="ml-auto flex">
+                    <RowChip>SSH</RowChip>
+                  </span>
+                ) : null}
               </DropdownMenuItem>
-            ))
-          )}
-        </DropdownMenuGroup>
+            ))}
+          </DropdownMenuGroup>
+        ) : null}
+        {projects.length > 0 && hosts.length > 0 ? <DropdownMenuSeparator /> : null}
+        {hosts.length > 0 ? (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Hosts</DropdownMenuLabel>
+            {hosts.map((host) => (
+              <DropdownMenuItem
+                key={host.id}
+                data-testid={`terminals-create-host-${host.connection.id}`}
+                onClick={() => run(() => openHostTerminal(orgId, host.connection.id))}
+              >
+                <StatusDot
+                  tone={connectionStatusTone(host.connection.status.state)}
+                  label={connectionStatusLabel(host.connection.status.state)}
+                />
+                <span className="truncate">{host.name}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -100,26 +158,20 @@ export function TerminalSection({
   const queryClient = useQueryClient();
   const routeOrgId = useOrgId();
   const sessions = useOrgTerminals();
-  const rows: {
-    projectId: string;
-    session: TerminalSessionRecord;
-  }[] = [];
-  for (const session of sessions) {
-    rows.push({
-      projectId: session.projectId || routeOrgId || '',
-      session,
-    });
-  }
+  const rows = sessions.map((session) => ({
+    projectId: session.projectId || routeOrgId || '',
+    session,
+  }));
   const remove = useMutation({
     mutationFn: ({
       projectId,
       sessionId,
-      agent,
+      orgLevel,
     }: {
       projectId: string;
       sessionId: string;
-      agent: boolean;
-    }) => (agent ? deleteOrgTerminal(sessionId) : deleteTerminal(projectId, sessionId)),
+      orgLevel: boolean;
+    }) => (orgLevel ? deleteOrgTerminal(sessionId) : deleteTerminal(projectId, sessionId)),
     onSuccess: (_void, variables) => {
       useIdeStore.getState().closeByEntity(variables.projectId, 'terminal', variables.sessionId);
       void queryClient.invalidateQueries({ queryKey: deskTerminalsKey });
@@ -138,12 +190,12 @@ export function TerminalSection({
     mutationFn: ({
       projectId,
       sessionId,
-      agent,
+      orgLevel,
     }: {
       projectId: string;
       sessionId: string;
-      agent: boolean;
-    }) => (agent ? stopOrgTerminal(sessionId) : stopTerminal(projectId, sessionId)),
+      orgLevel: boolean;
+    }) => (orgLevel ? stopOrgTerminal(sessionId) : stopTerminal(projectId, sessionId)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: deskTerminalsKey });
     },
@@ -158,15 +210,15 @@ export function TerminalSection({
     mutationFn: ({
       projectId,
       sessionId,
-      agent,
+      orgLevel,
       title,
     }: {
       projectId: string;
       sessionId: string;
-      agent: boolean;
+      orgLevel: boolean;
       title: string;
     }) =>
-      agent ? renameOrgTerminal(sessionId, title) : renameTerminal(projectId, sessionId, title),
+      orgLevel ? renameOrgTerminal(sessionId, title) : renameTerminal(projectId, sessionId, title),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: deskTerminalsKey });
     },
@@ -184,7 +236,7 @@ export function TerminalSection({
         trigger={
           <SidebarEmpty
             title="No terminals"
-            hint="Open a shell in one of your sources."
+            hint="Open a shell in one of your sources or hosts."
             icon={SquareTerminalIcon}
             actionLabel="New terminal"
             interactive
@@ -209,21 +261,21 @@ export function TerminalSection({
             stop.mutate({
               projectId,
               sessionId: session.id,
-              agent: session.origin === 'agent',
+              orgLevel: isOrgLevelTerminal(session),
             })
           }
           onDelete={() =>
             remove.mutate({
               projectId,
               sessionId: session.id,
-              agent: session.origin === 'agent',
+              orgLevel: isOrgLevelTerminal(session),
             })
           }
           onRename={(title) =>
             rename.mutate({
               projectId,
               sessionId: session.id,
-              agent: session.origin === 'agent',
+              orgLevel: isOrgLevelTerminal(session),
               title,
             })
           }

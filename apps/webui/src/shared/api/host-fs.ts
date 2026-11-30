@@ -15,11 +15,13 @@ export interface HostDirectoryListing {
 export interface BrowseDirsInput {
   path?: string;
   hostId?: string;
+  connectionId?: string;
 }
 
 export interface CreateDirInput {
   path: string;
   hostId?: string;
+  connectionId?: string;
 }
 
 export interface HostDirCreated {

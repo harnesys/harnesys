@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f1114" />
+    <title>Offline — Harnesys</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1114;
+        --fg: #f6f7f8;
+        --muted: #8a9098;
+        --accent: #c4622d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main {
+        display: flex;
+        max-width: 360px;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        text-align: center;
+      }
+      .logo {
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: linear-gradient(180deg, #d4763c, #a9521f);
+        display: grid;
+        place-items: center;
+        font-weight: 600;
+        font-size: 24px;
+        color: var(--bg);
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      button {
+        margin-top: 8px;
+        padding: 8px 16px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="logo" aria-hidden="true">H</div>
+      <h1>Harnesys is offline</h1>
+      <p>
+        The app shell is installed on this device, but the host is unreachable. Reconnect to your
+        network or VPN, then reload.
+      </p>
+      <button type="button" onclick="window.location.reload()">Reload</button>
+    </main>
+  </body>
+</html>

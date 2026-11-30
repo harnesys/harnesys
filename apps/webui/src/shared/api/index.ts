@@ -16,6 +16,8 @@ export {
   watchApprovalEvents,
   watchDeskEvents,
   watchFleetChanged,
+  watchHostJobChanged,
+  watchHostsChanged,
   watchKnowledgeIndexState,
   watchKnowledgeIndexStates,
   watchMaterializationChanged,
@@ -59,6 +61,34 @@ export {
   updateExecutionProfile,
   useIsRemoteProject,
 } from './fleet';
+export {
+  getHostJob,
+  hostJobQuery,
+  hostJobQueryKey,
+  provisionHost,
+  restartHostWorker,
+  uninstallHostWorker,
+  updateHostWorker,
+} from './host-jobs';
+export {
+  checkHost,
+  createHost,
+  type DeleteHostMode,
+  deleteHost,
+  generateHostKey,
+  getHost,
+  type HostJobChangedFrame,
+  type HostsChangedFrame,
+  hostsQuery,
+  hostsQueryKey,
+  listHosts,
+  listSshConfig,
+  scanHostKeys,
+  sshConfigQuery,
+  testHost,
+  trustHostKey,
+  updateHost,
+} from './hosts';
 export * from './index-agents';
 export * from './index-issues';
 export * from './index-knowledge';

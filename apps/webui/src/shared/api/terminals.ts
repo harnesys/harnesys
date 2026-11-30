@@ -1,6 +1,6 @@
 import type { TerminalSessionRecord } from '@harnesys/studio-shared';
 import { getActiveOrgId } from './active-org';
-import { apiJson } from './client';
+import { ApiError, apiJson } from './client';
 
 export type { TerminalSessionRecord };
 
@@ -14,6 +14,38 @@ function terminalsUrl(projectId: string): string {
 
 export function listOrgTerminals(orgId: string): Promise<TerminalSessionRecord[]> {
   return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/terminals`);
+}
+
+export function createHostTerminal(
+  orgId: string,
+  connectionId: string,
+  cwd?: string,
+  purpose?: 'logs',
+): Promise<TerminalSessionRecord> {
+  const body = {
+    connectionId,
+    ...(cwd === undefined ? {} : { cwd }),
+    ...(purpose === undefined ? {} : { purpose }),
+  };
+  return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/terminals`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+const HOST_TERMINAL_ERROR_CODES = [
+  'AUTH_FAILED',
+  'HOST_KEY_UNTRUSTED',
+  'HOST_KEY_CHANGED',
+  'SECRET_MISSING',
+];
+
+export function isHostTerminalError(error: unknown): boolean {
+  if (!(error instanceof ApiError) || !error.body || typeof error.body !== 'object') {
+    return false;
+  }
+  const code = (error.body as { errorCode?: unknown }).errorCode;
+  return typeof code === 'string' && HOST_TERMINAL_ERROR_CODES.includes(code);
 }
 
 export function createTerminal(projectId: string, cwd?: string): Promise<TerminalSessionRecord> {

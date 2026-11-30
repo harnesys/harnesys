@@ -43,8 +43,8 @@ const OrgGeneralPane = lazy(() =>
 const OrgMembersPane = lazy(() =>
   import('@/features/manage-members').then((module) => ({ default: module.OrgMembersPane })),
 );
-const FleetPage = lazy(() =>
-  import('@/features/manage-fleet/fleet-page').then((module) => ({ default: module.FleetPage })),
+const HostsPage = lazy(() =>
+  import('@/features/manage-hosts/hosts-page').then((module) => ({ default: module.HostsPage })),
 );
 const ProfilesPane = lazy(() =>
   import('@/features/manage-fleet/profiles-pane').then((module) => ({
@@ -123,6 +123,9 @@ const OrgAuditPane = lazy(() =>
 );
 const UpdatePane = lazy(() =>
   import('@/features/app-update').then((module) => ({ default: module.UpdatePane })),
+);
+const InstallPane = lazy(() =>
+  import('@/features/pwa').then((module) => ({ default: module.InstallPane })),
 );
 const SupportPane = lazy(() =>
   import('@/features/support/ui/support-pane').then((module) => ({ default: module.SupportPane })),
@@ -204,8 +207,8 @@ function SettingsPane({ category, orgId }: { category: WindowSettingsCategory; o
       return <OrgGeneralPane key={orgId} orgId={orgId} />;
     case 'members':
       return <OrgMembersPane key={orgId} orgId={orgId} />;
-    case 'fleet':
-      return <FleetPage orgId={orgId} />;
+    case 'hosts':
+      return <HostsPage key={orgId} orgId={orgId} />;
     case 'profiles':
       return <ProfilesPane orgId={orgId} />;
     case 'browser':
@@ -242,6 +245,8 @@ function SettingsPane({ category, orgId }: { category: WindowSettingsCategory; o
       return <OrgAuditPane key={orgId} orgId={orgId} />;
     case 'updates':
       return <UpdatePane />;
+    case 'install':
+      return <InstallPane />;
     case 'support':
       return <SupportPane />;
   }

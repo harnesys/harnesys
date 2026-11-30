@@ -11,8 +11,9 @@ import type {
 import { queryOptions } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { ApiError } from './client';
+import { listHosts } from './hosts';
 import { projectQueryKey, resolveOrgId } from './project-base';
-import type { Source, SourceDistributionKind } from './sources';
+import type { HostView, Source, SourceCapabilities, SourceDistributionKind } from './sources';
 import {
   attachLocalFolder,
   detachSource,
@@ -47,22 +48,26 @@ export type BridgedProject = ProjectRecord & {
   addonId?: string;
   activeBranch?: string;
   hostId?: string;
+  connectionId?: string;
+  capabilities: SourceCapabilities;
   uiVisibility?: 'org' | 'host';
   hasGit: boolean;
   gitRemote: string | null;
 };
 
-function toBridgedProject(source: Source): BridgedProject {
+function toBridgedProject(source: Source, hosts: readonly HostView[] = []): BridgedProject {
   return {
     id: source.id,
     name: source.name,
-    path: sourceDisplayPath(source),
+    path: sourceDisplayPath(source, hosts),
     createdAt: source.createdAt,
     color: null,
     managed: source.managed,
     driver: source.distribution.kind,
     addonId: source.distribution.kind === 'addon-cloud' ? source.distribution.addonId : undefined,
     hostId: sourceBoundHostId(source) ?? undefined,
+    connectionId: source.distribution.kind === 'ssh' ? source.distribution.connectionId : undefined,
+    capabilities: source.capabilities,
     uiVisibility: source.uiVisibility,
     activeBranch: source.vcs?.defaultBranch ?? undefined,
     hasGit: source.vcs !== null,
@@ -76,7 +81,10 @@ export async function listProjects(): Promise<BridgedProject[]> {
     throw new ApiError(503, 'Organization is not activated yet');
   }
   const { sources } = await listSources(orgId);
-  return sources.map(toBridgedProject);
+  const hosts = sources.some((source) => source.distribution.kind === 'ssh')
+    ? await listHosts(orgId).catch(() => [])
+    : [];
+  return sources.map((source) => toBridgedProject(source, hosts));
 }
 
 export function pickProjectFolder(): Promise<{ path: string } | undefined> {

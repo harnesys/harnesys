@@ -1,16 +1,16 @@
 import type { FleetNode } from '@harnesys/contracts';
 import { useState } from 'react';
 import { acceptPromote, startPromote } from '@/shared/api/fleet';
-import { FleetPromoteAcceptSection, FleetPromoteStartSection } from './fleet-promote-sections';
+import { PromoteAcceptSection, PromoteStartSection } from './promote-sections';
 
-interface FleetPromotePanelProps {
+interface PromotePanelProps {
   orgId: string;
   isRelay: boolean;
   nodes: FleetNode[];
   onError: (message: string) => void;
 }
 
-export function FleetPromotePanel({ orgId, isRelay, nodes, onError }: FleetPromotePanelProps) {
+export function PromotePanel({ orgId, isRelay, nodes, onError }: PromotePanelProps) {
   const [promoteNodeId, setPromoteNodeId] = useState('');
   const [promoteUrl, setPromoteUrl] = useState('');
   const [promoteToken, setPromoteToken] = useState<string | null>(null);
@@ -59,7 +59,7 @@ export function FleetPromotePanel({ orgId, isRelay, nodes, onError }: FleetPromo
 
   if (isRelay) {
     return (
-      <FleetPromoteStartSection
+      <PromoteStartSection
         nodes={nodes}
         promoteNodeId={promoteNodeId}
         onPromoteNodeIdChange={setPromoteNodeId}
@@ -75,7 +75,7 @@ export function FleetPromotePanel({ orgId, isRelay, nodes, onError }: FleetPromo
   }
 
   return (
-    <FleetPromoteAcceptSection
+    <PromoteAcceptSection
       acceptFrom={acceptFrom}
       onAcceptFromChange={setAcceptFrom}
       acceptToken={acceptToken}

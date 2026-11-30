@@ -1,6 +1,6 @@
 import { CircleStopIcon, PencilIcon, SquareTerminalIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { TerminalSessionRecord } from '@/shared/api';
+import type { TerminalSessionRecord } from '@/shared/api/terminals';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { Button } from '@/shared/ui/button';
 import { SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
@@ -158,6 +158,14 @@ export function TerminalRow({
             data-testid={`terminal-origin-${session.id}`}
           >
             agent
+          </span>
+        ) : null}
+        {session.hostId !== undefined || session.target?.startsWith('ssh:') ? (
+          <span
+            className="shrink-0 rounded bg-muted px-1 py-px text-[9px] text-muted-foreground uppercase tracking-wide"
+            data-testid={`terminal-target-${session.id}`}
+          >
+            ssh
           </span>
         ) : null}
         {session.exited ? (

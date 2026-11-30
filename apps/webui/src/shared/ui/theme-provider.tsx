@@ -117,6 +117,10 @@ export function ThemeProvider({
       const restoreTransitions = disableTransitionOnChange ? disableTransitionsTemporarily() : null;
       root.classList.remove('light', 'dark');
       root.classList.add(resolvedTheme);
+      const themeColor = document.querySelector('meta[name="theme-color"]');
+      if (themeColor) {
+        themeColor.setAttribute('content', resolvedTheme === 'dark' ? '#0f1114' : '#f4f5f6');
+      }
       if (restoreTransitions) {
         restoreTransitions();
       }
