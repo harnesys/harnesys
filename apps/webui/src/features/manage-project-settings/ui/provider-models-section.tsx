@@ -81,7 +81,12 @@ export function ProviderModelsSection({
             className="text-muted-foreground"
             data-testid="add-model"
             onClick={() => {
-              void openAddModelDialog(selected.name).then((draft) => {
+              void openAddModelDialog({
+                orgId,
+                id: selected.id,
+                name: selected.name,
+                driver: selected.driver,
+              }).then((draft) => {
                 if (!draft) {
                   return;
                 }

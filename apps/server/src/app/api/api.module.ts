@@ -58,6 +58,7 @@ import { MachineHomeModule } from '../infra/machine-home/machine-home.module.ts'
 import { ManagerInfraModule } from '../infra/manager/manager.module.ts';
 import { AudioModule } from '../infra/model-execution/audio.module.ts';
 import { ImageModule } from '../infra/model-execution/image.module.ts';
+import { ProbeModule } from '../infra/model-execution/probe.module.ts';
 import { TextModule } from '../infra/model-execution/text.module.ts';
 import { ModelQuotaModule } from '../infra/model-quota/model-quota.module.ts';
 import { NotificationsInfraModule } from '../infra/notifications/notifications.module.ts';
@@ -196,6 +197,7 @@ import { VaultController } from './rest/vault.controller.ts';
     EulaInfraModule,
     AudioModule,
     ImageModule,
+    ProbeModule,
     TextModule,
     ModelQuotaModule,
     ExecutionProfileModule,

@@ -210,6 +210,8 @@ export type {
   ProviderExportBundle,
   ProviderExportEntry,
   ProviderExportModel,
+  ProviderModelProbeInput,
+  ProviderModelProbeResult,
   ProviderModelPublic,
   ProviderPublic,
   ProviderRecord,

@@ -1,3 +1,4 @@
+import type { ProviderModelProbeInput } from '@harnesys/studio-shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { SparklesIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -21,12 +22,14 @@ import {
   modelFieldsFrom,
   modelFieldsSchema,
   toEditorDraft,
+  toModelDraft,
 } from '../model/model-fields';
 import { isOllamaDriver } from '../model/ollama-sync';
 import { syncModelFromOpenRouter } from '../model/openrouter-sync';
 import { mergePricingExtras, type PricingExtras, pricingExtrasFrom } from '../model/pricing-extras';
 import { ModelFields } from './model-fields';
 import { ModelPriceOverride } from './model-price-override';
+import { ModelProbe } from './model-probe';
 
 function keepFilled(syncedValue: string, currentValue: string): string {
   return syncedValue === '' && currentValue !== '' ? currentValue : syncedValue;
@@ -87,6 +90,19 @@ export function EditModelDialog({
   const [ollamaSyncing, setOllamaSyncing] = useState(false);
   const [extras, setExtras] = useState<PricingExtras>(data?.pricingExtras ?? {});
   const [openRouterQuery, setOpenRouterQuery] = useState(data?.modelName?.trim() ?? '');
+  const kind = useWatch({ control: form.control, name: 'kind' }) ?? 'chat';
+  const probeDraft = (): ProviderModelProbeInput | null => {
+    const parsed = modelFieldsSchema.safeParse(form.getValues());
+    if (!parsed.success) {
+      return null;
+    }
+    const fields = toModelDraft(parsed.data);
+    return {
+      name: data?.modelName?.trim() ?? '',
+      kind: parsed.data.kind,
+      metadata: { ...fields, pricing: mergePricingExtras(fields.pricing, extras) },
+    };
+  };
   const handleSync = async () => {
     const query = openRouterQuery.trim();
     if (!query) {
@@ -188,6 +204,12 @@ export function EditModelDialog({
           </Button>
         ) : null}
       </div>
+      <ModelProbe
+        orgId={data?.orgId}
+        providerId={data?.providerId}
+        kind={kind}
+        draft={probeDraft}
+      />
       <FieldGroup className="min-h-0 overflow-y-auto">
         <ModelFields
           control={form.control}
@@ -211,7 +233,12 @@ export function AddModelDialog({
   {
     name: string;
   } & ModelEditorDraft,
-  { providerName?: string }
+  {
+    providerName?: string;
+    orgId?: string;
+    providerId?: string;
+    driver?: string;
+  }
 >) {
   const form = useForm<AddModelInput, unknown, AddModelOutput>({
     resolver: zodResolver(addModelSchema),
@@ -220,6 +247,23 @@ export function AddModelDialog({
   const modelName = useWatch({ control: form.control, name: 'name' }) ?? '';
   const [syncing, setSyncing] = useState(false);
   const [extras, setExtras] = useState<PricingExtras>({});
+  const kind = useWatch({ control: form.control, name: 'kind' }) ?? 'chat';
+  const probeDraft = (): ProviderModelProbeInput | null => {
+    const parsed = modelFieldsSchema.safeParse(form.getValues());
+    if (!parsed.success) {
+      return null;
+    }
+    const name = form.getValues('name')?.trim();
+    if (!name) {
+      return null;
+    }
+    const fields = toModelDraft(parsed.data);
+    return {
+      name,
+      kind: parsed.data.kind,
+      metadata: { ...fields, pricing: mergePricingExtras(fields.pricing, extras) },
+    };
+  };
   const handleSync = async () => {
     const query = form.getValues('name')?.trim();
     if (!query) {
@@ -306,6 +350,12 @@ export function AddModelDialog({
           speechSource={{ provider: data?.providerName ?? '', model: modelName }}
         />
       </FieldGroup>
+      <ModelProbe
+        orgId={data?.orgId}
+        providerId={data?.providerId}
+        kind={kind}
+        draft={probeDraft}
+      />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onResolve?.()}>
           Cancel

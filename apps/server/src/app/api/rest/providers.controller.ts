@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@ha
 import type {
   ImportProvidersSummary,
   ProviderExportBundle,
+  ProviderModelProbeResult,
   ProviderModelPublic,
   ProviderPublic,
 } from '@harnesys/studio-shared';
@@ -17,6 +18,7 @@ import { GetProviderUseCase } from '../../application/providers/get-provider.use
 import { ImportProvidersUseCase } from '../../application/providers/import-providers.use-case.ts';
 import { ListProvidersUseCase } from '../../application/providers/list-providers.use-case.ts';
 import { OllamaModelInfoUseCase } from '../../application/providers/ollama-model-info.use-case.ts';
+import { ProbeProviderModelUseCase } from '../../application/providers/probe-provider-model.use-case.ts';
 import { UpdateProviderUseCase } from '../../application/providers/update-provider.use-case.ts';
 import { UpdateProviderModelUseCase } from '../../application/providers/update-provider-model.use-case.ts';
 import {
@@ -42,6 +44,7 @@ export class ProvidersController {
     private readonly createModel: CreateProviderModelUseCase,
     private readonly updateModel: UpdateProviderModelUseCase,
     private readonly deleteModel: DeleteProviderModelUseCase,
+    private readonly probeModel: ProbeProviderModelUseCase,
     private readonly ollamaModelInfo: OllamaModelInfoUseCase,
   ) {}
 
@@ -116,6 +119,21 @@ export class ProvidersController {
     @Body(ollamaInfoBody) body: z.infer<typeof ollamaInfoBody>,
   ): Promise<DiscoveredModel> {
     return this.ollamaModelInfo.execute({ orgId, providerId: id, name: body.name });
+  }
+
+  @Post(':id/models/probe')
+  probeModelHandler(
+    @Param('orgId') orgId: string,
+    @Param('id') id: string,
+    @Body(createProviderModelBody) body: z.infer<typeof createProviderModelBody>,
+  ): Promise<ProviderModelProbeResult> {
+    return this.probeModel.execute({
+      orgId,
+      providerId: id,
+      name: body.name,
+      kind: body.kind,
+      metadata: body.metadata,
+    });
   }
 
   @Post(':id/models')

@@ -9,6 +9,7 @@ import { GetProviderUseCase } from './get-provider.use-case.ts';
 import { ImportProvidersUseCase } from './import-providers.use-case.ts';
 import { ListProvidersUseCase } from './list-providers.use-case.ts';
 import { OllamaModelInfoUseCase } from './ollama-model-info.use-case.ts';
+import { ProbeProviderModelUseCase } from './probe-provider-model.use-case.ts';
 import { ProviderKeys } from './provider-keys.ts';
 import { UpdateProviderUseCase } from './update-provider.use-case.ts';
 import { UpdateProviderModelUseCase } from './update-provider-model.use-case.ts';
@@ -26,6 +27,7 @@ const useCases = [
   UpdateProviderModelUseCase,
   DeleteProviderModelUseCase,
   OllamaModelInfoUseCase,
+  ProbeProviderModelUseCase,
 ];
 
 @Module({

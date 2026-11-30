@@ -21,6 +21,18 @@ export type ProviderModelPublic = Omit<StudioModelView, 'kind'> & {
   createdAt: string;
   updatedAt: string;
 };
+export interface ProviderModelProbeInput {
+  name: string;
+  kind: string;
+  metadata?: unknown;
+}
+export interface ProviderModelProbeResult {
+  ok: boolean;
+  kind: string;
+  durationMs: number;
+  summary: string;
+  detail?: string;
+}
 export interface ProviderExportModel {
   name: string;
   kind: string;

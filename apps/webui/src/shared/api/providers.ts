@@ -3,6 +3,8 @@ import type {
   Driver,
   ImportProvidersSummary,
   ProviderExportBundle,
+  ProviderModelProbeInput,
+  ProviderModelProbeResult,
   ProviderModelPublic,
   ProviderPublic,
 } from '@harnesys/studio-shared';
@@ -91,6 +93,16 @@ export function updateProviderModel(
 ) {
   return apiJson<ProviderModelPublic>(`${providersBase(orgId)}/${providerId}/models/${modelId}`, {
     method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+export function probeProviderModel(
+  orgId: string,
+  providerId: string,
+  input: ProviderModelProbeInput,
+) {
+  return apiJson<ProviderModelProbeResult>(`${providersBase(orgId)}/${providerId}/models/probe`, {
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }

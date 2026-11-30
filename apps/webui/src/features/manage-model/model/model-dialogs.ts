@@ -36,13 +36,23 @@ export function openEditModelDialog(
     },
   });
 }
-export function openAddModelDialog(providerName?: string) {
+export function openAddModelDialog(provider?: {
+  orgId: string;
+  id: string;
+  name: string;
+  driver: string;
+}) {
   return dialog.open(AddModelDialog, {
     title: 'Add model',
     description: 'Set Kind to Embedding for vector models; Chat for agents and completions.',
     layoutKey: 'add-model',
     className: 'sm:max-w-lg',
-    data: { providerName },
+    data: {
+      providerName: provider?.name,
+      orgId: provider?.orgId,
+      providerId: provider?.id,
+      driver: provider?.driver,
+    },
   });
 }
 export function confirmDetachModel(name: string) {
