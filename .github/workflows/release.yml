@@ -154,6 +154,35 @@ jobs:
           for f in *_amd64.AppImage.sig; do mv -f "$f" Harnesys_amd64.AppImage.sig; done
           for f in *_amd64.deb; do mv -f "$f" Harnesys_amd64.deb; done
           ls -la
+      - name: Generate server checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          published=(harnesys-*)
+          if [ "${#published[@]}" -eq 0 ]; then
+            echo "no harnesys-* server assets found in dist" >&2
+            exit 1
+          fi
+          assets=()
+          for os in linux darwin; do
+            for arch in x64 arm64; do
+              for bin in harnesys harnesys-host harnesys-web; do
+                f="$bin-$os-$arch"
+                if [ -f "$f" ]; then assets+=("$f"); fi
+              done
+              f="harnesys-assets-$os-$arch.tar.gz"
+              if [ -f "$f" ]; then assets+=("$f"); fi
+            done
+          done
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "no harnesys-* server assets found in dist" >&2
+            exit 1
+          fi
+          printf '%s\n' "${assets[@]}" | LC_ALL=C sort | while IFS= read -r asset; do
+            sha256sum "$asset"
+          done > harnesys-SHA256SUMS
+          cat harnesys-SHA256SUMS
       - name: Extract release notes from tag
         run: git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > body.md
       - name: Create release

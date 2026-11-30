@@ -45,9 +45,10 @@ ENV NODE_ENV=production
 # with `curl`. zsh/bash: interactive terminals run the login shell reported by
 # SHELL. unzip extracts zip engine archives (chromium, brave); the libnss/
 # libatk/libgbm/… set is chromium's headless runtime dependency list.
+# openssh-client: SSH hosts drive ssh, ssh-keyscan, ssh-keygen, and sftp.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates git nodejs npm curl zsh bash unzip \
+        ca-certificates git nodejs npm curl zsh bash unzip openssh-client \
         libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 \
         libgbm1 libasound2t64 libpango-1.0-0 libpangocairo-1.0-0 \
         libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \

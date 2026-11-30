@@ -29,6 +29,16 @@ curl -sf https://harnesys.example.com/api/health
 
 From another machine, enroll with `relayUrl=https://harnesys.example.com` (same origin as UI).
 
+## Install as an app (PWA)
+
+The UI is installable on phones, tablets, and desktop Chromium from `PUBLIC_URL` — no store and no extra container. It needs the HTTPS domain from the Domains tab: browsers register a service worker and offer installation only in a secure context. Serve the app at the domain root and keep `/sw.js` reachable without redirects or rewrites.
+
+- Android / desktop Chrome: in-app install toast, or Settings → Install app.
+- iOS / iPadOS: Safari → Share → Add to Home Screen (iOS has no install prompt).
+- Updates: redeploy the image; open tabs show "New version is ready" → Reload.
+
+Details and caching rules: [`docs/PWA.md`](../docs/PWA.md).
+
 Pin a release instead of `latest` (e.g. `ghcr.io/harnesys/harnesys:0.10.4`) to control upgrades. Images are published by `.github/workflows/docker-publish.yml` — on `v*` release tags or manually via Actions → docker-publish → Run workflow (both produce `latest` + the version tag, amd64+arm64).
 
 ## Dokploy: Compose → Raw
@@ -65,7 +75,7 @@ Everything persists in the bind mount at `/data` (`HARNESYS_HOME`), default host
 
 ## Developer toolchain inside the container
 
-The image ships `git`, `node`, `npm`, `curl`, and `unzip` (Debian slim, glibc) next to Bun, so the workspace tools work out of the box: skill/plugin install clones repos, the LSP "Install" buttons run `npm i -g` without extra setup, and private git sources authenticate through the credential helper that fetches tokens with `curl`. Go and Rust are not included — installing `gopls` or `rust-analyzer` from the UI returns a clear error until a Go/Rust toolchain is available on the host.
+The image ships `git`, `node`, `npm`, `curl`, `unzip`, and `openssh-client` (Debian slim, glibc) next to Bun, so the workspace tools work out of the box: skill/plugin install clones repos, the LSP "Install" buttons run `npm i -g` without extra setup, private git sources authenticate through the credential helper that fetches tokens with `curl`, and SSH hosts in Settings → Hosts can open terminals, scan host keys, and edit files through SFTP. Go and Rust are not included — installing `gopls` or `rust-analyzer` from the UI returns a clear error until a Go/Rust toolchain is available on the host.
 
 `HOME` inside the container points at `/data`, so **the whole home directory lives on the volume** and survives image updates: dotfiles, git identity (`/data/.gitconfig`), Bun globals (`/data/.bun`), npm globals (`/data/.npm-global`), node versions (`/data/.nvm/versions/node`), Go binaries (`/data/go/bin`), Rust/Cargo (`/data/.cargo`, `/data/.rustup`), and anything else written under `~`. Those directories are already on the effective PATH, so tools installed through a workspace terminal are picked up after a redeploy. `SHELL` is `/bin/zsh` (zsh and bash ship in the image) and interactive terminals receive the resolved PATH plus the persistent dirs above.
 

@@ -51,7 +51,7 @@ First launch on macOS: right-click the app and choose **Open** — the build is 
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-Host and web UI in two containers over one volume; an optional SearXNG profile keeps `web_search` on your own infrastructure. Updates: `docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d` — the desk shows a toast and a Settings → Updates entry when a newer release exists.
+Host and web UI in two containers over one volume; an optional SearXNG profile keeps `web_search` on your own infrastructure. Updates: `docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d` — the desk shows a toast and a Settings → Updates entry when a newer release exists. Served over HTTPS, the same UI installs on phones and tablets as an app — see [`docs/PWA.md`](docs/PWA.md).
 
 ### Server binaries and CLI
 
@@ -73,7 +73,7 @@ harnesys update               # self-update host/web binaries from the latest re
 2. **Open the desk** — the app starts a local host on `127.0.0.1:47474` and opens the UI. Data stays in `~/.harnesys`.
 3. **Add a model** — pick a provider from the catalog (OpenAI, Anthropic, Google, OpenRouter, Groq, local Ollama, …) or point at any OpenAI-compatible endpoint.
 4. **Give an agent a task** — pick a preset or draw a graph, write the task in chat, approve the steps you care about.
-5. **Grow into a fleet** — pair machines with the CLI, add cron schedules and label rules; the inbox collects what needs you.
+5. **Reach more machines** — add SSH hosts in Hosts for terminals, live file editing and a doctor, promote a host to a fleet node from the wizard, or pair workers with the CLI; cron schedules and label rules keep the inbox fed.
 
 ## What you get
 
