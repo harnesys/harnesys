@@ -54,9 +54,16 @@ export const modelFieldsSchema = z
     rateLimits: rateLimitsSchema,
   })
   .superRefine((value, ctx) => {
-    if (value.kind === 'embed') {
+    if (isEmbedKind(value.kind)) {
       const hasExtra = value.output !== undefined || value.cacheRead !== undefined;
       if (hasExtra && value.input === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['input'], message: 'Required when pricing is set' });
+      }
+      return;
+    }
+    if (isDecisionKind(value.kind)) {
+      const hasCost = value.output !== undefined || value.cacheRead !== undefined;
+      if (hasCost && value.input === undefined) {
         ctx.addIssue({ code: 'custom', path: ['input'], message: 'Required when pricing is set' });
       }
       return;
@@ -127,6 +134,9 @@ export function isSupportedKind(kind: string | undefined): boolean {
 export function isEmbedKind(kind: string | undefined): boolean {
   return kind === 'embed';
 }
+export function isDecisionKind(kind: string | undefined): boolean {
+  return kind === 'decision';
+}
 export function metadataFromModel(
   model?: ProviderModelPublic | ModelRecord,
 ): ModelFieldsDraft | undefined {
@@ -153,8 +163,12 @@ export function modelFieldsFrom(row: {
     row.stored && 'kind' in row.stored && typeof row.stored.kind === 'string'
       ? row.stored.kind
       : undefined;
+  const kind = resolveModelKind(storedKind ?? row.found?.kind);
+  const outputModalities = isDecisionKind(kind)
+    ? []
+    : (fields.architecture?.output_modalities ?? []);
   return {
-    kind: resolveModelKind(storedKind ?? row.found?.kind),
+    kind,
     description: fields.description ?? '',
     context_length: stringify(fields.context_length ?? fields.top_provider?.context_length),
     maxOutput: stringify(fields.top_provider?.max_completion_tokens),
@@ -163,7 +177,7 @@ export function modelFieldsFrom(row: {
     output: stringifyPrice(fields.pricing?.completion),
     modalities: {
       input: fields.architecture?.input_modalities ?? [],
-      output: fields.architecture?.output_modalities ?? [],
+      output: outputModalities,
     },
     features,
     effort: fields.effort ?? [],
@@ -191,7 +205,7 @@ export function mergeFields(base?: ModelFieldsDraft, extra?: ModelFieldsDraft): 
   };
 }
 export function toModelDraft(values: ModelFieldsOutput): ModelFieldsDraft {
-  const draft = values.kind === 'embed' ? toEmbedDraft(values) : toChatDraft(values);
+  const draft = fieldsDraft(values);
   const rateLimits = toRateLimits(values.rateLimits);
   return {
     ...draft,
@@ -201,6 +215,15 @@ export function toModelDraft(values: ModelFieldsOutput): ModelFieldsDraft {
 }
 export function toEditorDraft(values: ModelFieldsOutput): ModelEditorDraft {
   return { kind: values.kind, ...toModelDraft(values) };
+}
+export function fieldsDraft(values: ModelFieldsOutput): ModelFieldsDraft {
+  if (isEmbedKind(values.kind)) {
+    return toEmbedDraft(values);
+  }
+  if (isDecisionKind(values.kind)) {
+    return toDecisionDraft(values);
+  }
+  return toChatDraft(values);
 }
 function toEmbedDraft(values: ModelFieldsOutput): ModelFieldsDraft {
   const pricing: ModelPricing | undefined =
@@ -217,6 +240,16 @@ function toEmbedDraft(values: ModelFieldsOutput): ModelFieldsDraft {
     context_length: values.context_length,
     top_provider,
     pricing,
+  };
+}
+function toDecisionDraft(values: ModelFieldsOutput): ModelFieldsDraft {
+  return {
+    description: values.description ? values.description.trim() : undefined,
+    context_length: values.context_length,
+    top_provider:
+      values.context_length !== undefined ? { context_length: values.context_length } : undefined,
+    architecture: chatArchitecture(values),
+    pricing: chatPricing(values),
   };
 }
 function toChatDraft(values: ModelFieldsOutput): ModelFieldsDraft {
@@ -247,12 +280,15 @@ function chatFeatureParams(values: ModelFieldsOutput, hasReasoning: boolean): st
   return featureParams;
 }
 function chatPricing(values: ModelFieldsOutput): ModelPricing | undefined {
-  if (values.input === undefined || values.output === undefined) {
+  if (values.input === undefined) {
+    return undefined;
+  }
+  if (values.output === undefined && !isDecisionKind(values.kind)) {
     return undefined;
   }
   return {
     prompt: String(values.input),
-    completion: String(values.output),
+    completion: values.output === undefined ? '0' : String(values.output),
     input_cache_read: values.cacheRead ? String(values.cacheRead) : undefined,
   };
 }
@@ -271,7 +307,7 @@ function chatArchitecture(values: ModelFieldsOutput): ModelArchitecture | undefi
   }
   return {
     input_modalities: values.modalities.input,
-    output_modalities: values.modalities.output,
+    output_modalities: isDecisionKind(values.kind) ? undefined : values.modalities.output,
   };
 }
 function chatDefaultEffort(values: ModelFieldsOutput, hasReasoning: boolean): Effort | undefined {

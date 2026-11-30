@@ -21,6 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import {
   type AddModelInput,
   type AddModelOutput,
+  isDecisionKind,
   isEmbedKind,
   isSupportedKind,
   type ModelFieldsInput,
@@ -73,6 +74,7 @@ export function ModelFields({
   const features = useWatch({ control: fields, name: 'features' }) ?? [];
   const hasReasoning = features.includes('reasoning');
   const embed = isEmbedKind(kind);
+  const decision = isDecisionKind(kind);
   return (
     <>
       <Controller
@@ -102,7 +104,7 @@ export function ModelFields({
               {KIND_ITEMS.find((item) => item.value === kind)?.hint ??
                 'Chat models power agents and completions.'}
               {isSupportedKind(kind) ? null : ' Not supported yet — attach is disabled.'}
-              {embed ? ' Chat-only settings stay hidden.' : null}
+              {embed || decision ? ' Chat-only settings stay hidden.' : null}
             </FieldDescription>
           </Field>
         )}
@@ -128,7 +130,7 @@ export function ModelFields({
           </Field>
         )}
       />
-      {embed ? <EmbedLimits control={fields} /> : <ChatLimits control={fields} />}
+      <LimitFields kind={kind} control={fields} />
       <RateLimitSettings control={fields} />
       {embed ? null : (
         <>
@@ -145,87 +147,104 @@ export function ModelFields({
                     onChange={(input) => field.onChange({ ...field.value, input })}
                   />
                   <div className="border-t" />
-                  <ModalityRow
-                    label="Output"
-                    value={field.value.output}
-                    onChange={(output) => field.onChange({ ...field.value, output })}
-                  />
+                  {decision ? (
+                    <DecisionOutputRow />
+                  ) : (
+                    <ModalityRow
+                      label="Output"
+                      value={field.value.output}
+                      onChange={(output) => field.onChange({ ...field.value, output })}
+                    />
+                  )}
                 </div>
               </Field>
             )}
           />
-          <Controller
-            control={fields}
-            name="features"
-            render={({ field }) => (
-              <Field>
-                <FieldLabel>Features</FieldLabel>
-                <div className="grid grid-cols-6 gap-2">
-                  {FEATURE_ITEMS.map((item, index) => {
-                    const Icon = FEATURE_ICONS[item.value];
-                    const on = field.value.includes(item.value);
-                    return (
-                      <button
-                        key={item.value}
-                        type="button"
-                        aria-pressed={on}
-                        className={cn(
-                          'inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg px-2 text-xs transition-colors',
-                          index < 3 ? 'col-span-2' : 'col-span-3',
-                          on
-                            ? 'bg-live/15 text-live'
-                            : 'bg-muted/80 text-muted-foreground/70 hover:bg-muted hover:text-muted-foreground',
-                        )}
-                        onClick={() => field.onChange(toggleItem(field.value, item.value))}
-                      >
-                        <Icon className="size-3.5" />
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </Field>
-            )}
-          />
-          {hasReasoning ? (
-            <Controller
-              control={fields}
-              name="effort"
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel>Effort Levels</FieldLabel>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {EFFORT_ITEMS.map((item) => {
-                      const on = field.value.includes(item.value);
-                      return (
-                        <button
-                          key={item.value}
-                          type="button"
-                          aria-pressed={on}
-                          className={cn(
-                            'inline-flex h-8 w-full items-center justify-center gap-1 rounded-lg px-2 font-mono text-xs transition-colors',
-                            on
-                              ? 'bg-live/15 font-medium text-live'
-                              : 'bg-muted/80 text-muted-foreground/70 hover:bg-muted hover:text-muted-foreground',
-                          )}
-                          onClick={() => field.onChange(toggleItem(field.value, item.value))}
-                        >
-                          {item.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </Field>
-              )}
-            />
-          ) : null}
-          {kind === 'speech' ? (
-            <SpeechSettings control={fields} speechSource={speechSource} />
-          ) : null}
+          {decision ? null : (
+            <>
+              <Controller
+                control={fields}
+                name="features"
+                render={({ field }) => (
+                  <Field>
+                    <FieldLabel>Features</FieldLabel>
+                    <div className="grid grid-cols-6 gap-2">
+                      {FEATURE_ITEMS.map((item, index) => {
+                        const Icon = FEATURE_ICONS[item.value];
+                        const on = field.value.includes(item.value);
+                        return (
+                          <button
+                            key={item.value}
+                            type="button"
+                            aria-pressed={on}
+                            className={cn(
+                              'inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg px-2 text-xs transition-colors',
+                              index < 3 ? 'col-span-2' : 'col-span-3',
+                              on
+                                ? 'bg-live/15 text-live'
+                                : 'bg-muted/80 text-muted-foreground/70 hover:bg-muted hover:text-muted-foreground',
+                            )}
+                            onClick={() => field.onChange(toggleItem(field.value, item.value))}
+                          >
+                            <Icon className="size-3.5" />
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </Field>
+                )}
+              />
+              {hasReasoning ? (
+                <Controller
+                  control={fields}
+                  name="effort"
+                  render={({ field }) => (
+                    <Field>
+                      <FieldLabel>Effort Levels</FieldLabel>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {EFFORT_ITEMS.map((item) => {
+                          const on = field.value.includes(item.value);
+                          return (
+                            <button
+                              key={item.value}
+                              type="button"
+                              aria-pressed={on}
+                              className={cn(
+                                'inline-flex h-8 w-full items-center justify-center gap-1 rounded-lg px-2 font-mono text-xs transition-colors',
+                                on
+                                  ? 'bg-live/15 font-medium text-live'
+                                  : 'bg-muted/80 text-muted-foreground/70 hover:bg-muted hover:text-muted-foreground',
+                              )}
+                              onClick={() => field.onChange(toggleItem(field.value, item.value))}
+                            >
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </Field>
+                  )}
+                />
+              ) : null}
+              {kind === 'speech' ? (
+                <SpeechSettings control={fields} speechSource={speechSource} />
+              ) : null}
+            </>
+          )}
         </>
       )}
     </>
   );
+}
+function LimitFields({ kind, control }: { kind: string; control: Control<ModelFieldsInput> }) {
+  if (isEmbedKind(kind)) {
+    return <EmbedLimits control={control} />;
+  }
+  if (isDecisionKind(kind)) {
+    return <DecisionLimits control={control} />;
+  }
+  return <ChatLimits control={control} />;
 }
 function EmbedLimits({ control }: { control: Control<ModelFieldsInput> }) {
   return (
@@ -267,6 +286,28 @@ function ChatLimits({ control }: { control: Control<ModelFieldsInput> }) {
     </>
   );
 }
+function DecisionLimits({ control }: { control: Control<ModelFieldsInput> }) {
+  return (
+    <>
+      <AmountField control={control} name="context_length" label="Context" placeholder="128000" />
+      <FieldDescription>USD / 1 token (e.g. 0.0000025)</FieldDescription>
+      <div className="grid grid-cols-3 gap-4">
+        <AmountField
+          control={control}
+          name="cacheRead"
+          label="Input (Cache Hit)"
+          placeholder="0.0000005"
+        />
+        <AmountField control={control} name="input" label="Input (Prompt)" placeholder="0.000002" />
+        <AmountField control={control} name="output" label="Output (Completion)" placeholder="0" />
+      </div>
+      <FieldDescription>
+        Bailian decision models need the workspace API URL in the provider settings, in the form
+        https://&#123;WorkspaceId&#125;.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1
+      </FieldDescription>
+    </>
+  );
+}
 function AmountField({
   control,
   name,
@@ -301,6 +342,16 @@ function AmountField({
         </Field>
       )}
     />
+  );
+}
+function DecisionOutputRow() {
+  return (
+    <div className="flex items-center justify-between gap-3 px-3 py-2">
+      <span className="text-muted-foreground text-sm">Output</span>
+      <span className="rounded-md bg-muted/80 px-2 py-1 font-medium text-[11px] text-muted-foreground">
+        Decisions
+      </span>
+    </div>
   );
 }
 function ModalityRow({

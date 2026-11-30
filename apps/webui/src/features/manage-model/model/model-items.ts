@@ -44,7 +44,11 @@ export const KIND_ITEMS: {
   { value: 'embed', label: 'Embedding', hint: 'Vector index / search' },
   { value: 'image', label: 'Image', hint: 'Image generation' },
   { value: 'audio', label: 'Audio', hint: 'Speech / audio' },
-  { value: 'decision', label: 'Decision', hint: 'System One / structured choice' },
+  {
+    value: 'decision',
+    label: 'Decision',
+    hint: 'System One / structured choice: typed questions, calibrated probabilities, no generated text',
+  },
   { value: 'rerank', label: 'Rerank', hint: 'Document reranking' },
   { value: 'speech', label: 'Speech', hint: 'Text to speech' },
   { value: 'transcription', label: 'Transcription', hint: 'Speech to text' },
