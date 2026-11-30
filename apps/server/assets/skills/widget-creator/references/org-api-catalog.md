@@ -126,6 +126,8 @@ Query: none
 | `items[].status` | "active" \| "paused" \| "failed" |
 | `items[].threadId` | string \| null |
 | `items[].targetAgentId` | string \| null |
+| `items[].targetKind` | "thread" \| "notify" |
+| `items[].channel` | string \| null |
 | `items[].connection` | object |
 | `items[].connection.required` | boolean |
 | `items[].connection.connected` | boolean |
@@ -184,6 +186,7 @@ Query:
 | `items[].fireTrail` | array of object |
 | `items[].fireTrail[].agentId` | string |
 | `items[].fireTrail[].statusKey` | string |
+| `items[].fireTrail[].ruleId` | string |
 | `items[].fireTrail[].reason` | "rule" \| "override" |
 | `items[].fireTrail[].outcome` | "fired" \| "thread-busy" \| "failed" \| "suppressed" |
 | `items[].fireTrail[].error` | string |
