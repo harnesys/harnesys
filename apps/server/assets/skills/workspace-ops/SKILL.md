@@ -67,7 +67,7 @@ Recurring and event-driven runs are trigger instances: installed add-ons provide
 - Instances created by an add-on from its own config (repo events, mail, chat feeds) are listed by `automation_list`; edit their scripts and config with `automation_update`.
 - Kind-specific operations (`status`, `test`, `deliveries`, `rotate_secret` and similar) are actions declared by the trigger kind: discover them with `automation_kind_list`/`automation_get` and invoke them with `automation_action`. Do not expect add-on-specific trigger tools; the `automations` pack is the single surface.
 - **Event subscriptions** sit next to schedules and need no add-on: read the catalog with `automation_events` (names are `namespace:domain:event` — `platform:issues:*`, `platform:runs:failed`, plus declared add-on events like `harnesys.scheduler:schedules:missed`), then `automation_create` without `addonId`/`kind` with `config { events: "comma-separated glob patterns", filters? }` and a thread target (wakes with the event payload; busy → queued) or a notify target (`channel` + `recipient` instead of `threadId`: `inbox`, `telegram`, `email`, `webhook`). `automation_fires` shows the 7-day journal: outcome `fired`/`queued`/`notified`/`failed`/`suppressed` with the reason.
-- For a one-off mid-run delay use `wait(delayMs)`; automations are for recurring or next-session fires.
+- `wait` joins work inside one run (a fan-out result, a dispatched issue this run acts on, a one-off `wait(delayMs)`); to react when an external event happens, create the trigger targeting this thread and end the turn — the fire wakes a new run. Automations are for recurring or next-session fires.
 
 ## Delegate
 
@@ -116,4 +116,5 @@ Track execution with the plan pack: each step names an owner and exit criteria; 
 | Cyclic graph without `budget.maxSteps`/`deadlineMs` | Set the budget; `policy: "error"` for subagents |
 | Binding triggers with divergent workspaces to one thread | Instances on one thread must share the same workspace (or none); the host rejects the create with 422 |
 | Polling another thread with repeated `threads_history` calls | `threads_wake` with a stable `dedupKey` (or an event subscription); the queue delivers without interrupting |
+| Parking a run in `wait` to learn when an external event happens | Create the trigger/subscription targeting this thread and end the turn — the fire wakes a new run |
 | Changing the workspace without verifying afterwards | Run the verify list above |

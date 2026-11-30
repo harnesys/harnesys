@@ -128,6 +128,11 @@ Semantics: "settled" means the issue's latest execution is no longer active
 asks (`needs_input`) does not settle; an issue that was never dispatched waits for the timeout.
 A board rule with `run_settled` → `wake_agent` resumes parked runs without an explicit wait.
 
+Park only when this run must continue with its own state. When nothing remains until
+settlement, end the turn instead: `automation_create` without `addonId`/`kind` — a
+subscription on `platform:issues:execution-settled` with `filters: '{"issue.id": "<issueId>"}'`
+targeted at this thread wakes a new run on settlement (see the `automations` skill).
+
 `issue_get` shows the execution only while it is active — `null` can also mean the run
 already finished; check `fireTrail` or the executor thread to distinguish that from
 "never dispatched".

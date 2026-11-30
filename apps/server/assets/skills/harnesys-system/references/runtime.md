@@ -60,6 +60,14 @@ A run does not have to execute on the server's own machine. An execution profile
 
 ## Waiting and signals
 
+`wait` joins work that must continue in this run: a `map` fan-out, a dispatched issue this
+run acts on the moment it settles, a one-time pause. To learn when something outside this
+run happens — a webhook, a schedule, another issue settling, any run failing, a spawned
+child settling — do not park: create a trigger or a platform subscription targeted at this
+thread, or spawn the child, then end the turn with plain text. The fire — or the child's
+settle report — starts a new run with the full thread history; on a busy thread it queues
+and delivers when that run finishes. Recipes: the `automations` and `agent-creator` skills.
+
 `wait` parks the run without graph nodes; it resumes into the same loop step. Every wake returns the structured tool result `{ resumed: true, timedOut: boolean, cause: 'signal' | 'timer' | 'respond' }`: `signal` — the awaited signal settled; `timer` — the delay elapsed; `respond` — a human reply resumed the run.
 
 - `wait({ delayMs })` — plain sleep (1 ms–7 d), resumes with `cause: 'timer'`, `timedOut: false`.

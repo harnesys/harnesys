@@ -73,6 +73,22 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
    burst of the same event is one fire. A thread can hold any number of subscription
    instances.
 
+## Waiting for an event: subscribe, then end the run
+
+When the task is "do something when X happens", the trigger waits — the agent does not.
+Create the instance with this thread as the target (the default), then end the turn with
+plain text: the fire starts a new run with the full thread history, and on a busy thread
+it queues and delivers when that run finishes. A parked `wait` is the wrong tool for
+external events — it holds the thread and its queued messages and wakes only on its own
+signal or timer (`harnesys-system` skill, `references/runtime.md`).
+
+Wake-me shapes: an incoming webhook (`webhook.http`), a schedule (`scheduler.cron`), a
+subscription on `platform:issues:execution-settled` with
+`filters: '{"issue.id": "<issueId>"}'` (a dispatched issue settles), or on
+`platform:runs:failed`. Build each config from `automation_kind_list` and
+`references/config-fields.md`; for fires that must spend no tokens, set
+`scripts: { agent: "never" }`.
+
 ## Config
 
 `configFields` is the contract: `type` (text, textarea, number, boolean, select,
