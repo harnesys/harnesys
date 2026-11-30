@@ -57,6 +57,15 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# Ops/debug toolchain an agent inside the container needs: postgresql-client-18
+# (PGDG; trixie ships only 17 and a 17 client refuses to dump an 18 server),
+# redis-cli, jq, pv, rsync, tmux, less, psmisc, wget, zip, netcat, imagemagick.
+# Exactly the list the containerized dev stand installs — deploy/install-ops-tools.sh
+# is the single owner of it. Lean image: --build-arg HARNESYS_OPS_TOOLS=0.
+ARG HARNESYS_OPS_TOOLS=1
+COPY deploy/install-ops-tools.sh /usr/local/bin/harnesys-install-ops-tools
+RUN if [ "$HARNESYS_OPS_TOOLS" = "1" ]; then harnesys-install-ops-tools; fi
+
 COPY package.json bun.lock tsconfig.json ./
 COPY packages/brix/package.json packages/brix/
 COPY packages/contracts/package.json packages/contracts/

@@ -122,6 +122,7 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         icon: <Icon />,
         title: <GitTitle />,
         actions: <GitSectionActions />,
+        horizontalScroll: true,
         content: <GitSection />,
       };
     case 'terminal':
