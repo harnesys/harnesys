@@ -80,6 +80,7 @@ export interface RunTargetOpts {
   steerFor?: (runId: string) => Promise<SteerMessage[]>;
   ackSteerMessages?: (itemIds: string[]) => Promise<void>;
   runControl?: RunToolControl;
+  awaitGuard?: (wakeKey: string) => string | null;
   compactionRequest?: CompactionRequestChannel;
   settleCompactionRequest?: CompactionRequestSettle;
 }

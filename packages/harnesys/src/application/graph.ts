@@ -484,6 +484,7 @@ export interface GraphOpts {
   backgroundSpawns?: BackgroundSpawnRegistry;
   backgroundReport?: (input: BackgroundReportInput) => void;
   runControl?: RunToolControl;
+  awaitGuard?: (wakeKey: string) => string | null;
   steerFor?: (runId: string) => Promise<SteerMessage[]>;
   compactionRequest?: CompactionRequestChannel;
   settleCompactionRequest?: CompactionRequestSettle;
@@ -1735,6 +1736,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           fileAccess: opts.fileAccess,
           permissionGrants: opts.permissionGrants,
           runControl: opts.runControl,
+          ...(opts.awaitGuard === undefined ? {} : { awaitGuard: opts.awaitGuard }),
         });
       } catch (e) {
         if (e instanceof WaitInterrupt) {

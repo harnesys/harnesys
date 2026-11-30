@@ -2,13 +2,16 @@ import { Injectable } from '@harnesys/brix';
 import type { JobStateRow } from '../../domain/addons/ports/job-state-repository.port.ts';
 import { JobStateRepositoryPort } from '../../domain/addons/ports/job-state-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { AddonJobStateStore } from './addon-job-state.store.ts';
-import { listOrgIds } from './list-org-ids.ts';
 import { openOrgSqlite } from './org-sqlite-session.ts';
 
 @Injectable()
 export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(
+    private readonly layout: HostFsLayoutPort,
+    private readonly orgs: OrgMachineStore,
+  ) {
     super();
   }
 
@@ -18,8 +21,8 @@ export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
 
   override listAll(): JobStateRow[] {
     const rows: JobStateRow[] = [];
-    for (const orgId of listOrgIds(this.layout)) {
-      rows.push(...this.withStore(orgId, (store) => store.listAll()));
+    for (const org of this.orgs.list()) {
+      rows.push(...this.withStore(org.orgId, (store) => store.listAll()));
     }
     return rows;
   }

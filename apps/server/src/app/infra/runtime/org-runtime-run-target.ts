@@ -16,6 +16,7 @@ import {
   type ToolDefinition,
 } from 'harnesys';
 import { DEFAULT_WORKSPACE_IMAGE, type RunIsolation } from '../../domain/fleet/placement.ts';
+import { createSelfAwaitGuard } from './await-signal-resolvers.ts';
 import { groupHistoryCoverageOf } from './branch-state-seed.ts';
 import { composeRunSkills } from './compose-run-skills.ts';
 import { groupMembersOf } from './group-members.ts';
@@ -148,6 +149,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
           : ctx.compaction.request(threadId, selector.runId),
       settleCompactionRequest: ctx.compaction.settle,
       runControl: ctx.runControl,
+      ...awaitGuardTarget(deps, selector),
       ...(process ? { process } : {}),
       ...(prepared.channelNote ? { channelNote: prepared.channelNote } : {}),
       ...(prepared.channelFacts ? { channelFacts: prepared.channelFacts } : {}),
@@ -156,6 +158,16 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     };
     return target;
   };
+}
+
+function awaitGuardTarget(
+  deps: OrgRuntimeDeps,
+  selector: RunTargetSelector | undefined,
+): { awaitGuard?: (wakeKey: string) => string | null } {
+  if (selector?.runId === undefined || deps.issueExecutions === undefined) {
+    return {};
+  }
+  return { awaitGuard: createSelfAwaitGuard(deps.orgId, deps.issueExecutions, selector.runId) };
 }
 
 async function resolveAgentId(

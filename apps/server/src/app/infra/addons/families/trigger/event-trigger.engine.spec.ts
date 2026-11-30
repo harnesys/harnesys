@@ -241,9 +241,9 @@ describe('EventTriggerEngine.watch gate', () => {
   });
 
   test('boot scan subscribes existing orgs and automation frames trigger rescan', () => {
-    const { automation, bus, contributor, instances, layout, engine } = fixture();
-    layout.ensureOrgDir('org-a');
-    layout.ensureOrgDir('org-b');
+    const { automation, bus, contributor, instances, orgs, engine } = fixture();
+    orgs.upsert({ orgId: 'org-a', name: 'Org A', description: '', role: 'relay' });
+    orgs.upsert({ orgId: 'org-b', name: 'Org B', description: '', role: 'relay' });
     instances.rows.set(
       'org-a/s1',
       instanceRow({

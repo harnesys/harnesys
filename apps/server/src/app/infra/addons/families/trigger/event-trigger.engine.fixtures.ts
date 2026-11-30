@@ -1,3 +1,4 @@
+import type { MachineOrgEntry } from '@harnesys/contracts';
 import type { TriggerSource } from '@harnesys/sdk';
 import type { FireTriggerInput } from '../../../../application/addons/triggers/fire-trigger.use-case.ts';
 import type {
@@ -17,8 +18,8 @@ import { EventBusPort } from '../../../../domain/events/event-bus.port.ts';
 import type { EventCatalogEntry } from '../../../../domain/events/event-catalog.port.ts';
 import { EventCatalogPort } from '../../../../domain/events/event-catalog.port.ts';
 import { matchesEventPattern } from '../../../../domain/events/event-name.ts';
+import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
 import { SourceWatchGatePort } from '../../../../domain/source/source-watch-gate.port.ts';
-import { FakeLayout } from '../../catalog/fake-layout.ts';
 import { FakeLogger } from '../testing/fakes.ts';
 import {
   FakeBindingRepository,
@@ -165,7 +166,33 @@ export interface Fixture {
   registry: StubRegistry;
   instances: FakeTriggerInstanceRepository;
   contributor: AddonTriggerCatalogContributor;
-  layout: FakeLayout;
+  orgs: FakeOrgStore;
+}
+
+export class FakeOrgStore extends OrgMachineStore {
+  private readonly rows = new Map<string, MachineOrgEntry>();
+
+  override list(): MachineOrgEntry[] {
+    return [...this.rows.values()];
+  }
+
+  override upsert(entry: MachineOrgEntry): void {
+    this.rows.set(entry.orgId, entry);
+  }
+
+  override remove(orgId: string): void {
+    this.rows.delete(orgId);
+  }
+
+  override getActive(): string | null {
+    return this.list()[0]?.orgId ?? null;
+  }
+
+  override setActive(): void {}
+
+  override get(orgId: string): MachineOrgEntry | undefined {
+    return this.rows.get(orgId);
+  }
 }
 
 export function fixture(): Fixture {
@@ -182,14 +209,14 @@ export function fixture(): Fixture {
     new FakeOrgAddonRepository(),
     new FakePackageCatalog(),
   );
-  const layout = new FakeLayout();
+  const orgs = new FakeOrgStore();
   const engine = new EventTriggerEngine(
     bus,
     instances,
     fires,
     automation,
     gate,
-    layout,
+    orgs,
     catalog,
     contributor,
     registry,
@@ -205,7 +232,7 @@ export function fixture(): Fixture {
     registry,
     instances,
     contributor,
-    layout,
+    orgs,
   };
 }
 

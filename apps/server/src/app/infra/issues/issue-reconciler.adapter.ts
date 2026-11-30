@@ -5,8 +5,7 @@ import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.po
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueReconcilerPort } from '../../domain/issue/issue-reconciler.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { listOrgIds } from '../apps/runtime.adapters.ts';
+import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 
 @Injectable()
 export class IssueReconcilerAdapter
@@ -23,7 +22,7 @@ export class IssueReconcilerAdapter
     private readonly reconcile: ReconcileIssueUseCase,
     private readonly issues: IssueRepositoryPort,
     private readonly boards: IssueBoardRepositoryPort,
-    private readonly layout: HostFsLayoutPort,
+    private readonly orgs: OrgMachineStore,
     private readonly events: IssueEventsPort,
     logger: Logger,
   ) {
@@ -104,12 +103,12 @@ export class IssueReconcilerAdapter
     }
     this.sweeping = true;
     try {
-      for (const orgId of listOrgIds(this.layout)) {
+      for (const org of this.orgs.list()) {
         try {
-          await this.reconcileOrg(orgId);
+          await this.reconcileOrg(org.orgId);
         } catch (error) {
           this.log.warn(
-            { orgId, err: error instanceof Error ? error.message : String(error) },
+            { orgId: org.orgId, err: error instanceof Error ? error.message : String(error) },
             'org reconcile sweep failed',
           );
         }

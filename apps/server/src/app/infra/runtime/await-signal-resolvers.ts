@@ -14,6 +14,8 @@ export interface AwaitSignalDeps {
 
 export type AwaitSignalCheck = (wakeKey: string) => boolean;
 
+export type AwaitGuard = (wakeKey: string) => string | null;
+
 /**
  * Extension point for state-derived signal kinds. A new trigger type registers
  * one resolver (prefix + settled check) here; free-form keys fall through to the
@@ -50,5 +52,27 @@ function createIssueAwaitResolver(executions: IssueExecutionPort): AwaitSignalRe
       const latest = executions.findLatestByIssue(orgId, issueId);
       return latest !== null && !isActiveIssueExecutionState(latest.state);
     },
+  };
+}
+
+export function createSelfAwaitGuard(
+  orgId: string,
+  executions: IssueExecutionPort,
+  runId: string,
+): AwaitGuard {
+  return (wakeKey: string): string | null => {
+    const issueId = parseIssueWakeKey(wakeKey);
+    if (issueId === null) {
+      return null;
+    }
+    const own = executions.findByRunId(orgId, runId);
+    if (own === null || own.issueId !== issueId || !isActiveIssueExecutionState(own.state)) {
+      return null;
+    }
+    return (
+      `wait cannot park on issue ${issueId}: this run is that issue's active execution, so the ` +
+      'execution settles only when this run ends. Finish the turn instead — the card settlement ' +
+      'wakes a new run through its rules, and a platform:issues:execution-settled subscription can report it.'
+    );
   };
 }

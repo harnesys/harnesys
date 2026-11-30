@@ -1,5 +1,3 @@
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { Configuration, Injectable } from '@harnesys/brix';
 import type { AppConfig } from '../../../config.schema.ts';
 import type { AccountHolderRef } from '../../domain/apps/errors.ts';
@@ -8,7 +6,6 @@ import { AccountHolderPort } from '../../domain/apps/ports/account-holder.port.t
 import { ClockPort } from '../../domain/apps/ports/clock.port.ts';
 import { PublicUrlsPort } from '../../domain/apps/ports/public-urls.port.ts';
 import type { SecretTarget } from '../../domain/apps/ports/secret-scope.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
   type MetricEntry,
   type MetricLabels,
@@ -136,15 +133,5 @@ export class AccountHolderRegistry extends AccountHolderPort {
       output.push(...(await lookup(orgId, accountId)));
     }
     return output;
-  }
-}
-
-export function listOrgIds(layout: HostFsLayoutPort): string[] {
-  try {
-    return readdirSync(join(layout.home(), 'orgs'), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch {
-    return [];
   }
 }

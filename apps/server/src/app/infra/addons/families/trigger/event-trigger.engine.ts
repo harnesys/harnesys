@@ -18,9 +18,8 @@ import { EventBusPort } from '../../../../domain/events/event-bus.port.ts';
 import { EventCatalogPort } from '../../../../domain/events/event-catalog.port.ts';
 import { matchesEventPattern } from '../../../../domain/events/event-name.ts';
 import { splitEventPatterns } from '../../../../domain/events/subscription-patterns.ts';
-import { HostFsLayoutPort } from '../../../../domain/machine/host-fs-layout.port.ts';
+import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
 import { SourceWatchGatePort } from '../../../../domain/source/source-watch-gate.port.ts';
-import { listOrgIds } from '../../../apps/runtime.adapters.ts';
 import { EventSubscriptionFirePort } from './event-fire.port.ts';
 import {
   filtersOf,
@@ -63,7 +62,7 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
     private readonly fire: EventSubscriptionFirePort,
     private readonly automationEvents: AutomationEventsPort,
     private readonly watchGate: SourceWatchGatePort,
-    private readonly layout: HostFsLayoutPort,
+    private readonly machineOrgs: OrgMachineStore,
     private readonly catalog: EventCatalogPort,
     private readonly contributor: AddonTriggerCatalogContributor,
     private readonly registry: ContributionRegistryPort,
@@ -81,7 +80,8 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
       }
     };
     this.unsubscribeAutomation = this.automationEvents.subscribe(listener);
-    for (const orgId of listOrgIds(this.layout)) {
+    for (const org of this.machineOrgs.list()) {
+      const orgId = org.orgId;
       try {
         this.rescan(orgId);
       } catch (error) {

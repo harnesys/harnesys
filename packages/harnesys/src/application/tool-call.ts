@@ -63,6 +63,7 @@ export interface ToolCallContext {
   fileAccess?: FileAccessPolicy;
   permissionGrants?: PermissionGrantsPort;
   runControl?: RunToolControl;
+  awaitGuard?: (wakeKey: string) => string | null;
 }
 function codeError(code: string, message: string): never {
   throw Object.assign(new Error(message), { code });

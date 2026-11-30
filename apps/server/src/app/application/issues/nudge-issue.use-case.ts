@@ -67,6 +67,7 @@ export class NudgeIssueUseCase {
     const issue = this.loadIssue(orgId, request.issueId);
     const board = this.loadBoard(orgId, issue);
     this.assertStarted(board, issue);
+    this.assertNotGuardBlocked(issue);
     const target = this.resolveTarget(orgId, board, issue);
     this.assertNoActiveExecution(orgId, issue);
     const agent = this.agents.findById(orgId, target.agentId);
@@ -136,6 +137,15 @@ export class NudgeIssueUseCase {
     if (status?.category !== 'started') {
       throw new IssueValidationException(`cannot nudge issue in status: ${issue.statusKey}`);
     }
+  }
+
+  private assertNotGuardBlocked(issue: IssueRecord): void {
+    if (issue.blockedReason === null) {
+      return;
+    }
+    throw new IssueValidationException(
+      `issue is blocked by a rule guard: ${issue.blockedReason}; satisfy the guard or use issue_redispatch to force a run`,
+    );
   }
 
   private resolveTarget(orgId: string, board: IssueBoardRecord, issue: IssueRecord): NudgeTarget {

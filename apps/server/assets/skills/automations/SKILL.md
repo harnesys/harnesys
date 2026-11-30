@@ -112,6 +112,10 @@ terminal status. `acknowledged` is set by this pack; `scripts: {}` clears both.
 - post: `script`, `when` (always | success | failure).
 - script: `command`, optional `args`, `shell` (bash | zsh | sh | powershell),
   `timeoutS` (1..600, default 30), `env`.
+- `agent`: `always` (default — the pre script filters, then the agent runs), `conditional`
+  (a pre script is required; the agent runs only when `escalate` matches a failure or its
+  gate passes, outcome `script-only` otherwise), `never` (a pre script is the whole job,
+  outcome `script-only`, no run and no gate applied).
 
 Pre exit codes: `0` fire, `2` block, anything else is a failure handled by
 `onError`. A gate turns the script into a condition: `on: exit-code` with `pass`,

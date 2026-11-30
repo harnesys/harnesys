@@ -5,13 +5,16 @@ import type {
 } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { listOrgIds } from './list-org-ids.ts';
+import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgAddonStore } from './org-addon.store.ts';
 import { openOrgSqlite } from './org-sqlite-session.ts';
 
 @Injectable()
 export class OrgAddonRepositoryAdapter extends OrgAddonRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(
+    private readonly layout: HostFsLayoutPort,
+    private readonly orgs: OrgMachineStore,
+  ) {
     super();
   }
 
@@ -21,8 +24,8 @@ export class OrgAddonRepositoryAdapter extends OrgAddonRepositoryPort {
 
   override listAll(): OrgAddonRow[] {
     const rows: OrgAddonRow[] = [];
-    for (const orgId of listOrgIds(this.layout)) {
-      rows.push(...this.withStore(orgId, (store) => store.listAll()));
+    for (const org of this.orgs.list()) {
+      rows.push(...this.withStore(org.orgId, (store) => store.listAll()));
     }
     return rows;
   }

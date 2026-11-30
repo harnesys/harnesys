@@ -331,6 +331,15 @@ export async function runSingleToolCall(
       throw e;
     }
     if (e instanceof WaitInterrupt) {
+      if (e.wakeKey !== undefined && ctx.awaitGuard !== undefined) {
+        const blocked = ctx.awaitGuard(e.wakeKey);
+        if (blocked !== null) {
+          return {
+            result: { id: call.id, name: call.name, result: blocked, isError: true },
+            message: message(blocked),
+          };
+        }
+      }
       if (!e.interruptId) {
         e.interruptId = `wait/${call.id}`;
       }

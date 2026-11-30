@@ -89,6 +89,21 @@ An unmatched gate suppresses the run (`skipped`, verdict `unmatched`). Non-JSON
 stdout makes a json gate `unmatched` without further diagnostics — print one JSON
 document and nothing else.
 
+## Agent modes
+
+`scripts.agent` decides who does the work after the pre script:
+
+| mode | behavior |
+| --- | --- |
+| `always` (default) | pre is a filter (`pre.gate`, exit 2 blocks); the agent runs |
+| `conditional` | requires a pre script and `escalate`; the agent runs only when the script fails or `escalate.gate` passes, otherwise the fire is `script-only` |
+| `never` | the pre script is the whole job, the fire is `script-only`, and `pre.gate` is not applied (`gateVerdict: "not-applied"`) |
+
+`conditional` needs `escalate` with at least one live rule; `escalate` is rejected
+with any other mode. `escalate.onFailure` (default true) wakes the agent on a
+failed, timed-out or unspawnable script; `escalate.gate` uses the same gate shape
+as `pre.gate` and also escalates when it passes.
+
 ## Post
 
 `when`: `always`, `success` (`completed`), `failure` (`failed`/`cancelled`). A

@@ -127,7 +127,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     }),
     tool('issue_nudge', {
       group: 'issues',
-      description: `Re-fire the assigned agent on work-column issues (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Resets the last-fired guard. A batch applies one by one and reports { nudged, failed }. ${BATCH_CALL_HINT}`,
+      description: `Re-fire the assigned agent on issues in a started status (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Refuses a card blocked by a rule guard — satisfy the guard or use issue_redispatch to force a run. Resets the last-fired guard. A batch applies one by one and reports { nudged, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {

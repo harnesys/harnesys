@@ -65,7 +65,9 @@ A run does not have to execute on the server's own machine. An execution profile
 - `wait({ delayMs })` — plain sleep (1 ms–7 d), resumes with `cause: 'timer'`, `timedOut: false`.
 - `wait({ signal: 'issue:<issueId>' })` — resumes when the issue has no active execution
   (the dispatched run completed, failed or was cancelled). A question the worker asks
-  (`needs_input`) does not resume it; a re-dispatch keeps the wait pending.
+  (`needs_input`) does not resume it; a re-dispatch keeps the wait pending. The issue this
+  run is itself dispatched to cannot be awaited — the tool refuses with a finish-the-turn
+  message, because that execution settles only when this run ends.
 - `wait({ signal: 'deploy:done' })` — any free-form key (`'<kind>:<id>'`) works with the
   `signals` pack: the finishing agent calls `signal_fire({ key })`.
 - `timeoutMs` bounds every signal wait (default 30 min, max 7 d); on expiry the run resumes

@@ -20,6 +20,7 @@ import {
   bundledAssetsRoot,
   EMBEDDED_APP_CONFIG_YML,
 } from './const';
+import { scrubSecretEnv } from './process-secrets';
 
 if (await runCredentialPluginMode(process.argv)) {
   process.exit(0);
@@ -77,12 +78,16 @@ registerFleetWorkerWs(app.hono, app.container);
 registerTerminalWs(app.hono, app.container);
 
 const ownerPassword = process.env.OWNER_PASSWORD;
+const ownerLogin = process.env.OWNER_LOGIN || 'owner';
+const ownerName = process.env.OWNER_NAME || 'Owner';
+const scrubbedEnv = scrubSecretEnv();
+boundaryLogger.info({ removed: scrubbedEnv }, 'platform secrets removed from process environment');
 if (ownerPassword) {
   const ownerLogger = app.container.resolve<Logger>(Logger).child('owner-bootstrap');
   try {
     const result = await app.container.resolve<InitOwnerUseCase>(InitOwnerUseCase).execute({
-      login: process.env.OWNER_LOGIN || 'owner',
-      name: process.env.OWNER_NAME || 'Owner',
+      login: ownerLogin,
+      name: ownerName,
       password: ownerPassword,
     });
     ownerLogger.info({ userId: result.userId }, 'owner created from env');

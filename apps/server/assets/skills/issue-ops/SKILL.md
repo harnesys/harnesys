@@ -10,7 +10,7 @@ Reference for issue boards and board automation rules. All tools below belong to
 
 ## Dispatch cycle
 
-Rules evaluate on `issue_created` and `status_entered` events, in `position` order:
+Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in `position` order:
 
 | Aspect | Behavior |
 |---|---|
@@ -21,8 +21,12 @@ Rules evaluate on `issue_created` and `status_entered` events, in `position` ord
 | `wake_agent` | Resume runs of that agent parked on this issue via `wait` with `signal: 'issue:<id>'` |
 | `set_status` | Cascades; cap 5 transitions, repeats blocked within one cascade |
 | `notify_owner` | UI toast to the owner |
+| `add_label` / `remove_label` | Mutate the issue labels by `labelId` |
+| `unassign` | Clear the assignee |
+| `stop` | Stop evaluating the remaining rules for this fire |
 | Fire condition | A run fires only when the entered status category is `started` |
 | Blockers | Open blockers suppress agent firing on entry to started columns, including an explicit assignee; the move itself is allowed and the result carries `fireSuppressed` naming the open blocker issues |
+| Blocker release | Removing the last open blocker makes the reconciler dispatch the assigned agent on its own — no move and no `issue_nudge` needed; a manual `issue_redispatch` right after then answers `Issue already has an active execution` |
 | Override | Explicit `assigneeAgentId` on the move overrides rules for who is assigned — but that agent still does not fire while open blockers remain; the result carries `fireSuppressed` with the blocker ids/titles and states that no agent was fired |
 | No match | Unassigned + no matching rule = no run |
 | Budget death | When a dispatched run ends on budget exhaustion, the host adds a `Host notice: budget exhaustion.` agent comment to the issue if it still sits in a started column; the card is not moved or re-fired automatically — raise the budget and `issue_nudge`, or move it |
@@ -46,7 +50,7 @@ Rules evaluate on `issue_created` and `status_entered` events, in `position` ord
 | `issue_create` | Create an issue with labels/assignee |
 | `issue_move` | Move an issue to a status (may fire rules) |
 | `issue_update` | Edit title/description/labels/assignee |
-| `issue_nudge` | Nudge the assignee |
+| `issue_nudge` | Nudge the assignee; refuses a guard-blocked card (use `issue_redispatch` to force) |
 | `issue_redispatch` | Retry dispatch on a started-status card without moving it |
 | `issue_get` | Read one issue |
 | `issue_list` | List or filter issues |
@@ -111,6 +115,8 @@ A coordinator that hands work to another agent parks on the issue signal instead
 1. Dispatch as usual (rule fires or explicit assignee) — the executor's run starts.
 2. `wait` with `signal: 'issue:<issueId>'` and an optional `timeoutMs` (default 30 min).
    The run parks immediately — no graph edits needed, the `wait` tool is core.
+   The waiting run must not be the issue's own executor: `wait` refuses to park on the
+   execution this run owns (it would settle only when the run ends) — finish the turn instead.
 3. The run resumes within ~1 s of the executor's run settling (completed, failed or
    cancelled). On timeout it resumes with `timedOut: true`.
 4. Read the tool result `{ resumed: true, timedOut, cause }`: `cause: 'signal'` → report the

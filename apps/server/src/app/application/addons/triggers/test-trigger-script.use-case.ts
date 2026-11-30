@@ -35,7 +35,13 @@ export class TestTriggerScriptUseCase {
     }
     const threadId = threadIdOf(instance.targetJson);
     if (threadId === null) {
-      throw new AddonException('invalid_params', 422, 'trigger has no target thread');
+      throw new AddonException(
+        'invalid_params',
+        422,
+        targetKindOf(instance.targetJson) === 'notify'
+          ? 'scripts need a thread target: this instance notifies the owner instead of running a thread'
+          : 'trigger target carries no threadId, so no run directory exists to test against',
+      );
     }
     const cwd = this.scripts.resolveCwd({ orgId: input.orgId, threadId });
     if (cwd === null) {
@@ -91,17 +97,25 @@ export class TestTriggerScriptUseCase {
   }
 }
 
-function threadIdOf(targetJson: string): string | null {
+function parsedTarget(targetJson: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(targetJson);
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null;
-    }
-    const threadId = (parsed as Record<string, unknown>).threadId;
-    return typeof threadId === 'string' && threadId.length > 0 ? threadId : null;
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
   } catch {
     return null;
   }
+}
+
+function threadIdOf(targetJson: string): string | null {
+  const threadId = parsedTarget(targetJson)?.threadId;
+  return typeof threadId === 'string' && threadId.length > 0 ? threadId : null;
+}
+
+function targetKindOf(targetJson: string): string | null {
+  const kind = parsedTarget(targetJson)?.kind;
+  return typeof kind === 'string' ? kind : null;
 }
 
 function workspacePolicyOf(targetJson: string): 'skip-run' | 'fail' {

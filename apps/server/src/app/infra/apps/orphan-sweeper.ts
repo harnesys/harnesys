@@ -7,9 +7,8 @@ import { AppRepositoryPort } from '../../domain/apps/ports/app-repository.port.t
 import { ClockPort } from '../../domain/apps/ports/clock.port.ts';
 import { ProviderRegistryPort } from '../../domain/apps/ports/provider-registry.port.ts';
 import type { AccountRecord, AppRecord } from '../../domain/apps/records.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
-import { listOrgIds } from './runtime.adapters.ts';
 
 function collectOwners(
   apps: readonly AppRecord[],
@@ -35,7 +34,7 @@ export class AppsOrphanSweeper {
   private readonly logger: Logger;
 
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly orgs: OrgMachineStore,
     private readonly apps: AppRepositoryPort,
     private readonly accounts: AccountRepositoryPort,
     private readonly secrets: SecretStorePort,
@@ -51,11 +50,11 @@ export class AppsOrphanSweeper {
   }
 
   async sweepAll(): Promise<void> {
-    for (const orgId of listOrgIds(this.layout)) {
+    for (const org of this.orgs.list()) {
       try {
-        await this.sweepOrg(orgId);
+        await this.sweepOrg(org.orgId);
       } catch (error) {
-        this.logger.warn({ orgId }, 'apps sweep failed');
+        this.logger.warn({ orgId: org.orgId }, 'apps sweep failed');
         void error;
       }
     }

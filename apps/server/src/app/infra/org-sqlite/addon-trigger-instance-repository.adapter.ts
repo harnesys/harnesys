@@ -7,13 +7,16 @@ import type {
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { AddonTriggerInstanceStore, orgIdOfInstanceKey } from './addon-trigger-instance.store.ts';
-import { listOrgIds } from './list-org-ids.ts';
 import { openOrgSqlite } from './org-sqlite-session.ts';
 
 @Injectable()
 export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(
+    private readonly layout: HostFsLayoutPort,
+    private readonly orgs: OrgMachineStore,
+  ) {
     super();
   }
 
@@ -58,8 +61,8 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
   }
 
   override cleanupFires(olderThan: number): void {
-    for (const orgId of listOrgIds(this.layout)) {
-      this.withStore(orgId, (store) => store.cleanupFires(olderThan));
+    for (const org of this.orgs.list()) {
+      this.withStore(org.orgId, (store) => store.cleanupFires(olderThan));
     }
   }
 

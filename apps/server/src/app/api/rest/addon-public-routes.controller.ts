@@ -103,7 +103,7 @@ export class AddonPublicRoutesController {
       throw new AddonException('rate_limited', 429, `Too many requests for addon ${addonId}`);
     }
     const url = new URL(request.url);
-    const subPath = this.subPathOf(url.pathname, addonId);
+    const subPath = this.subPathOf(url.pathname, orgId, addonId);
     const resolved = this.routes.resolve(orgId, addonId, method, subPath);
     if (resolved?.exposure !== 'public' || resolved.role === 'admin') {
       throw new AddonException(
@@ -163,8 +163,8 @@ export class AddonPublicRoutesController {
     }
   }
 
-  private subPathOf(pathname: string, addonId: string): string {
-    const marker = `${PUBLIC_MARKER}${addonId}/r/`;
+  private subPathOf(pathname: string, orgId: string, addonId: string): string {
+    const marker = `${PUBLIC_MARKER}${orgId}/${addonId}/r/`;
     const index = pathname.indexOf(marker);
     return index >= 0 ? pathname.slice(index + marker.length) : '';
   }

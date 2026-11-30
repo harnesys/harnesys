@@ -65,7 +65,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_nudge',
         description:
-          'Re-fire the assigned agent on issues in a started status (after edits); accepts an issueIds batch.',
+          'Re-fire the assigned agent on issues in a started status (after edits); refuses a card blocked by a rule guard (use issue_redispatch to force). Accepts an issueIds batch.',
       },
       {
         name: 'issue_redispatch',

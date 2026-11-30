@@ -38,7 +38,7 @@ No settings. No permission gate. Always required for a functioning agent.
 |---|---|
 | `ask_user` | Ask the human a question and park the run until the reply. |
 | `map` | Queue a fan-out over a JSON array (max 32) for the graph `control:map` node; per-item template with `$item`/`$index`. A worker sees only its item text plus the shared `instruction` — no thread history, no fan-out goal. Items must be self-contained tasks; shared goal/context belongs in `instruction`. |
-| `wait` | Park the run until a wall-clock delay (1 ms–7 d) or until a signal settles (`signal: 'issue:<id>'`); optional `timeoutMs` bounds a signal wait (default 30 min). |
+| `wait` | Park the run until a wall-clock delay (1 ms–7 d) or until a signal settles (`signal: 'issue:<id>'`); optional `timeoutMs` bounds a signal wait (default 30 min). A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
 
 `core` also adds the `core-tools` tail note explaining when to use `map`, `wait`, `ask_user`.
 
@@ -197,7 +197,7 @@ Bulk writes take a batch field instead of repeated single calls: `issue_create` 
 | `issue_create` | Create an issue in the entry status unless `statusKey` is given; entry rules fire; open blockers suppress firing and the result carries `fireSuppressed`. |
 | `issue_move` | Move to any status; optional assignee override and comment; open blockers suppress firing and the result carries `fireSuppressed`. |
 | `issue_update` | Edit fields, labels, assignee (`unassign`), due date (`clear`), or board. |
-| `issue_nudge` | Re-fire the assignee on an issue in a started status. |
+| `issue_nudge` | Re-fire the assignee on an issue in a started status; refuses a card blocked by a rule guard (use `issue_redispatch` to force). |
 | `issue_redispatch` | Force a fresh dispatch attempt on a started-status issue (clears `blockedReason`/`retryAt`); optional `agentId` override; fails while an execution is active. |
 | `issue_get` | Full issue view: comments, subtasks, dependencies, attachments, board rules. |
 | `issue_list` | Filter by board/status/assignee/label/priority/type. |
