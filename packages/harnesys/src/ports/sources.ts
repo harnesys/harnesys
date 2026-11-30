@@ -9,6 +9,7 @@ export interface SourcesSummary {
   uiVisibility: SourcesUiVisibility;
   vcs: 'git' | null;
   hostId: string | null;
+  connectionId: string | null;
 }
 
 export interface SourcesAttachFolderInput {

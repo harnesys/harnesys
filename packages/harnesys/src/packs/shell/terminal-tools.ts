@@ -18,7 +18,7 @@ import {
   type TerminalSessionPorts,
   TOOL_TARGET_SCHEMA,
   type ToolTargetInput,
-  tryToRegistryTarget,
+  tryResolveRegistryTarget,
 } from './terminal-targets.ts';
 
 const READ_TIMEOUT_MAX_MS = 30000;
@@ -150,7 +150,7 @@ export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
     tool('terminal_spawn', {
       group: 'core',
       description:
-        'Start a named terminal session (interactive shell, ssh, REPL). Persists across calls; write/read it by name or session id. The session is shared: it appears in the user sidebar with an "agent" badge, and the user can open it and type in the same shell. This is the intended way to drive long-lived interactive programs instead of mkfifo/background-shell tricks.',
+        'Start a named terminal session (interactive shell, ssh, REPL). Persists across calls; write/read it by name or session id. The session is shared: it appears in the user sidebar with an "agent" badge, and the user can open it and type in the same shell. This is the intended way to drive long-lived interactive programs instead of mkfifo/background-shell tricks. An ssh target whose host is a registered Harnesys host name reuses that saved connection and its ControlMaster; a raw hostname opens an ad-hoc ssh connection.',
       operations: ['process'],
       sideEffect: 'write',
       input: {
@@ -165,7 +165,7 @@ export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
         required: ['command'],
       },
       gate: spawnGate,
-      execute(input, ctx) {
+      async execute(input, ctx) {
         const parsed = input as TerminalSpawnInput;
         const orgId = ports.resolveOrgId?.();
         const name = parsed.name?.trim();
@@ -173,7 +173,10 @@ export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
         if (named !== null) {
           return named;
         }
-        const { target, error } = tryToRegistryTarget(parsed.target ?? ctx.process);
+        const { target, error } = await tryResolveRegistryTarget(
+          parsed.target ?? ctx.process,
+          ports.resolveSshTarget,
+        );
         if (error !== undefined) {
           return { sessionId: '', error };
         }

@@ -36,11 +36,11 @@ Desk tabs are addressed under the desk route: `thread/<threadId>`, `board/<board
 | Agents | Top-level agents, with their threads nested; delegates shown under parents. | `+` opens the preset marketplace; gear opens Configure agent. |
 | Channels | Group threads (`kind: group`). | `+` opens the new-channel dialog (members, agent responders). |
 | Issues | Boards, sorted by last update. | `+` creates a board from a template; gear opens board settings. |
-| Sources | Attached folders and git repositories with file trees and index state. | `+` attaches a folder or remote git source; visibility/index controls. |
+| Sources | Attached folders and git repositories with file trees and index state. | `+` attaches a folder, a remote git source, or a folder on a saved SSH host; visibility/index controls. SSH sources support files and terminal until the host becomes a fleet node. |
 | Dashboards | Org dashboards. | `+` creates a dashboard; gear edits name/icon/color or deletes. |
 | Automations | Installed add-on trigger automations with status and label. | `+` opens the trigger picker (only kinds whose add-on is connected); gear configures thread/mode/workspace and the **Scripts** block (pre/post commands, gate, Test, recent runs), the same values an agent sets through the add-on's trigger tools. |
 | Git | Changed files per source. | Commit, Push, Update, Add all/selected, New Branch, branch checkout/delete, initialize repo, refresh. Clicking a file opens its diff tab. |
-| Terminal | Terminal sessions (host, ssh, REPL). | `+` opens a new terminal tab. |
+| Terminal | Terminal sessions (host, ssh, REPL). | `+` offers the local shell and saved SSH hosts; sessions appear in the sidebar and can be shared with agents. |
 
 ## Boards and issues
 
@@ -104,11 +104,11 @@ The bell opens `/o/<orgId>/inbox`: a board with **Pending** and **History** tabs
 | Agent setup | `toolchain` | Binary PATH resolution: shell, node version, extra dirs. |
 | Agent setup | `addons` | Installed add-ons, install package, open add-on detail (activation, permissions, knowledge sources, diagnostics, logs). |
 | Agent setup | `browser` | Browser engines per host and the org default engine. |
-| Infrastructure | `fleet` | Machines in the org, sync status, invites, promote/rotate/disconnect/remove. |
+| Infrastructure | `hosts` | Machines this org can reach: add and trust SSH hosts (password, Vault key, key file), open terminals, attach and edit SSH sources, run the doctor, and turn a host into a fleet node with the provisioning wizard (update, restart, logs, uninstall). |
 | Infrastructure | `profiles` | Execution profiles: pools of hosts where agents may run. |
 | Integrations | `apps` | Provider applications and connected accounts shared by add-ons. |
 | Integrations | `providers` | LLM and embedding providers, model discovery/attach, import/export. |
-| Integrations | `secrets` | Org secrets and variables for MCP and integrations. |
+| Integrations | `secrets` | Org secrets and variables for MCP, integrations and SSH host credentials; secret values keep newlines, so pasted private keys stay valid. |
 | Organization | `general` | Org name/description, leave, delete. |
 | Organization | `members` | Members and invite codes. |
 | Organization | `usage` | Token and cost usage, budgets. |

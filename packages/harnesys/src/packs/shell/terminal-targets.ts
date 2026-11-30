@@ -13,6 +13,16 @@ export interface ToolTargetInput {
   port?: number;
   containerId?: string;
 }
+export interface ResolvedSshTarget {
+  host: string;
+  user?: string;
+  port?: number;
+  controlPath: string;
+  name: string;
+}
+export type SshTargetResolver = (name: string) => Promise<ResolvedSshTarget | undefined>;
+const SSH_HOST_DESCRIPTION =
+  'SSH destination: a registered Harnesys host name (preferred; reuses the saved connection, credentials and shared ControlMaster) or a raw hostname/IP for an ad-hoc connection. A name that matches a registered host exactly is resolved as that host.';
 export const TOOL_TARGET_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
@@ -22,7 +32,7 @@ export const TOOL_TARGET_SCHEMA: JsonSchema = {
       description:
         'host = run on the local machine; ssh = remote host (requires host); container = run inside a container (requires containerId)',
     },
-    host: { type: 'string' },
+    host: { type: 'string', description: SSH_HOST_DESCRIPTION },
     user: { type: 'string' },
     port: { type: 'integer' },
     containerId: { type: 'string' },
@@ -38,7 +48,7 @@ export const SSH_TARGET_SCHEMA: JsonSchema = {
       description:
         'only "ssh" is supported — this operation requires a remote host, there is no local mode',
     },
-    host: { type: 'string' },
+    host: { type: 'string', description: SSH_HOST_DESCRIPTION },
     user: { type: 'string' },
     port: { type: 'integer' },
   },
@@ -49,6 +59,7 @@ export interface TerminalSessionPorts {
   resolveOrgId?: () => string | undefined;
   resolveThreadId?: () => string | undefined;
   sshHostApproved?: (host: string) => boolean;
+  resolveSshTarget?: SshTargetResolver;
   onSessionSpawned?: (record: ProcessJobRecord) => void;
 }
 export function describeTarget(target: ProcessJobTarget | undefined): string {
@@ -90,12 +101,35 @@ export function toRegistryTarget(input: ToolTargetInput | undefined): ProcessJob
     ...(input.port === undefined ? {} : { port: input.port }),
   };
 }
-export function tryToRegistryTarget(input: ToolTargetInput | undefined): {
+export async function resolveRegistryTarget(
+  input: ToolTargetInput | undefined,
+  resolveSshTarget?: SshTargetResolver,
+): Promise<ProcessJobTarget | undefined> {
+  const target = toRegistryTarget(input);
+  if (target === undefined || target.kind !== 'ssh' || resolveSshTarget === undefined) {
+    return target;
+  }
+  const resolved = await resolveSshTarget(target.host.trim());
+  if (resolved === undefined) {
+    return target;
+  }
+  return {
+    kind: 'ssh',
+    host: resolved.host,
+    ...(resolved.user === undefined ? {} : { user: resolved.user }),
+    ...(resolved.port === undefined ? {} : { port: resolved.port }),
+    controlPath: resolved.controlPath,
+  };
+}
+export async function tryResolveRegistryTarget(
+  input: ToolTargetInput | undefined,
+  resolveSshTarget?: SshTargetResolver,
+): Promise<{
   target: ProcessJobTarget | undefined;
   error?: string;
-} {
+}> {
   try {
-    return { target: toRegistryTarget(input) };
+    return { target: await resolveRegistryTarget(input, resolveSshTarget) };
   } catch (err) {
     return { target: undefined, error: err instanceof Error ? err.message : String(err) };
   }

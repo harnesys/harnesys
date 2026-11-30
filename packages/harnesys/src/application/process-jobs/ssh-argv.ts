@@ -51,6 +51,12 @@ function remoteScript(command: string, pidFile: string | undefined): string {
   const prefix = pidFile === undefined ? '' : `mkdir -p ${REMOTE_JOBS_DIR}; echo $$ > ${pidFile}; `;
   return `${prefix}exec ${command}`;
 }
+export function remoteCommandLine(command: string, env?: Record<string, string>): string {
+  return `${remoteEnvPrefix(env)}/bin/sh -c ${escapeShSingleQuoted(command)}`;
+}
+export function remoteScriptArg(script: string): string {
+  return `/bin/sh -c ${escapeShSingleQuoted(script)}`;
+}
 function execBaseArgs(target: SshEndpointInput, socketPath: string, tty: boolean): string[] {
   return [
     'ssh',
@@ -59,9 +65,6 @@ function execBaseArgs(target: SshEndpointInput, socketPath: string, tty: boolean
     socketPath,
     ...SSH_COMMON_OPTS,
     sshDestination(target),
-    '--',
-    '/bin/sh',
-    '-c',
   ];
 }
 export function remoteEnvPrefix(env: Record<string, string> | undefined): string {
@@ -79,10 +82,10 @@ export function execArgs(input: {
   env?: Record<string, string>;
 }): string[] {
   const script = remoteScript(
-    `${remoteEnvPrefix(input.env)}${escapeShSingleQuoted(input.command)}`,
+    remoteCommandLine(input.command, input.env),
     remotePidPath(input.jobId),
   );
-  return [...execBaseArgs(input.target, input.socketPath, false), script];
+  return [...execBaseArgs(input.target, input.socketPath, false), remoteScriptArg(script)];
 }
 export function ptyExecArgs(input: {
   target: SshEndpointInput;
@@ -93,8 +96,8 @@ export function ptyExecArgs(input: {
   if (input.command.trim() === '') {
     return ['ssh', '-tt', '-S', input.socketPath, ...SSH_COMMON_OPTS, sshDestination(input.target)];
   }
-  const inner = `${remoteEnvPrefix(input.env)}${escapeShSingleQuoted(input.command)}`;
-  return [...execBaseArgs(input.target, input.socketPath, true), inner];
+  const inner = remoteCommandLine(input.command, input.env);
+  return [...execBaseArgs(input.target, input.socketPath, true), remoteScriptArg(inner)];
 }
 export function remoteKillArgs(input: {
   target: SshEndpointInput;
@@ -103,7 +106,7 @@ export function remoteKillArgs(input: {
 }): string[] {
   const pidFile = remotePidPath(input.jobId);
   const script = `kill -KILL -"$(cat ${pidFile})" 2>/dev/null || kill -KILL "$(cat ${pidFile})" 2>/dev/null`;
-  return [...execBaseArgs(input.target, input.socketPath, false), script];
+  return [...execBaseArgs(input.target, input.socketPath, false), remoteScriptArg(script)];
 }
 export type RemoteCopyDirection = 'push' | 'pull';
 export type RemoteCopyLocalKind = 'file' | 'directory' | 'missing';

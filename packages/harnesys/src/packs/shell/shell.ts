@@ -15,9 +15,10 @@ import { tool } from '../../ports/tools.ts';
 import { gateShellCommand } from './shell-gate.ts';
 import { runOnHost } from './shell-host.ts';
 import {
+  type SshTargetResolver,
   TOOL_TARGET_SCHEMA,
   type ToolTargetInput,
-  tryToRegistryTarget,
+  tryResolveRegistryTarget,
 } from './terminal-targets.ts';
 export interface ShellOptions {
   timeout?: number;
@@ -88,6 +89,7 @@ export interface ShellPorts {
   resolveOrgId?: () => string | undefined;
   resolveThreadId?: () => string | undefined;
   sshHostApproved?: (host: string) => boolean;
+  resolveSshTarget?: SshTargetResolver;
 }
 export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolDefinition {
   const defaultTimeout = options.timeout ?? DEFAULT_SHELL_TIMEOUT_MS;
@@ -125,7 +127,7 @@ export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolD
         paths: { threadDir: scope?.paths?.threadDir },
       });
     },
-    execute(input, ctx) {
+    async execute(input, ctx) {
       const parsed = input as ShellExecuteInput;
       const timeoutMs = Math.min(
         Math.max(1, parsed.timeout_ms ?? defaultTimeout),
@@ -133,7 +135,10 @@ export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolD
       );
       const mode: ProcessJobMode = parsed.open_in_terminal === true ? 'pty' : 'pipes';
       const background = parsed.run_in_background === true || parsed.block_until_ms === 0;
-      const { target, error } = tryToRegistryTarget(parsed.target);
+      const { target, error } = await tryResolveRegistryTarget(
+        parsed.target,
+        ports.resolveSshTarget,
+      );
       if (error !== undefined) {
         return { jobId: '', error };
       }

@@ -17,14 +17,14 @@ import { defaultSshRuntimeDir } from '../../application/process-jobs/ssh-process
 import type { ProcessJobRecord } from '../../domain/process-job.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-import type { TerminalSessionPorts } from './terminal-targets.ts';
+import type { SshTargetResolver, TerminalSessionPorts } from './terminal-targets.ts';
 import {
   describeTarget,
   SSH_TARGET_SCHEMA,
   sshAskGate,
   sshHostOf,
   type ToolTargetInput,
-  tryToRegistryTarget,
+  tryResolveRegistryTarget,
 } from './terminal-targets.ts';
 export interface TerminalForwardInput {
   mode: 'local' | 'remote' | 'dynamic';
@@ -75,12 +75,14 @@ function resolveCopyLocal(
   }
   throw new Error(`remote_copy pull requires a directory target: ${canonical}`);
 }
-function copyTarget(input: TerminalCopyInput): {
+interface SshCopyTarget {
   kind: 'ssh';
   host: string;
   user?: string;
   port?: number;
-} {
+  controlPath?: string;
+}
+function copyTarget(input: TerminalCopyInput): SshCopyTarget {
   return {
     kind: 'ssh',
     host: input.host,
@@ -88,9 +90,25 @@ function copyTarget(input: TerminalCopyInput): {
     ...(input.port === undefined ? {} : { port: input.port }),
   };
 }
+async function copyTargetOf(
+  input: TerminalCopyInput,
+  resolveSshTarget: SshTargetResolver | undefined,
+): Promise<SshCopyTarget> {
+  const resolved = await resolveSshTarget?.(input.host.trim());
+  if (resolved === undefined) {
+    return copyTarget(input);
+  }
+  return {
+    kind: 'ssh',
+    host: resolved.host,
+    ...(resolved.user === undefined ? {} : { user: resolved.user }),
+    ...(resolved.port === undefined ? {} : { port: resolved.port }),
+    controlPath: resolved.controlPath,
+  };
+}
 function copyOutcome(
   direction: RemoteCopyDirection,
-  target: { kind: 'ssh'; host: string; user?: string; port?: number },
+  target: SshCopyTarget,
   local: RemoteCopyLocal,
   record: ProcessJobRecord,
   startup: JobStartupOutcome,
@@ -135,7 +153,10 @@ export function forwardTools(
       gate: (input) => sshAskGate(sshHostOf((input as TerminalForwardInput).target), ports),
       async execute(input, ctx) {
         const parsed = input as TerminalForwardInput;
-        const { target, error } = tryToRegistryTarget(parsed.target);
+        const { target, error } = await tryResolveRegistryTarget(
+          parsed.target,
+          ports.resolveSshTarget,
+        );
         if (error !== undefined) {
           return { error };
         }
@@ -150,7 +171,7 @@ export function forwardTools(
           command = argvToShellCommand(
             portForwardArgs({
               target,
-              socketPath: sshSocketPath(defaultSshRuntimeDir(), target),
+              socketPath: target.controlPath ?? sshSocketPath(defaultSshRuntimeDir(), target),
               spec: parsed.spec,
               mode: parsed.mode,
             }),
@@ -197,7 +218,11 @@ export function forwardTools(
           direction: { type: 'string' },
           local_path: { type: 'string' },
           remote_path: { type: 'string' },
-          host: { type: 'string' },
+          host: {
+            type: 'string',
+            description:
+              'Registered Harnesys host name (preferred; reuses the saved connection and its ControlMaster) or a raw hostname/IP for an ad-hoc ssh connection.',
+          },
           user: { type: 'string' },
           port: { type: 'integer' },
         },
@@ -212,14 +237,15 @@ export function forwardTools(
         if (parsed.remote_path.trim().length === 0) {
           return { error: 'remote_path must not be empty' };
         }
-        const target = copyTarget(parsed);
+        let target: SshCopyTarget;
         let local: RemoteCopyLocal;
         let command: string;
         try {
+          target = await copyTargetOf(parsed, ports.resolveSshTarget);
           local = resolveCopyLocal(ctx, parsed.local_path, parsed.direction);
           command = remoteCopyCommand({
             target,
-            socketPath: sshSocketPath(defaultSshRuntimeDir(), target),
+            socketPath: target.controlPath ?? sshSocketPath(defaultSshRuntimeDir(), target),
             direction: parsed.direction,
             local,
             remotePath: parsed.remote_path,

@@ -247,6 +247,8 @@ Query: none
 | `sources[].distribution.sourceKindId` | string |
 | `sources[].distribution.accountId` | string |
 | `sources[].distribution.remoteFolderId` | string |
+| `sources[].distribution.connectionId` | string |
+| `sources[].distribution.remotePath` | string |
 | `sources[].uiVisibility` | "org" \| "host" |
 | `sources[].managed` | boolean |
 | `sources[].vcs` | object \| null |
@@ -258,6 +260,14 @@ Query: none
 | `sources[].vcs.credentialKey` | string \| null |
 | `sources[].availability` | object |
 | `sources[].availability.hostIds` | array of string |
+| `sources[].capabilities` | object |
+| `sources[].capabilities.files` | boolean |
+| `sources[].capabilities.watch` | boolean |
+| `sources[].capabilities.git` | boolean |
+| `sources[].capabilities.lsp` | boolean |
+| `sources[].capabilities.knowledge` | boolean |
+| `sources[].capabilities.agentRuns` | boolean |
+| `sources[].capabilities.terminal` | boolean |
 | `sources[].createdAt` | string |
 | `sources[].updatedAt` | string |
 

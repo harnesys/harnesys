@@ -6,6 +6,7 @@ import type { ProcessJobRecord, ProcessJobRegistry } from '../domain/process-job
 import type { ThreadAttachmentPort } from '../ports/thread-attachments.ts';
 import type { ThreadFileLinkPort } from '../ports/thread-file-links.ts';
 import { attachFileTool } from './files/attach-file.ts';
+import { hostsListTool, type RemoteHostListProvider } from './shell/hosts-list.ts';
 import type { ShellOptions } from './shell/shell.ts';
 import { type TerminalSessionPorts } from './shell/terminal-targets.ts';
 import { terminalTools } from './shell/terminal-tools.ts';
@@ -148,6 +149,7 @@ export interface ShellPackPorts extends TerminalSessionPorts {
   onPtyJob?: (record: ProcessJobRecord) => void;
   onSessionSpawned?: (record: ProcessJobRecord) => void;
   resolveOrgId?: () => string | undefined;
+  listRemoteHosts?: RemoteHostListProvider;
 }
 export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
   name: 'shell',
@@ -191,6 +193,10 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
         name: 'terminal_list',
         description: 'List sessions and background jobs, including user-opened ones.',
       },
+      {
+        name: 'hosts_list',
+        description: 'List registered SSH hosts and fleet-node flags; use names as ssh targets.',
+      },
       { name: 'port_forward', description: 'Open an SSH port forward as a background job.' },
       { name: 'remote_copy', description: 'Copy files over SSH via tar pipe (push/pull).' },
     ],
@@ -205,8 +211,12 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
         resolveOrgId: ctx.ports.resolveOrgId,
         resolveThreadId: ctx.ports.resolveThreadId,
         sshHostApproved: ctx.ports.sshHostApproved,
+        resolveSshTarget: ctx.ports.resolveSshTarget,
         onSessionSpawned: ctx.ports.onSessionSpawned,
       }),
+      ...(ctx.ports.listRemoteHosts === undefined
+        ? []
+        : [hostsListTool(ctx.ports.listRemoteHosts)]),
     ],
   }),
 });

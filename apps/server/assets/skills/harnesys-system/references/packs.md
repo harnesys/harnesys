@@ -74,8 +74,11 @@ Settings: `timeout` (1–600000 ms), `allowlist`, `blocklist` (string[]). Gate: 
 | `terminal_read` | Read session output (non-destructive); until-regex matches the raw PTY stream since `since`, incl. echoed input and ANSI — anchor patterns to output-only text (max 30 s). |
 | `terminal_kill` | Kill a session or background job, including a user-opened shell. |
 | `terminal_list` | List sessions and background jobs, including user-opened ones. |
+| `hosts_list` | Registered SSH hosts: exact connection name, address, user, last-known state, fleet-node flag. |
 | `port_forward` | Open an SSH port forward as a background job. |
 | `remote_copy` | Copy files over SSH through a tar pipe (push/pull). |
+
+A remote target names a registered Harnesys host by its exact connection name: `shell` and `terminal_spawn` take `target: { kind: "ssh", host: "<name>" }`, `port_forward` the same target, and `remote_copy` a `host` field. `hosts_list` returns those names with their last-known state and fleet-node flag; an empty result means the owner has registered none. A match reuses the saved host, port, username, Vault credentials and shared ControlMaster; a name that matches nothing is an ad-hoc ssh destination. An `ssh-host` permission rule matches the registered connection name, and the raw hostname otherwise. On an SSH target only the command runs remotely — file tools (`read_file`, `grep`, `glob`, `write_file`, ...) keep operating on the run host, and an SSH source stays files-plus-terminal until its host is made a fleet node.
 
 ### image — image generation
 Settings: `provider`, `model`. No permission gate.
@@ -292,4 +295,4 @@ No settings. Gates: `read` for `sources_list`, `write` for `sources_attach` and 
 | `sources_attach` | Connect an existing directory on the host as a project source: `absolutePath` must already exist (create it first with the shell tools), `name` defaults to the folder name, `uiVisibility` `org` (default, whole project) or `host` (only its host). Returns the created source. |
 | `sources_update` | Reconfigure a connected source: `sourceId` (from `sources_list`) plus at least one of `name` / `uiVisibility`; omitted fields stay unchanged, passing neither errors (`sources_update requires name or uiVisibility`). |
 
-Use it when the task is the source list itself: attaching a folder the owner points at, renaming sources, or narrowing visibility. Do not confuse it with the `issues` pack's `source_list`, which only picks the source an issue runs in. Attaching a source does not grant any agent access to it — sharing is the agent's `sharedSourceIds`, patched via `agents_update`; a source only becomes searchable through `knowledge_search` after the owner shares it and indexing runs.
+Use it when the task is the source list itself: attaching a folder the owner points at, renaming sources, or narrowing visibility. Do not confuse it with the `issues` pack's `source_list`, which only picks the source an issue runs in. Attaching a source does not grant any agent access to it — sharing is the agent's `sharedSourceIds`, patched via `agents_update`; a source only becomes searchable through `knowledge_search` after the owner shares it and indexing runs. SSH sources (visible with a non-null `connectionId`) are attached from the Hosts UI, not by `sources_attach`, and expose files plus terminal only until their host becomes a fleet node.

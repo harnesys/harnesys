@@ -412,9 +412,9 @@ Markdown for the text, `link` items for the targets. Internal targets stay insid
       "id": "steps",
       "primitive": "markdown",
       "rect": { "x": 0, "y": 0, "w": 384, "h": 192 },
-      "props": { "text": "## Incident runbook\n\n1. Check the fleet in Settings.\n2. Read the failing thread.\n3. Escalate in the thread, not in DMs." }
+      "props": { "text": "## Incident runbook\n\n1. Check the hosts in Settings.\n2. Read the failing thread.\n3. Escalate in the thread, not in DMs." }
     },
-    { "id": "fleet", "primitive": "link", "rect": { "x": 0, "y": 192, "w": 192, "h": 32 }, "props": { "label": "Fleet settings" }, "bindings": { "to": { "tpl": "/o/{{org.id}}/settings/fleet" } } },
+    { "id": "fleet", "primitive": "link", "rect": { "x": 0, "y": 192, "w": 192, "h": 32 }, "props": { "label": "Hosts" }, "bindings": { "to": { "tpl": "/o/{{org.id}}/settings/hosts" } } },
     { "id": "inbox", "primitive": "link", "rect": { "x": 192, "y": 192, "w": 192, "h": 32 }, "props": { "label": "Inbox" }, "bindings": { "to": { "tpl": "/o/{{org.id}}/inbox" } } }
   ]
 }

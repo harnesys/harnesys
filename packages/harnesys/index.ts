@@ -174,6 +174,7 @@ export { defaultShell } from './src/application/process-jobs/process-job-backend
 export { createProcessJobRegistry } from './src/application/process-jobs/process-job-registry.ts';
 export { compileUntil, matchesUntil } from './src/application/process-jobs/read-until.ts';
 export {
+  escapeShSingleQuoted,
   execArgs as sshExecArgs,
   masterArgs as sshMasterArgs,
   masterCheckArgs as sshMasterCheckArgs,
@@ -530,6 +531,10 @@ export {
 } from './src/packs/shell/command-glob.ts';
 export { programOf, segmentCommand } from './src/packs/shell/shell-chain.ts';
 export { SHELL_FLOOR_PATTERNS } from './src/packs/shell/shell-floor.ts';
+export type {
+  ResolvedSshTarget,
+  SshTargetResolver,
+} from './src/packs/shell/terminal-targets.ts';
 export type { SignalsCapabilityPorts } from './src/packs/signals/index.ts';
 export { signalsCapability } from './src/packs/signals/index.ts';
 export type { SourcesCapabilityPorts } from './src/packs/sources/index.ts';

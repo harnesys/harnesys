@@ -5,8 +5,10 @@ import {
   masterArgs,
   portForwardArgs,
   ptyExecArgs,
+  remoteCommandLine,
   remoteCopyCommand,
   remoteKillArgs,
+  remoteScriptArg,
   sshDestination,
   sshSocketPath,
   UnknownPortForwardModeError,
@@ -48,11 +50,27 @@ describe('ssh argv builders', () => {
       env: { FOO: 'bar baz' },
     });
     const script = argv.at(-1) as string;
+    expect(script.startsWith('/bin/sh -c ')).toBe(true);
     expect(script).toContain('mkdir -p /tmp/.harness-jobs');
     expect(script).toContain('/tmp/.harness-jobs/job-1.pid');
-    expect(script).toContain(`env FOO='bar baz'`);
-    expect(script).toContain(`'echo '\\''hi'\\'''`);
-    expect(argv).toContain('--');
+    expect(script).toContain('env FOO=');
+    expect(script).toContain('exec ');
+    expect(script).toContain(`'\\''`);
+    expect(argv).not.toContain('--');
+    expect(argv.at(-2)).toBe('deploy@box.example.com');
+  });
+
+  test('remote command runs through sh -c instead of exec-ing the whole string', () => {
+    expect(remoteCommandLine('echo one two', { A: 'b c' })).toBe(
+      `env A='b c' /bin/sh -c 'echo one two'`,
+    );
+    expect(remoteCommandLine('pwd')).toBe(`/bin/sh -c 'pwd'`);
+  });
+
+  test('remote script is one shell-quoted argument so ssh cannot split it', () => {
+    const arg = remoteScriptArg(`printf '%s\\n' "it's a b"`);
+    expect(arg.startsWith(`/bin/sh -c '`)).toBe(true);
+    expect(Bun.spawnSync(['sh', '-c', arg]).stdout.toString()).toBe("it's a b\n");
   });
 
   test('pty with empty command falls back to remote login shell', () => {
@@ -69,7 +87,7 @@ describe('ssh argv builders', () => {
       'deploy@box.example.com',
     ]);
     const withCommand = ptyExecArgs({ target, socketPath: sock, command: 'htop' });
-    expect(withCommand.at(-2)).toBe('-c');
+    expect((withCommand.at(-1) as string).startsWith('/bin/sh -c ')).toBe(true);
   });
 
   test('remote kill targets pid file process group', () => {
