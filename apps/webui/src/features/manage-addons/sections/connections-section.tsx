@@ -10,6 +10,7 @@ import { RowChip, RowItem, RowSection } from '@/shared/ui/capability-rows';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -232,26 +233,32 @@ function TargetGroup({
   return (
     <>
       {!first ? <DropdownMenuSeparator /> : null}
-      {grouped ? <DropdownMenuLabel>{connection.label}</DropdownMenuLabel> : null}
-      {candidates.length === 0 ? (
-        <p className="px-2 py-1.5 text-muted-foreground text-xs">No unbound connected accounts</p>
-      ) : (
-        candidates.map((account) => (
-          <DropdownMenuItem
-            key={account.id}
-            onClick={() => onPick(connection, account.id)}
-            data-testid={`addon-connection-pick-${account.id}`}
-          >
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-sm">{accountTitle(account, account.id)}</span>
-              <span className="truncate text-[11px] text-muted-foreground">
-                {account.scopes.length > 0 ? account.scopes.join(' · ') : 'no scopes'}
-              </span>
-            </div>
-          </DropdownMenuItem>
-        ))
-      )}
-      <CreateAccountEntry kinds={kinds} onCreate={onCreate} hasCandidates={candidates.length > 0} />
+      <DropdownMenuGroup>
+        {grouped ? <DropdownMenuLabel>{connection.label}</DropdownMenuLabel> : null}
+        {candidates.length === 0 ? (
+          <p className="px-2 py-1.5 text-muted-foreground text-xs">No unbound connected accounts</p>
+        ) : (
+          candidates.map((account) => (
+            <DropdownMenuItem
+              key={account.id}
+              onClick={() => onPick(connection, account.id)}
+              data-testid={`addon-connection-pick-${account.id}`}
+            >
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-sm">{accountTitle(account, account.id)}</span>
+                <span className="truncate text-[11px] text-muted-foreground">
+                  {account.scopes.length > 0 ? account.scopes.join(' · ') : 'no scopes'}
+                </span>
+              </div>
+            </DropdownMenuItem>
+          ))
+        )}
+        <CreateAccountEntry
+          kinds={kinds}
+          onCreate={onCreate}
+          hasCandidates={candidates.length > 0}
+        />
+      </DropdownMenuGroup>
     </>
   );
 }

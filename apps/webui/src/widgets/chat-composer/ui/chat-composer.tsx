@@ -167,7 +167,7 @@ export function ChatComposer({
       <ComposerReplyPreview thread={thread} />
       <div className="relative">
         <InputGroup
-          className="h-auto rounded-2xl shadow-black/10 shadow-sm transition-shadow duration-150 focus-within:shadow-md dark:shadow-black/50 dark:focus-within:shadow-black/60"
+          className="h-auto max-h-[50vh] overflow-hidden rounded-2xl shadow-black/10 shadow-sm transition-shadow duration-150 focus-within:shadow-md dark:shadow-black/50 dark:focus-within:shadow-black/60"
           onDragOver={(event) => {
             event.preventDefault();
           }}

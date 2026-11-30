@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CpuIcon } from 'lucide-react';
+import { BotIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Agent } from '@/entities/agent';
@@ -71,7 +71,7 @@ export function AgentsSection({
       <SidebarEmpty
         title="No agents yet"
         hint="Create an agent to take on the work."
-        icon={CpuIcon}
+        icon={BotIcon}
         actionLabel="New agent"
         onAction={createAgent}
         testId="agents-empty"

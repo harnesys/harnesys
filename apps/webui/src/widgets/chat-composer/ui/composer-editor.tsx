@@ -301,7 +301,11 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       <>
         <EditorContent
           editor={editor}
-          className={props.disabled ? 'min-w-0 flex-1 opacity-50' : 'min-w-0 flex-1'}
+          className={
+            props.disabled
+              ? 'min-h-0 min-w-0 flex-1 overflow-y-auto opacity-50'
+              : 'min-h-0 min-w-0 flex-1 overflow-y-auto'
+          }
         />
         {picker
           ? createPortal(
