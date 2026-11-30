@@ -4,6 +4,7 @@ import {
   automationsCapability,
   coreCapability,
   dashboardsCapability,
+  decisionCapability,
   filesCapability,
   imageCapability,
   issuesCapability,
@@ -20,9 +21,11 @@ import { skillsCapability } from 'harnesys/skills';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
 import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
 import { scopedLspPort } from '../../lsp/scoped-lsp.port.ts';
+import { decisionModelIdOf } from '../../memory/org-memory-settings.store.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 import { OrgDashboardsPackPort } from './org-dashboards.pack.port.ts';
+import { OrgDecisionPort } from './org-decision.port.ts';
 import { OrgImageGenerationPort } from './org-image.port.ts';
 import { OrgIssuePort } from './org-issue.port.ts';
 import { OrgManagerPort } from './org-manager.port.ts';
@@ -61,6 +64,8 @@ export function registrationForPack(packName: string, ctx: WireOrgPackContext) {
       return filesRegistration(ctx);
     case 'image':
       return imageRegistration(ctx);
+    case 'decision':
+      return decisionRegistration(ctx);
     case 'shell':
       return shellRegistration(ctx);
     case 'web':
@@ -128,6 +133,29 @@ function imageRegistration(ctx: WireOrgPackContext) {
         models,
         secrets,
         attachments,
+      }),
+    },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+function decisionRegistration(ctx: WireOrgPackContext) {
+  const { secrets, providers, models } = ctx.deps;
+  if (!secrets) {
+    return undefined;
+  }
+  const memoryDb = ctx.deps.memoryDb;
+  const decisionModelId =
+    memoryDb === undefined ? undefined : () => decisionModelIdOf(memoryDb, ctx.deps.orgId);
+  const quota = ctx.deps.modelQuotaFactory?.forOrg(ctx.deps.orgId);
+  return registerPack(decisionCapability, {
+    ports: {
+      decision: new OrgDecisionPort({
+        providers,
+        models,
+        secrets,
+        ...(quota === undefined ? {} : { quota }),
+        ...(decisionModelId === undefined ? {} : { decisionModelId }),
       }),
     },
     resolveScope: ctx.liveScope,

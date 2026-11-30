@@ -4,6 +4,8 @@ export type { AutomationsCapabilityPorts } from './automations/index.ts';
 export { automationsCapability } from './automations/index.ts';
 export { filesCapability, shellCapability } from './base.ts';
 export { coreCapability } from './core/index.ts';
+export type { DecisionCapabilityPorts } from './decision/index.ts';
+export { decisionCapability } from './decision/index.ts';
 export type { ImageCapabilityPorts } from './image/index.ts';
 export { imageCapability } from './image/index.ts';
 export type { IssuesCapabilityPorts } from './issues/index.ts';
