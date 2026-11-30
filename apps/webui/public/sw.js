@@ -1,4 +1,5 @@
 const BUILD_ID = '__BUILD_ID__';
+const PRECACHE_ASSETS = [];
 const SHELL_CACHE = `harnesys-shell-${BUILD_ID}`;
 const ASSET_CACHE = `harnesys-assets-${BUILD_ID}`;
 const SHELL_PATHS = [
@@ -17,14 +18,17 @@ const STATIC_FILE = /\.(?:css|js|mjs|woff2?|ttf|otf|png|jpe?g|svg|webp|avif|ico|
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    (async () => {
-      const cache = await caches.open(SHELL_CACHE);
-      await Promise.all(
-        SHELL_PATHS.map((path) => cache.add(path).catch(() => undefined)),
-      );
-    })(),
+    Promise.all([precache(SHELL_CACHE, SHELL_PATHS), precache(ASSET_CACHE, PRECACHE_ASSETS)]),
   );
 });
+
+async function precache(cacheName, paths) {
+  if (paths.length === 0) {
+    return;
+  }
+  const cache = await caches.open(cacheName);
+  await Promise.all(paths.map((path) => cache.add(path).catch(() => undefined)));
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(

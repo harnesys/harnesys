@@ -10,7 +10,14 @@ let installToastShown = false;
 
 export function PwaToaster() {
   const installEvent = usePwaStore((state) => state.installEvent);
+  const installed = usePwaStore((state) => state.installed);
   const updateStatus = usePwaStore((state) => state.updateStatus);
+
+  useEffect(() => {
+    if (installed) {
+      toast.close(INSTALL_TOAST_ID);
+    }
+  }, [installed]);
 
   useEffect(() => {
     if (!installEvent || installToastShown || readInstallDismissed()) {
@@ -22,6 +29,7 @@ export function PwaToaster() {
       title: 'Install Harnesys',
       description: 'Open the desk full screen from your home screen.',
       timeout: 0,
+      onClose: () => usePwaStore.getState().dismissInstall(),
       actionProps: {
         children: 'Install',
         onClick: () => void usePwaStore.getState().install(),

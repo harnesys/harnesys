@@ -15,7 +15,7 @@ interface CaptionSpec {
 type ToolCaptionKind = 'terminal' | 'file' | 'search' | 'globe' | 'pencil' | 'question';
 
 const CAPTION_SPECS: Record<string, CaptionSpec> = {
-  shell: { kind: 'terminal', title: 'Terminal', fields: ['command'] },
+  shell: { kind: 'terminal', title: 'Shell', fields: ['command'] },
   terminal_spawn: { kind: 'terminal', title: 'Spawn Terminal', fields: ['name', 'command'] },
   terminal_read: { kind: 'terminal', title: 'Read Terminal', fields: ['session'] },
   terminal_write: { kind: 'terminal', title: 'Write Terminal', fields: ['session'] },

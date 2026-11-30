@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
@@ -44,6 +45,31 @@ function quietWsProxyDisconnects(): Plugin {
   };
 }
 
+function stampServiceWorker(): Plugin {
+  return {
+    name: 'stamp-service-worker',
+    apply: 'build',
+    writeBundle(options) {
+      const outDir = options.dir ?? path.resolve(root, 'dist');
+      const workerPath = path.join(outDir, 'sw.js');
+      if (!existsSync(workerPath)) {
+        return;
+      }
+      const indexPath = path.join(outDir, 'index.html');
+      const html = existsSync(indexPath) ? readFileSync(indexPath, 'utf8') : '';
+      const assets = [...new Set(html.match(/\/assets\/[A-Za-z0-9._-]+/g) ?? [])];
+      const stamp = Date.now().toString(36);
+      const source = readFileSync(workerPath, 'utf8')
+        .replaceAll('__BUILD_ID__', () => stamp)
+        .replace(
+          'const PRECACHE_ASSETS = [];',
+          () => `const PRECACHE_ASSETS = ${JSON.stringify(assets)};`,
+        );
+      writeFileSync(workerPath, source);
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, serverEnvDir, '');
   const apiPort = readPort(env.PORT ?? env.SERVER_PORT, DEFAULT_API_PORT);
@@ -57,6 +83,7 @@ export default defineConfig(({ mode }) => {
       babel({ presets: [reactCompilerPreset()] }),
       tailwindcss(),
       quietWsProxyDisconnects(),
+      stampServiceWorker(),
     ],
     resolve: {
       alias: {

@@ -1,5 +1,5 @@
 import {
-  CpuIcon,
+  BotIcon,
   GitBranchIcon,
   HardDriveIcon,
   HashIcon,
@@ -28,7 +28,7 @@ export const SECTION_META: Record<
   }
 > = {
   inbox: { label: 'Inbox', icon: InboxIcon },
-  agents: { label: 'Agents', icon: CpuIcon },
+  agents: { label: 'Agents', icon: BotIcon },
   channels: { label: 'Channels', icon: HashIcon },
   issues: { label: 'Issues', icon: SquareKanbanIcon },
   projects: { label: 'Sources', icon: HardDriveIcon },

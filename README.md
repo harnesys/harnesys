@@ -82,6 +82,7 @@ harnesys update               # self-update host/web binaries from the latest re
 | **Runs you can audit** | Full transcript per run, question cards with fixed options, stop/restart at any point. |
 | **Agents you can shape** | Presets for agents and whole teams, graph editor with spawn/handoff/map/wait nodes, thirteen config categories. |
 | **A workspace built in** | Files, Monaco editor with LSP, git panel, real PTY terminals — next to the chat, for when the work is code. |
+| **Hosts you can reach** | Register SSH hosts with a Vault password or key, open terminals, edit remote files through live SFTP, attach SSH sources, run a doctor, and promote a host to a fleet node from a wizard. |
 | **Work while you sleep** | Cron schedules bind an agent + thread + permission mode; webhooks wake threads; label rules dispatch issues. |
 | **Memory that persists** | Pins, promoted facts, episodic logs, knowledge roots with hybrid full-text + vector search (RAG). |
 | **Extend everything** | Skills agents can author themselves, plugins from git/npm, `mcp.json` per org or project, hooks on 19 lifecycle events. |
@@ -110,6 +111,7 @@ harnesys update               # self-update host/web binaries from the latest re
 | [`apps/webui`](apps/webui) | Desk SPA: layout, realtime, theming |
 | [`apps/cli`](apps/cli) | CLI: commands, session files |
 | [`apps/desktop`](apps/desktop) | Tauri shell: sidecar, updater, builds |
+| [`docs/PWA.md`](docs/PWA.md) | Installable web app: manifest, service worker, HTTPS and proxy rules |
 | [`deploy/`](deploy) | Docker compose, Dockerfiles, SearXNG |
 | [`docs/external-addons`](docs/external-addons) | Build and install an add-on without the monorepo |
 
@@ -131,6 +133,14 @@ bun run build:cli      # build/harnesys
 bun run build:desktop  # Tauri bundles (dmg/nsis/appimage/deb)
 
 bun run release <semver>  # bump versions, tag, push
+```
+
+The same dev stand runs in a container against the production toolchain
+(Debian/glibc, chromium libs, git/node) with isolated state — see
+[`deploy/dev/README.md`](deploy/dev/README.md):
+
+```bash
+docker compose -f deploy/dev/docker-compose.yml up -d --build   # UI :5173, API :47473
 ```
 
 Monorepo layout (Bun workspaces):

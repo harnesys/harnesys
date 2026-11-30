@@ -1,5 +1,7 @@
+export type InstallOutcome = 'accepted' | 'dismissed';
+
 export interface InstallChoice {
-  outcome: 'accepted' | 'dismissed';
+  outcome: InstallOutcome;
   platform: string;
 }
 
@@ -20,9 +22,7 @@ export function isTauriShell(): boolean {
 }
 
 export function isSecurePwaContext(): boolean {
-  return (
-    typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator
-  );
+  return typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator;
 }
 
 export function shouldRegisterServiceWorker(): boolean {

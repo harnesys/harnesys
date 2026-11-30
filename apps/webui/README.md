@@ -43,6 +43,12 @@ server/      # production server (index, app, config, static)
 
 Dark by default, `system|light|dark` plus UI scale and accent color, stored in `localStorage` (`harnesys.appearance`), hotkey `d` toggles the theme. Fonts: IBM Plex Sans Variable + IBM Plex Mono. No i18n.
 
+## Installable web app
+
+The SPA is a PWA: `public/site.webmanifest`, `public/sw.js` (app shell and asset caching, offline fallback, `/api/*` never intercepted), and `src/features/pwa` (runtime registration, install toast, Settings → Install app). The build stamps `sw.js` with a per-build id, so a redeploy triggers the "New version is ready" reload.
+
+Registration is disabled in dev builds and needs a secure context (HTTPS or `localhost`). A server behind HTTPS gets the install prompt; plain-HTTP LAN origins stay browser tabs. Details: [`docs/PWA.md`](../../docs/PWA.md).
+
 ## Configuration
 
 | Variable | Default | Purpose |

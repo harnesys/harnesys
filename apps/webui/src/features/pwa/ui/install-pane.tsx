@@ -16,10 +16,7 @@ export function InstallPane() {
 
   return (
     <div className="flex w-full flex-col gap-8" data-testid="install-pane">
-      <SettingsSection
-        label="This device"
-        description="How this browser runs the Harnesys desk."
-      >
+      <SettingsSection label="This device" description="How this browser runs the Harnesys desk.">
         <SettingsField
           label="Harnesys app"
           description="An installed app opens in its own window with its own icon."
@@ -41,17 +38,17 @@ export function InstallPane() {
           description="Browsers only register a service worker and offer installation over HTTPS or localhost."
           testId="install-status-secure"
         >
-          <span className="text-muted-foreground text-sm">
-            {secure ? 'HTTPS' : 'Plain HTTP'}
-          </span>
+          <span className="text-muted-foreground text-sm">{secure ? 'HTTPS' : 'Plain HTTP'}</span>
         </SettingsField>
       </SettingsSection>
 
-      <SettingsSection
-        label="Install"
-        description="Add Harnesys to your home screen or app list."
-      >
-        <InstallAction installEvent={Boolean(installEvent)} installed={installed} secure={secure} onInstall={() => void install()} />
+      <SettingsSection label="Install" description="Add Harnesys to your home screen or app list.">
+        <InstallAction
+          canPrompt={Boolean(installEvent)}
+          installed={installed}
+          secure={secure}
+          onInstall={() => void install()}
+        />
       </SettingsSection>
 
       <SettingsSection
@@ -70,12 +67,12 @@ export function InstallPane() {
 }
 
 function InstallAction({
-  installEvent,
+  canPrompt,
   installed,
   secure,
   onInstall,
 }: {
-  installEvent: boolean;
+  canPrompt: boolean;
   installed: boolean;
   secure: boolean;
   onInstall: () => void;
@@ -103,7 +100,7 @@ function InstallAction({
       </SettingsWarnBanner>
     );
   }
-  if (installEvent) {
+  if (canPrompt) {
     return (
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" onClick={onInstall} data-testid="install-app">

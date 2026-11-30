@@ -2,13 +2,13 @@ import { create } from 'zustand';
 import {
   applyServiceWorkerUpdate,
   type BeforeInstallPromptEvent,
-  type InstallChoice,
+  type InstallOutcome,
   isStandaloneDisplay,
   writeInstallDismissed,
 } from './pwa';
 
 export type PwaUpdateStatus = 'idle' | 'checking' | 'current' | 'available';
-export type InstallOutcome = InstallChoice['outcome'] | 'unavailable';
+export type PwaInstallOutcome = InstallOutcome | 'unavailable';
 
 interface PwaState {
   installEvent: BeforeInstallPromptEvent | null;
@@ -19,7 +19,7 @@ interface PwaState {
   setRegistration: (registration: ServiceWorkerRegistration) => void;
   setUpdateStatus: (status: PwaUpdateStatus) => void;
   markInstalled: () => void;
-  install: () => Promise<InstallOutcome>;
+  install: () => Promise<PwaInstallOutcome>;
   dismissInstall: () => void;
   checkForUpdate: () => Promise<void>;
   applyUpdate: () => void;
