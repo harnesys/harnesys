@@ -108,6 +108,15 @@ export class HostJobStoreAdapter extends HostJobStorePort {
     });
   }
 
+  removeForHost(orgId: string, hostId: string): void {
+    this.withDb(orgId, (db) => {
+      db.delete(hostJobsTable)
+        .where(and(eq(hostJobsTable.orgId, orgId), eq(hostJobsTable.hostId, hostId)))
+        .run();
+      return null;
+    });
+  }
+
   private findRow(db: OrgSqliteDb, orgId: string, jobId: string): HostJobRow | undefined {
     return db
       .select()

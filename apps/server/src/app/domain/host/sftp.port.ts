@@ -41,6 +41,8 @@ export interface SftpSession {
   rmdir(remotePath: string): Promise<void>;
   remove(remotePath: string): Promise<void>;
   rename(fromPath: string, toPath: string): Promise<void>;
+  symlink(targetPath: string, linkPath: string): Promise<void>;
+  readlink(remotePath: string): Promise<string>;
   realpath(remotePath: string): Promise<string>;
   close(): Promise<void>;
 }

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DomainException, HttpException, Injectable } from '@harnesys/brix';
 import { MAX_SEARCH_MATCHES, type SourceVcs } from '@harnesys/contracts';
+import type { ContentFs } from '../../domain/content/content-fs.ts';
 import {
   type WorkerHostBrowseRequest,
   type WorkerRequest,
@@ -14,22 +15,10 @@ import { decideSourceVcsUpdate } from '../../domain/source/decide-source-vcs.ts'
 import type { VcsProbeRaw } from '../../domain/source/git-vcs.port.ts';
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
-import {
-  downloadAt,
-  duplicateAt,
-  mkdirAt,
-  moveAt,
-  readAt,
-  removeAt,
-  revealAt,
-  statAt,
-  writeAt,
-} from './fs-content-ops.ts';
-import { replaceSourceAt } from './fs-content-replace.ts';
-import { searchSourceAt } from './fs-content-search.ts';
-import { copyAt } from './fs-copy-ops.ts';
-import { listTreeAt } from './fs-tree-walk.ts';
+import { type ContentEngine, createContentEngine } from './content-engine.ts';
 import { listHostDirectories } from './list-host-directories.ts';
+import { LocalContentFs } from './local-content-fs.ts';
+import { downloadLocalDirectory, revealContent } from './local-content-ops.ts';
 import { resolveWorktreeContentRoot } from './worktree-content-root.ts';
 
 const DOMAIN_STATUS: Record<string, number> = {
@@ -46,6 +35,11 @@ const DOMAIN_STATUS: Record<string, number> = {
 
 @Injectable()
 export class WorkerContentHandler {
+  private readonly fs: ContentFs = new LocalContentFs();
+  private readonly engine: ContentEngine = createContentEngine(this.fs, {
+    zipDirectory: (root, relPath) => downloadLocalDirectory(this.fs, root, relPath),
+  });
+
   constructor(
     private readonly sourceLocation: SourceLocationPort,
     private readonly machineConfig: MachineConfigPort,
@@ -66,6 +60,8 @@ export class WorkerContentHandler {
     }
     try {
       const payload = await executeOp(orgId, body.data, {
+        engine: this.engine,
+        fs: this.fs,
         sourceLocation: this.sourceLocation,
         machineConfig: this.machineConfig,
         layout: this.layout,
@@ -99,6 +95,8 @@ export class WorkerContentHandler {
 }
 
 interface ContentOpDeps {
+  engine: ContentEngine;
+  fs: ContentFs;
   sourceLocation: SourceLocationPort;
   machineConfig: MachineConfigPort;
   layout: HostFsLayoutPort;
@@ -122,12 +120,12 @@ async function executeOp(orgId: string, req: WorkerRequest, deps: ContentOpDeps)
         }).absoluteRoot;
   switch (req.op) {
     case 'tree':
-      return await listTreeAt(root, req.relPath, {
+      return await deps.engine.tree(root, req.relPath, {
         includeIgnored: req.includeIgnored === true,
         ...(req.depth !== undefined ? { depth: req.depth } : {}),
       });
     case 'read': {
-      const result = readAt(root, req.relPath);
+      const result = await deps.engine.read(root, req.relPath);
       return {
         bytesBase64: Buffer.from(result.bytes).toString('base64'),
         etag: result.etag,
@@ -137,36 +135,36 @@ async function executeOp(orgId: string, req: WorkerRequest, deps: ContentOpDeps)
     }
     case 'write': {
       const bytes = Uint8Array.from(Buffer.from(req.bytesBase64 ?? '', 'base64'));
-      return writeAt(root, req.relPath, bytes, req.ifMatch);
+      return await deps.engine.write(root, req.relPath, bytes, req.ifMatch);
     }
     case 'mkdir':
-      mkdirAt(root, req.relPath);
+      await deps.engine.mkdir(root, req.relPath);
       return { ok: true };
     case 'remove':
-      removeAt(root, req.relPath);
+      await deps.engine.remove(root, req.relPath);
       return { ok: true };
     case 'move':
-      moveAt(root, req.relPath, req.relPathTo ?? '');
+      await deps.engine.move(root, req.relPath, req.relPathTo ?? '');
       return { ok: true };
     case 'copy':
-      copyAt(root, req.relPath, req.relPathTo ?? '');
+      await deps.engine.copy(root, req.relPath, req.relPathTo ?? '');
       return { ok: true };
     case 'stat':
-      return statAt(root, req.relPath);
+      return await deps.engine.stat(root, req.relPath);
     case 'duplicate':
-      return duplicateAt(root, req.relPath);
+      return await deps.engine.duplicate(root, req.relPath);
     case 'reveal':
-      revealAt(root, req.relPath);
+      await revealContent(deps.fs, root, req.relPath);
       return { ok: true };
     case 'download': {
-      const result = downloadAt(root, req.relPath);
+      const result = await deps.engine.download(root, req.relPath);
       return {
         name: result.name,
         bytesBase64: Buffer.from(result.bytes).toString('base64'),
       };
     }
     case 'search':
-      return searchSourceAt(req.sourceId, root, req.relPath, req.query ?? '', {
+      return await deps.engine.search(req.sourceId, root, req.relPath, req.query ?? '', {
         caseSensitive: req.caseSensitive === true,
         wholeWord: req.wholeWord === true,
         regex: req.regex === true,
@@ -174,7 +172,7 @@ async function executeOp(orgId: string, req: WorkerRequest, deps: ContentOpDeps)
         limit: req.limit ?? MAX_SEARCH_MATCHES,
       });
     case 'replace':
-      return replaceSourceAt(root, req.relPath, req.query ?? '', req.replacement ?? '', {
+      return await deps.engine.replace(root, req.relPath, req.query ?? '', req.replacement ?? '', {
         caseSensitive: req.caseSensitive === true,
         wholeWord: req.wholeWord === true,
         regex: req.regex === true,

@@ -16,7 +16,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { boundHostId } from '../../domain/source/ui-visibility.policy.ts';
-import { resolveContentRoot } from '../content/fs-content-ops.ts';
+import { resolveContentRoot } from '../content/content-root.ts';
 
 export type ResolveContentRootFn = (absolutePath: string) => string;
 

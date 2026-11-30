@@ -1,0 +1,193 @@
+import { AccountsController } from './rest/accounts.controller.ts';
+import { AddonPublicRoutesController } from './rest/addon-public-routes.controller.ts';
+import { AddonRoutesController } from './rest/addon-routes.controller.ts';
+import { AddonViewersController } from './rest/addon-viewers.controller.ts';
+import { AddonsDiagnosticsController } from './rest/addons-diagnostics.controller.ts';
+import { AddonsEventsController } from './rest/addons-events.controller.ts';
+import { AddonsOrgController } from './rest/addons-org.controller.ts';
+import { AddonsOrgJobsController } from './rest/addons-org-jobs.controller.ts';
+import { AddonsOrgSourcesController } from './rest/addons-org-sources.controller.ts';
+import { AddonsOrgTriggersController } from './rest/addons-org-triggers.controller.ts';
+import { AddonsPackagesController } from './rest/addons-packages.controller.ts';
+import { AgentHooksController } from './rest/agent-hooks.controller.ts';
+import { AgentsController } from './rest/agents.controller.ts';
+import { ApprovalsController } from './rest/approvals.controller.ts';
+import { AppsController } from './rest/apps.controller.ts';
+import { AppsCatalogController } from './rest/apps-catalog.controller.ts';
+import { AppsConnectPublicController } from './rest/apps-connect-public.controller.ts';
+import { AppsHookController } from './rest/apps-hook.controller.ts';
+import { AppsOAuthCallbackController } from './rest/apps-oauth-callback.controller.ts';
+import { AuditController } from './rest/audit.controller.ts';
+import { AutomationsController } from './rest/automations.controller.ts';
+import { BoardsController } from './rest/boards.controller.ts';
+import { BrowserController } from './rest/browser.controller.ts';
+import { CapabilitiesController } from './rest/capabilities.controller.ts';
+import { CatalogController } from './rest/catalog.controller.ts';
+import { ConnectController } from './rest/connect.controller.ts';
+import { ContentController } from './rest/content.controller.ts';
+import { ContentSearchController } from './rest/content-search.controller.ts';
+import { DashboardsController } from './rest/dashboards.controller.ts';
+import { DepartmentsController } from './rest/departments.controller.ts';
+import { DiscoveryController } from './rest/discovery.controller.ts';
+import { EulaController } from './rest/eula.controller.ts';
+import { EventsCatalogController } from './rest/events-catalog.controller.ts';
+import { EventsWatchController } from './rest/events-watch.controller.ts';
+import { FileRulesController } from './rest/file-rules.controller.ts';
+import { FleetController } from './rest/fleet.controller.ts';
+import { FleetNodesController } from './rest/fleet-nodes.controller.ts';
+import { HealthController } from './rest/health.controller.ts';
+import { HostBrowseController } from './rest/host-browse.controller.ts';
+import { HostSkillsController } from './rest/host-skills.controller.ts';
+import { IdentityLinksController } from './rest/identity-links.controller.ts';
+import { IssueDispatchController } from './rest/issue-dispatch.controller.ts';
+import { IssuesController } from './rest/issues.controller.ts';
+import { KnowledgeController } from './rest/knowledge.controller.ts';
+import { KnowledgeOrgController } from './rest/knowledge-org.controller.ts';
+import { LabelsController } from './rest/labels.controller.ts';
+import { LspController } from './rest/lsp.controller.ts';
+import { McpController } from './rest/mcp.controller.ts';
+import { InvitesController, MembersController } from './rest/members.controller.ts';
+import { MemoryController, MemoryStatusController } from './rest/memory.controller.ts';
+import { ModePresetsController } from './rest/mode-presets.controller.ts';
+import { ModelImageController } from './rest/model-image.controller.ts';
+import { ModelSpeechController } from './rest/model-speech.controller.ts';
+import { ModelTranscriptionController } from './rest/model-transcription.controller.ts';
+import { ModelVoicesController } from './rest/model-voices.controller.ts';
+import {
+  NotificationChannelsController,
+  NotificationsController,
+} from './rest/notifications.controller.ts';
+import { OrgBackupController } from './rest/org-backup.controller.ts';
+import { OrgGitController } from './rest/org-git.controller.ts';
+import { OrgsController } from './rest/orgs.controller.ts';
+import { PermissionRulesController } from './rest/permission-rules.controller.ts';
+import { PlacementQueueController } from './rest/placement-queue.controller.ts';
+import {
+  PluginCatalogController,
+  PluginRegistriesController,
+} from './rest/plugin-registries.controller.ts';
+import { PluginsController } from './rest/plugins.controller.ts';
+import { PresetsController } from './rest/presets.controller.ts';
+import { ProvidersController } from './rest/providers.controller.ts';
+
+import { SessionController } from './rest/session.controller.ts';
+import { SkillsController } from './rest/skills.controller.ts';
+import { SkillsSearchController } from './rest/skills-search.controller.ts';
+import { SourceGitController } from './rest/source-git.controller.ts';
+import { SourceGitCredentialController } from './rest/source-git-credential.controller.ts';
+import { SourceMaterializeController } from './rest/source-materialize.controller.ts';
+import { SourceVcsController } from './rest/source-vcs.controller.ts';
+import { SourceWorktreesController } from './rest/source-worktrees.controller.ts';
+import { SourcesController } from './rest/sources.controller.ts';
+import { TeamsController } from './rest/teams.controller.ts';
+import { OrgTerminalsController, TerminalsController } from './rest/terminals.controller.ts';
+import { ThreadAttachmentsController } from './rest/thread-attachments.controller.ts';
+import { ThreadCompactController } from './rest/thread-compact.controller.ts';
+import { ThreadExportController } from './rest/thread-export.controller.ts';
+import { ThreadFilesController } from './rest/thread-files.controller.ts';
+import { ThreadHistoryController } from './rest/thread-history.controller.ts';
+import { ThreadIssueController } from './rest/thread-issue.controller.ts';
+import { ThreadMessageQueueController } from './rest/thread-message-queue.controller.ts';
+import { ThreadRawModelRequestsController } from './rest/thread-raw-model-requests.controller.ts';
+import { ThreadSyncController } from './rest/thread-sync.controller.ts';
+import { ThreadsController } from './rest/threads.controller.ts';
+import { ToolchainController } from './rest/toolchain.controller.ts';
+import { UsageController } from './rest/usage.controller.ts';
+import { VaultController } from './rest/vault.controller.ts';
+
+export const API_CONTROLLERS = [
+  HealthController,
+  EulaController,
+  AgentHooksController,
+  OrgsController,
+  OrgBackupController,
+  SessionController,
+  MembersController,
+  AuditController,
+  InvitesController,
+  IdentityLinksController,
+  OrgGitController,
+  AutomationsController,
+  AppsCatalogController,
+  AppsController,
+  AccountsController,
+  ConnectController,
+  AppsOAuthCallbackController,
+  AppsConnectPublicController,
+  AppsHookController,
+  FleetController,
+  FleetNodesController,
+  PlacementQueueController,
+  DiscoveryController,
+  HostBrowseController,
+  SourcesController,
+  SourceVcsController,
+  SourceGitController,
+  SourceGitCredentialController,
+  SourceMaterializeController,
+  SourceWorktreesController,
+  TerminalsController,
+  OrgTerminalsController,
+  ContentController,
+  ContentSearchController,
+  ProvidersController,
+  KnowledgeController,
+  KnowledgeOrgController,
+  VaultController,
+  AgentsController,
+  DepartmentsController,
+  FileRulesController,
+  PermissionRulesController,
+  CapabilitiesController,
+  CatalogController,
+  SkillsController,
+  SkillsSearchController,
+  HostSkillsController,
+  McpController,
+  ModePresetsController,
+  PluginsController,
+  PluginRegistriesController,
+  PluginCatalogController,
+  PresetsController,
+  LspController,
+  ToolchainController,
+  AddonsPackagesController,
+  AddonsOrgController,
+  AddonsOrgTriggersController,
+  AddonsOrgJobsController,
+  AddonsOrgSourcesController,
+  AddonsDiagnosticsController,
+  AddonsEventsController,
+  AddonRoutesController,
+  AddonPublicRoutesController,
+  AddonViewersController,
+  BrowserController,
+  ThreadsController,
+  ThreadSyncController,
+  ThreadHistoryController,
+  ThreadIssueController,
+  ThreadAttachmentsController,
+  ThreadFilesController,
+  ThreadCompactController,
+  ThreadExportController,
+  ThreadMessageQueueController,
+  ThreadRawModelRequestsController,
+  ApprovalsController,
+  BoardsController,
+  IssuesController,
+  IssueDispatchController,
+  LabelsController,
+  EventsCatalogController,
+  EventsWatchController,
+  UsageController,
+  MemoryController,
+  MemoryStatusController,
+  TeamsController,
+  ModelImageController,
+  ModelSpeechController,
+  ModelTranscriptionController,
+  ModelVoicesController,
+  DashboardsController,
+  NotificationsController,
+  NotificationChannelsController,
+];

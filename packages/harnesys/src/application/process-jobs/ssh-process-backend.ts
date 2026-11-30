@@ -63,6 +63,9 @@ export function createSshProcessBackend(
         throw new Error('ssh backend requires an ssh target');
       }
       const socketPath = target.controlPath ?? ensureMaster(target);
+      if (target.controlPath !== undefined && !masterAlive(socketPath, target)) {
+        throw new Error(`ssh control socket is not alive for ${target.host}`);
+      }
       if (input.mode === 'pty') {
         return Bun.spawn(
           ptyExecArgs({
@@ -126,6 +129,9 @@ export function createSshProcessBackend(
       }
       const socketPath = target.controlPath ?? sshSocketPath(runtimeDir, target);
       if (!masterAlive(socketPath, target)) {
+        if (!proc.killed) {
+          proc.kill();
+        }
         return;
       }
       void Bun.spawn(remoteKillArgs({ target, socketPath, jobId: record.id }), {

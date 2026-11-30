@@ -278,6 +278,73 @@ export const HostJobSchema = z.object({
 });
 export type HostJob = z.infer<typeof HostJobSchema>;
 
+export const HostTestResultSchema = z.object({
+  status: HostConnectionStatusSchema,
+  facts: HostFactsSchema.nullable(),
+});
+export type HostTestResult = z.infer<typeof HostTestResultSchema>;
+
+export const ImportedSshHostSchema = z.object({
+  alias: z.string().min(1),
+  hostName: z.string().min(1),
+  port: z.number().int().min(1).max(65535).optional(),
+  username: z.string().min(1).optional(),
+  identityFile: z.string().min(1).optional(),
+  proxyJump: z.string().min(1).optional(),
+});
+export type ImportedSshHost = z.infer<typeof ImportedSshHostSchema>;
+
+export const CreateHostBodySchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().max(500).optional(),
+  transport: HostTransportSchema,
+  hostKeys: z.array(HostKeyEntrySchema).min(1),
+});
+export type CreateHostBody = z.infer<typeof CreateHostBodySchema>;
+
+export const UpdateHostBodySchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  description: z.string().max(500).optional(),
+  transport: HostTransportSchema.optional(),
+  hostKeys: z.array(HostKeyEntrySchema).min(1).optional(),
+});
+export type UpdateHostBody = z.infer<typeof UpdateHostBodySchema>;
+
+export const ScanHostKeyBodySchema = z.object({
+  host: z.string().min(1),
+  port: z.number().int().min(1).max(65535).optional(),
+});
+export type ScanHostKeyBody = z.infer<typeof ScanHostKeyBodySchema>;
+
+export const TestHostBodySchema = z.object({
+  transport: HostTransportSchema,
+  hostKeys: z.array(HostKeyEntrySchema).min(1),
+});
+export type TestHostBody = z.infer<typeof TestHostBodySchema>;
+
+export const TrustHostKeyBodySchema = z.object({
+  fingerprints: z.array(z.string().min(1)).min(1),
+  confirmChanged: z.boolean().optional(),
+});
+export type TrustHostKeyBody = z.infer<typeof TrustHostKeyBodySchema>;
+
+export const GenerateHostKeyBodySchema = z.object({
+  name: z.string().trim().min(1).max(48),
+  comment: z.string().trim().max(120).optional(),
+});
+export type GenerateHostKeyBody = z.infer<typeof GenerateHostKeyBodySchema>;
+
+export const GenerateHostKeyResultSchema = z.object({
+  secretRef: VaultRefSchema,
+  publicKey: z.string().min(1),
+});
+export type GenerateHostKeyResult = z.infer<typeof GenerateHostKeyResultSchema>;
+
+export const DeleteHostQuerySchema = z.object({
+  mode: z.enum(['connection', 'full']).optional(),
+});
+export type DeleteHostQuery = z.infer<typeof DeleteHostQuerySchema>;
+
 export const SourceCapabilitiesSchema = z.object({
   files: z.boolean(),
   watch: z.boolean(),

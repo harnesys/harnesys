@@ -5,6 +5,7 @@ import type {
   ContentStat,
   ContentTreeResult,
 } from '@harnesys/contracts';
+import type { ContentFs } from '../../domain/content/content-fs.ts';
 import {
   type ContentDownload,
   type ContentReadResult,
@@ -16,25 +17,18 @@ import {
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
-import {
-  downloadAt,
-  duplicateAt,
-  mkdirAt,
-  moveAt,
-  readAt,
-  removeAt,
-  revealAt,
-  statAt,
-  writeAt,
-} from './fs-content-ops.ts';
-import { replaceSourceAt } from './fs-content-replace.ts';
-import { searchSourceAt } from './fs-content-search.ts';
-import { copyAt, importAt } from './fs-copy-ops.ts';
-import { listTreeAt } from './fs-tree-walk.ts';
+import { createContentEngine } from './content-engine.ts';
+import { LocalContentFs } from './local-content-fs.ts';
+import { downloadLocalDirectory, importContent, revealContent } from './local-content-ops.ts';
 import { resolveWorktreeContentRoot } from './worktree-content-root.ts';
 
 @Injectable()
 export class LocalFsContentAdapter extends OrgContentPort {
+  private readonly fs: ContentFs = new LocalContentFs();
+  private readonly engine = createContentEngine(this.fs, {
+    zipDirectory: (root, relPath) => downloadLocalDirectory(this.fs, root, relPath),
+  });
+
   constructor(
     private readonly sourceLocation: SourceLocationPort,
     private readonly machineConfig: MachineConfigPort,
@@ -50,118 +44,125 @@ export class LocalFsContentAdapter extends OrgContentPort {
     worktreeId?: string,
     options?: { includeIgnored?: boolean; depth?: number },
   ): Promise<ContentTreeResult> {
-    return await listTreeAt(this.contentRoot(orgId, sourceId, worktreeId), relPath, options);
+    return await this.engine.tree(this.contentRoot(orgId, sourceId, worktreeId), relPath, options);
   }
 
-  read(
+  async read(
     orgId: string,
     sourceId: string,
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentReadResult> {
-    return Promise.resolve(readAt(this.contentRoot(orgId, sourceId, worktreeId), relPath));
+    return await this.engine.read(this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
-  write(
+  async write(
     orgId: string,
     sourceId: string,
     relPath: string,
     bytes: Uint8Array,
     options?: { ifMatch?: string | null; worktreeId?: string },
   ): Promise<ContentWriteResult> {
-    return Promise.resolve(
-      writeAt(
-        this.contentRoot(orgId, sourceId, options?.worktreeId),
-        relPath,
-        bytes,
-        options?.ifMatch,
-      ),
+    return await this.engine.write(
+      this.contentRoot(orgId, sourceId, options?.worktreeId),
+      relPath,
+      bytes,
+      options?.ifMatch,
     );
   }
 
-  mkdir(orgId: string, sourceId: string, relPath: string, worktreeId?: string): Promise<void> {
-    mkdirAt(this.contentRoot(orgId, sourceId, worktreeId), relPath);
-    return Promise.resolve();
+  async mkdir(
+    orgId: string,
+    sourceId: string,
+    relPath: string,
+    worktreeId?: string,
+  ): Promise<void> {
+    await this.engine.mkdir(this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
-  remove(orgId: string, sourceId: string, relPath: string, worktreeId?: string): Promise<void> {
-    removeAt(this.contentRoot(orgId, sourceId, worktreeId), relPath);
-    return Promise.resolve();
+  async remove(
+    orgId: string,
+    sourceId: string,
+    relPath: string,
+    worktreeId?: string,
+  ): Promise<void> {
+    await this.engine.remove(this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
-  move(
+  async move(
     orgId: string,
     sourceId: string,
     fromRel: string,
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    moveAt(this.contentRoot(orgId, sourceId, worktreeId), fromRel, toRel);
-    return Promise.resolve();
+    await this.engine.move(this.contentRoot(orgId, sourceId, worktreeId), fromRel, toRel);
   }
 
-  copy(
+  async copy(
     orgId: string,
     sourceId: string,
     fromRel: string,
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    copyAt(this.contentRoot(orgId, sourceId, worktreeId), fromRel, toRel);
-    return Promise.resolve();
+    await this.engine.copy(this.contentRoot(orgId, sourceId, worktreeId), fromRel, toRel);
   }
 
-  importPaths(
+  async importPaths(
     orgId: string,
     sourceId: string,
     fromAbs: string,
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    importAt(this.contentRoot(orgId, sourceId, worktreeId), fromAbs, toRel);
-    return Promise.resolve();
+    await importContent(this.fs, this.contentRoot(orgId, sourceId, worktreeId), fromAbs, toRel);
   }
 
-  stat(
+  async stat(
     orgId: string,
     sourceId: string,
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentStat> {
-    return Promise.resolve(statAt(this.contentRoot(orgId, sourceId, worktreeId), relPath));
+    return await this.engine.stat(this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
-  duplicate(
+  async duplicate(
     orgId: string,
     sourceId: string,
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentStat> {
-    return Promise.resolve(duplicateAt(this.contentRoot(orgId, sourceId, worktreeId), relPath));
+    return await this.engine.duplicate(this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
-  reveal(orgId: string, sourceId: string, relPath: string, worktreeId?: string): Promise<void> {
-    revealAt(this.contentRoot(orgId, sourceId, worktreeId), relPath);
-    return Promise.resolve();
+  async reveal(
+    orgId: string,
+    sourceId: string,
+    relPath: string,
+    worktreeId?: string,
+  ): Promise<void> {
+    await revealContent(this.fs, this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
-  download(
+  async download(
     orgId: string,
     sourceId: string,
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentDownload> {
-    return Promise.resolve(downloadAt(this.contentRoot(orgId, sourceId, worktreeId), relPath));
+    return await this.engine.download(this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
-  search(
+  async search(
     orgId: string,
     sourceId: string,
     query: string,
     options: ContentSearchOptions,
     worktreeId?: string,
   ): Promise<ContentSearchSourceResult> {
-    return searchSourceAt(
+    return await this.engine.search(
       sourceId,
       this.contentRoot(orgId, sourceId, worktreeId),
       options.dir ?? '',
@@ -170,13 +171,13 @@ export class LocalFsContentAdapter extends OrgContentPort {
     );
   }
 
-  replace(
+  async replace(
     orgId: string,
     sourceId: string,
     request: ContentReplaceRequest,
     worktreeId?: string,
   ): Promise<ContentReplaceSourceResult> {
-    return replaceSourceAt(
+    return await this.engine.replace(
       this.contentRoot(orgId, sourceId, worktreeId),
       request.options.dir ?? '',
       request.query,

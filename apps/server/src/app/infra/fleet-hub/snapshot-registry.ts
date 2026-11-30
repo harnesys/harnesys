@@ -24,7 +24,7 @@ import {
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { resolveContentRoot } from '../content/fs-content-ops.ts';
+import { resolveContentRoot } from '../content/content-root.ts';
 import { resolveSourceLocation } from '../source/source-location.adapter.ts';
 
 export function agentRecordFromSnapshot(agent: AgentSnapshot): AgentRecord {

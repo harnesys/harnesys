@@ -58,3 +58,9 @@ export class ContentSearchQueryException extends ValidationException {
     super(message, details);
   }
 }
+
+export class ContentDownloadUnsupportedException extends ValidationException {
+  constructor(path: string) {
+    super(`Directory download is not supported by this content backend: ${path}`, { path });
+  }
+}

@@ -23,4 +23,5 @@ export abstract class HostJobStorePort {
   abstract update(orgId: string, jobId: string, patch: UpdateHostJobPatch): HostJob;
   abstract appendLog(orgId: string, jobId: string, chunk: string): HostJob;
   abstract latestForHost(orgId: string, hostId: string): HostJob | null;
+  abstract removeForHost(orgId: string, hostId: string): void;
 }

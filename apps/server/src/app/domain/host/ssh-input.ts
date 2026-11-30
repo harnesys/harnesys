@@ -29,21 +29,30 @@ function assertHost(value: string, label: string): void {
   }
 }
 
-export function assertSafeSshDestination(input: SshDestinationInput): SafeSshDestination {
-  const host = input.host.trim();
-  const username = input.username.trim();
+export function assertSafeSshHost(value: string): string {
+  const host = value.trim();
   assertHost(host, 'host');
+  return host;
+}
+
+export function assertSafeSshPort(value: number): number {
+  if (!Number.isInteger(value) || value < MIN_PORT || value > MAX_PORT) {
+    throw new HostDestinationInvalidException(
+      `port must be an integer between ${MIN_PORT} and ${MAX_PORT}`,
+    );
+  }
+  return value;
+}
+
+export function assertSafeSshDestination(input: SshDestinationInput): SafeSshDestination {
+  const host = assertSafeSshHost(input.host);
+  const username = input.username.trim();
   if (!USER_PATTERN.test(username) || username.length > MAX_USERNAME) {
     throw new HostDestinationInvalidException(
       'username must start with a letter or underscore and contain only letters, digits, dots, dashes and underscores',
     );
   }
-  const port = input.port ?? 22;
-  if (!Number.isInteger(port) || port < MIN_PORT || port > MAX_PORT) {
-    throw new HostDestinationInvalidException(
-      `port must be an integer between ${MIN_PORT} and ${MAX_PORT}`,
-    );
-  }
+  const port = assertSafeSshPort(input.port ?? 22);
   const proxyJump = input.proxyJump?.trim();
   if (proxyJump !== undefined && proxyJump !== '') {
     const entries = proxyJump.split(',').map((entry) => entry.trim());

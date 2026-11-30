@@ -1,5 +1,3 @@
-import type { Stats } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ContentEntry, ContentTreeResult } from '@harnesys/contracts';
 import { MAX_TREE_ENTRIES } from '@harnesys/contracts';
@@ -8,32 +6,32 @@ import {
   ContentNotFoundException,
   ContentPathEscapeException,
 } from '../../domain/content/content.error.ts';
-import {
-  type GitIgnoreLayer,
-  ignoredByLayers,
-  loadIgnoreFile,
-} from '../knowledge/knowledge-walk-ignore.ts';
-import { safe, toRel } from './fs-content-ops.ts';
+import type { ContentFs, ContentFsStat } from '../../domain/content/content-fs.ts';
+import { type GitIgnoreLayer, ignoredByLayers } from '../knowledge/knowledge-walk-ignore.ts';
+import { loadIgnoreLayer } from './content-ignore.ts';
+import { resolveSafe, toRel } from './content-path.ts';
 
 export async function listTreeAt(
+  fs: ContentFs,
   root: string,
   relPath: string,
   options?: { includeIgnored?: boolean; depth?: number },
 ): Promise<ContentTreeResult> {
-  const abs = safe(root, relPath);
-  const st = await stat(abs).catch(() => undefined);
-  if (st === undefined) {
+  const abs = await resolveSafe(fs, root, relPath);
+  const st = await fs.stat(abs);
+  if (st === null) {
     throw new ContentNotFoundException(relPath);
   }
-  if (!st.isDirectory()) {
+  if (st.type !== 'dir') {
     throw new ContentPathEscapeException('tree path is not a directory');
   }
   const entries: ContentEntry[] = [];
   const truncated = await walk(
     {
+      fs,
       root,
       out: entries,
-      layers: await gitLayersForRoot(root, relPath),
+      layers: await gitLayersForRoot(fs, root, relPath),
       includeIgnored: options?.includeIgnored === true,
       maxDepth: options?.depth,
     },
@@ -44,17 +42,13 @@ export async function listTreeAt(
   return { entries, truncated };
 }
 
-async function loadIgnoreLayer(
-  absDir: string,
-  relDir: string,
-): Promise<GitIgnoreLayer | undefined> {
-  const ig = await loadIgnoreFile(join(absDir, '.gitignore'));
-  return ig === undefined ? undefined : { relDir, ig };
-}
-
-async function gitLayersForRoot(root: string, relPath: string): Promise<GitIgnoreLayer[]> {
+async function gitLayersForRoot(
+  fs: ContentFs,
+  root: string,
+  relPath: string,
+): Promise<GitIgnoreLayer[]> {
   const layers: GitIgnoreLayer[] = [];
-  const rootLayer = await loadIgnoreLayer(root, '');
+  const rootLayer = await loadIgnoreLayer(fs, root, '');
   if (rootLayer) {
     layers.push(rootLayer);
   }
@@ -67,7 +61,7 @@ async function gitLayersForRoot(root: string, relPath: string): Promise<GitIgnor
   for (const part of parts) {
     accAbs = join(accAbs, part);
     acc = acc ? `${acc}/${part}` : part;
-    const layer = await loadIgnoreLayer(accAbs, acc);
+    const layer = await loadIgnoreLayer(fs, accAbs, acc);
     if (layer) {
       layers.push(layer);
     }
@@ -76,6 +70,7 @@ async function gitLayersForRoot(root: string, relPath: string): Promise<GitIgnor
 }
 
 interface WalkContext {
+  fs: ContentFs;
   root: string;
   out: ContentEntry[];
   layers: GitIgnoreLayer[];
@@ -89,11 +84,11 @@ async function walk(
   relDir: string,
   level: number,
 ): Promise<boolean> {
-  for (const name of await readdir(dir)) {
+  for (const entry of await ctx.fs.readdir(dir)) {
     if (ctx.out.length >= MAX_TREE_ENTRIES) {
       return true;
     }
-    if (await walkEntry(ctx, dir, name, relDir, level)) {
+    if (await walkEntry(ctx, dir, entry.name, relDir, level)) {
       return true;
     }
   }
@@ -108,17 +103,8 @@ async function walkEntry(
   level: number,
 ): Promise<boolean> {
   const abs = join(dir, name);
-  const st = await stat(abs).catch((cause: unknown) => {
-    if (isMissingEntry(cause)) {
-      return undefined;
-    }
-    throw cause;
-  });
-  return st !== undefined && (await walkStatEntry({ ...ctx, dir: abs, name }, st, relDir, level));
-}
-
-function isMissingEntry(cause: unknown): boolean {
-  return typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT';
+  const st = await ctx.fs.stat(abs);
+  return st !== null && (await walkStatEntry({ ...ctx, dir: abs, name }, st, relDir, level));
 }
 
 interface WalkEntry {
@@ -128,13 +114,13 @@ interface WalkEntry {
 
 async function walkStatEntry(
   ctx: WalkEntry & WalkContext,
-  st: Stats,
+  st: ContentFsStat,
   relDir: string,
   level: number,
 ): Promise<boolean> {
   const abs = ctx.dir;
   const name = ctx.name;
-  const isDir = st.isDirectory();
+  const isDir = st.type === 'dir';
   const path = toRel(ctx.root, abs);
   const relName = relDir ? `${relDir}/${name}` : name;
   const ignored = SAFETY_NAMES.has(name) || ignoredByLayers(ctx.layers, relName, isDir);
@@ -143,42 +129,51 @@ async function walkStatEntry(
   }
   if (ignored) {
     if (isDir) {
-      ctx.out.push({ name, path, type: 'dir', mtime: st.mtime.toISOString(), ignored: true });
+      ctx.out.push({ name, path, type: 'dir', mtime: mtimeIso(st), ignored: true });
       return false;
     }
-    if (st.isFile()) {
+    if (st.type === 'file') {
       ctx.out.push({
         name,
         path,
         type: 'file',
         size: st.size,
-        mtime: st.mtime.toISOString(),
+        mtime: mtimeIso(st),
         ignored: true,
       });
     }
     return false;
   }
   if (!isDir) {
-    if (st.isFile()) {
+    if (st.type === 'file') {
       ctx.out.push({
         name,
         path,
         type: 'file',
         size: st.size,
-        mtime: st.mtime.toISOString(),
+        mtime: mtimeIso(st),
       });
     }
     return false;
   }
-  ctx.out.push({ name, path, type: 'dir', mtime: st.mtime.toISOString() });
+  ctx.out.push({ name, path, type: 'dir', mtime: mtimeIso(st) });
   if (ctx.maxDepth !== undefined && level >= ctx.maxDepth) {
     return false;
   }
-  const nested = await loadIgnoreLayer(abs, path);
+  const nested = await loadIgnoreLayer(ctx.fs, abs, path);
   return await walk(
-    { root: ctx.root, out: ctx.out, layers: nested ? [...ctx.layers, nested] : ctx.layers },
+    {
+      fs: ctx.fs,
+      root: ctx.root,
+      out: ctx.out,
+      layers: nested ? [...ctx.layers, nested] : ctx.layers,
+    },
     abs,
     path,
     level + 1,
   );
+}
+
+function mtimeIso(st: ContentFsStat): string {
+  return new Date(st.mtimeMs).toISOString();
 }

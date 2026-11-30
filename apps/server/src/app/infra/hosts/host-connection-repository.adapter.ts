@@ -14,7 +14,11 @@ import {
 } from '@harnesys/contracts';
 import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import { HostNameTakenException, HostNotFoundException } from '../../domain/host/host.error.ts';
+import {
+  HostConnectionException,
+  HostNameTakenException,
+  HostNotFoundException,
+} from '../../domain/host/host.error.ts';
 import {
   type HostConnectionRecord,
   HostConnectionRepositoryPort,
@@ -37,15 +41,24 @@ export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPor
   }
 
   list(orgId: string): HostConnectionRecord[] {
-    return this.withDb(orgId, (db) =>
-      db
+    return this.withDb(orgId, (db) => {
+      const records: HostConnectionRecord[] = [];
+      for (const row of db
         .select()
         .from(hostConnectionsTable)
         .where(eq(hostConnectionsTable.orgId, orgId))
-        .all()
-        .map((row) => this.toRecord(row))
-        .filter((record): record is HostConnectionRecord => record !== null),
-    );
+        .all()) {
+        try {
+          records.push(this.toRecord(row));
+        } catch (err) {
+          this.logger.error(
+            { connectionId: row.id, orgId, err: err instanceof Error ? err.message : String(err) },
+            'host connection row is unreadable and was skipped',
+          );
+        }
+      }
+      return records;
+    });
   }
 
   findById(orgId: string, connectionId: string): HostConnectionRecord | null {
@@ -151,7 +164,6 @@ export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPor
 
   remove(orgId: string, connectionId: string): void {
     this.withDb(orgId, (db) => {
-      this.readRequired(db, orgId, connectionId);
       db.delete(hostConnectionsTable)
         .where(
           and(eq(hostConnectionsTable.orgId, orgId), eq(hostConnectionsTable.id, connectionId)),
@@ -212,23 +224,24 @@ export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPor
     if (row === undefined) {
       throw new HostNotFoundException(connectionId);
     }
-    const record = this.toRecord(row);
-    if (record === null) {
-      throw new Error(`host connection row is malformed: ${connectionId}`);
-    }
-    return record;
+    return this.toRecord(row);
   }
 
-  private toRecord(row: HostConnectionRow): HostConnectionRecord | null {
+  private toRecord(row: HostConnectionRow): HostConnectionRecord {
     const transport = HostTransportSchema.safeParse(parseJson(row.configJson));
     if (!transport.success) {
-      this.logger.error(
-        { connectionId: row.id, orgId: row.orgId },
-        'host connection has an unreadable transport',
+      throw new HostConnectionException(
+        'UNKNOWN',
+        'Host connection data is unreadable. Delete and re-add this host.',
       );
-      return null;
     }
     const hostKeys = HostKeyEntrySchema.array().safeParse(parseJson(row.hostKeysJson));
+    if (!hostKeys.success) {
+      throw new HostConnectionException(
+        'UNKNOWN',
+        'Trusted host keys are unreadable. Delete and re-add this host.',
+      );
+    }
     const fleet = parseNullable(HostFleetConfigSchema, row.fleetJson);
     const facts = parseNullable(HostFactsSchema, row.factsJson);
     const status = HostConnectionStatusSchema.safeParse(parseJson(row.statusJson));
@@ -238,7 +251,7 @@ export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPor
       name: row.name,
       description: row.description,
       transport: transport.data,
-      hostKeys: hostKeys.success ? hostKeys.data : [],
+      hostKeys: hostKeys.data,
       nodeId: row.nodeId,
       fleet,
       facts,

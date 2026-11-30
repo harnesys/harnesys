@@ -1,0 +1,1248 @@
+{
+  "tree.root": {
+    "entries": [
+      {
+        "name": ".gitignore",
+        "path": ".gitignore",
+        "type": "file",
+        "size": 31,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "big.txt",
+        "path": "big.txt",
+        "type": "file",
+        "size": 2100000,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "binary.bin",
+        "path": "binary.bin",
+        "type": "file",
+        "size": 10,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "escape",
+        "path": "escape",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "secret.txt",
+        "path": "escape/secret.txt",
+        "type": "file",
+        "size": 15,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "inside-link.md",
+        "path": "inside-link.md",
+        "type": "file",
+        "size": 57,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "long-line.txt",
+        "path": "long-line.txt",
+        "type": "file",
+        "size": 605,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "nested",
+        "path": "nested",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": ".gitignore",
+        "path": "nested/.gitignore",
+        "type": "file",
+        "size": 6,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "deep",
+        "path": "nested/deep",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "notes.md",
+        "path": "nested/deep/notes.md",
+        "type": "file",
+        "size": 47,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "keep.ts",
+        "path": "nested/keep.ts",
+        "type": "file",
+        "size": 46,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "README.md",
+        "path": "README.md",
+        "type": "file",
+        "size": 57,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "юникод",
+        "path": "юникод",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "файл.md",
+        "path": "юникод/файл.md",
+        "type": "file",
+        "size": 18,
+        "mtime": "<mtime>"
+      }
+    ],
+    "truncated": false
+  },
+  "tree.includeIgnored": {
+    "entries": [
+      {
+        "name": ".git",
+        "path": ".git",
+        "type": "dir",
+        "mtime": "<mtime>",
+        "ignored": true
+      },
+      {
+        "name": ".gitignore",
+        "path": ".gitignore",
+        "type": "file",
+        "size": 31,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "big.txt",
+        "path": "big.txt",
+        "type": "file",
+        "size": 2100000,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "binary.bin",
+        "path": "binary.bin",
+        "type": "file",
+        "size": 10,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "escape",
+        "path": "escape",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "secret.txt",
+        "path": "escape/secret.txt",
+        "type": "file",
+        "size": 15,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "ignored-dir",
+        "path": "ignored-dir",
+        "type": "dir",
+        "mtime": "<mtime>",
+        "ignored": true
+      },
+      {
+        "name": "ignored.txt",
+        "path": "ignored.txt",
+        "type": "file",
+        "size": 7,
+        "mtime": "<mtime>",
+        "ignored": true
+      },
+      {
+        "name": "inside-link.md",
+        "path": "inside-link.md",
+        "type": "file",
+        "size": 57,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "long-line.txt",
+        "path": "long-line.txt",
+        "type": "file",
+        "size": 605,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "nested",
+        "path": "nested",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": ".gitignore",
+        "path": "nested/.gitignore",
+        "type": "file",
+        "size": 6,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "deep",
+        "path": "nested/deep",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "notes.md",
+        "path": "nested/deep/notes.md",
+        "type": "file",
+        "size": 47,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "keep.ts",
+        "path": "nested/keep.ts",
+        "type": "file",
+        "size": 46,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "node_modules",
+        "path": "node_modules",
+        "type": "dir",
+        "mtime": "<mtime>",
+        "ignored": true
+      },
+      {
+        "name": "README.md",
+        "path": "README.md",
+        "type": "file",
+        "size": 57,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "tags.log",
+        "path": "tags.log",
+        "type": "file",
+        "size": 9,
+        "mtime": "<mtime>",
+        "ignored": true
+      },
+      {
+        "name": "юникод",
+        "path": "юникод",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "файл.md",
+        "path": "юникод/файл.md",
+        "type": "file",
+        "size": 18,
+        "mtime": "<mtime>"
+      }
+    ],
+    "truncated": false
+  },
+  "tree.depth1": {
+    "entries": [
+      {
+        "name": ".gitignore",
+        "path": ".gitignore",
+        "type": "file",
+        "size": 31,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "big.txt",
+        "path": "big.txt",
+        "type": "file",
+        "size": 2100000,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "binary.bin",
+        "path": "binary.bin",
+        "type": "file",
+        "size": 10,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "escape",
+        "path": "escape",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "inside-link.md",
+        "path": "inside-link.md",
+        "type": "file",
+        "size": 57,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "long-line.txt",
+        "path": "long-line.txt",
+        "type": "file",
+        "size": 605,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "nested",
+        "path": "nested",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "README.md",
+        "path": "README.md",
+        "type": "file",
+        "size": 57,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "юникод",
+        "path": "юникод",
+        "type": "dir",
+        "mtime": "<mtime>"
+      }
+    ],
+    "truncated": false
+  },
+  "tree.nested": {
+    "entries": [
+      {
+        "name": ".gitignore",
+        "path": "nested/.gitignore",
+        "type": "file",
+        "size": 6,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "deep",
+        "path": "nested/deep",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "notes.md",
+        "path": "nested/deep/notes.md",
+        "type": "file",
+        "size": 47,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "keep.ts",
+        "path": "nested/keep.ts",
+        "type": "file",
+        "size": 46,
+        "mtime": "<mtime>"
+      }
+    ],
+    "truncated": false
+  },
+  "tree.missing": {
+    "error": {
+      "name": "ContentNotFoundException",
+      "errorCode": "ENTITY_NOT_FOUND",
+      "message": "Content not found: missing",
+      "details": {
+        "path": "missing"
+      }
+    }
+  },
+  "tree.file": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "tree path is not a directory",
+      "details": null
+    }
+  },
+  "tree.escape": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "path escapes source root",
+      "details": null
+    }
+  },
+  "tree.parentEscape": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "parent segment rejected",
+      "details": null
+    }
+  },
+  "read.readme": {
+    "bytes": {
+      "bytesBase64": "IyBHb2xkZW4KVE9ETyBmaXJzdApzZWNvbmQgVE9ETyBsaW5lCtCf0YDQuNCy0LXRgiDQvNC40YAK"
+    },
+    "etag": "<etag>",
+    "size": 57,
+    "mtime": "<mtime>"
+  },
+  "read.binary": {
+    "bytes": {
+      "bytesBase64": "AAECA//+VE9ETw=="
+    },
+    "etag": "<etag>",
+    "size": 10,
+    "mtime": "<mtime>"
+  },
+  "read.big": {
+    "error": {
+      "name": "ContentTooLargeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "Content too large: 2100000 > 2097152",
+      "details": {
+        "size": 2100000,
+        "max": 2097152
+      }
+    }
+  },
+  "read.missing": {
+    "error": {
+      "name": "ContentNotFoundException",
+      "errorCode": "ENTITY_NOT_FOUND",
+      "message": "Content not found: missing.txt",
+      "details": {
+        "path": "missing.txt"
+      }
+    }
+  },
+  "read.dir": {
+    "error": {
+      "name": "ContentNotFoundException",
+      "errorCode": "ENTITY_NOT_FOUND",
+      "message": "Content not found: nested",
+      "details": {
+        "path": "nested"
+      }
+    }
+  },
+  "read.escape": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "path escapes source root",
+      "details": null
+    }
+  },
+  "read.absolute": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "absolute path rejected",
+      "details": null
+    }
+  },
+  "stat.file": {
+    "path": "README.md",
+    "type": "file",
+    "size": 57,
+    "mtime": "<mtime>",
+    "etag": "<etag>"
+  },
+  "stat.dir": {
+    "path": "nested",
+    "type": "dir",
+    "size": 192,
+    "mtime": "<mtime>",
+    "etag": "<etag>"
+  },
+  "stat.missing": {
+    "error": {
+      "name": "ContentNotFoundException",
+      "errorCode": "ENTITY_NOT_FOUND",
+      "message": "Content not found: missing.txt",
+      "details": {
+        "path": "missing.txt"
+      }
+    }
+  },
+  "stat.escape": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "path escapes source root",
+      "details": null
+    }
+  },
+  "search.default": {
+    "files": [
+      {
+        "sourceId": "src-golden",
+        "path": "long-line.txt",
+        "name": "long-line.txt",
+        "matches": [
+          {
+            "line": 1,
+            "column": 301,
+            "text": "…AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATODOBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB…",
+            "start": 134,
+            "end": 138
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "nested/deep/notes.md",
+        "name": "notes.md",
+        "matches": [
+          {
+            "line": 1,
+            "column": 7,
+            "text": "alpha TODO beta",
+            "start": 6,
+            "end": 10
+          },
+          {
+            "line": 3,
+            "column": 7,
+            "text": "delta TODO",
+            "start": 6,
+            "end": 10
+          },
+          {
+            "line": 4,
+            "column": 1,
+            "text": "TODO at start",
+            "start": 0,
+            "end": 4
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "nested/keep.ts",
+        "name": "keep.ts",
+        "matches": [
+          {
+            "line": 2,
+            "column": 4,
+            "text": "// TODO: keep this line",
+            "start": 3,
+            "end": 7
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "README.md",
+        "name": "README.md",
+        "matches": [
+          {
+            "line": 2,
+            "column": 1,
+            "text": "TODO first",
+            "start": 0,
+            "end": 4
+          },
+          {
+            "line": 3,
+            "column": 8,
+            "text": "second TODO line",
+            "start": 7,
+            "end": 11
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "юникод/файл.md",
+        "name": "файл.md",
+        "matches": [
+          {
+            "line": 1,
+            "column": 8,
+            "text": "привет TODO",
+            "start": 7,
+            "end": 11
+          }
+        ]
+      }
+    ],
+    "matchCount": 8,
+    "truncated": false
+  },
+  "search.regex": {
+    "files": [
+      {
+        "sourceId": "src-golden",
+        "path": "nested/deep/notes.md",
+        "name": "notes.md",
+        "matches": [
+          {
+            "line": 1,
+            "column": 7,
+            "text": "alpha TODO beta",
+            "start": 6,
+            "end": 15
+          }
+        ]
+      }
+    ],
+    "matchCount": 1,
+    "truncated": false
+  },
+  "search.wholeWord": {
+    "files": [
+      {
+        "sourceId": "src-golden",
+        "path": "nested/deep/notes.md",
+        "name": "notes.md",
+        "matches": [
+          {
+            "line": 1,
+            "column": 7,
+            "text": "alpha TODO beta",
+            "start": 6,
+            "end": 10
+          },
+          {
+            "line": 3,
+            "column": 7,
+            "text": "delta TODO",
+            "start": 6,
+            "end": 10
+          },
+          {
+            "line": 4,
+            "column": 1,
+            "text": "TODO at start",
+            "start": 0,
+            "end": 4
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "nested/keep.ts",
+        "name": "keep.ts",
+        "matches": [
+          {
+            "line": 2,
+            "column": 4,
+            "text": "// TODO: keep this line",
+            "start": 3,
+            "end": 7
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "README.md",
+        "name": "README.md",
+        "matches": [
+          {
+            "line": 2,
+            "column": 1,
+            "text": "TODO first",
+            "start": 0,
+            "end": 4
+          },
+          {
+            "line": 3,
+            "column": 8,
+            "text": "second TODO line",
+            "start": 7,
+            "end": 11
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "юникод/файл.md",
+        "name": "файл.md",
+        "matches": [
+          {
+            "line": 1,
+            "column": 8,
+            "text": "привет TODO",
+            "start": 7,
+            "end": 11
+          }
+        ]
+      }
+    ],
+    "matchCount": 7,
+    "truncated": false
+  },
+  "search.mask": {
+    "files": [
+      {
+        "sourceId": "src-golden",
+        "path": "nested/deep/notes.md",
+        "name": "notes.md",
+        "matches": [
+          {
+            "line": 1,
+            "column": 7,
+            "text": "alpha TODO beta",
+            "start": 6,
+            "end": 10
+          },
+          {
+            "line": 3,
+            "column": 7,
+            "text": "delta TODO",
+            "start": 6,
+            "end": 10
+          },
+          {
+            "line": 4,
+            "column": 1,
+            "text": "TODO at start",
+            "start": 0,
+            "end": 4
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "README.md",
+        "name": "README.md",
+        "matches": [
+          {
+            "line": 2,
+            "column": 1,
+            "text": "TODO first",
+            "start": 0,
+            "end": 4
+          },
+          {
+            "line": 3,
+            "column": 8,
+            "text": "second TODO line",
+            "start": 7,
+            "end": 11
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "юникод/файл.md",
+        "name": "файл.md",
+        "matches": [
+          {
+            "line": 1,
+            "column": 8,
+            "text": "привет TODO",
+            "start": 7,
+            "end": 11
+          }
+        ]
+      }
+    ],
+    "matchCount": 6,
+    "truncated": false
+  },
+  "search.truncated": {
+    "files": [
+      {
+        "sourceId": "src-golden",
+        "path": "юникод/файл.md",
+        "name": "файл.md",
+        "matches": [
+          {
+            "line": 1,
+            "column": 8,
+            "text": "привет TODO",
+            "start": 7,
+            "end": 11
+          }
+        ]
+      }
+    ],
+    "matchCount": 1,
+    "truncated": true
+  },
+  "search.dir": {
+    "files": [
+      {
+        "sourceId": "src-golden",
+        "path": "nested/deep/notes.md",
+        "name": "notes.md",
+        "matches": [
+          {
+            "line": 1,
+            "column": 7,
+            "text": "alpha TODO beta",
+            "start": 6,
+            "end": 10
+          },
+          {
+            "line": 3,
+            "column": 7,
+            "text": "delta TODO",
+            "start": 6,
+            "end": 10
+          },
+          {
+            "line": 4,
+            "column": 1,
+            "text": "TODO at start",
+            "start": 0,
+            "end": 4
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "nested/keep.ts",
+        "name": "keep.ts",
+        "matches": [
+          {
+            "line": 2,
+            "column": 4,
+            "text": "// TODO: keep this line",
+            "start": 3,
+            "end": 7
+          }
+        ]
+      },
+      {
+        "sourceId": "src-golden",
+        "path": "nested/skip.tmp",
+        "name": "skip.tmp",
+        "matches": [
+          {
+            "line": 1,
+            "column": 11,
+            "text": "temporary TODO",
+            "start": 10,
+            "end": 14
+          }
+        ]
+      }
+    ],
+    "matchCount": 5,
+    "truncated": false
+  },
+  "search.invalidRegex": {
+    "error": {
+      "name": "ContentSearchQueryException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "Invalid regular expression: missing terminating ] for character class",
+      "details": null
+    }
+  },
+  "search.longLine": {
+    "files": [
+      {
+        "sourceId": "src-golden",
+        "path": "long-line.txt",
+        "name": "long-line.txt",
+        "matches": [
+          {
+            "line": 1,
+            "column": 301,
+            "text": "…AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATODOBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB…",
+            "start": 134,
+            "end": 138
+          }
+        ]
+      }
+    ],
+    "matchCount": 1,
+    "truncated": false
+  },
+  "replace.dryRun": {
+    "files": [
+      {
+        "path": "long-line.txt",
+        "replaced": 1
+      },
+      {
+        "path": "nested/deep/notes.md",
+        "replaced": 3
+      },
+      {
+        "path": "nested/keep.ts",
+        "replaced": 1
+      },
+      {
+        "path": "README.md",
+        "replaced": 2
+      },
+      {
+        "path": "юникод/файл.md",
+        "replaced": 1
+      }
+    ],
+    "matchCount": 8,
+    "truncated": false
+  },
+  "replace.apply": {
+    "files": [
+      {
+        "path": "long-line.txt",
+        "replaced": 1
+      },
+      {
+        "path": "nested/deep/notes.md",
+        "replaced": 3
+      },
+      {
+        "path": "nested/keep.ts",
+        "replaced": 1
+      },
+      {
+        "path": "README.md",
+        "replaced": 2
+      },
+      {
+        "path": "юникод/файл.md",
+        "replaced": 1
+      }
+    ],
+    "matchCount": 8,
+    "truncated": false
+  },
+  "replace.apply.readme": {
+    "bytes": {
+      "bytesBase64": "IyBHb2xkZW4KRE9ORSBmaXJzdApzZWNvbmQgRE9ORSBsaW5lCtCf0YDQuNCy0LXRgiDQvNC40YAK"
+    },
+    "etag": "<etag>",
+    "size": 57,
+    "mtime": "<mtime>"
+  },
+  "replace.apply.notes": {
+    "bytes": {
+      "bytesBase64": "YWxwaGEgRE9ORSBiZXRhCmdhbW1hCmRlbHRhIERPTkUKRE9ORSBhdCBzdGFydAo="
+    },
+    "etag": "<etag>",
+    "size": 47,
+    "mtime": "<mtime>"
+  },
+  "replace.apply.keep": {
+    "bytes": {
+      "bytesBase64": "Y29uc3QgdmFsdWUgPSAnRG9uZSc7Ci8vIERPTkU6IGtlZXAgdGhpcyBsaW5lCg=="
+    },
+    "etag": "<etag>",
+    "size": 46,
+    "mtime": "<mtime>"
+  },
+  "replace.targeted": {
+    "files": [
+      {
+        "path": "nested/deep/notes.md",
+        "replaced": 1
+      }
+    ],
+    "matchCount": 1,
+    "truncated": false
+  },
+  "replace.targeted.notes": {
+    "bytes": {
+      "bytesBase64": "YWxwaGEgRE9ORSBiZXRhCmdhbW1hCmRlbHRhIERPTkUhCkRPTkUgYXQgc3RhcnQK"
+    },
+    "etag": "<etag>",
+    "size": 48,
+    "mtime": "<mtime>"
+  },
+  "replace.regex": {
+    "files": [
+      {
+        "path": "README.md",
+        "replaced": 2
+      }
+    ],
+    "matchCount": 2,
+    "truncated": false
+  },
+  "replace.regex.readme": {
+    "bytes": {
+      "bytesBase64": "IyBHb2xkZW4KW0RPTkVdIGZpcnN0CnNlY29uZCBbRE9ORV0gbGluZQrQn9GA0LjQstC10YIg0LzQuNGACg=="
+    },
+    "etag": "<etag>",
+    "size": 61,
+    "mtime": "<mtime>"
+  },
+  "write.create": {
+    "etag": "<etag>"
+  },
+  "write.create.read": {
+    "bytes": {
+      "bytesBase64": "aGVsbG8K"
+    },
+    "etag": "<etag>",
+    "size": 6,
+    "mtime": "<mtime>"
+  },
+  "write.create.stat": {
+    "path": "new/created.txt",
+    "type": "file",
+    "size": 6,
+    "mtime": "<mtime>",
+    "etag": "<etag>"
+  },
+  "write.overwrite": {
+    "etag": "<etag>"
+  },
+  "write.overwrite.read": {
+    "bytes": {
+      "bytesBase64": "IyBHb2xkZW4gcmVwbGFjZWQK"
+    },
+    "etag": "<etag>",
+    "size": 18,
+    "mtime": "<mtime>"
+  },
+  "write.stale": {
+    "error": {
+      "name": "ContentConflictException",
+      "errorCode": "CONFLICT",
+      "message": "Content etag mismatch: README.md",
+      "details": {
+        "path": "README.md"
+      }
+    }
+  },
+  "write.missingIfMatch": {
+    "error": {
+      "name": "ContentConflictException",
+      "errorCode": "CONFLICT",
+      "message": "Content etag mismatch: new/missing.txt",
+      "details": {
+        "path": "new/missing.txt"
+      }
+    }
+  },
+  "write.directory": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "cannot write to directory",
+      "details": null
+    }
+  },
+  "mkdir.new": {
+    "ok": true
+  },
+  "mkdir.existing": {
+    "ok": true
+  },
+  "mkdir.root": {
+    "ok": true
+  },
+  "remove.dir": {
+    "ok": true
+  },
+  "remove.dir.stat": {
+    "error": {
+      "name": "ContentNotFoundException",
+      "errorCode": "ENTITY_NOT_FOUND",
+      "message": "Content not found: new-dir",
+      "details": {
+        "path": "new-dir"
+      }
+    }
+  },
+  "remove.root": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "cannot remove source root",
+      "details": null
+    }
+  },
+  "remove.missing": {
+    "error": {
+      "name": "ContentNotFoundException",
+      "errorCode": "ENTITY_NOT_FOUND",
+      "message": "Content not found: missing",
+      "details": {
+        "path": "missing"
+      }
+    }
+  },
+  "copy.file": {
+    "ok": true
+  },
+  "copy.file.read": {
+    "bytes": {
+      "bytesBase64": "IyBHb2xkZW4gcmVwbGFjZWQK"
+    },
+    "etag": "<etag>",
+    "size": 18,
+    "mtime": "<mtime>"
+  },
+  "copy.dir": {
+    "ok": true
+  },
+  "copy.dir.tree": {
+    "entries": [
+      {
+        "name": ".gitignore",
+        "path": "nested-copy/.gitignore",
+        "type": "file",
+        "size": 6,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "deep",
+        "path": "nested-copy/deep",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "notes.md",
+        "path": "nested-copy/deep/notes.md",
+        "type": "file",
+        "size": 48,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "keep.ts",
+        "path": "nested-copy/keep.ts",
+        "type": "file",
+        "size": 46,
+        "mtime": "<mtime>"
+      }
+    ],
+    "truncated": false
+  },
+  "copy.root": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "cannot copy source root",
+      "details": null
+    }
+  },
+  "copy.exists": {
+    "error": {
+      "name": "ContentAlreadyExistsException",
+      "errorCode": "CONFLICT",
+      "message": "Destination already exists: nested",
+      "details": {
+        "path": "nested"
+      }
+    }
+  },
+  "move.file": {
+    "ok": true
+  },
+  "move.file.stat": {
+    "path": "moved/README.md",
+    "type": "file",
+    "size": 18,
+    "mtime": "<mtime>",
+    "etag": "<etag>"
+  },
+  "move.missing": {
+    "error": {
+      "name": "ContentNotFoundException",
+      "errorCode": "ENTITY_NOT_FOUND",
+      "message": "Content not found: missing.txt",
+      "details": {
+        "path": "missing.txt"
+      }
+    }
+  },
+  "move.exists": {
+    "error": {
+      "name": "ContentAlreadyExistsException",
+      "errorCode": "CONFLICT",
+      "message": "Destination already exists: README.md",
+      "details": {
+        "path": "README.md"
+      }
+    }
+  },
+  "move.dir": {
+    "ok": true
+  },
+  "move.dir.tree": {
+    "entries": [
+      {
+        "name": ".gitignore",
+        "path": "nested-moved/.gitignore",
+        "type": "file",
+        "size": 6,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "deep",
+        "path": "nested-moved/deep",
+        "type": "dir",
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "notes.md",
+        "path": "nested-moved/deep/notes.md",
+        "type": "file",
+        "size": 48,
+        "mtime": "<mtime>"
+      },
+      {
+        "name": "keep.ts",
+        "path": "nested-moved/keep.ts",
+        "type": "file",
+        "size": 46,
+        "mtime": "<mtime>"
+      }
+    ],
+    "truncated": false
+  },
+  "duplicate.file": {
+    "path": "README copy.md",
+    "type": "file",
+    "size": 18,
+    "mtime": "<mtime>",
+    "etag": "<etag>"
+  },
+  "duplicate.file.again": {
+    "path": "README copy 2.md",
+    "type": "file",
+    "size": 18,
+    "mtime": "<mtime>",
+    "etag": "<etag>"
+  },
+  "duplicate.dir": {
+    "path": "nested-moved copy",
+    "type": "dir",
+    "size": 192,
+    "mtime": "<mtime>",
+    "etag": "<etag>"
+  },
+  "duplicate.root": {
+    "error": {
+      "name": "ContentPathEscapeException",
+      "errorCode": "VALIDATION_ERROR",
+      "message": "cannot duplicate source root",
+      "details": null
+    }
+  },
+  "download.file": {
+    "name": "README.md",
+    "bytesBase64": "IyBHb2xkZW4gcmVwbGFjZWQK"
+  },
+  "download.dir": {
+    "name": "nested-moved.zip",
+    "zip": {
+      "entries": {
+        "nested-moved/.gitignore": "Ki50bXAK",
+        "nested-moved/deep/notes.md": "YWxwaGEgRE9ORSBiZXRhCmdhbW1hCmRlbHRhIERPTkUhCkRPTkUgYXQgc3RhcnQK",
+        "nested-moved/keep.ts": "Y29uc3QgdmFsdWUgPSAnRG9uZSc7Ci8vIERPTkU6IGtlZXAgdGhpcyBsaW5lCg==",
+        "nested-moved/skip.tmp": "dGVtcG9yYXJ5IFRPRE8K"
+      }
+    }
+  },
+  "download.missing": {
+    "error": {
+      "name": "ContentNotFoundException",
+      "errorCode": "ENTITY_NOT_FOUND",
+      "message": "Content not found: missing",
+      "details": {
+        "path": "missing"
+      }
+    }
+  }
+}

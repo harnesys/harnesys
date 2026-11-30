@@ -18,6 +18,25 @@ export class SourcePathInvalidException extends ValidationException {
   }
 }
 
+export type SourceCapability =
+  | 'files'
+  | 'watch'
+  | 'git'
+  | 'lsp'
+  | 'knowledge'
+  | 'agentRuns'
+  | 'terminal';
+
+export class SourceCapabilityUnavailableException extends DomainException {
+  constructor(
+    readonly sourceId: string,
+    readonly capability: SourceCapability,
+    readonly remedy: string,
+  ) {
+    super('SOURCE_CAPABILITY_UNAVAILABLE', remedy, { sourceId, capability, remedy }, 409);
+  }
+}
+
 export class ManagedSourceDetachForbiddenException extends ForbiddenException {
   constructor(sourceId: string) {
     super(`Managed source cannot be detached: ${sourceId}`, { sourceId });

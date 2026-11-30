@@ -1,33 +1,41 @@
 import type { ContentReplaceSourceResult } from '@harnesys/contracts';
+import type { ContentFs } from '../../domain/content/content-fs.ts';
 import type {
   ContentReplaceFileTarget,
   ContentReplaceOptions,
 } from '../../domain/content/org-content.port.ts';
 import { compileSearchPattern } from '../../domain/content/search-pattern.ts';
-import { writeAt } from './fs-content-ops.ts';
-import { walkTextFiles } from './fs-search-walk.ts';
+import { writeAt } from './content-files.ts';
+import { walkTextFiles } from './content-search.ts';
 
 const REPLACE_TIME_BUDGET_MS = 20_000;
 
+export interface ReplaceSourceInput {
+  root: string;
+  relPath: string;
+  query: string;
+  replacement: string;
+  options: ContentReplaceOptions;
+}
+
 export async function replaceSourceAt(
-  root: string,
-  relPath: string,
-  query: string,
-  replacement: string,
-  options: ContentReplaceOptions,
+  fs: ContentFs,
+  input: ReplaceSourceInput,
 ): Promise<ContentReplaceSourceResult> {
+  const { root, relPath, query, replacement, options } = input;
   const matcher = compileSearchPattern(query, options);
   const literal = options.regex ? replacement : escapeReplacement(replacement);
   const targets = options.targets ? new Map(options.targets.map((row) => [row.path, row])) : null;
   const files: Array<{ path: string; replaced: number }> = [];
   let total = 0;
   const walk = await walkTextFiles({
+    fs,
     root,
     relPath,
     mask: options.mask,
     deadline: Date.now() + REPLACE_TIME_BUDGET_MS,
     shouldStop: () => false,
-    onFile: ({ relPath: filePath, content }) => {
+    onFile: async ({ relPath: filePath, content }) => {
       const target = targets === null ? undefined : targets.get(filePath);
       if (targets !== null && target === undefined) {
         return;
@@ -39,7 +47,7 @@ export async function replaceSourceAt(
       total += replaced.count;
       files.push({ path: filePath, replaced: replaced.count });
       if (!options.dryRun) {
-        writeAt(root, filePath, new TextEncoder().encode(replaced.content));
+        await writeAt(fs, root, filePath, new TextEncoder().encode(replaced.content));
       }
     },
   });

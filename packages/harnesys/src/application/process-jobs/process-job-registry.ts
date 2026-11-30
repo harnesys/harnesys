@@ -52,14 +52,18 @@ function settle(job: LiveJob, status: ProcessJobStatus, code: number | null): vo
     listener(code);
   }
 }
-let sshBackendInstance: ProcessSpawnBackend | null = null;
-function defaultBackendFor(target?: ProcessJobTarget): ProcessSpawnBackend {
+export interface ProcessJobRegistryOptions {
+  sshRuntimeDir?: string;
+}
+function defaultBackendFor(
+  sshBackend: ProcessSpawnBackend,
+  target?: ProcessJobTarget,
+): ProcessSpawnBackend {
   if (target?.kind === 'container') {
     return dockerProcessBackend;
   }
   if (target?.kind === 'ssh') {
-    sshBackendInstance ??= createSshProcessBackend();
-    return sshBackendInstance;
+    return sshBackend;
   }
   return hostProcessBackend;
 }
@@ -68,8 +72,13 @@ function nameKey(orgId: string | undefined, name: string): string {
 }
 export function createProcessJobRegistry(
   backendFor?: (target?: ProcessJobTarget) => ProcessSpawnBackend,
+  options: ProcessJobRegistryOptions = {},
 ): ProcessJobRegistry {
-  const backendOf = backendFor ?? defaultBackendFor;
+  const sshBackend = createSshProcessBackend(
+    options.sshRuntimeDir === undefined ? {} : { runtimeDir: options.sshRuntimeDir },
+  );
+  const backendOf =
+    backendFor ?? ((target?: ProcessJobTarget) => defaultBackendFor(sshBackend, target));
   const byId = new Map<string, LiveJob>();
   const byName = new Map<string, string>();
   function runningInCwd(cwd: string): number {

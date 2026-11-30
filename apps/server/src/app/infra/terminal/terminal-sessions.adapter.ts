@@ -73,7 +73,9 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     private readonly layout: HostFsLayoutPort,
   ) {
     super();
-    this.jobs = createProcessJobRegistry();
+    this.jobs = createProcessJobRegistry(undefined, {
+      sshRuntimeDir: `${this.layout.runDir()}/ssh`,
+    });
     this.sweepSshSockets();
   }
 
