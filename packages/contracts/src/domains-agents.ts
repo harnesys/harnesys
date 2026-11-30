@@ -195,6 +195,7 @@ export {
   ListFileRulesResponseSchema,
 } from './file-access.ts';
 export {
+  DEFAULT_PROMOTE_TRIAGE_RUBRIC,
   type ListMemoryTracesQuery,
   ListMemoryTracesQuerySchema,
   type ListSemanticQuery,
@@ -221,12 +222,15 @@ export {
   MemoryStatusQuerySchema,
   type MemoryTraceRow,
   MemoryTraceRowSchema,
+  type MemoryTriageStatus,
+  MemoryTriageStatusSchema,
   type MemoryTriageVerdict,
   MemoryTriageVerdictSchema,
   type PinRecord,
   PinRecordSchema,
   type PinSource,
   PinSourceSchema,
+  PROMOTE_TRIAGE_GUARD,
   type SemanticScope,
   SemanticScopeSchema,
   type UpdateSemanticBody,

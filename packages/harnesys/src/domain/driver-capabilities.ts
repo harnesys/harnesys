@@ -1,5 +1,6 @@
 import {
   ALIBABA_DEFAULT_URL,
+  DECISIONS_MAX_QUESTIONS_PER_REQUEST,
   GROQ_DEFAULT_URL,
   MISTRAL_DEFAULT_URL,
   OPENROUTER_DEFAULT_URL,
@@ -9,6 +10,7 @@ import {
   ZAI_DEFAULT_URL,
 } from '../constants.ts';
 import type { ModelKind } from '../ports/models.ts';
+import type { DecisionQuestionType } from './decision.ts';
 
 export type CapabilityMechanism =
   | 'sdk'
@@ -37,6 +39,36 @@ export const DRIVER_CAPABILITIES: Record<
 
 export function driverMechanism(driver: string, kind: ModelKind): CapabilityMechanism {
   return DRIVER_CAPABILITIES[driver]?.[kind] ?? 'none';
+}
+
+export interface DecisionCapabilities {
+  mechanism: CapabilityMechanism;
+  questionTypes: readonly DecisionQuestionType[];
+  imageState: boolean;
+  maxQuestionsPerRequest: number;
+}
+
+const DECISION_QUESTION_TYPES_BY_MECHANISM: Record<
+  CapabilityMechanism,
+  readonly DecisionQuestionType[]
+> = {
+  openrouter: ['boolean', 'choice', 'score'],
+  typesafe: ['boolean', 'choice', 'score', 'box'],
+  sdk: [],
+  oai: [],
+  mistral: [],
+  dashscope: [],
+  none: [],
+};
+
+export function decisionCapabilities(driver: string): DecisionCapabilities {
+  const mechanism = driverMechanism(driver, 'decision');
+  return {
+    mechanism,
+    questionTypes: DECISION_QUESTION_TYPES_BY_MECHANISM[mechanism],
+    imageState: mechanism === 'openrouter' || mechanism === 'typesafe',
+    maxQuestionsPerRequest: DECISIONS_MAX_QUESTIONS_PER_REQUEST,
+  };
 }
 
 export interface ImageParameterCapabilities {

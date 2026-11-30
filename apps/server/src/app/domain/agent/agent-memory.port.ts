@@ -102,6 +102,8 @@ export abstract class OrgMemorySettingsPort {
   abstract setEmbedModelId(orgId: string, modelId: string | null): Promise<void>;
   abstract decisionModelId(orgId: string): Promise<string | undefined>;
   abstract setDecisionModelId(orgId: string, modelId: string | null): Promise<void>;
+  abstract triageRubric(orgId: string): Promise<string | undefined>;
+  abstract setTriageRubric(orgId: string, rubric: string | null): Promise<void>;
   abstract crawlInfo(orgId: string): Promise<MemoryCrawlInfo | undefined>;
   abstract saveCrawlInfo(orgId: string, info: MemoryCrawlInfo): Promise<void>;
 }

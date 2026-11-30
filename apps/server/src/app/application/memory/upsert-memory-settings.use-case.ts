@@ -11,6 +11,7 @@ export interface UpsertMemorySettingsRequest {
   orgId: string;
   embedModelId?: string | null;
   decisionModelId?: string | null;
+  triageRubric?: string | null;
 }
 
 @Injectable()
@@ -33,6 +34,9 @@ export class UpsertMemorySettingsUseCase {
         'decision',
       );
       await this.settings.setDecisionModelId(request.orgId, modelId ?? null);
+    }
+    if (request.triageRubric !== undefined) {
+      await this.settings.setTriageRubric(request.orgId, request.triageRubric);
     }
     return this.status.execute(request.orgId);
   }

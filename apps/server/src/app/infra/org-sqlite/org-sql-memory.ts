@@ -13,11 +13,22 @@ CREATE TABLE IF NOT EXISTS memory_traces (
   threshold REAL NOT NULL,
   model TEXT,
   reason TEXT,
+  instructions TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS memory_traces_org_agent_created_idx
   ON memory_traces(org_id, agent_name, created_at);
 `;
+
+export function migrateMemoryTracesInstructionsColumn(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  const present = new Set(all('PRAGMA table_info(memory_traces)').map((col) => col.name));
+  if (!present.has('instructions')) {
+    exec('ALTER TABLE memory_traces ADD COLUMN instructions TEXT');
+  }
+}
 
 export function migrateAgentMemoryConsolidationColumns(
   exec: (sql: string) => void,

@@ -1,3 +1,4 @@
+import type { MemoryTriageStatus } from '@harnesys/contracts';
 import type { MemoryRecord, PinRecord, SemanticScope } from '@harnesys/studio-shared';
 import { queryOptions } from '@tanstack/react-query';
 import { ApiError, apiJson, apiUrl } from './client';
@@ -150,6 +151,7 @@ export interface MemoryStatusResponse {
   indexing: MemoryIndexStatus;
   decision: MemoryEmbeddingStatus | null;
   decisionPinned: boolean;
+  triage?: MemoryTriageStatus;
   lastPass: MemoryLastPassStatus | null;
 }
 export interface MemoryReindexResult {
@@ -166,6 +168,7 @@ export interface MemoryReindexProgress {
 export interface SaveMemorySettingsBody {
   embedModelId?: string | null;
   decisionModelId?: string | null;
+  triageRubric?: string | null;
 }
 export function memoryStatusQueryKey(orgId: string, agentId?: string) {
   return agentId === undefined

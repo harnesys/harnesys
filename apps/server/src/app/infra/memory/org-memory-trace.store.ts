@@ -35,6 +35,7 @@ export class OrgMemoryTraceStore {
         threshold: memoryTracesTable.threshold,
         model: memoryTracesTable.model,
         reason: memoryTracesTable.reason,
+        instructions: memoryTracesTable.instructions,
         createdAt: memoryTracesTable.createdAt,
       })
       .from(memoryTracesTable)

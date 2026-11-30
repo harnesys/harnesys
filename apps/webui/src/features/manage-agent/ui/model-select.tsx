@@ -12,7 +12,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
+import type { ModelOption } from '../model/model-groups';
 import { modelGroups, modelOptions } from '../model/model-groups';
+
+function optionLabel(item: ModelOption): string {
+  if (!item.usable) {
+    return `${item.name} — ${item.reason}`;
+  }
+  return item.kind !== undefined && item.kind !== 'chat'
+    ? `${item.name} — ${item.kind}`
+    : item.name;
+}
 
 interface ModelSelectProps {
   value: string | null;
@@ -47,6 +57,9 @@ export function ModelSelect({
   const empty = items.length === 0;
   const selected = items.find((item) => item.value === value);
   const selectedLabel = selected?.name;
+  const selectedKind = selected?.kind;
+  const showSelectedKind =
+    selected?.usable === true && selectedKind !== undefined && selectedKind !== 'chat';
   const emptySelected = hasEmptyOption && (value === null || value === '');
   let triggerPlaceholder = empty ? 'Attach a model first' : placeholder;
   if (emptySelected) {
@@ -58,7 +71,7 @@ export function ModelSelect({
         ...(hasEmptyOption ? [{ value: '', label: emptyLabel }] : []),
         ...items.map((item) => ({
           value: item.value,
-          label: item.usable ? item.name : `${item.name} — ${item.reason}`,
+          label: optionLabel(item),
         })),
       ]}
       value={hasEmptyOption ? (value ?? '') : value || null}
@@ -73,12 +86,15 @@ export function ModelSelect({
         {selectedLabel ? (
           <span
             className={cn(
-              'min-w-0 flex-1 truncate text-left font-mono',
+              'flex min-w-0 flex-1 items-center gap-1 text-left font-mono',
               !selected?.usable && 'text-status-warn',
             )}
             title={selected?.usable ? undefined : `Model unavailable: ${selected?.reason}`}
           >
-            {selectedLabel}
+            <span className="truncate">{selectedLabel}</span>
+            {showSelectedKind ? (
+              <span className="text-muted-foreground">· {selectedKind}</span>
+            ) : null}
           </span>
         ) : (
           <SelectValue placeholder={triggerPlaceholder} />
@@ -101,7 +117,7 @@ export function ModelSelect({
                 disabled={!item.usable}
                 className="font-mono"
               >
-                {item.usable ? item.name : `${item.name} — ${item.reason}`}
+                {optionLabel(item)}
               </SelectItem>
             ))}
           </SelectGroup>

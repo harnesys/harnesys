@@ -1,5 +1,10 @@
 import { Injectable } from '@harnesys/brix';
 import {
+  DEFAULT_PROMOTE_TRIAGE_RUBRIC,
+  type MemoryTriageStatus,
+  PROMOTE_TRIAGE_GUARD,
+} from '@harnesys/contracts';
+import {
   AgentSemanticStorePort,
   type MemoryCrawlInfo,
   type MemoryEmbeddingPin,
@@ -29,6 +34,7 @@ export interface MemoryEmbeddingsStatus {
   indexing: MemoryIndexStats;
   decision: MemoryEmbeddingStatus | null;
   decisionPinned: boolean;
+  triage: MemoryTriageStatus;
   lastPass: MemoryLastPassStatus | null;
 }
 
@@ -45,6 +51,7 @@ export class GetMemoryStatusUseCase {
   async execute(orgId: string, agentId?: string): Promise<MemoryEmbeddingsStatus> {
     const embedId = await this.settings.embedModelId(orgId);
     const decisionId = await this.settings.decisionModelId(orgId);
+    const rubricOverride = await this.settings.triageRubric(orgId);
     const crawl = await this.settings.crawlInfo(orgId);
     const embedPin = this.coordsOf(orgId, embedId);
     const embeddings = new StudioEmbeddings({
@@ -70,6 +77,12 @@ export class GetMemoryStatusUseCase {
       indexing,
       decision: decision ? toStatus(decision) : null,
       decisionPinned: pinnedDecision !== undefined,
+      triage: {
+        rubric: rubricOverride ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
+        guard: PROMOTE_TRIAGE_GUARD,
+        defaultRubric: DEFAULT_PROMOTE_TRIAGE_RUBRIC,
+        pinned: rubricOverride !== undefined,
+      },
       lastPass: toLastPass(crawl),
     };
   }

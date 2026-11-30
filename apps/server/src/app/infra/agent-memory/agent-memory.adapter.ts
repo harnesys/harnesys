@@ -41,6 +41,8 @@ import {
   saveDecisionModelId,
   saveEmbedModelId,
   saveMemoryCrawlRecord,
+  saveTriageRubric,
+  triageRubricOf,
 } from '../memory/org-memory-settings.store.ts';
 import { OrgMemoryStatsStore } from '../memory/org-memory-stats.store.ts';
 import { OrgMemoryTraceStore } from '../memory/org-memory-trace.store.ts';
@@ -286,6 +288,16 @@ export class OrgMemorySettingsAdapter extends OrgMemorySettingsPort {
       withOrgSqlite(this.layout, orgId, (db) =>
         saveDecisionModelId(db, orgId, modelId ?? undefined),
       ),
+    );
+  }
+
+  triageRubric(orgId: string): Promise<string | undefined> {
+    return Promise.resolve(withOrgSqlite(this.layout, orgId, (db) => triageRubricOf(db, orgId)));
+  }
+
+  setTriageRubric(orgId: string, rubric: string | null): Promise<void> {
+    return Promise.resolve(
+      withOrgSqlite(this.layout, orgId, (db) => saveTriageRubric(db, orgId, rubric)),
     );
   }
 

@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { AgentModelRef, Node } from 'harnesys';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { providersQuery } from '@/shared/api';
+import type { MemoryEmbeddingStatus } from '@/shared/api';
+import { memoryStatusQuery, providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Switch } from '@/shared/ui/switch';
@@ -21,6 +22,16 @@ import { ModelSelect } from './model-select';
 /** Knobs the engine does not apply from a node-level model ref. */
 const NODE_EXCLUDED_FIELDS = ['contextWindowTokens', 'reasoningMode'] as const;
 
+function routeAutoHint(
+  decision: MemoryEmbeddingStatus | null,
+  agentModelId?: string | null,
+): string {
+  if (decision) {
+    return `Auto: decision model ${decision.provider}/${decision.model}`;
+  }
+  return `Auto: agent default${agentModelId ? ` (${agentModelId})` : ''}`;
+}
+
 export interface NodeModelFieldsProps {
   nodeId: string;
   node: Node;
@@ -37,7 +48,13 @@ export function NodeModelFields({
   primaryNodeId,
   onPrimaryChange,
 }: NodeModelFieldsProps) {
-  const providers = useQuery(providersQuery(getActiveOrgId() ?? '')).data ?? [];
+  const orgId = getActiveOrgId() ?? '';
+  const providers = useQuery(providersQuery(orgId)).data ?? [];
+  const isRouteNode = node.type === 'control:route';
+  const memoryStatus = useQuery({
+    ...memoryStatusQuery(orgId),
+    enabled: isRouteNode && orgId !== '',
+  });
   const currentRef = modelRefOf(node);
   const isCustom = currentRef !== undefined;
   const [mode, setMode] = useState<'inherit' | 'custom'>(isCustom ? 'custom' : 'inherit');
@@ -63,7 +80,7 @@ export function NodeModelFields({
             }
           }}
         >
-          <ToggleGroupItem value="inherit">Inherit</ToggleGroupItem>
+          <ToggleGroupItem value="inherit">{isRouteNode ? 'Auto' : 'Inherit'}</ToggleGroupItem>
           <ToggleGroupItem value="custom">Custom</ToggleGroupItem>
         </ToggleGroup>
       </Field>
@@ -81,15 +98,11 @@ export function NodeModelFields({
           }}
         />
       ) : (
-        <p className="text-[10px] text-muted-foreground leading-snug">
-          Follows the agent default
-          {agentModelId ? ':' : '.'}
-          {agentModelId ? (
-            <span className="font-mono"> {agentModelId}</span>
-          ) : (
-            ' No agent model is set.'
-          )}
-        </p>
+        <ModelModeHint
+          isRouteNode={isRouteNode}
+          agentModelId={agentModelId}
+          decision={memoryStatus.data?.decision ?? null}
+        />
       )}
       {node.type === 'llm:generate' && onPrimaryChange !== undefined ? (
         <Field>
@@ -108,6 +121,38 @@ export function NodeModelFields({
         </Field>
       ) : null}
     </FieldGroup>
+  );
+}
+function ModelModeHint({
+  isRouteNode,
+  agentModelId,
+  decision,
+}: {
+  isRouteNode: boolean;
+  agentModelId?: string | null;
+  decision: MemoryEmbeddingStatus | null;
+}) {
+  if (isRouteNode) {
+    return (
+      <div className="flex flex-col gap-0.5 text-[10px] text-muted-foreground leading-snug">
+        <p>{routeAutoHint(decision, agentModelId)}</p>
+        <p>
+          A decision model returns calibrated probabilities; a chat model answers with a JSON-schema
+          route.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <p className="text-[10px] text-muted-foreground leading-snug">
+      Follows the agent default
+      {agentModelId ? ':' : '.'}
+      {agentModelId ? (
+        <span className="font-mono"> {agentModelId}</span>
+      ) : (
+        ' No agent model is set.'
+      )}
+    </p>
   );
 }
 function CustomModelFields({

@@ -25,6 +25,7 @@ function seedRow(index: number) {
     threshold: 0.5,
     model: 'openai / decision',
     reason: null,
+    instructions: `rubric snapshot ${String(index)}`,
     createdAt: stamp,
   };
 }
@@ -39,6 +40,21 @@ describe('OrgMemoryTraceStore', () => {
       expect(rows[0]?.factId).toBe('fact-2');
       expect(rows[0]?.verdict).toBe('promoted');
       expect(rows[0]?.threshold).toBe(0.5);
+    } finally {
+      close();
+    }
+  });
+
+  test('instructions roundtrip and rows recorded without instructions read back null', () => {
+    const { store, close } = setup();
+    try {
+      store.recordAll('org-1', [
+        seedRow(1),
+        { ...seedRow(2), id: 'trace-2-legacy', instructions: undefined },
+      ]);
+      const rows = store.list('org-1', 'agent-1', 10);
+      expect(rows.find((row) => row.factId === 'fact-1')?.instructions).toBe('rubric snapshot 1');
+      expect(rows.find((row) => row.factId === 'fact-2')?.instructions).toBeNull();
     } finally {
       close();
     }

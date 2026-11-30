@@ -109,6 +109,7 @@ import {
   CREATE_MEMORY_TRACES_SQL,
   migrateAgentMemoryConsolidationColumns,
   migrateAgentMemoryEmbeddingColumns,
+  migrateMemoryTracesInstructionsColumn,
 } from './org-sql-memory.ts';
 import {
   type ColumnInfo,
@@ -132,6 +133,7 @@ import { CREATE_PERMISSION_RULES_SQL, migratePermissionRules } from './org-sql-p
 export {
   migrateAgentMemoryConsolidationColumns,
   migrateAgentMemoryEmbeddingColumns,
+  migrateMemoryTracesInstructionsColumn,
 } from './org-sql-memory.ts';
 
 export function migrateKnowledgeChunksEmbedModel(
@@ -187,6 +189,16 @@ export function migrateOrgMemorySettingsModelColumns(
   )`);
   exec('ALTER TABLE org_memory_settings DROP COLUMN embed_provider');
   exec('ALTER TABLE org_memory_settings DROP COLUMN embed_model');
+}
+
+export function migrateOrgMemorySettingsTriageRubricColumn(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  const present = new Set(all('PRAGMA table_info(org_memory_settings)').map((col) => col.name));
+  if (present.size > 0 && !present.has('triage_rubric')) {
+    exec('ALTER TABLE org_memory_settings ADD COLUMN triage_rubric TEXT');
+  }
 }
 
 export function ensureOrgSchema(
@@ -312,6 +324,7 @@ export function ensureOrgSchema(
   if (all) {
     migrateAgentMemoryConsolidationColumns(exec, all);
     migrateAgentMemoryEmbeddingColumns(exec, all);
+    migrateMemoryTracesInstructionsColumn(exec, all);
   }
   cleanupMemoryFactsOrphanThreads(exec);
   exec(CREATE_USAGE_SQL);
@@ -325,6 +338,7 @@ export function ensureOrgSchema(
   exec(CREATE_ORG_MEMORY_SETTINGS_SQL);
   if (all) {
     migrateOrgMemorySettingsModelColumns(exec, all);
+    migrateOrgMemorySettingsTriageRubricColumn(exec, all);
   }
   exec(CREATE_MODEL_QUOTA_WINDOWS_SQL);
   ensureFleetSchema(exec);

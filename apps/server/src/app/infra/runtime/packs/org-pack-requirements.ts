@@ -32,6 +32,8 @@ function packDependencySatisfied(packName: string, deps: WireOrgPackFilter): boo
       return deps.mcpManage !== undefined;
     case 'lsp':
       return deps.lsp !== undefined;
+    case 'decision':
+      return deps.secrets !== undefined;
     default:
       return hasDbDeps(packName, deps);
   }

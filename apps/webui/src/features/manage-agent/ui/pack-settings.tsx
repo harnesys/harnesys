@@ -4,6 +4,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/fie
 import { Input } from '@/shared/ui/input';
 import { Switch } from '@/shared/ui/switch';
 import { Textarea } from '@/shared/ui/textarea';
+import { DecisionPackSettings } from './decision-pack-settings';
 import { ImagePackSettings } from './image-pack-settings';
 import { MemoryPackSettings } from './memory-pack-settings';
 import { WebPackSettings } from './web-pack-settings';
@@ -52,6 +53,9 @@ export function PackSettingsFields({
   }
   if (packName === 'image') {
     return <ImagePackSettings config={config} onChange={onChange} />;
+  }
+  if (packName === 'decision') {
+    return <DecisionPackSettings config={config} onChange={onChange} />;
   }
   if (packName.endsWith('-memory')) {
     return <MemoryPackSettings packName={packName} config={config} onChange={onChange} />;

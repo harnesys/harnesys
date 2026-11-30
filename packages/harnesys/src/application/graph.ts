@@ -26,7 +26,7 @@ import type { FileAccessPolicy } from '../ports/file-access.ts';
 import type { ContextFileRunEntry } from '../ports/llm-plan.ts';
 import type { Logger } from '../ports/logger.ts';
 import type { ModelQuotaPort } from '../ports/model-quota.ts';
-import type { ModelBinding, ModelsPort, ProviderConfig } from '../ports/models.ts';
+import type { ModelBinding, ModelKind, ModelsPort, ProviderConfig } from '../ports/models.ts';
 import type { PathsConfig } from '../ports/paths.ts';
 import type { PermissionGrantsPort } from '../ports/permission-grants-port.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
@@ -549,6 +549,80 @@ async function resolveFallbackBindings(
     }
   }
   return bindings;
+}
+interface RouteModelCoords {
+  provider: string;
+  model: string;
+}
+type RouteModelSource = 'node' | 'org-decision' | 'agent';
+interface RouteModelTarget {
+  coords: RouteModelCoords | null;
+  source: RouteModelSource;
+}
+type RouteUnresolvedReason = 'no-answer' | 'below-confidence' | 'invalid-route';
+interface RouteUnresolvedContext {
+  nodeId: string;
+  model: string;
+  kind: ModelKind;
+  reason: RouteUnresolvedReason;
+  minConfidence?: number;
+}
+function autoRouteCoords(models: ProviderConfig[] | ModelsPort): RouteModelCoords | undefined {
+  if (isPort(models)) {
+    return models.decisionModel?.();
+  }
+  for (const provider of models) {
+    if (provider.enabled === false) {
+      continue;
+    }
+    const decision = provider.models.find((item) => item.kind === 'decision');
+    if (decision) {
+      return { provider: provider.name, model: decision.name };
+    }
+  }
+  return undefined;
+}
+function routeModelTarget(
+  models: ProviderConfig[] | ModelsPort,
+  ref: string | RouteModelCoords | undefined,
+  agent: AgentDefinition,
+): RouteModelTarget {
+  if (ref !== undefined) {
+    return { coords: resolveModelForPort(ref, agent), source: 'node' };
+  }
+  const auto = autoRouteCoords(models);
+  if (auto) {
+    return { coords: auto, source: 'org-decision' };
+  }
+  return { coords: resolveModelForPort(undefined, agent), source: 'agent' };
+}
+async function loadRouteBinding(
+  models: ProviderConfig[] | ModelsPort,
+  coords: RouteModelCoords,
+  agent: AgentDefinition,
+): Promise<ModelBinding | null> {
+  if (isPort(models)) {
+    try {
+      return await models.get(coords.provider, coords.model);
+    } catch {
+      return null;
+    }
+  }
+  return findBind(models, coords, agent)?.binding ?? null;
+}
+function routeUnresolvedTail(reason: RouteUnresolvedReason, minConfidence?: number): string {
+  if (reason === 'no-answer') {
+    return 'returned no answer; adjust the node instruction or attach another decision model';
+  }
+  if (reason === 'below-confidence') {
+    return `answered below min confidence ${minConfidence}; lower Min confidence or improve the instruction`;
+  }
+  return 'did not answer with a valid route; adjust the instruction or use a decision model';
+}
+function routeUnresolvedError(context: RouteUnresolvedContext): Error {
+  const head = `route_unresolved: node "${context.nodeId}" model "${context.model}" (${context.kind})`;
+  const tail = routeUnresolvedTail(context.reason, context.minConfidence);
+  return Object.assign(new Error(`${head} ${tail}`), { code: 'route_unresolved' });
 }
 export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   let agent = opts.agent;
@@ -1797,25 +1871,16 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             };
         minConfidence?: number;
       };
-      let binding: ModelBinding | null = null;
-      if (isPort(opts.models)) {
-        const coords = resolveModelForPort(rn.model, agent);
-        if (coords) {
-          try {
-            binding = await (opts.models as ModelsPort).get(coords.provider, coords.model);
-          } catch {
-            binding = null;
-          }
-        }
-      } else {
-        binding =
-          findBind(opts.models as ProviderConfig[], rn.model as never, agent)?.binding ?? null;
-      }
+      const routeModel = routeModelTarget(opts.models, rn.model, agent);
+      const binding = routeModel.coords
+        ? await loadRouteBinding(opts.models, routeModel.coords, agent)
+        : null;
       if (!binding) {
         const e = await commit('failed', 'run.failed');
         yield e;
         throw Object.assign(new Error('model_unresolved'), { code: 'model_unresolved' });
       }
+      const modelKind = binding.model.kind ?? 'chat';
       await commit('running', 'model.requested', 'recorded');
       const routeStartedAt = Date.now();
       const routeState = typeof input === 'string' ? input : JSON.stringify(input ?? {});
@@ -1823,15 +1888,25 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       const routeRef = resolveAgentModelRef(rn.model, agent);
       let decision: RouteDecision | undefined;
       let routeUsage: unknown;
-      let routeError: unknown;
       try {
-        if (binding.model.kind === 'decision') {
+        if (modelKind === 'decision') {
           const result = await evaluateDecision(
             binding,
             { state: routeState, questions: routeDecisionQuestions(rn, routeSlots) },
             { signal: opts.signal ?? new AbortController().signal, quota: opts.modelQuota },
           );
           decision = routeDecisionOf(result, rn.routes, rn.minConfidence);
+          if (!decision) {
+            const below =
+              rn.minConfidence !== undefined && routeDecisionOf(result, rn.routes) !== undefined;
+            throw routeUnresolvedError({
+              nodeId: cur,
+              model: binding.model.name,
+              kind: modelKind,
+              reason: below ? 'below-confidence' : 'no-answer',
+              minConfidence: rn.minConfidence,
+            });
+          }
           const usage = result.usage;
           routeUsage = {
             ...(usage.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
@@ -1850,20 +1925,27 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             settings: { effort: routeRef?.effort, generation: routeRef?.generation },
             quota: opts.modelQuota,
           });
+          let text: string | undefined;
           for await (const chunk of stream) {
             if (chunk.type === 'completed') {
-              decision = parseRouteDecision(chunk.text ?? '', rn.routes, rn.minConfidence);
+              text = chunk.text ?? '';
               routeUsage = chunk.usage;
             }
           }
+          decision = parseRouteDecision(text ?? '', rn.routes);
+          if (!decision) {
+            throw routeUnresolvedError({
+              nodeId: cur,
+              model: binding.model.name,
+              kind: modelKind,
+              reason: 'invalid-route',
+            });
+          }
         }
       } catch (err) {
-        routeError = err;
-      }
-      if (routeError) {
         const e = await commit('failed', 'run.failed');
         yield e;
-        throw routeError;
+        throw err;
       }
       if (routeUsage && typeof routeUsage === 'object') {
         const u = routeUsage as Record<string, unknown>;
@@ -1874,19 +1956,24 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               (typeof u.outputTokens === 'number' ? u.outputTokens : 0);
         tokens += total;
       }
-      const routeOutput: Record<string, unknown> = decision
-        ? {
-            route: decision.key,
-            ...(decision.confidence !== undefined ? { confidence: decision.confidence } : {}),
-          }
-        : { route: '' };
+      const routeOutput: Record<string, unknown> = {
+        route: decision.key,
+        ...(decision.confidence !== undefined ? { confidence: decision.confidence } : {}),
+      };
       output = routeOutput;
       yield await commit('running', 'model.completed', 'recorded', {
         model: binding.model.name,
         ...(binding.model.id ? { modelId: binding.model.id } : {}),
         agentId: agent.id,
+        modelKind,
+        modelSource: routeModel.source,
         route: routeOutput.route,
-        ...(decision?.confidence !== undefined ? { confidence: decision.confidence } : {}),
+        ...(decision.confidence !== undefined
+          ? {
+              confidence: decision.confidence,
+              confidenceSource: modelKind === 'decision' ? 'calibrated' : 'self-reported',
+            }
+          : {}),
         durationMs: Date.now() - routeStartedAt,
         ...(routeUsage !== undefined ? { usage: routeUsage } : {}),
       });

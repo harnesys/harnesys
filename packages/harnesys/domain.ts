@@ -43,8 +43,11 @@ export {
   DecisionStateUnsupportedError,
   DecisionUnsupportedError,
 } from './src/domain/decision.ts';
-export type { CapabilityMechanism } from './src/domain/driver-capabilities.ts';
-export { driverMechanism } from './src/domain/driver-capabilities.ts';
+export type {
+  CapabilityMechanism,
+  DecisionCapabilities,
+} from './src/domain/driver-capabilities.ts';
+export { decisionCapabilities, driverMechanism } from './src/domain/driver-capabilities.ts';
 export {
   filterGenerationSettings,
   withChatGenerationParameters,

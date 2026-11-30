@@ -1089,6 +1089,7 @@ CREATE TABLE IF NOT EXISTS org_memory_settings (
   org_id TEXT PRIMARY KEY NOT NULL,
   embed_model_id TEXT,
   decision_model_id TEXT,
+  triage_rubric TEXT,
   last_crawl_at TEXT,
   last_crawl_summary TEXT,
   updated_at TEXT NOT NULL

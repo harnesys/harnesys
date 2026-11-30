@@ -264,6 +264,7 @@ export class MemoryStatusController {
       orgId,
       ...(body.embedModelId === undefined ? {} : { embedModelId: body.embedModelId }),
       ...(body.decisionModelId === undefined ? {} : { decisionModelId: body.decisionModelId }),
+      ...(body.triageRubric === undefined ? {} : { triageRubric: body.triageRubric }),
     });
   }
 }

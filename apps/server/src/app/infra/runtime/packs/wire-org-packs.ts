@@ -110,6 +110,7 @@ export interface WireOrgPackFilter {
   orgSettings?: OrgSettingsPort;
   mcpManage?: McpManagePort;
   sources?: SourceRegistryPort;
+  secrets?: SecretStorePort;
   sourcesPack?: OrgSourcesDeps;
   planDb?: OrgSqliteDb;
   memoryDb?: OrgSqliteDb;

@@ -16,7 +16,7 @@ export function saveEmbedModelId(
   orgId: string,
   modelId: string | undefined,
 ): void {
-  saveModelId(db, orgId, { embedModelId: modelId ?? null });
+  saveSettingsPatch(db, orgId, { embedModelId: modelId ?? null });
 }
 
 export function decisionModelIdOf(db: OrgSqliteDb, orgId: string): string | undefined {
@@ -28,7 +28,15 @@ export function saveDecisionModelId(
   orgId: string,
   modelId: string | undefined,
 ): void {
-  saveModelId(db, orgId, { decisionModelId: modelId ?? null });
+  saveSettingsPatch(db, orgId, { decisionModelId: modelId ?? null });
+}
+
+export function triageRubricOf(db: OrgSqliteDb, orgId: string): string | undefined {
+  return safeSettingsOf(db, orgId)?.triageRubric ?? undefined;
+}
+
+export function saveTriageRubric(db: OrgSqliteDb, orgId: string, rubric: string | null): void {
+  saveSettingsPatch(db, orgId, { triageRubric: rubric });
 }
 
 export function memoryCrawlRecord(db: OrgSqliteDb, orgId: string): MemoryCrawlRecord | undefined {
@@ -73,10 +81,14 @@ function modelIdOf(
   );
 }
 
-function saveModelId(
+function saveSettingsPatch(
   db: OrgSqliteDb,
   orgId: string,
-  patch: { embedModelId?: string | null; decisionModelId?: string | null },
+  patch: {
+    embedModelId?: string | null;
+    decisionModelId?: string | null;
+    triageRubric?: string | null;
+  },
 ): void {
   const updatedAt = new Date().toISOString();
   db.insert(orgMemorySettingsTable)

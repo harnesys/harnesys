@@ -10,7 +10,6 @@ import {
   type RuntimeHandle,
   type SessionHandle,
 } from 'harnesys';
-import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import * as queueStore from '../org-sqlite/thread-message-queue.store.ts';
@@ -25,6 +24,7 @@ import { createAgentsResolve } from './org-runtime-agents.ts';
 import { createOrgCompactGuard } from './org-runtime-compact-guard.ts';
 import { compactRequestDepsOf, requestThreadCompact } from './org-runtime-compact-request.ts';
 import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
+import { createOrgRuntimeModelsPort } from './org-runtime-models.ts';
 import { createOrgEventPublisher } from './org-runtime-publish.ts';
 import {
   createSteeringChannel,
@@ -95,7 +95,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     bus: eventBus,
   });
   const instanceId = `relay-${deps.machineConfig.get().id}`;
-  const modelsPort = createOrgModelsPort(deps.orgId, deps.providers, deps.models, deps.secrets);
+  const modelsPort = createOrgRuntimeModelsPort(deps, session.db);
   const threadSessions = new Map<string, ThreadSessionRef>();
   const sessionRequested = new Map<string, string[]>();
   const sessionRequestedModes = new Map<string, string | undefined>();

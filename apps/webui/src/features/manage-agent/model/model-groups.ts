@@ -5,6 +5,7 @@ export interface ModelOption {
   provider: string;
   usable: boolean;
   reason: string;
+  kind?: string;
 }
 export interface ModelGroup {
   provider: string;
@@ -26,6 +27,7 @@ export function modelGroups(
           provider: provider.name,
           usable: reason === '',
           reason,
+          kind: model.kind ?? undefined,
         };
       }),
     }))
@@ -35,8 +37,12 @@ function unusableReason(
   model: { kind?: string | null; contextWindow?: number | null },
   allowedKinds: readonly string[],
 ): string {
-  if (model.kind !== undefined && model.kind !== null && !allowedKinds.includes(model.kind)) {
-    return `not a supported model (${model.kind})`;
+  const kind = model.kind ?? undefined;
+  if (kind !== undefined && !allowedKinds.includes(kind)) {
+    return `not a supported model (${kind})`;
+  }
+  if (kind !== undefined && kind !== 'chat') {
+    return '';
   }
   if (typeof model.contextWindow !== 'number' || model.contextWindow <= 0) {
     return 'no context window';

@@ -1,6 +1,6 @@
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
 import type { MemoryPassAgentRow, MemoryPassResult } from '@harnesys/contracts';
-import { parseMemoryPolicy } from '@harnesys/contracts';
+import { DEFAULT_PROMOTE_TRIAGE_RUBRIC, parseMemoryPolicy } from '@harnesys/contracts';
 import type { ModelQuotaPort } from 'harnesys';
 import { CONSOLE_LOGGER } from 'harnesys';
 import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/consolidate-thread.use-case.ts';
@@ -43,6 +43,7 @@ import {
   embedModelIdOf,
   memoryCrawlRecord,
   saveMemoryCrawlRecord,
+  triageRubricOf,
 } from './org-memory-settings.store.ts';
 
 const MEMORY_CRAWL_FIRST_DELAY_MS = 60_000;
@@ -171,6 +172,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
         db,
         agents: this.agents,
         logger: CONSOLE_LOGGER,
+        triageRubric: triageRubricOf(db, orgId) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
         models: createOrgModelsPort(orgId, this.providers, this.models, this.secrets),
         ...(quota ? { quota } : {}),
         decisionCoords: () =>
@@ -223,11 +225,9 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
         }
       }
       const summary = summaryOf(totals);
-      saveMemoryCrawlRecord(db, orgId, {
-        lastCrawlAt: new Date(nowMs).toISOString(),
-        lastCrawlSummary: summary,
-      });
-      return { at: new Date(nowMs).toISOString(), summary, agents: rows };
+      const at = new Date(nowMs).toISOString();
+      saveMemoryCrawlRecord(db, orgId, { lastCrawlAt: at, lastCrawlSummary: summary });
+      return { at, summary, agents: rows };
     });
   }
 

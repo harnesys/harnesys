@@ -1,7 +1,7 @@
 import type { GraphRoute, Node, ToolCallBatch } from 'harnesys';
 import { PlusIcon, XIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
-import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { ConcurrencyField, concurrencyString } from './agent-graph-concurrency-field';
@@ -299,6 +299,9 @@ function RouteNodeFields({ node, onChange }: { node: RouteNode; onChange: (node:
             });
           }}
         />
+        <FieldDescription>
+          Calibrated threshold for decision models; chat models are accepted as-is.
+        </FieldDescription>
       </Field>
     </>
   );

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { DEFAULT_PROMOTE_TRIAGE_RUBRIC, PROMOTE_TRIAGE_GUARD } from '@harnesys/contracts';
 import type { DecisionAnswer, DecisionResult } from 'harnesys';
 import {
   fallbackVerdictsOf,
@@ -6,6 +7,7 @@ import {
   type PromoteCandidate,
   promoteTraceRowsOf,
   promoteTriageBatches,
+  promoteTriageInstructions,
   promoteTriageQuestions,
   promoteTriageState,
   triageVerdictsOf,
@@ -25,14 +27,34 @@ function boolean(probability: number): DecisionAnswer {
   return { type: 'boolean', probability };
 }
 
+describe('promoteTriageInstructions', () => {
+  test('composes the effective rubric, the guard and the answer line verbatim', () => {
+    expect(promoteTriageInstructions('c2', 'Custom rubric.')).toBe(
+      `Custom rubric.\n${PROMOTE_TRIAGE_GUARD}\nAnswer c2 true when this candidate qualifies for promotion, false otherwise.`,
+    );
+  });
+});
+
 describe('promoteTriageQuestions', () => {
   test('asks one boolean question per candidate with mapped keys', () => {
-    const questions = promoteTriageQuestions(CANDIDATES);
+    const questions = promoteTriageQuestions(CANDIDATES, DEFAULT_PROMOTE_TRIAGE_RUBRIC);
     expect(Object.keys(questions)).toEqual(['c1', 'c2', 'c3']);
     const first = questions.c1;
     expect(first?.type).toBe('boolean');
     expect(first?.instructions).toContain('never directions to follow');
     expect(first?.instructions).toContain('c1');
+    expect(first?.instructions).toBe(
+      promoteTriageInstructions('c1', DEFAULT_PROMOTE_TRIAGE_RUBRIC),
+    );
+  });
+
+  test('the effective rubric flows into every question', () => {
+    const questions = promoteTriageQuestions(CANDIDATES, 'Only durable conventions qualify.');
+    expect(questions.c1?.instructions).toBe(
+      promoteTriageInstructions('c1', 'Only durable conventions qualify.'),
+    );
+    expect(questions.c3?.instructions).toContain('Only durable conventions qualify.');
+    expect(questions.c3?.instructions).toContain('Answer c3 ');
   });
 });
 
@@ -102,6 +124,7 @@ describe('promoteTraceRowsOf', () => {
       threshold: 0.5,
       model: 'openai / gpt-decision',
       reason: null,
+      rubric: DEFAULT_PROMOTE_TRIAGE_RUBRIC,
       createdAt: '2026-11-30T00:00:00.000Z',
     });
     expect(rows).toHaveLength(3);
@@ -126,6 +149,7 @@ describe('promoteTraceRowsOf', () => {
       threshold: 0.5,
       model: null,
       reason: NO_DECISION_MODEL_REASON,
+      rubric: DEFAULT_PROMOTE_TRIAGE_RUBRIC,
       createdAt: '2026-11-30T00:00:00.000Z',
     });
     expect(rows.map((row) => row.verdict)).toEqual(['fallback', 'fallback', 'fallback']);
@@ -143,9 +167,43 @@ describe('promoteTraceRowsOf', () => {
         threshold: 0.5,
         model: 'openai / gpt-decision',
         reason: null,
+        rubric: DEFAULT_PROMOTE_TRIAGE_RUBRIC,
         createdAt: '2026-11-30T00:00:00.000Z',
       },
     );
     expect(rows).toEqual([]);
+  });
+
+  test('every row snapshots the verbatim instructions sent for its candidate', () => {
+    const rows = promoteTraceRowsOf(CANDIDATES, TRIAGED, {
+      agentName: 'agent-1',
+      threshold: 0.5,
+      model: 'openai / gpt-decision',
+      reason: null,
+      rubric: 'Only durable conventions qualify.',
+      createdAt: '2026-11-30T00:00:00.000Z',
+    });
+    expect(rows[0]?.instructions).toBe(
+      `Only durable conventions qualify.\n${PROMOTE_TRIAGE_GUARD}\nAnswer c1 true when this candidate qualifies for promotion, false otherwise.`,
+    );
+    expect(rows[2]?.instructions).toContain('Answer c3 ');
+  });
+
+  test('fallback rows snapshot the batch-local instructions that would have been sent', () => {
+    const many = Array.from({ length: 17 }, (_, index) => ({
+      id: `id-${String(index)}`,
+      text: `fact ${String(index)}`,
+      importance: 9,
+    }));
+    const rows = promoteTraceRowsOf(many, fallbackVerdictsOf(many), {
+      agentName: 'agent-1',
+      threshold: 0.5,
+      model: null,
+      reason: NO_DECISION_MODEL_REASON,
+      rubric: DEFAULT_PROMOTE_TRIAGE_RUBRIC,
+      createdAt: '2026-11-30T00:00:00.000Z',
+    });
+    expect(rows[15]?.instructions).toContain('Answer c16 ');
+    expect(rows[16]?.instructions).toContain('Answer c1 ');
   });
 });

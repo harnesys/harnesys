@@ -145,11 +145,44 @@ export function MemoryPromotionsSection({
 }
 
 function TraceRow({ trace }: { trace: MemoryTraceRow }) {
+  const instructions = trace.instructions ?? null;
+  if (instructions === null) {
+    return (
+      <div
+        className="flex items-start gap-2 rounded-lg border px-3 py-2"
+        data-testid="memory-triage-row"
+      >
+        <TraceRowSummary trace={trace} />
+      </div>
+    );
+  }
   return (
-    <div
-      className="flex items-start gap-2 rounded-lg border px-3 py-2"
-      data-testid="memory-triage-row"
-    >
+    <Collapsible className="overflow-hidden rounded-lg border" data-testid="memory-triage-row">
+      <div className="flex items-start gap-2 px-3 py-2">
+        <TraceRowSummary trace={trace} />
+        <CollapsibleTrigger
+          className="group -my-1 -mr-1 shrink-0 self-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          aria-label="Show the exact instructions sent to the decision model"
+          data-testid="memory-triage-instructions-toggle"
+        >
+          <ChevronRightIcon className="size-3.5 shrink-0 transition-transform group-data-[panel-open]:rotate-90" />
+        </CollapsibleTrigger>
+      </div>
+      <CollapsibleContent className="border-t px-3 py-2">
+        <div
+          className="whitespace-pre-wrap font-mono text-[11px] text-muted-foreground leading-snug"
+          data-testid="memory-triage-instructions"
+        >
+          {instructions}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function TraceRowSummary({ trace }: { trace: MemoryTraceRow }) {
+  return (
+    <>
       <span className="mt-0.5 shrink-0">{VERDICT_ICONS[trace.verdict]}</span>
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="text-sm leading-snug">{trace.text}</p>
@@ -158,7 +191,7 @@ function TraceRow({ trace }: { trace: MemoryTraceRow }) {
       <p className="ml-auto shrink-0 text-[11px] text-muted-foreground">
         {relativeTimeText(trace.createdAt)}
       </p>
-    </div>
+    </>
   );
 }
 

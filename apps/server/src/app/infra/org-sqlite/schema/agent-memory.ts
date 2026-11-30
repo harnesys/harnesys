@@ -137,6 +137,7 @@ export const memoryTracesTable = sqliteTable(
     threshold: real('threshold').notNull(),
     model: text('model'),
     reason: text('reason'),
+    instructions: text('instructions'),
     createdAt: text('created_at').notNull(),
   },
   (table) => ({
@@ -154,6 +155,7 @@ export const orgMemorySettingsTable = sqliteTable('org_memory_settings', {
   orgId: text('org_id').primaryKey(),
   embedModelId: text('embed_model_id'),
   decisionModelId: text('decision_model_id'),
+  triageRubric: text('triage_rubric'),
   lastCrawlAt: text('last_crawl_at'),
   lastCrawlSummary: text('last_crawl_summary'),
   updatedAt: text('updated_at').notNull(),

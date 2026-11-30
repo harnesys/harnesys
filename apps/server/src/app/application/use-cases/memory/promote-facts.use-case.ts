@@ -25,6 +25,7 @@ export interface PromoteFactsDeps {
   db: OrgSqliteDb;
   agents: AgentRegistryPort;
   logger: Logger;
+  triageRubric: string;
   models?: ModelsPort;
   decisionCoords?: DecisionModelCoordsResolver;
   quota?: ModelQuotaPort;
@@ -76,6 +77,7 @@ export class PromoteFactsUseCase {
         threshold,
         model: outcome.model,
         reason: outcome.reason,
+        rubric: this.deps.triageRubric,
         createdAt: now,
       }),
     );
@@ -107,7 +109,10 @@ export class PromoteFactsUseCase {
       for (const batch of promoteTriageBatches(facts)) {
         const result = await evaluateDecision(
           binding,
-          { state: promoteTriageState(batch), questions: promoteTriageQuestions(batch) },
+          {
+            state: promoteTriageState(batch),
+            questions: promoteTriageQuestions(batch, this.deps.triageRubric),
+          },
           { quota: this.deps.quota },
         );
         verdicts.push(...triageVerdictsOf(result, batch, threshold));

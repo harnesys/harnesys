@@ -22,6 +22,7 @@ describe('org pack single source', () => {
       'automations',
       'core',
       'dashboards',
+      'decision',
       'files',
       'image',
       'issues',

@@ -1,3 +1,4 @@
+import { DEFAULT_PROMOTE_TRIAGE_RUBRIC } from '@harnesys/contracts';
 import type { RunEventStore, RunLifecycleStore, RunRecord } from 'harnesys';
 import { CONSOLE_LOGGER } from 'harnesys';
 import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/consolidate-thread.use-case.ts';
@@ -9,7 +10,11 @@ import type { ParkFileRuntime } from '../../domain/approval/park-observer.ts';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
-import { decisionModelIdOf, embedModelIdOf } from '../memory/org-memory-settings.store.ts';
+import {
+  decisionModelIdOf,
+  embedModelIdOf,
+  triageRubricOf,
+} from '../memory/org-memory-settings.store.ts';
 import type { OrgSqliteDb, OrgSqliteSession } from '../org-sqlite/org-sqlite-session.ts';
 import { createApprovalReconcile } from './approval-reconcile.ts';
 import { handleAgentMentions } from './group-mentions.ts';
@@ -245,6 +250,7 @@ function buildConsolidationUseCase(
       db: session.db,
       agents: deps.agents,
       logger: CONSOLE_LOGGER,
+      triageRubric: triageRubricOf(session.db, deps.orgId) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
       models: modelsPort,
       ...(quota ? { quota } : {}),
       decisionCoords: () =>

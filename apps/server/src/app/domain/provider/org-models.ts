@@ -14,8 +14,10 @@ export function createOrgModelsPort(
   providers: LlmProviderPort,
   models: LlmModelPort,
   secrets: SecretStorePort,
+  decisionCoords?: () => { provider: string; model: string } | undefined,
 ): ModelsPort {
   return {
+    ...(decisionCoords === undefined ? {} : { decisionModel: decisionCoords }),
     get: async (providerName: string, modelName: string): Promise<ModelBinding> => {
       const provider = providers.findByName(orgId, providerName);
       if (!provider) {
