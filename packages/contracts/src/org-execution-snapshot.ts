@@ -10,7 +10,7 @@ export const ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION = 1 as const;
 export const AgentSnapshotSchema = AgentPublicSchema;
 export type AgentSnapshot = z.infer<typeof AgentSnapshotSchema>;
 
-export const SourceSnapshotSchema = SourceSchema;
+export const SourceSnapshotSchema = SourceSchema.omit({ capabilities: true });
 export type SourceSnapshot = z.infer<typeof SourceSnapshotSchema>;
 
 export const ProviderSnapshotSchema = z.object({
@@ -50,7 +50,7 @@ export const OrgExecutionSnapshotSchema = z.object({
   schemaVersion: z.literal(ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION),
   revision: z.number().int().nonnegative(),
   agents: z.array(AgentSnapshotSchema),
-  sources: z.array(SourceSchema),
+  sources: z.array(SourceSnapshotSchema),
   providers: z.array(ProviderSnapshotSchema),
   models: z.array(ModelSnapshotSchema),
   fileAccessRules: z.array(FileRulePublicSchema).default([]),

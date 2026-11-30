@@ -6,7 +6,7 @@ import { SourcePathInvalidException } from '../../domain/source/source.error.ts'
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
 import { PrepareGitSourceUseCase } from './prepare-git-source.use-case.ts';
-import { toPublicSource } from './to-public-source.ts';
+import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface AttachGitInput {
   orgId: string;
@@ -27,6 +27,7 @@ export class AttachGitUseCase {
     private readonly machineConfig: MachineConfigPort,
     private readonly prepare: PrepareGitSourceUseCase,
     private readonly registryEvents: SourceRegistryEventsPort,
+    private readonly sourceView: SourceViewMapper,
   ) {}
 
   async execute(input: AttachGitInput): Promise<Source> {
@@ -53,7 +54,7 @@ export class AttachGitUseCase {
     this.sources.insert(record);
     void this.prepare.execute({ orgId: input.orgId, sourceId: id, hostId }).catch(() => undefined);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: id });
-    return toPublicSource(record);
+    return this.sourceView.toPublicSource(record);
   }
 
   private resolveVcs(input: AttachGitInput): {

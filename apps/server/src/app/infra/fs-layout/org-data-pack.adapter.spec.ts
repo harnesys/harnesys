@@ -9,6 +9,7 @@ import { OrgDataPackAdapter } from './org-data-pack.adapter.ts';
 function testConfig(home: string): AppConfig {
   return {
     environment: 'test',
+    server: { host: '127.0.0.1', port: 47474, api: { prefix: 'api', version: undefined } },
     app: { name: 'test', version: '0.0.0' },
     harnesys: { home, masterKey: '', publicUrl: '' },
     githubApp: {

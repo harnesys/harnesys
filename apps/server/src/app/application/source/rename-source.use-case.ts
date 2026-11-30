@@ -6,7 +6,7 @@ import {
 } from '../../domain/source/source.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
-import { toPublicSource } from './to-public-source.ts';
+import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface RenameSourceInput {
   orgId: string;
@@ -19,6 +19,7 @@ export class RenameSourceUseCase {
   constructor(
     private readonly sources: SourceRegistryPort,
     private readonly registryEvents: SourceRegistryEventsPort,
+    private readonly sourceView: SourceViewMapper,
   ) {}
 
   execute(input: RenameSourceInput): Source {
@@ -32,6 +33,6 @@ export class RenameSourceUseCase {
     }
     this.sources.updateName(input.orgId, input.sourceId, name);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });
-    return toPublicSource({ ...row, name }, new Date().toISOString());
+    return this.sourceView.toPublicSource({ ...row, name }, new Date().toISOString());
   }
 }

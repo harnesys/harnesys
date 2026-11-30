@@ -1,8 +1,16 @@
 import { isAbsolute, resolve, sep } from 'node:path';
 import { Injectable, ValidationException } from '@harnesys/brix';
+import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
-import { SourceNotFoundException } from '../../domain/source/source.error.ts';
+import {
+  SourceCapabilityUnavailableException,
+  SourceNotFoundException,
+} from '../../domain/source/source.error.ts';
+import {
+  sourceCapabilities,
+  sourceCapabilityRemedy,
+} from '../../domain/source/source-capabilities.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 
@@ -21,6 +29,7 @@ export class LspQueryUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly sourceLocation: SourceLocationPort,
     private readonly machine: MachineConfigPort,
+    private readonly connections: HostConnectionRepositoryPort,
   ) {}
 
   diagnostics(query: LspSourceQuery): Promise<unknown> {
@@ -62,6 +71,20 @@ export class LspQueryUseCase {
     const source = this.sources.findById(query.orgId, query.sourceId);
     if (source === null) {
       throw new SourceNotFoundException(query.sourceId);
+    }
+    const capabilities = sourceCapabilities(source.distribution, {
+      localHostId: this.machine.get().id,
+    });
+    if (!capabilities.lsp) {
+      const name =
+        source.distribution.kind === 'ssh'
+          ? (this.connections.findById(query.orgId, source.distribution.connectionId)?.name ?? null)
+          : null;
+      throw new SourceCapabilityUnavailableException(
+        query.sourceId,
+        'lsp',
+        sourceCapabilityRemedy(source.distribution, 'lsp', name),
+      );
     }
     return this.sourceLocation.resolve({
       orgId: query.orgId,

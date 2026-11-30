@@ -29,6 +29,39 @@ export interface OrgMcpManageDeps {
   connector?: McpConnector;
 }
 
+interface OrgMcpManageFactoryDeps {
+  orgId: string;
+  config: OrgMcpPort;
+  listLive: () => Promise<McpServerInfo[]>;
+  invalidateBundle: () => Promise<void> | void;
+  vaultLookup: McpVaultLookup;
+  warn: (message: string) => void;
+  runtime: (orgId: string) => Promise<McpReloadTarget>;
+}
+
+interface McpReloadTarget {
+  reloadMcp(serverId: string, entry: McpServerEntry | null): Promise<void>;
+}
+
+export function orgMcpManageOf(deps: OrgMcpManageFactoryDeps): OrgMcpManagePort {
+  const apply = async (serverId: string, entry: McpServerEntry | null): Promise<void> => {
+    const runtime = await deps.runtime(deps.orgId);
+    const resolved =
+      entry === null
+        ? null
+        : await resolveMcpVaultEntry(serverId, entry, deps.vaultLookup, deps.warn);
+    await runtime.reloadMcp(serverId, resolved);
+  };
+  return new OrgMcpManagePort({
+    orgId: deps.orgId,
+    config: deps.config,
+    listLive: deps.listLive,
+    invalidateBundle: deps.invalidateBundle,
+    vaultLookup: deps.vaultLookup,
+    apply,
+  });
+}
+
 export class OrgMcpManagePort implements McpManagePort {
   constructor(private readonly deps: OrgMcpManageDeps) {}
 

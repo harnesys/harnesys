@@ -41,6 +41,7 @@ import { OrgPlanPort } from './org-plan.port.ts';
 import { OrgSkillsPackPort } from './org-skills.pack.port.ts';
 import { OrgSourcesPort } from './org-sources.pack.port.ts';
 import { sshHostGateOf } from './ssh-host-gate.ts';
+import { sshTargetResolverOf } from './ssh-target-resolver.ts';
 import type { WireOrgPacksDeps } from './wire-org-packs.ts';
 
 export interface WireOrgPackContext {
@@ -163,6 +164,27 @@ function decisionRegistration(ctx: WireOrgPackContext) {
 }
 
 function shellRegistration(ctx: WireOrgPackContext) {
+  const { hostConnections, sshMaster } = ctx.deps;
+  const resolveSshTarget =
+    hostConnections === undefined || sshMaster === undefined
+      ? undefined
+      : sshTargetResolverOf({
+          orgId: ctx.deps.orgId,
+          connections: hostConnections,
+          master: sshMaster,
+        });
+  const listRemoteHosts =
+    hostConnections === undefined
+      ? undefined
+      : () =>
+          hostConnections.list(ctx.deps.orgId).map((connection) => ({
+            name: connection.name,
+            host: connection.transport.host,
+            port: connection.transport.port,
+            username: connection.transport.username,
+            state: connection.status.state,
+            fleetNode: connection.nodeId !== null || connection.fleet !== null,
+          }));
   return registerPack(shellCapability, {
     ports: {
       jobs: ctx.jobs,
@@ -173,6 +195,8 @@ function shellRegistration(ctx: WireOrgPackContext) {
         ctx.deps.orgId,
         () => getHostToolScope()?.agentId,
       ),
+      ...(resolveSshTarget === undefined ? {} : { resolveSshTarget }),
+      ...(listRemoteHosts === undefined ? {} : { listRemoteHosts }),
       onPtyJob: (record) => ctx.deps.terminalSessions?.upsertExternal(record),
       onSessionSpawned: (record) => ctx.deps.terminalSessions?.upsertExternal(record),
     },

@@ -1,4 +1,5 @@
 import type { SourceCapabilities, SourceDistribution } from '@harnesys/contracts';
+import type { SourceCapability } from './source.error.ts';
 
 export interface SourceCapabilityContext {
   localHostId: string;
@@ -70,4 +71,17 @@ export function sourceCapabilities(
     default:
       return NO_CAPABILITIES;
   }
+}
+
+export function sourceCapabilityRemedy(
+  distribution: SourceDistribution,
+  capability: SourceCapability,
+  sshHostName: string | null,
+): string {
+  if (distribution.kind === 'ssh') {
+    return sshHostName
+      ? `This source lives on SSH host ${sshHostName}. Make the host a fleet node to enable it.`
+      : 'This source lives on an SSH host. Make the host a fleet node to enable it.';
+  }
+  return `This source does not support ${capability}.`;
 }

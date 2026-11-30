@@ -12,12 +12,14 @@ export * from './entity-colors.ts';
 export * from './eula.ts';
 export * from './events-catalog.ts';
 export * from './hosts.ts';
+export * from './hosts-http.ts';
 export * from './identity-links.ts';
 export * from './issue-dispatch.ts';
 export * from './memory-policy.ts';
 export * from './notifications.ts';
 export * from './permission-rules.ts';
 export * from './platform-trigger.ts';
+export * from './source-capabilities.ts';
 export * from './teams.ts';
 export {
   type AddThreadAgentBody,

@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { Source } from '@harnesys/contracts';
-import { toPublicSource } from '../../source/to-public-source.ts';
+import { SourceViewMapper } from '../../source/source-view.mapper.ts';
 import { AddonCloudMaterializer } from './addon-cloud.materializer.ts';
 
 export interface RefreshAddonCloudSourceRequest {
@@ -17,7 +17,10 @@ export interface RefreshAddonCloudSourceResult {
 
 @Injectable()
 export class RefreshAddonCloudSourceUseCase {
-  constructor(private readonly materializer: AddonCloudMaterializer) {}
+  constructor(
+    private readonly materializer: AddonCloudMaterializer,
+    private readonly sourceView: SourceViewMapper,
+  ) {}
 
   async execute(input: RefreshAddonCloudSourceRequest): Promise<RefreshAddonCloudSourceResult> {
     const record = this.materializer.requireSource(input.orgId, input.sourceId);
@@ -25,7 +28,7 @@ export class RefreshAddonCloudSourceUseCase {
     const conflicts = await this.materializer.flushLocalEdits(record);
     const outcome = await this.materializer.materialize(record, input.hostId, { force: true });
     return {
-      source: toPublicSource(record, new Date().toISOString()),
+      source: this.sourceView.toPublicSource(record, new Date().toISOString()),
       state: outcome.state,
       conflicts,
     };

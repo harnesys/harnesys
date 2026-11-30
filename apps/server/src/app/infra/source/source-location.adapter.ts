@@ -1,11 +1,14 @@
 import { Injectable } from '@harnesys/brix';
+import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { gitWorktreePath } from '../../domain/source/git-repository-layout.ts';
 import {
+  SourceCapabilityUnavailableException,
   SourceHostMismatchException,
   SourceMaterializationAbsentException,
   SourceMaterializationFailedException,
 } from '../../domain/source/source.error.ts';
+import { sourceCapabilityRemedy } from '../../domain/source/source-capabilities.ts';
 import {
   type ResolvedSourceLocation,
   type ResolveSourceLocationInput,
@@ -29,6 +32,7 @@ export interface ResolveSourceLocationDeps {
   ) => MaterializationRecord | null;
   managedRoot: (orgId: string, sourceId: string) => string;
   worktreesRoot?: (orgId: string, sourceId: string) => string;
+  connectionName?: (orgId: string, connectionId: string) => string | null;
 }
 
 @Injectable()
@@ -37,6 +41,7 @@ export class SourceLocationAdapter extends SourceLocationPort {
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly layout: HostFsLayoutPort,
+    private readonly connections: HostConnectionRepositoryPort,
   ) {
     super();
   }
@@ -49,10 +54,34 @@ export class SourceLocationAdapter extends SourceLocationPort {
           this.materializations.find(orgId, sourceId, hostId),
         managedRoot: (orgId, sourceId) => this.layout.orgSourceDir(orgId, sourceId),
         worktreesRoot: (orgId, sourceId) => this.layout.sourceWorktreesDir(orgId, sourceId),
+        connectionName: (orgId, connectionId) =>
+          this.connections.findById(orgId, connectionId)?.name ?? null,
       },
       input,
       resolveContentRoot,
     );
+  }
+}
+
+function assertLocalSourcePath(
+  source: SourceRecord | null,
+  input: ResolveSourceLocationInput,
+  deps: ResolveSourceLocationDeps,
+): void {
+  if (source?.distribution.kind === 'ssh') {
+    const name = deps.connectionName?.(input.orgId, source.distribution.connectionId) ?? null;
+    throw new SourceCapabilityUnavailableException(
+      input.sourceId,
+      'files',
+      sourceCapabilityRemedy(source.distribution, 'files', name),
+    );
+  }
+  if (!source) {
+    return;
+  }
+  const bound = boundHostId(source.distribution);
+  if (bound !== null && bound !== input.hostId) {
+    throw new SourceHostMismatchException(input.sourceId, bound, input.hostId);
   }
 }
 
@@ -62,13 +91,9 @@ export function resolveSourceLocation(
   resolveRoot: ResolveContentRootFn,
 ): ResolvedSourceLocation {
   const source = deps.findSource(input.orgId, input.sourceId);
+  assertLocalSourcePath(source, input, deps);
   const materialization = deps.findMaterialization(input.orgId, input.sourceId, input.hostId);
-  if (source) {
-    const bound = boundHostId(source.distribution);
-    if (bound !== null && bound !== input.hostId) {
-      throw new SourceHostMismatchException(input.sourceId, bound, input.hostId);
-    }
-  } else if (materialization?.state !== 'ready' || !materialization?.localPath) {
+  if (!source && (materialization?.state !== 'ready' || !materialization?.localPath)) {
     throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
   }
   if (

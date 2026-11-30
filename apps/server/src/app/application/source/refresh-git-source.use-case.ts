@@ -1,20 +1,26 @@
 import { Injectable } from '@harnesys/brix';
 import type { Source } from '@harnesys/contracts';
+import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
 import {
+  SourceCapabilityUnavailableException,
   SourceDriverMismatchException,
   SourceMaterializationAbsentException,
   SourceNotFoundException,
   SourcePathInvalidException,
 } from '../../domain/source/source.error.ts';
+import {
+  sourceCapabilities,
+  sourceCapabilityRemedy,
+} from '../../domain/source/source-capabilities.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { type SourceRecord, SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
 import { refreshSourceVcs, type SourceVcsRefresherDeps } from './refresh-source-vcs.ts';
-import { toPublicSource } from './to-public-source.ts';
+import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface RefreshGitSourceInput {
   orgId: string;
@@ -30,8 +36,10 @@ export class RefreshGitSourceUseCase {
     private readonly materializations: SourceMaterializationPort,
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
+    private readonly connections: HostConnectionRepositoryPort,
     private readonly git: GitVcsPort,
     private readonly driver: SourceDriverPort,
+    private readonly sourceView: SourceViewMapper,
   ) {}
 
   async execute(input: RefreshGitSourceInput): Promise<Source> {
@@ -39,10 +47,11 @@ export class RefreshGitSourceUseCase {
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
+    const localHostId = this.machineConfig.get().id;
+    this.assertGitCapability(input.orgId, row, localHostId);
     if (!hasGitVcs(row)) {
       throw new SourceDriverMismatchException(input.sourceId, 'git', 'no-vcs');
     }
-    const localHostId = this.machineConfig.get().id;
     if (input.hostId !== localHostId) {
       throw new SourcePathInvalidException(
         'git refresh on a remote host must use SOURCE_REFRESH prepare flow',
@@ -60,7 +69,9 @@ export class RefreshGitSourceUseCase {
         throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
       }
       await refreshSourceVcs(this.deps(), input.orgId, input.sourceId);
-      return toPublicSource(this.sources.findById(input.orgId, input.sourceId) ?? row);
+      return this.sourceView.toPublicSource(
+        this.sources.findById(input.orgId, input.sourceId) ?? row,
+      );
     }
     const gitLayout = {
       bareRepoPath: this.layout.orgSourceDir(input.orgId, input.sourceId),
@@ -86,7 +97,23 @@ export class RefreshGitSourceUseCase {
       revision: materialization.revision + 1,
       updatedAt,
     });
-    return toPublicSource(row, updatedAt);
+    return this.sourceView.toPublicSource(row, updatedAt);
+  }
+
+  private assertGitCapability(orgId: string, source: SourceRecord, localHostId: string): void {
+    const capabilities = sourceCapabilities(source.distribution, { localHostId });
+    if (capabilities.git) {
+      return;
+    }
+    const name =
+      source.distribution.kind === 'ssh'
+        ? (this.connections.findById(orgId, source.distribution.connectionId)?.name ?? null)
+        : null;
+    throw new SourceCapabilityUnavailableException(
+      source.id,
+      'git',
+      sourceCapabilityRemedy(source.distribution, 'git', name),
+    );
   }
 
   private deps(): SourceVcsRefresherDeps {

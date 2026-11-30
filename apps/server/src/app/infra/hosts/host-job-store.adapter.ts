@@ -69,6 +69,9 @@ export class HostJobStoreAdapter extends HostJobStorePort {
       if (patch.error !== undefined) {
         updates.error = patch.error;
       }
+      if (patch.startedAt !== undefined) {
+        updates.startedAt = patch.startedAt;
+      }
       if (patch.finishedAt !== undefined) {
         updates.finishedAt = patch.finishedAt;
       }
@@ -112,6 +115,16 @@ export class HostJobStoreAdapter extends HostJobStorePort {
     this.withDb(orgId, (db) => {
       db.delete(hostJobsTable)
         .where(and(eq(hostJobsTable.orgId, orgId), eq(hostJobsTable.hostId, hostId)))
+        .run();
+      return null;
+    });
+  }
+
+  interruptRunning(orgId: string, error: string): void {
+    this.withDb(orgId, (db) => {
+      db.update(hostJobsTable)
+        .set({ state: 'failed', error, finishedAt: new Date().toISOString() })
+        .where(and(eq(hostJobsTable.orgId, orgId), eq(hostJobsTable.state, 'running')))
         .run();
       return null;
     });

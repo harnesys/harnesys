@@ -1,7 +1,9 @@
 import type { Source } from '@harnesys/contracts';
 import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 
-export function toPublicSource(row: SourceRecord, updatedAt?: string): Source {
+export type PublicSourceView = Omit<Source, 'capabilities'>;
+
+export function toPublicSource(row: SourceRecord, updatedAt?: string): PublicSourceView {
   return {
     id: row.id,
     orgId: row.orgId,

@@ -44,6 +44,12 @@ export class HostKeyTrustAdapter extends HostKeyTrustPort {
     const code = classified === 'UNKNOWN' ? 'UNREACHABLE' : classified;
     const detail = sanitizeSshText(result.stderr.trim());
     this.logger.warn({ host: safeHost, port: safePort, code }, 'ssh-keyscan returned no host keys');
+    if (code === 'SSH_BINARY_MISSING') {
+      throw new HostConnectionException(
+        code,
+        'The OpenSSH client (ssh-keyscan) is not installed on this machine. Install it and retry.',
+      );
+    }
     throw new HostConnectionException(
       code,
       `Host keys for ${safeHost}:${safePort} could not be scanned: ${

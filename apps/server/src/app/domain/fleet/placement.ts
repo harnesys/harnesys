@@ -71,6 +71,17 @@ export interface DecidePlacementInput {
 }
 
 export function decidePlacement(input: DecidePlacementInput): PlacementResult {
+  const constraints = input.sourceConstraints ?? [];
+  const sshReason = sshSourceUnavailable(constraints, input.labels);
+  if (sshReason !== null) {
+    return {
+      kind: 'unavailable',
+      request: input.request,
+      candidates: [],
+      reason: sshReason,
+      ...(input.labels ? { labels: input.labels } : {}),
+    };
+  }
   const candidates = input.nodes.map((node) => evaluateCandidate(node, input.request));
   const eligible = candidates.filter((candidate) => candidate.eligible);
   const labels = input.labels;
@@ -147,6 +158,18 @@ function evaluateCandidate(node: PlacementEvalNode, request: PlacementRequest): 
     reasons,
     activeClaims: node.activeClaims,
   };
+}
+
+function sshSourceUnavailable(
+  constraints: PlacementSourceConstraint[],
+  labels?: PlacementLabels,
+): string | null {
+  const sshSources = constraints.filter((source) => source.distributionKind === 'ssh');
+  if (sshSources.length === 0) {
+    return null;
+  }
+  const parts = sshSources.map((source) => labelSource(source.sourceId, labels));
+  return `source-on-ssh-host: ${parts.join('; ')} lives on an SSH host. Make the host a fleet node to enable agent runs.`;
 }
 
 function explainUnavailable(

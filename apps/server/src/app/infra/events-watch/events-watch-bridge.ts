@@ -8,6 +8,8 @@ import type {
   EventsWatchFleetFrame,
   EventsWatchGitFileStatusFrame,
   EventsWatchGitSummaryFrame,
+  EventsWatchHostJobFrame,
+  EventsWatchHostsFrame,
   EventsWatchIndexStateFrame,
   EventsWatchMaterializationFrame,
   EventsWatchMemoryFactsFrame,
@@ -33,6 +35,7 @@ import { AutomationEventsPort } from '../../domain/automations/automation-events
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { EventsWatchHubPort } from '../../domain/events-watch/events-watch-hub.port.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
+import { HostEventsPort, type HostJobChangedEvent } from '../../domain/host/host-events.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { KnowledgeIndexEventsPort } from '../../domain/knowledge/knowledge-index-events.port.ts';
@@ -79,6 +82,7 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
     private readonly automationEvents: AutomationEventsPort,
     private readonly memoryEvents: MemoryEventsPort,
     private readonly notificationEvents: NotificationEventsPort,
+    private readonly hostEvents: HostEventsPort,
   ) {}
 
   onModuleInit(): void {
@@ -95,6 +99,9 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
       this.skillsEvents.subscribe((frame) => this.publishSkills(frame)),
       this.threadEvents.subscribe((orgId, event) => this.publishThreadEvent(orgId, event)),
       this.fleetEvents.subscribe((orgId) => this.publishFleet(orgId)),
+      this.fleetEvents.subscribe((orgId) => this.publishHosts(orgId)),
+      this.hostEvents.subscribeHosts((orgId) => this.publishHosts(orgId)),
+      this.hostEvents.subscribeJob((event) => this.publishHostJob(event)),
       this.materializationEvents.subscribe((event) => this.publishMaterialization(event)),
       this.releaseEvents.subscribe((frame) => this.publishRelease(frame)),
       this.terminalEvents.subscribe((orgId, event) => this.publishTerminal(orgId, event)),
@@ -211,6 +218,16 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
   private publishFleet(orgId: string): void {
     const frame: EventsWatchFleetFrame = { orgId, type: 'fleet-changed' };
     this.hub.publish(orgId, 'fleet-changed', frame);
+  }
+
+  private publishHosts(orgId: string): void {
+    const frame: EventsWatchHostsFrame = { orgId, type: 'hosts-changed' };
+    this.hub.publish(orgId, 'hosts-changed', frame);
+  }
+
+  private publishHostJob(event: HostJobChangedEvent): void {
+    const frame: EventsWatchHostJobFrame = event;
+    this.hub.publish(event.orgId, 'host-job-changed', frame);
   }
 
   private publishAutomation(frame: AutomationChangedEvent & { orgId: string }): void {

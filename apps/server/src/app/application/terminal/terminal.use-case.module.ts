@@ -1,4 +1,5 @@
 import { Module } from '@harnesys/brix';
+import { CreateHostTerminalUseCase } from './create-host-terminal.use-case.ts';
 import { CreateTerminalSessionUseCase } from './create-terminal-session.use-case.ts';
 import { DeleteTerminalSessionUseCase } from './delete-terminal-session.use-case.ts';
 import { ListTerminalSessionsUseCase } from './list-terminal-sessions.use-case.ts';
@@ -9,6 +10,7 @@ import { StopTerminalSessionUseCase } from './stop-terminal-session.use-case.ts'
   providers: [
     ListTerminalSessionsUseCase,
     CreateTerminalSessionUseCase,
+    CreateHostTerminalUseCase,
     DeleteTerminalSessionUseCase,
     RenameTerminalSessionUseCase,
     StopTerminalSessionUseCase,
@@ -16,6 +18,7 @@ import { StopTerminalSessionUseCase } from './stop-terminal-session.use-case.ts'
   exports: [
     ListTerminalSessionsUseCase,
     CreateTerminalSessionUseCase,
+    CreateHostTerminalUseCase,
     DeleteTerminalSessionUseCase,
     RenameTerminalSessionUseCase,
     StopTerminalSessionUseCase,

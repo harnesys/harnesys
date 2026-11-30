@@ -5,6 +5,8 @@ export type SshHostApproval = (host: string) => boolean;
 /**
  * Builds the ssh-host approval predicate from durable rules
  * (kind='ssh-host', agent-scoped + org-wide).
+ * The predicate receives the raw target host: a registered Harnesys host name
+ * for saved connections, a raw hostname/IP for ad-hoc targets.
  * - deny rule matching the host wins;
  * - allow rule matching the host approves;
  * - any ssh-host allow rule present turns the org into allowlist mode:

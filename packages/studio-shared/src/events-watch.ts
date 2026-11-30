@@ -55,6 +55,18 @@ export interface EventsWatchFleetFrame {
   type: 'fleet-changed';
 }
 
+export interface EventsWatchHostsFrame {
+  orgId: OrgId;
+  type: 'hosts-changed';
+}
+
+export interface EventsWatchHostJobFrame {
+  orgId: OrgId;
+  hostId: string;
+  jobId: string;
+  seq: number;
+}
+
 export interface EventsWatchAutomationsFrame {
   orgId: OrgId;
   type: 'automations-changed';

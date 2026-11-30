@@ -1,16 +1,26 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@harnesys/brix';
 import type { TerminalSessionRecord } from '@harnesys/studio-shared';
 import { z } from 'zod';
+import { CreateHostTerminalUseCase } from '../../application/terminal/create-host-terminal.use-case.ts';
 import { CreateTerminalSessionUseCase } from '../../application/terminal/create-terminal-session.use-case.ts';
 import { DeleteTerminalSessionUseCase } from '../../application/terminal/delete-terminal-session.use-case.ts';
 import { ListTerminalSessionsUseCase } from '../../application/terminal/list-terminal-sessions.use-case.ts';
 import { RenameTerminalSessionUseCase } from '../../application/terminal/rename-terminal-session.use-case.ts';
 import { StopTerminalSessionUseCase } from '../../application/terminal/stop-terminal-session.use-case.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 
 const CreateTerminalBodySchema = z.object({
   cwd: z.string().min(1).optional(),
 });
 type CreateTerminalBody = z.infer<typeof CreateTerminalBodySchema>;
+
+const CreateHostTerminalBodySchema = z.object({
+  connectionId: z.string().uuid(),
+  cwd: z.string().min(1).optional(),
+  purpose: z.enum(['logs']).optional(),
+});
+type CreateHostTerminalBody = z.infer<typeof CreateHostTerminalBodySchema>;
 
 const RenameTerminalBodySchema = z.object({
   title: z.string().trim().min(1).max(80),
@@ -40,8 +50,9 @@ export class TerminalsController {
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(CreateTerminalBodySchema) body: CreateTerminalBody,
-  ): TerminalSessionRecord {
-    return this.createSession.execute({ orgId, projectId: sourceId, cwd: body.cwd });
+    @SessionPrincipal() principal: Principal,
+  ): Promise<TerminalSessionRecord> {
+    return this.createSession.execute({ principal, orgId, projectId: sourceId, cwd: body.cwd });
   }
 
   @Patch(':sessionId')
@@ -79,6 +90,7 @@ export class TerminalsController {
 export class OrgTerminalsController {
   constructor(
     private readonly listSessions: ListTerminalSessionsUseCase,
+    private readonly createHostSession: CreateHostTerminalUseCase,
     private readonly deleteSession: DeleteTerminalSessionUseCase,
     private readonly renameSession: RenameTerminalSessionUseCase,
     private readonly stopSession: StopTerminalSessionUseCase,
@@ -87,6 +99,21 @@ export class OrgTerminalsController {
   @Get()
   list(@Param('orgId') orgId: string): TerminalSessionRecord[] {
     return this.listSessions.execute({ orgId });
+  }
+
+  @Post()
+  create(
+    @Param('orgId') orgId: string,
+    @Body(CreateHostTerminalBodySchema) body: CreateHostTerminalBody,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<TerminalSessionRecord> {
+    return this.createHostSession.execute({
+      principal,
+      orgId,
+      connectionId: body.connectionId,
+      cwd: body.cwd,
+      purpose: body.purpose,
+    });
   }
 
   @Patch(':sessionId')

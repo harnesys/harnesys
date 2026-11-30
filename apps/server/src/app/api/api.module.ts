@@ -14,6 +14,8 @@ import { FileAccessUseCaseModule } from '../application/file-access/file-access.
 import { FleetUseCaseModule } from '../application/fleet/fleet.use-case.module.ts';
 import { WorkerOrgOpsModule } from '../application/fleet/worker-org-ops.module.ts';
 import { HookUseCaseModule } from '../application/hooks/hook.use-case.module.ts';
+import { HostDoctorUseCaseModule } from '../application/hosts/host-doctor.use-case.module.ts';
+import { HostJobUseCaseModule } from '../application/hosts/host-job.use-case.module.ts';
 import { HostsUseCaseModule } from '../application/hosts/hosts.use-case.module.ts';
 import { IdentityUseCaseModule } from '../application/identity/identity.use-case.module.ts';
 import { IssueUseCaseModule } from '../application/issues/issue.use-case.module.ts';
@@ -52,6 +54,7 @@ import { ExecutionProfileModule } from '../infra/execution-profile/execution-pro
 import { FleetHubModule } from '../infra/fleet-hub/fleet-hub.module.ts';
 import { FleetWorkerModule } from '../infra/fleet-hub/fleet-worker.module.ts';
 import { HostsModule } from '../infra/hosts/hosts.module.ts';
+import { HostsProvisionModule } from '../infra/hosts/provision/provision.module.ts';
 import { SftpModule } from '../infra/hosts/sftp/sftp.module.ts';
 import { SshModule } from '../infra/hosts/ssh/ssh.module.ts';
 import { IdentitySqliteModule } from '../infra/identity-sqlite/identity-sqlite.module.ts';
@@ -111,9 +114,12 @@ import { SessionGuard } from './guards/session.guard.ts';
     ExecutionProfileModule,
     FleetWorkerModule,
     HostsModule,
+    HostDoctorUseCaseModule,
     HostsUseCaseModule,
+    HostJobUseCaseModule,
     SshModule,
     SftpModule,
+    HostsProvisionModule,
     IdentitySqliteModule,
     ManagerInfraModule,
     PresetsModule,

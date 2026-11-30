@@ -64,6 +64,11 @@ export const SessionPrincipal = createParamDecorator((_data, paramContext) => {
   return stored;
 });
 
+export function sessionPrincipalOf(context: { get(key: string): unknown }): Principal | null {
+  const stored = context.get(PRINCIPAL_CONTEXT_KEY);
+  return isUserPrincipal(stored) ? stored : null;
+}
+
 @Injectable()
 export class SessionGuard extends CanActivate {
   constructor(

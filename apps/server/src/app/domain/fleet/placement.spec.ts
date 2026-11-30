@@ -46,6 +46,28 @@ describe('decidePlacement', () => {
     );
   });
 
+  test('ssh source fails fast with the fleet-node remedy', () => {
+    const result = decidePlacement({
+      request: baseRequest,
+      sourceConstraints: [{ sourceId: 'src-ssh', distributionKind: 'ssh', hostId: null }],
+      nodes: [
+        {
+          nodeId: 'worker-a',
+          status: 'online',
+          inProfile: true,
+          activeClaims: 0,
+          sourcesReady: true,
+        },
+      ],
+    });
+    expect(result.kind).toBe('unavailable');
+    if (result.kind !== 'unavailable') {
+      return;
+    }
+    expect(result.reason).toContain('source-on-ssh-host');
+    expect(result.reason).toContain('Make the host a fleet node');
+  });
+
   test('returns unavailable when profile pool is offline', () => {
     const result = decidePlacement({
       request: baseRequest,

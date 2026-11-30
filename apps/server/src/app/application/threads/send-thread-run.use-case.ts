@@ -297,6 +297,7 @@ export class SendThreadRunUseCase {
       claims: this.claims,
       worktrees: this.worktrees,
       materializations: this.materializations,
+      sources: this.sources,
     };
     const decision = resolveRunPlacement(placementInput);
     const resolved = resolveRunEnvironment(runEnvironmentDeps, {

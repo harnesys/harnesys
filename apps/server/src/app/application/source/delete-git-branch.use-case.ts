@@ -1,7 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { Source } from '@harnesys/contracts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import {
   SourceDriverMismatchException,
   SourceMaterializationAbsentException,
@@ -13,7 +12,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
 import { resolveStandaloneRepoRoot } from './resolve-git-worktree.ts';
-import { toPublicSource } from './to-public-source.ts';
+import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface DeleteGitBranchInput {
   orgId: string;
@@ -27,20 +26,15 @@ export class DeleteGitBranchUseCase {
   constructor(
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
-    private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
     private readonly driver: SourceDriverPort,
+    private readonly sourceView: SourceViewMapper,
   ) {}
 
   async execute(input: DeleteGitBranchInput): Promise<Source> {
     const branch = input.branch.trim();
     if (!branch) {
       throw new SourcePathInvalidException('branch is required');
-    }
-    if (input.hostId !== this.machineConfig.get().id) {
-      throw new SourcePathInvalidException(
-        'git branch delete on a remote host is not supported yet',
-      );
     }
     const record = this.sources.findById(input.orgId, input.sourceId);
     if (!record) {
@@ -67,6 +61,6 @@ export class DeleteGitBranchUseCase {
       },
       branch,
     );
-    return toPublicSource(record, new Date().toISOString());
+    return this.sourceView.toPublicSource(record, new Date().toISOString());
   }
 }

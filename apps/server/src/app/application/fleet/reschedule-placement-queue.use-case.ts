@@ -17,6 +17,7 @@ import type { PlacementResult } from '../../domain/fleet/placement.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { resolveRunPlacement, toPlacementEvent } from '../threads/resolve-run-placement.ts';
 import { PlacePendingRunUseCase } from './place-pending-run.use-case.ts';
@@ -38,6 +39,7 @@ export class ReschedulePlacementQueueUseCase {
     private readonly profiles: ExecutionProfilePort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly materializations: SourceMaterializationPort,
+    private readonly sources: SourceRegistryPort,
     private readonly hub: FleetHubPort,
     private readonly claims: EventClaimPort,
     private readonly commands: NodeCommandQueuePort,
@@ -193,6 +195,7 @@ export class ReschedulePlacementQueueUseCase {
       claims: this.claims,
       worktrees: this.worktrees,
       materializations: this.materializations,
+      sources: this.sources,
     });
   }
 

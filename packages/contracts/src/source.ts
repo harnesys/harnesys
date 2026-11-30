@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { OrgIdSchema } from './org-machine.ts';
+import { SourceCapabilitiesSchema } from './source-capabilities.ts';
 import { UiVisibilitySchema } from './ui-visibility.ts';
 
 export const SourceDistributionSchema = z.discriminatedUnion('kind', [
@@ -66,6 +67,7 @@ export const SourceSchema = z.object({
   managed: z.boolean(),
   vcs: SourceVcsSchema.nullable().default(null),
   availability: SourceAvailabilitySchema.default({ hostIds: [] }),
+  capabilities: SourceCapabilitiesSchema,
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });
@@ -138,6 +140,20 @@ export const AttachLocalFolderBodySchema = z.object({
   uiVisibility: UiVisibilitySchema.optional(),
 });
 export type AttachLocalFolderBody = z.infer<typeof AttachLocalFolderBodySchema>;
+
+export const AttachSshSourceBodySchema = z.object({
+  connectionId: z.string().uuid(),
+  remotePath: z
+    .string()
+    .min(1)
+    .refine(
+      (value) => value.startsWith('/') && !value.split('/').includes('..'),
+      'remotePath must be an absolute posix path without ".." segments',
+    ),
+  name: z.string().min(1).optional(),
+  uiVisibility: UiVisibilitySchema.optional(),
+});
+export type AttachSshSourceBody = z.infer<typeof AttachSshSourceBodySchema>;
 
 export const AttachGitBodySchema = z
   .object({

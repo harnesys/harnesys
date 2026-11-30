@@ -47,7 +47,7 @@ export class MachineConfigAdapter extends MachineConfigPort {
     const host: HostConfig = {
       id: crypto.randomUUID(),
       name: defaultHostName(),
-      listen: '127.0.0.1:47474',
+      listen: this.listen(),
       token: crypto.randomUUID(),
     };
     const publicOrigin = this.configuredPublicOrigin();
@@ -70,7 +70,7 @@ export class MachineConfigAdapter extends MachineConfigPort {
     const host: HostConfig = {
       id: readString(hostRaw.id) ?? crypto.randomUUID(),
       name: readString(hostRaw.name) ?? defaultHostName(),
-      listen: readString(hostRaw.listen) ?? '127.0.0.1:47474',
+      listen: this.listen(),
       token: readString(hostRaw.token) ?? crypto.randomUUID(),
     };
     const publicOrigin = this.configuredPublicOrigin() ?? readString(hostRaw.publicOrigin);
@@ -79,6 +79,10 @@ export class MachineConfigAdapter extends MachineConfigPort {
     }
     this.memoryDefaults = null;
     return host;
+  }
+
+  private listen(): string {
+    return `127.0.0.1:${this.appConfig.server.port}`;
   }
 
   private configuredPublicOrigin(): string | undefined {

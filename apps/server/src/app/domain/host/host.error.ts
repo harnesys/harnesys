@@ -24,6 +24,28 @@ export class HostNameTakenException extends ConflictException {
   }
 }
 
+export class HostHasSourcesException extends DomainException {
+  constructor(connectionId: string, count: number) {
+    super(
+      'HOST_HAS_SOURCES',
+      `Detach ${count} source${count === 1 ? '' : 's'} from this host before removing it.`,
+      { connectionId, count },
+      409,
+    );
+  }
+}
+
+export class HostUninstallRequiredException extends DomainException {
+  constructor(connectionId: string) {
+    super(
+      'HOST_UNINSTALL_REQUIRED',
+      'Uninstall the worker before removing this host.',
+      { connectionId },
+      409,
+    );
+  }
+}
+
 export class HostConnectionException extends DomainException {
   constructor(
     readonly code: SshErrorCode,

@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } fr
 import {
   type AttachGitBody,
   AttachGitBodySchema,
+  type AttachSshSourceBody,
+  AttachSshSourceBodySchema,
   type DeleteGitBranchBody,
   DeleteGitBranchBodySchema,
   type GitHostQuery,
@@ -22,6 +24,7 @@ import {
   SwitchGitBranchBodySchema,
 } from '@harnesys/contracts';
 import { AttachGitUseCase } from '../../application/source/attach-git.use-case.ts';
+import { AttachSshSourceUseCase } from '../../application/source/attach-ssh-source.use-case.ts';
 import { DeleteGitBranchUseCase } from '../../application/source/delete-git-branch.use-case.ts';
 import { DetachSourceUseCase } from '../../application/source/detach-source.use-case.ts';
 import { GetSourceUseCase } from '../../application/source/get-source.use-case.ts';
@@ -36,6 +39,8 @@ import { RefreshGitSourceUseCase } from '../../application/source/refresh-git-so
 import { RenameSourceUseCase } from '../../application/source/rename-source.use-case.ts';
 import { SetSourceVisibilityUseCase } from '../../application/source/set-source-visibility.use-case.ts';
 import { SwitchGitBranchUseCase } from '../../application/source/switch-git-branch.use-case.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 import { SurfaceHostIdHeader } from '../surface-host.ts';
 
 @Controller('orgs/:orgId/sources')
@@ -46,6 +51,7 @@ export class SourcesController {
     private readonly getSourceHostStatus: GetSourceHostStatusUseCase,
     private readonly getSourceLocation: GetSourceLocationUseCase,
     private readonly attachGit: AttachGitUseCase,
+    private readonly attachSsh: AttachSshSourceUseCase,
     private readonly refreshGit: RefreshGitSourceUseCase,
     private readonly switchGitBranch: SwitchGitBranchUseCase,
     private readonly deleteGitBranch: DeleteGitBranchUseCase,
@@ -79,6 +85,23 @@ export class SourcesController {
       credRef: body.credRef,
       accountId: body.accountId,
       repo: body.repo,
+    });
+  }
+
+  @Post('attach-ssh')
+  @HttpCode(201)
+  attachSshSource(
+    @Param('orgId') orgId: string,
+    @Body(AttachSshSourceBodySchema) body: AttachSshSourceBody,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<Source> {
+    return this.attachSsh.execute({
+      principal,
+      orgId,
+      connectionId: body.connectionId,
+      remotePath: body.remotePath,
+      name: body.name,
+      uiVisibility: body.uiVisibility,
     });
   }
 

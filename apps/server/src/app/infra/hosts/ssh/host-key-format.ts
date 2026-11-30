@@ -43,7 +43,7 @@ export function parseKeyscanOutput(output: string): HostKeyEntry[] {
 }
 
 export function hostToken(host: string, port: number): string {
-  return port === 22 ? host : `[${host}]:${port}`;
+  return port === 22 && !host.includes(':') ? host : `[${host}]:${port}`;
 }
 
 export function knownHostsLines(

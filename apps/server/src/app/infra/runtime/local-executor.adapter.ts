@@ -11,7 +11,6 @@ import type {
 import { AutomationAdminPort } from 'harnesys';
 import { RunTriggerScriptsUseCase } from '../../application/addons/triggers/run-trigger-scripts.use-case.ts';
 import { RecordBrowserLoginResultUseCase } from '../../application/browser-login/record-browser-login-result.use-case.ts';
-import { resolveMcpVaultEntry } from '../../application/mcp/resolve-mcp-vault-placeholders.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HookRunStorePort } from '../../domain/agent/hook-run-store.port.ts';
@@ -28,6 +27,8 @@ import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
+import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
+import { SshMasterPort } from '../../domain/host/ssh-master.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { KnowledgeSearchPort } from '../../domain/knowledge/knowledge-search.port.ts';
@@ -77,7 +78,7 @@ import {
   releaseRuntime,
   storeRuntime,
 } from './org-runtime-cache.ts';
-import { OrgMcpManagePort } from './packs/org-mcp-manage.port.ts';
+import { orgMcpManageOf } from './packs/org-mcp-manage.port.ts';
 import { packToolsDeps } from './packs/pack-tools-deps.ts';
 import { countWaitingTimersOf } from './waiting-timers.count.ts';
 
@@ -128,6 +129,8 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     private readonly commands: NodeCommandQueuePort,
     private readonly log: Logger,
     private readonly triggerScripts: RunTriggerScriptsUseCase,
+    private readonly hostConnections: HostConnectionRepositoryPort,
+    private readonly sshMaster: SshMasterPort,
     private readonly browserHost?: BrowserHostPort,
     private readonly lsp?: LspPort,
     private readonly modelQuotaFactory?: ModelQuotaFactoryPort,
@@ -187,22 +190,14 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       packRegistry: this.packRegistry,
       sourceSkills: this.sourceSkills,
       orgSettings: this.orgSettings,
-      mcpManage: new OrgMcpManagePort({
+      mcpManage: orgMcpManageOf({
         orgId,
         config: this.mcpConfig,
         listLive: () => this.listMcpServers(orgId),
         invalidateBundle: () => this.plugins.invalidate(orgId),
         vaultLookup,
-        apply: async (serverId, entry) => {
-          const runtime = await this.ensure(orgId);
-          const resolved =
-            entry === null
-              ? null
-              : await resolveMcpVaultEntry(serverId, entry, vaultLookup, (message) =>
-                  this.log.warn({}, message),
-                );
-          await runtime.reloadMcp(serverId, resolved);
-        },
+        warn: (message) => this.log.warn({}, message),
+        runtime: (id) => this.ensure(id),
       }),
       ...(engineSnapshotDeps !== undefined ? { browserEngines: engineSnapshotDeps } : {}),
       approvals: this.approvals,
@@ -213,6 +208,8 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       threadEvents: this.threadEvents,
       deskEvents: this.deskEvents,
       terminalSessions: this.terminalSessions,
+      hostConnections: this.hostConnections,
+      sshMaster: this.sshMaster,
       triggerInstances: this.triggerInstances,
       triggerScripts: this.triggerScripts,
       automations: this.automations,

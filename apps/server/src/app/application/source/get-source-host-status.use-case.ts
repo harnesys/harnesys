@@ -5,6 +5,7 @@ import type {
   SourceHostStatusResponse,
 } from '@harnesys/contracts';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
+import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
 import { SourceNotFoundException } from '../../domain/source/source.error.ts';
 import {
   type MaterializationStatusView,
@@ -27,12 +28,16 @@ export class GetSourceHostStatusUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly hub: FleetHubPort,
+    private readonly connections: HostConnectionRepositoryPort,
   ) {}
 
   execute(input: GetSourceHostStatusInput): SourceHostStatusResponse {
     const row = this.sources.findById(input.orgId, input.sourceId);
     if (!row || !isSourceVisibleToSurface(row, input.surfaceHostId)) {
       throw new SourceNotFoundException(input.sourceId);
+    }
+    if (row.distribution.kind === 'ssh') {
+      return { statuses: [this.sshHostStatus(input.orgId, row.distribution.connectionId)] };
     }
     const presence = new Map(
       this.hub.listPresence(input.orgId).map((node) => [node.id, node.status] as const),
@@ -80,6 +85,20 @@ export class GetSourceHostStatusUseCase {
       return { ...merged, availabilityReason: sourceHostAvailability(row, hostId).reason };
     });
     return { statuses };
+  }
+
+  private sshHostStatus(orgId: string, connectionId: string): SourceHostStatus {
+    const status = this.connections.findById(orgId, connectionId)?.status;
+    return {
+      hostId: connectionId,
+      nodeStatus: status?.state === 'connected' ? 'online' : 'offline',
+      materialization: 'ready',
+      lastConfirmedAt: status?.checkedAt ?? null,
+      errorCode: status?.code ?? null,
+      stale: false,
+      lastConflictPaths: [],
+      refreshRequired: false,
+    };
   }
 }
 

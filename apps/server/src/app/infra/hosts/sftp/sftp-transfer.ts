@@ -130,10 +130,10 @@ export async function writeRemoteFile(
   if (existing?.kind === 'directory') {
     throw new SftpError('SFTP_FAILURE', `Refusing to overwrite a directory: ${remotePath}`);
   }
-  const mode =
-    existing !== null && existing.kind !== 'symlink'
-      ? existing.mode & 0o7777
-      : (requestedMode ?? 0o644);
+  if (existing?.kind === 'symlink') {
+    throw new SftpError('SFTP_FAILURE', `Refusing to write through a symlink: ${remotePath}`);
+  }
+  const mode = existing !== null ? existing.mode & 0o7777 : (requestedMode ?? 0o644);
   const tempPath = tempSibling(remotePath);
   try {
     const handle = await channel.openHandle(

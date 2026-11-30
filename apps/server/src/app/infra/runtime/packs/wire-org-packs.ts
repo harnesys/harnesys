@@ -18,6 +18,8 @@ import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import { DeskEventsPort } from '../../../domain/desk/desk-events.port.ts';
+import { HostConnectionRepositoryPort } from '../../../domain/host/host-connection-repository.port.ts';
+import { SshMasterPort } from '../../../domain/host/ssh-master.port.ts';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../../domain/machine/machine-config.port.ts';
@@ -79,6 +81,8 @@ export interface WireOrgPacksDeps {
   lsp?: LspPort;
   jobs?: ProcessJobRegistry;
   terminalSessions?: TerminalSessionsPort;
+  hostConnections?: HostConnectionRepositoryPort;
+  sshMaster?: SshMasterPort;
   permissionRules?: PermissionRuleStorePort;
   skills?: OrgSkillsDeps;
   orgSettings?: OrgSettingsPort;
@@ -161,11 +165,19 @@ export function orgPackInputs(
   };
 }
 
+function sshHostInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
+  return {
+    ...(deps.hostConnections === undefined ? {} : { hostConnections: deps.hostConnections }),
+    ...(deps.sshMaster === undefined ? {} : { sshMaster: deps.sshMaster }),
+  };
+}
+
 function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
   return {
     ...(deps.modelQuotaFactory === undefined ? {} : { modelQuotaFactory: deps.modelQuotaFactory }),
     ...(deps.permissionRules !== undefined ? { permissionRules: deps.permissionRules } : {}),
     ...(deps.terminalSessions !== undefined ? { terminalSessions: deps.terminalSessions } : {}),
+    ...sshHostInputs(deps),
     ...(deps.triggerInstances ? { triggerInstances: deps.triggerInstances } : {}),
     ...(deps.automations ? { automations: deps.automations } : {}),
     ...(deps.deskEvents ? { deskEvents: deps.deskEvents } : {}),

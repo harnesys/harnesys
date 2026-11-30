@@ -44,6 +44,11 @@ export class DetachSourceUseCase {
     if (row.managed) {
       throw new ManagedSourceDetachForbiddenException(input.sourceId);
     }
+    if (row.distribution.kind === 'ssh') {
+      this.sources.remove(input.orgId, input.sourceId);
+      this.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });
+      return;
+    }
     const hostId = this.machineConfig.get().id;
     const materialization = this.materializations.find(input.orgId, input.sourceId, hostId);
     if (

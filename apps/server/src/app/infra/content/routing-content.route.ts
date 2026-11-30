@@ -3,10 +3,10 @@ import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 import { boundHostId } from '../../domain/source/ui-visibility.policy.ts';
 import { createSnapshotSourceRegistry } from '../fleet-hub/snapshot-registry.ts';
 
-export interface ContentRouteTarget {
-  hostId: string;
-  remote: boolean;
-}
+export type ContentRouteTarget =
+  | { kind: 'local' }
+  | { kind: 'fleet'; hostId: string }
+  | { kind: 'ssh'; connectionId: string; remotePath: string };
 
 export function findSourceForContentRoute(input: {
   orgId: string;
@@ -28,19 +28,26 @@ export function contentRouteTarget(input: {
   distribution: SourceDistribution;
   readyHostIds?: readonly string[];
 }): ContentRouteTarget {
+  if (input.distribution.kind === 'ssh') {
+    return {
+      kind: 'ssh',
+      connectionId: input.distribution.connectionId,
+      remotePath: input.distribution.remotePath,
+    };
+  }
   const bound = boundHostId(input.distribution);
   if (bound) {
-    return { hostId: bound, remote: bound !== input.localHostId };
+    return bound === input.localHostId ? { kind: 'local' } : { kind: 'fleet', hostId: bound };
   }
   const ready = input.readyHostIds ?? [];
   if (ready.includes(input.localHostId)) {
-    return { hostId: input.localHostId, remote: false };
+    return { kind: 'local' };
   }
   const remoteReady = ready.find((hostId) => hostId !== input.localHostId);
   if (remoteReady) {
-    return { hostId: remoteReady, remote: true };
+    return { kind: 'fleet', hostId: remoteReady };
   }
-  return { hostId: input.localHostId, remote: false };
+  return { kind: 'local' };
 }
 
 export function readyContentHostIds(input: {

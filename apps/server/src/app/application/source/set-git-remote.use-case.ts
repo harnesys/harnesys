@@ -8,7 +8,7 @@ import {
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { GitWorktreeResolver } from './git-worktree-resolver.ts';
 import { mapGitVcsError } from './map-git-vcs-error.ts';
-import { toPublicSource } from './to-public-source.ts';
+import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface SetGitRemoteInput {
   orgId: string;
@@ -24,6 +24,7 @@ export class SetGitRemoteUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly worktrees: GitWorktreeResolver,
     private readonly git: GitVcsPort,
+    private readonly sourceView: SourceViewMapper,
   ) {}
 
   async execute(input: SetGitRemoteInput): Promise<Source> {
@@ -47,6 +48,6 @@ export class SetGitRemoteUseCase {
       defaultBranch: row.vcs?.defaultBranch ?? null,
     };
     this.sources.updateVcs(input.orgId, input.sourceId, vcs);
-    return toPublicSource({ ...row, vcs }, new Date().toISOString());
+    return this.sourceView.toPublicSource({ ...row, vcs }, new Date().toISOString());
   }
 }

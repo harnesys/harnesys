@@ -1,18 +1,12 @@
 import { Database } from 'bun:sqlite';
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { Injectable } from '@harnesys/brix';
+import { Injectable, Logger } from '@harnesys/brix';
 import type {
   SourceAvailability,
   SourceDistribution,
   SourceVcs,
   UiVisibility,
-} from '@harnesys/contracts';
-import {
-  SourceAvailabilitySchema,
-  SourceDistributionSchema,
-  SourceVcsSchema,
-  UiVisibilitySchema,
 } from '@harnesys/contracts';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
@@ -26,23 +20,37 @@ import {
 import { sources } from '../org-sqlite/org.schema.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import { configureOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import {
+  asVisibility,
+  parseAvailability,
+  parseDistribution,
+  parseVcs,
+} from './source-row-parse.ts';
 
 @Injectable()
 export class SourceRegistryAdapter extends SourceRegistryPort {
   private readonly sourceOrgs = new Map<string, string>();
+  private readonly log: Logger;
 
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly orgs: OrgMachineStore,
+    logger: Logger,
   ) {
     super();
+    this.log = logger.child('source-registry');
   }
 
   list(orgId: string): SourceRecord[] {
     const sqlite = this.open(orgId);
     try {
       const db = drizzle(sqlite, { schema: { sources } });
-      return db.select().from(sources).where(eq(sources.orgId, orgId)).all().map(mapSource);
+      return db
+        .select()
+        .from(sources)
+        .where(eq(sources.orgId, orgId))
+        .all()
+        .map((row) => mapSource(row, this.log));
     } finally {
       sqlite.close();
     }
@@ -60,7 +68,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
       if (!row) {
         return null;
       }
-      const source = mapSource(row);
+      const source = mapSource(row, this.log);
       this.sourceOrgs.set(source.id, source.orgId);
       return source;
     } finally {
@@ -96,12 +104,12 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
         .where(and(eq(sources.orgId, orgId), eq(sources.managed, true)))
         .all();
       for (const row of rows) {
-        const mapped = mapSource(row);
+        const mapped = mapSource(row, this.log);
         if (mapped.distribution.kind === 'host-bound' && mapped.name === 'Workspace') {
           return mapped;
         }
       }
-      return rows[0] ? mapSource(rows[0]) : null;
+      return rows[0] ? mapSource(rows[0], this.log) : null;
     } finally {
       sqlite.close();
     }
@@ -246,7 +254,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
   }
 }
 
-function mapSource(row: {
+interface SourceRow {
   id: string;
   orgId: string;
   name: string;
@@ -259,13 +267,15 @@ function mapSource(row: {
   availabilityJson: string;
   createdAt: string;
   updatedAt: string;
-}): SourceRecord {
+}
+
+function mapSource(row: SourceRow, logger: Logger): SourceRecord {
   return {
     id: row.id,
     orgId: row.orgId,
     name: row.name || 'Source',
     description: row.description ?? null,
-    distribution: parseDistribution(row.distributionJson),
+    distribution: parseDistribution(row.distributionJson, logger),
     uiVisibility: asVisibility(row.uiVisibility),
     managed: Boolean(row.managed),
     vcs: parseVcs(row.vcsJson),
@@ -274,50 +284,4 @@ function mapSource(row: {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
-}
-function parseVcs(raw: string | null): SourceVcs | null {
-  if (raw === null) {
-    return null;
-  }
-  try {
-    const json: unknown = JSON.parse(raw);
-    const parsed = SourceVcsSchema.safeParse(json);
-    if (parsed.success) {
-      return parsed.data;
-    }
-  } catch {
-    // fall through
-  }
-  return null;
-}
-
-function parseAvailability(raw: string): SourceAvailability {
-  try {
-    const json: unknown = JSON.parse(raw);
-    const parsed = SourceAvailabilitySchema.safeParse(json);
-    if (parsed.success) {
-      return parsed.data;
-    }
-  } catch {
-    // fall through
-  }
-  return { hostIds: [] };
-}
-
-function asVisibility(value: string): UiVisibility {
-  const parsed = UiVisibilitySchema.safeParse(value);
-  return parsed.success ? parsed.data : 'org';
-}
-
-function parseDistribution(raw: string): SourceDistribution {
-  try {
-    const json: unknown = JSON.parse(raw);
-    const parsed = SourceDistributionSchema.safeParse(json);
-    if (parsed.success) {
-      return parsed.data;
-    }
-  } catch {
-    // fall through
-  }
-  return { kind: 'host-bound', hostId: '00000000-0000-4000-8000-000000000000' };
 }

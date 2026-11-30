@@ -85,7 +85,6 @@ class ManagedSftpSession implements SftpSession {
 
   async close(): Promise<void> {
     this.hooks.onClose();
-    await this.inner.close();
   }
 
   private async run<T>(operation: () => Promise<T>): Promise<T> {
@@ -165,7 +164,7 @@ export class SftpAdapter extends SftpPort {
     }
     const session = new ManagedSftpSession(client, {
       onUse: () => this.touch(key),
-      onClose: () => this.dropIfCurrent(key, client),
+      onClose: () => this.touch(key),
       onBroken: () => this.dropIfCurrent(key, client),
     });
     this.sessions.set(key, { client, session, timer: null });

@@ -21,7 +21,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
 import { hashNodeToken } from '../fleet/hash-node-token.ts';
-import { toPublicSource } from './to-public-source.ts';
+import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface AttachLocalFolderInput {
   orgId: string;
@@ -44,6 +44,7 @@ export class AttachLocalFolderUseCase {
     private readonly commands: NodeCommandQueuePort,
     private readonly git: GitVcsPort,
     private readonly registryEvents: SourceRegistryEventsPort,
+    private readonly sourceView: SourceViewMapper,
   ) {}
 
   async execute(input: AttachLocalFolderInput): Promise<Source> {
@@ -99,7 +100,7 @@ export class AttachLocalFolderUseCase {
       revision: 1,
     });
     this.registryEvents.emit({ orgId: input.orgId, sourceId: id });
-    return toPublicSource(record);
+    return this.sourceView.toPublicSource(record);
   }
 
   private pushAttachToWorker(input: {

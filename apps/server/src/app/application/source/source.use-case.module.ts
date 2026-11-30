@@ -1,6 +1,7 @@
 import { Module } from '@harnesys/brix';
 import { AttachGitUseCase } from './attach-git.use-case.ts';
 import { AttachLocalFolderUseCase } from './attach-local-folder.use-case.ts';
+import { AttachSshSourceUseCase } from './attach-ssh-source.use-case.ts';
 import { BrowseHostDirsUseCase } from './browse-host-dirs.use-case.ts';
 import { CheckoutGitUseCase } from './checkout-git.use-case.ts';
 import { CommitGitUseCase } from './commit-git.use-case.ts';
@@ -44,6 +45,7 @@ import { SetGitIdentityUseCase } from './set-git-identity.use-case.ts';
 import { SetGitRemoteUseCase } from './set-git-remote.use-case.ts';
 import { SetSourceAvailabilityUseCase } from './set-source-availability.use-case.ts';
 import { SetSourceVisibilityUseCase } from './set-source-visibility.use-case.ts';
+import { SourceViewMapper } from './source-view.mapper.ts';
 import { SourcesToolsProvider } from './sources-tools.provider.ts';
 import { StageGitUseCase } from './stage-git.use-case.ts';
 import { SwitchGitBranchUseCase } from './switch-git-branch.use-case.ts';
@@ -60,6 +62,8 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     CreateHostDirUseCase,
     AttachLocalFolderUseCase,
     AttachGitUseCase,
+    AttachSshSourceUseCase,
+    SourceViewMapper,
     GitCredentialUseCase,
     PrepareGitSourceUseCase,
     GitWorktreeResolver,
@@ -111,6 +115,8 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     CreateHostDirUseCase,
     AttachLocalFolderUseCase,
     AttachGitUseCase,
+    AttachSshSourceUseCase,
+    SourceViewMapper,
     GitCredentialUseCase,
     PrepareGitSourceUseCase,
     GitWorktreeResolver,

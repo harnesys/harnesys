@@ -14,8 +14,15 @@ import {
   type ContentWriteResult,
   OrgContentPort,
 } from '../../domain/content/org-content.port.ts';
+import type {
+  WorkerContentOp,
+  WorkerContentRequest,
+} from '../../domain/content/worker-content.protocol.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import { OrgExecutionReplicaPort } from '../../domain/fleet/org-execution-replica.port.ts';
+import { HostNotFoundException } from '../../domain/host/host.error.ts';
+import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
+import { SftpPort } from '../../domain/host/sftp.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { SourceNotFoundException } from '../../domain/source/source.error.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
@@ -28,6 +35,7 @@ import {
 } from './routing-content.route.ts';
 import { proxyDownload, proxyRead } from './routing-content-read.ts';
 import { proxyReplace, proxySearch } from './routing-content-search.ts';
+import { SshContentAdapter } from './ssh/ssh-content.adapter.ts';
 import { proxyWorkerJson } from './worker-content-proxy.ts';
 
 @Injectable()
@@ -39,268 +47,151 @@ export class RoutingContentAdapter extends OrgContentPort {
     private readonly machineConfig: MachineConfigPort,
     private readonly proxy: FleetContentProxyPort,
     private readonly replica: OrgExecutionReplicaPort,
+    private readonly sftp: SftpPort,
+    private readonly hostConnections: HostConnectionRepositoryPort,
   ) {
     super();
   }
 
-  listTree(
+  async listTree(
     orgId: string,
     sourceId: string,
     relPath: string,
     worktreeId?: string,
     options?: { includeIgnored?: boolean; depth?: number },
   ): Promise<ContentTreeResult> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.listTree(orgId, sourceId, relPath, worktreeId, options);
-      }
-      return proxyWorkerJson<ContentTreeResult>(this.proxy, ctx.hostId, {
-        op: 'tree',
-        sourceId,
-        relPath,
-        ...(worktreeId ? { worktreeId } : {}),
-        ...(options?.includeIgnored === true ? { includeIgnored: true } : {}),
-        ...(options?.depth !== undefined ? { depth: options.depth } : {}),
-      });
-    });
+    return await this.backend(orgId, sourceId).listTree(
+      orgId,
+      sourceId,
+      relPath,
+      worktreeId,
+      options,
+    );
   }
 
-  read(
+  async read(
     orgId: string,
     sourceId: string,
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentReadResult> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.read(orgId, sourceId, relPath, worktreeId);
-      }
-      return proxyRead(this.proxy, ctx.hostId, sourceId, relPath, worktreeId);
-    });
+    return await this.backend(orgId, sourceId).read(orgId, sourceId, relPath, worktreeId);
   }
 
-  write(
+  async write(
     orgId: string,
     sourceId: string,
     relPath: string,
     bytes: Uint8Array,
     options?: { ifMatch?: string | null; worktreeId?: string },
   ): Promise<ContentWriteResult> {
-    const ifMatch = options?.ifMatch;
-    const worktreeId = options?.worktreeId;
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.write(orgId, sourceId, relPath, bytes, options);
-      }
-      return proxyWorkerJson<ContentWriteResult>(this.proxy, ctx.hostId, {
-        op: 'write',
-        sourceId,
-        relPath,
-        bytesBase64: Buffer.from(bytes).toString('base64'),
-        ifMatch: ifMatch ?? null,
-        ...(worktreeId ? { worktreeId } : {}),
-      });
-    });
+    return await this.backend(orgId, sourceId).write(orgId, sourceId, relPath, bytes, options);
   }
 
-  mkdir(orgId: string, sourceId: string, relPath: string, worktreeId?: string): Promise<void> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.mkdir(orgId, sourceId, relPath, worktreeId);
-      }
-      return proxyWorkerJson(this.proxy, ctx.hostId, {
-        op: 'mkdir',
-        sourceId,
-        relPath,
-        ...(worktreeId ? { worktreeId } : {}),
-      }).then(() => undefined);
-    });
+  async mkdir(
+    orgId: string,
+    sourceId: string,
+    relPath: string,
+    worktreeId?: string,
+  ): Promise<void> {
+    await this.backend(orgId, sourceId).mkdir(orgId, sourceId, relPath, worktreeId);
   }
 
-  remove(orgId: string, sourceId: string, relPath: string, worktreeId?: string): Promise<void> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.remove(orgId, sourceId, relPath, worktreeId);
-      }
-      return proxyWorkerJson(this.proxy, ctx.hostId, {
-        op: 'remove',
-        sourceId,
-        relPath,
-        ...(worktreeId ? { worktreeId } : {}),
-      }).then(() => undefined);
-    });
+  async remove(
+    orgId: string,
+    sourceId: string,
+    relPath: string,
+    worktreeId?: string,
+  ): Promise<void> {
+    await this.backend(orgId, sourceId).remove(orgId, sourceId, relPath, worktreeId);
   }
 
-  move(
+  async move(
     orgId: string,
     sourceId: string,
     fromRel: string,
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.move(orgId, sourceId, fromRel, toRel, worktreeId);
-      }
-      return proxyWorkerJson(this.proxy, ctx.hostId, {
-        op: 'move',
-        sourceId,
-        relPath: fromRel,
-        relPathTo: toRel,
-        ...(worktreeId ? { worktreeId } : {}),
-      }).then(() => undefined);
-    });
+    await this.backend(orgId, sourceId).move(orgId, sourceId, fromRel, toRel, worktreeId);
   }
 
-  copy(
+  async copy(
     orgId: string,
     sourceId: string,
     fromRel: string,
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.copy(orgId, sourceId, fromRel, toRel, worktreeId);
-      }
-      return proxyWorkerJson(this.proxy, ctx.hostId, {
-        op: 'copy',
-        sourceId,
-        relPath: fromRel,
-        relPathTo: toRel,
-        ...(worktreeId ? { worktreeId } : {}),
-      }).then(() => undefined);
-    });
+    await this.backend(orgId, sourceId).copy(orgId, sourceId, fromRel, toRel, worktreeId);
   }
 
-  importPaths(
+  async importPaths(
     orgId: string,
     sourceId: string,
     fromAbs: string,
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (ctx.remote) {
-        return Promise.reject(new ContentHostNotLocalException(ctx.hostId));
-      }
-      return this.local.importPaths(orgId, sourceId, fromAbs, toRel, worktreeId);
-    });
+    await this.backend(orgId, sourceId).importPaths(orgId, sourceId, fromAbs, toRel, worktreeId);
   }
 
-  stat(
+  async stat(
     orgId: string,
     sourceId: string,
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentStat> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.stat(orgId, sourceId, relPath, worktreeId);
-      }
-      return proxyWorkerJson<ContentStat>(this.proxy, ctx.hostId, {
-        op: 'stat',
-        sourceId,
-        relPath,
-        ...(worktreeId ? { worktreeId } : {}),
-      });
-    });
+    return await this.backend(orgId, sourceId).stat(orgId, sourceId, relPath, worktreeId);
   }
 
-  duplicate(
+  async duplicate(
     orgId: string,
     sourceId: string,
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentStat> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.duplicate(orgId, sourceId, relPath, worktreeId);
-      }
-      return proxyWorkerJson<ContentStat>(this.proxy, ctx.hostId, {
-        op: 'duplicate',
-        sourceId,
-        relPath,
-        ...(worktreeId ? { worktreeId } : {}),
-      });
-    });
+    return await this.backend(orgId, sourceId).duplicate(orgId, sourceId, relPath, worktreeId);
   }
 
-  reveal(orgId: string, sourceId: string, relPath: string, worktreeId?: string): Promise<void> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.reveal(orgId, sourceId, relPath, worktreeId);
-      }
-      return proxyWorkerJson(this.proxy, ctx.hostId, {
-        op: 'reveal',
-        sourceId,
-        relPath,
-        ...(worktreeId ? { worktreeId } : {}),
-      }).then(() => undefined);
-    });
+  async reveal(
+    orgId: string,
+    sourceId: string,
+    relPath: string,
+    worktreeId?: string,
+  ): Promise<void> {
+    await this.backend(orgId, sourceId).reveal(orgId, sourceId, relPath, worktreeId);
   }
 
-  download(
+  async download(
     orgId: string,
     sourceId: string,
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentDownload> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.download(orgId, sourceId, relPath, worktreeId);
-      }
-      return proxyDownload(this.proxy, ctx.hostId, sourceId, relPath, worktreeId);
-    });
+    return await this.backend(orgId, sourceId).download(orgId, sourceId, relPath, worktreeId);
   }
 
-  search(
+  async search(
     orgId: string,
     sourceId: string,
     query: string,
     options: ContentSearchOptions,
     worktreeId?: string,
   ): Promise<ContentSearchSourceResult> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.search(orgId, sourceId, query, options, worktreeId);
-      }
-      return proxySearch({
-        proxy: this.proxy,
-        hostId: ctx.hostId,
-        sourceId,
-        query,
-        options,
-        ...(worktreeId ? { worktreeId } : {}),
-      });
-    });
+    return await this.backend(orgId, sourceId).search(orgId, sourceId, query, options, worktreeId);
   }
 
-  replace(
+  async replace(
     orgId: string,
     sourceId: string,
     request: ContentReplaceRequest,
     worktreeId?: string,
   ): Promise<ContentReplaceSourceResult> {
-    return this.route(orgId, sourceId, (ctx) => {
-      if (!ctx.remote) {
-        return this.local.replace(orgId, sourceId, request, worktreeId);
-      }
-      return proxyReplace({
-        proxy: this.proxy,
-        hostId: ctx.hostId,
-        sourceId,
-        request,
-        ...(worktreeId ? { worktreeId } : {}),
-      });
-    });
+    return await this.backend(orgId, sourceId).replace(orgId, sourceId, request, worktreeId);
   }
 
-  private route<T>(
-    orgId: string,
-    sourceId: string,
-    run: (ctx: { hostId: string; remote: boolean }) => Promise<T>,
-  ): Promise<T> {
+  private backend(orgId: string, sourceId: string): OrgContentPort {
     const source = findSourceForContentRoute({
       orgId,
       sourceId,
@@ -308,28 +199,134 @@ export class RoutingContentAdapter extends OrgContentPort {
       snapshot: this.replica.get(orgId),
     });
     if (!source) {
-      return Promise.reject(new SourceNotFoundException(sourceId));
+      throw new SourceNotFoundException(sourceId);
     }
     const localHostId = this.machineConfig.get().id;
-    const localMat = this.materializations.find(orgId, sourceId, localHostId);
-    const readyHostIds = readyContentHostIds({
+    const target = contentRouteTarget({
       localHostId,
-      localReady: localMat?.state === 'ready',
-      projectionReadyHostIds: this.materializations
-        .listProjectionsForSource(orgId, sourceId)
-        .filter((row) => row.state === 'ready')
-        .map((row) => row.hostId),
-      materializationReadyHostIds: this.materializations
-        .listForSource(orgId, sourceId)
-        .filter((row) => row.state === 'ready')
-        .map((row) => row.hostId),
-    });
-    return run(
-      contentRouteTarget({
+      distribution: source.distribution,
+      readyHostIds: readyContentHostIds({
         localHostId,
-        distribution: source.distribution,
-        readyHostIds,
+        localReady: this.materializations.find(orgId, sourceId, localHostId)?.state === 'ready',
+        projectionReadyHostIds: readyRowHostIds(
+          this.materializations.listProjectionsForSource(orgId, sourceId),
+        ),
+        materializationReadyHostIds: readyRowHostIds(
+          this.materializations.listForSource(orgId, sourceId),
+        ),
       }),
-    );
+    });
+    switch (target.kind) {
+      case 'local':
+        return this.local;
+      case 'fleet':
+        return fleetContentPort(this.proxy, target.hostId);
+      case 'ssh':
+        return this.ssh(orgId, target.connectionId, target.remotePath);
+    }
   }
+
+  private ssh(orgId: string, connectionId: string, remotePath: string): OrgContentPort {
+    const connection = this.hostConnections.findById(orgId, connectionId);
+    if (connection === null) {
+      throw new HostNotFoundException(connectionId);
+    }
+    return new SshContentAdapter(this.sftp, orgId, connection.id, connection.name, remotePath);
+  }
+}
+
+function readyRowHostIds(rows: readonly { hostId: string; state: string }[]): string[] {
+  return rows.filter((row) => row.state === 'ready').map((row) => row.hostId);
+}
+
+function pathOp(
+  op: WorkerContentOp,
+  sourceId: string,
+  relPath: string,
+  worktreeId?: string,
+): WorkerContentRequest {
+  return { op, sourceId, relPath, ...(worktreeId ? { worktreeId } : {}) };
+}
+
+function pairOp(
+  op: WorkerContentOp,
+  sourceId: string,
+  fromRel: string,
+  toRel: string,
+  worktreeId?: string,
+): WorkerContentRequest {
+  return {
+    op,
+    sourceId,
+    relPath: fromRel,
+    relPathTo: toRel,
+    ...(worktreeId ? { worktreeId } : {}),
+  };
+}
+
+function fleetContentPort(proxy: FleetContentProxyPort, hostId: string): OrgContentPort {
+  return {
+    listTree: (_orgId, sourceId, relPath, worktreeId, options) =>
+      proxyWorkerJson<ContentTreeResult>(proxy, hostId, {
+        op: 'tree',
+        sourceId,
+        relPath,
+        ...(worktreeId ? { worktreeId } : {}),
+        ...(options?.includeIgnored === true ? { includeIgnored: true } : {}),
+        ...(options?.depth !== undefined ? { depth: options.depth } : {}),
+      }),
+    read: (_orgId, sourceId, relPath, worktreeId) =>
+      proxyRead(proxy, hostId, sourceId, relPath, worktreeId),
+    write: (_orgId, sourceId, relPath, bytes, options) =>
+      proxyWorkerJson<ContentWriteResult>(proxy, hostId, {
+        op: 'write',
+        sourceId,
+        relPath,
+        bytesBase64: Buffer.from(bytes).toString('base64'),
+        ifMatch: options?.ifMatch ?? null,
+        ...(options?.worktreeId ? { worktreeId: options.worktreeId } : {}),
+      }),
+    mkdir: (_orgId, sourceId, relPath, worktreeId) =>
+      proxyWorkerJson(proxy, hostId, pathOp('mkdir', sourceId, relPath, worktreeId)).then(
+        () => undefined,
+      ),
+    remove: (_orgId, sourceId, relPath, worktreeId) =>
+      proxyWorkerJson(proxy, hostId, pathOp('remove', sourceId, relPath, worktreeId)).then(
+        () => undefined,
+      ),
+    move: (_orgId, sourceId, fromRel, toRel, worktreeId) =>
+      proxyWorkerJson(proxy, hostId, pairOp('move', sourceId, fromRel, toRel, worktreeId)).then(
+        () => undefined,
+      ),
+    copy: (_orgId, sourceId, fromRel, toRel, worktreeId) =>
+      proxyWorkerJson(proxy, hostId, pairOp('copy', sourceId, fromRel, toRel, worktreeId)).then(
+        () => undefined,
+      ),
+    importPaths: () => Promise.reject(new ContentHostNotLocalException(hostId)),
+    stat: (_orgId, sourceId, relPath, worktreeId) =>
+      proxyWorkerJson<ContentStat>(proxy, hostId, pathOp('stat', sourceId, relPath, worktreeId)),
+    duplicate: (_orgId, sourceId, relPath, worktreeId) =>
+      proxyWorkerJson<ContentStat>(
+        proxy,
+        hostId,
+        pathOp('duplicate', sourceId, relPath, worktreeId),
+      ),
+    reveal: (_orgId, sourceId, relPath, worktreeId) =>
+      proxyWorkerJson(proxy, hostId, pathOp('reveal', sourceId, relPath, worktreeId)).then(
+        () => undefined,
+      ),
+    download: (_orgId, sourceId, relPath, worktreeId) =>
+      proxyDownload(proxy, hostId, sourceId, relPath, worktreeId),
+    search: (_orgId, sourceId, query, options, worktreeId) =>
+      proxySearch({
+        proxy,
+        hostId,
+        sourceId,
+        query,
+        options,
+        ...(worktreeId ? { worktreeId } : {}),
+      }),
+    replace: (_orgId, sourceId, request, worktreeId) =>
+      proxyReplace({ proxy, hostId, sourceId, request, ...(worktreeId ? { worktreeId } : {}) }),
+  };
 }

@@ -10,7 +10,7 @@ describe('contentRouteTarget', () => {
         localHostId: 'relay',
         distribution: { kind: 'host-bound', hostId: 'macbook' },
       }),
-    ).toEqual({ hostId: 'macbook', remote: true });
+    ).toEqual({ kind: 'fleet', hostId: 'macbook' });
   });
 
   test('keeps host-bound sources local on the bound host', () => {
@@ -19,7 +19,7 @@ describe('contentRouteTarget', () => {
         localHostId: 'macbook',
         distribution: { kind: 'host-bound', hostId: 'macbook' },
       }),
-    ).toEqual({ hostId: 'macbook', remote: false });
+    ).toEqual({ kind: 'local' });
   });
 
   test('keeps unbound sources on the local host', () => {
@@ -34,7 +34,25 @@ describe('contentRouteTarget', () => {
           accountId: '00000000-0000-4000-8000-000000000001',
         },
       }),
-    ).toEqual({ hostId: 'relay', remote: false });
+    ).toEqual({ kind: 'local' });
+  });
+
+  test('routes ssh sources to their connection regardless of ready hosts', () => {
+    expect(
+      contentRouteTarget({
+        localHostId: 'relay',
+        distribution: {
+          kind: 'ssh',
+          connectionId: '00000000-0000-4000-8000-000000000002',
+          remotePath: '/srv/app',
+        },
+        readyHostIds: ['relay', 'worker-1'],
+      }),
+    ).toEqual({
+      kind: 'ssh',
+      connectionId: '00000000-0000-4000-8000-000000000002',
+      remotePath: '/srv/app',
+    });
   });
 });
 

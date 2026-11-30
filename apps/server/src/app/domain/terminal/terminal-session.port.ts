@@ -13,6 +13,7 @@ export interface CreateTerminalSessionInput {
   target?: ProcessJobTarget;
   command?: string;
   title?: string;
+  hostId?: string;
 }
 
 export interface TerminalScrollback {

@@ -11,9 +11,12 @@ import {
   type PlacementEvalNode,
   type PlacementLabels,
   type PlacementResult,
+  type PlacementSourceConstraint,
 } from '../../domain/fleet/placement.ts';
 import type { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import type { SourceRecord, SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { boundHostId } from '../../domain/source/ui-visibility.policy.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 
@@ -35,6 +38,7 @@ export interface ResolveRunPlacementInput {
   claims: EventClaimPort;
   worktrees?: RepositoryWorktreePort;
   materializations?: SourceMaterializationPort;
+  sources?: Pick<SourceRegistryPort, 'findById'>;
 }
 
 export function resolveRunPlacement(input: ResolveRunPlacementInput): PlacementResult {
@@ -90,7 +94,7 @@ export function resolveRunPlacement(input: ResolveRunPlacementInput): PlacementR
       ...(isolation ? { isolation } : {}),
     },
     nodes,
-    sourceConstraints: sourceConstraints(pinnedHostId),
+    sourceConstraints: sourceConstraints(input.orgId, pinnedHostId, anchor, input.sources),
     labels,
   });
 }
@@ -166,15 +170,40 @@ function readyHostsOf(
   return new Set(hosts);
 }
 
-function sourceConstraints(hostId: string | null) {
-  if (!hostId) {
-    return [];
+function sourceConstraints(
+  orgId: string,
+  hostId: string | null,
+  anchor: RunEnvironmentAnchor | null,
+  sources: Pick<SourceRegistryPort, 'findById'> | undefined,
+) {
+  const constraints: PlacementSourceConstraint[] = hostId
+    ? [
+        {
+          sourceId: '__worktree_affinity__',
+          distributionKind: 'host-bound',
+          hostId,
+        },
+      ]
+    : [];
+  const source = requiredSourceOf(orgId, anchor, sources);
+  if (source === undefined) {
+    return constraints;
   }
-  return [
-    {
-      sourceId: '__worktree_affinity__' as const,
-      distributionKind: 'host-bound',
-      hostId,
-    },
-  ];
+  constraints.push({
+    sourceId: source.id,
+    distributionKind: source.distribution.kind,
+    hostId: boundHostId(source.distribution),
+  });
+  return constraints;
+}
+
+function requiredSourceOf(
+  orgId: string,
+  anchor: RunEnvironmentAnchor | null,
+  sources: Pick<SourceRegistryPort, 'findById'> | undefined,
+): SourceRecord | undefined {
+  if (anchor?.kind !== 'source' || anchor.worktreeId !== undefined || sources === undefined) {
+    return undefined;
+  }
+  return sources.findById(orgId, anchor.sourceId) ?? undefined;
 }

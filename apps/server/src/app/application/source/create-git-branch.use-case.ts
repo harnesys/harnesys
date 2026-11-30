@@ -1,13 +1,12 @@
 import { Injectable } from '@harnesys/brix';
 import type { Source } from '@harnesys/contracts';
-import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
 import { SourcePathInvalidException } from '../../domain/source/source.error.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { GitWorktreeResolver } from './git-worktree-resolver.ts';
 import { mapGitVcsError } from './map-git-vcs-error.ts';
-import { toPublicSource } from './to-public-source.ts';
+import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface CreateGitBranchInput {
   orgId: string;
@@ -28,19 +27,16 @@ export interface CreateGitBranchResult {
 export class CreateGitBranchUseCase {
   constructor(
     private readonly materializations: SourceMaterializationPort,
-    private readonly machineConfig: MachineConfigPort,
     private readonly worktrees: GitWorktreeResolver,
     private readonly driver: SourceDriverPort,
     private readonly git: GitVcsPort,
+    private readonly sourceView: SourceViewMapper,
   ) {}
 
   async execute(input: CreateGitBranchInput): Promise<CreateGitBranchResult> {
     const name = input.name.trim();
     if (!name) {
       throw new SourcePathInvalidException('branch name is required');
-    }
-    if (input.hostId !== this.machineConfig.get().id) {
-      throw new SourcePathInvalidException('git branch on a remote host is not supported yet');
     }
     const checkout = input.checkout !== false;
     const from = input.from?.trim() || undefined;
@@ -51,7 +47,10 @@ export class CreateGitBranchUseCase {
     try {
       if (resolved.kind === 'inplace') {
         await this.git.createBranch(resolved.cwd, name, checkout, from);
-        return { ok: true, source: toPublicSource(resolved.record, new Date().toISOString()) };
+        return {
+          ok: true,
+          source: this.sourceView.toPublicSource(resolved.record, new Date().toISOString()),
+        };
       }
       const created = await this.driver.createBranch(
         resolved.config.layout,
@@ -79,7 +78,7 @@ export class CreateGitBranchUseCase {
       });
       return {
         ok: true,
-        source: toPublicSource(resolved.record, updatedAt),
+        source: this.sourceView.toPublicSource(resolved.record, updatedAt),
       };
     } catch (err) {
       return mapGitVcsError(err);

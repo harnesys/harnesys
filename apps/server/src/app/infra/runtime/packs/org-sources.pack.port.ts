@@ -70,5 +70,6 @@ function toSourcesSummary(source: Source): SourcesSummary {
     uiVisibility: source.uiVisibility,
     vcs: source.vcs ? 'git' : null,
     hostId: source.distribution.kind === 'host-bound' ? source.distribution.hostId : null,
+    connectionId: source.distribution.kind === 'ssh' ? source.distribution.connectionId : null,
   };
 }

@@ -41,6 +41,13 @@ function targetLabelOf(job: ProcessJobRecord | TerminalJobSnapshot): string {
   return `ssh:${userPart}${target.host ?? ''}${portPart}`;
 }
 
+function resolveHostId(input: CreateTerminalSessionInput): string | undefined {
+  if (input.hostId !== undefined) {
+    return input.hostId;
+  }
+  return input.target?.kind === 'ssh' ? input.target.host : undefined;
+}
+
 function toSessionRecord(job: ProcessJobRecord, meta: SessionMeta): TerminalSessionRecord {
   return {
     id: job.id,
@@ -126,10 +133,11 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
       ...(input.target === undefined ? {} : { process: input.target }),
       ...(resolution === undefined ? {} : { env: { PATH: resolution.pathEnv } }),
     });
+    const hostId = resolveHostId(input);
     const meta: SessionMeta = {
       projectId: input.projectId,
       orgId: input.orgId ?? '',
-      ...(input.target?.kind === 'ssh' ? { hostId: input.target.host } : {}),
+      ...(hostId === undefined ? {} : { hostId }),
     };
     this.metaBySession.set(job.id, meta);
     this.watchExit(job.id);

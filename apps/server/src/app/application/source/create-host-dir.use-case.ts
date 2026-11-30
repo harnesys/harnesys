@@ -8,12 +8,14 @@ import { WORKER_CONTENT_PATH } from '../../domain/content/worker-content.protoco
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
+import { SftpError, SftpPort } from '../../domain/host/sftp.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { SourcePathInvalidException } from '../../domain/source/source.error.ts';
 
 export interface CreateHostDirInput {
   orgId: string;
   hostId?: string;
+  connectionId?: string;
   path: string;
 }
 
@@ -28,6 +30,7 @@ export class CreateHostDirUseCase {
     private readonly nodes: NodeRepository,
     private readonly hub: FleetHubPort,
     private readonly proxy: FleetContentProxyPort,
+    private readonly sftp: SftpPort,
   ) {}
 
   async execute(input: CreateHostDirInput): Promise<CreateHostDirResult> {
@@ -35,12 +38,37 @@ export class CreateHostDirUseCase {
     if (path.length === 0) {
       throw new SourcePathInvalidException('path is required');
     }
+    if (input.connectionId) {
+      return this.createRemoteDir(input.orgId, input.connectionId, path);
+    }
     const localHostId = this.machineConfig.get().id;
     const hostId = input.hostId?.trim() || localHostId;
     if (hostId === localHostId) {
       return createLocalDirectory(path);
     }
     return this.createRemote(input.orgId, hostId, path);
+  }
+
+  private async createRemoteDir(
+    orgId: string,
+    connectionId: string,
+    path: string,
+  ): Promise<CreateHostDirResult> {
+    const absolutePath = assertAbsoluteRemotePath(path);
+    try {
+      const session = await this.sftp.open(orgId, connectionId);
+      await session.mkdir(absolutePath, true);
+      return { absolutePath };
+    } catch (error) {
+      if (error instanceof SourcePathInvalidException) {
+        throw error;
+      }
+      if (error instanceof SftpError) {
+        throw new SourcePathInvalidException(error.message);
+      }
+      const cause = error instanceof Error ? error.message : String(error);
+      throw new SourcePathInvalidException(`cannot create remote directory: ${cause}`);
+    }
   }
 
   private async createRemote(
@@ -89,6 +117,13 @@ export class CreateHostDirUseCase {
     }
     return parsed;
   }
+}
+
+function assertAbsoluteRemotePath(path: string): string {
+  if (!path.startsWith('/') || path.split('/').includes('..')) {
+    throw new SourcePathInvalidException(`path must be an absolute posix path: ${path}`);
+  }
+  return path;
 }
 
 function createLocalDirectory(path: string): CreateHostDirResult {

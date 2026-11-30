@@ -18,29 +18,23 @@ import {
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../../domain/machine/machine-config.port.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
-import {
-  masterArgs,
-  masterControlArgs,
-  type SshDestination,
-  type SshTunnelSpec,
-} from './ssh-argv.ts';
-import { withMaterializedCredentials } from './ssh-credentials.ts';
-import { failureFor, sshTransport, toFailure } from './ssh-failure.ts';
+import { masterControlArgs, type SshDestination, type SshTunnelSpec } from './ssh-argv.ts';
+import { sshTransport, toFailure } from './ssh-failure.ts';
 import {
   BACKOFF_MAX_MS,
   BACKOFF_MIN_MS,
   connectedStatus,
   controlHash,
   createMasterEntry,
-  MASTER_TIMEOUT_MS,
   type MasterEntry,
 } from './ssh-master-entry.ts';
+import { runMasterHandshake } from './ssh-master-handshake.ts';
+import { masterRelayPort, masterTunnelFor } from './ssh-master-tunnel.ts';
 import { probeDraft } from './ssh-probe.ts';
 import { runSshProcess } from './ssh-process.ts';
 
 const CONTROL_TIMEOUT_MS = 5_000;
 const SUPERVISOR_INTERVAL_MS = 20_000;
-const DEFAULT_RELAY_PORT = 47474;
 
 @Injectable()
 export class SshMasterAdapter extends SshMasterPort {
@@ -114,6 +108,9 @@ export class SshMasterAdapter extends SshMasterPort {
     entry.desiredUp = false;
     this.stopSupervisor(entry);
     this.masters.delete(key);
+    if (entry.inflight !== null) {
+      await entry.inflight.catch(() => undefined);
+    }
     await this.exitMaster(entry.info.controlPath, entry.destination);
     if (this.connections.findById(orgId, connectionId) !== null) {
       this.setStatus(entry, { state: 'idle', checkedAt: new Date().toISOString() });
@@ -138,62 +135,58 @@ export class SshMasterAdapter extends SshMasterPort {
     );
   }
 
+  private isCurrent(entry: MasterEntry): boolean {
+    return entry.desiredUp && this.masters.get(entry.key) === entry;
+  }
+
+  private closedConnection(): HostConnectionException {
+    return new HostConnectionException('UNREACHABLE', 'The connection was closed.');
+  }
+
   private async establish(
     entry: MasterEntry,
     connection: HostConnectionRecord,
   ): Promise<SshMasterInfo> {
+    if (!this.isCurrent(entry)) {
+      throw this.closedConnection();
+    }
     const transport = sshTransport(connection.transport);
     let tunnel: SshTunnelSpec | undefined;
     try {
-      tunnel = this.tunnelFor(connection);
+      tunnel = masterTunnelFor(connection, masterRelayPort(this.machine.get().listen));
     } catch (error) {
       const failure = toFailure(error, transport);
       this.fail(entry, failure);
       throw failure;
     }
     const wantsTunnel = tunnel !== undefined;
-    if (await this.isAlive(entry)) {
-      if (entry.tunnel === wantsTunnel) {
-        if (entry.status.state !== 'connected') {
-          this.setStatus(entry, connectedStatus());
-        }
-        this.startSupervisor(entry, connection, transport);
-        return entry.info;
-      }
-      await this.exitMaster(entry.info.controlPath, entry.destination);
+    const reused = await this.reuseAliveMaster(entry, connection, transport, wantsTunnel);
+    if (reused !== null) {
+      return reused;
     }
     rmSync(entry.info.controlPath, { force: true });
     this.setStatus(entry, { state: 'connecting' });
     try {
-      const knownHostsPath = await this.trust.knownHostsPath(entry.orgId, entry.connectionId);
-      await withMaterializedCredentials(
-        { layout: this.layout, secrets: this.secrets },
-        entry.orgId,
+      await runMasterHandshake(
+        { layout: this.layout, secrets: this.secrets, trust: this.trust },
+        entry,
         transport,
-        async (credentials) => {
-          const argv = masterArgs({
-            controlPath: entry.info.controlPath,
-            knownHostsPath,
-            destination: entry.destination,
-            auth: credentials.auth,
-            tunnel,
-          });
-          const result = await runSshProcess(argv, {
-            env: credentials.env,
-            timeoutMs: MASTER_TIMEOUT_MS,
-          });
-          if (result.code !== 0) {
-            throw failureFor(transport, result);
-          }
-        },
+        tunnel,
       );
     } catch (error) {
       if (error instanceof HostNotFoundException) {
         throw error;
       }
+      if (!this.isCurrent(entry)) {
+        throw error;
+      }
       const failure = toFailure(error, transport);
       this.fail(entry, failure);
       throw failure;
+    }
+    if (!this.isCurrent(entry)) {
+      await this.exitMaster(entry.info.controlPath, entry.destination).catch(() => undefined);
+      throw this.closedConnection();
     }
     entry.tunnel = wantsTunnel;
     this.setStatus(entry, connectedStatus());
@@ -201,29 +194,32 @@ export class SshMasterAdapter extends SshMasterPort {
     return entry.info;
   }
 
+  private async reuseAliveMaster(
+    entry: MasterEntry,
+    connection: HostConnectionRecord,
+    transport: SshTransport,
+    wantsTunnel: boolean,
+  ): Promise<SshMasterInfo | null> {
+    if (!(await this.isAlive(entry))) {
+      return null;
+    }
+    if (!this.isCurrent(entry)) {
+      throw this.closedConnection();
+    }
+    if (entry.tunnel !== wantsTunnel) {
+      await this.exitMaster(entry.info.controlPath, entry.destination);
+      return null;
+    }
+    if (entry.status.state !== 'connected') {
+      this.setStatus(entry, connectedStatus());
+    }
+    this.startSupervisor(entry, connection, transport);
+    return entry.info;
+  }
+
   private createEntry(orgId: string, connectionId: string, transport: SshTransport): MasterEntry {
     const controlPath = join(this.sshDir(), `${controlHash(orgId, connectionId)}.sock`);
     return createMasterEntry({ orgId, connectionId, controlPath, transport });
-  }
-
-  private tunnelFor(connection: HostConnectionRecord): SshTunnelSpec | undefined {
-    const fleet = connection.fleet;
-    if (fleet === null || fleet.connectivity !== 'tunnel') {
-      return undefined;
-    }
-    if (fleet.tunnelPort === undefined) {
-      throw new HostConnectionException(
-        'UNKNOWN',
-        'Tunnel connectivity is configured without a tunnel port.',
-      );
-    }
-    return { tunnelPort: fleet.tunnelPort, relayPort: this.relayPort() };
-  }
-
-  private relayPort(): number {
-    const match = /:(\d{1,5})$/.exec(this.machine.get().listen);
-    const port = match === null ? Number.NaN : Number.parseInt(match[1] ?? '', 10);
-    return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : DEFAULT_RELAY_PORT;
   }
 
   private startSupervisor(

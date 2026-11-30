@@ -14,6 +14,7 @@ export interface UpdateHostJobPatch {
   state?: HostJobState;
   steps?: HostJobStep[];
   error?: string | null;
+  startedAt?: string;
   finishedAt?: string | null;
 }
 
@@ -24,4 +25,5 @@ export abstract class HostJobStorePort {
   abstract appendLog(orgId: string, jobId: string, chunk: string): HostJob;
   abstract latestForHost(orgId: string, hostId: string): HostJob | null;
   abstract removeForHost(orgId: string, hostId: string): void;
+  abstract interruptRunning(orgId: string, error: string): void;
 }

@@ -2,11 +2,11 @@ import { Injectable } from '@harnesys/brix';
 import type { ProjectFileEvent, SourceWatchEvent } from '@harnesys/studio-shared';
 import { FilesWatcherPort } from '../../domain/knowledge/files-watcher.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { sourceCapabilities } from '../../domain/source/source-capabilities.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { SourceWatchEventsPort } from '../../domain/source/source-watch-events.port.ts';
 import { SourceWatchGatePort } from '../../domain/source/source-watch-gate.port.ts';
-import { boundHostId } from '../../domain/source/ui-visibility.policy.ts';
 import { trace } from '../../libs/trace.ts';
 
 export function toSourceWatchEvent(event: ProjectFileEvent): SourceWatchEvent {
@@ -45,8 +45,8 @@ export class SourceWatchBridge extends SourceWatchGatePort {
     const hostId = this.machine.get().id;
     const stops = new Map<string, () => void>();
     for (const source of this.sources.list(orgId)) {
-      const bound = boundHostId(source.distribution);
-      if (bound !== null && bound !== hostId) {
+      const capabilities = sourceCapabilities(source.distribution, { localHostId: hostId });
+      if (!capabilities.watch) {
         continue;
       }
       let root: string;

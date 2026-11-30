@@ -231,6 +231,8 @@ export {
   AttachGitBodySchema,
   type AttachLocalFolderBody,
   AttachLocalFolderBodySchema,
+  type AttachSshSourceBody,
+  AttachSshSourceBodySchema,
   type CreateRepositoryWorktreeBody,
   CreateRepositoryWorktreeBodySchema,
   type DeleteGitBranchBody,

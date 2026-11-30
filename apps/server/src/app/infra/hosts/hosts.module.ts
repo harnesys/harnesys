@@ -6,6 +6,7 @@ import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { HostConnectionRepositoryAdapter } from './host-connection-repository.adapter.ts';
 import { HostEventsAdapter } from './host-events.adapter.ts';
 import { HostJobStoreAdapter } from './host-job-store.adapter.ts';
+import { HostRecoveryService } from './host-recovery.service.ts';
 
 @Module({
   global: true,
@@ -14,6 +15,7 @@ import { HostJobStoreAdapter } from './host-job-store.adapter.ts';
     { provide: HostConnectionRepositoryPort, useClass: HostConnectionRepositoryAdapter },
     { provide: HostJobStorePort, useClass: HostJobStoreAdapter },
     { provide: HostEventsPort, useClass: HostEventsAdapter },
+    HostRecoveryService,
   ],
   exports: [HostConnectionRepositoryPort, HostJobStorePort, HostEventsPort],
 })

@@ -3,7 +3,7 @@ import type { SourcesListResponse } from '@harnesys/contracts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { filterSourcesByVisibility } from '../../domain/source/ui-visibility.policy.ts';
 import { EnsureWorkspaceUseCase } from './ensure-workspace.use-case.ts';
-import { toPublicSource } from './to-public-source.ts';
+import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface ListSourcesInput {
   orgId: string;
@@ -15,11 +15,12 @@ export class ListSourcesUseCase {
   constructor(
     private readonly sources: SourceRegistryPort,
     private readonly ensureWorkspace: EnsureWorkspaceUseCase,
+    private readonly sourceView: SourceViewMapper,
   ) {}
 
   execute(input: ListSourcesInput): SourcesListResponse {
     this.ensureWorkspace.execute(input.orgId);
-    const all = this.sources.list(input.orgId).map((row) => toPublicSource(row));
+    const all = this.sources.list(input.orgId).map((row) => this.sourceView.toPublicSource(row));
     return {
       sources: filterSourcesByVisibility(all, input.surfaceHostId),
     };

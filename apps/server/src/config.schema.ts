@@ -1,3 +1,4 @@
+import { ServerBindingSchema } from '@harnesys/brix';
 import { z } from 'zod';
 
 const EmptyableString = z.preprocess((value) => value ?? '', z.string());
@@ -25,6 +26,7 @@ export type GithubAppConfig = z.infer<typeof GithubAppConfigSchema>;
 
 export const AppConfigSchema = z.object({
   environment: z.string().default('local'),
+  server: ServerBindingSchema,
   app: z.object({
     name: z.string(),
     description: z.string().optional(),

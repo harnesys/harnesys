@@ -9,7 +9,7 @@ import { OrgAddonRepositoryPort } from '../../../domain/addons/ports/org-addon-r
 import { MachineConfigPort } from '../../../domain/machine/machine-config.port.ts';
 import { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import { AttachGitUseCase } from '../../source/attach-git.use-case.ts';
-import { toPublicSource } from '../../source/to-public-source.ts';
+import { SourceViewMapper } from '../../source/source-view.mapper.ts';
 import { AddonCloudMaterializer } from './addon-cloud.materializer.ts';
 import { resolveAddonAccount } from './addon-source.helpers.ts';
 
@@ -33,6 +33,7 @@ export class AttachAddonSourceUseCase {
     private readonly materializer: AddonCloudMaterializer,
     private readonly backends: AddonCloudBackendPort,
     private readonly attachGit: AttachGitUseCase,
+    private readonly sourceView: SourceViewMapper,
   ) {}
 
   async execute(request: AttachAddonSourceRequest): Promise<Source> {
@@ -93,7 +94,7 @@ export class AttachAddonSourceUseCase {
       throw new AddonException('internal', 500, `source ${id} was not persisted`);
     }
     await this.materializer.materialize(record, hostId);
-    return toPublicSource(this.sources.findById(request.orgId, id) ?? record);
+    return this.sourceView.toPublicSource(this.sources.findById(request.orgId, id) ?? record);
   }
 
   private async attachGitSource(

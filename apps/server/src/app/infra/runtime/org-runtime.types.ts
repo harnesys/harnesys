@@ -32,6 +32,8 @@ import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import type { RunIsolation } from '../../domain/fleet/placement.ts';
+import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
+import { SshMasterPort } from '../../domain/host/ssh-master.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
@@ -159,6 +161,8 @@ export interface OrgRuntimeDeps {
   threadEvents?: ThreadEventsPort;
   deskEvents?: DeskEventsPort;
   terminalSessions?: TerminalSessionsPort;
+  hostConnections?: HostConnectionRepositoryPort;
+  sshMaster?: SshMasterPort;
   triggerInstances?: TriggerInstanceRepositoryPort;
   triggerScripts: { deliverDeferredPost(orgId: string, itemId: string, runId: string): void };
   automations?: AutomationAdminPort;
