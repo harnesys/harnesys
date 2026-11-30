@@ -81,10 +81,11 @@ variable names follow the dev stand contract in the root `.env.example`.
 docker compose -f deploy/dev/docker-compose.yml --profile search up -d
 ```
 
-Then in the UI set the agent web pack to provider `searxng` and URL
+Then in Settings → Browser set the search provider to `searxng` and the URL to
 `http://searxng:8080` (the compose service name; `http://localhost:8888` works
-from the host for a quick curl check). The settings file is the shared
-`deploy/searxng/settings.yml`.
+from the host for a quick curl check); every agent's web pack follows that
+default, and an agent can pin its own provider in the pack settings. The
+settings file is the shared `deploy/searxng/settings.yml`.
 
 ## Debugging
 

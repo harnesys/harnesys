@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { MachineOrgEntry, NodeStatus } from '@harnesys/contracts';
+import { RuntimeSnapshotSchema } from '@harnesys/contracts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import type {
   CreateExecutionProfileInput,
@@ -272,7 +273,7 @@ function fakeBuildSnapshot(): BuildOrgExecutionSnapshotUseCase {
     providers: [],
     models: [],
     fileAccessRules: [],
-    runtime: { skillsSourceAutoLoad: true, timezone: 'UTC', browser: { defaultEngine: 'auto' } },
+    runtime: RuntimeSnapshotSchema.parse({}),
   });
   return fake;
 }

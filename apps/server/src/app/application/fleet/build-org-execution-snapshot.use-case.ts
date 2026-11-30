@@ -80,6 +80,7 @@ export class BuildOrgExecutionSnapshotUseCase {
         skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
         timezone: settings.timezone,
         browser: settings.browser,
+        webSearch: settings.webSearch,
       },
     });
     const { revision, bumped } = this.revisions.sync(orgId, contentHash);
@@ -95,6 +96,7 @@ export class BuildOrgExecutionSnapshotUseCase {
         skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
         timezone: settings.timezone,
         browser: settings.browser,
+        webSearch: settings.webSearch,
       },
     });
     if (bumped) {

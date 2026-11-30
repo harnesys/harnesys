@@ -37,6 +37,7 @@ export function webRegistration(ctx: WireOrgPackContext) {
       ? (): HostEngineEntry[] => ctx.engineSnapshot ?? []
       : undefined;
   const browserLogin = ctx.deps.browserLogin;
+  const orgSettings = ctx.deps.orgSettings;
   const scope = () => getHostToolScope();
   const orgIdOf = () => scope()?.orgId ?? ctx.deps.orgId;
   const agentIdOf = () => scope()?.agentId ?? '_';
@@ -115,9 +116,10 @@ export function webRegistration(ctx: WireOrgPackContext) {
   return registerPack(webCapability, {
     ports: {
       ...(engines !== undefined ? { engines } : {}),
-      ...(ctx.deps.orgSettings !== undefined
+      ...(orgSettings !== undefined
         ? {
-            orgDefaultEngine: () => ctx.deps.orgSettings?.get(ctx.deps.orgId).browser.defaultEngine,
+            orgDefaultEngine: () => orgSettings.get(ctx.deps.orgId).browser.defaultEngine,
+            orgSearchDefaults: () => orgSettings.get(ctx.deps.orgId).webSearch,
           }
         : {}),
       agentBrowserBin: () => {

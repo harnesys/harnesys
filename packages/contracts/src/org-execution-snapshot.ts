@@ -43,6 +43,7 @@ export const RuntimeSnapshotSchema = z.object({
   skillsSourceAutoLoad: OrgSettingsSchema.shape.skillsSourceAutoLoad,
   timezone: OrgSettingsSchema.shape.timezone,
   browser: OrgSettingsSchema.shape.browser,
+  webSearch: OrgSettingsSchema.shape.webSearch,
 });
 export type RuntimeSnapshot = z.infer<typeof RuntimeSnapshotSchema>;
 

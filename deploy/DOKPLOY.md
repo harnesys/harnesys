@@ -63,7 +63,7 @@ Pin a release instead of `latest` (e.g. `ghcr.io/harnesys/harnesys:0.10.4`) to c
 
 ## Web search with SearXNG
 
-Paste `deploy/docker-compose.searxng.yml` instead of the unified one — same `app` plus an internal-only SearXNG service (JSON API enabled, settings inlined via a compose config). After deploy, set the web pack provider to `searxng` with URL `http://searxng:8080` in the agent settings.
+Paste `deploy/docker-compose.searxng.yml` instead of the unified one — same `app` plus an internal-only SearXNG service (JSON API enabled, settings inlined via a compose config). After deploy, open Settings → Browser, set the search provider to `searxng` and the URL to `http://searxng:8080`; all agents follow that default, and a single agent can pin its own provider in its web pack settings.
 
 ## Edge auth (optional, UI only)
 

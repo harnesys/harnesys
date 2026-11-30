@@ -17,6 +17,29 @@ export const BrowserDefaultEngineSchema = z.union([
 ]);
 export type BrowserDefaultEngine = z.infer<typeof BrowserDefaultEngineSchema>;
 
+export const WEB_SEARCH_PROVIDER_NAMES = ['duckduckgo', 'searxng'] as const;
+export const WebSearchProviderSchema = z.enum(WEB_SEARCH_PROVIDER_NAMES);
+export type WebSearchProvider = z.infer<typeof WebSearchProviderSchema>;
+
+export const WEB_SEARCH_MAX_RESULTS_MIN = 1;
+export const WEB_SEARCH_MAX_RESULTS_MAX = 20;
+export const WEB_SEARCH_MAX_RESULTS_DEFAULT = 8;
+export const DEFAULT_SEARXNG_URL = 'http://localhost:8888';
+
+export const WebSearchSettingsSchema = z.object({
+  provider: WebSearchProviderSchema.default('duckduckgo'),
+  searxngUrl: z.string().default(''),
+  maxResults: z
+    .number()
+    .int()
+    .min(WEB_SEARCH_MAX_RESULTS_MIN)
+    .max(WEB_SEARCH_MAX_RESULTS_MAX)
+    .default(WEB_SEARCH_MAX_RESULTS_DEFAULT),
+});
+export type WebSearchSettings = z.infer<typeof WebSearchSettingsSchema>;
+
+export const DEFAULT_WEB_SEARCH_SETTINGS: WebSearchSettings = WebSearchSettingsSchema.parse({});
+
 export const ToolchainModeSchema = z.enum(['auto', 'custom']);
 export type ToolchainMode = z.infer<typeof ToolchainModeSchema>;
 
@@ -86,6 +109,7 @@ export const OrgSettingsSchema = z.object({
       defaultEngine: BrowserDefaultEngineSchema.default('auto'),
     })
     .default({ defaultEngine: 'auto' }),
+  webSearch: WebSearchSettingsSchema.default(DEFAULT_WEB_SEARCH_SETTINGS),
   toolchain: ToolchainSettingsSchema.default({
     mode: 'auto',
     shell: 'auto',

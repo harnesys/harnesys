@@ -75,7 +75,12 @@ describe('findSourceForContentRoute', () => {
   const snapshot: OrgExecutionSnapshot = {
     schemaVersion: 1,
     revision: 4,
-    runtime: { skillsSourceAutoLoad: true, timezone: 'UTC', browser: { defaultEngine: 'auto' } },
+    runtime: {
+      skillsSourceAutoLoad: true,
+      timezone: 'UTC',
+      browser: { defaultEngine: 'auto' },
+      webSearch: { provider: 'duckduckgo', searxngUrl: '', maxResults: 8 },
+    },
     agents: [],
     providers: [],
     models: [],

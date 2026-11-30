@@ -1,3 +1,4 @@
+import { DEFAULT_WEB_SEARCH_SETTINGS } from '@harnesys/contracts';
 import type { PackConfig } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import type { PermissionGate } from 'harnesys';
@@ -8,19 +9,14 @@ import {
   orgBrowserQuery,
 } from '@/features/manage-org-browser/org-browser-api';
 import { getActiveOrgId } from '@/shared/api/active-org';
+import { orgSettingsQuery } from '@/shared/api/org-skills';
 import { Badge } from '@/shared/ui/badge';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
-import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
+import { WebPackSearchOverrides } from './web-pack-search-overrides';
 
-const DEFAULT_WEB_SEARCH_MAX_RESULTS = 8;
-const MAX_WEB_SEARCH_RESULTS = 20;
-const DEFAULT_SEARXNG_URL = 'http://localhost:8888';
 const WEB_ENGINE_ORG_DEFAULT = 'org-default';
-type WebSearchProvider = 'duckduckgo' | 'searxng';
-const WEB_SEARCH_PROVIDERS: readonly WebSearchProvider[] = ['duckduckgo', 'searxng'];
 
 interface WebEngineOption {
   value: string;
@@ -109,18 +105,14 @@ export function WebPackSettings({
 }) {
   const orgId = getActiveOrgId() ?? '';
   const browserQuery = useQuery(orgBrowserQuery(orgId));
+  const orgSearchQuery = useQuery(orgSettingsQuery(orgId));
+  const orgSearch = orgSearchQuery.data?.webSearch ?? DEFAULT_WEB_SEARCH_SETTINGS;
   const engineCatalog = browserQuery.data?.engines ?? [];
   const orgDefaultEngineId =
     browserQuery.data !== undefined && browserQuery.data.defaultEngine !== 'auto'
       ? browserQuery.data.defaultEngine
       : null;
   const spec = config.spec ?? {};
-  const provider: WebSearchProvider = spec.provider === 'searxng' ? 'searxng' : 'duckduckgo';
-  const searxngUrl = typeof spec.searxngUrl === 'string' ? spec.searxngUrl : '';
-  const maxResults =
-    typeof spec.maxResults === 'number' && Number.isFinite(spec.maxResults)
-      ? spec.maxResults
-      : DEFAULT_WEB_SEARCH_MAX_RESULTS;
   const pinnedRaw =
     typeof spec.engine === 'string' &&
     spec.engine !== '' &&
@@ -161,6 +153,12 @@ export function WebPackSettings({
     if (nextSpec.engine === WEB_ENGINE_ORG_DEFAULT) {
       delete nextSpec.engine;
     }
+    if (nextSpec.provider === undefined) {
+      delete nextSpec.provider;
+    }
+    if (nextSpec.maxResults === undefined) {
+      delete nextSpec.maxResults;
+    }
     if (Array.isArray(nextSpec.browserLoginRefs) && nextSpec.browserLoginRefs.length === 0) {
       delete nextSpec.browserLoginRefs;
     }
@@ -168,70 +166,12 @@ export function WebPackSettings({
   }
   return (
     <FieldGroup className="gap-2">
-      <p className="font-medium text-muted-foreground text-xs">Search</p>
-      <Field>
-        <FieldLabel>Provider</FieldLabel>
-        <ToggleGroup
-          variant="segment"
-          size="sm"
-          value={[provider]}
-          onValueChange={(value) => {
-            const next = value[0];
-            if (next === 'duckduckgo' || next === 'searxng') {
-              patchSpec({ provider: next });
-            }
-          }}
-        >
-          {WEB_SEARCH_PROVIDERS.map((name) => (
-            <ToggleGroupItem key={name} value={name} className="min-w-[44px] text-[11px]">
-              {name}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <FieldDescription className="text-[11px] leading-snug">
-          duckduckgo works without setup. searxng needs a self-hosted instance with the JSON API.
-        </FieldDescription>
-      </Field>
-      {provider === 'searxng' && (
-        <Field>
-          <FieldLabel htmlFor="pack-web-searxng-url">SearXNG URL</FieldLabel>
-          <Input
-            id="pack-web-searxng-url"
-            placeholder={DEFAULT_SEARXNG_URL}
-            value={searxngUrl}
-            onChange={(event) => patchSpec({ searxngUrl: event.target.value })}
-          />
-          <FieldDescription className="text-[11px] leading-snug">
-            Base URL of the SearXNG instance. Empty falls back to http://localhost:8888.
-          </FieldDescription>
-        </Field>
-      )}
-      <Field>
-        <FieldLabel htmlFor="pack-web-max-results">Max results</FieldLabel>
-        <Input
-          id="pack-web-max-results"
-          type="number"
-          min="1"
-          max={MAX_WEB_SEARCH_RESULTS}
-          value={String(maxResults)}
-          onChange={(event) => {
-            const raw = event.target.value.trim();
-            if (raw === '') {
-              patchSpec({ maxResults: DEFAULT_WEB_SEARCH_MAX_RESULTS });
-              return;
-            }
-            const next = Number(raw);
-            if (!Number.isFinite(next)) {
-              return;
-            }
-            const clamped = Math.min(MAX_WEB_SEARCH_RESULTS, Math.max(1, Math.trunc(next)));
-            patchSpec({ maxResults: clamped });
-          }}
-        />
-        <FieldDescription className="text-[11px] leading-snug">
-          Result cap when the tool call omits `max_results`. Range 1–20. Default 8.
-        </FieldDescription>
-      </Field>
+      <WebPackSearchOverrides
+        spec={spec}
+        orgSearch={orgSearch}
+        orgSearchUnavailable={orgSearchQuery.isError}
+        onChange={patchSpec}
+      />
       <p className="font-medium text-muted-foreground text-xs">Browser</p>
       <Field>
         <FieldLabel htmlFor="pack-web-engine">Engine</FieldLabel>

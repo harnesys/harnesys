@@ -88,7 +88,7 @@ Settings: `provider`, `model`. No permission gate.
 | `image_generate` | Generate an image from a detailed English prompt; returns the image's absolute path and attaches the image to the chat. |
 
 ### web — search, HTTP, browser
-Settings: `provider` (`duckduckgo` \| `searxng`), `searxngUrl`, `maxResults` (1–20), `engine`, `allowPrivateNetwork`, `stealth`, `headed`. Gate: `network`.
+Settings: `provider` (`duckduckgo` \| `searxng`), `searxngUrl`, `maxResults` (1–20), `engine`, `allowPrivateNetwork`, `stealth`, `headed`. `provider`, `searxngUrl` and `maxResults` are optional overrides of the organization search settings (Settings → Browser); omitted means follow the organization default. Gate: `network`.
 Pack skill: `browser` (bypasses the agent's `skills` allowlist).
 
 | Tool | Does |

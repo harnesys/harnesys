@@ -230,6 +230,7 @@ export function createSnapshotOrgSettings(snapshot: OrgExecutionSnapshot): OrgSe
       skillsSourceAutoLoad: snapshot.runtime.skillsSourceAutoLoad,
       timezone: snapshot.runtime.timezone,
       browser: snapshot.runtime.browser,
+      webSearch: snapshot.runtime.webSearch,
       toolchain: OrgSettingsSchema.parse({}).toolchain,
       delivery: OrgSettingsSchema.parse({}).delivery,
       vcs: OrgSettingsSchema.parse({}).vcs,

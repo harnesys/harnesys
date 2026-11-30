@@ -1,3 +1,11 @@
+import {
+  DEFAULT_SEARXNG_URL,
+  WEB_SEARCH_MAX_RESULTS_DEFAULT,
+  WEB_SEARCH_MAX_RESULTS_MAX,
+  WEB_SEARCH_MAX_RESULTS_MIN,
+  WEB_SEARCH_PROVIDER_NAMES,
+  type WebSearchProvider,
+} from '@harnesys/contracts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import type {
@@ -9,16 +17,16 @@ import type {
   SearchTimeRange,
 } from './search-providers.ts';
 import { duckduckgoSearch, searxngSearch } from './search-providers.ts';
-export type WebSearchProviderName = 'duckduckgo' | 'searxng';
-export const WEB_SEARCH_PROVIDERS: readonly WebSearchProviderName[] = ['duckduckgo', 'searxng'];
+export type WebSearchProviderName = WebSearchProvider;
+export const WEB_SEARCH_PROVIDERS = WEB_SEARCH_PROVIDER_NAMES;
 export interface WebSearchPackSpec {
   provider?: WebSearchProviderName;
   searxngUrl?: string;
   maxResults?: number;
 }
-const DEFAULT_SEARXNG_URL = 'http://localhost:8888';
-const DEFAULT_MAX_RESULTS = 8;
-const MAX_RESULTS_LIMIT = 20;
+const DEFAULT_MAX_RESULTS = WEB_SEARCH_MAX_RESULTS_DEFAULT;
+const MAX_RESULTS_LIMIT = WEB_SEARCH_MAX_RESULTS_MAX;
+const MIN_RESULTS_LIMIT = WEB_SEARCH_MAX_RESULTS_MIN;
 const BATCH_LIMIT = 5;
 export interface WebSearchInput {
   query?: string;
@@ -29,6 +37,20 @@ export interface WebSearchInput {
   categories?: string;
   pageno?: number;
   engines?: string[];
+}
+
+export function resolveWebSearchSpec(
+  override: WebSearchPackSpec,
+  orgDefault?: WebSearchPackSpec,
+): WebSearchPackSpec {
+  const provider = override.provider ?? orgDefault?.provider;
+  const searxngUrl = override.searxngUrl ?? orgDefault?.searxngUrl;
+  const maxResults = override.maxResults ?? orgDefault?.maxResults;
+  return {
+    ...(provider !== undefined ? { provider } : {}),
+    ...(searxngUrl !== undefined && searxngUrl !== '' ? { searxngUrl } : {}),
+    ...(maxResults !== undefined ? { maxResults } : {}),
+  };
 }
 interface WebSearchEntry {
   query: string;
@@ -184,7 +206,7 @@ function toMetaFields(meta: SearchMeta | undefined): WebSearchMetaFields {
   };
 }
 function clampMaxResults(value: number | undefined): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < MIN_RESULTS_LIMIT) {
     return DEFAULT_MAX_RESULTS;
   }
   return Math.min(Math.floor(value), MAX_RESULTS_LIMIT);

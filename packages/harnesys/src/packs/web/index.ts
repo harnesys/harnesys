@@ -15,7 +15,7 @@ import { type HostEngineEntry, resolveBrowserEngine } from './browser/engine-res
 import { browserCredentialsTool, browserLoginTool } from './browser/login-executor.ts';
 import type { BrowserLoginPorts } from './browser/login-ports.ts';
 import { fetchTool } from './fetch.ts';
-import { type WebSearchPackSpec, webSearchTool } from './search.ts';
+import { resolveWebSearchSpec, type WebSearchPackSpec, webSearchTool } from './search.ts';
 
 export {
   AGENT_BROWSER_TARBALL,
@@ -68,6 +68,7 @@ export interface WebPackSpec extends WebSearchPackSpec {
 export interface WebPackPorts extends BrowserLoginPorts {
   engines?: () => HostEngineEntry[];
   orgDefaultEngine?: () => string | undefined;
+  orgSearchDefaults?: () => WebSearchPackSpec;
   agentBrowserBin?: () => string | null;
 }
 
@@ -131,14 +132,8 @@ export const webCapability = definePack<WebPackPorts, WebPackSpec>({
     hasSettings: true,
   },
   create: (ctx) => {
-    const tools = [
-      webSearchTool({
-        provider: ctx.spec.provider,
-        searxngUrl: ctx.spec.searxngUrl,
-        maxResults: ctx.spec.maxResults,
-      }),
-      fetchTool(),
-    ];
+    const searchSpec = resolveWebSearchSpec(ctx.spec, ctx.ports?.orgSearchDefaults?.());
+    const tools = [webSearchTool(searchSpec), fetchTool()];
     const hostEngines = ctx.ports?.engines?.() ?? [];
     const resolution = resolveBrowserEngine({
       override: ctx.spec.engine,

@@ -26,6 +26,7 @@ import {
   putOrgBrowserEngineState,
   putOrgBrowserSettings,
 } from './org-browser-api';
+import { SearchSettingsSection } from './search-settings-section';
 import { WebsiteLoginsPane } from './website-logins-pane';
 
 function errorMessage(error: unknown): string {
@@ -103,6 +104,8 @@ export function OrgBrowserPane({ orgId }: { orgId: string }) {
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="org-browser-pane">
+      <SearchSettingsSection orgId={orgId} />
+
       {activeHost && <BrowserCliCard orgId={orgId} host={activeHost} />}
 
       <RowHeader

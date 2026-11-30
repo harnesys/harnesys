@@ -194,7 +194,7 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
       {
         id: 'browser',
         label: 'Browser',
-        description: 'Browser engines for the browser pack: install per host, org default.',
+        description: 'Web search defaults and per-host browser engines for the web pack.',
         icon: GlobeIcon,
       },
     ],
