@@ -96,6 +96,7 @@ export const MEMORY_REFLECT_RUBRIC = `Synthesize durable long-term facts from se
 export const MEMORY_REFLECT_FACTS_LIMIT = 100;
 export const MEMORY_REFLECT_EPISODIC_LIMIT = 50;
 export const MEMORY_PROMOTE_CANDIDATES_LIMIT = 30;
+export const DECISIONS_MAX_QUESTIONS_PER_REQUEST = 16;
 export const MEMORY_REMIND_DEFAULT =
   'Consider saving any meaningful information from this conversation with the memory_write tool: choose scope session or long and a short stable key. If nothing is worth saving, continue.';
 export const MEMORY_EXTRACTION_MAX_EVENTS = 200;

@@ -10,7 +10,14 @@ import {
 } from '../constants.ts';
 import type { ModelKind } from '../ports/models.ts';
 
-export type CapabilityMechanism = 'sdk' | 'oai' | 'mistral' | 'dashscope' | 'none';
+export type CapabilityMechanism =
+  | 'sdk'
+  | 'oai'
+  | 'mistral'
+  | 'dashscope'
+  | 'openrouter'
+  | 'typesafe'
+  | 'none';
 
 export const DRIVER_CAPABILITIES: Record<
   string,
@@ -18,14 +25,14 @@ export const DRIVER_CAPABILITIES: Record<
 > = {
   openai: { image: 'sdk', speech: 'sdk', transcription: 'sdk' },
   'openai-compatible': { image: 'oai', speech: 'oai', transcription: 'oai' },
-  openrouter: { image: 'oai', speech: 'oai', transcription: 'oai' },
+  openrouter: { image: 'oai', speech: 'oai', transcription: 'oai', decision: 'openrouter' },
   groq: { speech: 'oai', transcription: 'oai' },
   together: { image: 'oai' },
   zai: { image: 'oai', speech: 'oai', transcription: 'oai' },
   xiaomi: { speech: 'oai', transcription: 'oai' },
   mistral: { speech: 'mistral', transcription: 'oai' },
-  alibaba: { image: 'dashscope' },
-  qwen: { image: 'dashscope' },
+  alibaba: { image: 'dashscope', decision: 'typesafe' },
+  qwen: { image: 'dashscope', decision: 'typesafe' },
 };
 
 export function driverMechanism(driver: string, kind: ModelKind): CapabilityMechanism {

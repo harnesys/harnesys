@@ -1,6 +1,10 @@
 export { askUser, fetch, files, mapTool, shell, wait } from './src/adapters/actions/index.ts';
 export { isPathBlocked } from './src/adapters/actions/path-blocklist.ts';
 export { canonicalizePath, displayPath } from './src/adapters/actions/path-resolve.ts';
+export {
+  type EvaluateDecisionOptions,
+  evaluateDecision,
+} from './src/adapters/ai-decision-provider.ts';
 export type { CallModelResult, StreamChunk } from './src/adapters/ai-llm-adapter.ts';
 export { callModel } from './src/adapters/ai-llm-adapter.ts';
 export { buildEmbeddingModel } from './src/adapters/ai-llm-provider.ts';
@@ -228,6 +232,7 @@ export { aliasTool } from './src/application/tools/tool-alias.ts';
 export { validateStructural } from './src/application/validate.ts';
 export {
   BINARY_PROBE_BYTES,
+  DECISIONS_MAX_QUESTIONS_PER_REQUEST,
   DEFAULT_PATH_BLOCKLIST,
   MEMORY_EXTRACTION_MAX_EVENTS,
   MEMORY_EXTRACTION_RUBRIC,
@@ -276,6 +281,24 @@ export type {
   ParsedCompactionSpec,
 } from './src/domain/compaction.ts';
 export { THRESHOLD_SUMMARY_NAME } from './src/domain/compaction.ts';
+export type {
+  DecisionAnswer,
+  DecisionBox,
+  DecisionImageMediaType,
+  DecisionQuestion,
+  DecisionQuestionType,
+  DecisionRequest,
+  DecisionResult,
+  DecisionState,
+  DecisionUsage,
+} from './src/domain/decision.ts';
+export {
+  DECISION_IMAGE_MEDIA_TYPES,
+  DECISION_QUESTION_TYPES,
+  DecisionEndpointError,
+  DecisionStateUnsupportedError,
+  DecisionUnsupportedError,
+} from './src/domain/decision.ts';
 export type {
   CapabilityMechanism,
   ImageParameterCapabilities,
@@ -462,6 +485,8 @@ export type {
   DashboardsPackPort,
   WidgetSourceTestResult,
 } from './src/packs/dashboards/port.ts';
+export type { DecisionCapabilityPorts } from './src/packs/decision/index.ts';
+export { decisionCapability } from './src/packs/decision/index.ts';
 export { imageCapability } from './src/packs/image/index.ts';
 export type { IssuesCapabilityPorts } from './src/packs/issues/index.ts';
 export { issuesCapability } from './src/packs/issues/index.ts';
@@ -602,6 +627,8 @@ export type {
   CreateRuntimeOptions,
   RuntimeHandle,
 } from './src/ports/create-runtime.ts';
+export type { DecisionEvaluationRequest } from './src/ports/decision-evaluation.ts';
+export { DecisionEvaluationPort } from './src/ports/decision-evaluation.ts';
 export type { FileRuleInput } from './src/ports/file-access.ts';
 export {
   type FileAccessPolicy,

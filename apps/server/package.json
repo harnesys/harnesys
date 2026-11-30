@@ -16,7 +16,7 @@
     "@harnesys/contracts": "workspace:*",
     "@harnesys/sdk": "workspace:*",
     "@harnesys/studio-shared": "workspace:*",
-    "ai": "7.0.47",
+    "ai": "7.0.184",
     "croner": "^10.0.1",
     "drizzle-orm": "^0.45.2",
     "fflate": "^0.8.3",

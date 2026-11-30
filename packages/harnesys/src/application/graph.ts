@@ -1,4 +1,5 @@
 import { DEFAULT_MEMORY_POLICY, type MessageQuote } from '@harnesys/contracts';
+import { evaluateDecision } from '../adapters/ai-decision-provider.ts';
 import { callModel } from '../adapters/ai-llm-adapter.ts';
 import {
   EVENT_TYPES,
@@ -91,6 +92,8 @@ import { executeMap, type MapNodeSpec, prepareMap } from './graph-map.ts';
 import {
   parseRouteDecision,
   type RouteDecision,
+  routeDecisionOf,
+  routeDecisionQuestions,
   routeInstruction,
   routeOutputSchema,
 } from './graph-route.ts';
@@ -1822,20 +1825,36 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       let routeUsage: unknown;
       let routeError: unknown;
       try {
-        const stream = callModel({
-          binding,
-          prompt: routeInstruction(rn, routeSlots),
-          messages: [{ role: 'user', content: routeState }],
-          toolNames: [],
-          signalOrRegistry: opts.signal ?? new AbortController().signal,
-          outputSchema: routeOutputSchema(rn.routes),
-          settings: { effort: routeRef?.effort, generation: routeRef?.generation },
-          quota: opts.modelQuota,
-        });
-        for await (const chunk of stream) {
-          if (chunk.type === 'completed') {
-            decision = parseRouteDecision(chunk.text ?? '', rn.routes, rn.minConfidence);
-            routeUsage = chunk.usage;
+        if (binding.model.kind === 'decision') {
+          const result = await evaluateDecision(
+            binding,
+            { state: routeState, questions: routeDecisionQuestions(rn, routeSlots) },
+            { signal: opts.signal ?? new AbortController().signal, quota: opts.modelQuota },
+          );
+          decision = routeDecisionOf(result, rn.routes, rn.minConfidence);
+          const usage = result.usage;
+          routeUsage = {
+            ...(usage.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
+            ...(usage.outputTokens !== undefined ? { outputTokens: usage.outputTokens } : {}),
+            totalTokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+            ...(usage.cost !== undefined ? { cost: usage.cost } : {}),
+          };
+        } else {
+          const stream = callModel({
+            binding,
+            prompt: routeInstruction(rn, routeSlots),
+            messages: [{ role: 'user', content: routeState }],
+            toolNames: [],
+            signalOrRegistry: opts.signal ?? new AbortController().signal,
+            outputSchema: routeOutputSchema(rn.routes),
+            settings: { effort: routeRef?.effort, generation: routeRef?.generation },
+            quota: opts.modelQuota,
+          });
+          for await (const chunk of stream) {
+            if (chunk.type === 'completed') {
+              decision = parseRouteDecision(chunk.text ?? '', rn.routes, rn.minConfidence);
+              routeUsage = chunk.usage;
+            }
           }
         }
       } catch (err) {

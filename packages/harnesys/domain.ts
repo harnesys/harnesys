@@ -25,6 +25,24 @@ export {
   resolveCompactionSizing,
   THRESHOLD_SUMMARY_NAME,
 } from './src/domain/compaction.ts';
+export type {
+  DecisionAnswer,
+  DecisionBox,
+  DecisionImageMediaType,
+  DecisionQuestion,
+  DecisionQuestionType,
+  DecisionRequest,
+  DecisionResult,
+  DecisionState,
+  DecisionUsage,
+} from './src/domain/decision.ts';
+export {
+  DECISION_IMAGE_MEDIA_TYPES,
+  DECISION_QUESTION_TYPES,
+  DecisionEndpointError,
+  DecisionStateUnsupportedError,
+  DecisionUnsupportedError,
+} from './src/domain/decision.ts';
 export type { CapabilityMechanism } from './src/domain/driver-capabilities.ts';
 export { driverMechanism } from './src/domain/driver-capabilities.ts';
 export {

@@ -40,6 +40,8 @@ const DEFAULT_RESPONSE_FORMAT: Record<CapabilityMechanism, SpeechResponseFormat 
   oai: undefined,
   mistral: 'wav',
   dashscope: undefined,
+  openrouter: undefined,
+  typesafe: undefined,
   none: undefined,
 };
 
@@ -48,6 +50,8 @@ const DEFAULT_VOICE_PARAM: Record<CapabilityMechanism, string> = {
   oai: DEFAULT_SPEECH_VOICE_PARAM,
   mistral: 'voice_id',
   dashscope: DEFAULT_SPEECH_VOICE_PARAM,
+  openrouter: DEFAULT_SPEECH_VOICE_PARAM,
+  typesafe: DEFAULT_SPEECH_VOICE_PARAM,
   none: DEFAULT_SPEECH_VOICE_PARAM,
 };
 

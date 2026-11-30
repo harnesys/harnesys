@@ -21,6 +21,9 @@ export function estimateRequestTokens(prompt: string, messages: unknown[]): numb
   const chars = prompt.length + JSON.stringify(messages ?? []).length;
   return Math.ceil(chars / CHARS_PER_TOKEN_ESTIMATE);
 }
+export function modelQuotaKey(binding: ModelBinding): string {
+  return `${binding.name}:${binding.model.name}`;
+}
 export function effectiveRateLimits(
   generation: AgentGenerationSettings | undefined,
   model: ResolvedModel,
@@ -60,7 +63,7 @@ export async function* acquireLease(input: {
   if (!limits) {
     return idleLease;
   }
-  const key = `${binding.name}:${binding.model.name}`;
+  const key = modelQuotaKey(binding);
   const estTokens = estimateRequestTokens(prompt, messages);
   for (;;) {
     if (signal?.aborted) {
