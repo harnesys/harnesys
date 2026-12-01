@@ -22,6 +22,7 @@
     "icon:desktop": "bash scripts/icons-desktop.sh",
     "lint": "biome check .",
     "lint:fix": "biome check --write --unsafe .",
+    "lint:fix:safe": "biome check --write .",
     "check:provider-names": "bun run scripts/check-provider-names.ts",
     "check:compiler": "bun run scripts/compiler-health.ts",
     "addon:build": "bun run scripts/addon-build.ts",

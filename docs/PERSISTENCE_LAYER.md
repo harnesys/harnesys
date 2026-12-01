@@ -1,0 +1,604 @@
+# Persistence layer: SQLite and Postgres
+
+Status: proposal, not implemented. Decided: delivery shape is `docker compose` with a bundled
+Postgres (section 9), tenancy is one database per org in v1, and phase 0 ships before any provider
+work (section 15). Open: query layer (section 3) and the scope of the first Postgres build
+(section 7).
+
+The layer has to do two jobs at once: run on SQLite for the desktop build and on Postgres for the
+enterprise Docker build, and stop the stall that appears with more than ten concurrent agents.
+Both jobs point at the same object, the per-org session in `infra/org-sqlite`, so they are
+designed together.
+
+## 1. What stalls today
+
+Five mechanisms in the current layer, each visible in code:
+
+1. **Every statement blocks the event loop.** Each org has one cached `bun:sqlite` `Database`
+   (`org-sqlite-session.ts:62-89`), and `bun:sqlite` is synchronous. Ten agents streaming through
+   one JS thread serialize all reads and writes; the HTTP server, SSE hub, and timers wait behind
+   each statement.
+2. **Every append takes the writer lock for one small transaction.** `append` opens
+   `BEGIN IMMEDIATE ... COMMIT` around two `SELECT runs`, a per-event `UPDATE threads ... RETURNING`,
+   the insert, and one `UPDATE runs` (`sqlite-run-events.adapter.ts:133-160`,
+   `run-events-append.ts:54-116`). Measured on Bun 1.3.14: switching a fresh database to
+   `journal_mode=WAL` also moves `synchronous` from `FULL` (2) to `NORMAL` (1), so these commits are
+   not fsyncing today. The pragma is still set explicitly in phase 0 to pin the behavior instead of
+   inheriting it from the runtime.
+3. **Writes per event, not per batch.** `appendWithinTx` inserts one row per event and runs
+   `nextThreadSeq` as an `UPDATE ... RETURNING` on `threads` for each event
+   (`thread-transcript.store.ts:29-40`), plus `findByClientEventId` when a client id is present
+   (`run-events-append.ts:64-90`) and one `UPDATE runs` at the end. One segment with 20 events is
+   20 thread-row writes in 20 statements inside one transaction.
+4. **The hot path does filesystem work per call.** `withOrgSqlite` runs `ensureHome()`
+   (`mkdirSync` + `chmodSync`), `ensureOrgDir()` (`mkdirSync` + `chmodSync`), `existsSync(dbPath)`,
+   then a map lookup (`host-fs-layout.adapter.ts:222-240`, `org-sqlite-session.ts:64-80`). There
+   are 332 `withOrgSqlite(` call sites in `app/infra`.
+5. **Five session patterns, three of them open a connection per call.** `withOrgSqliteAsync`
+   (`org-sqlite-session.ts:97-108`) opens and closes a new `Database` per call;
+   `withMachineSqlite` opens, runs three schema ensures, and closes per call
+   (`machine-sqlite-session.ts:16-40`); fleet work (`work-executor.ts:156`,
+   `work-executor.resume.ts:134`) and addon job state
+   (`addon-job-state-repository.adapter.ts:57`) open their own connection. Concurrent writers on
+   one SQLite file plus `busy_timeout=5000` turn into multi-second stalls.
+
+At ten agents the per-org connection and the writer lock are shared by every run, so a burst of
+segment writes queues reads behind it on the same thread, and the extra connections fight for the
+file lock.
+
+Nothing below is measured yet. Phase 0 produces the numbers before the query layer moves.
+
+## 2. Goals
+
+- One persistence API, async at the port boundary, resolved per org.
+- A provider selected at composition: SQLite for desktop, Postgres for the enterprise build.
+- The tokens `sqlite`, `postgres`, `pg`, `bun:sqlite`, and `drizzle` appear only in provider
+  adapters and below them. Domain, application, API, and web code never name a dialect.
+- Ten concurrent agent runs with bounded latency; the benchmark in section 12 defines the number.
+- The existing ports stay. 205 abstract classes already separate callers from storage.
+
+Non-goals for the first cut: moving per-addon `data.db` files and per-source databases to
+Postgres; live in-place conversion of an existing SQLite org (the supported path is export and
+import, section 10); FTS5 semantics preserved in SQL (search stays behind `KnowledgeSearchPort`,
+which gets a `tsvector` adapter).
+
+## 3. Query layer options
+
+Four shapes were considered. All of them keep the DDL hand-written, because the schema is already
+hand-written in `org-sql.ts`/`org-sql-ensure.ts` and no drizzle migration files exist.
+
+| # | Shape | Effort | Type safety | Maintenance | Verdict |
+|---|---|---|---|---|---|
+| A | Two Drizzle adapter sets (`Sqlite*Repository`, `Postgres*Repository`) | High; duplicates 913 query sites | Good per dialect | Every change written twice, drift permanent | Reject |
+| B | Kysely: one typed query layer, dialect swapped in the provider | High once; mechanical per domain | Good, one schema type | One implementation | Recommend |
+| C | Own SQL runner plus hand-written row mappers | High; more code than B | Weak, runtime only | One implementation, no compile checks | Reject |
+| D | SQLite only, shard agents across processes | Medium | Unchanged | Hides the lock instead of removing it | Reject |
+
+A loses because 913 `.select/.insert/.update/.delete` sites in `app/infra` would be written twice
+and then drift; the "just switch the driver" goal dies the first time one side is patched.
+
+C loses against B on the same rewrite volume: Kysely checks columns and join shapes at compile
+time, which matters while 60 tables are being ported.
+
+B costs one rewrite and removes Drizzle. Kysely's query builder covers joins, subqueries, and raw
+`sql` fragments, and its dialect interface is public, so the SQLite driver can be our own
+`bun:sqlite` implementation (about 150 lines) instead of a community package. Postgres uses the
+official `PostgresDialect` with `pg`.
+
+Delta: Kysely does not generate migrations and does not model SQLite's `FTS5`. DDL stays
+hand-written per dialect, and search stays behind its port. Both are acceptable.
+
+## 4. Target architecture
+
+```
+api/rest → application (ports) → OrgStore (Kysely<OrgDB>) → PersistenceProvider
+                                                              ├── SqliteProvider   (bun:sqlite)
+                                                              └── PostgresProvider (pg pool)
+```
+
+- `PersistenceProvider` (infra): `openOrg(orgId): Promise<OrgSession>`,
+  `openIdentity(): Promise<IdentitySession>`, `close()`. Implementations
+  `infra/persistence/sqlite/provider.ts` and `infra/persistence/postgres/provider.ts`.
+- `OrgSession`: `db: Kysely<OrgDB>`, `transaction<T>(fn: (tx) => Promise<T>): Promise<T>`,
+  `close()`. The SQLite implementation issues `BEGIN IMMEDIATE` in `beginTransaction`;
+  Postgres issues a plain `BEGIN`.
+- `OrgDB` is one interface for the whole org schema, declared in
+  `infra/persistence/schema/org-db.ts` and generated once from the existing Drizzle tables. Both
+  providers carry the same `org_schema_migrations` id set, so a schema version means the same tables
+  on either dialect.
+- A session registry keeps one writer session per org, created on first use and reused; the
+  filesystem checks move into session creation.
+- Composition root picks the provider from configuration: the desktop build always SQLite, the
+  server build takes `DATABASE_URL` when present and `STORAGE=sqlite` otherwise (section 9).
+  Nothing below the provider branches on the dialect.
+
+### 4.1 Transactions and the writer lease
+
+The transaction API is async and the SQLite connection is shared per org. Without a guard, a
+statement from agent B can run inside agent A's open `BEGIN IMMEDIATE`, and B's write commits or
+rolls back together with A's. The guard is explicit, and it adapts the Jax project's
+`TransactionStore` plus `@Transactional()` (`Archive/Jax/api/src/app/infra/persistence/transaction/`).
+
+- `OrgTransactionStore` keeps the ambient transaction in `AsyncLocalStorage` as `{ orgId, tx }`.
+- `@Transactional()` wraps a use-case method in `store.runInTransaction(orgId, fn)`. A nested call
+  reuses the active transaction when `orgId` matches and throws `CrossOrgTransaction` when it does
+  not: no use case touches two orgs inside one transaction, and the error prevents lock-order
+  deadlocks. The decorator accepts an optional isolation level; Postgres applies it, SQLite ignores
+  it because `BEGIN IMMEDIATE` is its only writable mode.
+- `exit(fn)` runs callbacks scheduled from inside a transaction (timers, `queueMicrotask`, Cron)
+  outside the context, so they never touch a released handle.
+- SQLite provider: one writer connection per org plus a per-org async mutex. A transaction holds
+  the mutex for the whole callback, `BEGIN IMMEDIATE` through `COMMIT`. Other work for that org
+  waits. Reads outside a transaction use a separate reader connection (WAL snapshot); reads inside
+  a transaction use `tx`.
+- Postgres provider: a real `BEGIN` per callback at READ COMMITTED, no mutex, reentrant calls reuse
+  the context.
+- `SqliteWorkerSession`: a callback cannot cross the worker boundary, so a transaction becomes a
+  sequence of messages and the writer lock is held across round trips. The interface stays the
+  same; latency does not.
+
+Source of the adaptation, outside this repository:
+
+| File | What it contains | What we take |
+|---|---|---|
+| `/Users/mikestotik/Projects/Archive/Jax/api/src/app/infra/persistence/transaction/transaction-context.ts` | `AsyncLocalStorage` store, `runInTransaction` with reentry, `exit()` for timers, isolation level pass-through | The context shape and reentry rule |
+| `/Users/mikestotik/Projects/Archive/Jax/api/src/app/infra/persistence/transaction/transactional.decorator.ts` | `@Transactional(isolation?)` method wrapper calling `runInTransaction` | The decorator |
+| `/Users/mikestotik/Projects/Archive/Jax/api/src/app/infra/persistence/transaction/transactional.decorator.spec.ts` | Mock-based spec that the wrapper calls `runInTransaction` with the level | The spec shape |
+
+Changed for Harnesys: `orgId` lives in the store and a mismatch throws `CrossOrgTransaction`; the
+SQLite provider owns a per-org mutex (Jax leaned on TypeORM opening a connection per transaction);
+the data source arrives through DI instead of the static `TransactionStore.init(dataSource)`.
+
+### 4.2 Single-writer assumptions audit (P2, before the Postgres provider)
+
+SQLite serializes every write through `BEGIN IMMEDIATE`, so several patterns are accidentally
+correct today. Under Postgres they are races. The audit lists each site and the fix:
+
+| Pattern | Today | Fix |
+|---|---|---|
+| check-then-insert (create-if-missing, dedupe by lookup) | safe by serialization | unique index plus `ON CONFLICT` |
+| lease claim and epoch bump (`runs`, `addon_worker_lease`, `source_write_lease`) | safe by serialization | `UPDATE ... WHERE state = 'pending' RETURNING`, never select-then-update |
+| counters (`nextThreadSeq`, `runs.last_seq`, usage) | single statement in SQLite | `UPDATE ... RETURNING` or atomic increment |
+| idempotency by `clientEventId` | lookup inside a transaction | unique index on `(thread_id, client_event_id)` |
+| read snapshot then write (rule engine, escalation fire) | safe by serialization | `SELECT ... FOR UPDATE` or `SERIALIZABLE`, recheck after lock |
+
+Every row gets a spec that runs on both dialects. A race that appears only on Postgres blocks P3.
+
+## 5. Performance work, phase 0
+
+Phase 0 changes no public API and no port signature; it removes the stalls in the current SQLite
+path so the later rewrite is measured against a sane baseline.
+
+1. Pragmas on every connection: `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`,
+   `cache_size=-8000`, `mmap_size=268435456`, `wal_autocheckpoint=1000`, `foreign_keys=ON` (set
+   today in `org-sqlite-session.ts:20-25`, keep it and assert it on every connection; an import into
+   Postgres fails on orphan rows otherwise). One setup function shared by every session.
+   `synchronous=NORMAL` is what Bun already runs after `journal_mode=WAL` (measured: 2 before, 1
+   after), so the explicit pragma guards against a runtime default change rather than buying speed.
+   It still has a durability cost: on power loss the last few committed events can be lost, without
+   corruption. Acceptable for the event log, and recorded here as a deliberate choice.
+2. Session registry replaces the cache plus the per-call opens: one writer connection per org, one
+   optional reader connection, `ensureHome`/`ensureOrgDir`/`existsSync` only when a session is
+   created. `withOrgSqliteAsync`, `withMachineSqlite`, fleet work, and addon job state use it.
+3. Group commit: a per-org write queue coalesces `append` calls for every run of that org inside
+   one tick (target 4-10 ms) and writes them in one `BEGIN IMMEDIATE` transaction. The writer lock
+   is per org, so batching per run would still pay one transaction per agent per tick.
+   `nextThreadSeq` runs once per thread per batch, `findByClientEventId` only for events that carry
+   a client id, `UPDATE runs` once per run per batch.
+4. Query count audit on list paths (`thread list`, `issue list`, `run tail`) with `EXPLAIN QUERY
+   PLAN`; remove N+1 reads and add the missing indexes.
+5. Benchmark. If p99 event-loop delay still exceeds the target at ten agents, the SQLite session
+   moves behind a worker thread (`SqliteWorkerSession`) implementing the same async session
+   interface. Callers do not change.
+
+Expected effect, to be confirmed by the benchmark: commits drop from one per event to one per
+batch, the duplicate `SELECT runs` and the per-event `UPDATE threads` collapse, the
+`mkdir`/`chmod`/`existsSync` calls leave the hot path, and the extra connections that cause
+`SQLITE_BUSY` disappear. No fsync is removed, because WAL under Bun already commits at
+`synchronous=NORMAL`. Statements still run on the main thread; the worker step covers the case where
+that is not enough.
+
+### 5.1 Org teardown seam (P0.5, separate change)
+
+The registry drops the cached handle on invalidation. It does not close it: three production paths
+replace or delete an org database while a cached runtime still holds the handle, and nothing stops
+the runtime first.
+
+| Path | Who holds the handle | Drain today | Failure if the handle were closed |
+|---|---|---|---|
+| `POST /discovery/promote/accept` → `promote-relay.use-case.ts:258` → `node-repository.adapter.ts#importDbBytes` | `LocalExecutorAdapter.runtimes` (`org-runtime.ts:56`), knowledge index, model quota | none; the runtime cache key is org plus pack revision, so `ensure()` returns the same runtime | every append and read throws `database is closed`; other adapters open the new file, so the process splits across two databases |
+| `DELETE /orgs/:id` → `delete-org.use-case.ts:33-34` → `layout.removeOrgDir` | same | none | the runtime keeps a closed handle and a late `withOrgSqlite` recreates `org.db` with `create: true`, resurrecting an empty org |
+| worker `ORG_DELETED` → `worker-dialer.commands.ts:140` | active `WorkerWorkExecutor` runs, cached local runtime | the dialer socket drops, runs are not cancelled | pending-event inserts recreate the deleted database and lose the events written to the old inode |
+
+`closeWhenIdle` is not enough for these paths: it resolves before `engine.whenIdle()` settles, so an
+active run survives the replacement.
+
+The fix is one teardown function per org, called before the file operation in all three paths: hard
+runtime close (the `drainRuntimes` semantics, not `closeWhenIdle`), evict the knowledge and model
+quota caches for that org, invalidate the registry entry, then replace or delete the file. The
+worker path also needs `cancelOrg(orgId)` on `WorkerWorkExecutor` so placed runs stop before their
+database disappears. Until that exists, invalidation leaves the old handle open and the runtime sees
+stale data, which is the behavior that shipped before the registry.
+
+## 6. Async boundary
+
+`bun:sqlite` calls are synchronous and `pg` is not, so the persistence API becomes async
+everywhere. The port boundary already is: 332 `withOrgSqlite(() => ...)` call sites live inside
+adapters, and adapters already return promises to use cases. The mechanical change is
+`withOrgSqlite(layout, orgId, fn)` → `await session(db => ...)` inside each adapter, with the
+transaction variant taking an async callback.
+
+## 7. Scope tiers
+
+| Tier | Stores | First Postgres build |
+|---|---|---|
+| 1 | `org.db`, `identity.db` | Required |
+| 2 | `machine.db` (presets, eula, plugin catalog), secrets | Required if the enterprise image is stateless |
+| 3 | addon `data.db`, per-source databases, knowledge FTS, memory | Deferred; gated with an explicit "not available on this deployment" error |
+
+Tier 3 stays file-backed on a volume. A feature that is not migrated must fail with an actionable
+message, never with an empty result.
+
+## 8. Capability parity
+
+The two dialects differ in indexing, JSON, and locking. Parity is defined per capability with a
+port and one conformance suite, not by keeping SQL text identical.
+
+| Capability | SQLite | Postgres | Owner |
+|---|---|---|---|
+| Text search | FTS5 virtual table `knowledge_chunks_fts` | `tsvector` column plus GIN index | `KnowledgeSearchPort` |
+| Vector search | brute-force cosine over BLOB vectors in `embedding-vec.ts` | pgvector `vector` column plus HNSW index | `VectorIndexPort` (new) |
+| Hybrid ranking | app-side reciprocal rank fusion | app-side reciprocal rank fusion | application |
+| JSON predicates | `json_extract` | `->>` and jsonb operators | adapter-local only |
+| Upsert | `ON CONFLICT` | `ON CONFLICT` | same |
+| Partial unique index | supported | supported | same |
+| `RETURNING` | supported | supported | same |
+| Case-insensitive match | `COLLATE NOCASE` | `ILIKE` or `lower()` | adapter-local |
+| Write concurrency | one writer, `BEGIN IMMEDIATE` | MVCC plus advisory lock where a single-writer step is required | `OrgSession.transaction` |
+| Timestamps | TEXT ISO-8601 | `timestamptz` | use cases |
+
+Row types differ at the driver boundary even for identical SQL:
+
+| Value | SQLite | `pg` default | Handling in the provider |
+|---|---|---|---|
+| integer above 2^53 | JS number | string (int8) | parse to number only when safe, otherwise keep string |
+| timestamp | TEXT ISO-8601 | `Date` | normalize to ISO before the port returns |
+| json/jsonb | TEXT | parsed object | parse at the adapter boundary, never leak driver shape |
+| boolean | 0/1 | true/false | declared boolean in `OrgDB`, never compared with `= 1` |
+| `LIKE` case | ASCII case-insensitive | case-sensitive | `ILIKE` or `lower()` in the Postgres adapter only |
+| `GROUP BY` | tolerates non-aggregated columns | rejects them | aggregate or group explicitly |
+| text ordering | byte order | collation-dependent | never rely on default order, always `ORDER BY` a typed key |
+
+One row-mapping layer per provider applies these; no query outside the provider sees a driver value.
+The capability conformance suite runs the same fixtures through both and compares domain values.
+
+Rules:
+
+- `VectorIndexPort` owns `upsert`, `search`, `delete`, `deleteBySource`, and a `capabilities()` call.
+  SQLite implements it over the existing decode-and-cosine path; Postgres over pgvector.
+- Vectors are model-bound. `knowledge_vectors` stores `model_id` and `dim`; changing the embedding
+  model starts a reindex job instead of mixing dimensions. Vectors are never exported (section 10);
+  they are recomputed after an import.
+- pgvector may be absent or `CREATE EXTENSION` may be denied. The provider reports
+  `capabilities().vector = 'unavailable'` with the exact remediation, and vector search returns a
+  typed `FeatureUnavailable` result. Falling back to text search happens only when the caller asks
+  for it, and the tool result names the fallback.
+- Vectors are dimension-bound for indexing, not only for the model: HNSW on `vector` accepts up
+  to 2000 dimensions, `halfvec` up to 4000, `bit` up to 64000. A model with a larger `dim` needs a
+  different column type or a separate table, not just a reindex job.
+- `CREATE EXTENSION vector` needs a superuser: pgvector is not a trusted extension, so a
+  `CREATEDB` role cannot install it. Install it into `template1` once, or at org provisioning as
+  the cluster owner; org databases inherit it from the template.
+- The conformance suite runs the same fixtures against both adapters. Text search is compared as a
+  set intersection of document ids for a fixed query with a fixed analyzer, not as rank order: FTS5
+  `bm25` and Postgres `ts_rank` order differently by design. The analyzer language is explicit
+  (`simple` unless an org sets one); stemming changes the result set.
+- Filters, ordering, and aggregates are compared exactly; rank fusion is identical because it lives
+  in application code.
+- Postgres runs the suite in the Docker CI job; SQLite runs it on every pull request.
+
+## 9. Delivery shapes
+
+Decision: `docker compose up` with a bundled Postgres sidecar is the default self-host install.
+The user answers no database questions.
+
+| Shape | How it runs | Data | Intended use |
+|---|---|---|---|
+| Compose bundle (default) | `app` and `postgres` services, `DATABASE_URL` wired by the compose file, random password generated on first start | named volume per service | self-host, enterprise trial |
+| External Postgres | app image plus `DATABASE_URL` | customer database | managed or shared Postgres |
+| SQLite | app image plus `STORAGE=sqlite` | app volume | small installs, demos |
+| Bare host | the same binary, SQLite by default or `DATABASE_URL` | home directory or Postgres | servers without Docker |
+
+Running Postgres inside the app container is rejected: an app restart would restart the database,
+and Postgres backups and major upgrades would ride on the app upgrade.
+
+Rules:
+
+- The setup screen creates the admin account and the first org. It shows the storage mode as a
+  read-only line and offers no switch.
+- First boot writes the resolved mode to `deployment.json` next to the data and exposes it in
+  `/health` as `db.provider` and `db.mode`. A later boot that resolves a different mode refuses to
+  start and prints both modes, which prevents a silent split between two stores.
+- Compose pins the Postgres major version. Upgrading it is `pg_dump`, new major, restore; the
+  deployment guide carries the commands.
+- Backups: `pg_dump` on a schedule with retention of 7, plus one dump before every app upgrade that
+  runs migrations.
+- The app container is stateless; `/health` reports `db.provider`, `db.serverVersion`,
+  `capabilities.fts`, and `capabilities.vector`.
+- SQLite self-host is supported for small installs and warns once in setup when the deployment is
+  meant for more than ten agents.
+- A wrong password returns `db.auth_failed` with host and database name, never the password. A
+  failed migration quarantines that org: its API returns `503` naming the migration id, other orgs
+  keep serving. One bad database never takes the server down.
+
+Tenancy:
+
+- v1 is `TENANCY=database`, one database per org. It requires `CREATEDB`; the compose Postgres user
+  owns the cluster, so the default install has it.
+- `TENANCY=schema` (one database, `kysely.withSchema('org_<id>')` per session, no `search_path`) is
+  deferred. The session factory takes a tenant resolver from P1, so adding it later is an adapter
+  change. Managed Postgres that forbids `CREATEDB` (Supabase) is unsupported in v1 and documented.
+
+## 10. Data portability and cutover
+
+Physical backup and logical export are separate ports, because a backup restores the same dialect
+and an export crosses dialects.
+
+| Port | SQLite | Postgres | Use |
+|---|---|---|---|
+| `PhysicalBackupPort` | `VACUUM INTO` (today `org-db.adapter.ts:55-59`) | `pg_dump` per org database | Restore after a failed migration |
+| `OrgSnapshotPort` | NDJSON bundle | NDJSON bundle | Desktop to server, version upgrades |
+
+Bundle format:
+
+- `manifest.json`: format version, `schemaVersion` from `org_schema_migrations`, org id and name,
+  table list with row counts and SHA-256 per file.
+- One NDJSON file per table, written in foreign-key order.
+- `data.tgz` for attachments and workspace files, as the current backup already does.
+- No FTS tables, no vector columns, no `sqlite_sequence`; those are rebuilt after import.
+
+Import runs into an empty database, in one transaction, verifies counts and checksums, seeds the
+ledger at the bundle's schema version, rebuilds FTS, and starts re-embedding in the background.
+A failed import discards the target org, so the operation is all-or-nothing.
+
+Cutover sequence for desktop relay to a Postgres server:
+
+1. Drain: stop accepting new runs, wait for active runs to finish or park them.
+2. Export the org bundle and the identity bundle (users, memberships, invites).
+3. Create the org on the server, import both bundles, then verify with the report.
+4. Re-issue node tokens, invalidate sessions, re-register fleet workers.
+5. Point the desktop at the server as a client or retire it.
+
+Identity sessions and fleet tokens are not exported. A copy of running state is not exported either:
+runs must be drained before export, and the export refuses while a lease is active.
+
+### 10.1 Dokploy: an existing SQLite instance on a host that already runs Postgres
+
+Prerequisite: the image must ship the Postgres provider and every domain must be migrated (phase
+P4). After P3 only Tier 1 and 2 domains run on Postgres, and everything else returns `503`, so a
+cutover at P3 would move rows into a server that cannot serve them.
+
+Two placements are possible on a host whose compose file already runs Postgres for another project.
+
+| Option | What changes | Cost | Risk |
+|---|---|---|---|
+| Separate `harnesys-postgres` service | One more service on the same compose network, `pgvector/pgvector:pg18` | About 150 MB RAM | None for the other project |
+| Reuse the existing cluster | Switch that service to `pgvector/pgvector:pg18`, add a `harnesys` role with `CREATEDB` | No extra container | The other project's database restarts once, and its Postgres upgrades now gate on Harnesys |
+
+Default is the separate service. When the existing cluster is disposable (development data, image
+already being replaced) and carries `pgvector`, reuse it: switch the image once, `CREATE EXTENSION
+vector` once as a superuser, and add a dedicated `harnesys` role with `CREATEDB`. Do not lend the
+other project's role to Harnesys; ownership of the org databases should be separable.
+
+Steps, after P4:
+
+1. `docker compose stop app`. No writers remain.
+2. Back up the whole data volume (`/data`): org databases, files, `master.key`. This backup is the
+   rollback.
+3. Create the role and database:
+   `CREATE ROLE harnesys LOGIN PASSWORD '<secret>' CREATEDB; CREATE DATABASE harnesys OWNER harnesys;`
+   and, when the cluster is shared, `CREATE EXTENSION vector;` as a superuser.
+4. Run the importer inside the app image with the volume mounted:
+   `harnesys migrate-to-postgres --data /data --url "$DATABASE_URL"`. The command exports the
+   logical bundle from SQLite, imports it into Postgres, verifies counts and checksums, and writes
+   `deployment.json` only after the report passes.
+5. Start the app with `DATABASE_URL`; `/health` must report `db.provider=postgres`. Sign in, open
+   each org, check issues, threads, and recent runs.
+6. Keep `/data` for one release cycle. Rollback is the previous image without `DATABASE_URL`.
+
+What does not move: sessions and fleet tokens (sign in again, re-enroll workers), and every file
+under `/data` (attachments, workspaces, skills, toolchains). Those stay on the volume and keep being
+served from it; only rows move. Identity (`identity.db`) moves in step 4 as part of the same run.
+
+
+## 11. Phases
+
+| Phase | Content | Gate |
+|---|---|---|
+| P0 | Pragmas, session registry, group commit, query audit | Benchmark with 10 agents improves; no behavior change |
+| P1 | Async session/transaction seam, `PersistenceProvider` interface, SQLite provider | Boot, types, full test suite |
+| P2 | Kysely for hot domains: runs, run events, threads, transcript, notifications, usage | Same benchmark, same tests, Drizzle still covers the rest |
+| P3 | Postgres provider for Tier 1 and 2; dialect switch in config | Server boots against Postgres; parity fixtures pass |
+| P4 | Remaining domains on Kysely; delete Drizzle and `OrgSqliteDb` | `rg` gate in section 12 is clean |
+| P5 | Benchmark report; the collaboration plan resumes on the new layer | Section 12 targets met |
+
+P2 and P4 are per-domain swaps, so each phase ships independently. Until a domain is migrated,
+the Postgres provider refuses to serve it through a port-level `UnsupportedOnThisDeployment`
+error, which the API maps to `503` with the feature name.
+
+### 11.1 Checkers and automated fixes
+
+`biome check --write --unsafe` removes unused imports, variables, and members, and applies those
+fixes without review. During mass moves and renames a file can be temporarily disconnected, for
+example when an import path is renamed in one commit and its consumers land in the next. A symbol
+then looks unused while the code that references it is exactly the code the checker cannot resolve.
+One auto-fix pass can start a cascade: the symbol is deleted, its dependents become orphaned, and
+the next pass deletes them too.
+
+Rules for P0 through P4:
+
+1. `--unsafe` is off. Only `biome check --write` (safe fixes). No `--unsafe` in scripts, prompts, or
+   CI for the duration of the rewrite. Add `"lint:fix:safe": "biome check --write ."` and use it.
+2. Lint runs only on a tree where `tsc --noEmit` is green. A type error means the module graph is
+   incomplete, and that is when unused-code detection lies.
+3. Deletions are manual and separate. Unused imports, variables, exports, and files are removed in a
+   dedicated commit after the type check passes, with `rg` proof of zero references.
+4. One integrator runs the fix. Parallel agents never run `lint --fix` on shared files; the
+   integration owner runs it on a clean tree after merges.
+5. Diff gate. Compare `git diff --stat` before and after the fix pass. A deletion larger than the
+   change itself, or a drop in file count, blocks the commit and gets reviewed line by line.
+
+## 12. Acceptance
+
+- Ten concurrent agent runs for ten minutes, then twenty-five: `append` p95 under 20 ms, event
+  loop delay p99 under 50 ms, zero `SQLITE_BUSY`, RSS stable.
+- `rg -n "sqlite|postgres|bun:sqlite|drizzle|\\bpg\\b" apps/server/src/app/{domain,application,api}`
+  returns only the documented aliases, and a `scripts/check-persistence-names.ts` gate (modelled
+  on `scripts/check-provider-names.ts`) fails on new leaks.
+- The same boot and test suite pass with the SQLite provider and with the Postgres provider
+  (the second in the Docker CI job).
+- The capability conformance suite passes on both adapters, including the `vector: unavailable`
+  branch when the extension is missing.
+- The desktop bundle does not import `pg`.
+- The compose bundle starts from a clean machine with `docker compose up -d` and no database
+  questions; `deployment.json` records the mode, and a second boot with a different mode refuses
+  to start.
+- Existing SQLite orgs open without a data migration at every phase.
+- A desktop org exported and imported into an empty Postgres database passes the checksum report,
+  and the reindex job rebuilds FTS and vectors.
+- Transaction isolation: two concurrent `@Transactional` calls for the same org commit separately,
+  and a transaction opened for org A never reuses a handle for org B (both specs run on SQLite and
+  Postgres).
+- Schema parity: introspection compares tables, columns, indexes, and constraints between the two
+  providers and finds no difference for every table both serve.
+- Type conformance: fixtures with a large integer, a timestamp, a JSON object, and a boolean return
+  identical domain values from both providers.
+
+## 13. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Kysely rewrite introduces query regressions | Domain-by-domain swap; existing specs stay; parity fixtures for every migrated store. |
+| Bun worker adds async complexity | Only after phase 0 measurement proves it is needed. |
+| Postgres semantics differ (case folding, JSON, locking) | `OrgDB` uses snake_case identifiers; JSON filters stay in adapters; transactions tested on both. |
+| Two query layers during P2-P4 | Each domain is moved in one phase with deletion of its Drizzle code in the same change. |
+| Addon data stays SQLite in the enterprise image | Documented in the deployment guide; volume required; gate message names the feature. |
+| pgvector missing or extension creation denied | Provider reports the capability; vector search returns `FeatureUnavailable` with remediation; text search unaffected. |
+| Cutover with in-flight runs | Export refuses while a lease is active; drain step precedes export (section 10). |
+| Two artifacts drift (desktop and server features) | One code path, same migrations ledger, capability flags instead of build-specific branches. |
+| Bundled Postgres lifecycle (backup, major upgrade) | Pinned major, `pg_dump` before upgrade, scheduled dumps with retention, documented restore drill. |
+| Managed Postgres without `CREATEDB` | Unsupported in v1, stated in the deployment guide; `TENANCY=schema` seam reserved in the session factory. |
+| Async transaction interleaving on one SQLite connection | Ambient context plus per-org writer mutex (4.1); spec for two concurrent transactions. |
+| Single-writer assumptions become races on Postgres | Audit table in 4.2 with unique constraints, `FOR UPDATE`, and rechecks; a Postgres-only race blocks P3. |
+| Type divergence between drivers | One row-mapping layer per provider, conformance fixtures, no driver value above the adapter. |
+| One pool per org exhausts `max_connections` | Pool budget, LRU eviction of idle org pools, PgBouncer for large installs (section 15). |
+| pgvector absent from org databases | Installed into `template1` at provisioning; pgvector is not a trusted extension. |
+| Collation change when the image switches musl to glibc | Disposable data plus `REINDEX`, or a separate service (section 10.1). |
+
+## 14. Decision
+
+Decided:
+
+- Delivery shape: `docker compose` with a bundled Postgres, plus the external `DATABASE_URL` and
+  `STORAGE=sqlite` modes on the same image.
+- Tenancy: one database per org in v1; `TENANCY=schema` deferred behind the tenant resolver.
+- Scaling: phase 0 first, Postgres when the deployment needs more than one server replica or more
+  than about 50 concurrent agents (section 15).
+
+Open:
+
+1. Query layer: option B (Kysely, one implementation) against option A (two Drizzle adapter sets).
+2. First Postgres build scope: Tier 1 + Tier 2, or Tier 1 only.
+3. Desktop to server cutover: ship in the first server release, or after the benchmark phase.
+
+## 15. Scaling: hundreds of agents
+
+Postgres and phase 0 solve different limits, and the answer is both, in this order.
+
+- Phase 0 removes cost the code adds today: `mkdir`/`chmod`/`existsSync` on every `withOrgSqlite`
+  call, extra connections per work item, a duplicated `SELECT runs` and an `UPDATE threads` per
+  event, and one transaction per append.
+  Those are defects under either provider. On one machine with one server process, phase 0 plus
+  group commit is enough for tens of concurrent agents.
+- SQLite has two hard limits: one writer per database file, and one machine. A second server replica
+  cannot share the file safely; WAL over network storage is not a deployment option. Hundreds of
+  agents means several processes or hosts, and SQLite cannot serve them.
+- Postgres adds MVCC (readers do not wait for the writer), an async driver (statements leave the JS
+  thread), connection pooling, multiple app replicas, and read replicas. It does not make one Bun
+  process faster: the run engine stays on the event loop, so the horizontal unit is the replica.
+
+Numbers to confirm in the phase 0 and P3 benchmarks:
+
+| Target | Shape | Expected bottleneck |
+|---|---|---|
+| 10 agents | one process, SQLite, group commit | event loop |
+| 50 agents | one process, SQLite or Postgres | event loop and tool execution |
+| 100+ agents | N app replicas plus one Postgres | Postgres connections, SSE fan-out |
+
+Scaling to replicas changes three subsystems that assume a single process:
+
+- the escalation worker (`Croner` today) needs leader election or a database claim so only one
+  replica fires timers; the timer tables already have claim states, the worker needs the guard;
+- the SSE hub is in memory, so a client on replica A will not see a frame published on replica B;
+  either sessions are pinned to a replica or the hub moves to Postgres `LISTEN/NOTIFY` or an
+  external bus;
+- run placement must stay lease-based; the existing lease epoch already supports this, and a stale
+  holder must not execute.
+
+Connections are the first Postgres ceiling in a database-per-org deployment. `pg` binds a pool to
+one database, so the server holds a pool per active org. With `max_connections=100` and a pool of 5,
+twenty active orgs exhaust the server before agent load matters. The provider keeps a global
+connection budget, evicts idle org pools with an LRU, and opens a pool lazily; large installs put
+PgBouncer in front in session mode per database. The `/health` payload reports the pool count and the
+budget.
+
+SQLite remains the desktop and small self-host store. It is not a target for hundreds of agents, and
+no amount of tuning changes that.
+
+## 16. Production cutover: the operator's Dokploy instance
+
+This is the concrete run of section 10.1 on the existing instance: Dokploy compose, data in the
+`/data` volume, a `postgres:18-alpine` service that currently exists only for another project's
+development data.
+
+Preconditions:
+
+- the image carries the Postgres provider and all domains are migrated (phase P4);
+- the compose file is updated to the provider build;
+- the `/data` volume is available and no desktop app points at the same home.
+
+Steps:
+
+1. Replace the `postgres` service image with `pgvector/pgvector:pg18`. The data directory layout is
+   the same, but the base image changes from musl to glibc, and text collation differs between
+   them. For disposable development data this is acceptable after a `REINDEX`; if the database
+   matters, add a separate `harnesys-postgres` service instead (section 10.1, default option).
+2. As a superuser, install the extension where new databases inherit it:
+   `psql -d template1 -c 'CREATE EXTENSION IF NOT EXISTS vector;'`. Then create the Harnesys role
+   and database:
+   `CREATE ROLE harnesys LOGIN PASSWORD '<secret>' CREATEDB; CREATE DATABASE harnesys OWNER harnesys;`.
+   pgvector is not a trusted extension, so the `harnesys` role cannot create it per org database;
+   `template1` is what makes every org database carry it.
+3. Add to the `app` service: `DATABASE_URL: postgres://harnesys:<secret>@postgres:5432/harnesys`.
+   Do not publish the Postgres port; it stays on the compose network as it is today.
+4. `docker compose stop app`. Copy the whole `/data` volume to a backup path. This copy is the
+   rollback.
+5. Run the importer in the app image with the volume mounted:
+   `harnesys migrate-to-postgres --data /data --url "$DATABASE_URL"`. It exports the logical bundle
+   from SQLite, imports into Postgres, verifies counts and checksums, and writes `deployment.json`
+   only after the report passes. A failure leaves SQLite untouched.
+6. Start `app`. `/health` must report `db.provider=postgres` and `db.mode=database`. Then check each
+   org: users can sign in, issues and threads open, recent runs and transcripts are present,
+   attachments resolve from `/data`.
+7. Re-enroll fleet workers and re-issue node tokens. Sessions from the SQLite instance are not
+   carried over by design.
+8. Keep `/data` and the previous image tag for one release cycle. Rollback is redeploying the
+   previous image without `DATABASE_URL`; the SQLite data is still there.
+
+What is verified by the report: row counts per table, checksum per file, foreign-key check, and the
+schema version recorded in `org_schema_migrations`. A mismatch stops the import and names the table.
+
+Expected cost: the import is I/O bound and runs once per org; a few minutes for an instance of this
+size, during which the app is stopped. Postgres and the app run on the same compose network, so no
+firewall change is needed.
+
