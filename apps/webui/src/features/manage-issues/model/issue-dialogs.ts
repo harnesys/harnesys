@@ -9,3 +9,12 @@ export function confirmDeleteIssue(issue: IssueRecord): Promise<boolean> {
     variant: 'destructive',
   });
 }
+
+export function confirmArchiveFinishedIssues(count: number): Promise<boolean> {
+  return alert.confirm({
+    title: `Archive ${count} ${count === 1 ? 'issue' : 'issues'}?`,
+    description: 'They leave the board and can be restored from the Archived filter.',
+    confirmText: 'Archive all',
+    testId: 'issue-column-archive-confirm',
+  });
+}

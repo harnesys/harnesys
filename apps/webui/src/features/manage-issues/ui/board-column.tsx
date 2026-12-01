@@ -1,5 +1,5 @@
 import type { BoardRuleRecord, BoardStatus, IssueRecord } from '@harnesys/studio-shared';
-import { CheckSquareIcon, ListChecksIcon, PlusIcon } from 'lucide-react';
+import { ArchiveIcon, CheckSquareIcon, ListChecksIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import { AgentRecordAvatar } from '@/entities/agent';
@@ -14,7 +14,8 @@ import {
   parseIssueCardDragId,
   rulesForStatus,
 } from '../model/board-columns';
-import { moveIssueStatus, startCreateIssue } from '../model/issues';
+import { confirmArchiveFinishedIssues } from '../model/issue-dialogs';
+import { archiveIssues, moveIssueStatus, startCreateIssue } from '../model/issues';
 import { openBoardColumnRulesDialog } from './board-column-rules-dialog';
 import { IssueCard } from './issue-card';
 
@@ -36,8 +37,17 @@ export function BoardColumn({
   orgId: string;
 }) {
   const [dragOver, setDragOver] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const labels = useIssueLabelStore((state) => state.items);
   const quick = canQuickCreate(status);
+  const archiveAll = async (): Promise<void> => {
+    if (archiving || !(await confirmArchiveFinishedIssues(issues.length))) {
+      return;
+    }
+    setArchiving(true);
+    await archiveIssues(orgId, issues);
+    setArchiving(false);
+  };
   return (
     <section
       aria-label={`${status.label} column`}
@@ -96,6 +106,20 @@ export function BoardColumn({
           >
             <PlusIcon className="size-3.5" />
             <span className="sr-only">Add to {status.label}</span>
+          </Button>
+        ) : null}
+        {status.category === 'finished' && issues.length > 0 ? (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="ml-auto size-6 shrink-0 text-muted-foreground hover:text-foreground"
+            title={`Archive all ${status.label} issues`}
+            data-testid={`issue-column-archive-${status.key}`}
+            disabled={archiving}
+            onClick={() => void archiveAll()}
+          >
+            <ArchiveIcon className="size-3.5" />
+            <span className="sr-only">Archive all issues in {status.label}</span>
           </Button>
         ) : null}
       </div>

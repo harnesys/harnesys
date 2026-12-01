@@ -197,6 +197,36 @@ export async function archiveIssue(
   }
 }
 
+export async function archiveIssues(
+  orgId: string,
+  issues: IssueRecord[],
+): Promise<{ archived: number; failed: number }> {
+  if (issues.length === 0) {
+    return { archived: 0, failed: 0 };
+  }
+  const results = await Promise.allSettled(
+    issues.map((issue) => setIssueArchived(orgId, issue.id, true)),
+  );
+  let archived = 0;
+  for (const result of results) {
+    if (result.status === 'fulfilled') {
+      useIssueStore.getState().upsert(result.value);
+      archived += 1;
+    }
+  }
+  const failed = issues.length - archived;
+  if (failed === 0) {
+    toast.add({ title: `Archived ${archived} ${archived === 1 ? 'issue' : 'issues'}` });
+  } else {
+    toast.add({
+      title: 'Archive incomplete',
+      description: `${archived} of ${issues.length} issues archived.`,
+      type: 'error',
+    });
+  }
+  return { archived, failed };
+}
+
 export async function deleteIssue(orgId: string, issueId: string): Promise<void> {
   try {
     await deleteIssueRecord(orgId, issueId);
