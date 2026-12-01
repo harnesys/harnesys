@@ -25,6 +25,10 @@ export function transactionStoreOf(session: OrgSession): OrgTransactionStore {
   return new OrgTransactionStore(sessionProvider(new Map([[session.orgId, session]])));
 }
 
+export function sessionOfOrg(handle: OrgSqliteHandle, orgId: string): OrgSession {
+  return { orgId, db: handle.db, sqlite: handle.sqlite, kysely: handle.kysely };
+}
+
 export function handleOf(session: OrgSession): OrgSqliteHandle {
   return {
     sqlite: session.sqlite,

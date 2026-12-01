@@ -20,6 +20,10 @@ class RecordingTransactionPort extends OrgTransactionPort {
     this.calls.push(orgId);
     return work();
   }
+
+  override afterCommit(_orgId: string, work: () => void): void {
+    work();
+  }
 }
 
 class OrgScopedUseCase {

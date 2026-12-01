@@ -17,6 +17,8 @@ import {
 
 @Injectable()
 export class OrgTransactionStore extends OrgTransactionPort {
+  private readonly afterCommitByScope = new Map<string, Array<() => void>>();
+
   constructor(private readonly provider: PersistenceProvider) {
     super();
   }
@@ -36,6 +38,17 @@ export class OrgTransactionStore extends OrgTransactionPort {
       return Promise.reject(error);
     }
     return this.runOwned(orgId, work);
+  }
+
+  override afterCommit(orgId: string, work: () => void): void {
+    const scope = currentTransactionScope();
+    if (scope === undefined) {
+      throw new TransactionHandleExpiredException(orgId);
+    }
+    requireTransactionScope(orgId);
+    const pending = this.afterCommitByScope.get(scope.scopeId) ?? [];
+    pending.push(work);
+    this.afterCommitByScope.set(scope.scopeId, pending);
   }
 
   private async runOwned<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
@@ -65,6 +78,7 @@ export class OrgTransactionStore extends OrgTransactionPort {
           throw error;
         }
       });
+      this.runAfterCommit(scope.scopeId);
       return result;
     } catch (error) {
       if (aliveAfterBody === false) {
@@ -72,7 +86,16 @@ export class OrgTransactionStore extends OrgTransactionPort {
       }
       throw error;
     } finally {
+      this.afterCommitByScope.delete(scope.scopeId);
       unregisterActiveTransaction(scope.scopeId);
+    }
+  }
+
+  private runAfterCommit(scopeId: string): void {
+    const pending = this.afterCommitByScope.get(scopeId) ?? [];
+    this.afterCommitByScope.delete(scopeId);
+    for (const work of pending) {
+      work();
     }
   }
 }

@@ -151,6 +151,11 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
   with `TRANSACTION_SCOPED_WRITE_REQUIRED` before writing: a promise resolved at write time would
   claim durability the transaction has not granted. The transaction-scoped writer is the synchronous
   `appendWithinTx`, whose durability follows COMMIT.
+- **After-commit notifications.** `afterCommit(orgId, work)` registers a callback on the active
+  scope and returns; the store runs it after the COMMIT that owns the scope, and drops it when the
+  body rolls back. A callback registered by a reentrant call rides the outer scope, so it cannot
+  fire before the outer commit. Callbacks are fire-and-forget notifications: the consumer owns the
+  error handling, and a throwing callback does not change the committed outcome.
 - **Reader.** One lazy read-only `Database` plus one Kysely per handle, with reader-safe pragmas and
   no write path. Reads outside a transaction use it; a read inside a transaction uses `trx`.
 - **Group commit.** A flush goes through the store, so it waits for the org mutex and writes after a
@@ -600,8 +605,6 @@ Debt found while migrating, to close by P4:
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
 | Memory pass runs model calls outside the accessor but keeps its own database work unguarded | `memory-crawler.ts`, memory use cases | P2.3 |
-| Lifecycle `observe` fires inside its transaction while the batcher fires after commit | `sqlite-run-lifecycle.adapter.ts` | P2.3 |
-| Lifecycle `create`/`transition` still own their own transactions | `sqlite-run-lifecycle.adapter.ts` | P2.3 |
 | Teardown closes neither the writer nor the reader and leaves `-wal`/`-shm` behind | `org-sqlite-session.ts`, `host-fs-layout.adapter.ts` | P0.5 |
 
 ### 11.3 Phase performance gate

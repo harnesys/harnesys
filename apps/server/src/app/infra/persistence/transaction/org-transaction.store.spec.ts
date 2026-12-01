@@ -220,4 +220,57 @@ describe('OrgTransactionStore', () => {
     expect(inside).toBe(ORG_A);
     expect(outside).toBeUndefined();
   });
+
+  test('afterCommit runs after the data is durable', async () => {
+    const seen: number[] = [];
+    await harness.store.runInTransaction(ORG_A, () => {
+      insertRow(harness.sessionOf(ORG_A).db, 'kept');
+      harness.store.afterCommit(ORG_A, () => {
+        seen.push(countInFile(harness.probePath(ORG_A)));
+      });
+    });
+
+    expect(seen).toEqual([1]);
+  });
+
+  test('afterCommit does not run when the body fails', async () => {
+    let ran = false;
+    const error = await captureThrown(() =>
+      harness.store.runInTransaction(ORG_A, () => {
+        harness.store.afterCommit(ORG_A, () => {
+          ran = true;
+        });
+        throw new Error('boom');
+      }),
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect(ran).toBe(false);
+  });
+
+  test('afterCommit registered by a nested transaction runs after the outer commit', async () => {
+    const order: string[] = [];
+    await harness.store.runInTransaction(ORG_A, async () => {
+      insertRow(harness.sessionOf(ORG_A).db, 'kept');
+      await harness.store.runInTransaction(ORG_A, () => {
+        harness.store.afterCommit(ORG_A, () => {
+          order.push(`committed:${countInFile(harness.probePath(ORG_A))}`);
+        });
+      });
+      order.push('outer body');
+    });
+
+    expect(order).toEqual(['outer body', 'committed:1']);
+  });
+
+  test('afterCommit for another org inside a transaction is rejected', async () => {
+    const error = await captureThrown(() =>
+      harness.store.runInTransaction(ORG_A, () => {
+        harness.store.afterCommit(ORG_B, () => {});
+      }),
+    );
+
+    expect(error).toBeInstanceOf(CrossOrgTransactionException);
+    expectErrorCode(error, 'CROSS_ORG_TRANSACTION');
+  });
 });

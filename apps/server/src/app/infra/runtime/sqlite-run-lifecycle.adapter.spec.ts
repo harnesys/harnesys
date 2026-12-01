@@ -1,0 +1,257 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { RunCreateInput, SessionEvent } from 'harnesys';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import type { OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
+import {
+  invalidateOrgSqliteCache,
+  openOrgSqlite,
+  withOrgSqliteAsync,
+} from '../org-sqlite/org-sqlite-session.ts';
+import { runsTable, threadsTable } from '../org-sqlite/schema/index.ts';
+import {
+  sessionOfOrg,
+  transactionStoreOf,
+} from '../persistence/sqlite/persistence-session.fixture.ts';
+import {
+  captureThrown,
+  type Deferred,
+  deferred,
+} from '../persistence/transaction/org-transaction.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
+import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
+
+const ORG_ID = 'org-1';
+const THREAD_ID = 'thread-1';
+const AT = '2026-11-05T00:00:00.000Z';
+
+interface AppendedEvent {
+  events: SessionEvent[];
+  inTransaction: boolean;
+}
+
+interface Harness {
+  layout: HostFsLayoutPort;
+  handle: OrgSqliteHandle;
+  store: OrgTransactionStore;
+  events: SqliteRunEventStore;
+  lifecycle: SqliteRunLifecycleStore;
+  appended: AppendedEvent[];
+}
+
+interface HarnessOptions {
+  failAppend?: boolean;
+}
+
+let openHarness: Harness | undefined;
+let home: string | undefined;
+
+function layoutOf(directory: string): HostFsLayoutPort {
+  return {
+    orgDbPath: (orgId: string) => join(directory, 'orgs', orgId, 'org.db'),
+    ensureOrgDir: (orgId: string) => {
+      mkdirSync(join(directory, 'orgs', orgId), { recursive: true });
+    },
+  } as HostFsLayoutPort;
+}
+
+function harnessOf(options?: HarnessOptions): Harness {
+  home = mkdtempSync(join(tmpdir(), 'harnesys-run-lifecycle-'));
+  const layout = layoutOf(home);
+  const handle = openOrgSqlite(layout, ORG_ID);
+  handle.db
+    .insert(threadsTable)
+    .values({
+      id: THREAD_ID,
+      orgId: ORG_ID,
+      title: THREAD_ID,
+      createdAt: AT,
+      updatedAt: AT,
+      lastReadAt: AT,
+    })
+    .run();
+  const store = transactionStoreOf(sessionOfOrg(handle, ORG_ID));
+  const events = new SqliteRunEventStore({ session: handle, orgId: ORG_ID, transactions: store });
+  const appended: AppendedEvent[] = [];
+  const lifecycle = new SqliteRunLifecycleStore({
+    session: handle,
+    orgId: ORG_ID,
+    transactions: store,
+    appendWithinTx: (tx, runId, threadId, pending): SessionEvent[] => {
+      if (options?.failAppend === true) {
+        throw new Error('append failed');
+      }
+      return events.appendWithinTx(tx, runId, threadId, pending);
+    },
+    onAppend: (_threadId, _runId, stored) => {
+      appended.push({ events: stored, inTransaction: handle.sqlite.inTransaction });
+    },
+  });
+  const harness: Harness = { layout, handle, store, events, lifecycle, appended };
+  openHarness = harness;
+  return harness;
+}
+
+afterEach(async () => {
+  if (openHarness !== undefined) {
+    await openHarness.events.close();
+    openHarness = undefined;
+  }
+  if (home !== undefined) {
+    invalidateOrgSqliteCache(layoutOf(home), ORG_ID);
+    rmSync(home, { recursive: true, force: true });
+    home = undefined;
+  }
+});
+
+describe('SqliteRunLifecycleStore unit of work', () => {
+  test('create waits for the org owner and commits once', async () => {
+    const harness = harnessOf();
+    const started: Deferred = deferred();
+    const release: Deferred = deferred();
+    const holding = harness.store.runInTransaction(ORG_ID, async () => {
+      started.resolve();
+      await release.promise;
+    });
+    await started.promise;
+    const created = harness.lifecycle.create(runOf('run-1'));
+
+    await Bun.sleep(10);
+    expect(harness.handle.sqlite.inTransaction).toBe(true);
+    expect(runCount(harness.handle)).toBe(0);
+
+    release.resolve();
+    await holding;
+    const record = await created;
+    expect(record.status).toBe('queued');
+    expect(record.leaseEpoch).toBe(0);
+    expect(runCount(harness.handle)).toBe(1);
+  });
+
+  test('a failed append rolls the transition back', async () => {
+    const harness = harnessOf({ failAppend: true });
+    harness.handle.db
+      .insert(runsTable)
+      .values({
+        runId: 'run-1',
+        threadId: THREAD_ID,
+        agentName: 'alpha',
+        status: 'queued',
+        attempt: 1,
+        leaseEpoch: 0,
+        lastSeq: 0,
+        createdAt: AT,
+        updatedAt: AT,
+      })
+      .run();
+
+    const error = await captureThrown(() =>
+      harness.lifecycle.transition('run-1', 0, {
+        from: 'queued',
+        to: 'running',
+        events: [{ type: 'user', text: 'go' }],
+      }),
+    );
+
+    expect((error as Error).message).toBe('append failed');
+    const row = runRow(harness.handle);
+    expect(row?.status).toBe('queued');
+    expect(row?.leaseEpoch).toBe(0);
+    expect(row?.lastSeq).toBe(0);
+    expect(eventCount(harness.handle)).toBe(0);
+  });
+
+  test('create is rejected inside the accessor instead of self-deadlocking', async () => {
+    const harness = harnessOf();
+    let pending: Promise<unknown> | undefined;
+    await withOrgSqliteAsync(harness.layout, ORG_ID, () => {
+      pending = harness.lifecycle.create(runOf('run-1'));
+    });
+
+    const error = await captureThrown(() => pending);
+    expect((error as { errorCode?: string }).errorCode).toBe('TRANSACTION_INSIDE_ACCESSOR');
+    expect(runCount(harness.handle)).toBe(0);
+  });
+
+  test('a reentrant transition joins the outer transaction and rolls back with it', async () => {
+    const harness = harnessOf();
+    await harness.lifecycle.create(runOf('run-1'));
+
+    const error = await captureThrown(() =>
+      harness.store.runInTransaction(ORG_ID, () =>
+        harness.lifecycle
+          .transition('run-1', 0, {
+            from: 'queued',
+            to: 'running',
+            events: [{ type: 'user', text: 'go' }],
+          })
+          .then(() => {
+            throw new Error('outer failure');
+          }),
+      ),
+    );
+
+    expect((error as Error).message).toBe('outer failure');
+    expect(runRow(harness.handle)?.status).toBe('queued');
+    expect(runRow(harness.handle)?.leaseEpoch).toBe(0);
+    expect(harness.appended).toHaveLength(0);
+  });
+
+  test('a reentrant transition notifies only after the outer commit', async () => {
+    const harness = harnessOf();
+    await harness.lifecycle.create(runOf('run-1'));
+
+    let emittedInside = -1;
+    await harness.store.runInTransaction(ORG_ID, async () => {
+      await harness.lifecycle.transition('run-1', 0, {
+        from: 'queued',
+        to: 'running',
+        events: [{ type: 'user', text: 'go' }],
+      });
+      emittedInside = harness.appended.length;
+    });
+
+    expect(emittedInside).toBe(0);
+    expect(harness.appended).toHaveLength(1);
+    expect(harness.appended[0]?.inTransaction).toBe(false);
+  });
+
+  test('onAppend fires after the commit, never inside the transaction', async () => {
+    const harness = harnessOf();
+    await harness.lifecycle.create(runOf('run-1'), [{ type: 'user', text: 'hello' }]);
+
+    expect(harness.appended).toHaveLength(1);
+    expect(harness.appended[0]?.inTransaction).toBe(false);
+    expect(eventCount(harness.handle)).toBe(1);
+  });
+});
+
+function runOf(runId: string): RunCreateInput {
+  return { runId, threadId: THREAD_ID, agentId: '', agentName: 'alpha' };
+}
+
+function runCount(handle: OrgSqliteHandle): number {
+  return countOf(handle, 'SELECT COUNT(*) AS count FROM runs');
+}
+
+function eventCount(handle: OrgSqliteHandle): number {
+  return countOf(handle, 'SELECT COUNT(*) AS count FROM run_events');
+}
+
+function countOf(handle: OrgSqliteHandle, sql: string): number {
+  const row = handle.sqlite.query(sql).get() as { count: number };
+  return row.count;
+}
+
+function runRow(
+  handle: OrgSqliteHandle,
+): { status: string; leaseEpoch: number; lastSeq: number } | undefined {
+  return handle.sqlite
+    .query(
+      'SELECT status, lease_epoch AS leaseEpoch, last_seq AS lastSeq FROM runs WHERE run_id = ?',
+    )
+    .get('run-1') as { status: string; leaseEpoch: number; lastSeq: number } | undefined;
+}

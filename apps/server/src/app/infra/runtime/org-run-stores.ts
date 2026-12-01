@@ -142,9 +142,11 @@ export function createOrgRunStores(
     },
   });
   const runLifecycle = withWaitGateSignal(
-    new SqliteRunLifecycleStore(
-      session.db,
-      (tx, runId, threadId, events, context) => {
+    new SqliteRunLifecycleStore({
+      session,
+      orgId: deps.orgId,
+      transactions: deps.transactions,
+      appendWithinTx: (tx, runId, threadId, events, context) => {
         const assigned = runEvents.appendWithinTx(tx, runId, threadId, events);
         const approvals = deps.approvals;
         if (context?.park === true && approvals) {
@@ -168,8 +170,8 @@ export function createOrgRunStores(
         }
         return assigned;
       },
-      onAppend,
-    ),
+      ...(onAppend === undefined ? {} : { onAppend }),
+    }),
     () => deps.waitGate?.hold(deps.orgId),
   );
   return {

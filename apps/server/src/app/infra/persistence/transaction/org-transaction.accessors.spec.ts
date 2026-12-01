@@ -13,7 +13,6 @@ import {
   withOrgSqliteAsync,
 } from '../../org-sqlite/org-sqlite-session.ts';
 import {
-  captureError,
   captureThrown,
   countInFile,
   countRows,

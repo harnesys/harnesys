@@ -6,6 +6,10 @@ import type { SessionEvent } from 'harnesys';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { invalidateOrgSqliteCache, openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { eventClaimsTable, runsTable, threadsTable } from '../org-sqlite/schema/index.ts';
+import {
+  sessionOfOrg,
+  transactionStoreOf,
+} from '../persistence/sqlite/persistence-session.fixture.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 
@@ -63,10 +67,12 @@ describe('worker claimed runs', () => {
         updatedAt: STALE_ISO,
       })
       .run();
-    const lifecycle = new SqliteRunLifecycleStore(
-      session.db,
-      (_tx, _runId, _threadId, _events): SessionEvent[] => [],
-    );
+    const lifecycle = new SqliteRunLifecycleStore({
+      session,
+      orgId: ORG_ID,
+      transactions: transactionStoreOf(sessionOfOrg(session, ORG_ID)),
+      appendWithinTx: (_tx, _runId, _threadId, _events): SessionEvent[] => [],
+    });
     return { session, lifecycle };
   }
 
