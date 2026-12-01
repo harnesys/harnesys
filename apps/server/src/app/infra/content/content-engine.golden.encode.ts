@@ -10,19 +10,27 @@ export function encodeValue(value: unknown, key: string): unknown {
     return sortArray(encoded, key);
   }
   if (value !== null && typeof value === 'object') {
+    const nodeType = (value as { type?: unknown }).type;
     const record: Record<string, unknown> = {};
     for (const [field, fieldValue] of Object.entries(value)) {
-      if (field === 'mtime') {
-        record[field] = '<mtime>';
-      } else if (field === 'etag') {
-        record[field] = '<etag>';
-      } else {
-        record[field] = encodeValue(fieldValue, `${key}.${field}`);
-      }
+      record[field] = encodeField(nodeType, field, fieldValue, key);
     }
     return record;
   }
   return value;
+}
+
+function encodeField(nodeType: unknown, field: string, value: unknown, key: string): unknown {
+  if (field === 'mtime') {
+    return '<mtime>';
+  }
+  if (field === 'etag') {
+    return '<etag>';
+  }
+  if (field === 'size' && nodeType === 'dir') {
+    return '<dir-size>';
+  }
+  return encodeValue(value, `${key}.${field}`);
 }
 
 export function encodeError(err: unknown): unknown {

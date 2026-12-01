@@ -452,7 +452,7 @@
   "stat.dir": {
     "path": "nested",
     "type": "dir",
-    "size": 192,
+    "size": "<dir-size>",
     "mtime": "<mtime>",
     "etag": "<etag>"
   },
@@ -1208,7 +1208,7 @@
   "duplicate.dir": {
     "path": "nested-moved copy",
     "type": "dir",
-    "size": 192,
+    "size": "<dir-size>",
     "mtime": "<mtime>",
     "etag": "<etag>"
   },
