@@ -11,15 +11,40 @@ import {
   type SessionEvent,
 } from 'harnesys';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runAttributionOf, runAttributionValues } from '../org-sqlite/run-attribution.ts';
-import { type RunRow, runsTable } from '../org-sqlite/schema/index.ts';
+import {
+  type RunAttributionRow,
+  runAttributionOf,
+  runAttributionValues,
+} from '../org-sqlite/run-attribution.ts';
+import { runsTable } from '../org-sqlite/schema/index.ts';
 import type { RunEventAppendWithinTx } from './run-append-context.ts';
 
 interface RunIdRow {
   run_id: string;
 }
 
-export function rowToRecord(row: RunRow): RunRecord {
+export interface RunRecordRow extends RunAttributionRow {
+  runId: string;
+  threadId: string;
+  agentId: string | null;
+  agentName: string;
+  status: string;
+  interruptId: string | null;
+  waitFireAt: number | null;
+  wakeKey: string | null;
+  parentRunId: string | null;
+  attempt: number;
+  leaseInstanceId: string | null;
+  leaseExpiresAt: number | null;
+  leaseEpoch: number;
+  lastSeq: number;
+  createdAt: string;
+  updatedAt: string;
+  environment: string | null;
+  purpose: string | null;
+}
+
+export function rowToRecord(row: RunRecordRow): RunRecord {
   return {
     runId: row.runId,
     threadId: row.threadId,

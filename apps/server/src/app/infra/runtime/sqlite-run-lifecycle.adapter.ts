@@ -1,18 +1,22 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
   codedRunError,
   type PendingSessionEvent,
+  RUN_NON_TERMINAL,
   type RunCreateInput,
   type RunEventAppendSink,
-  type RunLifecycleStatus,
   type RunLifecycleStore,
   type RunRecord,
   type RunTransitionPatch,
   type SessionEvent,
 } from 'harnesys';
+import { type Kysely, sql, type Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import type { OrgSqliteDb, OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { runsTable } from '../org-sqlite/schema/index.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import type { RunEventAppendWithinTx } from './run-append-context.ts';
 import {
   assertTransitionAllowed,
@@ -20,15 +24,34 @@ import {
   maxSeqOf,
   rowToRecord,
 } from './sqlite-run-records.ts';
-import { notWorkerClaimedRun } from './worker-claims.ts';
+import { notWorkerClaimedRunKysely } from './worker-claims.ts';
 
-interface RunIdRow {
-  run_id: string;
-}
+export const DEFAULT_LIST_LIMIT = 50;
+export const DEFAULT_STALE_RUN_GRACE_MS = 60_000;
 
-const DEFAULT_LIST_LIMIT = 50;
-const DEFAULT_STALE_RUN_GRACE_MS = 60_000;
-const RUN_NON_TERMINAL: RunLifecycleStatus[] = ['queued', 'running', 'needs_input', 'waiting'];
+const RUN_RECORD_COLUMNS = [
+  'run_id as runId',
+  'thread_id as threadId',
+  'agent_id as agentId',
+  'agent_name as agentName',
+  'status',
+  'interrupt_id as interruptId',
+  'wait_fire_at as waitFireAt',
+  'wake_key as wakeKey',
+  'parent_run_id as parentRunId',
+  'attempt',
+  'lease_instance_id as leaseInstanceId',
+  'lease_expires_at as leaseExpiresAt',
+  'lease_epoch as leaseEpoch',
+  'last_seq as lastSeq',
+  'started_by_user_id as startedByUserId',
+  'via',
+  'on_node_id as onNodeId',
+  'environment',
+  'purpose',
+  'created_at as createdAt',
+  'updated_at as updatedAt',
+] as const;
 
 export interface RunLifecycleStoreDeps {
   session: OrgSqliteHandle;
@@ -43,6 +66,14 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
 
   constructor(private readonly deps: RunLifecycleStoreDeps) {
     this.db = deps.session.db;
+  }
+
+  private readExecutor(): Kysely<OrgDB> | Transaction<OrgDB> {
+    return kyselyExecutorFor(this.deps.orgId, this.deps.session);
+  }
+
+  private writeExecutor(): Kysely<OrgDB> | Transaction<OrgDB> {
+    return transactionExecutorOf(this.deps.orgId) ?? this.deps.session.kysely;
   }
 
   private appendCaptured(captured: SessionEvent[]): RunEventAppendWithinTx {
@@ -75,54 +106,53 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     });
   }
 
-  get(runId: string): Promise<RunRecord | null> {
-    const row = this.db.select().from(runsTable).where(eq(runsTable.runId, runId)).get();
-    return Promise.resolve(row ? rowToRecord(row) : null);
+  async get(runId: string): Promise<RunRecord | null> {
+    const row = await this.readExecutor()
+      .selectFrom('runs')
+      .select(RUN_RECORD_COLUMNS)
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    return row === undefined ? null : rowToRecord(row);
   }
 
-  activeByThread(threadId: string): Promise<RunRecord | null> {
-    const row = this.db
-      .select()
-      .from(runsTable)
-      .where(
-        and(
-          eq(runsTable.threadId, threadId),
-          isNull(runsTable.parentRunId),
-          inArray(runsTable.status, [...RUN_NON_TERMINAL]),
-        ),
-      )
-      .orderBy(desc(runsTable.createdAt))
+  async activeByThread(threadId: string): Promise<RunRecord | null> {
+    const row = await this.readExecutor()
+      .selectFrom('runs')
+      .select(RUN_RECORD_COLUMNS)
+      .where('thread_id', '=', threadId)
+      .where('parent_run_id', 'is', null)
+      .where('status', 'in', [...RUN_NON_TERMINAL])
+      .orderBy('created_at', 'desc')
       .limit(1)
-      .get();
-    return Promise.resolve(row ? rowToRecord(row) : null);
+      .executeTakeFirst();
+    return row === undefined ? null : rowToRecord(row);
   }
 
-  childrenByParent(parentRunId: string): Promise<RunRecord[]> {
-    return Promise.resolve(
-      this.db
-        .select()
-        .from(runsTable)
-        .where(eq(runsTable.parentRunId, parentRunId))
-        .orderBy(asc(runsTable.createdAt))
-        .all()
-        .map(rowToRecord),
-    );
+  async childrenByParent(parentRunId: string): Promise<RunRecord[]> {
+    const rows = await this.readExecutor()
+      .selectFrom('runs')
+      .select(RUN_RECORD_COLUMNS)
+      .where('parent_run_id', '=', parentRunId)
+      .orderBy('created_at', 'asc')
+      .execute();
+    return rows.map(rowToRecord);
   }
 
-  claim(runId: string, instanceId: string, ttlMs: number): Promise<RunRecord | null> {
-    const row = this.db
-      .update(runsTable)
+  async claim(runId: string, instanceId: string, ttlMs: number): Promise<RunRecord | null> {
+    const row = await this.writeExecutor()
+      .updateTable('runs')
       .set({
         status: 'running',
-        leaseInstanceId: instanceId,
-        leaseExpiresAt: Date.now() + ttlMs,
-        leaseEpoch: sql`lease_epoch + 1`,
-        updatedAt: new Date().toISOString(),
+        lease_instance_id: instanceId,
+        lease_expires_at: Date.now() + ttlMs,
+        lease_epoch: sql<number>`lease_epoch + 1`,
+        updated_at: new Date().toISOString(),
       })
-      .where(and(eq(runsTable.runId, runId), eq(runsTable.status, 'queued')))
-      .returning()
-      .get();
-    return Promise.resolve(row ? rowToRecord(row) : null);
+      .where('run_id', '=', runId)
+      .where('status', '=', 'queued')
+      .returning(RUN_RECORD_COLUMNS)
+      .executeTakeFirst();
+    return row === undefined ? null : rowToRecord(row);
   }
 
   transition(runId: string, expectedEpoch: number, patch: RunTransitionPatch): Promise<RunRecord> {
@@ -170,68 +200,66 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     });
   }
 
-  renewLease(runId: string, instanceId: string, ttlMs: number): Promise<boolean> {
-    const row = this.db.get<RunIdRow>(
-      sql`UPDATE runs SET lease_expires_at = ${Date.now() + ttlMs}, updated_at = ${new Date().toISOString()} WHERE run_id = ${runId} AND lease_instance_id = ${instanceId} AND lease_epoch = (SELECT lease_epoch FROM runs WHERE run_id = ${runId}) RETURNING run_id`,
-    );
-    return Promise.resolve(row !== undefined);
+  async renewLease(runId: string, instanceId: string, ttlMs: number): Promise<boolean> {
+    const row = await this.writeExecutor()
+      .updateTable('runs')
+      .set({
+        lease_expires_at: Date.now() + ttlMs,
+        updated_at: new Date().toISOString(),
+      })
+      .where('run_id', '=', runId)
+      .where('lease_instance_id', '=', instanceId)
+      .where('lease_epoch', '=', (eb) =>
+        eb.selectFrom('runs').select('lease_epoch').where('run_id', '=', runId),
+      )
+      .returning('run_id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
-  listClaimable(opts?: { limit?: number; before?: string }): Promise<RunRecord[]> {
-    const conditions = [
-      eq(runsTable.status, 'queued'),
-      isNull(runsTable.parentRunId),
-      notWorkerClaimedRun(),
-    ];
-    if (opts?.before !== undefined) {
-      conditions.push(gt(runsTable.createdAt, opts.before));
-    }
-    return Promise.resolve(
-      this.db
-        .select()
-        .from(runsTable)
-        .where(and(...conditions))
-        .orderBy(asc(runsTable.createdAt))
-        .limit(opts?.limit ?? DEFAULT_LIST_LIMIT)
-        .all()
-        .map(rowToRecord),
-    );
+  async listClaimable(opts?: { limit?: number; before?: string }): Promise<RunRecord[]> {
+    const matching = this.readExecutor()
+      .selectFrom('runs')
+      .select(RUN_RECORD_COLUMNS)
+      .where('status', '=', 'queued')
+      .where('parent_run_id', 'is', null)
+      .where(notWorkerClaimedRunKysely);
+    const scoped =
+      opts?.before === undefined ? matching : matching.where('created_at', '>', opts.before);
+    const rows = await scoped
+      .orderBy('created_at', 'asc')
+      .limit(opts?.limit ?? DEFAULT_LIST_LIMIT)
+      .execute();
+    return rows.map(rowToRecord);
   }
 
-  listDueTimers(opts?: { limit?: number; now?: number }): Promise<RunRecord[]> {
+  async listDueTimers(opts?: { limit?: number; now?: number }): Promise<RunRecord[]> {
     const now = opts?.now ?? Date.now();
-    return Promise.resolve(
-      this.db
-        .select()
-        .from(runsTable)
-        .where(
-          and(
-            eq(runsTable.status, 'waiting'),
-            sql`${runsTable.waitFireAt} IS NOT NULL`,
-            lte(runsTable.waitFireAt, now),
-          ),
-        )
-        .orderBy(asc(runsTable.waitFireAt))
-        .limit(opts?.limit ?? DEFAULT_LIST_LIMIT)
-        .all()
-        .map(rowToRecord),
-    );
+    const rows = await this.readExecutor()
+      .selectFrom('runs')
+      .select(RUN_RECORD_COLUMNS)
+      .where('status', '=', 'waiting')
+      .where('wait_fire_at', 'is not', null)
+      .where('wait_fire_at', '<=', now)
+      .orderBy('wait_fire_at', 'asc')
+      .limit(opts?.limit ?? DEFAULT_LIST_LIMIT)
+      .execute();
+    return rows.map(rowToRecord);
   }
 
-  listWaitingAwait(opts?: { limit?: number }): Promise<RunRecord[]> {
-    return Promise.resolve(
-      this.db
-        .select()
-        .from(runsTable)
-        .where(and(eq(runsTable.status, 'waiting'), sql`${runsTable.wakeKey} IS NOT NULL`))
-        .orderBy(asc(runsTable.updatedAt))
-        .limit(opts?.limit ?? DEFAULT_LIST_LIMIT)
-        .all()
-        .map(rowToRecord),
-    );
+  async listWaitingAwait(opts?: { limit?: number }): Promise<RunRecord[]> {
+    const rows = await this.readExecutor()
+      .selectFrom('runs')
+      .select(RUN_RECORD_COLUMNS)
+      .where('status', '=', 'waiting')
+      .where('wake_key', 'is not', null)
+      .orderBy('updated_at', 'asc')
+      .limit(opts?.limit ?? DEFAULT_LIST_LIMIT)
+      .execute();
+    return rows.map(rowToRecord);
   }
 
-  listStaleRunning(opts?: {
+  async listStaleRunning(opts?: {
     limit?: number;
     now?: number;
     graceMs?: number;
@@ -239,24 +267,20 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const now = opts?.now ?? Date.now();
     const grace = opts?.graceMs ?? DEFAULT_STALE_RUN_GRACE_MS;
     const cutoffIso = new Date(now - grace).toISOString();
-    return Promise.resolve(
-      this.db
-        .select()
-        .from(runsTable)
-        .where(
-          and(
-            eq(runsTable.status, 'running'),
-            isNull(runsTable.parentRunId),
-            sql`(${runsTable.leaseExpiresAt} IS NULL OR ${runsTable.leaseExpiresAt} < ${now - grace})`,
-            lt(runsTable.updatedAt, cutoffIso),
-            notWorkerClaimedRun(),
-          ),
-        )
-        .orderBy(asc(runsTable.updatedAt))
-        .limit(opts?.limit ?? DEFAULT_LIST_LIMIT)
-        .all()
-        .map(rowToRecord),
-    );
+    const rows = await this.readExecutor()
+      .selectFrom('runs')
+      .select(RUN_RECORD_COLUMNS)
+      .where('status', '=', 'running')
+      .where('parent_run_id', 'is', null)
+      .where((eb) =>
+        eb.or([eb('lease_expires_at', 'is', null), eb('lease_expires_at', '<', now - grace)]),
+      )
+      .where('updated_at', '<', cutoffIso)
+      .where(notWorkerClaimedRunKysely)
+      .orderBy('updated_at', 'asc')
+      .limit(opts?.limit ?? DEFAULT_LIST_LIMIT)
+      .execute();
+    return rows.map(rowToRecord);
   }
 }
 

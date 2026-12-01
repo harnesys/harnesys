@@ -36,6 +36,15 @@ export interface RunEventsTable {
   conversational: Generated<number>;
 }
 
+export interface EventClaimsTable {
+  run_id: string;
+  node_id: string;
+  lease_epoch: Generated<number>;
+  lease_until: string;
+  token: string;
+  done_at: string | null;
+}
+
 export interface ThreadsTable {
   id: string;
   org_id: string;
@@ -61,5 +70,6 @@ export interface ThreadsTable {
 export interface OrgDB {
   runs: RunsTable;
   run_events: RunEventsTable;
+  event_claims: EventClaimsTable;
   threads: ThreadsTable;
 }

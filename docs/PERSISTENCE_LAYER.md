@@ -549,6 +549,12 @@ P2 and P4 are per-domain swaps, so each phase ships independently. Until a domai
 the Postgres provider refuses to serve it through a port-level `UnsupportedOnThisDeployment`
 error, which the API maps to `503` with the feature name.
 
+P2 progress: the run-event reads run on Kysely and its batched writes stay on the synchronous
+transaction-scoped writer; the run-lifecycle reads (`get`, `activeByThread`, `childrenByParent`,
+`claim`, `renewLease`, `listClaimable`, `listDueTimers`, `listWaitingAwait`, `listStaleRunning`)
+run on Kysely (P2.4a), while `create`/`transition` keep the Drizzle write path until the
+run-event write conversion.
+
 ### 11.1 Checkers and automated fixes
 
 `biome check --write --unsafe` removes unused imports, variables, and members, and applies those
@@ -606,6 +612,8 @@ Debt found while migrating, to close by P4:
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
 | Memory use cases run direct database statements between model calls; they no longer open their own transactions, but the statements are not behind the accessor | `consolidate`/`reflect`/`promote` use cases | P2.4 |
+| Run lifecycle `create`/`transition` still read back and write through Drizzle; `appendWithinTx` is Drizzle-only | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P2.4 |
+| The worker-claim guard has a Kysely and a Drizzle form in one owner; the Drizzle form remains for `recover-orphaned-runs.ts` | `worker-claims.ts` | P4 |
 | Teardown closes neither the writer nor the reader and leaves `-wal`/`-shm` behind | `org-sqlite-session.ts`, `host-fs-layout.adapter.ts` | P0.5 |
 
 ### 11.3 Phase performance gate
