@@ -54,11 +54,6 @@ export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
   }
 
   private withStore<T>(orgId: string, fn: (store: AddonJobStateStore) => T): T {
-    const session = openOrgSqlite(this.layout, orgId);
-    try {
-      return fn(new AddonJobStateStore(session.sqlite));
-    } finally {
-      session.close();
-    }
+    return fn(new AddonJobStateStore(openOrgSqlite(this.layout, orgId).sqlite));
   }
 }

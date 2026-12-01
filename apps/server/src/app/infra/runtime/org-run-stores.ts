@@ -15,7 +15,7 @@ import {
   embedModelIdOf,
   triageRubricOf,
 } from '../memory/org-memory-settings.store.ts';
-import type { OrgSqliteDb, OrgSqliteSession } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgSqliteDb, OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
 import { createApprovalReconcile } from './approval-reconcile.ts';
 import { handleAgentMentions } from './group-mentions.ts';
 import { observeRunTerminal } from './observe-run-terminal.ts';
@@ -30,7 +30,7 @@ import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 import { withWaitGateSignal } from './wait-ticker.ts';
 
 export interface OrgRunStores {
-  runEvents: RunEventStore;
+  runEvents: SqliteRunEventStore;
   runLifecycle: RunLifecycleStore;
   reconcileApprovals: () => Promise<void>;
   shouldReap: (record: RunRecord) => Promise<boolean>;
@@ -42,7 +42,7 @@ export interface OrgParkRuntimeDeps {
 
 export function createOrgRunStores(
   deps: OrgRuntimeDeps,
-  session: OrgSqliteSession,
+  session: OrgSqliteHandle,
   parkRuntime?: OrgParkRuntimeDeps,
   onAppend?: RunEventAppendListener,
 ): OrgRunStores {
@@ -204,7 +204,7 @@ function modelCoordsOf(deps: OrgRuntimeDeps) {
 
 function buildConsolidationUseCase(
   deps: OrgRuntimeDeps,
-  session: OrgSqliteSession,
+  session: OrgSqliteHandle,
   modelsPort: ReturnType<typeof createOrgModelsPort>,
   runEvents: RunEventStore,
 ): ConsolidateThreadUseCase {

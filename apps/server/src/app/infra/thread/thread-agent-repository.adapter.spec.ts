@@ -8,7 +8,7 @@ import type { SessionEvent } from 'harnesys';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
-import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { invalidateOrgSqliteCache, openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { agentsTable } from '../org-sqlite/schema/agents.ts';
 import { SqliteRunLifecycleStore } from '../runtime/sqlite-run-lifecycle.adapter.ts';
 import { ThreadAgentRepositoryAdapter } from './thread-agent-repository.adapter.ts';
@@ -99,6 +99,7 @@ describe('thread agent membership and run agent snapshot', () => {
   });
 
   afterEach(() => {
+    invalidateOrgSqliteCache(layout, ORG_ID);
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -159,22 +160,18 @@ describe('thread agent membership and run agent snapshot', () => {
   test('a created run stores the agent reference and its name snapshot', async () => {
     threadRepo().insert(threadOf('thread-1'));
     const session = openOrgSqlite(layout, ORG_ID);
-    try {
-      const lifecycle = new SqliteRunLifecycleStore(
-        session.db,
-        (_tx, _runId, _threadId, _events): SessionEvent[] => [],
-      );
-      await lifecycle.create({
-        runId: 'run-1',
-        threadId: 'thread-1',
-        agentId: AGENT_A,
-        agentName: 'alpha',
-      });
-      const record = await lifecycle.get('run-1');
-      expect(record?.agentId).toBe(AGENT_A);
-      expect(record?.agentName).toBe('alpha');
-    } finally {
-      session.close();
-    }
+    const lifecycle = new SqliteRunLifecycleStore(
+      session.db,
+      (_tx, _runId, _threadId, _events): SessionEvent[] => [],
+    );
+    await lifecycle.create({
+      runId: 'run-1',
+      threadId: 'thread-1',
+      agentId: AGENT_A,
+      agentName: 'alpha',
+    });
+    const record = await lifecycle.get('run-1');
+    expect(record?.agentId).toBe(AGENT_A);
+    expect(record?.agentName).toBe('alpha');
   });
 });

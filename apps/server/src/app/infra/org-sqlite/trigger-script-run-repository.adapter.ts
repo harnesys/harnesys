@@ -48,11 +48,6 @@ export class TriggerScriptRunRepositoryAdapter extends TriggerScriptRunRepositor
   }
 
   private withStore<T>(orgId: string, fn: (store: TriggerScriptRunStore) => T): T {
-    const session = openOrgSqlite(this.layout, orgId);
-    try {
-      return fn(new TriggerScriptRunStore(session.sqlite));
-    } finally {
-      session.close();
-    }
+    return fn(new TriggerScriptRunStore(openOrgSqlite(this.layout, orgId).sqlite));
   }
 }

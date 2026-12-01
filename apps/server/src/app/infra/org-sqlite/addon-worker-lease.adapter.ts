@@ -24,11 +24,6 @@ export class AddonWorkerLeaseAdapter extends AddonWorkerLeasePort {
   }
 
   private withStore<T>(orgId: string, fn: (store: AddonWorkerLeaseStore) => T): T {
-    const session = openOrgSqlite(this.layout, orgId);
-    try {
-      return fn(new AddonWorkerLeaseStore(session.sqlite));
-    } finally {
-      session.close();
-    }
+    return fn(new AddonWorkerLeaseStore(openOrgSqlite(this.layout, orgId).sqlite));
   }
 }

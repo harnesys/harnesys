@@ -154,89 +154,84 @@ async function runPlaced(
   const agentsResolve = placedAgentsResolve(deps, orgId);
 
   const orgSession = openOrgSqlite(deps.layout, orgId);
+  const plugin = deps.plugins === undefined ? undefined : await wireOrgPlugins(deps.plugins, orgId);
+  const { registrations: packRegistrations } = wireOrgPacks({
+    ...placedWireDeps(deps, orgId, orgSession.db),
+    ...(plugin !== undefined ? { baseRegistry: () => plugin.makeRegistry() } : {}),
+  });
+  const prepared = prepareWorkerTargetOf(deps, orgId, envelope, agent);
+  const process = await ensurePlacedProcessHandled({
+    deps,
+    runInput: input,
+    orgId,
+    log,
+    preparedPaths: prepared.paths,
+  });
+  if (process === undefined) {
+    return;
+  }
+  const skills = await runSkillsOf(deps, plugin, orgId, prepared);
+  const state = new SqliteRuntimeState(envelope.threadId, envelope.runId, orgSession.db);
+  const { claimer, engine, runtime } = await createPlacedRunStack({
+    deps,
+    orgId,
+    agentId: envelope.agentId,
+    ...(agent.name ? { agentName: agent.name } : {}),
+    agentSources: agent,
+    threadId: envelope.threadId,
+    agentDef,
+    prepared,
+    modelsPort,
+    agentsResolve,
+    packRegistrations,
+    lifecycle,
+    events,
+    feed,
+    instanceId,
+    state,
+    ...(plugin !== undefined ? { plugin } : {}),
+    ...(skills !== undefined ? { skills } : {}),
+    ...(process !== undefined ? { process } : {}),
+  });
+  active.stopEngine = () => engine.stop();
+
+  const forwarder = await startPlacedForwarder({
+    input,
+    envelope,
+    agentName: agent.name,
+    events,
+    lifecycle,
+    feed,
+    sendFrame,
+    active,
+  });
+  const session = runtime.session(agentDef, {
+    state,
+    permissions: prepared.permissions,
+    paths: {
+      allow: prepared.paths.allow,
+      cwd: prepared.paths.cwd,
+      threadDir: prepared.threadDir,
+    },
+  });
+  wirePlacedResponder({ active, envelope, session });
+
   try {
-    const plugin =
-      deps.plugins === undefined ? undefined : await wireOrgPlugins(deps.plugins, orgId);
-    const { registrations: packRegistrations } = wireOrgPacks({
-      ...placedWireDeps(deps, orgId, orgSession.db),
-      ...(plugin !== undefined ? { baseRegistry: () => plugin.makeRegistry() } : {}),
-    });
-    const prepared = prepareWorkerTargetOf(deps, orgId, envelope, agent);
-    const process = await ensurePlacedProcessHandled({
-      deps,
-      runInput: input,
-      orgId,
-      log,
-      preparedPaths: prepared.paths,
-    });
-    if (process === undefined) {
+    if (active.cancelled) {
       return;
     }
-    const skills = await runSkillsOf(deps, plugin, orgId, prepared);
-    const state = new SqliteRuntimeState(envelope.threadId, envelope.runId, orgSession.db);
-    const { claimer, engine, runtime } = await createPlacedRunStack({
-      deps,
-      orgId,
-      agentId: envelope.agentId,
-      ...(agent.name ? { agentName: agent.name } : {}),
-      agentSources: agent,
-      threadId: envelope.threadId,
-      agentDef,
-      prepared,
-      modelsPort,
-      agentsResolve,
-      packRegistrations,
-      lifecycle,
-      events,
-      feed,
-      instanceId,
-      state,
-      ...(plugin !== undefined ? { plugin } : {}),
-      ...(skills !== undefined ? { skills } : {}),
-      ...(process !== undefined ? { process } : {}),
-    });
-    active.stopEngine = () => engine.stop();
-
-    const forwarder = await startPlacedForwarder({
-      input,
-      envelope,
-      agentName: agent.name,
-      events,
-      lifecycle,
-      feed,
-      sendFrame,
-      active,
-    });
-    const session = runtime.session(agentDef, {
-      state,
-      permissions: prepared.permissions,
-      paths: {
-        allow: prepared.paths.allow,
-        cwd: prepared.paths.cwd,
-        threadDir: prepared.threadDir,
-      },
-    });
-    wirePlacedResponder({ active, envelope, session });
-
-    try {
-      if (active.cancelled) {
-        return;
-      }
-      claimer.kick();
-      await awaitTerminal(lifecycle, envelope.runId, () => active.cancelled);
-    } finally {
-      active.respond = null;
-      forwarder.stop();
-      claimer.stop();
-      engine.stop();
-      await Promise.resolve(runtime.close());
-      await plugin?.close();
-      wipeSecrets(secretValues);
-      wipeSecrets(resolved);
-      log.info({ orgId, runId: envelope.runId }, 'placed run finished');
-    }
+    claimer.kick();
+    await awaitTerminal(lifecycle, envelope.runId, () => active.cancelled);
   } finally {
-    orgSession.close();
+    active.respond = null;
+    forwarder.stop();
+    claimer.stop();
+    engine.stop();
+    await Promise.resolve(runtime.close());
+    await plugin?.close();
+    wipeSecrets(secretValues);
+    wipeSecrets(resolved);
+    log.info({ orgId, runId: envelope.runId }, 'placed run finished');
   }
 }
 

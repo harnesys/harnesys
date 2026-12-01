@@ -45,11 +45,6 @@ export class AddonBindingRepositoryAdapter extends BindingRepositoryPort {
   }
 
   private withStore<T>(orgId: string, fn: (store: AddonBindingStore) => T): T {
-    const session = openOrgSqlite(this.layout, orgId);
-    try {
-      return fn(new AddonBindingStore(session.sqlite));
-    } finally {
-      session.close();
-    }
+    return fn(new AddonBindingStore(openOrgSqlite(this.layout, orgId).sqlite));
   }
 }

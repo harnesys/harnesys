@@ -27,7 +27,6 @@ import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { trace } from '../../libs/trace.ts';
 import {
-  type OrgSqliteSession,
   openOrgSqlite,
   withOrgSqlite,
   withOrgSqliteAsync,
@@ -47,7 +46,6 @@ import { searchKnowledgeFts, searchKnowledgeVector } from './knowledge-search.ts
 import { KnowledgeSourceWatch } from './knowledge-source-watch.ts';
 
 interface OrgRuntime {
-  session: OrgSqliteSession;
   indexRepo: SqliteKnowledgeIndexRepo;
   indexer: KnowledgeIndexer;
   embeddings: StudioEmbeddings;
@@ -255,8 +253,8 @@ export class KnowledgeAdapter
       existing.refCount += 1;
       return existing;
     }
-    const session = openOrgSqlite(this.layout, orgId);
-    const indexRepo = new SqliteKnowledgeIndexRepo(session.db);
+    const handle = openOrgSqlite(this.layout, orgId);
+    const indexRepo = new SqliteKnowledgeIndexRepo(handle.db);
     const embeddings = new StudioEmbeddings(this.embeddingsDeps(orgId));
     const embeddingsDeps = this.embeddingsDeps(orgId);
     const indexer = new KnowledgeIndexer(indexRepo, {
@@ -277,7 +275,6 @@ export class KnowledgeAdapter
       events: this.events,
     });
     const runtime: OrgRuntime = {
-      session,
       indexRepo,
       indexer,
       embeddings,

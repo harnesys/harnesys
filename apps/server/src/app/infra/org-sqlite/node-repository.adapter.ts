@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { ConflictException, Injectable } from '@harnesys/brix';
 import type { NodeStatus } from '@harnesys/contracts';
@@ -138,10 +138,14 @@ export class NodeRepositoryAdapter extends NodeRepository {
 
   exportDbBytes(orgId: string): Uint8Array {
     const path = this.layout.orgDbPath(orgId);
-    if (!existsSync(path)) {
-      throw new ConflictException(`org.db missing for ${orgId}`);
+    try {
+      return new Uint8Array(readFileSync(path));
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        throw new ConflictException(`org.db missing for ${orgId}`);
+      }
+      throw error;
     }
-    return new Uint8Array(readFileSync(path));
   }
 
   importDbBytes(orgId: string, bytes: Uint8Array): void {
@@ -149,9 +153,9 @@ export class NodeRepositoryAdapter extends NodeRepository {
     const path = this.layout.orgDbPath(orgId);
     const tmp = `${path}.promote-tmp`;
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    invalidateOrgSqliteCache(this.layout, orgId);
     writeFileSync(tmp, bytes);
     renameSync(tmp, path);
-    invalidateOrgSqliteCache(this.layout, orgId);
   }
 }
 

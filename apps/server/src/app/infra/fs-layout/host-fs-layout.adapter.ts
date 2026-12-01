@@ -5,6 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { Configuration, Inject, Injectable, Logger } from '@harnesys/brix';
 import type { AppConfig } from '../../../config.schema.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { invalidateOrgSqliteCache } from '../org-sqlite/org-sqlite-session.ts';
 
 const HOME_DIR_NAME = '.harnesys';
 const CONFIG_FILE = 'config.json';
@@ -333,6 +334,7 @@ export class HostFsLayoutAdapter extends HostFsLayoutPort {
   removeOrgDir(orgId: string): void {
     const dir = resolve(this.orgDir(orgId));
     assertInside(join(this.root, ORGS_DIR), dir);
+    invalidateOrgSqliteCache(this, orgId);
     if (existsSync(dir)) {
       rmSync(dir, { recursive: true, force: true });
     }

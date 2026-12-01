@@ -69,10 +69,6 @@ export class SqliteModelQuota implements ModelQuotaPort {
     this.persistKey(key);
   }
 
-  close(): void {
-    this.sqlite.close();
-  }
-
   private ensureLoaded(key: string): void {
     if (this.loadedKeys.has(key)) {
       return;

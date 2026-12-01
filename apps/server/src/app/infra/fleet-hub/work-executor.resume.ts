@@ -132,60 +132,56 @@ async function runResumed(
   const agentsResolve = placedAgentsResolve(deps, orgId);
 
   const orgSession = openOrgSqlite(deps.layout, orgId);
-  try {
-    const state = new SqliteRuntimeState(envelope.threadId, runId, orgSession.db);
-    if (!(await isResumableSnapshot(state, resume, input))) {
-      return;
-    }
-    const env = await prepareResumedTarget(deps, orgId, envelope, agent, orgSession.db);
-    const { claimer, engine, runtime } = await createPlacedRunStack({
-      deps,
-      orgId,
-      agentId: envelope.agentId,
-      ...(agent.name ? { agentName: agent.name } : {}),
-      agentSources: agent,
-      threadId: envelope.threadId,
-      agentDef,
-      prepared: env.prepared,
-      modelsPort,
-      agentsResolve,
-      packRegistrations: env.packRegistrations,
-      lifecycle,
-      events,
-      feed,
-      instanceId,
-      state,
-      ...(env.plugin !== undefined ? { plugin: env.plugin } : {}),
-      ...(env.skills !== undefined ? { skills: env.skills } : {}),
-      ...(env.process !== undefined ? { process: env.process } : {}),
-    });
-    active.stopEngine = () => engine.stop();
-    await parkRestoredRun({
-      lifecycle,
-      events,
-      envelope,
-      agentName: agent.name,
-      askId: resume.askId,
-      relayLastSeq: input.relayLastSeq,
-    });
-    await deliverResume({
-      active,
-      log,
-      agentDef,
-      agentName: agent.name,
-      envelope,
-      input,
-      stack: { claimer, engine, runtime, state },
-      lifecycle,
-      feed,
-      prepared: env.prepared,
-      state,
-    });
-    wipeSecrets(secretValues);
-    wipeSecrets(resolved);
-  } finally {
-    orgSession.close();
+  const state = new SqliteRuntimeState(envelope.threadId, runId, orgSession.db);
+  if (!(await isResumableSnapshot(state, resume, input))) {
+    return;
   }
+  const env = await prepareResumedTarget(deps, orgId, envelope, agent, orgSession.db);
+  const { claimer, engine, runtime } = await createPlacedRunStack({
+    deps,
+    orgId,
+    agentId: envelope.agentId,
+    ...(agent.name ? { agentName: agent.name } : {}),
+    agentSources: agent,
+    threadId: envelope.threadId,
+    agentDef,
+    prepared: env.prepared,
+    modelsPort,
+    agentsResolve,
+    packRegistrations: env.packRegistrations,
+    lifecycle,
+    events,
+    feed,
+    instanceId,
+    state,
+    ...(env.plugin !== undefined ? { plugin: env.plugin } : {}),
+    ...(env.skills !== undefined ? { skills: env.skills } : {}),
+    ...(env.process !== undefined ? { process: env.process } : {}),
+  });
+  active.stopEngine = () => engine.stop();
+  await parkRestoredRun({
+    lifecycle,
+    events,
+    envelope,
+    agentName: agent.name,
+    askId: resume.askId,
+    relayLastSeq: input.relayLastSeq,
+  });
+  await deliverResume({
+    active,
+    log,
+    agentDef,
+    agentName: agent.name,
+    envelope,
+    input,
+    stack: { claimer, engine, runtime, state },
+    lifecycle,
+    feed,
+    prepared: env.prepared,
+    state,
+  });
+  wipeSecrets(secretValues);
+  wipeSecrets(resolved);
 }
 
 async function isResumableSnapshot(

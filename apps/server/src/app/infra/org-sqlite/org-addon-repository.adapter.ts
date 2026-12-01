@@ -69,11 +69,6 @@ export class OrgAddonRepositoryAdapter extends OrgAddonRepositoryPort {
   }
 
   private withStore<T>(orgId: string, fn: (store: OrgAddonStore) => T): T {
-    const session = openOrgSqlite(this.layout, orgId);
-    try {
-      return fn(new OrgAddonStore(session.sqlite));
-    } finally {
-      session.close();
-    }
+    return fn(new OrgAddonStore(openOrgSqlite(this.layout, orgId).sqlite));
   }
 }

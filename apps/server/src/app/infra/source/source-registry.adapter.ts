@@ -19,7 +19,7 @@ import {
 } from '../../domain/source/source-registry.port.ts';
 import { sources } from '../org-sqlite/org.schema.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
-import { configureOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { configureSqlite } from '../sqlite/configure-sqlite.ts';
 import {
   asVisibility,
   parseAvailability,
@@ -243,7 +243,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
       this.layout.ensureOrgDir(orgId);
     }
     const sqlite = new Database(path, { create: true });
-    configureOrgSqlite(sqlite);
+    configureSqlite(sqlite);
     ensureOrgSchema(
       (sql) => {
         sqlite.exec(sql);

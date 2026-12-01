@@ -41,11 +41,6 @@ export class AddonTransportBindingRepositoryAdapter extends AddonTransportBindin
   }
 
   private withStore<T>(orgId: string, fn: (store: AddonTransportBindingStore) => T): T {
-    const session = openOrgSqlite(this.layout, orgId);
-    try {
-      return fn(new AddonTransportBindingStore(session.sqlite));
-    } finally {
-      session.close();
-    }
+    return fn(new AddonTransportBindingStore(openOrgSqlite(this.layout, orgId).sqlite));
   }
 }

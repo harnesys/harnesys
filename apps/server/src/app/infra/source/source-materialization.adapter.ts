@@ -20,7 +20,7 @@ import {
   sourceMaterializations,
 } from '../org-sqlite/org.schema.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
-import { configureOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { configureSqlite } from '../sqlite/configure-sqlite.ts';
 
 @Injectable()
 export class SourceMaterializationAdapter extends SourceMaterializationPort {
@@ -252,7 +252,7 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
       this.layout.ensureOrgDir(orgId);
     }
     const sqlite = new Database(path, { create: true });
-    configureOrgSqlite(sqlite);
+    configureSqlite(sqlite);
     ensureOrgSchema(
       (sql) => {
         sqlite.exec(sql);

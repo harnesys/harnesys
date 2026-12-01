@@ -67,11 +67,6 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
   }
 
   private withStore<T>(orgId: string, fn: (store: AddonTriggerInstanceStore) => T): T {
-    const session = openOrgSqlite(this.layout, orgId);
-    try {
-      return fn(new AddonTriggerInstanceStore(session.sqlite));
-    } finally {
-      session.close();
-    }
+    return fn(new AddonTriggerInstanceStore(openOrgSqlite(this.layout, orgId).sqlite));
   }
 }
