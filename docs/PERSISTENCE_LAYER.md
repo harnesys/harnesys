@@ -1,10 +1,10 @@
 # Persistence layer: SQLite and Postgres
 
 Status: phase 0 implemented on this branch (section 5); P1 and later are proposals. Decided:
-delivery shape is `docker compose` with a bundled Postgres (section 9), tenancy is one database per
-org in v1, the query layer is Kysely (section 3), and phase 0 ships before any provider work
-(section 15). Open: the scope of the first Postgres build (section 7) and the cutover timing
-(section 14).
+delivery shape is `docker compose` with a bundled Postgres (section 9), all persistence lives in
+one Postgres database scoped by `org_id` (sections 7 and 10), the query layer is Kysely
+(section 3), and production moves to Postgres by a clean deploy plus an import of the exported
+org database, with no in-place migration (section 10.1).
 
 The layer has to do two jobs at once: run on SQLite for the desktop build and on Postgres for the
 enterprise Docker build, and stop the stall that appears with more than ten concurrent agents.
@@ -271,12 +271,14 @@ transaction variant taking an async callback.
 
 | Tier | Stores | First Postgres build |
 |---|---|---|
-| 1 | `org.db`, `identity.db` | Required |
-| 2 | `machine.db` (presets, eula, plugin catalog), secrets | Required if the enterprise image is stateless |
-| 3 | addon `data.db`, per-source databases, knowledge FTS, memory | Deferred; gated with an explicit "not available on this deployment" error |
+| 1 | org tables, identity tables | Required |
+| 2 | machine tables (presets, eula, plugin catalog, settings), secrets | Required: the Postgres container is stateless |
+| 3 | addon `data.db`, per-source databases, knowledge FTS and vectors, memory | Deferred to P6; until then file-backed on a volume and gated with an explicit "not available on this deployment" error |
 
-Tier 3 stays file-backed on a volume. A feature that is not migrated must fail with an actionable
-message, never with an empty result.
+The target state is every store in the database. Tier 3 is the remainder: each add-on schema and each
+per-source database becomes tables keyed by `org_id`, FTS becomes `tsvector`, vectors become
+`pgvector`, memory becomes rows. Until P6 those paths stay file-backed and fail with an actionable
+message on Postgres, never with an empty result.
 
 ## 8. Capability parity
 
@@ -325,9 +327,9 @@ Rules:
 - Vectors are dimension-bound for indexing, not only for the model: HNSW on `vector` accepts up
   to 2000 dimensions, `halfvec` up to 4000, `bit` up to 64000. A model with a larger `dim` needs a
   different column type or a separate table, not just a reindex job.
-- `CREATE EXTENSION vector` needs a superuser: pgvector is not a trusted extension, so a
-  `CREATEDB` role cannot install it. Install it into `template1` once, or at org provisioning as
-  the cluster owner; org databases inherit it from the template.
+- `CREATE EXTENSION vector` needs a superuser: pgvector is not a trusted extension, so the
+  `harnesys` role cannot install it. Install it once into the `harnesys` database as the cluster
+  owner; one database means one extension, not one per tenant.
 - The conformance suite runs the same fixtures against both adapters. Text search is compared as a
   set intersection of document ids for a fixed query with a fixed analyzer, not as rank order: FTS5
   `bm25` and Postgres `ts_rank` order differently by design. The analyzer language is explicit
@@ -372,11 +374,21 @@ Rules:
 
 Tenancy:
 
-- v1 is `TENANCY=database`, one database per org. It requires `CREATEDB`; the compose Postgres user
-  owns the cluster, so the default install has it.
-- `TENANCY=schema` (one database, `kysely.withSchema('org_<id>')` per session, no `search_path`) is
-  deferred. The session factory takes a tenant resolver from P1, so adding it later is an adapter
-  change. Managed Postgres that forbids `CREATEDB` (Supabase) is unsupported in v1 and documented.
+- One database, `harnesys`. Every org table carries `org_id NOT NULL`, and each index and unique
+  constraint is prefixed by it. Identity, machine tables, presets, eula consents, plugin catalog, and
+  secrets live in the same database in their own tables. No `CREATEDB`, one connection pool, one
+  migration set, `CREATE EXTENSION vector` once.
+- The org scope is applied by the session: `openOrg(orgId)` returns a handle whose queries are
+  filtered by `org_id`, and the adapter test asserts that no org query runs without it. A missing
+  predicate is a cross-tenant read, which is why the filter belongs to the session and not to each
+  caller.
+- SQLite keeps the current file split (`org.db` per org, `identity.db`, `machine.db`). The org
+  schema still carries `org_id` with a constant value per file, so both dialects run the same Kysely
+  queries and a copy into Postgres is a straight row copy. A single-file SQLite mode is possible
+  later without a schema change; it is not v1, because file-per-org isolates a corrupt org and keeps
+  the SQLite writer lock per org.
+- Schema-per-org (`kysely.withSchema`) stays available as a future isolation level behind the same
+  session factory. It is not a configuration switch in v1.
 
 ## 10. Data portability and cutover
 
@@ -385,7 +397,7 @@ and an export crosses dialects.
 
 | Port | SQLite | Postgres | Use |
 |---|---|---|---|
-| `PhysicalBackupPort` | `VACUUM INTO` (today `org-db.adapter.ts:55-59`) | `pg_dump` per org database | Restore after a failed migration |
+| `PhysicalBackupPort` | `VACUUM INTO` (today `org-db.adapter.ts:55-59`) | `pg_dump` of the one database | Restore after a failed migration |
 | `OrgSnapshotPort` | NDJSON bundle | NDJSON bundle | Desktop to server, version upgrades |
 
 Bundle format:
@@ -396,20 +408,29 @@ Bundle format:
 - `data.tgz` for attachments and workspace files, as the current backup already does.
 - No FTS tables, no vector columns, no `sqlite_sequence`; those are rebuilt after import.
 
-Import runs into an empty database, in one transaction, verifies counts and checksums, seeds the
-ledger at the bundle's schema version, rebuilds FTS, and starts re-embedding in the background.
-A failed import discards the target org, so the operation is all-or-nothing.
+Import runs into an empty org, in one transaction, verifies counts and checksums, seeds the ledger at
+the bundle's schema version, rebuilds FTS, and starts re-embedding in the background. A failed import
+discards the target org, so the operation is all-or-nothing; other orgs in the same database are
+never touched.
 
-Cutover sequence for desktop relay to a Postgres server:
+Cutover sequence from a SQLite instance to a Postgres server is a clean deploy plus one import, not
+an in-place migration. The operator exports the org database from the UI (the existing download),
+deploys the new stack empty, and imports the file with one command:
 
 1. Drain: stop accepting new runs, wait for active runs to finish or park them.
-2. Export the org bundle and the identity bundle (users, memberships, invites).
-3. Create the org on the server, import both bundles, then verify with the report.
-4. Re-issue node tokens, invalidate sessions, re-register fleet workers.
-5. Point the desktop at the server as a client or retire it.
+2. Download `org.db` from the UI. This file is the source of truth for the import.
+3. Deploy the new stack with Postgres, start it, and create the admin account and the org with the
+   same id as the file.
+4. Run `harnesys restore-org --file org.db --org <id>`. It reads the exported SQLite file table by
+   table, writes rows with `org_id`, verifies counts, rebuilds FTS and vectors, and reports what it
+   imported.
+5. Sign in again, re-enter integration secrets, re-issue node tokens, re-register workers. Identity
+   sessions, fleet tokens, and secrets are not imported.
 
-Identity sessions and fleet tokens are not exported. A copy of running state is not exported either:
-runs must be drained before export, and the export refuses while a lease is active.
+The import is idempotent per org: it refuses a non-empty target unless `--replace` is passed, and
+`--replace` clears the org's rows in one transaction before writing. There is no migration tool for
+the other direction; the old instance keeps its files and stays the rollback until the import report
+is accepted.
 
 ### 10.1 Dokploy: an existing SQLite instance on a host that already runs Postgres
 
@@ -422,32 +443,27 @@ Two placements are possible on a host whose compose file already runs Postgres f
 | Option | What changes | Cost | Risk |
 |---|---|---|---|
 | Separate `harnesys-postgres` service | One more service on the same compose network, `pgvector/pgvector:pg18` | About 150 MB RAM | None for the other project |
-| Reuse the existing cluster | Switch that service to `pgvector/pgvector:pg18`, add a `harnesys` role with `CREATEDB` | No extra container | The other project's database restarts once, and its Postgres upgrades now gate on Harnesys |
+| Reuse the existing cluster | Add a `harnesys` database and role, `CREATE EXTENSION vector` once | No extra container | The other project's Postgres upgrades now gate on Harnesys |
 
-Default is the separate service. When the existing cluster is disposable (development data, image
-already being replaced) and carries `pgvector`, reuse it: switch the image once, `CREATE EXTENSION
-vector` once as a superuser, and add a dedicated `harnesys` role with `CREATEDB`. Do not lend the
-other project's role to Harnesys; ownership of the org databases should be separable.
+Default is the separate service. Reusing an existing cluster needs only a database and a role: no
+`CREATEDB`, no per-org database, no image change unless the cluster lacks pgvector.
 
-Steps, after P4:
+Steps, after P4 (a fresh deployment, not an in-place migration):
 
-1. `docker compose stop app`. No writers remain.
-2. Back up the whole data volume (`/data`): org databases, files, `master.key`. This backup is the
-   rollback.
-3. Create the role and database:
-   `CREATE ROLE harnesys LOGIN PASSWORD '<secret>' CREATEDB; CREATE DATABASE harnesys OWNER harnesys;`
-   and, when the cluster is shared, `CREATE EXTENSION vector;` as a superuser.
-4. Run the importer inside the app image with the volume mounted:
-   `harnesys migrate-to-postgres --data /data --url "$DATABASE_URL"`. The command exports the
-   logical bundle from SQLite, imports it into Postgres, verifies counts and checksums, and writes
-   `deployment.json` only after the report passes.
-5. Start the app with `DATABASE_URL`; `/health` must report `db.provider=postgres`. Sign in, open
-   each org, check issues, threads, and recent runs.
-6. Keep `/data` for one release cycle. Rollback is the previous image without `DATABASE_URL`.
+1. Deploy the new compose stack. Postgres starts empty; the app creates its schema on first boot.
+2. Export `org.db` from the old instance (the existing download button) and keep the old volume as
+   the rollback.
+3. Create the admin account and the org on the new instance, then run
+   `harnesys restore-org --file org.db --org <id>` inside the app container. The command imports the
+   rows, verifies counts, and rebuilds FTS and vectors.
+4. `/health` must report `db.provider=postgres`. Sign in, check issues, threads, runs, and uploaded
+   files.
+5. Re-enter integration secrets and re-enroll workers; sessions and tokens are not portable.
 
-What does not move: sessions and fleet tokens (sign in again, re-enroll workers), and every file
-under `/data` (attachments, workspaces, skills, toolchains). Those stay on the volume and keep being
-served from it; only rows move. Identity (`identity.db`) moves in step 4 as part of the same run.
+What does not move: sessions, fleet tokens, and integration secrets (enter them again), and every
+file under `/data` (attachments, workspaces, skills, toolchains). Those stay on the volume and keep
+being served from it. Identity users are re-created by signing up; with one client there is nothing
+to carry over that the org import does not already contain.
 
 
 ## 11. Phases
@@ -460,6 +476,7 @@ served from it; only rows move. Identity (`identity.db`) moves in step 4 as part
 | P3 | Postgres provider for Tier 1 and 2; dialect switch in config | Server boots against Postgres; parity fixtures pass |
 | P4 | Remaining domains on Kysely; delete Drizzle and `OrgSqliteDb` | `rg` gate in section 12 is clean |
 | P5 | Benchmark report; the collaboration plan resumes on the new layer | Section 12 targets met |
+| P6 | Tier 3 stores become tables: addon data, per-source databases, knowledge FTS and vectors, memory | No file-backed store left in the Postgres deployment |
 
 P2 and P4 are per-domain swaps, so each phase ships independently. Until a domain is migrated,
 the Postgres provider refuses to serve it through a port-level `UnsupportedOnThisDeployment`
@@ -506,8 +523,10 @@ Rules for P0 through P4:
   questions; `deployment.json` records the mode, and a second boot with a different mode refuses
   to start.
 - Existing SQLite orgs open without a data migration at every phase.
-- A desktop org exported and imported into an empty Postgres database passes the checksum report,
-  and the reindex job rebuilds FTS and vectors.
+- A desktop org exported and imported into an empty Postgres instance with `harnesys restore-org`
+  passes the checksum report, and the reindex job rebuilds FTS and vectors.
+- No file-backed store remains in the Postgres deployment except attachments, workspaces, skills,
+  and toolchains under `/data`; Tier 3 tables land in P6.
 - Transaction isolation: two concurrent `@Transactional` calls for the same org commit separately,
   and a transaction opened for org A never reuses a handle for org B (both specs run on SQLite and
   Postgres).
@@ -529,12 +548,12 @@ Rules for P0 through P4:
 | Cutover with in-flight runs | Export refuses while a lease is active; drain step precedes export (section 10). |
 | Two artifacts drift (desktop and server features) | One code path, same migrations ledger, capability flags instead of build-specific branches. |
 | Bundled Postgres lifecycle (backup, major upgrade) | Pinned major, `pg_dump` before upgrade, scheduled dumps with retention, documented restore drill. |
-| Managed Postgres without `CREATEDB` | Unsupported in v1, stated in the deployment guide; `TENANCY=schema` seam reserved in the session factory. |
+| A query forgets `org_id` in the shared database | The scope lives in the session, not the caller; a spec fails if an org table is queried without the predicate, and every unique index is prefixed by `org_id`. |
 | Async transaction interleaving on one SQLite connection | Ambient context plus per-org writer mutex (4.1); spec for two concurrent transactions. |
 | Single-writer assumptions become races on Postgres | Audit table in 4.2 with unique constraints, `FOR UPDATE`, and rechecks; a Postgres-only race blocks P3. |
 | Type divergence between drivers | One row-mapping layer per provider, conformance fixtures, no driver value above the adapter. |
-| One pool per org exhausts `max_connections` | Pool budget, LRU eviction of idle org pools, PgBouncer for large installs (section 15). |
-| pgvector absent from org databases | Installed into `template1` at provisioning; pgvector is not a trusted extension. |
+| One shared database concentrates load | One pool sized to the replica count; PgBouncer for large installs (section 15); indexes prefixed by `org_id` keep tenant scans narrow. |
+| pgvector not installed in the one database | The provider reports the capability; vector search returns `FeatureUnavailable` with the `CREATE EXTENSION` command. |
 | Collation change when the image switches musl to glibc | Disposable data plus `REINDEX`, or a separate service (section 10.1). |
 
 ## 14. Decision
@@ -543,16 +562,21 @@ Decided:
 
 - Delivery shape: `docker compose` with a bundled Postgres, plus the external `DATABASE_URL` and
   `STORAGE=sqlite` modes on the same image.
-- Tenancy: one database per org in v1; `TENANCY=schema` deferred behind the tenant resolver.
+- Tenancy: one Postgres database with `org_id` on every org table; SQLite keeps one file per org
+  with the same `org_id` column, so both dialects run the same queries.
 - Scaling: phase 0 first, Postgres when the deployment needs more than one server replica or more
   than about 50 concurrent agents (section 15).
 - Query layer: option B, Kysely with one implementation. Option A was rejected because it duplicates
   1087 query sites and permanent drift outweighs the per-dialect freedom (section 3).
 
+- Postgres scope: Tier 1 and Tier 2 in the first build; Tier 3 (addon data, per-source databases,
+  knowledge FTS and vectors, memory) moves to the database in P6, file-backed until then.
+- Cutover: a clean deploy plus `harnesys restore-org` on the exported `org.db`; no in-place
+  migration tool.
+
 Open:
 
-1. First Postgres build scope: Tier 1 + Tier 2, or Tier 1 only.
-2. Desktop to server cutover: ship in the first server release, or after the benchmark phase.
+1. Which Tier 3 store moves first in P6.
 
 ## 15. Scaling: hundreds of agents
 
@@ -588,12 +612,10 @@ Scaling to replicas changes three subsystems that assume a single process:
 - run placement must stay lease-based; the existing lease epoch already supports this, and a stale
   holder must not execute.
 
-Connections are the first Postgres ceiling in a database-per-org deployment. `pg` binds a pool to
-one database, so the server holds a pool per active org. With `max_connections=100` and a pool of 5,
-twenty active orgs exhaust the server before agent load matters. The provider keeps a global
-connection budget, evicts idle org pools with an LRU, and opens a pool lazily; large installs put
-PgBouncer in front in session mode per database. The `/health` payload reports the pool count and the
-budget.
+One database means one connection pool. The pool is sized from `DATABASE_URL` and the replica
+count; `max_connections` on the server is the hard ceiling shared by every replica, so large
+installs put PgBouncer in transaction mode in front. There is no per-org pool and no LRU: a pool per
+tenant existed only in the database-per-org model, and it is gone with it.
 
 SQLite remains the desktop and small self-host store. It is not a target for hundreds of agents, and
 no amount of tuning changes that.
@@ -602,7 +624,8 @@ no amount of tuning changes that.
 
 This is the concrete run of section 10.1 on the existing instance: Dokploy compose, data in the
 `/data` volume, a `postgres:18-alpine` service that currently exists only for another project's
-development data.
+development data. The instance is a single client with a small dataset, so the cutover is a clean
+deploy plus one import, not an in-place migration.
 
 Preconditions:
 
@@ -610,38 +633,35 @@ Preconditions:
 - the compose file is updated to the provider build;
 - the `/data` volume is available and no desktop app points at the same home.
 
-Steps:
+Steps (fresh deploy, no in-place migration):
 
-1. Replace the `postgres` service image with `pgvector/pgvector:pg18`. The data directory layout is
-   the same, but the base image changes from musl to glibc, and text collation differs between
-   them. For disposable development data this is acceptable after a `REINDEX`; if the database
-   matters, add a separate `harnesys-postgres` service instead (section 10.1, default option).
-2. As a superuser, install the extension where new databases inherit it:
-   `psql -d template1 -c 'CREATE EXTENSION IF NOT EXISTS vector;'`. Then create the Harnesys role
-   and database:
-   `CREATE ROLE harnesys LOGIN PASSWORD '<secret>' CREATEDB; CREATE DATABASE harnesys OWNER harnesys;`.
-   pgvector is not a trusted extension, so the `harnesys` role cannot create it per org database;
-   `template1` is what makes every org database carry it.
-3. Add to the `app` service: `DATABASE_URL: postgres://harnesys:<secret>@postgres:5432/harnesys`.
-   Do not publish the Postgres port; it stays on the compose network as it is today.
-4. `docker compose stop app`. Copy the whole `/data` volume to a backup path. This copy is the
-   rollback.
-5. Run the importer in the app image with the volume mounted:
-   `harnesys migrate-to-postgres --data /data --url "$DATABASE_URL"`. It exports the logical bundle
-   from SQLite, imports into Postgres, verifies counts and checksums, and writes `deployment.json`
-   only after the report passes. A failure leaves SQLite untouched.
-6. Start `app`. `/health` must report `db.provider=postgres` and `db.mode=database`. Then check each
-   org: users can sign in, issues and threads open, recent runs and transcripts are present,
-   attachments resolve from `/data`.
-7. Re-enroll fleet workers and re-issue node tokens. Sessions from the SQLite instance are not
-   carried over by design.
-8. Keep `/data` and the previous image tag for one release cycle. Rollback is redeploying the
-   previous image without `DATABASE_URL`; the SQLite data is still there.
+1. Export `org.db` from the running instance with the existing download button. This file is the
+   only data that moves. Keep the old `/data` volume and the previous image tag as the rollback.
+2. Add a separate `harnesys-postgres` service on `pgvector/pgvector:pg18`. Do not reuse the
+   development cluster unless its data is disposable: the base image changes from musl to glibc and
+   text collation differs. As a superuser inside that service, run
+   `psql -d harnesys -c 'CREATE EXTENSION IF NOT EXISTS vector;'` and create the role:
+   `CREATE ROLE harnesys LOGIN PASSWORD '<secret>'; CREATE DATABASE harnesys OWNER harnesys;`.
+   No `CREATEDB`, no `template1`, one database.
+3. Deploy the new stack with
+   `DATABASE_URL: postgres://harnesys:<secret>@harnesys-postgres:5432/harnesys`. Do not publish the
+   Postgres port; it stays on the compose network.
+4. Boot `app` empty; it creates the schema and `deployment.json`. Create the admin account and the
+   org with the same id as the exported file.
+5. `docker compose exec app harnesys restore-org --file /data/import/org.db --org <id>`. The command
+   imports the rows, verifies counts, and rebuilds FTS and vectors. A failure leaves the target org
+   empty, never half-written.
+6. `/health` must report `db.provider=postgres`. Check issues, threads, runs, transcripts, and
+   attachments. Re-enter integration secrets and re-enroll workers; sessions and tokens are not
+   portable.
+7. Keep the old volume and image for one release cycle. Rollback is redeploying the previous image
+   against the untouched `/data`.
 
 What is verified by the report: row counts per table, checksum per file, foreign-key check, and the
-schema version recorded in `org_schema_migrations`. A mismatch stops the import and names the table.
+schema version recorded in `org_schema_migrations` inside the imported file. A mismatch stops the
+import and names the table.
 
-Expected cost: the import is I/O bound and runs once per org; a few minutes for an instance of this
-size, during which the app is stopped. Postgres and the app run on the same compose network, so no
-firewall change is needed.
+Expected cost: the import is I/O bound and runs once for one org; seconds for a dataset of this size,
+and the app keeps running. Postgres and the app share the compose network, so no firewall change is
+needed.
 
