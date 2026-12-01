@@ -421,13 +421,16 @@ deploys the new stack empty, and imports the file with one command:
 2. Download `org.db` from the UI. This file is the source of truth for the import.
 3. Deploy the new stack with Postgres, start it, and create the admin account and the org with the
    same id as the file.
-4. Run `harnesys restore-org --file org.db --org <id>`. It reads the exported SQLite file table by
-   table, writes rows with `org_id`, verifies counts, rebuilds FTS and vectors, and reports what it
-   imported.
+4. Put a one-off script next to the file and run it:
+   `bun scripts/oneoff/restore-org-sqlite.ts --file ./org.db --org <id>`, with a `.env` beside it
+   holding `DATABASE_URL`. The script reads the SQLite file table by table, writes rows with
+   `org_id`, verifies counts, and reports what it imported. It is not part of the CLI, the app
+   image, or the release; the app rebuilds FTS and vectors after the import.
 5. Sign in again, re-enter integration secrets, re-issue node tokens, re-register workers. Identity
    sessions, fleet tokens, and secrets are not imported.
 
-The import is idempotent per org: it refuses a non-empty target unless `--replace` is passed, and
+The one-off import is idempotent per org: it refuses a non-empty target unless `--replace` is
+passed, and
 `--replace` clears the org's rows in one transaction before writing. There is no migration tool for
 the other direction; the old instance keeps its files and stays the rollback until the import report
 is accepted.
@@ -454,8 +457,9 @@ Steps, after P4 (a fresh deployment, not an in-place migration):
 2. Export `org.db` from the old instance (the existing download button) and keep the old volume as
    the rollback.
 3. Create the admin account and the org on the new instance, then run
-   `harnesys restore-org --file org.db --org <id>` inside the app container. The command imports the
-   rows, verifies counts, and rebuilds FTS and vectors.
+   `bun scripts/oneoff/restore-org-sqlite.ts --file ./org.db --org <id>` from the workspace, with a
+   `.env` beside the script holding `DATABASE_URL`. It imports the rows and verifies counts; the app
+   rebuilds FTS and vectors afterwards.
 4. `/health` must report `db.provider=postgres`. Sign in, check issues, threads, runs, and uploaded
    files.
 5. Re-enter integration secrets and re-enroll workers; sessions and tokens are not portable.
@@ -523,8 +527,9 @@ Rules for P0 through P4:
   questions; `deployment.json` records the mode, and a second boot with a different mode refuses
   to start.
 - Existing SQLite orgs open without a data migration at every phase.
-- A desktop org exported and imported into an empty Postgres instance with `harnesys restore-org`
-  passes the checksum report, and the reindex job rebuilds FTS and vectors.
+- A desktop org exported and imported into an empty Postgres instance with the one-off
+  `scripts/oneoff/restore-org-sqlite.ts` passes the checksum report, and the reindex job rebuilds FTS
+  and vectors.
 - No file-backed store remains in the Postgres deployment except attachments, workspaces, skills,
   and toolchains under `/data`; Tier 3 tables land in P6.
 - Transaction isolation: two concurrent `@Transactional` calls for the same org commit separately,
@@ -571,8 +576,8 @@ Decided:
 
 - Postgres scope: Tier 1 and Tier 2 in the first build; Tier 3 (addon data, per-source databases,
   knowledge FTS and vectors, memory) moves to the database in P6, file-backed until then.
-- Cutover: a clean deploy plus `harnesys restore-org` on the exported `org.db`; no in-place
-  migration tool.
+- Cutover: a clean deploy plus a one-off `scripts/oneoff/restore-org-sqlite.ts` run against the
+  exported `org.db`; nothing of it ships in the app, and there is no in-place migration tool.
 
 Open:
 
@@ -648,9 +653,10 @@ Steps (fresh deploy, no in-place migration):
    Postgres port; it stays on the compose network.
 4. Boot `app` empty; it creates the schema and `deployment.json`. Create the admin account and the
    org with the same id as the exported file.
-5. `docker compose exec app harnesys restore-org --file /data/import/org.db --org <id>`. The command
-   imports the rows, verifies counts, and rebuilds FTS and vectors. A failure leaves the target org
-   empty, never half-written.
+5. Copy `org.db` and the one-off script into the workspace and run
+   `bun scripts/oneoff/restore-org-sqlite.ts --file ./org.db --org <id>` with a `.env` holding
+   `DATABASE_URL`. It imports the rows and verifies counts; a failure leaves the target org empty,
+   never half-written. The app rebuilds FTS and vectors afterwards.
 6. `/health` must report `db.provider=postgres`. Check issues, threads, runs, transcripts, and
    attachments. Re-enter integration secrets and re-enroll workers; sessions and tokens are not
    portable.
