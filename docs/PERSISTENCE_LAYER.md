@@ -537,6 +537,40 @@ Rules for P0 through P4:
 5. Diff gate. Compare `git diff --stat` before and after the fix pass. A deletion larger than the
    change itself, or a drop in file count, blocks the commit and gets reviewed line by line.
 
+### 11.2 Migration hygiene
+
+The rewrite is the moment to remove the debt it touches. These rules apply to every P2-P4 slice, not
+only to new code.
+
+- The swap is complete when the old code is gone. A migrated domain deletes its Drizzle queries,
+  its row mappers, and its unused exports in the same change. No dual paths, no `if (provider)`, no
+  "keep it until the next phase".
+- One row mapper per table, owned by the adapter that reads it. Use cases never map columns; a field
+  renamed in the schema touches exactly one mapper.
+- One owner per capability. `configureSqlite`, the handle registry, the group commit, and the error
+  mapping are imported, never copied. A second implementation of any of them is a defect.
+- Adapters hold SQL and row shapes only. Business rules, retries, and ordering live in the use case;
+  a growing `if` ladder inside an adapter is a signal to move the decision up a layer.
+- No barrels and no re-export chains in `infra/persistence`; imports point at the file that owns the
+  symbol, so a moved file breaks the compiler instead of silently resolving through a barrel.
+- Raw `SQLiteError` never leaves an adapter after P3; it maps to a coded domain error at the
+  boundary, and the group commit's `lease_stale` contract stays byte-identical.
+- Migration deletes specs that encode a replaced contract in the same change. A spec kept "for
+  safety" after its symbol is gone is dead weight.
+- No `any` bridge between Kysely and Drizzle. During the overlap the parity spec is the contract;
+  after P4 the type alias is `Kysely<OrgDB>` and nothing else.
+
+Debt found while migrating, to close by P4:
+
+| Debt | Where | Close in |
+|---|---|---|
+| Five session patterns for identity, machine, plugins, addons | `infra/*-session.ts`, `infra/addons/storage/*` | P4 |
+| Raw `openOrgSqlite` adapters that cache a handle at construction | addon repos, model quota, work executor | P2.2 |
+| `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
+| `org_id` is missing on `runs`, `run_events`, `usage`, `thread_log_deletions`, `thread_message_queue` | schema | P3 |
+| DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
+| `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
+
 ## 12. Acceptance
 
 - Ten concurrent agent runs for ten minutes, then twenty-five: `append` p95 under 20 ms, event
