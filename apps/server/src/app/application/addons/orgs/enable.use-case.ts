@@ -16,6 +16,7 @@ import { GrantPolicyPort } from '../../../domain/addons/ports/grant-policy.port.
 import type { OrgAddonRow } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { EventBusPort } from '../../../domain/events/event-bus.port.ts';
+import { Transactional } from '../../../domain/persistence/transactional.decorator.ts';
 import { AddonMigrationsPort } from '../addon-migrations.port.ts';
 import { checkPackageCompatibility } from '../addon-platform.ts';
 import { runAddonDataMigrations } from '../orgs/addon-migrations.ts';
@@ -48,6 +49,7 @@ export class EnableAddonUseCase {
     this.logger = logger.child('addons-enable');
   }
 
+  @Transactional()
   execute(request: EnableAddonRequest): OrgAddonRow {
     const pkg = requirePackage(this.catalog, request.addonId, request.version);
     const compat = checkPackageCompatibility(pkg);

@@ -69,6 +69,7 @@ import { ProbeModule } from '../infra/model-execution/probe.module.ts';
 import { TextModule } from '../infra/model-execution/text.module.ts';
 import { ModelQuotaModule } from '../infra/model-quota/model-quota.module.ts';
 import { NotificationsInfraModule } from '../infra/notifications/notifications.module.ts';
+import { PersistenceModule } from '../infra/persistence/persistence.module.ts';
 import { PresetsModule } from '../infra/presets/presets.module.ts';
 import { ReleaseModule } from '../infra/release/release.module.ts';
 import { RuntimeModule } from '../infra/runtime/runtime.module.ts';
@@ -155,6 +156,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     SourceWatchModule,
     FleetHubModule,
     MachineHomeModule,
+    PersistenceModule,
     DashboardsInfraModule,
     AddonWiringModule,
     NotificationsInfraModule,

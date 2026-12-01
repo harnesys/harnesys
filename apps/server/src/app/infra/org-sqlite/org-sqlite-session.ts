@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { activeOrgTransactionDb } from '../persistence/transaction/active-org-transaction.ts';
 import { configureSqlite } from '../sqlite/configure-sqlite.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
 import * as knowledgeSchema from './schema/index.ts';
@@ -53,12 +54,20 @@ export function openOrgSqlite(layout: HostFsLayoutPort, orgId: string): OrgSqlit
   return orgSqliteHandle(layout, orgId);
 }
 
+function resolveOrgDb(layout: HostFsLayoutPort, orgId: string): OrgSqliteDb {
+  const transactionDb = activeOrgTransactionDb(orgId);
+  if (transactionDb !== undefined) {
+    return transactionDb;
+  }
+  return orgSqliteHandle(layout, orgId).db;
+}
+
 export function withOrgSqlite<T>(
   layout: HostFsLayoutPort,
   orgId: string,
   fn: (db: OrgSqliteDb) => T,
 ): T {
-  return fn(orgSqliteHandle(layout, orgId).db);
+  return fn(resolveOrgDb(layout, orgId));
 }
 
 export async function withOrgSqliteAsync<T>(
@@ -66,11 +75,19 @@ export async function withOrgSqliteAsync<T>(
   orgId: string,
   fn: (db: OrgSqliteDb) => Promise<T>,
 ): Promise<T> {
-  return fn(orgSqliteHandle(layout, orgId).db);
+  return await fn(resolveOrgDb(layout, orgId));
 }
 
 export function invalidateOrgSqliteCache(layout: HostFsLayoutPort, orgId: string): void {
   const path = layout.orgDbPath(orgId);
   orgHandles.delete(path);
   ensuredOrgPaths.delete(path);
+}
+
+export function closeOrgSqliteHandles(): void {
+  for (const handle of orgHandles.values()) {
+    handle.sqlite.close();
+  }
+  orgHandles.clear();
+  ensuredOrgPaths.clear();
 }
