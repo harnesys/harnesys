@@ -62,7 +62,7 @@ export async function releaseRuntime(cache: OrgRuntimeCache, orgId: string): Pro
     return;
   }
   try {
-    (await pending).closeWhenIdle();
+    await (await pending).closeWhenIdle();
   } catch {
     // runtime may have failed to open; dropping the cache entry is enough
   }

@@ -1,125 +1,21 @@
-import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
-import type { SessionEvent } from 'harnesys';
-import { ImmediateRunEventStore } from '../memory/immediate-run-events.ts';
 import {
-  CREATE_RUN_EVENTS_SQL,
-  CREATE_RUNS_SQL,
-  CREATE_THREADS_SQL,
-} from '../org-sqlite/org-sql.ts';
-import * as schema from '../org-sqlite/schema/index.ts';
-import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
-import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
-
-const THREAD_ID = 'thread-1';
-const RUN_ID = 'run-1';
-const OTHER_THREAD_ID = 'thread-2';
-const OTHER_RUN_ID = 'run-2';
-const AT = '2026-11-05T00:00:00.000Z';
-
-interface Harness {
-  store: SqliteRunEventStore;
-  immediate: ImmediateRunEventStore;
-  sqlite: Database;
-}
-
-interface EventRow {
-  seq: number;
-  type: string;
-  text: string | null;
-}
-
-const openHarnesses: Harness[] = [];
-
-function harnessOf(): Harness {
-  const sqlite = new Database(':memory:');
-  sqlite.exec('PRAGMA foreign_keys = OFF');
-  sqlite.exec(CREATE_THREADS_SQL);
-  sqlite.exec(CREATE_RUNS_SQL);
-  sqlite.exec(CREATE_RUN_EVENTS_SQL);
-  insertThread(sqlite, THREAD_ID);
-  insertThread(sqlite, OTHER_THREAD_ID);
-  insertRun(sqlite, RUN_ID, THREAD_ID);
-  insertRun(sqlite, OTHER_RUN_ID, OTHER_THREAD_ID);
-  const db = drizzle(sqlite, { schema });
-  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
-  const harness: Harness = {
-    store: new SqliteRunEventStore(db, kysely),
-    immediate: new ImmediateRunEventStore(db, kysely),
-    sqlite,
-  };
-  openHarnesses.push(harness);
-  return harness;
-}
-
-function insertThread(sqlite: Database, threadId: string): void {
-  sqlite
-    .prepare(
-      `INSERT INTO threads (id, org_id, title, created_at, updated_at, last_read_at)
-       VALUES (?, 'org-1', 'thread', ?, ?, ?)`,
-    )
-    .run(threadId, AT, AT, AT);
-}
-
-function insertRun(sqlite: Database, runId: string, threadId: string): void {
-  sqlite
-    .prepare(
-      `INSERT INTO runs (run_id, thread_id, agent_id, agent_name, status, created_at, updated_at)
-       VALUES (?, ?, 'agent-1', 'Coder', 'running', ?, ?)`,
-    )
-    .run(runId, threadId, AT, AT);
-}
-
-function userEvent(text: string, clientEventId?: string): SessionEvent {
-  return { type: 'user', text, ...(clientEventId === undefined ? {} : { clientEventId }) };
-}
-
-function seqEvent(text: string, seq: number): SessionEvent {
-  return { type: 'user', text, seq };
-}
-
-function memoryEvent(): SessionEvent {
-  return { type: 'memory', subtype: 'memory.consolidated' };
-}
-
-function stepEvent(engSeq: number, seq?: number): SessionEvent {
-  return { type: 'user', text: 'step', engSeq, ...(seq === undefined ? {} : { seq }) };
-}
-
-function eventRows(sqlite: Database): EventRow[] {
-  const rows = sqlite
-    .prepare('SELECT seq, type, metadata FROM run_events ORDER BY seq')
-    .all() as Array<{ seq: number; type: string; metadata: string | null }>;
-  return rows.map((row) => {
-    const metadata: { text?: unknown } = row.metadata === null ? {} : JSON.parse(row.metadata);
-    return {
-      seq: row.seq,
-      type: row.type,
-      text: typeof metadata.text === 'string' ? metadata.text : null,
-    };
-  });
-}
-
-function eventCount(sqlite: Database): number {
-  const row = sqlite.prepare('SELECT COUNT(*) AS n FROM run_events').get();
-  return row === null || typeof row !== 'object' || !('n' in row) ? 0 : Number(row.n);
-}
-
-function lastSeqOf(sqlite: Database, runId: string): number {
-  const row = sqlite.prepare('SELECT last_seq FROM runs WHERE run_id = ?').get(runId);
-  return row === null || typeof row !== 'object' || !('last_seq' in row) ? 0 : Number(row.last_seq);
-}
+  closeHarnesses,
+  eventCount,
+  eventRows,
+  harnessOf,
+  lastSeqOf,
+  memoryEvent,
+  OTHER_RUN_ID,
+  RUN_ID,
+  seqEvent,
+  stepEvent,
+  THREAD_ID,
+  userEvent,
+} from './run-events-group-commit.fixture.ts';
 
 describe('RunEventGroupCommit', () => {
-  afterEach(() => {
-    for (const harness of openHarnesses.splice(0)) {
-      harness.store.close();
-      harness.immediate.close();
-      harness.sqlite.close();
-    }
-  });
+  afterEach(closeHarnesses);
 
   test('flushes two ops of the same run in one transaction with sequential seqs', async () => {
     const { store, sqlite } = harnessOf();

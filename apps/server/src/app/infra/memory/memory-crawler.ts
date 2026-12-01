@@ -1,31 +1,20 @@
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
 import type { MemoryPassAgentRow, MemoryPassResult } from '@harnesys/contracts';
-import { DEFAULT_PROMOTE_TRIAGE_RUBRIC, parseMemoryPolicy } from '@harnesys/contracts';
-import { CONSOLE_LOGGER, type ModelQuotaPort } from 'harnesys';
+import { parseMemoryPolicy } from '@harnesys/contracts';
 import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/consolidate-thread.use-case.ts';
 import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-facts.use-case.ts';
-import { findDecisionModelCoords } from '../../application/use-cases/memory/promote-triage.ts';
 import { ReflectThreadUseCase } from '../../application/use-cases/memory/reflect-thread.use-case.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { MemoryCrawlerPort } from '../../domain/agent/memory-crawler.port.ts';
-import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
-import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
-import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
-import {
-  type OrgSqliteHandle,
-  openOrgSqlite,
-  withOrgSqlite,
-  withOrgSqliteAsync,
-} from '../org-sqlite/org-sqlite-session.ts';
+import { openOrgSqlite, withOrgSqliteAsync } from '../org-sqlite/org-sqlite-session.ts';
 import { packsFromConfig } from '../runtime/agent-definition.mapper.ts';
-import { OrgEpisodicPort } from '../runtime/packs/org-episodic.port.ts';
-import { ImmediateRunEventStore } from './immediate-run-events.ts';
 import {
   countFacts,
   countPromotions,
@@ -36,15 +25,15 @@ import {
   recentThreadsOf,
   summaryOf,
 } from './memory-crawl-queries.ts';
+import {
+  consolidateUseCaseOf,
+  type MemoryUseCaseDeps,
+  promoteUseCaseOf,
+  reflectUseCaseOf,
+} from './memory-crawl-use-cases.ts';
 import { OrgMemoryConsolidationStore } from './org-memory-consolidation.store.ts';
 import { OrgMemoryReflectStore } from './org-memory-reflect.store.ts';
-import {
-  decisionModelIdOf,
-  embedModelIdOf,
-  memoryCrawlRecord,
-  saveMemoryCrawlRecord,
-  triageRubricOf,
-} from './org-memory-settings.store.ts';
+import { memoryCrawlRecord, saveMemoryCrawlRecord } from './org-memory-settings.store.ts';
 
 const MEMORY_CRAWL_FIRST_DELAY_MS = 60_000;
 
@@ -58,6 +47,7 @@ interface AgentCrawlDelta {
 @Injectable()
 export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, ModuleDestroyHook {
   private readonly log: Logger;
+  private readonly useCases: MemoryUseCaseDeps;
   private firstTimer: ReturnType<typeof setTimeout> | null = null;
   private intervalTimer: ReturnType<typeof setInterval> | null = null;
   private pass: Promise<void> | undefined;
@@ -66,13 +56,15 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     private readonly orgs: OrgMachineStore,
     private readonly layout: HostFsLayoutPort,
     private readonly agents: AgentRegistryPort,
-    private readonly providers: LlmProviderPort,
-    private readonly models: LlmModelPort,
-    private readonly secrets: SecretStorePort,
+    providers: LlmProviderPort,
+    models: LlmModelPort,
+    secrets: SecretStorePort,
     private readonly modelQuotaFactory: ModelQuotaFactoryPort,
+    transactions: OrgTransactionPort,
     logger: Logger,
   ) {
     super();
+    this.useCases = { providers, models, secrets, agents: this.agents, transactions };
     this.log = logger.child('memory-crawler');
   }
 
@@ -121,7 +113,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
   ): Promise<MemoryPassResult> {
     if (this.pass) {
       await this.pass;
-      return this.lastPassResultOf(orgId);
+      return await this.lastPassResultOf(orgId);
     }
     this.log.info({ orgId, triggered: 'manual' }, 'memory crawl pass started');
     const run = this.crawlOrgPass(orgId, onAgentDone, onPassStart).then((result) => {
@@ -141,13 +133,15 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     return this.crawlAgentsOf(orgId).map((agent) => agent.id);
   }
 
-  private lastPassResultOf(orgId: string): MemoryPassResult {
-    const info = withOrgSqlite(this.layout, orgId, (db) => memoryCrawlRecord(db, orgId));
-    return {
-      at: info?.lastCrawlAt ?? new Date().toISOString(),
-      summary: info?.lastCrawlSummary ?? '',
-      agents: [],
-    };
+  private lastPassResultOf(orgId: string): Promise<MemoryPassResult> {
+    return withOrgSqliteAsync(this.layout, orgId, (db) => {
+      const info = memoryCrawlRecord(db, orgId);
+      return {
+        at: info?.lastCrawlAt ?? new Date().toISOString(),
+        summary: info?.lastCrawlSummary ?? '',
+        agents: [],
+      };
+    });
   }
 
   private async crawlOrg(orgId: string): Promise<void> {
@@ -159,82 +153,71 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     this.log.info({ orgId, summary: result.summary }, 'memory crawl pass finished');
   }
 
-  private crawlOrgPass(
+  private async crawlOrgPass(
     orgId: string,
     onAgentDone?: (row: MemoryPassAgentRow) => void,
     onPassStart?: (total: number) => void,
   ): Promise<MemoryPassResult> {
     const session = openOrgSqlite(this.layout, orgId);
-    return withOrgSqliteAsync(this.layout, orgId, async (db) => {
-      const nowMs = Date.now();
-      const quota = this.modelQuotaFactory?.forOrg(orgId);
-      const reflect = this.reflectOf(orgId, session, quota);
-      const promote = new PromoteFactsUseCase({
-        db,
-        agents: this.agents,
-        logger: CONSOLE_LOGGER,
-        triageRubric: triageRubricOf(db, orgId) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
-        models: createOrgModelsPort(orgId, this.providers, this.models, this.secrets),
-        ...(quota ? { quota } : {}),
-        decisionCoords: () =>
-          findDecisionModelCoords({
-            orgId,
-            providers: this.providers,
-            models: this.models,
-            decisionModelId: decisionModelIdOf(db, orgId),
-          }),
-      });
-      const consolidate = this.consolidateOf(orgId, session, reflect, promote, quota);
-      const totals = { agents: 0, threads: 0, facts: 0, reflections: 0, promotions: 0 };
-      const agents = this.crawlAgentsOf(orgId);
-      onPassStart?.(agents.length);
-      const rows: MemoryPassAgentRow[] = [];
-      const emit = (row: MemoryPassAgentRow) => {
-        rows.push(row);
-        onAgentDone?.(row);
-      };
-      for (const agent of agents) {
-        totals.agents += 1;
-        try {
-          const delta = await this.crawlAgent(orgId, session, {
-            agent,
-            consolidate,
-            reflect,
-            promote,
-            nowMs,
-          });
-          totals.threads += delta.threads;
-          totals.facts += delta.facts;
-          totals.reflections += delta.reflections;
-          totals.promotions += delta.promotions;
-          emit({ agentId: agent.id, agentName: agent.name, status: 'done', ...delta });
-        } catch (err) {
-          this.log.warn(
-            { orgId, agentName: agent.name, err: errorMessage(err) },
-            'memory crawl agent failed',
-          );
-          emit({
-            agentId: agent.id,
-            agentName: agent.name,
-            status: 'failed',
-            threads: 0,
-            facts: 0,
-            reflections: 0,
-            promotions: 0,
-            error: errorMessage(err),
-          });
-        }
-      }
-      const summary = summaryOf(totals);
-      const at = new Date(nowMs).toISOString();
-      saveMemoryCrawlRecord(db, orgId, { lastCrawlAt: at, lastCrawlSummary: summary });
-      return { at, summary, agents: rows };
+    const nowMs = Date.now();
+    const quota = this.modelQuotaFactory?.forOrg(orgId);
+    const reflect = reflectUseCaseOf(this.useCases, orgId, session, quota);
+    const promote = promoteUseCaseOf(this.useCases, orgId, session.db, quota);
+    const consolidate = consolidateUseCaseOf(this.useCases, orgId, session, {
+      reflect,
+      promote,
+      quota,
     });
+    const totals = { agents: 0, threads: 0, facts: 0, reflections: 0, promotions: 0 };
+    const agents = this.crawlAgentsOf(orgId);
+    onPassStart?.(agents.length);
+    const rows: MemoryPassAgentRow[] = [];
+    const emit = (row: MemoryPassAgentRow) => {
+      rows.push(row);
+      onAgentDone?.(row);
+    };
+    for (const agent of agents) {
+      totals.agents += 1;
+      try {
+        const delta = await this.crawlAgent(orgId, {
+          agent,
+          consolidate,
+          reflect,
+          promote,
+          nowMs,
+        });
+        totals.threads += delta.threads;
+        totals.facts += delta.facts;
+        totals.reflections += delta.reflections;
+        totals.promotions += delta.promotions;
+        emit({ agentId: agent.id, agentName: agent.name, status: 'done', ...delta });
+      } catch (err) {
+        this.log.warn(
+          { orgId, agentName: agent.name, err: errorMessage(err) },
+          'memory crawl agent failed',
+        );
+        emit({
+          agentId: agent.id,
+          agentName: agent.name,
+          status: 'failed',
+          threads: 0,
+          facts: 0,
+          reflections: 0,
+          promotions: 0,
+          error: errorMessage(err),
+        });
+      }
+    }
+    const summary = summaryOf(totals);
+    const at = new Date(nowMs).toISOString();
+    await withOrgSqliteAsync(this.layout, orgId, (db) =>
+      saveMemoryCrawlRecord(db, orgId, { lastCrawlAt: at, lastCrawlSummary: summary }),
+    );
+    return { at, summary, agents: rows };
   }
 
   private async crawlAgent(
     orgId: string,
-    session: OrgSqliteHandle,
     input: {
       agent: AgentRecord;
       consolidate: ConsolidateThreadUseCase;
@@ -244,30 +227,47 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     },
   ): Promise<AgentCrawlDelta> {
     const agentName = input.agent.name;
-    const factsBefore = countFacts(session.db, orgId, agentName);
-    const promotionsBefore = countPromotions(session.db, orgId, agentName);
-    const reflects = new OrgMemoryReflectStore(session.db);
-    const reflectedBefore = reflects.find(orgId, agentName);
-    const cursors = new OrgMemoryConsolidationStore(session.db);
+    const before = await withOrgSqliteAsync(this.layout, orgId, (db) => {
+      const cursors = new OrgMemoryConsolidationStore(db);
+      return {
+        facts: countFacts(db, orgId, agentName),
+        promotions: countPromotions(db, orgId, agentName),
+        reflected: new OrgMemoryReflectStore(db).find(orgId, agentName),
+        threads: recentThreadsOf(db, orgId, input.agent.id).map((thread) => ({
+          threadId: thread.id,
+          runId: latestRunIdOf(db, thread.id),
+          cursor: cursors.find(orgId, agentName, thread.id),
+        })),
+      };
+    });
     let threads = 0;
-    for (const thread of recentThreadsOf(session.db, orgId, input.agent.id)) {
-      const runId = latestRunIdOf(session.db, thread.id);
-      if (runId === undefined) {
+    for (const thread of before.threads) {
+      if (thread.runId === undefined) {
         continue;
       }
-      const before = cursors.find(orgId, agentName, thread.id);
-      await input.consolidate.execute(orgId, thread.id, runId);
-      if (cursorMoved(before, cursors.find(orgId, agentName, thread.id))) {
+      await input.consolidate.execute(orgId, thread.threadId, thread.runId);
+      const moved = await withOrgSqliteAsync(this.layout, orgId, (db) =>
+        cursorMoved(
+          thread.cursor,
+          new OrgMemoryConsolidationStore(db).find(orgId, agentName, thread.threadId),
+        ),
+      );
+      if (moved) {
         threads += 1;
       }
     }
     await input.reflect.execute(orgId, input.agent, input.nowMs);
     await input.promote.execute(orgId, input.agent);
+    const after = await withOrgSqliteAsync(this.layout, orgId, (db) => ({
+      facts: countFacts(db, orgId, agentName),
+      promotions: countPromotions(db, orgId, agentName),
+      reflected: new OrgMemoryReflectStore(db).find(orgId, agentName),
+    }));
     return {
       threads,
-      facts: Math.max(0, countFacts(session.db, orgId, agentName) - factsBefore),
-      reflections: reflects.find(orgId, agentName) !== reflectedBefore ? 1 : 0,
-      promotions: Math.max(0, countPromotions(session.db, orgId, agentName) - promotionsBefore),
+      facts: Math.max(0, after.facts - before.facts),
+      reflections: after.reflected !== before.reflected ? 1 : 0,
+      promotions: Math.max(0, after.promotions - before.promotions),
     };
   }
 
@@ -281,67 +281,6 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       }
       return parseMemoryPolicy(agent.config.memoryPolicyJson)?.consolidate !== false;
     });
-  }
-
-  private consolidateOf(
-    orgId: string,
-    session: OrgSqliteHandle,
-    reflect: ReflectThreadUseCase,
-    promote: PromoteFactsUseCase,
-    quota: ModelQuotaPort | undefined,
-  ): ConsolidateThreadUseCase {
-    return new ConsolidateThreadUseCase({
-      db: session.db,
-      models: createOrgModelsPort(orgId, this.providers, this.models, this.secrets),
-      events: new ImmediateRunEventStore(session.db, session.kysely),
-      agents: this.agents,
-      logger: CONSOLE_LOGGER,
-      ...(quota ? { quota } : {}),
-      embeddings: this.embeddingsOf(orgId, session),
-      agentModelCoords: (agent: AgentRecord) => this.coordsOf(orgId, agent.modelId),
-      consolidateModelCoords: (modelId: string) => this.coordsOf(orgId, modelId),
-      reflect,
-      promote,
-    });
-  }
-
-  private reflectOf(
-    orgId: string,
-    session: OrgSqliteHandle,
-    quota: ModelQuotaPort | undefined,
-  ): ReflectThreadUseCase {
-    return new ReflectThreadUseCase({
-      db: session.db,
-      models: createOrgModelsPort(orgId, this.providers, this.models, this.secrets),
-      events: new ImmediateRunEventStore(session.db, session.kysely),
-      logger: CONSOLE_LOGGER,
-      ...(quota ? { quota } : {}),
-      embeddings: this.embeddingsOf(orgId, session),
-      episodic: new OrgEpisodicPort(session.db),
-      agentModelCoords: (agent: AgentRecord) => this.coordsOf(orgId, agent.modelId),
-      consolidateModelCoords: (modelId: string) => this.coordsOf(orgId, modelId),
-    });
-  }
-
-  private embeddingsOf(orgId: string, session: OrgSqliteHandle): StudioEmbeddings {
-    const embedModelId = embedModelIdOf(session.db, orgId);
-    return new StudioEmbeddings({
-      providers: this.providers,
-      models: this.models,
-      orgId,
-      modelRef: embedModelId ? this.coordsOf(orgId, embedModelId) : undefined,
-      resolveApiKey: (provider) =>
-        resolveProviderApiKey(this.secrets, orgId, provider.id, provider.apiKey),
-    });
-  }
-
-  private coordsOf(
-    orgId: string,
-    modelId: string,
-  ): { provider: string; model: string } | undefined {
-    const model = this.models.findById(orgId, modelId);
-    const provider = model ? this.providers.findById(orgId, model.providerId) : undefined;
-    return model && provider ? { provider: provider.name, model: model.name } : undefined;
   }
 }
 

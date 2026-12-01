@@ -44,27 +44,37 @@ export function searchKnowledgeFts(
     score: typeof row.rank === 'number' ? -row.rank : undefined,
   }));
 }
-export interface SearchKnowledgeVectorInput {
-  db: OrgSqliteDb;
-  sourceId: string;
-  query: string;
-  limit: number;
-  embeddings: EmbeddingsPort | undefined;
+export interface KnowledgeQueryVector {
+  readonly embedding: number[];
+  readonly embedRef: string | null;
 }
-export async function searchKnowledgeVector(
-  input: SearchKnowledgeVectorInput,
-): Promise<KnowledgeHit[]> {
-  const { db, sourceId, query, limit, embeddings } = input;
+
+export async function knowledgeQueryVectorOf(
+  embeddings: EmbeddingsPort | undefined,
+  query: string,
+): Promise<KnowledgeQueryVector | undefined> {
   if (!embeddings?.available()) {
     throw new KnowledgeValidationException(
       'knowledge vector search needs an embeddings model; use backend "fts" or configure embed model',
     );
   }
-  const [queryVec] = await embeddings.embed([query]);
-  if (!queryVec) {
-    return [];
+  const [embedding] = await embeddings.embed([query]);
+  if (embedding === undefined) {
+    return undefined;
   }
-  const embedRef = embedRefOf(embeddings);
+  return { embedding, embedRef: embedRefOf(embeddings) };
+}
+
+export interface SearchKnowledgeVectorInput {
+  db: OrgSqliteDb;
+  sourceId: string;
+  limit: number;
+  queryVector: KnowledgeQueryVector;
+}
+export function searchKnowledgeVector(input: SearchKnowledgeVectorInput): KnowledgeHit[] {
+  const { db, sourceId, limit, queryVector } = input;
+  const queryVec = queryVector.embedding;
+  const embedRef = queryVector.embedRef;
   const rows = db
     .select()
     .from(knowledgeChunksTable)

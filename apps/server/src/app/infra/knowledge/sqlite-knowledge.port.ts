@@ -30,7 +30,11 @@ import {
 import { embeddingsForSettings } from './knowledge-embeddings.ts';
 import type { SqliteKnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import type { KnowledgeIndexer } from './knowledge-indexer.ts';
-import { searchKnowledgeFts, searchKnowledgeVector } from './knowledge-search.ts';
+import {
+  knowledgeQueryVectorOf,
+  searchKnowledgeFts,
+  searchKnowledgeVector,
+} from './knowledge-search.ts';
 import type { MemorySearchBackend } from './memory-backend.ts';
 
 interface LocalUpsertRoot {
@@ -163,19 +167,20 @@ export class SqliteKnowledgePort implements KnowledgePort {
   async sourceNames(): Promise<Record<string, string>> {
     return {};
   }
-  search(input: KnowledgeSearchInput): Promise<KnowledgeHit[]> {
+  async search(input: KnowledgeSearchInput): Promise<KnowledgeHit[]> {
     const limit = input.limit ?? this.topK;
     const backend = this.applyProjectBackend(input.sourceId);
-    if (backend === 'vector') {
-      return searchKnowledgeVector({
-        db: this.db,
-        sourceId: input.sourceId,
-        query: input.query,
-        limit,
-        embeddings: this.resolveEmbeddings(input.sourceId),
-      });
+    if (backend !== 'vector') {
+      return searchKnowledgeFts(this.db, input.sourceId, input.query, limit);
     }
-    return Promise.resolve(searchKnowledgeFts(this.db, input.sourceId, input.query, limit));
+    const queryVector = await knowledgeQueryVectorOf(
+      this.resolveEmbeddings(input.sourceId),
+      input.query,
+    );
+    if (queryVector === undefined) {
+      return [];
+    }
+    return searchKnowledgeVector({ db: this.db, sourceId: input.sourceId, limit, queryVector });
   }
   read(input: KnowledgeReadInput): Promise<KnowledgeReadResult> {
     const row = this.db

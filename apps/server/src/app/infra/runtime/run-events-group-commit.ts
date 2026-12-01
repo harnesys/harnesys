@@ -1,10 +1,18 @@
-import { inArray } from 'drizzle-orm';
 import { codedRunError, type RunEventAppendSink } from 'harnesys';
+import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { TransactionScopedWriteRequiredException } from '../../domain/persistence/transaction.error.ts';
+import {
+  currentTransactionScope,
+  exitTransactionScope,
+} from '../../domain/persistence/transaction-context.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runsTable } from '../org-sqlite/schema/index.ts';
+import { requireTransactionScope } from '../persistence/transaction/active-org-transaction.ts';
 import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
+import { metaOf, preflightRuns, queuedAppendOf } from './run-events-group-preflight.ts';
 import {
   initialRunState,
+  type OpOutcome,
+  type QueuedAppend,
   type RunEventAppendOp,
   type RunEventAppendRequest,
   type RunGroupMeta,
@@ -18,35 +26,15 @@ const MAX_PENDING_OPS = 512;
 const MAX_PENDING_EVENTS = 8192;
 
 interface RunEventGroupCommitDeps {
+  orgId: string;
   db: OrgSqliteDb;
+  transactions: OrgTransactionPort;
   cachedSeq: (runId: string) => number | undefined;
   bumpSeq: (runId: string, seq: number) => void;
   prepare?: RunEventPreparer;
   observe?: RunEventObserver;
   onAppend?: RunEventAppendSink;
 }
-
-interface RunEventLease {
-  runId: string;
-  expectedEpoch: number;
-}
-
-interface QueuedAppend {
-  op: RunEventAppendOp;
-  lease: RunEventLease | null;
-}
-
-interface RunPreflightRow {
-  runId: string;
-  threadId: string;
-  status: string;
-  leaseEpoch: number;
-  lastSeq: number;
-  agentId: string | null;
-  agentName: string;
-}
-
-type OpOutcome = { ok: true; value: StoredOp } | { ok: false; error: unknown };
 
 function storeClosedError(): Error {
   return codedRunError('run_event_store_closed', 'run event store is closed');
@@ -56,6 +44,13 @@ function appendLostError(runId: string): Error {
   return codedRunError('run_event_append_lost', `run ${runId} append outcome was lost`);
 }
 
+interface RunOpWrite {
+  readonly op: RunEventAppendOp;
+  readonly meta: RunGroupMeta | undefined;
+  readonly state: RunGroupState;
+  readonly outcomes: Map<RunEventAppendOp, OpOutcome>;
+}
+
 export class RunEventGroupCommit {
   private readonly queue: QueuedAppend[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -63,6 +58,7 @@ export class RunEventGroupCommit {
   private flushing = false;
   private flushAgain = false;
   private closed = false;
+  private inFlight: Promise<void> | undefined;
 
   constructor(private readonly deps: RunEventGroupCommitDeps) {}
 
@@ -70,6 +66,11 @@ export class RunEventGroupCommit {
     const entry = queuedAppendOf(request);
     if (this.closed) {
       entry.op.reject(storeClosedError());
+      return;
+    }
+    if (currentTransactionScope() !== undefined) {
+      requireTransactionScope(this.deps.orgId);
+      entry.op.reject(new TransactionScopedWriteRequiredException(this.deps.orgId));
       return;
     }
     this.queue.push(entry);
@@ -85,14 +86,17 @@ export class RunEventGroupCommit {
     this.schedule();
   }
 
-  close(): void {
+  async close(): Promise<void> {
     if (this.closed) {
+      await this.inFlight;
       return;
     }
-    this.clearTimer();
-    this.flush();
-    this.clearTimer();
     this.closed = true;
+    this.clearTimer();
+    while (this.flushing || this.queue.length > 0) {
+      this.startFlush();
+      await this.inFlight;
+    }
     const pending = this.queue.splice(0, this.queue.length);
     this.pendingEvents = 0;
     for (const entry of pending) {
@@ -104,7 +108,10 @@ export class RunEventGroupCommit {
     if (this.timer !== undefined || this.flushing || this.closed) {
       return;
     }
-    this.timer = setTimeout(() => this.flushNow(), RUN_EVENT_GROUP_COMMIT_MS);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      exitTransactionScope(() => this.startFlush());
+    }, RUN_EVENT_GROUP_COMMIT_MS);
   }
 
   private clearTimer(): void {
@@ -116,13 +123,13 @@ export class RunEventGroupCommit {
 
   private flushNow(): void {
     this.clearTimer();
-    this.flush();
-  }
-
-  private flush(): void {
     if (this.closed) {
       return;
     }
+    exitTransactionScope(() => this.startFlush());
+  }
+
+  private startFlush(): void {
     if (this.flushing) {
       this.flushAgain = true;
       return;
@@ -133,19 +140,30 @@ export class RunEventGroupCommit {
     this.flushing = true;
     const batch = this.queue.splice(0, this.queue.length);
     this.pendingEvents = 0;
-    try {
-      this.settle(batch, this.writeBatch(batch));
-    } catch (error) {
-      for (const entry of batch) {
-        entry.op.reject(error);
-      }
-    } finally {
-      this.flushing = false;
-      if (this.flushAgain) {
-        this.flushAgain = false;
-        this.schedule();
-      }
-    }
+    this.inFlight = this.writeBatch(batch)
+      .then(
+        (outcomes) => this.settle(batch, outcomes),
+        (error: unknown) => {
+          for (const entry of batch) {
+            entry.op.reject(error);
+          }
+        },
+      )
+      .finally(() => {
+        this.flushing = false;
+        if (this.flushAgain) {
+          this.flushAgain = false;
+          this.schedule();
+        }
+      });
+  }
+
+  private async writeBatch(batch: QueuedAppend[]): Promise<Map<RunEventAppendOp, OpOutcome>> {
+    return exitTransactionScope(() =>
+      this.deps.transactions.runInTransaction(this.deps.orgId, () =>
+        this.runBatch(this.deps.db, batch),
+      ),
+    );
   }
 
   private settle(batch: QueuedAppend[], outcomes: Map<RunEventAppendOp, OpOutcome>): void {
@@ -168,18 +186,12 @@ export class RunEventGroupCommit {
     if (value.stored.length === 0) {
       return;
     }
-    emitSafely(() => this.deps.onAppend?.(value.threadId, op.runId, value.stored));
-  }
-
-  private writeBatch(batch: QueuedAppend[]): Map<RunEventAppendOp, OpOutcome> {
-    return this.deps.db.transaction((tx) => this.runBatch(tx as OrgSqliteDb, batch), {
-      behavior: 'immediate',
-    });
+    runSafely(() => this.deps.onAppend?.(value.threadId, op.runId, value.stored));
   }
 
   private runBatch(tx: OrgSqliteDb, batch: QueuedAppend[]): Map<RunEventAppendOp, OpOutcome> {
     const outcomes = new Map<RunEventAppendOp, OpOutcome>();
-    const rows = this.preflightRuns(tx, batch, outcomes);
+    const rows = preflightRuns(tx, batch, outcomes);
     const states = new Map<string, RunGroupState>();
     for (const entry of batch) {
       const op = entry.op;
@@ -190,24 +202,28 @@ export class RunEventGroupCommit {
       const state =
         states.get(op.runId) ?? initialRunState(row?.lastSeq ?? 0, this.deps.cachedSeq(op.runId));
       states.set(op.runId, state);
-      this.writeOp(tx, op, metaOf(row), state, outcomes);
+      this.writeOp(tx, { op, meta: metaOf(row), state, outcomes });
     }
     return outcomes;
   }
 
-  private writeOp(
-    tx: OrgSqliteDb,
-    op: RunEventAppendOp,
-    meta: RunGroupMeta | undefined,
-    state: RunGroupState,
-    outcomes: Map<RunEventAppendOp, OpOutcome>,
-  ): void {
+  private writeOp(tx: OrgSqliteDb, write: RunOpWrite): void {
+    const { op, meta, state, outcomes } = write;
     let failed = false;
     let failure: unknown;
     try {
       const result = tx.transaction((inner) => {
         try {
-          return writeRunOp(inner as OrgSqliteDb, op, meta, this.deps, state);
+          return writeRunOp(
+            inner as OrgSqliteDb,
+            op,
+            meta,
+            {
+              ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
+              ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
+            },
+            state,
+          );
         } catch (error) {
           failed = true;
           failure = error;
@@ -225,78 +241,10 @@ export class RunEventGroupCommit {
       outcomes.set(op, { ok: false, error: failure });
     }
   }
-
-  private preflightRuns(
-    tx: OrgSqliteDb,
-    batch: QueuedAppend[],
-    outcomes: Map<RunEventAppendOp, OpOutcome>,
-  ): Map<string, RunPreflightRow> {
-    const runIds = [...new Set(batch.map((entry) => entry.op.runId))];
-    const rows = tx
-      .select({
-        runId: runsTable.runId,
-        threadId: runsTable.threadId,
-        status: runsTable.status,
-        leaseEpoch: runsTable.leaseEpoch,
-        lastSeq: runsTable.lastSeq,
-        agentId: runsTable.agentId,
-        agentName: runsTable.agentName,
-      })
-      .from(runsTable)
-      .where(inArray(runsTable.runId, runIds))
-      .all();
-    const byRun = new Map(rows.map((row) => [row.runId, row]));
-    for (const entry of batch) {
-      const lease = entry.lease;
-      if (lease === null) {
-        continue;
-      }
-      const row = byRun.get(lease.runId);
-      if (row?.status !== 'running' || row.leaseEpoch !== lease.expectedEpoch) {
-        outcomes.set(entry.op, {
-          ok: false,
-          error: codedRunError(
-            'lease_stale',
-            `run ${lease.runId} not executable by epoch ${lease.expectedEpoch}`,
-          ),
-        });
-      }
-    }
-    return byRun;
-  }
 }
 
-function queuedAppendOf(request: RunEventAppendRequest): QueuedAppend {
-  const lease =
-    request.expectedEpoch === undefined
-      ? null
-      : { runId: request.runId, expectedEpoch: request.expectedEpoch };
-  return {
-    op: {
-      runId: request.runId,
-      events: request.events,
-      resolve: request.resolve,
-      reject: request.reject,
-      advisorySeq: lease !== null,
-      ...(request.threadId === undefined ? {} : { threadId: request.threadId }),
-    },
-    lease,
-  };
-}
-
-function metaOf(row: RunPreflightRow | undefined): RunGroupMeta | undefined {
-  if (row === undefined) {
-    return undefined;
-  }
-  return {
-    threadId: row.threadId,
-    agentName: row.agentName,
-    ...(row.agentId === null ? {} : { agentId: row.agentId }),
-  };
-}
-
-function emitSafely(emit: () => void): void {
+function runSafely(run: () => void): void {
   try {
-    emit();
+    run();
   } catch {}
 }

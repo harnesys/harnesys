@@ -6,8 +6,10 @@ import {
   type SessionEvent,
   type TruncateThreadResult,
 } from 'harnesys';
-import type { Kysely } from 'kysely';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import type { Kysely, Transaction } from 'kysely';
+import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import type { OrgSqliteDb, OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { runsTable } from '../org-sqlite/schema/index.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import {
@@ -38,22 +40,26 @@ export interface RunEventStoreOptions {
   onAppend?: RunEventAppendListener;
 }
 
+export interface RunEventStoreDeps extends RunEventStoreOptions {
+  session: OrgSqliteHandle;
+  orgId: string;
+  transactions: OrgTransactionPort;
+}
+
 export class SqliteRunEventStore implements RunEventStore {
   private readonly seqByRun = new Map<string, number>();
   private readonly committer: RunEventGroupCommit;
 
-  constructor(
-    private readonly db: OrgSqliteDb,
-    private readonly kysely: Kysely<OrgDB>,
-    private readonly options?: RunEventStoreOptions,
-  ) {
+  constructor(protected readonly deps: RunEventStoreDeps) {
     this.committer = new RunEventGroupCommit({
-      db,
+      orgId: deps.orgId,
+      db: deps.session.db,
+      transactions: deps.transactions,
       cachedSeq: (runId) => this.seqByRun.get(runId),
       bumpSeq: (runId, seq) => this.bump(runId, seq),
-      ...(options?.prepare === undefined ? {} : { prepare: options.prepare }),
-      ...(options?.observe === undefined ? {} : { observe: options.observe }),
-      ...(options?.onAppend === undefined ? {} : { onAppend: options.onAppend }),
+      ...(deps.prepare === undefined ? {} : { prepare: deps.prepare }),
+      ...(deps.observe === undefined ? {} : { observe: deps.observe }),
+      ...(deps.onAppend === undefined ? {} : { onAppend: deps.onAppend }),
     });
   }
 
@@ -73,8 +79,12 @@ export class SqliteRunEventStore implements RunEventStore {
     }
   }
 
+  private executor(): Kysely<OrgDB> | Transaction<OrgDB> {
+    return kyselyExecutorFor(this.deps.orgId, this.deps.session);
+  }
+
   next(runId: string): number {
-    const seq = this.lastSeqOf(runId, this.db) + 1;
+    const seq = this.lastSeqOf(runId, this.deps.session.db) + 1;
     this.bump(runId, seq);
     return seq;
   }
@@ -92,9 +102,7 @@ export class SqliteRunEventStore implements RunEventStore {
     let persistedMax = runRow?.lastSeq ?? 0;
     const agentId = runRow?.agentId ?? undefined;
     const agentName = runRow?.agentName;
-    const prepared = this.options?.prepare
-      ? this.options.prepare(tx, runId, threadId, events)
-      : events;
+    const prepared = this.deps.prepare ? this.deps.prepare(tx, runId, threadId, events) : events;
     const stamped = stampFinalAnswer(tx, runId, prepared);
     for (const pending of stamped) {
       const result = appendOneEvent(tx, {
@@ -119,7 +127,7 @@ export class SqliteRunEventStore implements RunEventStore {
         .run();
     }
     if (assigned.length > 0) {
-      this.options?.observe?.(tx, runId, threadId, assigned);
+      this.deps.observe?.(tx, runId, threadId, assigned);
     }
     return assigned;
   }
@@ -140,12 +148,12 @@ export class SqliteRunEventStore implements RunEventStore {
     });
   }
 
-  close(): void {
-    this.committer.close();
+  close(): Promise<void> {
+    return this.committer.close();
   }
 
   async tail(runId: string, fromSeq: number): Promise<SessionEvent[]> {
-    const rows = await runEventRowsQuery(this.kysely)
+    const rows = await runEventRowsQuery(this.executor())
       .where('run_events.run_id', '=', runId)
       .where('run_events.seq', '>', fromSeq)
       .orderBy('run_events.seq')
@@ -154,7 +162,7 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   async latestSeq(runId: string): Promise<number> {
-    const row = await this.kysely
+    const row = await this.executor()
       .selectFrom('runs')
       .select('last_seq')
       .where('run_id', '=', runId)
@@ -163,7 +171,7 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   async listByRun(runId: string): Promise<SessionEvent[]> {
-    const rows = await runEventRowsQuery(this.kysely)
+    const rows = await runEventRowsQuery(this.executor())
       .where('run_events.run_id', '=', runId)
       .orderBy('run_events.seq')
       .execute();
@@ -171,7 +179,7 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   async listByThread(threadId: string): Promise<SessionEvent[]> {
-    const rows = await runEventRowsQuery(this.kysely)
+    const rows = await runEventRowsQuery(this.executor())
       .where('run_events.thread_id', '=', threadId)
       .orderBy('run_events.thread_seq')
       .execute();
@@ -179,7 +187,7 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   async eventAt(threadId: string, threadSeq: number): Promise<SessionEvent | null> {
-    const row = await runEventRowsQuery(this.kysely)
+    const row = await runEventRowsQuery(this.executor())
       .where('run_events.thread_id', '=', threadId)
       .where('run_events.thread_seq', '=', threadSeq)
       .executeTakeFirst();
@@ -187,7 +195,7 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   async hasRun(runId: string): Promise<boolean> {
-    const row = await this.kysely
+    const row = await this.executor()
       .selectFrom('run_events')
       .select('thread_seq')
       .where('run_id', '=', runId)
@@ -200,7 +208,7 @@ export class SqliteRunEventStore implements RunEventStore {
   truncateThreadFrom(threadId: string, threadSeq: number): Promise<TruncateThreadResult> {
     try {
       return Promise.resolve(
-        this.db.transaction(
+        this.deps.session.db.transaction(
           (tx): TruncateThreadResult => {
             const result = truncateThreadEvents(tx as OrgSqliteDb, threadId, threadSeq);
             for (const id of result.removedRunIds) {
@@ -219,7 +227,7 @@ export class SqliteRunEventStore implements RunEventStore {
   removeEvent(threadId: string, threadSeq: number): Promise<SessionEvent | null> {
     try {
       return Promise.resolve(
-        this.db.transaction(
+        this.deps.session.db.transaction(
           (tx): SessionEvent | null => {
             const result = removeThreadEventRow(tx as OrgSqliteDb, threadId, threadSeq);
             if (result.runDeleted && result.removed?.runId) {
@@ -242,7 +250,7 @@ export class SqliteRunEventStore implements RunEventStore {
   ): Promise<SessionEvent | null> {
     try {
       return Promise.resolve(
-        this.db.transaction(
+        this.deps.session.db.transaction(
           (tx): SessionEvent | null => {
             const result = removeThreadEventRange(
               tx as OrgSqliteDb,

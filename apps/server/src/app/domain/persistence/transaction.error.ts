@@ -33,11 +33,44 @@ export class TransactionHandleExpiredException extends DomainException {
   }
 }
 
-export class AsyncTransactionUnsupportedException extends DomainException {
+export class AsyncAccessorInsideTransactionException extends DomainException {
   constructor(orgId: string) {
     super(
-      'ASYNC_TRANSACTION_UNSUPPORTED',
-      `Transaction body for org ${orgId} must not await in P1`,
+      'ASYNC_ACCESSOR_INSIDE_TRANSACTION',
+      `withOrgSqliteAsync for org ${orgId} must not run inside a transaction body`,
+      { orgId },
+      500,
+    );
+  }
+}
+
+export class AsyncWorkInsideAccessorException extends DomainException {
+  constructor(orgId: string) {
+    super(
+      'ASYNC_WORK_INSIDE_ACCESSOR',
+      `withOrgSqliteAsync for org ${orgId} accepts synchronous database work only`,
+      { orgId },
+      500,
+    );
+  }
+}
+
+export class TransactionInsideAccessorException extends DomainException {
+  constructor(orgId: string) {
+    super(
+      'TRANSACTION_INSIDE_ACCESSOR',
+      `Org ${orgId} is held by withOrgSqliteAsync; run transactions and async accessors outside its callback`,
+      { orgId },
+      500,
+    );
+  }
+}
+
+export class TransactionScopedWriteRequiredException extends DomainException {
+  constructor(orgId: string) {
+    super(
+      'TRANSACTION_SCOPED_WRITE_REQUIRED',
+      `Append for org ${orgId} inside a transaction must use the transaction-scoped writer`,
       { orgId },
       500,
     );

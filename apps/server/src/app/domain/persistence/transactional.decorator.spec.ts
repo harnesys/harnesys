@@ -16,7 +16,7 @@ import { exit, Transactional } from './transactional.decorator.ts';
 class RecordingTransactionPort extends OrgTransactionPort {
   readonly calls: string[] = [];
 
-  override runInTransaction<T>(orgId: string, work: () => T): T {
+  override async runInTransaction<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
     this.calls.push(orgId);
     return work();
   }
@@ -85,11 +85,10 @@ describe('Transactional', () => {
     port.calls.length = 0;
   });
 
-  test('resolves the org from args[0] and returns the port value unwrapped', () => {
-    const result = new OrgScopedUseCase().run({ orgId: 'org-1' });
+  test('resolves the org from args[0] and returns the port value', async () => {
+    const result = await new OrgScopedUseCase().run({ orgId: 'org-1' });
 
     expect(result).toBe('org-1');
-    expect(result).not.toBeInstanceOf(Promise);
     expect(port.calls).toEqual(['org-1']);
   });
 

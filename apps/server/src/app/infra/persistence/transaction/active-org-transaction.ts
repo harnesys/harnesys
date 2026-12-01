@@ -1,22 +1,50 @@
+import type { Database } from 'bun:sqlite';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Transaction } from 'kysely';
 import {
   ConcurrentOrgTransactionException,
   CrossOrgTransactionException,
   TransactionHandleExpiredException,
+  TransactionInsideAccessorException,
 } from '../../../domain/persistence/transaction.error.ts';
 import type { TransactionScope } from '../../../domain/persistence/transaction-context.ts';
 import { currentTransactionScope } from '../../../domain/persistence/transaction-context.ts';
-import type { OrgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
+import type { OrgDB } from '../schema/org-db.ts';
 
-interface ActiveTransaction {
-  readonly scope: TransactionScope;
-  readonly handle: OrgSqliteHandle;
+export interface ActiveOrgTransaction {
+  readonly orgId: string;
+  readonly sqlite: Database;
+  readonly trx: Transaction<OrgDB>;
 }
 
-const activeByScope = new Map<string, ActiveTransaction>();
-const scopeIdByOrg = new Map<string, string>();
-const claimedOrgs = new Set<string>();
+interface AccessorScope {
+  readonly orgId: string;
+}
 
-export function activeOrgTransaction(orgId: string): OrgSqliteHandle | undefined {
+interface MutexGate {
+  readonly promise: Promise<void>;
+  readonly open: () => void;
+}
+
+interface OrgMutexState {
+  tail: Promise<void>;
+  waiters: number;
+}
+
+const activeByScope = new Map<string, ActiveOrgTransaction>();
+const scopeIdByOrg = new Map<string, string>();
+const orgMutexes = new Map<string, OrgMutexState>();
+const accessorStorage = new AsyncLocalStorage<AccessorScope>();
+
+function requireActive(scope: TransactionScope, orgId: string): ActiveOrgTransaction {
+  const active = activeByScope.get(scope.scopeId);
+  if (active === undefined || !active.sqlite.inTransaction) {
+    throw new TransactionHandleExpiredException(orgId);
+  }
+  return active;
+}
+
+export function activeOrgTransaction(orgId: string): ActiveOrgTransaction | undefined {
   const scope = currentTransactionScope();
   if (scope === undefined) {
     if (scopeIdByOrg.has(orgId)) {
@@ -27,15 +55,48 @@ export function activeOrgTransaction(orgId: string): OrgSqliteHandle | undefined
   if (scope.orgId !== orgId) {
     throw new CrossOrgTransactionException(scope.orgId, orgId);
   }
-  const active = activeByScope.get(scope.scopeId);
-  if (active === undefined || !active.handle.sqlite.inTransaction) {
-    throw new TransactionHandleExpiredException(orgId);
-  }
-  return active.handle;
+  return requireActive(scope, orgId);
 }
 
-export function registerActiveTransaction(scope: TransactionScope, handle: OrgSqliteHandle): void {
-  activeByScope.set(scope.scopeId, { scope, handle });
+export function requireTransactionScope(orgId: string): TransactionScope {
+  const scope = currentTransactionScope();
+  if (scope === undefined) {
+    throw new TransactionHandleExpiredException(orgId);
+  }
+  if (scope.orgId !== orgId) {
+    throw new CrossOrgTransactionException(scope.orgId, orgId);
+  }
+  requireActive(scope, orgId);
+  return scope;
+}
+
+export function runInAccessorScope<T>(orgId: string, work: () => T): T {
+  return accessorStorage.run({ orgId }, work);
+}
+
+export function requireNoAccessorScope(orgId: string): void {
+  if (accessorStorage.getStore()?.orgId === orgId) {
+    throw new TransactionInsideAccessorException(orgId);
+  }
+}
+
+export function transactionExecutorOf(orgId: string): Transaction<OrgDB> | undefined {
+  const scope = currentTransactionScope();
+  if (scope === undefined) {
+    return undefined;
+  }
+  if (scope.orgId !== orgId) {
+    throw new CrossOrgTransactionException(scope.orgId, orgId);
+  }
+  return requireActive(scope, orgId).trx;
+}
+
+export function registerActiveTransaction(
+  scope: TransactionScope,
+  sqlite: Database,
+  trx: Transaction<OrgDB>,
+): void {
+  activeByScope.set(scope.scopeId, { orgId: scope.orgId, sqlite, trx });
   scopeIdByOrg.set(scope.orgId, scope.scopeId);
 }
 
@@ -44,19 +105,39 @@ export function unregisterActiveTransaction(scopeId: string): void {
   if (active === undefined) {
     return;
   }
-  if (scopeIdByOrg.get(active.scope.orgId) === scopeId) {
-    scopeIdByOrg.delete(active.scope.orgId);
-  }
   activeByScope.delete(scopeId);
-}
-
-export function claimOrgTransaction(orgId: string): void {
-  if (claimedOrgs.has(orgId)) {
-    throw new ConcurrentOrgTransactionException(orgId);
+  if (scopeIdByOrg.get(active.orgId) === scopeId) {
+    scopeIdByOrg.delete(active.orgId);
   }
-  claimedOrgs.add(orgId);
 }
 
-export function releaseOrgTransaction(orgId: string): void {
-  claimedOrgs.delete(orgId);
+function createGate(): MutexGate {
+  let open = (): void => {};
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
+export function acquireOrgMutex(orgId: string): Promise<() => void> {
+  const state = orgMutexes.get(orgId) ?? { tail: Promise.resolve(), waiters: 0 };
+  orgMutexes.set(orgId, state);
+  state.waiters += 1;
+  const previous = state.tail;
+  const gate = createGate();
+  state.tail = previous.then(
+    () => gate.promise,
+    () => gate.promise,
+  );
+  const release = (): void => {
+    gate.open();
+    state.waiters -= 1;
+    if (state.waiters === 0 && orgMutexes.get(orgId) === state) {
+      orgMutexes.delete(orgId);
+    }
+  };
+  return previous.then(
+    () => release,
+    () => release,
+  );
 }

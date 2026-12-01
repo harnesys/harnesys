@@ -8,6 +8,8 @@ import { HostFsLayoutAdapter } from '../apps/server/src/app/infra/fs-layout/host
 import {
   invalidateOrgSqliteCache, openOrgSqlite, type OrgSqliteHandle,
 } from '../apps/server/src/app/infra/org-sqlite/org-sqlite-session.ts';
+import { SqlitePersistenceProvider } from '../apps/server/src/app/infra/persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../apps/server/src/app/infra/persistence/transaction/org-transaction.store.ts';
 import {
   type AgentInsert, agentsTable, type RunInsert, runsTable, type ThreadInsert, threadsTable,
 } from '../apps/server/src/app/infra/org-sqlite/schema/index.ts';
@@ -258,7 +260,11 @@ async function main(): Promise<number> {
     handle = openOrgSqlite(layout, ORG_ID);
     const activeHandle = handle;
     seedDatabase(activeHandle, options.agents);
-    const activeStore = new SqliteRunEventStore(activeHandle.db, activeHandle.kysely);
+    const activeStore = new SqliteRunEventStore({
+      session: activeHandle,
+      orgId: ORG_ID,
+      transactions: new OrgTransactionStore(new SqlitePersistenceProvider(layout)),
+    });
     store = activeStore;
     const stats: BenchStats = {
       latenciesMs: [],
@@ -342,7 +348,7 @@ async function main(): Promise<number> {
     if (rssTimer !== undefined) {
       clearInterval(rssTimer);
     }
-    store?.close();
+    await store?.close();
     handle?.sqlite.close();
     invalidateOrgSqliteCache(layout, ORG_ID);
     rmSync(home, { recursive: true, force: true });

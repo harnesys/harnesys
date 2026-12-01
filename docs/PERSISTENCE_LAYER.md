@@ -123,35 +123,40 @@ agent A's open `BEGIN IMMEDIATE`, and B's write commits or rolls back together w
 is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transactional()`
 (`Archive/Jax/api/src/app/infra/persistence/transaction/`).
 
-- `OrgTransactionStore` keeps the ambient scope in `AsyncLocalStorage` as `{ orgId, scopeId }`.
-  The scope is a marker, not a database handle: the connection is the org's one writer.
-- `@Transactional()` wraps a use-case method in `store.runInTransaction(orgId, fn)`. A nested call
-  reuses the active transaction when `orgId` matches and throws `CROSS_ORG_TRANSACTION` when it does
-  not: no use case touches two orgs inside one transaction, and the error prevents lock-order
-  deadlocks. Reentry is synchronous and hands back the body's value, so a nested throw reaches the
-  enclosing body synchronously; if that body does not catch it, the outer transaction aborts. Before
-  P1 a nested failure could vanish into an unobserved rejection while the outer body committed.
-  Isolation levels are not part of the P1 contract; Postgres adds them in P3.
-- `exit(fn)` runs callbacks scheduled from inside a transaction (timers, `queueMicrotask`, Cron)
-  outside the context. A callback scheduled without it keeps the stale scope and fails with
-  `TRANSACTION_HANDLE_EXPIRED` on its first statement.
-- `withOrgSqlite` resolves the ambient transaction for its org and returns the same root handle, so
-  the 357 call sites needed no change. Three guards: a scope for another org throws
-  `CROSS_ORG_TRANSACTION`; a scope whose transaction has already committed throws
-  `TRANSACTION_HANDLE_EXPIRED`; a caller with no scope while another unit of work holds the org
-  throws `ORG_TRANSACTION_IN_PROGRESS` instead of silently joining or interleaving.
-- P1 restricts the transaction body to synchronous work and rejects a thenable with
-  `ASYNC_TRANSACTION_UNSUPPORTED`. The drizzle `bun:sqlite` transaction commits synchronously, and
-  on one shared connection an awaited gap lets an unrelated statement run inside the open `BEGIN`
-  (verified against drizzle 0.45.3 and Bun 1.3.14). Async bodies need a per-org mutex plus an async
-  accessor for every call site, so they land in P2 together with Kysely, not as a big-bang in P1.
-  For the same reason `withOrgSqliteAsync` throws inside a transaction: a promise resolved before
-  the commit would run its callback after the rollback. `openOrgSqlite` goes through the same
-  guard, so the addon adapters that still open a raw handle cannot bypass it.
-- While a transaction is open for an org, any other unit of work for that org fails fast with
-  `ORG_TRANSACTION_IN_PROGRESS` instead of reading uncommitted rows through the shared connection.
-  That includes reads. The separate WAL reader connection is the P2 fix; until then a transaction
-  must stay short.
+- **One owner.** `OrgTransactionStore` is the only place that opens, commits, or rolls back. A
+  top-level call takes the per-org FIFO mutex and runs `kysely.transaction().execute`, whose dialect
+  issues `BEGIN IMMEDIATE`; Kysely commits or rolls back, the mutex is released in `finally`, and a
+  rejected body releases it too. Adapters never issue `BEGIN`/`COMMIT`.
+- **Ambient scope.** `AsyncLocalStorage` carries `{ orgId, scopeId }`; infra keeps
+  `{ orgId, sqlite, trx }` beside it. A scope is a unit-of-work marker, not a handle, and it is the
+  only process-level state the persistence layer allows.
+- **Reentry.** A nested call for the same org returns the ambient `trx` without touching the mutex
+  or opening a second transaction; a nested throw reaches the enclosing body and aborts it when
+  uncaught. A different org throws `CROSS_ORG_TRANSACTION`. A captured scope whose transaction has
+  ended throws `TRANSACTION_HANDLE_EXPIRED` before any write, and a body that ends the transaction
+  itself is rejected with the same error instead of leaking Kysely's masking rollback error.
+- **Executors.** Kysely-based adapters resolve `kyselyExecutorFor(orgId, handle)`: the ambient `trx`
+  inside a transaction (read-your-writes), the lazy WAL reader outside it. The root writer Kysely is
+  never used for reads outside a transaction.
+- **Sync accessors.** `withOrgSqlite` (Drizzle, synchronous) joins the ambient transaction; a
+  caller with no scope while another unit of work holds the org throws `ORG_TRANSACTION_IN_PROGRESS`
+  rather than reading uncommitted rows through the shared connection.
+- **Async accessor.** `withOrgSqliteAsync` is the short exclusive accessor: it waits for the org
+  mutex outside a transaction, runs a synchronous callback under it, and releases it in `finally`.
+  It is for database work only. An async callback rejects with `ASYNC_WORK_INSIDE_ACCESSOR`, starting
+  a transaction inside it rejects with `TRANSACTION_INSIDE_ACCESSOR`, and calling it inside a
+  transaction rejects with `ASYNC_ACCESSOR_INSIDE_TRANSACTION`. Model, HTTP, and tool work runs
+  outside it; holding the mutex across an LLM round trip was a measured liveness defect.
+- **Writes inside a transaction.** An async `append`/`appendForThread` inside a transaction rejects
+  with `TRANSACTION_SCOPED_WRITE_REQUIRED` before writing: a promise resolved at write time would
+  claim durability the transaction has not granted. The transaction-scoped writer is the synchronous
+  `appendWithinTx`, whose durability follows COMMIT.
+- **Reader.** One lazy read-only `Database` plus one Kysely per handle, with reader-safe pragmas and
+  no write path. Reads outside a transaction use it; a read inside a transaction uses `trx`.
+- **Group commit.** A flush goes through the store, so it waits for the org mutex and writes after a
+  user transaction commits, never inside it.
+- `@Transactional()` wraps a use-case method in `runInTransaction`; it has no production consumer
+  yet, because the first domains that need it arrive with the Kysely conversions.
 - Postgres provider (P3): a real `BEGIN` per callback at READ COMMITTED, async bodies allowed
   because each transaction owns a pooled connection; reentrant calls reuse the context.
 - `SqliteWorkerSession`: a callback cannot cross the worker boundary, so a transaction becomes a
@@ -172,10 +177,11 @@ connection-scoped; the store arrives through DI instead of the static
 `TransactionStore.init(dataSource)`, with a module-level binding only for the decorator, which
 cannot reach the container.
 
-P1 deviations, accepted: `openIdentity()` is deferred to P3 with its first consumer, the reader
-connection is deferred to P2, P1 converts no `withOrgSqlite` call site, and P1 ships the seam with no
-production consumer: `EnableAddonUseCase` cannot be atomic because it migrates the addon `data.db` on
-a second connection, so the first real consumer arrives in P2 with the domains that move to Kysely.
+P2 deviations, accepted: `openIdentity()` is deferred to P3 with its first consumer; the memory
+pass still performs its own database work outside the accessor across model calls, which P2.3 closes
+by splitting prepare/decide/apply phases; lifecycle `observe` still fires inside its transaction
+until the lifecycle store moves to the same owner; and the P0.5 teardown must close the writer and
+the reader and delete the `-wal`/`-shm` sidecars when an org database is replaced.
 
 ### 4.2 Single-writer assumptions audit (P2, before the Postgres provider)
 
@@ -593,6 +599,9 @@ Debt found while migrating, to close by P4:
 | `org_id` is missing on `runs`, `run_events`, `usage`, `thread_log_deletions`, `thread_message_queue` | schema | P3 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
+| Memory pass runs model calls outside the accessor but keeps its own database work unguarded | `memory-crawler.ts`, memory use cases | P2.3 |
+| Lifecycle `observe` fires inside its transaction while the batcher fires after commit | `sqlite-run-lifecycle.adapter.ts` | P2.3 |
+| Teardown closes neither the writer nor the reader and leaves `-wal`/`-shm` behind | `org-sqlite-session.ts`, `host-fs-layout.adapter.ts` | P0.5 |
 
 ### 11.3 Phase performance gate
 

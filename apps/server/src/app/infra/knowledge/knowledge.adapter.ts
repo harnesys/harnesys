@@ -42,7 +42,11 @@ import {
   readKnowledgeChunk,
   upsertKnowledgeRoot,
 } from './knowledge-root-store.ts';
-import { searchKnowledgeFts, searchKnowledgeVector } from './knowledge-search.ts';
+import {
+  knowledgeQueryVectorOf,
+  searchKnowledgeFts,
+  searchKnowledgeVector,
+} from './knowledge-search.ts';
 import { KnowledgeSourceWatch } from './knowledge-source-watch.ts';
 
 interface OrgRuntime {
@@ -223,24 +227,25 @@ export class KnowledgeAdapter
     }
   }
 
-  search(orgId: string, sourceId: string, query: string, limit = 5): Promise<KnowledgeHit[]> {
-    return withOrgSqliteAsync(this.layout, orgId, async (db) => {
-      const repo = new SqliteKnowledgeIndexRepo(db);
-      const settings = repo.getSettingsOrDefault(sourceId);
-      if (settings.backend === 'vector') {
-        const embeddings = new StudioEmbeddings(
-          this.embeddingsDeps(orgId, modelRefFromSettings(settings)),
-        );
-        return searchKnowledgeVector({
-          db,
-          sourceId,
-          query,
-          limit,
-          embeddings,
-        });
-      }
-      return searchKnowledgeFts(db, sourceId, query, limit);
-    });
+  async search(orgId: string, sourceId: string, query: string, limit = 5): Promise<KnowledgeHit[]> {
+    const settings = await withOrgSqliteAsync(this.layout, orgId, (db) =>
+      new SqliteKnowledgeIndexRepo(db).getSettingsOrDefault(sourceId),
+    );
+    if (settings.backend !== 'vector') {
+      return withOrgSqliteAsync(this.layout, orgId, (db) =>
+        searchKnowledgeFts(db, sourceId, query, limit),
+      );
+    }
+    const embeddings = new StudioEmbeddings(
+      this.embeddingsDeps(orgId, modelRefFromSettings(settings)),
+    );
+    const queryVector = await knowledgeQueryVectorOf(embeddings, query);
+    if (queryVector === undefined) {
+      return [];
+    }
+    return withOrgSqliteAsync(this.layout, orgId, (db) =>
+      searchKnowledgeVector({ db, sourceId, limit, queryVector }),
+    );
   }
 
   private withIndexRepo<T>(orgId: string, fn: (repo: SqliteKnowledgeIndexRepo) => T): T {

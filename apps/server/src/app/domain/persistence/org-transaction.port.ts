@@ -1,3 +1,3 @@
 export abstract class OrgTransactionPort {
-  abstract runInTransaction<T>(orgId: string, work: () => T): T | Promise<T>;
+  abstract runInTransaction<T>(orgId: string, work: () => T | Promise<T>): Promise<T>;
 }

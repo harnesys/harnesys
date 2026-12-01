@@ -42,6 +42,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
 import { PermissionRuleStorePort } from '../../domain/permissions/permission-rule-store.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { PlanEventsPort } from '../../domain/plan/plan-events.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
@@ -119,14 +120,15 @@ export interface OrgRuntime {
   wakeRuns(wakeKey: string, agentId?: string): Promise<number>;
   listMcpServers(): Promise<McpServerInfo[]>;
   reloadMcp(serverId: string, entry: StdioEntry | UrlEntry | null): Promise<void>;
-  close(): void;
-  closeWhenIdle(): void;
+  close(): Promise<void>;
+  closeWhenIdle(): Promise<void>;
 }
 
 export interface OrgRuntimeDeps {
   orgId: string;
   logger?: Logger;
   layout: HostFsLayoutPort;
+  transactions: OrgTransactionPort;
   machineConfig: MachineConfigPort;
   containers: WorkspaceContainerPort;
   nodes?: NodeRepository;

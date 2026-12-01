@@ -301,6 +301,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     sessionRequested,
     sessionRequestedModes,
     drainRunEvents: () => runEvents.close(),
+    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
   });
   return {
     orgId: deps.orgId,

@@ -1,3 +1,4 @@
+import type { Logger } from '@harnesys/brix';
 import type { RunClaimer, RunEngine, RuntimeHandle } from 'harnesys';
 import type { OrgPluginWiring } from './org-plugin-wiring.ts';
 import type { TargetCache } from './prepare-org-target.ts';
@@ -12,17 +13,22 @@ export interface OrgRuntimeCloserDeps {
   targetCache: TargetCache;
   sessionRequested: Map<string, string[]>;
   sessionRequestedModes: Map<string, string | undefined>;
-  drainRunEvents?: () => void;
+  drainRunEvents?: () => Promise<void> | void;
+  logger?: Logger;
 }
 
 export interface OrgRuntimeCloser {
-  close(): void;
-  closeWhenIdle(): void;
+  close(): Promise<void>;
+  closeWhenIdle(): Promise<void>;
 }
 
 export function createOrgRuntimeCloser(deps: OrgRuntimeCloserDeps): OrgRuntimeCloser {
-  function dispose(): void {
-    deps.drainRunEvents?.();
+  function reportCloseFailure(error: unknown): void {
+    deps.logger?.child('org-runtime').warn({ error }, 'org runtime close failed');
+  }
+
+  async function dispose(): Promise<void> {
+    await deps.drainRunEvents?.();
     void deps.runtime.close();
     void deps.plugin.close();
     deps.threadSessions.clear();
@@ -30,18 +36,24 @@ export function createOrgRuntimeCloser(deps: OrgRuntimeCloserDeps): OrgRuntimeCl
     deps.sessionRequested.clear();
     deps.sessionRequestedModes.clear();
   }
+
   return {
-    close() {
+    async close() {
       deps.claimerOf()?.stop();
       deps.engine.stop();
-      dispose();
+      try {
+        await dispose();
+      } catch (error) {
+        reportCloseFailure(error);
+      }
     },
     closeWhenIdle() {
       deps.claimerOf()?.halt();
-      void deps.engine.whenIdle().then(() => {
+      const idle = deps.engine.whenIdle().then(async () => {
         deps.engine.stop();
-        dispose();
+        await dispose();
       });
+      return idle.catch(reportCloseFailure);
     },
   };
 }

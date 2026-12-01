@@ -40,6 +40,7 @@ import { OrgMcpPort } from '../../domain/mcp/org-mcp.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
 import { PermissionRuleStorePort } from '../../domain/permissions/permission-rule-store.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { PlanEventsPort } from '../../domain/plan/plan-events.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
@@ -89,6 +90,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
+    private readonly transactions: OrgTransactionPort,
     private readonly threads: ThreadRepositoryPort,
     private readonly threadAgents: ThreadAgentRepositoryPort,
     private readonly participants: ThreadParticipantRepositoryPort,
@@ -223,6 +225,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       issueEvents: this.issueEvents,
       ...packToolsDeps(this),
       ...(this.lsp ? { lsp: this.lsp } : {}),
+      transactions: this.transactions,
       ...(browserLogin !== undefined ? { browserLogin } : {}),
     });
     storeRuntime(this.runtimes, orgId, pending, revision);

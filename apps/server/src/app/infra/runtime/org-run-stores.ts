@@ -71,7 +71,10 @@ export function createOrgRunStores(
     ...(fileRuntime === undefined ? {} : { fileRuntime }),
   });
   const prepareCursors = createCompactionCursorPreparer();
-  const runEvents = new SqliteRunEventStore(session.db, session.kysely, {
+  const runEvents = new SqliteRunEventStore({
+    session,
+    orgId: deps.orgId,
+    transactions: deps.transactions,
     prepare: (tx, runId, threadId, events) =>
       prepareCursors(tx, runId, threadId, prepareUsageEvents(tx, runId, threadId, events)),
     ...(onAppend === undefined ? {} : { onAppend }),

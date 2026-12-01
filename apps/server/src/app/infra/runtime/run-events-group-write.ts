@@ -31,6 +31,18 @@ export interface RunEventAppendRequest extends RunEventAppendOp {
   expectedEpoch?: number;
 }
 
+export interface RunEventLease {
+  runId: string;
+  expectedEpoch: number;
+}
+
+export interface QueuedAppend {
+  op: RunEventAppendOp;
+  lease: RunEventLease | null;
+}
+
+export type OpOutcome = { ok: true; value: StoredOp } | { ok: false; error: unknown };
+
 export interface RunGroupMeta {
   threadId: string;
   agentId?: string;

@@ -1,41 +1,19 @@
-import type { Database } from 'bun:sqlite';
 import { Injectable } from '@harnesys/brix';
 import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
-import {
-  AsyncTransactionUnsupportedException,
-  CrossOrgTransactionException,
-  TransactionHandleExpiredException,
-} from '../../../domain/persistence/transaction.error.ts';
-import type { TransactionScope } from '../../../domain/persistence/transaction-context.ts';
+import { TransactionHandleExpiredException } from '../../../domain/persistence/transaction.error.ts';
 import {
   createTransactionScope,
   currentTransactionScope,
-  exitTransactionScope,
   runInTransactionScope,
 } from '../../../domain/persistence/transaction-context.ts';
-import type { OrgSession } from '../persistence-provider.ts';
 import { PersistenceProvider } from '../persistence-provider.ts';
 import {
-  claimOrgTransaction,
+  acquireOrgMutex,
   registerActiveTransaction,
-  releaseOrgTransaction,
+  requireNoAccessorScope,
+  requireTransactionScope,
   unregisterActiveTransaction,
 } from './active-org-transaction.ts';
-
-function isThenable(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'then' in value &&
-    typeof value.then === 'function'
-  );
-}
-
-function rollback(sqlite: Database): void {
-  if (sqlite.inTransaction) {
-    sqlite.exec('ROLLBACK');
-  }
-}
 
 @Injectable()
 export class OrgTransactionStore extends OrgTransactionPort {
@@ -43,74 +21,58 @@ export class OrgTransactionStore extends OrgTransactionPort {
     super();
   }
 
-  override runInTransaction<T>(orgId: string, work: () => T): T | Promise<T> {
-    const ambient = currentTransactionScope();
-    if (ambient !== undefined) {
-      return this.runReentrant(orgId, ambient.orgId, work);
+  override runInTransaction<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
+    if (currentTransactionScope() !== undefined) {
+      try {
+        requireTransactionScope(orgId);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      return Promise.resolve(work());
     }
-    claimOrgTransaction(orgId);
-    const scope = createTransactionScope(orgId);
-    return this.openScoped(scope, orgId, work);
-  }
-
-  exit<T>(work: () => T): T {
-    return exitTransactionScope(work);
-  }
-
-  private openScoped<T>(scope: TransactionScope, orgId: string, work: () => T): Promise<T> {
-    return this.provider.openOrg(orgId).then(
-      (session) => {
-        try {
-          return this.runScoped(scope, session, orgId, work);
-        } finally {
-          this.finishScope(scope, orgId);
-        }
-      },
-      (error: unknown) => {
-        this.finishScope(scope, orgId);
-        throw error;
-      },
-    );
-  }
-
-  private finishScope(scope: TransactionScope, orgId: string): void {
-    unregisterActiveTransaction(scope.scopeId);
-    releaseOrgTransaction(orgId);
-  }
-
-  private runReentrant<T>(orgId: string, ambientOrgId: string, work: () => T): T {
-    if (ambientOrgId !== orgId) {
-      throw new CrossOrgTransactionException(ambientOrgId, orgId);
-    }
-    const result = work();
-    if (isThenable(result)) {
-      throw new AsyncTransactionUnsupportedException(orgId);
-    }
-    return result;
-  }
-
-  private runScoped<T>(
-    scope: TransactionScope,
-    session: OrgSession,
-    orgId: string,
-    work: () => T,
-  ): T {
-    const { sqlite } = session;
-    sqlite.exec('BEGIN IMMEDIATE');
-    registerActiveTransaction(scope, session);
     try {
-      const result = runInTransactionScope(scope, work);
-      if (isThenable(result)) {
-        throw new AsyncTransactionUnsupportedException(orgId);
-      }
-      if (!sqlite.inTransaction) {
-        throw new TransactionHandleExpiredException(orgId);
-      }
-      sqlite.exec('COMMIT');
+      requireNoAccessorScope(orgId);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    return this.runOwned(orgId, work);
+  }
+
+  private async runOwned<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
+    const release = await acquireOrgMutex(orgId);
+    try {
+      return await this.executeTransaction(orgId, work);
+    } finally {
+      release();
+    }
+  }
+
+  private async executeTransaction<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
+    const session = await this.provider.openOrg(orgId);
+    const scope = createTransactionScope(orgId);
+    let aliveAfterBody: boolean | undefined;
+    try {
+      const result = await session.kysely.transaction().execute(async (trx) => {
+        registerActiveTransaction(scope, session.sqlite, trx);
+        try {
+          const value = await runInTransactionScope(scope, work);
+          aliveAfterBody = session.sqlite.inTransaction;
+          return value;
+        } catch (error) {
+          if (aliveAfterBody === undefined) {
+            aliveAfterBody = session.sqlite.inTransaction;
+          }
+          throw error;
+        }
+      });
       return result;
     } catch (error) {
-      rollback(sqlite);
+      if (aliveAfterBody === false) {
+        throw new TransactionHandleExpiredException(orgId);
+      }
       throw error;
+    } finally {
+      unregisterActiveTransaction(scope.scopeId);
     }
   }
 }

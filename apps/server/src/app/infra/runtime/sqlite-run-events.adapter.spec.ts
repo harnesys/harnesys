@@ -12,6 +12,7 @@ import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { handleOf, transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 
 const PARENT_AGENT_ID = 'genie-agent';
@@ -54,8 +55,18 @@ function storeWithDbOf(): { store: SqliteRunEventStore; db: Database; orm: OrgSq
       '2026-11-05T00:00:00.000Z',
     );
   const orm = drizzle(sqlite, { schema });
+  const session = {
+    orgId: 'org-1',
+    db: orm,
+    sqlite,
+    kysely: createBunSqliteKysely<OrgDB>(sqlite),
+  };
   return {
-    store: new SqliteRunEventStore(orm, createBunSqliteKysely<OrgDB>(sqlite)),
+    store: new SqliteRunEventStore({
+      session: handleOf(session),
+      orgId: 'org-1',
+      transactions: transactionStoreOf(session),
+    }),
     db: sqlite,
     orm,
   };
