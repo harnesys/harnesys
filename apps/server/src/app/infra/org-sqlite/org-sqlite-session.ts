@@ -1,9 +1,12 @@
 import { Database } from 'bun:sqlite';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
+import type { Kysely } from 'kysely';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { AsyncTransactionUnsupportedException } from '../../domain/persistence/transaction.error.ts';
 import { currentTransactionScope } from '../../domain/persistence/transaction-context.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { activeOrgTransaction } from '../persistence/transaction/active-org-transaction.ts';
 import { configureSqlite } from '../sqlite/configure-sqlite.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
@@ -16,6 +19,7 @@ export type OrgSqliteDb = BunSQLiteDatabase<typeof knowledgeSchema>;
 export interface OrgSqliteHandle {
   sqlite: Database;
   db: OrgSqliteDb;
+  kysely: Kysely<OrgDB>;
 }
 
 const orgHandles = new Map<string, OrgSqliteHandle>();
@@ -47,6 +51,7 @@ export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSql
   const handle: OrgSqliteHandle = {
     sqlite,
     db: drizzle(sqlite, { schema: knowledgeSchema }),
+    kysely: createBunSqliteKysely<OrgDB>(sqlite),
   };
   orgHandles.set(path, handle);
   return handle;

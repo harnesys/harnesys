@@ -221,7 +221,7 @@
     },
     "apps/cli": {
       "name": "@harnesys/cli",
-      "version": "0.19.0",
+      "version": "0.19.2",
       "devDependencies": {
         "@types/bun": "^1.4.2",
         "typescript": "^5.9.3",
@@ -229,14 +229,14 @@
     },
     "apps/desktop": {
       "name": "@harnesys/desktop",
-      "version": "0.19.0",
+      "version": "0.19.2",
       "devDependencies": {
         "@tauri-apps/cli": "^2",
       },
     },
     "apps/server": {
       "name": "@harnesys/server",
-      "version": "0.19.0",
+      "version": "0.19.2",
       "dependencies": {
         "@ai-sdk/openai": "3.0.90",
         "@ai-sdk/openai-compatible": "3.0.30",
@@ -251,6 +251,7 @@
         "harnesys": "workspace:*",
         "hono": "^4.13.2",
         "ignore": "^7.0.6",
+        "kysely": "^0.29.9",
         "reflect-metadata": "^0.2.2",
         "teleproto": "^1.232.1",
         "zod": "^4.4.3",
@@ -266,7 +267,7 @@
     },
     "apps/webui": {
       "name": "@harnesys/webui",
-      "version": "0.19.0",
+      "version": "0.19.2",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@floating-ui/dom": "^1.8.0",
@@ -1722,6 +1723,8 @@
     "kind-of": ["kind-of@6.0.3", "", {}, "sha512-dcS1ul+9tmeD95T+x28/ehLgd9mENa3LsvDTtzm3vyBEO7RPptvAD+t44WVXaUjTBRcrpFeFlC8WCruUR456hw=="],
 
     "kleur": ["kleur@4.1.5", "", {}, "sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ=="],
+
+    "kysely": ["kysely@0.29.9", "", {}, "sha512-K48ErswC3MlIcBqR0pYIIEl+n9rIgwxgzaM1FxKHMXn7egxr1NHj7bCeF98mXl9A3/QoL5I7mo5S/mLXgeDgGA=="],
 
     "layout-base": ["layout-base@1.0.2", "", {}, "sha512-8h2oVEZNktL4BH2JCOI90iD1yXwL6iNW7KcCKT2QZgQJR2vbqDsldCTPRU9NifTCqHZci57XvQQ15YTu+sTYPg=="],
 

@@ -12,6 +12,6 @@ export class SqlitePersistenceProvider extends PersistenceProvider {
 
   async openOrg(orgId: string): Promise<OrgSession> {
     const handle = orgSqliteHandle(this.layout, orgId);
-    return { orgId, db: handle.db, sqlite: handle.sqlite };
+    return { orgId, db: handle.db, sqlite: handle.sqlite, kysely: handle.kysely };
   }
 }

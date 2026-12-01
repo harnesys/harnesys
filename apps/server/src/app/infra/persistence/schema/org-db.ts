@@ -1,0 +1,65 @@
+import type { Generated } from 'kysely';
+
+export interface RunsTable {
+  run_id: string;
+  thread_id: string;
+  agent_id: string | null;
+  agent_name: string;
+  status: string;
+  interrupt_id: string | null;
+  wait_fire_at: number | null;
+  wake_key: string | null;
+  parent_run_id: string | null;
+  attempt: Generated<number>;
+  lease_instance_id: string | null;
+  lease_expires_at: number | null;
+  lease_epoch: Generated<number>;
+  last_seq: Generated<number>;
+  started_by_user_id: string | null;
+  via: Generated<string>;
+  on_node_id: string | null;
+  environment: string | null;
+  purpose: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RunEventsTable {
+  thread_id: string;
+  thread_seq: number;
+  run_id: string | null;
+  seq: number | null;
+  type: string;
+  timestamp: number;
+  metadata: string | null;
+  client_event_id: string | null;
+  conversational: Generated<number>;
+}
+
+export interface ThreadsTable {
+  id: string;
+  org_id: string;
+  title: string;
+  kind: Generated<string>;
+  auto_reply_agent_id: string | null;
+  policy: Generated<string>;
+  last_thread_seq: Generated<number>;
+  conversation_count: Generated<number>;
+  parent_thread_id: string | null;
+  fork_at: string | null;
+  inherited_event_count: Generated<string>;
+  metadata: Generated<string>;
+  issue_id: string | null;
+  run_profile_id: string | null;
+  run_directory: string | null;
+  workspace_ref: string | null;
+  created_at: string;
+  updated_at: string;
+  last_read_at: string;
+}
+
+export interface OrgDB {
+  runs: RunsTable;
+  run_events: RunEventsTable;
+  threads: ThreadsTable;
+}
