@@ -39,6 +39,10 @@ export function bindOrgTransactions(port: OrgTransactionPort): void {
   boundPort = port;
 }
 
+export function unbindOrgTransactions(): void {
+  boundPort = undefined;
+}
+
 export function orgTransactions(): OrgTransactionPort {
   if (!boundPort) {
     throw new MissingTransactionPortException();

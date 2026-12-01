@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { OrgTransactionPort } from './org-transaction.port.ts';
 import {
   MissingTransactionOrgException,
@@ -9,6 +9,7 @@ import {
   createTransactionScope,
   currentTransactionScope,
   runInTransactionScope,
+  unbindOrgTransactions,
 } from './transaction-context.ts';
 import { exit, Transactional } from './transactional.decorator.ts';
 
@@ -74,6 +75,10 @@ describe('Transactional', () => {
 
   beforeAll(() => {
     bindOrgTransactions(port);
+  });
+
+  afterAll(() => {
+    unbindOrgTransactions();
   });
 
   beforeEach(() => {

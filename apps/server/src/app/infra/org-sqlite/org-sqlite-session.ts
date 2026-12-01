@@ -68,15 +68,16 @@ export function withOrgSqlite<T>(
   return fn(resolveOrgHandle(layout, orgId).db);
 }
 
-export async function withOrgSqliteAsync<T>(
+export function withOrgSqliteAsync<T>(
   layout: HostFsLayoutPort,
   orgId: string,
   fn: (db: OrgSqliteDb) => Promise<T>,
 ): Promise<T> {
+  const db = resolveOrgHandle(layout, orgId).db;
   if (currentTransactionScope()?.orgId === orgId) {
     throw new AsyncTransactionUnsupportedException(orgId);
   }
-  return await fn(resolveOrgHandle(layout, orgId).db);
+  return fn(db);
 }
 
 export function invalidateOrgSqliteCache(layout: HostFsLayoutPort, orgId: string): void {

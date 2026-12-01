@@ -128,9 +128,10 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
 - `@Transactional()` wraps a use-case method in `store.runInTransaction(orgId, fn)`. A nested call
   reuses the active transaction when `orgId` matches and throws `CROSS_ORG_TRANSACTION` when it does
   not: no use case touches two orgs inside one transaction, and the error prevents lock-order
-  deadlocks. Reentry is synchronous and hands back the body's value, so a nested throw aborts the
-  outer transaction instead of becoming an unobservable rejection. Isolation levels are not part of
-  the P1 contract; Postgres adds them in P3.
+  deadlocks. Reentry is synchronous and hands back the body's value, so a nested throw reaches the
+  enclosing body synchronously; if that body does not catch it, the outer transaction aborts. Before
+  P1 a nested failure could vanish into an unobserved rejection while the outer body committed.
+  Isolation levels are not part of the P1 contract; Postgres adds them in P3.
 - `exit(fn)` runs callbacks scheduled from inside a transaction (timers, `queueMicrotask`, Cron)
   outside the context. A callback scheduled without it keeps the stale scope and fails with
   `TRANSACTION_HANDLE_EXPIRED` on its first statement.
