@@ -289,7 +289,11 @@ function hydrate(db: OrgSqliteDb, row: IssueBoardRow): IssueBoardRecord {
       .select()
       .from(boardRulesTable)
       .where(eq(boardRulesTable.boardId, row.id))
-      .orderBy(asc(boardRulesTable.position), asc(boardRulesTable.createdAt))
+      .orderBy(
+        asc(boardRulesTable.position),
+        asc(boardRulesTable.createdAt),
+        asc(boardRulesTable.id),
+      )
       .all()
       .map(toRuleRecord),
   };

@@ -180,20 +180,30 @@ export type BoardRule = z.infer<typeof BoardRuleSchema>;
 export const BoardRuleInputSchema = BoardRuleSchema.omit({ id: true });
 export type BoardRuleInput = z.infer<typeof BoardRuleInputSchema>;
 
-export const RuleSkipReasonSchema = z.enum(['dead-ref', 'disabled']);
+export const RuleSkipReasonSchema = z.enum(['dead-ref', 'disabled', 'assignment-taken']);
 export type RuleSkipReason = z.infer<typeof RuleSkipReasonSchema>;
 
-export const BoardRulePreviewSchema = z.object({
+export const RuleSkippedSchema = z.object({
+  ruleId: z.string().uuid(),
+  reason: RuleSkipReasonSchema,
+});
+export type RuleSkipped = z.infer<typeof RuleSkippedSchema>;
+
+export const RuleTraceSchema = z.object({
+  ruleId: z.string().uuid().nullable(),
+  matchedRuleIds: z.array(z.string().uuid()),
+  skippedRules: z.array(RuleSkippedSchema),
+});
+export type RuleTrace = z.infer<typeof RuleTraceSchema>;
+
+export const BoardRulePreviewSchema = RuleTraceSchema.extend({
   agentId: z.string().uuid().nullable(),
   executionProfileId: ExecutionProfileIdSchema.nullable(),
-  ruleId: z.string().uuid().nullable(),
   finalStatusKey: z.string().min(1),
   addLabelIds: z.array(z.string().uuid()),
   removeLabelIds: z.array(z.string().uuid()),
   unassign: z.boolean(),
   notifications: z.array(z.string()),
-  matchedRuleIds: z.array(z.string().uuid()),
-  skippedRules: z.array(z.object({ ruleId: z.string().uuid(), reason: RuleSkipReasonSchema })),
   stopped: z.boolean(),
 });
 export type BoardRulePreview = z.infer<typeof BoardRulePreviewSchema>;

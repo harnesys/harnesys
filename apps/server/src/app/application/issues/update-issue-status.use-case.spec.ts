@@ -256,6 +256,7 @@ describe('UpdateIssueStatusUseCase fire suppression', () => {
           position: 0,
           enabled: true,
           createdByUserId: null,
+          createdAt: NOW,
         },
       ],
     });

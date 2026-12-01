@@ -13,6 +13,7 @@ function rule(partial: Partial<BoardRuleRecord> & { id: string }): BoardRuleReco
     position: 0,
     enabled: true,
     createdByUserId: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
     ...partial,
   };
 }

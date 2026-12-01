@@ -1,4 +1,4 @@
-import type { IssuePriority, IssueType } from '@harnesys/contracts';
+import type { IssuePriority, IssueType, RuleSkipReason } from '@harnesys/contracts';
 import type { BoardRuleRecord } from './board.ts';
 
 export const MAX_CASCADE_TRANSITIONS = 5;
@@ -38,7 +38,7 @@ export interface EngineWake {
   agentId: string;
 }
 
-export type SkipReason = 'dead-ref' | 'disabled';
+export type SkipReason = RuleSkipReason;
 
 export interface SkippedRule {
   ruleId: string;

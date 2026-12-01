@@ -87,7 +87,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
   return [
     tool('issue_move', {
       group: 'issues',
-      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assignee override per entry (fires the new agent in a started column; omit to keep the current assignee) and optional comment per entry. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. A batch applies entries one by one and reports { moved, failed, suppressed }, suppressed listing entries that fired no agent. ${BATCH_CALL_HINT}`,
+      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assignee override per entry (fires the new agent in a started column; omit to keep the current assignee) and optional comment per entry. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. The result carries ruleTrace: ruleId is the rule that assigned this move (null when an explicit assignee decided it), matchedRuleIds lists every rule whose trigger and conditions matched, and skippedRules explains suppressed rules — disabled, dead-ref (the rule points at a missing label, agent or status), or assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed }, suppressed listing entries that fired no agent. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -179,7 +179,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_get', {
       group: 'issues',
       description:
-        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which agent picks the issue up in a status). When several rules match, the first one by position wins: fireTrail entries carry the winning ruleId, and launchPreview.ruleId names the rule that assigns the issue in its current status (null only when the assignee was set explicitly and no matching rule assigns the same agent).',
+        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which agent picks the issue up in a status). Rules run in ascending position (ties by creation time, then id) and the first assign_agent or unassign decides the assignee: fireTrail entries record dispatch attempts (fired, thread-busy, failed, suppressed) and carry ruleId only for the rule that assigned the card (absent when an explicit assignee set it), and launchPreview.ruleId names the rule that assigns the issue in its current status (null only when the assignee was set explicitly and no matching rule assigns the same agent). A fireTrail entry is {agentId, statusKey, ruleId?, reason, outcome, error?, retryAt?, at} with reason rule or override. Losing rules never appear in fireTrail — use the ruleTrace of issue_move to see matched and suppressed rules.',
       input: {
         type: 'object',
         properties: { issueId: { type: 'string' } },

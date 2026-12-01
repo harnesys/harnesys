@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { BoardRuleSchema, BoardStatusSchema, BoardTemplateKeySchema } from './boards.ts';
+import {
+  BoardRuleSchema,
+  BoardStatusSchema,
+  BoardTemplateKeySchema,
+  RuleTraceSchema,
+} from './boards.ts';
 import { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
 
 export { ExecutionProfileIdSchema } from './execution-profile.ts';
@@ -217,6 +222,7 @@ export type UpdateIssueStatusBody = z.infer<typeof UpdateIssueStatusBodySchema>;
 
 export const UpdateIssueStatusResponseSchema = IssuePublicSchema.extend({
   fireSuppressed: IssueFireSuppressionSchema.optional(),
+  ruleTrace: RuleTraceSchema,
 });
 export type UpdateIssueStatusResponse = z.infer<typeof UpdateIssueStatusResponseSchema>;
 

@@ -48,6 +48,7 @@ import {
   engineRefs,
   issueStatusChangeKind,
   resolveAssignee,
+  ruleTraceOf,
   warnResolvedOutcome,
 } from './issue-rule-support.ts';
 
@@ -148,7 +149,11 @@ export class UpdateIssueStatusUseCase {
       layout: this.layout,
       hostId: this.machineConfig.get().id,
     });
-    return suppressed === null ? result : { ...result, fireSuppressed: suppressed };
+    return {
+      ...result,
+      ruleTrace: ruleTraceOf(resolved),
+      ...(suppressed === null ? {} : { fireSuppressed: suppressed }),
+    };
   }
 
   private async applyResolvedFire(input: {

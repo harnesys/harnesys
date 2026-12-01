@@ -39,6 +39,7 @@ export function toRuleRecord(row: BoardRuleRow): BoardRuleRecord {
     position: row.position,
     enabled: row.enabled,
     createdByUserId: row.createdByUserId,
+    createdAt: row.createdAt,
   };
 }
 

@@ -10,14 +10,14 @@ Reference for issue boards and board automation rules. All tools below belong to
 
 ## Dispatch cycle
 
-Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in `position` order:
+Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in ascending `position` order (ties by creation time, then id — never by creation order alone):
 
 | Aspect | Behavior |
 |---|---|
 | Trigger | `issue_created`, `status_entered` with a `statusKey`, or `run_settled` (the issue's execution finished or failed) |
 | Conditions | AND of `has_label` / `has_not_label` (labelId), `has_priority` (priority), `has_type` (issueType), `has_open_blockers` (value); all must match |
-| `assign_agent` | When several matching rules assign an agent, the first one by `position` wins (place a specific or guarded rule before a generic fallback); rejected on `run_settled` rules (a settled execution must not re-dispatch itself) |
-| Winning rule | Each fireTrail entry and the active execution carry the `ruleId` of the rule that won; `issue_get` also returns `launchPreview.ruleId` — the rule that assigns this issue in its current status (null only for an explicit assignee no matching rule assigns) |
+| `assign_agent` | When several matching rules assign an agent, the first one by `position` wins (place a specific or guarded rule before a generic fallback); a later matching rule is reported as `assignment-taken` but its other actions still run; rejected on `run_settled` rules (a settled execution must not re-dispatch itself) |
+| Winning rule | `fireTrail` entries and the active execution carry only the winning `ruleId`; `issue_get` also returns `launchPreview.ruleId` — the rule that assigns this issue in its current status (null only for an explicit assignee no matching rule assigns). Matched and suppressed competitors are not named there: read `ruleTrace` of `issue_move` for `matchedRuleIds` and `skippedRules` |
 | `wake_agent` | Resume runs of that agent parked on this issue via `wait` with `signal: 'issue:<id>'` |
 | `set_status` | Cascades; cap 5 transitions, repeats blocked within one cascade |
 | `notify_owner` | UI toast to the owner |
@@ -48,7 +48,7 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 | `board_rule_delete` | Delete a rule (irreversible, pass `confirm=true`) |
 | `issue_board_list` | List boards with columns and rules |
 | `issue_create` | Create an issue with labels/assignee |
-| `issue_move` | Move an issue to a status (may fire rules) |
+| `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons) |
 | `issue_update` | Edit title/description/labels/assignee |
 | `issue_nudge` | Nudge the assignee; refuses a guard-blocked card (use `issue_redispatch` to force) |
 | `issue_redispatch` | Retry dispatch on a started-status card without moving it |
@@ -84,8 +84,8 @@ single form and the batch form are mutually exclusive in one call. `issue_redisp
 
 `board_rule_save` defaults:
 
-- Create (no `ruleId`): appends at last `position`, `enabled: true`.
-- Update without `position`/`enabled`: preserves the existing rule's values.
+- Create (no `ruleId`): appends at last `position`, `enabled: true`; `trigger` and `actions` are required.
+- Update with `ruleId`: every omitted field keeps its current value (`trigger`, `conditions`, `guards`, `actions`, `name`, `position`, `enabled`), so `ruleId` + `position` alone is a valid reorder.
 - `ruleId` must exist on that board; unknown ids fail instead of creating.
 - Resolve `labelId` via `label_list`; agents and status keys via `issue_board_list`.
 
@@ -147,7 +147,8 @@ For keys that are not issue-bound, use the `signals` pack: agree on a key
 |---|---|
 | Rule references a non-existent label or agent | Rule is skipped as dead-ref; warning in the server log |
 | Expecting a fire on `finished`/`cancelled` columns | Only the `started` category fires |
-| Duplicate `assign_agent` rules on one column | First by `position` wins, later assigns are ignored — the winning `ruleId` is recorded on the fireTrail entry |
+| Duplicate `assign_agent` rules on one column | First by `position` wins, later assigns are reported as `assignment-taken` — the winning `ruleId` is recorded on the fireTrail entry and in `ruleTrace` |
+| Expecting `position` to be fixed at creation | Order is evaluated at fire time: re-saving a rule with a new `position` changes the winner immediately |
 | Re-entering the same status to refire | Engine blocks repeats within one cascade |
 | Editing rules with `board_update` | It edits board fields only; rules go through `board_rule_save` |
 | One call per issue for a round of moves/comments/updates | Use the batch field (`moves`, `comments`, `updates`, …): one call, per-entry `failed` still reported |

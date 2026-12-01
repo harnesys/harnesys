@@ -124,6 +124,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
       position: input.position,
       enabled: input.enabled,
       createdByUserId: input.createdByUserId ?? null,
+      createdAt: new Date().toISOString(),
     };
     const next = input.id
       ? current.map((rule) => (rule.id === input.id ? record : rule))

@@ -12,6 +12,7 @@ function rule(partial: Partial<BoardRuleRecord> & { id: string }): BoardRuleReco
     position: 0,
     enabled: true,
     createdByUserId: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
     ...partial,
   };
 }
@@ -200,7 +201,7 @@ describe('runRules', () => {
     ]);
   });
 
-  test('first matching assign_agent wins, later assigns are ignored', () => {
+  test('first matching assign_agent wins, later assigns are reported assignment-taken', () => {
     const outcome = runRules({
       rules: [
         rule({
@@ -213,7 +214,10 @@ describe('runRules', () => {
         rule({
           id: 'r2',
           position: 1,
-          actions: [{ type: 'assign_agent', agentId: 'agent-2' }],
+          actions: [
+            { type: 'assign_agent', agentId: 'agent-2' },
+            { type: 'notify_owner', text: 'second' },
+          ],
         }),
       ],
       event: { type: 'status_entered', statusKey: 'a' },
@@ -221,7 +225,40 @@ describe('runRules', () => {
       refs,
     });
     expect(outcome.assigns.map((assign) => assign.agentId)).toEqual(['agent-1']);
-    expect(outcome.notifications.map((n) => n.text)).toEqual(['first']);
+    expect(outcome.notifications.map((n) => n.text)).toEqual(['first', 'second']);
+    expect(outcome.skippedRules).toEqual([{ ruleId: 'r2', reason: 'assignment-taken' }]);
+  });
+
+  test('equal positions are ordered by creation time, then id', () => {
+    const byId = runRules({
+      rules: [
+        rule({ id: 'r-b', createdAt: '2026-01-01T00:00:00.000Z' }),
+        rule({ id: 'r-a', createdAt: '2026-01-01T00:00:00.000Z' }),
+      ],
+      event: { type: 'status_entered', statusKey: 'a' },
+      issue: issue(),
+      refs,
+    });
+    expect(byId.assigns.map((assign) => assign.ruleId)).toEqual(['r-a']);
+
+    const byCreatedAt = runRules({
+      rules: [
+        rule({
+          id: 'r-older',
+          createdAt: '2025-01-01T00:00:00.000Z',
+          actions: [{ type: 'assign_agent', agentId: 'agent-2' }],
+        }),
+        rule({
+          id: 'r-newer',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          actions: [{ type: 'assign_agent', agentId: 'agent-1' }],
+        }),
+      ],
+      event: { type: 'status_entered', statusKey: 'a' },
+      issue: issue(),
+      refs,
+    });
+    expect(byCreatedAt.assigns.map((assign) => assign.ruleId)).toEqual(['r-older']);
   });
 
   test('unassign wins over a later assign, stop halts further rules', () => {

@@ -1,4 +1,5 @@
 import type { Logger } from '@harnesys/brix';
+import type { RuleTrace } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
@@ -89,6 +90,14 @@ export function resolveAssignee(
     return null;
   }
   return current;
+}
+
+export function ruleTraceOf(resolved: ResolvedFire): RuleTrace {
+  return {
+    ruleId: resolved.ruleId,
+    matchedRuleIds: resolved.matchedRuleIds,
+    skippedRules: resolved.skippedRules,
+  };
 }
 
 export function warnResolvedOutcome(

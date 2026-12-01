@@ -5,6 +5,8 @@ import type {
   IssueFireSuppression,
   RuleAction,
   RuleCondition,
+  RuleSkipReason,
+  RuleTrace,
   RuleTrigger,
   StatusCategory,
 } from '@harnesys/contracts';
@@ -17,6 +19,8 @@ export type {
   IssueFireSuppression,
   RuleAction,
   RuleCondition,
+  RuleSkipReason,
+  RuleTrace,
   RuleTrigger,
   StatusCategory,
 };
@@ -154,6 +158,7 @@ export interface IssueMoveInput {
 }
 export interface IssueTransitionResult extends IssueRecord {
   fireSuppressed?: IssueFireSuppression;
+  ruleTrace?: RuleTrace;
 }
 export interface IssueListFilter {
   boardId?: string;

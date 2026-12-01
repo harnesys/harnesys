@@ -22,6 +22,7 @@ import {
   type SkippedRule,
   type SkipReason,
 } from './rule-engine.types.ts';
+import { orderRules } from './rule-order.ts';
 
 export type {
   EngineAssign,
@@ -146,18 +147,7 @@ export function runRules(input: RunRulesInput): EngineOutcome {
   };
 }
 
-export function orderRules(rules: BoardRuleRecord[]): {
-  active: BoardRuleRecord[];
-  skipped: SkippedRule[];
-} {
-  const ordered = [...rules].sort((left, right) => left.position - right.position);
-  return {
-    active: ordered.filter((rule) => rule.enabled),
-    skipped: ordered
-      .filter((rule) => !rule.enabled)
-      .map((rule) => ({ ruleId: rule.id, reason: 'disabled' as const })),
-  };
-}
+export { type OrderedRules, orderRules } from './rule-order.ts';
 
 function createState(input: RunRulesInput, events: RuleEvent[]): EngineState {
   const visited = new Set<string>([input.issue.statusKey]);
@@ -217,7 +207,7 @@ function applyAction(context: EngineContext, rule: BoardRuleRecord, action: Rule
       applyAssign(context, rule, action);
       return;
     case 'unassign':
-      applyUnassign(context.state);
+      applyUnassign(context.state, rule.id);
       return;
     case 'add_label':
     case 'remove_label': {
@@ -258,6 +248,7 @@ function applyAssign(
 ): void {
   const { state, refs } = context;
   if (assignmentDecided(state)) {
+    markSkipped(state, rule.id, 'assignment-taken');
     return;
   }
   if (!refs.agentExists(action.agentId)) {
@@ -272,8 +263,9 @@ function applyAssign(
   });
 }
 
-function applyUnassign(state: EngineState): void {
+function applyUnassign(state: EngineState, ruleId: string): void {
   if (assignmentDecided(state)) {
+    markSkipped(state, ruleId, 'assignment-taken');
     return;
   }
   state.unassign = true;

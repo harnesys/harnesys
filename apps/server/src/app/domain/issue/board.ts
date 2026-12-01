@@ -58,6 +58,7 @@ export interface BoardRuleRecord {
   position: number;
   enabled: boolean;
   createdByUserId: string | null;
+  createdAt: string;
 }
 
 export interface BoardRuleWrite extends BoardRuleInput {
