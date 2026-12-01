@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { threadEventText } from '@harnesys/studio-shared';
 import { MemoryThreads, memoryThread } from './thread.fakes.ts';
-import { applyDerivedThreadTitle, DEFAULT_THREAD_TITLE } from './thread.helpers.ts';
+import { DEFAULT_THREAD_TITLE } from './thread.helpers.ts';
+import { applyDerivedThreadTitle } from './thread-title.ts';
 
 function threadsWith(title: string): MemoryThreads {
   const threads = new MemoryThreads();
@@ -79,5 +80,18 @@ describe('applyDerivedThreadTitle', () => {
 
   test('falls back to the message text for plain messages', () => {
     expect(titleFromText('Hello there')).toBe('Hello there');
+  });
+
+  test('derives a plain title from entity links and file links', () => {
+    expect(titleFromText('[Getting started](entity:board:2510ca00) удали эту доску')).toBe(
+      'Getting started удали эту доску',
+    );
+    expect(titleFromText('open [app.ts](/Users/me/app.ts) please')).toBe('open app.ts please');
+  });
+
+  test('keeps escaped brackets inside a link label', () => {
+    expect(titleFromText('[Fix \\[BUG\\] login](entity:thread:thr-1) now')).toBe(
+      'Fix [BUG] login now',
+    );
   });
 });

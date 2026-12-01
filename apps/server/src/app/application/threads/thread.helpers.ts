@@ -6,7 +6,6 @@ import type {
   ThreadPublic,
   ThreadSummary,
 } from '@harnesys/contracts';
-import { parseThreadEventText, parseTriggerTaskText } from '@harnesys/studio-shared';
 import type { RunAttribution, RunVia } from 'harnesys';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ThreadInvariantException } from '../../domain/thread/thread.error.ts';
@@ -87,45 +86,6 @@ export function toParticipant(record: ThreadParticipantRecord): ThreadParticipan
     role: record.role,
     lastSeenAt: record.lastSeenAt,
   };
-}
-
-function deriveThreadTitle(text: string, maxChars = 48): string | undefined {
-  const trimmed = text.trim().replace(/\s+/g, ' ');
-  if (!trimmed) {
-    return undefined;
-  }
-  if (trimmed.length <= maxChars) {
-    return trimmed;
-  }
-  return `${trimmed.slice(0, maxChars - 1).trimEnd()}...`;
-}
-
-export function applyDerivedThreadTitle(input: {
-  threads: ThreadRepositoryPort;
-  orgId: string;
-  thread: { id: string; kind: string; title: string };
-  text: string | undefined;
-}): void {
-  if (input.thread.kind !== 'chat' || input.thread.title !== DEFAULT_THREAD_TITLE) {
-    return;
-  }
-  const next = deriveThreadTitle(titleSourceOf(input.text ?? ''));
-  if (!next) {
-    return;
-  }
-  input.threads.updateTitle(input.orgId, input.thread.id, next);
-}
-
-function titleSourceOf(text: string): string {
-  const event = parseThreadEventText(text);
-  if (event !== null) {
-    return event.title || event.badge || text;
-  }
-  const trigger = parseTriggerTaskText(text);
-  if (trigger === null) {
-    return text;
-  }
-  return trigger.title || trigger.label || text;
 }
 
 export function isThreadUnread(updatedAt: string, lastReadAt: string): boolean {

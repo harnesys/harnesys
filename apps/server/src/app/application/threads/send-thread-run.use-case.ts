@@ -55,7 +55,7 @@ import {
   chatMentionGateBlocked,
   storeUnaddressedMessage,
 } from './send-thread-run-helpers.ts';
-import { applyDerivedThreadTitle } from './thread.helpers.ts';
+import { applyDerivedThreadTitle } from './thread-title.ts';
 
 export interface SendThreadRunRequest {
   orgId: string;

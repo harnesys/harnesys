@@ -48,7 +48,7 @@ export function EntityChip({
   return (
     <span
       className={cn(
-        'mx-0.5 inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-secondary px-1 py-px align-baseline font-medium text-[0.85em] text-secondary-foreground leading-tight',
+        'mx-0.5 inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-secondary px-1 py-px align-middle font-medium text-[0.85em] text-secondary-foreground leading-tight',
         className,
       )}
       title={title}
