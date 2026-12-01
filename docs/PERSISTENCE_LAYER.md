@@ -601,6 +601,7 @@ Debt found while migrating, to close by P4:
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
 | Memory pass runs model calls outside the accessor but keeps its own database work unguarded | `memory-crawler.ts`, memory use cases | P2.3 |
 | Lifecycle `observe` fires inside its transaction while the batcher fires after commit | `sqlite-run-lifecycle.adapter.ts` | P2.3 |
+| Lifecycle `create`/`transition` still own their own transactions | `sqlite-run-lifecycle.adapter.ts` | P2.3 |
 | Teardown closes neither the writer nor the reader and leaves `-wal`/`-shm` behind | `org-sqlite-session.ts`, `host-fs-layout.adapter.ts` | P0.5 |
 
 ### 11.3 Phase performance gate

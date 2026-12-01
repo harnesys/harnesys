@@ -206,41 +206,23 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   truncateThreadFrom(threadId: string, threadSeq: number): Promise<TruncateThreadResult> {
-    try {
-      return Promise.resolve(
-        this.deps.session.db.transaction(
-          (tx): TruncateThreadResult => {
-            const result = truncateThreadEvents(tx as OrgSqliteDb, threadId, threadSeq);
-            for (const id of result.removedRunIds) {
-              this.seqByRun.delete(id);
-            }
-            return result;
-          },
-          { behavior: 'immediate' },
-        ),
-      );
-    } catch (error) {
-      return Promise.reject(error);
-    }
+    return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
+      const result = truncateThreadEvents(this.deps.session.db, threadId, threadSeq);
+      for (const id of result.removedRunIds) {
+        this.seqByRun.delete(id);
+      }
+      return result;
+    });
   }
 
   removeEvent(threadId: string, threadSeq: number): Promise<SessionEvent | null> {
-    try {
-      return Promise.resolve(
-        this.deps.session.db.transaction(
-          (tx): SessionEvent | null => {
-            const result = removeThreadEventRow(tx as OrgSqliteDb, threadId, threadSeq);
-            if (result.runDeleted && result.removed?.runId) {
-              this.seqByRun.delete(result.removed.runId);
-            }
-            return result.removed;
-          },
-          { behavior: 'immediate' },
-        ),
-      );
-    } catch (error) {
-      return Promise.reject(error);
-    }
+    return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
+      const result = removeThreadEventRow(this.deps.session.db, threadId, threadSeq);
+      if (result.runDeleted && result.removed?.runId) {
+        this.seqByRun.delete(result.removed.runId);
+      }
+      return result.removed;
+    });
   }
 
   removeEventRange(
@@ -248,26 +230,17 @@ export class SqliteRunEventStore implements RunEventStore {
     fromThreadSeq: number,
     toThreadSeq: number,
   ): Promise<SessionEvent | null> {
-    try {
-      return Promise.resolve(
-        this.deps.session.db.transaction(
-          (tx): SessionEvent | null => {
-            const result = removeThreadEventRange(
-              tx as OrgSqliteDb,
-              threadId,
-              fromThreadSeq,
-              toThreadSeq,
-            );
-            for (const runId of result.removedRunIds) {
-              this.seqByRun.delete(runId);
-            }
-            return result.removed;
-          },
-          { behavior: 'immediate' },
-        ),
+    return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
+      const result = removeThreadEventRange(
+        this.deps.session.db,
+        threadId,
+        fromThreadSeq,
+        toThreadSeq,
       );
-    } catch (error) {
-      return Promise.reject(error);
-    }
+      for (const runId of result.removedRunIds) {
+        this.seqByRun.delete(runId);
+      }
+      return result.removed;
+    });
   }
 }
