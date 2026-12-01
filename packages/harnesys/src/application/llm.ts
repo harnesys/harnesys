@@ -20,6 +20,7 @@ import {
   resolveThreadPath,
   attachmentReader as threadAttachmentReader,
 } from './attachment-reader.ts';
+import { environmentLinesOf } from './environment-section.ts';
 import { evalExpr, substitutePrompt } from './expr-eval.ts';
 import { materializeMessageAttachments } from './fold-attachments.ts';
 import { resolveAgentModelRef, stateKeyOf } from './graph-helpers.ts';
@@ -74,8 +75,8 @@ export function formatRuntimeSection(runtime: RuntimePromptInfo | undefined): st
     return '';
   }
   const lines = ['Runtime for this run:'];
-  lines.push(`- Host: ${runtime.hostName}`);
-  lines.push(`- Environment: ${runtime.environment === 'container' ? 'Container' : 'Host'}`);
+  lines.push(`- Machine name: ${runtime.hostName}`);
+  lines.push(...environmentLinesOf(runtime));
   lines.push(`- You are working inside \`${runtime.primaryDirectory}\` (${runtime.primaryKind}).`);
   if (runtime.thread) {
     lines.push(

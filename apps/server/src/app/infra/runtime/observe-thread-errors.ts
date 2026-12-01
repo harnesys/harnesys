@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { SessionEvent } from 'harnesys';
 import type { ThreadRunEvent } from '../../domain/thread/thread-events.port.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { threadsTable } from '../org-sqlite/schema/index.ts';
+import { runsTable, threadsTable } from '../org-sqlite/schema/index.ts';
 
 export function observeThreadErrors(
   tx: OrgSqliteDb,
@@ -10,6 +10,9 @@ export function observeThreadErrors(
   runId: string,
   events: SessionEvent[],
 ): ThreadRunEvent[] {
+  if (isChildRun(tx, runId)) {
+    return [];
+  }
   const observed: ThreadRunEvent[] = [];
   for (const event of events) {
     const threadEvent = observeThreadEvent(tx, threadId, runId, event);
@@ -18,6 +21,15 @@ export function observeThreadErrors(
     }
   }
   return observed;
+}
+
+function isChildRun(tx: OrgSqliteDb, runId: string): boolean {
+  const row = tx
+    .select({ parentRunId: runsTable.parentRunId })
+    .from(runsTable)
+    .where(eq(runsTable.runId, runId))
+    .get();
+  return row?.parentRunId != null;
 }
 
 function observeThreadEvent(

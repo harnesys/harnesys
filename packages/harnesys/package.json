@@ -41,7 +41,7 @@
     "gray-matter": "^4.0.3",
     "mammoth": "^1.13.0",
     "pdf-parse": "^2.4.5",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.4.3"
   },
   "scripts": {

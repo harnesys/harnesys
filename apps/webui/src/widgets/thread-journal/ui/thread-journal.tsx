@@ -1,20 +1,18 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { issueCode, threadWakeView } from '@harnesys/studio-shared';
 import { type ReactNode, useEffect } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import type { Agent } from '@/entities/agent';
 import {
   type FeedRun,
   hasCompactedAnchor,
   hasRunningCompaction,
-  type RunFailure,
   useSessionStore,
   useThreadFeed,
 } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { useCompactingStore } from '@/features/compact-thread';
 import { scheduleMarkThreadRead, useThreadEvents } from '@/features/desk';
-import { dismissFailure, retryRun } from '@/features/send-message';
+import { retryRun } from '@/features/send-message';
 import { nudgeIssueRecord } from '@/shared/api';
 import { prefersReducedMotion } from '@/shared/lib/motion';
 import {
@@ -38,7 +36,6 @@ import {
 } from '@/widgets/chat-transcript';
 import { RunDivider } from './run-divider';
 
-const EMPTY_FAILURES: RunFailure[] = [];
 function lastCompactRunKey(runs: FeedRun[]): string | null {
   for (let index = runs.length - 1; index >= 0; index--) {
     const run = runs[index];
@@ -62,12 +59,6 @@ export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
   const compacting = useCompactingStore((state) => Boolean(state.byThread[threadId]));
   const synced = useSyncedThread(threadId, agent.orgId);
   const renderWindow = useRenderWindow(threadId, feed?.runs ?? []);
-  const failures = useSessionStore(
-    useShallow((state) => {
-      const next = state.failures.filter((item) => item.threadId === threadId);
-      return next.length === 0 ? EMPTY_FAILURES : next;
-    }),
-  );
   let body: ReactNode;
   if (!synced && events.length === 0 && !streaming && !compacting) {
     body = <ChatSkeleton />;
@@ -105,14 +96,6 @@ export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
                   compacting={compacting}
                   undoable={undoableRunKey === run.key}
                 />
-              ))}
-              {failures.map((failure) => (
-                <MessageScrollerItem key={failure.id} messageId={failure.id}>
-                  <FailedMessageView
-                    text={failure.text}
-                    onDelete={() => dismissFailure(threadId, failure.id)}
-                  />
-                </MessageScrollerItem>
               ))}
               {showLaunchError && lastError ? (
                 <MessageScrollerItem key={`launch-error-${lastError.at}`} messageId="launch-error">

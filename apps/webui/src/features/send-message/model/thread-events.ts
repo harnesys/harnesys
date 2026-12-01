@@ -71,9 +71,6 @@ function handleFollowUps(threadId: string, event: SessionEvent, orgId: string | 
     }
   } else if (event.type === 'ask') {
     useThreadStore.getState().markUnread(threadId);
-  } else if (event.type === 'error') {
-    const candidate = event as { message?: string };
-    setError(threadId, candidate.message ?? '');
   } else if (event.type === 'agent.handoff' && event.agentId) {
     patchThreadCurrentAgent(threadId, event.agentId);
   }
@@ -94,6 +91,9 @@ function handleRunStarted(threadId: string, event: SessionEvent): void {
 }
 
 function handleTerminal(threadId: string, event: SessionEvent, orgId: string | undefined): void {
+  if (isSpawnTerminal(threadId, event)) {
+    return;
+  }
   const session = useSessionStore.getState();
   if (event.runId) {
     session.finishRun(threadId, event.runId);
@@ -110,6 +110,14 @@ function handleTerminal(threadId: string, event: SessionEvent, orgId: string | u
   playNotifySound({ kind: 'thread-finished', threadId, viewing });
 }
 
+function isSpawnTerminal(threadId: string, event: SessionEvent): boolean {
+  if (event.runId === undefined) {
+    return false;
+  }
+  const spawns = useSessionStore.getState().feeds[threadId]?.spawns;
+  return spawns?.some((spawn) => spawn.spawnId === event.runId) ?? false;
+}
+
 function handleUserEvent(threadId: string, event: SessionEvent): void {
   const candidate = event as { clientEventId?: string };
   if (!candidate.clientEventId) {
@@ -117,14 +125,6 @@ function handleUserEvent(threadId: string, event: SessionEvent): void {
   }
   useThreadQueueStore.getState().discardDelivered(threadId, candidate.clientEventId);
   maybeMarkUnread(threadId);
-}
-
-function setError(threadId: string, message: string): void {
-  useSessionStore.getState().setFailure({
-    id: `failed-${threadId}-${Date.now()}`,
-    threadId,
-    text: message,
-  });
 }
 
 export async function reconcileThread(

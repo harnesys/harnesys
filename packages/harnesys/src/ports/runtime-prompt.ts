@@ -26,9 +26,45 @@ export interface RuntimePromptThread {
   kind: ThreadKind;
 }
 
+export interface RuntimePromptContainerPeer {
+  name: string;
+  aliases: string[];
+  address: string | null;
+}
+
+export interface RuntimePromptContainerNetwork {
+  name: string;
+  address: string | null;
+  peers: RuntimePromptContainerPeer[];
+}
+
+export interface RuntimePromptContainer {
+  name: string;
+  image: string | null;
+  dockerDns: boolean;
+  network?: RuntimePromptContainerNetwork;
+}
+
+export type RuntimePromptIsolation = 'host' | 'container';
+
+export type RuntimePromptDockerStatus = 'available' | 'unavailable' | 'unknown';
+
+export interface RuntimePromptHost {
+  os: string;
+  arch: string;
+  hostname: string;
+  user: string | null;
+  shell: string | null;
+  addresses: string[];
+  desktop: boolean;
+  docker: RuntimePromptDockerStatus;
+  container: RuntimePromptContainer | null;
+  remoteHost: string | null;
+}
+
 export interface RuntimePromptInfo {
   hostName: string;
-  environment: 'host' | 'container';
+  environment: RuntimePromptIsolation;
   primaryDirectory: string;
   primaryKind: 'thread' | 'directory' | 'worktree' | 'source';
   threadDir: string;
@@ -36,4 +72,5 @@ export interface RuntimePromptInfo {
   thread?: RuntimePromptThread;
   worktree?: RuntimePromptWorktree;
   primarySource?: RuntimePromptPrimarySource;
+  host?: RuntimePromptHost;
 }

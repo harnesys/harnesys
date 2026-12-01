@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import type { RuntimePromptContainer, RuntimePromptContainerPeer } from 'harnesys';
 import {
   type WorkspaceContainerEnsureInput,
   WorkspaceContainerPort,
@@ -7,6 +8,7 @@ import {
 } from '../../domain/process-runtime/workspace-container.port.ts';
 import { probeDocker } from '../fleet-hub/docker-probe.util.ts';
 import { containerNameOf, workspaceRunArgs } from './workspace-container-args.ts';
+import { parseContainerInspect, parseNetworkPeers } from './workspace-container-facts.ts';
 
 export const WORKSPACE_CONTAINER_SEAM = Symbol('WorkspaceContainerSeam');
 
@@ -16,6 +18,7 @@ export interface WorkspaceContainerSeam {
 }
 
 const PIDFILE_DIR = '/tmp/.harness-jobs';
+const FACTS_TTL_MS = 60_000;
 
 interface DockerInspectRecord {
   HostConfig?: { Binds?: string[] } | null;
@@ -37,6 +40,10 @@ export class DockerWorkspaceAdapter extends WorkspaceContainerPort {
   private readonly log: Logger;
   private readonly exists: (path: string) => boolean;
   private readonly spawn: typeof Bun.spawn;
+  private readonly factsCache = new Map<
+    string,
+    { at: number; facts: RuntimePromptContainer | null }
+  >();
 
   constructor(logger: Logger, @Inject(WORKSPACE_CONTAINER_SEAM) seam: WorkspaceContainerSeam = {}) {
     super();
@@ -114,6 +121,52 @@ export class DockerWorkspaceAdapter extends WorkspaceContainerPort {
 
   async probe(): Promise<boolean> {
     return probeDocker(this.spawn);
+  }
+
+  async describe(containerId: string): Promise<RuntimePromptContainer | null> {
+    const cached = this.factsCache.get(containerId);
+    if (cached !== undefined && Date.now() - cached.at < FACTS_TTL_MS) {
+      return cached.facts;
+    }
+    const facts = await this.readFacts(containerId);
+    this.factsCache.set(containerId, { at: Date.now(), facts });
+    return facts;
+  }
+
+  private async readFacts(containerId: string): Promise<RuntimePromptContainer | null> {
+    const inspected = await this.run(['docker', 'inspect', containerId]);
+    if (inspected.code !== 0) {
+      return null;
+    }
+    const parsed = parseContainerInspect(inspected.stdout);
+    if (parsed === null) {
+      return null;
+    }
+    const peers = await this.readPeers(parsed.networkName, parsed.id);
+    const network =
+      parsed.networkName !== null && peers !== null
+        ? { name: parsed.networkName, address: parsed.networkAddress, peers }
+        : undefined;
+    return {
+      name: parsed.name,
+      image: parsed.image,
+      dockerDns: true,
+      ...(network !== undefined ? { network } : {}),
+    };
+  }
+
+  private async readPeers(
+    networkName: string | null,
+    selfId: string,
+  ): Promise<RuntimePromptContainerPeer[] | null> {
+    if (networkName === null) {
+      return null;
+    }
+    const inspected = await this.run(['docker', 'network', 'inspect', networkName]);
+    if (inspected.code !== 0) {
+      return null;
+    }
+    return parseNetworkPeers(inspected.stdout, selfId);
   }
 
   private async inspectId(name: string): Promise<string> {

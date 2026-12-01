@@ -53,7 +53,6 @@ export { normalizeThreadEvents } from './model/normalize-events.ts';
 export { hasPendingAppend } from './model/pending-appends.ts';
 export {
   type ActiveRun,
-  type RunFailure,
   type ThreadHistoryWindow,
   useSessionStore,
 } from './model/session.store.ts';

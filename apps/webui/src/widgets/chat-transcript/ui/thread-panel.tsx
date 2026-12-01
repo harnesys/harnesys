@@ -9,7 +9,6 @@ import {
   type FeedRun,
   firstLiveRunIndex,
   hasRunningCompaction,
-  type RunFailure,
   useSessionStore,
   useThreadFeed,
 } from '@/entities/session';
@@ -17,7 +16,7 @@ import { useThreadStore } from '@/entities/thread';
 import { useCompactingStore } from '@/features/compact-thread';
 import { refreshThread, scheduleMarkThreadRead } from '@/features/desk';
 import { useOpenSpawnTab } from '@/features/ide';
-import { dismissFailure, onScrollToEndRequest, retryRun } from '@/features/send-message';
+import { onScrollToEndRequest, retryRun } from '@/features/send-message';
 import { subscribeAutoRead } from '@/shared/api/voice-prefs';
 import { AROUND_THREAD_SEQ_PARAM, parseAroundThreadSeq } from '@/shared/config/routes';
 import { prefersReducedMotion } from '@/shared/lib/motion';
@@ -38,7 +37,6 @@ import { useUnseenBoundary } from '../model/unseen-boundary';
 import { readAutoReadPref, useAutoRead } from '../model/use-auto-read';
 import { useMessageJump } from '../model/use-message-jump';
 import { useUnseenCount } from '../model/use-unseen-count';
-import { FailedMessageView } from './agent-turn';
 import type { BranchChild } from './branch-point-badge';
 import { ChatSkeleton } from './chat-skeleton';
 import { CompactionPendingCard } from './compaction-card';
@@ -51,7 +49,6 @@ import { ThreadEmpty } from './thread-empty';
 import { groupBranchChildren, registerRevealRequest, undoableRunKeyOf } from './thread-panel-aux';
 import { UnseenSeparator } from './unseen-separator';
 
-const EMPTY_FAILURES: RunFailure[] = [];
 const EMPTY_RUNS: FeedRun[] = [];
 const EMPTY_EVENTS: SessionEvent[] = [];
 const EMPTY_BRANCH_CHILDREN: Record<string, BranchChild[]> = {};
@@ -82,7 +79,6 @@ export function ThreadPanel({
     openSpawnTab(agent.orgId, agent.id, threadId, spawnId, spawnAgentId);
   const streaming = useSessionStore((state) => active && Boolean(state.activeRuns[threadId]));
   const allThreads = useThreadStore((state) => state.items);
-  const allFailures = useSessionStore((state) => state.failures);
   const compacting = useCompactingStore((state) => active && Boolean(state.byThread[threadId]));
   const [revealState, setRevealState] = useState<{ threadId: string; key: string | null }>({
     threadId,
@@ -98,9 +94,6 @@ export function ThreadPanel({
   const branchChildrenByRun = active
     ? groupBranchChildren(allThreads, threadId)
     : EMPTY_BRANCH_CHILDREN;
-  const failures = active
-    ? allFailures.filter((item) => item.threadId === threadId)
-    : EMPTY_FAILURES;
   const unseenSeq = useUnseenBoundary(threadId, active, Boolean(thread?.unread), eventsCount);
   const onScrollEarlier = useLoadEarlierTrigger(threadId);
   useEffect(() => {
@@ -209,14 +202,6 @@ export function ThreadPanel({
                   </Fragment>
                 );
               })}
-              {failures.map((failure) => (
-                <MessageScrollerItem key={failure.id} messageId={failure.id}>
-                  <FailedMessageView
-                    text={failure.text}
-                    onDelete={() => dismissFailure(threadId, failure.id)}
-                  />
-                </MessageScrollerItem>
-              ))}
               {compacting && !compactionLive ? (
                 <MessageScrollerItem key="compaction-pending" messageId="compaction-pending">
                   <CompactionPendingCard

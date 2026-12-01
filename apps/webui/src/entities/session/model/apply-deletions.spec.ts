@@ -35,7 +35,6 @@ function stateWith(events: SessionEvent[]): SessionStoreState {
     seenAt: { t1: keys },
     seqCeil: {},
     activeRuns: {},
-    failures: [],
     contentEpoch: {},
     sentSkills,
     history: { t1: { ...WINDOW } },

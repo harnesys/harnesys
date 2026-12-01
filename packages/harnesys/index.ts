@@ -879,7 +879,13 @@ export type {
 export type { RunTarget, RunTargets } from './src/ports/run-targets.ts';
 export type {
   RuntimeIndexState,
+  RuntimePromptContainer,
+  RuntimePromptContainerNetwork,
+  RuntimePromptContainerPeer,
+  RuntimePromptDockerStatus,
+  RuntimePromptHost,
   RuntimePromptInfo,
+  RuntimePromptIsolation,
   RuntimePromptPrimarySource,
   RuntimePromptSource,
   RuntimePromptWorktree,

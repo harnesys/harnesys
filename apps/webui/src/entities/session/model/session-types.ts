@@ -19,11 +19,6 @@ export interface ActiveRun {
   runId: string;
   controller: AbortController;
 }
-export interface RunFailure {
-  id: string;
-  threadId: string;
-  text: string;
-}
 export interface ThreadHistoryWindow {
   minThreadSeq: number;
   maxThreadSeq: number;
@@ -48,7 +43,6 @@ export interface SessionStoreState {
   seenAt: Record<string, Record<string, number>>;
   seqCeil: Record<string, Record<string, number>>;
   activeRuns: Record<string, ActiveRun>;
-  failures: RunFailure[];
   contentEpoch: Record<string, number>;
   sentSkills: Record<string, string[]>;
   history: ThreadHistoryMap;
@@ -86,14 +80,12 @@ export interface SessionStoreActions {
   setEventThreadSeq: (threadId: string, clientEventId: string, threadSeq: number) => void;
   setSentSkills: (threadId: string, clientEventId: string, skills: string[]) => void;
   sentSkillsFor: (clientEventId: string) => string[] | undefined;
-  dismissFailure: (threadId: string, id: string) => void;
   startRun: (threadId: string, controller: AbortController, runId?: string) => void;
   finishRun: (threadId: string, runId?: string) => void;
   abortRun: (threadId: string) => void;
   setRunId: (threadId: string, runId: string) => void;
   runIdOf: (threadId: string) => string | undefined;
   isStreaming: (threadId: string) => boolean;
-  setFailure: (failure: RunFailure) => void;
   removeForThreads: (threadIds: string[]) => void;
   refreshThreadFeed: (threadId: string) => void;
   hydrateViewedSeq: (threadId: string) => void;

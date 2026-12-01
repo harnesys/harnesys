@@ -49,14 +49,12 @@ export function RunTurn({
             deletable && threadId
               ? () => {
                   const threadSeq = deletable;
-                  void deleteErrorEvent(threadId, threadSeq, run.error ?? undefined).catch(
-                    (error) => {
-                      toast.add({
-                        title: 'Could not delete',
-                        description: error instanceof Error ? error.message : 'Delete failed',
-                      });
-                    },
-                  );
+                  void deleteErrorEvent(threadId, threadSeq).catch((error) => {
+                    toast.add({
+                      title: 'Could not delete',
+                      description: error instanceof Error ? error.message : 'Delete failed',
+                    });
+                  });
                 }
               : undefined
           }

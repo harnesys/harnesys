@@ -43,7 +43,6 @@ export async function sendMessage(options: SendMessageOptions) {
   if (startedHere && optimisticController) {
     useSessionStore.getState().startRun(threadId, optimisticController);
   }
-  dismissThreadFailures(threadId);
   appendUserEvent({ threadId, text: trimmed, attachments, clientEventId, quote });
   requestRevealMessage(threadId, clientEventId);
   try {
@@ -89,13 +88,6 @@ export async function sendMessage(options: SendMessageOptions) {
       }
     }
     reportSendFailure(threadId, startedHere, error, onFailure);
-  }
-}
-
-function dismissThreadFailures(threadId: string): void {
-  const store = useSessionStore.getState();
-  for (const failure of store.failures.filter((item) => item.threadId === threadId)) {
-    store.dismissFailure(threadId, failure.id);
   }
 }
 

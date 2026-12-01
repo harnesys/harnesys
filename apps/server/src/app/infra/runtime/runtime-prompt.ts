@@ -1,10 +1,14 @@
 import type { RunEnvironment, ThreadKind } from '@harnesys/contracts';
 import type {
+  RuntimePromptContainer,
+  RuntimePromptDockerStatus,
+  RuntimePromptHost,
   RuntimePromptInfo,
   RuntimePromptPrimarySource,
   RuntimePromptSource,
   RuntimePromptWorktree,
 } from 'harnesys';
+import type { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import {
   type SourceIndexState,
   sourceIndexStateOf,
@@ -15,6 +19,7 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import type { PrimarySourceRef } from '../../domain/thread/thread-runtime-context.ts';
+import { detectLocalHost, type LocalHostFacts } from './host-facts.ts';
 
 interface PreparedPromptTarget {
   agent: { id: string; sharedSourceIds: string[] };
@@ -36,15 +41,19 @@ export interface RuntimePromptDeps {
   materializations: SourceMaterializationPort;
   knowledge?: { store: KnowledgeStorePort };
   worktrees?: RepositoryWorktreePort;
+  nodes?: NodeRepository;
 }
 
 export function runRuntimePromptInfo(
   deps: RuntimePromptDeps,
   prepared: PreparedPromptTarget,
   environment?: RunEnvironment,
+  container?: RuntimePromptContainer,
 ): RuntimePromptInfo {
   const worktree = worktreeOf(deps, prepared);
   const primarySource = primarySourceOf(deps, prepared, environment);
+  const remoteHost =
+    prepared.runtime.hostId === deps.machineConfig.get().id ? undefined : prepared.runtime.hostId;
   return {
     hostName: deps.machineConfig.get().name,
     environment: isContainerEnvironment(environment) ? 'container' : 'host',
@@ -52,10 +61,54 @@ export function runRuntimePromptInfo(
     primaryKind: prepared.runtime.primaryKind,
     threadDir: prepared.runtime.threadDir,
     sharedSources: promptSourcesOf(deps, prepared),
+    host: hostOf(deps, container, remoteHost, isContainerEnvironment(environment)),
     ...(prepared.thread ? { thread: prepared.thread } : {}),
     ...(worktree ? { worktree } : {}),
     ...(primarySource ? { primarySource } : {}),
   };
+}
+
+function hostOf(
+  deps: RuntimePromptDeps,
+  container: RuntimePromptContainer | undefined,
+  remoteHost: string | undefined,
+  isolated: boolean,
+): RuntimePromptHost {
+  const local = detectLocalHost();
+  return {
+    os: local.os,
+    arch: local.arch,
+    hostname: local.hostname,
+    user: local.user,
+    shell: local.shell,
+    addresses: local.addresses,
+    desktop: local.desktop,
+    docker: dockerStatusOf(deps, isolated, container, local),
+    container: container ?? null,
+    remoteHost: remoteHost ?? null,
+  };
+}
+
+function dockerStatusOf(
+  deps: RuntimePromptDeps,
+  isolated: boolean,
+  container: RuntimePromptContainer | undefined,
+  local: LocalHostFacts,
+): RuntimePromptDockerStatus {
+  if (isolated) {
+    return 'unavailable';
+  }
+  if (container !== undefined) {
+    return local.socketAvailable ? 'available' : 'unavailable';
+  }
+  const node = deps.nodes?.findById(deps.orgId, deps.machineConfig.get().id);
+  if (node?.dockerAvailable === true) {
+    return 'available';
+  }
+  if (node?.dockerAvailable === false) {
+    return 'unavailable';
+  }
+  return 'unknown';
 }
 
 export function isContainerEnvironment(environment?: RunEnvironment): boolean {

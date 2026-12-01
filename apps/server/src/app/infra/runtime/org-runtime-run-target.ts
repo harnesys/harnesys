@@ -1,5 +1,5 @@
 import { type RunEnvironment, RunEnvironmentSchema } from '@harnesys/contracts';
-import type { RunToolControl } from 'harnesys';
+import type { ProcessJobTarget, RunToolControl, RuntimePromptContainer } from 'harnesys';
 import {
   type AgentDefinition,
   type CapabilityUniverse,
@@ -20,6 +20,7 @@ import { createSelfAwaitGuard } from './await-signal-resolvers.ts';
 import { groupHistoryCoverageOf } from './branch-state-seed.ts';
 import { composeRunSkills } from './compose-run-skills.ts';
 import { groupMembersOf } from './group-members.ts';
+import { describeRunContainer } from './host-facts.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
 import type { OrgPluginWiring } from './org-plugin-wiring.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
@@ -114,12 +115,14 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     const capabilitySet = runInHostToolScope(prepared.scope, () =>
       resolveCapabilitySet(agentDef, universe),
     );
+    const isolation = isolationOf(environment);
     const process = await resolveProcessTarget(
       deps,
       environment,
       preparedWorkspacePathsOf(prepared),
-      isolationOf(environment),
+      isolation,
     );
+    const container = await containerPromptOf(deps, process, isolation);
     const target = {
       state,
       agent: agentDef,
@@ -139,7 +142,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       ...(deps.permissionRules !== undefined
         ? { permissionGrants: runTargetPermissionGrants(deps.permissionRules, deps.orgId) }
         : {}),
-      runtime: runRuntimePromptInfo(deps, prepared, environment),
+      runtime: runRuntimePromptInfo(deps, prepared, environment, container),
       steerMessages: () => ctx.steering.steer(threadId),
       steerFor: (spawnId: string) => ctx.steering.steerRun(threadId, spawnId),
       ackSteerMessages: (itemIds: string[]) => ctx.steering.ack(itemIds),
@@ -158,6 +161,16 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     };
     return target;
   };
+}
+
+async function containerPromptOf(
+  deps: OrgRuntimeDeps,
+  process: ProcessJobTarget | undefined,
+  isolation: RunIsolation | undefined,
+): Promise<RuntimePromptContainer | undefined> {
+  const containerId = process?.kind === 'container' ? process.containerId : undefined;
+  const image = isolation?.mode === 'container' ? isolation.image : undefined;
+  return (await describeRunContainer(deps.containers, containerId, image)) ?? undefined;
 }
 
 function awaitGuardTarget(

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { RuntimePromptInfo } from '../ports/runtime-prompt.ts';
+import type { RuntimePromptHost, RuntimePromptInfo } from '../ports/runtime-prompt.ts';
 import { formatRuntimeSection } from './llm.ts';
 
 const chatSandbox: RuntimePromptInfo = {
@@ -42,6 +42,19 @@ const worktree: RuntimePromptInfo = {
   },
 };
 
+const hostBase: RuntimePromptHost = {
+  os: 'Linux 6.8.0',
+  arch: 'x64',
+  hostname: 'harnesys-vps',
+  user: 'node',
+  shell: '/bin/sh',
+  addresses: ['203.0.113.10'],
+  desktop: false,
+  docker: 'available',
+  container: null,
+  remoteHost: null,
+};
+
 const sourceBase: RuntimePromptInfo = {
   hostName: 'local',
   environment: 'host',
@@ -54,8 +67,10 @@ const sourceBase: RuntimePromptInfo = {
 describe('formatRuntimeSection', () => {
   test('chat thread run renders sources with description and index state, omitting empty description', () => {
     const text = formatRuntimeSection(chatSandbox);
-    expect(text).toContain('Host: local');
-    expect(text).toContain('Environment: Host');
+    expect(text).toContain('- Machine name: local');
+    expect(text).toContain(
+      '- Isolation: none — this run reads and writes the machine filesystem directly.',
+    );
     expect(text).toContain('- You are working inside `/org/thread` (thread).');
     expect(text).toContain(
       '- Prefer relative paths for files inside the run root; absolute paths only for files outside it. Access outside the run root requires user approval.',
@@ -120,5 +135,130 @@ describe('formatRuntimeSection', () => {
 
   test('empty runtime produces empty string', () => {
     expect(formatRuntimeSection(undefined)).toBe('');
+  });
+
+  test('workspace container renders machine, image, network, own address and reachable siblings', () => {
+    const text = formatRuntimeSection({
+      ...sourceBase,
+      environment: 'container',
+      host: {
+        ...hostBase,
+        docker: 'available',
+        container: {
+          name: 'harness-ws-abc123',
+          image: 'node:22-bookworm',
+          dockerDns: true,
+          network: {
+            name: 'harnesys_default',
+            address: '172.20.0.4',
+            peers: [
+              { name: 'harnesys-postgres-1', aliases: ['postgres'], address: '172.20.0.3' },
+              { name: 'harnesys-redis-1', aliases: [], address: '172.20.0.5' },
+            ],
+          },
+        },
+      },
+    });
+    expect(text).toContain('- Isolation: container workspace');
+    expect(text).toContain(
+      '- Machine: Linux 6.8.0 (x64), host "harnesys-vps", user node, shell /bin/sh, addresses 203.0.113.10.',
+    );
+    expect(text).toContain(
+      '- Harnesys: self-hosted server — runs inside the container described below.',
+    );
+    expect(text).toContain('- Docker: available — containers can be started from this run.');
+    expect(text).toContain(
+      '- Container: harness-ws-abc123 from image `node:22-bookworm` — the isolated workspace container for this run.',
+    );
+    expect(text).toContain('- Docker network `harnesys_default`, this container is 172.20.0.4.');
+    expect(text).toContain(
+      '- Sibling containers reachable by name and alias: harnesys-postgres-1 / postgres (172.20.0.3), harnesys-redis-1 (172.20.0.5).',
+    );
+    expect(text).toContain(
+      '- Docker embedded DNS (127.0.0.11) resolves those names; /etc/hosts lists only this container, so an empty hosts file does not mean there are no services.',
+    );
+  });
+
+  test('container with no peers says so instead of staying silent', () => {
+    const text = formatRuntimeSection({
+      ...sourceBase,
+      environment: 'container',
+      host: {
+        ...hostBase,
+        container: {
+          name: 'harness-ws-abc123',
+          image: 'node:22-bookworm',
+          dockerDns: true,
+          network: { name: 'bridge', address: null, peers: [] },
+        },
+      },
+    });
+    expect(text).toContain('- Docker network `bridge`.');
+    expect(text).toContain('- No other containers are attached to this network right now.');
+  });
+
+  test('host run inside Docker names the process container and the embedded resolver', () => {
+    const text = formatRuntimeSection({
+      ...sourceBase,
+      host: {
+        ...hostBase,
+        desktop: false,
+        container: { name: '7a91c879bf9d', image: null, dockerDns: true },
+      },
+    });
+    expect(text).toContain('- Isolation: none');
+    expect(text).toContain(
+      '- Container: 7a91c879bf9d — the container that runs the Harnesys server and this process.',
+    );
+    expect(text).toContain('- Docker embedded DNS (127.0.0.11) is present');
+    expect(text).toContain('do not mean there are no services');
+  });
+
+  test('desktop packaging is stated explicitly with a missing Docker', () => {
+    const text = formatRuntimeSection({
+      ...sourceBase,
+      host: {
+        ...hostBase,
+        os: 'macOS 15.3.0',
+        arch: 'arm64',
+        hostname: 'MacBook-Pro',
+        user: 'mikestotik',
+        shell: '/bin/zsh',
+        addresses: ['192.168.1.20'],
+        desktop: true,
+        docker: 'unavailable',
+        container: null,
+      },
+    });
+    expect(text).toContain(
+      '- Machine: macOS 15.3.0 (arm64), host "MacBook-Pro", user mikestotik, shell /bin/zsh, addresses 192.168.1.20.',
+    );
+    expect(text).toContain('- Harnesys: desktop app — the server runs on this same machine.');
+    expect(text).toContain(
+      '- Docker: unavailable from this run — do not try to start containers here.',
+    );
+    expect(text).not.toContain('- Container:');
+  });
+
+  test('remote fleet host and undiscovered container topology are stated, not implied', () => {
+    const text = formatRuntimeSection({
+      ...sourceBase,
+      environment: 'container',
+      host: { ...hostBase, docker: 'unknown', remoteHost: 'node-2' },
+    });
+    expect(text).toContain('- Docker: not probed on this machine yet.');
+    expect(text).toContain('- Network topology was not discovered for this container');
+    expect(text).toContain('`getent hosts <name>`');
+    expect(text).toContain(
+      '- Run scope: commands execute on fleet host "node-2", not on the machine described above.',
+    );
+  });
+
+  test('plain host run renders no container lines', () => {
+    const text = formatRuntimeSection({ ...sourceBase, host: hostBase });
+    expect(text).not.toContain('- Container:');
+    expect(text).not.toContain('Network topology was not discovered');
+    expect(text).not.toContain('Docker embedded DNS');
+    expect(text).not.toContain('Run scope:');
   });
 });

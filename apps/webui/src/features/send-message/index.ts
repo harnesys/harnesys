@@ -2,7 +2,6 @@ export {
   deleteErrorEvent,
   deleteOptimisticUserMessage,
   deleteUserMessage,
-  dismissFailure,
 } from './model/delete-turn';
 export { type AskRef, rejectAsk, respondToAsk, retryRun } from './model/hitl-actions';
 export { type PendingHitl, pendingHitl } from './model/pending-hitl';

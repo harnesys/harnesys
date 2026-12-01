@@ -9,17 +9,11 @@ export async function deleteUserMessage(threadId: string, threadSeq: number): Pr
   const response = await deleteThreadUserEvent(threadId, threadSeq);
   useReplyTargetStore.getState().clear(threadId);
   applyDeleteResponse(threadId, response);
-  dismissMatchingFailures(threadId);
 }
 
-export async function deleteErrorEvent(
-  threadId: string,
-  threadSeq: number,
-  knownText?: string,
-): Promise<void> {
+export async function deleteErrorEvent(threadId: string, threadSeq: number): Promise<void> {
   const response = await deleteThreadUserEvent(threadId, threadSeq);
   applyDeleteResponse(threadId, response);
-  dismissMatchingFailures(threadId, knownText);
 }
 
 function applyDeleteResponse(threadId: string, response: DeleteThreadEventResponse): void {
@@ -35,19 +29,4 @@ function applyDeleteResponse(threadId: string, response: DeleteThreadEventRespon
 
 export function deleteOptimisticUserMessage(threadId: string, clientEventId: string): void {
   useSessionStore.getState().removeEventByClientEventId(threadId, clientEventId);
-}
-
-export function dismissFailure(threadId: string, id: string): void {
-  useSessionStore.getState().dismissFailure(threadId, id);
-}
-
-function dismissMatchingFailures(threadId: string, knownText?: string): void {
-  const store = useSessionStore.getState();
-  const targets =
-    knownText === undefined
-      ? store.failures.filter((item) => item.threadId === threadId)
-      : store.failures.filter((item) => item.threadId === threadId && item.text === knownText);
-  for (const item of targets) {
-    store.dismissFailure(threadId, item.id);
-  }
 }

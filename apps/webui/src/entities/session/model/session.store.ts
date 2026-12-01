@@ -21,7 +21,6 @@ import { withoutThreads } from './without-threads';
 export type {
   ActiveRun,
   HistoryApplyOptions,
-  RunFailure,
   ThreadHistoryWindow,
   ThreadLogSnapshot,
 } from './session-types';
@@ -44,7 +43,6 @@ export const useSessionStore = create<SessionStoreState & SessionStoreActions>((
     seenAt: {},
     seqCeil: {},
     activeRuns: {},
-    failures: [],
     contentEpoch: {},
     sentSkills: {},
     history: {},
@@ -222,16 +220,6 @@ export const useSessionStore = create<SessionStoreState & SessionStoreActions>((
     },
     isStreaming(threadId) {
       return Boolean(get().activeRuns[threadId]);
-    },
-    setFailure(failure) {
-      set((state) => ({
-        failures: [...state.failures.filter((item) => item.id !== failure.id), failure],
-      }));
-    },
-    dismissFailure(threadId, id) {
-      set((state) => ({
-        failures: state.failures.filter((item) => !(item.threadId === threadId && item.id === id)),
-      }));
     },
     removeForThreads(threadIds) {
       dropPendingThreads(threadIds);
