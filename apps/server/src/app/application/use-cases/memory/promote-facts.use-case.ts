@@ -1,13 +1,8 @@
 import { DEFAULT_PROMOTE_CONFIDENCE, parseMemoryPolicy } from '@harnesys/contracts';
-import { and, asc, desc, eq, gte, isNull } from 'drizzle-orm';
 import type { Logger, ModelQuotaPort, ModelsPort } from 'harnesys';
-import { evaluateDecision, MEMORY_PROMOTE_CANDIDATES_LIMIT } from 'harnesys';
+import { evaluateDecision } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
-import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
-import { OrgMemoryPromotionStore } from '../../../infra/memory/org-memory-promotion.store.ts';
-import { OrgMemoryTraceStore } from '../../../infra/memory/org-memory-trace.store.ts';
-import type { OrgSqliteDb } from '../../../infra/org-sqlite/org-sqlite-session.ts';
-import { memoryFactsTable } from '../../../infra/org-sqlite/schema/agent-memory.ts';
+import { AgentPromotionStorePort } from '../../../domain/agent/agent-memory.port.ts';
 import {
   type DecisionModelCoordsResolver,
   fallbackVerdictsOf,
@@ -22,8 +17,7 @@ import {
 } from './promote-triage.ts';
 
 export interface PromoteFactsDeps {
-  db: OrgSqliteDb;
-  agents: AgentRegistryPort;
+  promotions: AgentPromotionStorePort;
   logger: Logger;
   triageRubric: string;
   models?: ModelsPort;
@@ -38,13 +32,7 @@ interface TriageOutcome {
 }
 
 export class PromoteFactsUseCase {
-  private readonly promotions: OrgMemoryPromotionStore;
-  private readonly traces: OrgMemoryTraceStore;
-
-  constructor(private readonly deps: PromoteFactsDeps) {
-    this.promotions = new OrgMemoryPromotionStore(deps.db);
-    this.traces = new OrgMemoryTraceStore(deps.db);
-  }
+  constructor(private readonly deps: PromoteFactsDeps) {}
 
   async execute(orgId: string, agent: AgentRecord): Promise<void> {
     const policy = parseMemoryPolicy(agent.config.memoryPolicyJson);
@@ -52,7 +40,11 @@ export class PromoteFactsUseCase {
       return;
     }
     const threshold = policy.promoteConfidence ?? DEFAULT_PROMOTE_CONFIDENCE;
-    const facts = this.candidateFactsOf(orgId, agent.name, policy.promoteThreshold ?? 8);
+    const facts = await this.deps.promotions.candidates(
+      orgId,
+      agent.name,
+      policy.promoteThreshold ?? 8,
+    );
     if (facts.length === 0) {
       return;
     }
@@ -61,18 +53,16 @@ export class PromoteFactsUseCase {
     const promoted = outcome.verdicts
       .filter((verdict) => verdict.verdict !== 'dropped')
       .map((verdict) => verdict.id);
-    for (const factId of promoted) {
-      this.promotions.insertPending({
+    await this.deps.promotions.applyPromotions({
+      orgId,
+      pending: promoted.map((factId) => ({
         id: crypto.randomUUID(),
         orgId,
         agentName: agent.name,
         factId,
         createdAt: now,
-      });
-    }
-    this.traces.recordAll(
-      orgId,
-      promoteTraceRowsOf(facts, outcome.verdicts, {
+      })),
+      traces: promoteTraceRowsOf(facts, outcome.verdicts, {
         agentName: agent.name,
         threshold,
         model: outcome.model,
@@ -80,7 +70,7 @@ export class PromoteFactsUseCase {
         rubric: this.deps.triageRubric,
         createdAt: now,
       }),
-    );
+    });
     this.deps.logger.info('memory promotions queued', {
       orgId,
       agentName: agent.name,
@@ -139,32 +129,5 @@ export class PromoteFactsUseCase {
       agentName,
       reason,
     });
-  }
-
-  private candidateFactsOf(
-    orgId: string,
-    agentName: string,
-    threshold: number,
-  ): PromoteCandidate[] {
-    return this.deps.db
-      .select({
-        id: memoryFactsTable.id,
-        text: memoryFactsTable.text,
-        importance: memoryFactsTable.importance,
-      })
-      .from(memoryFactsTable)
-      .where(
-        and(
-          eq(memoryFactsTable.orgId, orgId),
-          eq(memoryFactsTable.agentName, agentName),
-          eq(memoryFactsTable.scope, 'long'),
-          isNull(memoryFactsTable.supersededBy),
-          gte(memoryFactsTable.importance, threshold),
-        ),
-      )
-      .orderBy(desc(memoryFactsTable.updatedAt), asc(memoryFactsTable.id))
-      .limit(MEMORY_PROMOTE_CANDIDATES_LIMIT)
-      .all()
-      .map((row) => ({ id: row.id, text: row.text, importance: row.importance }));
   }
 }

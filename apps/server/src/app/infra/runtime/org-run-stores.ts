@@ -10,6 +10,7 @@ import type { ParkFileRuntime } from '../../domain/approval/park-observer.ts';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
+import { AgentPromotionAdapter } from '../agent-memory/agent-promotion.adapter.ts';
 import {
   decisionModelIdOf,
   embedModelIdOf,
@@ -221,6 +222,7 @@ function buildConsolidationUseCase(
   });
   const agentModelCoords = modelCoordsOf(deps);
   const quota = deps.modelQuotaFactory?.forOrg(deps.orgId);
+  const promotions = new AgentPromotionAdapter(deps.layout, deps.transactions);
   const consolidateModelCoords = (modelId: string) => {
     const model = deps.models.findById(deps.orgId, modelId);
     const provider = model ? deps.providers.findById(deps.orgId, model.providerId) : undefined;
@@ -250,8 +252,7 @@ function buildConsolidationUseCase(
       consolidateModelCoords,
     }),
     promote: new PromoteFactsUseCase({
-      db: session.db,
-      agents: deps.agents,
+      promotions,
       logger: CONSOLE_LOGGER,
       triageRubric: triageRubricOf(session.db, deps.orgId) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
       models: modelsPort,

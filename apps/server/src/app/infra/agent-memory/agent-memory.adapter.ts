@@ -15,13 +15,9 @@ import type {
   MemoryIndexStats,
   MemoryReindexProgress,
   MemoryReindexResult,
-  PromotionDecision,
-  PromotionFactRow,
-  PromotionPendingInput,
 } from '../../domain/agent/agent-memory.port.ts';
 import {
   AgentPinStorePort,
-  AgentPromotionStorePort,
   AgentSemanticStorePort,
   type MemoryCrawlInfo,
   MemoryStatsStorePort,
@@ -30,11 +26,9 @@ import {
 } from '../../domain/agent/agent-memory.port.ts';
 import { type EmbeddingModelRef, StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
-import { OrgMemoryPromotionStore } from '../memory/org-memory-promotion.store.ts';
 import {
   decisionModelIdOf,
   embedModelIdOf,
@@ -208,62 +202,6 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
     const model = this.models.findById(orgId, modelId);
     const provider = model ? this.providers.findById(orgId, model.providerId) : undefined;
     return model && provider ? { provider: provider.name, model: model.name } : undefined;
-  }
-}
-
-@Injectable()
-export class AgentPromotionAdapter extends AgentPromotionStorePort {
-  constructor(
-    private readonly layout: HostFsLayoutPort,
-    private readonly transactions: OrgTransactionPort,
-  ) {
-    super();
-  }
-
-  pending(orgId: string, agentName: string): Promise<PromotionFactRow[]> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) =>
-        new OrgMemoryPromotionStore(db).pendingOf(orgId, agentName),
-      ),
-    );
-  }
-
-  insertPending(input: PromotionPendingInput): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, input.orgId, (db) =>
-        new OrgMemoryPromotionStore(db).insertPending(input),
-      ),
-    );
-  }
-
-  deletePendingByFact(orgId: string, agentName: string, factId: string): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) =>
-        new OrgMemoryPromotionStore(db).deletePendingByFact(orgId, agentName, factId),
-      ),
-    );
-  }
-
-  appendInstructionBlock(orgId: string, agentName: string, block: string): Promise<boolean> {
-    return this.transactions.runInTransaction(orgId, () =>
-      withOrgSqlite(this.layout, orgId, (db) =>
-        new OrgMemoryPromotionStore(db).appendInstructionBlock(orgId, agentName, block),
-      ),
-    );
-  }
-
-  setStatus(
-    orgId: string,
-    id: string,
-    status: PromotionDecision,
-    decidedAt: string,
-    decidedBy: string,
-  ): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) =>
-        new OrgMemoryPromotionStore(db).setStatus(orgId, id, status, decidedAt, decidedBy),
-      ),
-    );
   }
 }
 

@@ -5,6 +5,7 @@ import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-
 import { findDecisionModelCoords } from '../../application/use-cases/memory/promote-triage.ts';
 import { ReflectThreadUseCase } from '../../application/use-cases/memory/reflect-thread.use-case.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
+import type { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
@@ -22,6 +23,7 @@ export interface MemoryUseCaseDeps {
   readonly models: LlmModelPort;
   readonly secrets: SecretStorePort;
   readonly agents: AgentRegistryPort;
+  readonly promotions: AgentPromotionStorePort;
   readonly transactions: OrgTransactionPort;
 }
 
@@ -32,8 +34,7 @@ export function promoteUseCaseOf(
   quota: ModelQuotaPort | undefined,
 ): PromoteFactsUseCase {
   return new PromoteFactsUseCase({
-    db,
-    agents: deps.agents,
+    promotions: deps.promotions,
     logger: CONSOLE_LOGGER,
     triageRubric: triageRubricOf(db, orgId) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
     models: createOrgModelsPort(orgId, deps.providers, deps.models, deps.secrets),

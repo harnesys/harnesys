@@ -1,8 +1,9 @@
 import { SQLiteError } from 'bun:sqlite';
-import { and, asc, eq } from 'drizzle-orm';
-import { PROMOTION_MARKER } from 'harnesys';
+import { and, asc, desc, eq, gte, isNull } from 'drizzle-orm';
+import { MEMORY_PROMOTE_CANDIDATES_LIMIT, PROMOTION_MARKER } from 'harnesys';
 import { MemoryConflictException } from '../../domain/agent/agent-memory.error.ts';
 import type {
+  PromotionCandidate,
   PromotionDecision,
   PromotionFactRow,
   PromotionPendingInput,
@@ -63,6 +64,28 @@ export class OrgMemoryPromotionStore {
         ),
       )
       .orderBy(asc(memoryPromotionsTable.createdAt), asc(memoryPromotionsTable.id))
+      .all();
+  }
+
+  candidatesOf(orgId: string, agentName: string, threshold: number): PromotionCandidate[] {
+    return this.db
+      .select({
+        id: memoryFactsTable.id,
+        text: memoryFactsTable.text,
+        importance: memoryFactsTable.importance,
+      })
+      .from(memoryFactsTable)
+      .where(
+        and(
+          eq(memoryFactsTable.orgId, orgId),
+          eq(memoryFactsTable.agentName, agentName),
+          eq(memoryFactsTable.scope, 'long'),
+          isNull(memoryFactsTable.supersededBy),
+          gte(memoryFactsTable.importance, threshold),
+        ),
+      )
+      .orderBy(desc(memoryFactsTable.updatedAt), asc(memoryFactsTable.id))
+      .limit(MEMORY_PROMOTE_CANDIDATES_LIMIT)
       .all();
   }
 

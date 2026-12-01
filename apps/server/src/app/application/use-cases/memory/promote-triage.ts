@@ -9,16 +9,13 @@ import {
   type DecisionResult,
   isDriver,
 } from 'harnesys';
+import type { PromotionCandidate } from '../../../domain/agent/agent-memory.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import type { AgentModelCoords } from './consolidate-thread-model.ts';
 
 export type DecisionModelCoordsResolver = () => AgentModelCoords | undefined;
 
-export interface PromoteCandidate {
-  id: string;
-  text: string;
-  importance: number;
-}
+export type PromoteCandidate = PromotionCandidate;
 
 export interface PromoteVerdict {
   id: string;

@@ -5,6 +5,7 @@ import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/con
 import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-facts.use-case.ts';
 import { ReflectThreadUseCase } from '../../application/use-cases/memory/reflect-thread.use-case.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
+import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { MemoryCrawlerPort } from '../../domain/agent/memory-crawler.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
@@ -61,10 +62,18 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     secrets: SecretStorePort,
     private readonly modelQuotaFactory: ModelQuotaFactoryPort,
     transactions: OrgTransactionPort,
+    private readonly promotions: AgentPromotionStorePort,
     logger: Logger,
   ) {
     super();
-    this.useCases = { providers, models, secrets, agents: this.agents, transactions };
+    this.useCases = {
+      providers,
+      models,
+      secrets,
+      agents: this.agents,
+      transactions,
+      promotions: this.promotions,
+    };
     this.log = logger.child('memory-crawler');
   }
 

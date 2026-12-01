@@ -69,6 +69,18 @@ export interface PromotionPendingInput {
   createdAt: string;
 }
 
+export interface PromotionCandidate {
+  id: string;
+  text: string;
+  importance: number;
+}
+
+export interface PromotionApplyInput {
+  orgId: string;
+  pending: PromotionPendingInput[];
+  traces: MemoryTraceRow[];
+}
+
 export abstract class AgentPromotionStorePort {
   abstract pending(orgId: string, agentName: string): Promise<PromotionFactRow[]>;
   abstract insertPending(input: PromotionPendingInput): Promise<void>;
@@ -85,6 +97,12 @@ export abstract class AgentPromotionStorePort {
     decidedAt: string,
     decidedBy: string,
   ): Promise<void>;
+  abstract candidates(
+    orgId: string,
+    agentName: string,
+    threshold: number,
+  ): Promise<PromotionCandidate[]>;
+  abstract applyPromotions(input: PromotionApplyInput): Promise<void>;
 }
 
 export interface MemoryEmbeddingPin {

@@ -16,12 +16,12 @@ import { ProviderModule } from '../provider/provider.module.ts';
 import { SecretModule } from '../secret/secret.module.ts';
 import {
   AgentMemoryAdapter,
-  AgentPromotionAdapter,
   AgentSemanticAdapter,
   MemoryStatsAdapter,
   MemoryTraceAdapter,
   OrgMemorySettingsAdapter,
 } from './agent-memory.adapter.ts';
+import { AgentPromotionAdapter } from './agent-promotion.adapter.ts';
 import { MemoryEventsAdapter } from './memory-events.adapter.ts';
 
 @Module({

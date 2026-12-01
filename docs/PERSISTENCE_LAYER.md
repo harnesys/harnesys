@@ -186,10 +186,12 @@ connection-scoped; the store arrives through DI instead of the static
 cannot reach the container.
 
 P2 deviations, accepted: `openIdentity()` is deferred to P3 with its first consumer; the memory
-pass performs its own database work outside the accessor across model calls, which P2.4 closes by
-splitting prepare/decide/apply phases (its last own transaction, promotion approval, now runs
-through the store); and the P0.5 teardown must close the writer and the reader and delete the
-`-wal`/`-shm` sidecars when an org database is replaced.
+pass still performs its own database work outside the accessor across model calls in the
+consolidate and reflect paths, which P2.4 closes by splitting prepare/decide/apply phases; the
+promote path now reads candidates and applies pending promotions plus traces through
+`AgentPromotionStorePort` in one transaction (promotion approval already runs through the store);
+and the P0.5 teardown must close the writer and the reader and delete the `-wal`/`-shm` sidecars
+when an org database is replaced.
 
 ### 4.2 Single-writer assumptions audit (P2, before the Postgres provider)
 
@@ -614,7 +616,7 @@ Debt found while migrating, to close by P4:
 | `org_id` is missing on `runs`, `run_events`, `usage`, `thread_log_deletions`, `thread_message_queue` | schema | P3 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
-| Memory use cases run direct database statements between model calls; they no longer open their own transactions, but the statements are not behind the accessor | `consolidate`/`reflect`/`promote` use cases | P2.4 |
+| Memory use cases run direct database statements between model calls; `consolidate`/`reflect` still do, while `promote` reads candidates and applies promotions plus traces through `AgentPromotionStorePort` in one transaction | `consolidate-thread`/`reflect-thread` use cases | P2.4 |
 | Run lifecycle `create`/`transition` still read back and write through Drizzle | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P2.4 |
 | `appendWithinTx` is Drizzle-only, so the run-event write path cannot move to Kysely yet | `sqlite-run-events.adapter.ts`, `run-events-*.ts` | P2.4 |
 | The worker-claim guard has a Kysely and a Drizzle form in one owner; the Drizzle form remains for `recover-orphaned-runs.ts` | `worker-claims.ts` | P4 |
