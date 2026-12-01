@@ -233,6 +233,7 @@ export const SANDBOX_DENY_PREFIX = 'denied in subagent context: ';
 export const SANDBOX_DENIED_STATE_TOOLS: readonly string[] = [
   'plan_save',
   'plan_item_update',
+  'plan_delete',
   'pin_set',
   'pin_remove',
 ];

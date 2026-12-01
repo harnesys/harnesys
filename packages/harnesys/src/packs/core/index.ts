@@ -32,7 +32,7 @@ export const coreCapability = definePack<Record<string, unknown>, Record<string,
       {
         tag: 'core-tools',
         text:
-          'Use map to fan out independent items within this graph; workers see only their item, so keep items self-contained and shared context in instruction. ' +
+          'Use map to fan out independent items within this graph; a worker is a text-only model call — it sees only its item and the instruction and cannot call tools, so keep items self-contained and shared context in instruction. ' +
           "Use wait only to join work that must continue in this run (a fan-out result, another run's issue execution) or for a one-time pause — while parked, this thread holds its queued messages. " +
           'To learn when something happens elsewhere, end the turn: subscriptions and background reports wake you in a new run. ' +
           'Use ask_user only when a real user decision or missing information blocks progress.',

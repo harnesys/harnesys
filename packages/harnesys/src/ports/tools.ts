@@ -44,6 +44,7 @@ export interface BackgroundToolStatus {
   status: 'running' | 'done' | 'failed';
   output?: unknown;
   error?: { code: string; message: string };
+  blocked?: Array<{ tool: string; reason: string }>;
   effects?: SpawnEffectsJournal;
   caps?: string[];
   toolUse?: SpawnToolUse;

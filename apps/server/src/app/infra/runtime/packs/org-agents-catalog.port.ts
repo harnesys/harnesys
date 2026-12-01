@@ -8,6 +8,7 @@ import type {
   AgentsCatalogPort,
   CapabilityScope,
   PackInventoryGroup,
+  PackOverride,
   PackRegistration,
   ToolDefinition,
 } from 'harnesys';
@@ -110,7 +111,9 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     const created = await this.deps.createAgent(input, scope);
     const def = definitionOf(this.deps, created);
     const packsConfig = Object.fromEntries(
-      Object.entries(def.packs ?? {}).filter(([, value]) => value !== false && value !== null),
+      Object.entries(def.packs ?? {}).filter(
+        (entry): entry is [string, PackOverride] => entry[1] !== false && entry[1] !== null,
+      ),
     );
     return {
       id: created.id,

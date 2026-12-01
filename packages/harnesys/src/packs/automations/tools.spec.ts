@@ -5,7 +5,6 @@ import type {
   TriggerScriptRunList,
   TriggerScriptTestResponse,
 } from '@harnesys/contracts';
-import type { LlmNote, LlmNoteProvider } from '../../application/llm-notes.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   AutomationCreateInput,
@@ -147,22 +146,6 @@ function toolsOf(port: AutomationAdminPort): Map<string, ToolDefinition> {
   );
 }
 
-const NOTE_CTX = {
-  agentId: 'agent-1',
-  runId: 'run-1',
-  sessionId: 'session-1',
-  nodeId: 'node-1',
-  steps: 0,
-  state: {},
-};
-
-function providersOf(notes: LlmNoteProvider | LlmNoteProvider[] | undefined): LlmNoteProvider[] {
-  if (notes === undefined) {
-    return [];
-  }
-  return Array.isArray(notes) ? notes : [notes];
-}
-
 function propertyDescription(def: ToolDefinition | undefined, name: string): string | undefined {
   const input = def?.input as { properties?: Record<string, { description?: string }> } | undefined;
   return input?.properties?.[name]?.description;
@@ -295,20 +278,5 @@ describe('automations pack tools', () => {
     const gate = propertyDescription(tools.get('automation_script_test'), 'gate');
     expect(gate).toContain(GATE_ARMS_SHAPE);
     expect(gate).toContain('passed|unmatched|not-applied');
-  });
-
-  test('the automations note gates the load_skill hint on the skills catalog', async () => {
-    const output = automationsCapability.create({
-      ports: { automations: new FakeAutomations() },
-      spec: {},
-      scope: scope(),
-    });
-    const lists = await Promise.all(providersOf(output.notes).map((entry) => entry(NOTE_CTX)));
-    const text = lists
-      .flat()
-      .map((note: LlmNote) => note.text)
-      .join('\n');
-    expect(text).toContain('When "automations" is listed in your available-skills catalog');
-    expect(text).not.toContain('When the automations skill is enabled for you');
   });
 });

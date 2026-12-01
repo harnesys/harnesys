@@ -15,6 +15,25 @@ describe('budgetNote', () => {
     expect(note.text).toContain('tokens remaining: ~800/1000');
   });
 
+  test('prints an extendable ask policy instead of a hard cap', () => {
+    const note = budgetNote({ stepsLeft: 6, stepsTotal: 10 }, false, 'own', {
+      policy: 'ask',
+      extendDefaultPct: 25,
+    });
+    expect(note.text).toContain('Budget policy: ask');
+    expect(note.text).toContain('+25% of the limit');
+    expect(note.text).not.toContain('no more steps are granted');
+  });
+
+  test('prints a hard cap for the error policy', () => {
+    const note = budgetNote({ stepsLeft: 6, stepsTotal: 10 }, false, 'own', {
+      policy: 'error',
+      extendDefaultPct: 25,
+    });
+    expect(note.text).toContain('This budget is a hard limit');
+    expect(note.text).not.toContain('Budget policy: ask');
+  });
+
   test('names the parent as the source for sandboxed children', () => {
     const note = budgetNote({ stepsLeft: 19, stepsTotal: 20 }, false, 'parent');
     expect(note.text.startsWith('Budget was set by your parent agent for this run')).toBe(true);

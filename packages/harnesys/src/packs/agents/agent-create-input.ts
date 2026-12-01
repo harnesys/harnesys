@@ -34,7 +34,10 @@ export function subagentPacksFailure(
   }
   const ag: unknown = packMap.agents;
   if (ag !== undefined && ag !== null && ag !== false) {
-    return { error: 'packs.agents is forbidden for subagents (nesting ban)' };
+    return {
+      error:
+        'packs.agents is forbidden for subagents (nesting ban); the parent manages the roster and reads the child toolUse via agents_list/agents_status',
+    };
   }
   return null;
 }

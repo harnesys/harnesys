@@ -3,7 +3,7 @@ import type { AgentBudget, AgentDefinition, NodePlacement } from '../domain/agen
 import { codedRunError } from '../domain/errors.ts';
 import type { Expr } from '../domain/expr.ts';
 import type { HookEffect } from '../domain/hook.ts';
-import type { Event, Snapshot } from '../domain/snapshot.ts';
+import type { CursorInterrupt, Event, Snapshot } from '../domain/snapshot.ts';
 import type { AgentRosterEntry, AgentsResolve } from '../ports/create-runtime.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { RuntimeState } from '../ports/runtime-state.ts';
@@ -120,6 +120,7 @@ export interface BackgroundSpawnHandle {
   status: 'running' | 'done' | 'failed';
   output?: unknown;
   error?: SpawnCallError;
+  blocked?: DeniedToolEntry[];
   effects?: SpawnEffectsJournal;
   caps?: string[];
   toolUse?: SpawnToolUse;
@@ -151,6 +152,7 @@ export interface BackgroundReportInput {
   agentName?: string;
   output?: unknown;
   error?: SpawnCallError;
+  blocked?: DeniedToolEntry[];
   effects?: SpawnEffectsJournal;
   caps?: string[];
 }
@@ -470,7 +472,17 @@ interface QuotaProp {
 function quotaProp(target: SpawnTarget): QuotaProp {
   return target.quota === undefined ? {} : { quota: target.quota };
 }
-function delegatedAskError(target: SpawnTarget): SpawnResultItem {
+function delegatedAskError(
+  target: SpawnTarget,
+  interrupt: CursorInterrupt | undefined,
+): SpawnResultItem {
+  const tool = interrupt?.tool?.name;
+  const operation = interrupt?.tool?.operation;
+  const reason = interrupt?.reason ?? 'permission ask';
+  const label =
+    tool === undefined
+      ? reason
+      : `${tool}${operation === undefined ? '' : ` (${operation})`} — ${reason}`;
   return {
     agentId: target.call.agentId,
     spawnId: target.spawnId,
@@ -478,9 +490,13 @@ function delegatedAskError(target: SpawnTarget): SpawnResultItem {
     output: null,
     error: {
       code: 'delegated_ask',
-      message:
-        'background child requested a permission ask; grant permissions upfront via the spawn call',
+      message: `background child requested a permission ask: ${label}; grant permissions upfront via the spawn call`,
     },
+    ...(tool !== undefined
+      ? {
+          blocked: [{ tool, reason: operation === undefined ? reason : `${operation}: ${reason}` }],
+        }
+      : {}),
   };
 }
 function spawnInheritedUniverse(
@@ -784,9 +800,16 @@ async function runOneChild(input: {
     await stopEvent();
     const interrupt = snap?.cursor.interrupt;
     if (interrupt && interrupt.source === 'permission') {
-      const result = delegatedAskError(target);
+      const result = delegatedAskError(target, interrupt);
       journalTerminalFallback(result.error);
-      return result;
+      const blockedEntries = [...blocked, ...(result.blocked ?? [])];
+      return {
+        ...result,
+        ...(blockedEntries.length > 0 ? { blocked: blockedEntries } : {}),
+        ...effectsProp(),
+        ...capsProp(),
+        ...toolUseProp(),
+      };
     }
     const error: SpawnCallError = {
       code: 'sandbox_blocked',
@@ -926,6 +949,7 @@ function startBackgroundTarget(
         ...(handle.agentName !== undefined ? { agentName: handle.agentName } : {}),
         ...(handle.output !== undefined ? { output: handle.output } : {}),
         ...(handle.error !== undefined ? { error: handle.error } : {}),
+        ...(handle.blocked !== undefined ? { blocked: handle.blocked } : {}),
         ...(handle.effects !== undefined ? { effects: handle.effects } : {}),
         ...(handle.caps !== undefined ? { caps: handle.caps } : {}),
       });

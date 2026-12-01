@@ -24,6 +24,7 @@ import { evalExpr } from './expr-eval.ts';
 import type { GraphOpts } from './graph.ts';
 import { mkSnap, type SnapCtx } from './graph-snap.ts';
 import type { LlmNoteProvider } from './llm-notes.ts';
+import type { PackRunMap } from './packs/pack-run.ts';
 export interface MapNodeSpec {
   type: 'control:map';
   items: Expr;
@@ -258,6 +259,12 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     index,
     instruction,
   });
+  const workerPackOutputs: PackRunMap = new Map(
+    [...(parent.packOutputs ?? new Map())].map(([name, output]) => [
+      name,
+      { ...output, tools: [], skills: [], notes: [] },
+    ]),
+  );
   const childOpts: GraphOpts = {
     agent: workerDef,
     input: mapItemInput(index, item, instruction),
@@ -268,7 +275,7 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     process: parent.process,
     models: parent.models,
     fileAccess: parent.fileAccess,
-    toolRegistry: parent.toolRegistry,
+    toolRegistry: new Map(),
     plan: workerPlan,
     toolMessages: parent.toolMessages,
     mergeState: parent.mergeState,
@@ -276,9 +283,9 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     notes: [...(parent.notes ?? []), mapWorkerNote],
     contextNote: parent.contextNote,
     contextEntries: parent.contextEntries,
-    packOutputs: parent.packOutputs,
+    packOutputs: workerPackOutputs,
     universe: parent.universe,
-    skills: parent.skills,
+    skills: undefined,
     agents: parent.agents,
     stream: parent.stream,
     childJournal: parent.childJournal,

@@ -84,7 +84,7 @@ export function formatRuntimeSection(runtime: RuntimePromptInfo | undefined): st
     );
   }
   lines.push(
-    '- Prefer relative paths for files inside the run root; absolute paths only for files outside it. Access outside the run root requires user approval.',
+    '- Prefer relative paths for files inside the run root; absolute paths only for files outside it. File tools gate access outside the run root with an approval; shell is not path-gated, so never use it to reach a path a file tool would refuse.',
   );
   const workspace = workspaceLinesOf(runtime);
   if (workspace.length > 0) {
@@ -101,7 +101,7 @@ export function formatRuntimeSection(runtime: RuntimePromptInfo | undefined): st
   }
   lines.push(threadFilesLine(runtime));
   lines.push(
-    '- File links in user messages are paths relative to the run root when the file is inside it and absolute otherwise (strip the `:line` suffix before tool calls); reads outside allowed roots request approval.',
+    '- File links in user messages are paths relative to the run root when the file is inside it and absolute otherwise (strip the `:line` suffix before tool calls); file reads outside allowed roots request approval.',
   );
   return lines.join('\n');
 }
@@ -116,7 +116,7 @@ function threadFilesLine(runtime: RuntimePromptInfo): string {
   return (
     `- Thread files: ${runtime.threadDir} — everything there is yours except ` +
     '`attachments/` and `tool-outputs/` (read-only); address thread files by absolute path. ' +
-    'Files outside the run root require approval or access rules.'
+    'Files outside the run root require approval or access rules for the file tools; shell is not path-gated and must not be used to bypass that boundary.'
   );
 }
 function workspaceLinesOf(runtime: RuntimePromptInfo): string[] {

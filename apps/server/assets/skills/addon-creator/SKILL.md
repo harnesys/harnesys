@@ -34,12 +34,15 @@ Start with `references/workflow.md` - it is the end-to-end path from scaffold to
 ## Trigger scripts (agent-armed)
 
 Every trigger instance can carry a **Scripts** block: pre/post shell commands with an optional
-gate. An agent sets them through the add-on's own tools (scheduler `set`, webhook `create` /
-`configure`) or any add-on calling `ctx.triggers.create/update`; the human UI edits the same
-values. Non-empty scripts need `scripts.acknowledged: true`; the built-in tools set it.
+gate. Scripts are part of `AddonTriggerTarget`: the human UI edits them, agents write them
+through the core `automations` pack (`automation_create`/`automation_update` carry `scripts`),
+and an add-on that creates its own instances can pass them through
+`ctx.triggers.create/update`. Non-empty scripts need `scripts.acknowledged: true`; the
+`automations` pack sets it automatically, while an add-on writing `target.scripts` directly
+must set it too. An update that omits `scripts` keeps them.
 
-- `AddonTriggerTarget` carries `scripts`; `ctx.triggers.get` returns the stored target, so an
-  add-on can inspect and edit its own instances. An update that omits `scripts` keeps them.
+- `ctx.triggers.get` returns the stored instance with its target, so an add-on can inspect
+  and edit its own instances.
 - A pre script runs before the fire limits: `exit 2`, an unmatched gate, or a failed command
   under `onError: skip-run` suppresses the run without creating one. A post script runs after
   the run reaches a terminal status (`always | success | failure`).
@@ -52,8 +55,9 @@ values. Non-empty scripts need `scripts.acknowledged: true`; the built-in tools 
 
 Agents manage instances of your trigger through the core `automations` pack, so
 `configFields` is the schema the pack validates (`required`, `type`, `options`, `pattern`,
-`visibleWhen`, nested groups). Declare it accurately, including defaults and help. Do not ship
-trigger CRUD tools in the add-on.
+`visibleWhen`, nested groups). Declare it accurately, including defaults and help. An add-on
+declares no trigger CRUD tools: the pack is the agent surface, and instance operations are
+actions (below).
 
 Add-on-specific operations are `descriptor.actions`: declare `{ id, title, description?,
 inputSchema? }` and implement `action({ instanceId, kind, action, input }, ctx)` in the trigger

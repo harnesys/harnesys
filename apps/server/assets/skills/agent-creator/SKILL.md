@@ -34,11 +34,11 @@ Hard rules:
 |---|---|
 | `instructions` | System prompt. The only prompt; it is registered as prompt key `main`. Write it self-contained (see §8). |
 | `packs` | Sources of tools, not tool names (see §3). |
-| `skills` | Registry skill names to attach (`search_skills` to browse). Names must exist; unknown names are rejected. Before configuring: confirm the skill is installed (visible in the registry) **and** grant it here — installing alone never gives an agent access. |
+| `skills` | Registry skill names to attach (`search_skills` to browse). A name that does not exist does not fail creation; it simply never loads. Before configuring: confirm the skill is installed (visible in the registry) **and** grant it here — installing alone never gives an agent access. |
 | `mcpServers` | MCP server ids; tools arrive only for listed servers. |
 | `model` | `{ provider, model, effort?, generation? }`. Must match the provider catalog (`model not found: provider/model` otherwise). Omitted: the creator's model is inherited; if you have no model either, creation fails with `model is required: no model ref given and creator has no model`. |
-| `budget` | See §4. Omitted: host stores `{ maxSteps: 50, policy: "ask" }`. |
-| `permissions` | Gate map, `agents_create_subagent` only (see §6). |
+| `budget` | See §4. Omitted: the host stores `{ maxSteps: 50, policy: "ask" }` for a top-level agent; for `agents_create_subagent` the policy is forced to `"error"` (a delegate has no user to answer an `ask`). |
+| `permissions` | Gate map; both create tools accept it, and a permissions change always requires user approval (see §6). |
 | `graph` | Optional custom graph (see §7). Omit for the default ReAct loop. |
 | `color` | Optional avatar color shown in the user interface. One of the UI palette names: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `magenta`, `cyan`, `pink`. Hex is rejected for agents — pick a palette name so the avatar renders correctly. |
 
@@ -52,7 +52,7 @@ Differences:
 
 A pack is a bundle of tools. Tool availability derives from packs (plus `mcpServers`, `skills`), never from a stored tool-name list. The full pack→tool inventory is maintained in one place: the `harnesys-system` skill, `references/packs.md` (load with `load_skill`); your own system prompt's Tools section always lists exactly what you have.
 
-Value shapes: `true` (defaults), `{ spec?, disabledTools?, exposure? }` (per-tool overrides; `exposure` maps tool names to `direct` or `deferred`), `null`/`false` (off). Wrong shapes fail at call time (`invalid packs: packs.X must be ...`) and an unknown pack name fails the run target at start, never silently.
+Value shapes: `true` (defaults), `{ spec?, disabledTools?, exposure? }` (per-tool overrides; `exposure` maps tool names to `direct` or `deferred`), `null`/`false` (off). Wrong shapes fail at call time (`invalid packs: packs.X must be ...`). An unknown pack name is accepted at save, then grants no tools and logs `[capabilities] pack "x" is not registered by the host` at run start — it does not fail the save or the target start.
 
 Gotchas that bite most often:
 
@@ -73,13 +73,13 @@ Gotchas that bite most often:
 Fields: `maxSteps` (node executions; the start node counts and the last allowed step is reserved as the toolless closing call — below 3 a child never gets a tool turn, 3 buys exactly one), `maxTokens`, `deadlineMs`, `policy` (`ask` | `error`), plus tuning: `warnAtSteps` (default 3), `closeOnExhaustion`, `extendDefaultPct` (default 25). `agents_update` accepts this same budget shape, tuning fields included. Listings and create echoes return `model` as the object `{ provider, model, effort? }`, and `agents_update` accepts the same object — copying a `model` or `budget` value from `agents_list` straight into an update patch is valid.
 
 - Any cycle in the graph requires `maxSteps` or `deadlineMs` (`graph has cycle but no budget.maxSteps/deadlineMs`). The default ReAct loop is cyclic.
-- `policy: "ask"` means: when the budget runs out, the run pauses and asks the user to extend. Correct for top-level agents. A delegate has no user, so `ask` is unreachable for it; give delegates `policy: "error"` (or rely on closing reports, below).
+- `policy: "ask"` means: when the budget runs out, the run pauses and asks the user to extend. Correct for top-level agents. A delegate has no user, so `ask` is unreachable for it; `agents_create_subagent` forces `policy: "error"` on an omitted or `ask` budget.
 - On budget exhaustion a sandboxed child gets a final toolless closing step: its result carries the closing report in `output`, `budget: { kind, limit, used, closingStep: true }` (`used` may exceed `limit` by that closing report step) and `error.code budget_exceeded`. If the child died before composing a report, `output` is null and `closingStep` is false — read `budget` and `output` together instead of treating the child as broken.
 - Every spawned child must be capped explicitly: nothing is inherited from or split out of the parent's budget. Size each child to its task instead of guessing a share.
 
 ## 5. Spawning children (`agents_spawn`)
 
-Call shape: `calls: [{ agentId, input, budget, permissions? }]`, max 32 calls. Every child runs in background: the call returns immediately with the started children (`agentId`, `spawnId`) and any denied entries. There is no foreground/blocking mode and no wait tool — when a child settles, its report is posted into your thread as a message and wakes a new run of yours. End your turn after spawning; collect full child output later with `agents_status` (`spawnId`, `output: true`). Spawn on a placed (fleet/worker) run is denied with an actionable error: delegation needs a thread run.
+Call shape: `calls: [{ agentId, input, budget, permissions? }]`, max 32 calls. Every child runs in background: the call returns immediately with the started children (`agentId`, `spawnId`) and any denied entries. There is no foreground/blocking mode and no way to wait on a background child; the sandboxed child itself has no `wait` either. When a child settles, its report is posted into your thread as a message and wakes a new run of yours. End your turn after spawning; collect full child output later with `agents_status` (`spawnId`, `output: true`). Spawn on a placed (fleet/worker) run is denied with an actionable error: delegation needs a thread run.
 
 - `agentId` resolves as exact id, unique id prefix (8+ chars), or name. Unknown or ambiguous fails at call time with the roster listed: `unknown spawn target "X". Available agents: ...`.
 - `input` is required: a plain string (wrapped into one user message) or `{ messages: [{ role: "user", content: "..." }] }`. Anything else is rejected: `input must be a string or { messages: [{ role, content }] }`.
@@ -87,14 +87,17 @@ Call shape: `calls: [{ agentId, input, budget, permissions? }]`, max 32 calls. E
 - `permissions` pre-approves gates for this child (see §6). Grants are the only approval path: children never escalate asks to you or the user.
 - The spawn tool result carries denials (`spawn_target_missing`, `spawn_budget_required` (no per-call budget), `spawn_budget_invalid`); a child that dies later settles with an error its report carries: `agent_invalid` (broken child definition), `sandbox_blocked`, `delegated_ask` (an `ask` gate was hit without a grant), `spawn_aborted` (stopped via `agents_stop` or the parent aborting it), `stopped_by_hook`, `provider_rate_limited` / `provider_unavailable` / `provider_unauthorized` / `provider_error`, `budget_exceeded`, or the raw run status. A provider 5xx or 429 is retried by the host automatically; a persistent `provider_unavailable` means re-spawn later or use another model.
 
-A child run is sandboxed:
+A child run is sandboxed. What it can do: use its own `packs`, `skills` and `mcpServers`, work inside the run root under its gate map, and return one final text report. What it cannot do:
 
-- No `ask_user`, no approvals, no `ask`-gated tool calls, no `control:interrupt`/`wait`/`map`. Violations return `denied in subagent context: <tool> requires ... no interactive user here; parent must provide, pre-approve, or do it itself`.
-- State shared with the parent is parent-only: `plan_save`, `plan_item_update`, `pin_set`, `pin_remove` are denied with `... writes state shared with the parent thread or project; the parent must do it itself`.
-- All `agents` tools are removed from its registry; further spawning is impossible.
+- `ask_user`, approvals, and any `ask`-gated call: hitting one settles the child with `delegated_ask`, naming the tool and operation; upfront grants are the only approval path.
+- `wait`, `map`, and other interactive tools; a child cannot park or fan out.
+- Shared-state writes: `plan_save`, `plan_item_update`, `plan_delete`, `pin_set`, `pin_remove`.
+- The `agents` pack (nesting ban); a child never spawns. The parent reads the roster and the child's `toolUse` through `agents_list` / `agents_status`.
+- `control:spawn` / `control:interrupt` in its graph, and `agents_handoff`.
+- File reads outside the run root without a pre-existing allow rule (the path ask becomes `delegated_ask`); edits outside allowed roots are denied outright.
 - If a child still ends with `needs_input` its report carries `sandbox_blocked` (`spawn child ended with status needs_input`): you under-specified the task or under-granted permissions.
 
-Settled-child anatomy: the report and `agents_status` entry carry `{ agentId, spawnId, output, error?, blocked?, budget?, quota?, usage?, effects?, caps?, toolUse? }`. `quota` echoes the caps the child actually ran under; `output` is the child's last message; `blocked` lists denied tool calls (diagnose permission gaps from it); `caps` lists capabilities hidden from the child at spawn time (interactive tools like wait/ask_user never exist for children; operations denied in the child's effective gate map) — write the child's brief without them, and do the blocked step yourself or via the user instead of asking the child to retry; `effects` is a compact journal of the write operations the child had already performed when it died — read it before re-spawning to avoid duplicating side effects (`{ entries: [{ tool, ok, note? }], omitted }`); `toolUse` reports `{ total, used[], unused[] }` of the child's offered tools — a large `unused` means the pack set is over-granted, trim it per §3.
+Settled-child anatomy: the report and `agents_status` entry carry `{ agentId, spawnId, output, error?, blocked?, budget?, quota?, usage?, effects?, caps?, toolUse? }`. `quota` echoes the caps the child actually ran under; `output` is the child's last message; `blocked` lists denied tool calls (diagnose permission gaps from it; for `delegated_ask` it carries the tool and operation that hit the ask gate); `caps` lists capabilities hidden from the child at spawn time (interactive tools like wait/ask_user never exist for children; operations denied in the child's effective gate map) — write the child's brief without them, and do the blocked step yourself or via the user instead of asking the child to retry; `effects` is a compact journal of the write operations the child had already performed when it died — read it before re-spawning to avoid duplicating side effects (`{ entries: [{ tool, ok, note? }], omitted }`); `toolUse` reports `{ total, used[], unused[] }` of the child's offered tools — a large `unused` means the pack set is over-granted, trim it per §3.
 
 Write input as a complete subcontract: goal, constraints, file paths, expected output format. The child sees nothing but its instructions and this input.
 
@@ -149,7 +152,7 @@ The default graph the host stores when `graph` is omitted (you rarely need to wr
 }
 ```
 
-Write a custom graph only for shapes the loop cannot express (forced pipelines, fixed tool calls, conditional exits). Node types: `core:start`, `core:end` (optional `output` expr), `llm:generate` (`prompt`, optional `messages` as `$state.*`, `model`, `tools`, `output` JSON schema), `tool:call` (fixed `name`+`args` XOR batch `calls`+`concurrency`, optional `approve`), `control:assign` (`patch`), `control:goto`, `control:spawn`, `control:map`, `control:handoff`, `control:wait`, `control:interrupt`, `control:yield`.
+Write a custom graph only for shapes the loop cannot express (forced pipelines, fixed tool calls, conditional exits). Node types: `core:start`, `core:end` (optional `output` expr), `llm:generate` (`prompt`, optional `messages` as `$state.*`, `model`, `tools`, `output` JSON schema), `tool:call` (fixed `name`+`args` XOR batch `calls`+`concurrency`, optional `approve`), `control:assign` (`patch`), `control:goto`, `control:spawn`, `control:map`, `control:handoff`, `control:wait`, `control:interrupt`, `control:yield`. A `control:map` body is text-only: it runs one model call per item with no tool registry, so keep the body to `llm:generate` (set `tools: []`) plus `control:yield`; a tool call fails that item.
 
 Validation you must satisfy (errors otherwise):
 
@@ -193,7 +196,7 @@ A delegate sees only its `instructions` and the spawn input. Both must carry eve
 - Output format the parent can parse (e.g. "last message: FINDINGS: ... / BLOCKERS: ...").
 - Budget awareness: when the budget note shows few steps left, close with an honest partial report.
 
-Reference examples live in `apps/server/assets/presets/agents/*.json` (researcher, coder, reviewer, tester). Copy their shape: title, method, runtime loop, tool etiquette, budget.
+Reference examples live in `apps/server/assets/presets/agents/<name>/{config.json, instructions.md}` (researcher, coder, reviewer, tester). Copy their shape: title, method, runtime loop, tool etiquette, budget.
 
 ## 9. Failure playbook
 
@@ -220,7 +223,7 @@ Reference examples live in `apps/server/assets/presets/agents/*.json` (researche
 1. `agents_list` shows the agent with the intended packs, model object (`{ provider, model, effort? }`), and level; rows omit instructions unless a filter isolates that single agent or `verbose: true` is passed.
 2. Smoke-test a new delegate with a read-only task before giving it write grants.
 3. Read the spawn result for denied entries at call time, and every settle report when it arrives: `error`, `blocked`, `budget` - not just `output`.
-4. `manager_pulse` / `usage_report` after fan-outs to confirm the runs and their cost.
+4. If the `manager` pack is enabled for you, run `manager_pulse` / `usage_report` after fan-outs to confirm the runs and their cost; without that pack, read the settle reports and `agents_status` instead.
 
 ## 11. Hooks
 

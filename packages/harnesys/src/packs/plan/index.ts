@@ -40,7 +40,7 @@ For each task: mark in_progress, implement, verify, then mark completed (or fail
 export const planCapability = definePack<PlanCapabilityPorts, Record<string, unknown>>({
   name: 'plan',
   version: '1.0.0',
-  description: 'Thread execution plans: plan_save / plan_item_update / plan_get',
+  description: 'Thread execution plans: plan_save / plan_item_update / plan_get / plan_delete',
   icon: 'plan',
   meta: {
     tools: [
@@ -56,6 +56,10 @@ export const planCapability = definePack<PlanCapabilityPorts, Record<string, unk
       {
         name: 'plan_get',
         description: 'Get current execution plan and tasks status for this thread.',
+      },
+      {
+        name: 'plan_delete',
+        description: 'Delete the execution plan for this thread.',
       },
     ],
     skills: [],

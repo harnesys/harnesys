@@ -3,6 +3,27 @@ import type { JsonSchema } from './json-schema.ts';
 export const RUNTIME_VERSION = '0.3.0';
 export type CommitKind = 'intent' | 'recorded';
 export type CursorPhase = 'scheduled' | 'intent' | 'executing' | 'recorded' | 'unknown' | 'failed';
+export interface CursorInterrupt {
+  interruptId: string;
+  reason: string;
+  resumeSchema: JsonSchema;
+  nodeId: string;
+  source?: string;
+  tool?: {
+    name: string;
+    input: unknown;
+    toolCallId: string;
+    operation?: string;
+  };
+  output?: unknown;
+  waitMode?: 'sleep' | 'gate' | 'await';
+  wakeKey?: string;
+  onTimeout?: 'fail' | 'continue' | 'interrupt';
+  budgetKind?: BudgetLimitKind;
+  budgetLimit?: number;
+  budgetUsed?: number;
+  budgetExtendDefault?: number;
+}
 export interface Cursor {
   nodes: Record<
     string,
@@ -13,26 +34,7 @@ export interface Cursor {
     }
   >;
   pending?: unknown;
-  interrupt?: {
-    interruptId: string;
-    reason: string;
-    resumeSchema: JsonSchema;
-    nodeId: string;
-    source?: string;
-    tool?: {
-      name: string;
-      input: unknown;
-      toolCallId: string;
-    };
-    output?: unknown;
-    waitMode?: 'sleep' | 'gate' | 'await';
-    wakeKey?: string;
-    onTimeout?: 'fail' | 'continue' | 'interrupt';
-    budgetKind?: BudgetLimitKind;
-    budgetLimit?: number;
-    budgetUsed?: number;
-    budgetExtendDefault?: number;
-  };
+  interrupt?: CursorInterrupt;
   cancellation?: unknown;
   budget?: {
     steps: number;

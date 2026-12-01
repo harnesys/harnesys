@@ -73,7 +73,7 @@ describe('formatRuntimeSection', () => {
     );
     expect(text).toContain('- You are working inside `/org/thread` (thread).');
     expect(text).toContain(
-      '- Prefer relative paths for files inside the run root; absolute paths only for files outside it. Access outside the run root requires user approval.',
+      '- Prefer relative paths for files inside the run root; absolute paths only for files outside it. File tools gate access outside the run root with an approval; shell is not path-gated, so never use it to reach a path a file tool would refuse.',
     );
     expect(text).toContain(
       "- This is this thread's directory: everything in it is yours, except `attachments/` and `tool-outputs/` (read-only).",
@@ -95,7 +95,7 @@ describe('formatRuntimeSection', () => {
       '- Scratch: /org/thread (private, temporary — keep only temp files here)',
     );
     expect(text).toContain(
-      '- Thread files: /org/thread — everything there is yours except `attachments/` and `tool-outputs/` (read-only); address thread files by absolute path. Files outside the run root require approval or access rules.',
+      '- Thread files: /org/thread — everything there is yours except `attachments/` and `tool-outputs/` (read-only); address thread files by absolute path. Files outside the run root require approval or access rules for the file tools; shell is not path-gated and must not be used to bypass that boundary.',
     );
     expect(text).not.toContain('Temporary workspace');
   });

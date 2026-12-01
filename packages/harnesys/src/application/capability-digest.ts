@@ -55,9 +55,8 @@ export function capabilityNote(digest: string[]): LlmNote | null {
   return {
     tag: 'capabilities',
     text:
-      `Capabilities absent from this run — never attempt them, plan around them or report them as blockers:\n` +
-      digest.map((line) => `- ${line}`).join('\n') +
-      '\nIf a task needs an absent capability, deliver the partial result and state the exact blocker instead of retrying.',
+      'Capabilities unavailable to this run — each line names the cause (pack off, tool trimmed, mode drop, or permission deny). Never attempt them. If a task needs one, deliver the partial result and state the exact blocker instead of retrying:\n' +
+      digest.map((line) => `- ${line}`).join('\n'),
   };
 }
 

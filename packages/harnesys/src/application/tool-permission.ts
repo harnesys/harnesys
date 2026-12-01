@@ -99,7 +99,13 @@ export function throwPermissionAsk(
   throw new AskUserInterrupt({
     prompt: `allow ${operation}?`,
     source: 'permission',
-    tool: { name: call.name, input: call.args, toolCallId: call.id, subject },
+    tool: {
+      name: call.name,
+      input: call.args,
+      toolCallId: call.id,
+      subject,
+      ...(operation !== undefined ? { operation } : {}),
+    },
     interruptId: `perm/${ctx.nodeExecutionId}/${idx}`,
     resumeSchema: ctx.sandbox ? PERMISSION_RESUME_SCOPE_SCHEMA : PERMISSION_RESUME_SCHEMA,
   });

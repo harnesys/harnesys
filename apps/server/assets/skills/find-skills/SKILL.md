@@ -7,7 +7,14 @@ description: Helps users discover and install agent skills when they ask questio
 
 This skill helps you discover and install skills for the current organization using
 the `search_skills`, `install_skill`, and `create_skill` tools from the `skills` pack.
-If the pack is not enabled for you, ask the user to enable it in the agent settings.
+If the pack is not enabled for you, ask the user to enable it in the agent settings;
+in a sandboxed delegate there is no user — return the missing pack and setup step to
+your parent instead of blocking on a question.
+
+**No interactive user:** a spawned delegate cannot call `ask_user` (it settles with
+`delegated_ask`). When a step below says to ask the user, either proceed with the safe
+default (no install) or put the options and the needed decision in your final report
+for the parent.
 
 ## When to Use This Skill
 
@@ -35,7 +42,8 @@ Do not install based on search results alone. Present the top options with:
 3. The source — well-known orgs (`vercel-labs`, `anthropics`, `microsoft`) are more
    trustworthy than unknown authors; check the repository if unsure
 
-Let the user pick, then proceed.
+Let the user pick, then proceed. In a sandboxed delegate, return the ranked options
+and the recommended one to the parent without installing anything.
 
 ## Step 3: Install
 
@@ -51,10 +59,13 @@ plus the optional `ref`:
 
 Notes:
 
-- Skills install into the **organization** skill directory and become available
-  to agents in that org after a reload.
-- At autonomy below 3 the install goes through an approval prompt — the user
-  confirms it. Do not retry repeatedly while waiting.
+- Skills install into the **organization** skill directory and enter the org registry
+  after a reload. That does not grant them: an agent still needs the name in its
+  `skills` allowlist (`agents_update` or the agent editor).
+- On a top-level run at autonomy below 3 the install goes through an approval prompt —
+  the user confirms it. A sandboxed delegate gets no prompt: it needs `fs.write` and
+  `network` granted upfront or the call settles with `delegated_ask`. Do not retry
+  repeatedly while waiting.
 - The search registry is read-only metadata; installation always goes through the
   repository's git content, so what lands in the org is what the repo contains.
 
@@ -63,7 +74,9 @@ Notes:
 If nothing suitable exists and the workflow is reusable, offer to create it with
 `create_skill` (`name` in kebab-case, one-sentence `description`, optional
 `whenToUse`, and the full markdown `instructions`). Ask the user what the skill
-should cover and write the instructions from the conversation.
+should cover and write the instructions from the conversation; in a sandbox, return
+the proposed skill name, description and outline to the parent instead of creating it
+on your own.
 
 Example reply:
 
@@ -76,4 +89,5 @@ skill for your organization so it's available next time. Which do you prefer?
 ## Browsing the Web
 
 For interactive research (comparing skills.sh pages, reading a repository README,
-checking stars and recent activity), use `agent-browser` if it is enabled for you.
+checking stars and recent activity), use the `browser` tool from the `web` pack and
+load the `browser` skill for its commands. There is no `agent-browser` tool.

@@ -1,6 +1,6 @@
 # Capability Packs — canonical inventory
 
-The pack set and every tool below are taken from the pack definitions in `packages/harnesys/src/packs/*` (each `definePack` carries `meta.tools` and a `specSchema`) and from the host pack list in `apps/server/src/app/domain/runtime/org-pack-list.ts`. There are **20 host packs**; the host additionally injects `load_skill` and `load_tools`, which belong to no pack.
+The pack set and every tool below are taken from the pack definitions in `packages/harnesys/src/packs/*` (each `definePack` carries `meta.tools` and a `specSchema`) and from the host pack list in `apps/server/src/app/domain/runtime/org-pack-list.ts`. There are **21 host packs**; the host additionally injects `load_skill` and `load_tools`, which belong to no pack.
 
 A run only sees the subset granted by the agent's `packs` map. This file describes what each pack contains in general; the agent's own Tools section is authoritative for that agent.
 
@@ -19,7 +19,7 @@ A run only sees the subset granted by the agent's `packs` map. This file describ
 - Tool-name aliases are accepted in `disabledTools` and mode lists: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch` (`packages/harnesys/src/application/tool-aliases.ts`). Claude-Code-only names (`TodoWrite`, `WebSearch`, `Task`, …) have no analog and are ignored.
 - Unknown pack names are accepted at save time, then produce no tools and a `[capabilities] pack "x" is not registered by the host` warning at run start.
 - `packs.agents` is rejected for subagents (`packs.agents is forbidden for subagents (nesting ban)`).
-- Add-on packs are registered dynamically as `<addonId>.<packName>` and their tools are exposed as `<packName>_<toolName>`; they are not part of the 20 host packs.
+- Add-on packs are registered dynamically as `<addonId>.<packName>` and their tools are exposed as `<packName>_<toolName>`; they are not part of the 21 host packs.
 
 ## Exposure: direct, deferred, `load_tools`
 
@@ -37,8 +37,8 @@ No settings. No permission gate. Always required for a functioning agent.
 | Tool | Does |
 |---|---|
 | `ask_user` | Ask the human a question and park the run until the reply. |
-| `map` | Queue a fan-out over a JSON array (max 32) for the graph `control:map` node; per-item template with `$item`/`$index`. A worker sees only its item text plus the shared `instruction` — no thread history, no fan-out goal. Items must be self-contained tasks; shared goal/context belongs in `instruction`. |
-| `wait` | Park the run until a wall-clock delay (1 ms–7 d) or until a signal settles (`signal: 'issue:<id>'`); optional `timeoutMs` bounds a signal wait (default 30 min). A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
+| `map` | Queue a fan-out over a JSON array (max 32) for the graph `control:map` node; per-item template with `$item`/`$index`. A worker is a text-only model call: it sees only its item text plus the shared `instruction` — no thread history, no fan-out goal, no tools (a tool call fails that item). Items must be self-contained tasks; shared goal/context belongs in `instruction`. |
+| `wait` | Park the run until a wall-clock delay (1 ms–7 d) or until a signal settles (`signal: 'issue:<id>'`); optional `timeoutMs` bounds a signal wait (default 30 min). Top-level runs only — sandboxed delegates have no `wait`. A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
 
 `core` also adds the `core-tools` tail note explaining when to use `map`, `wait`, `ask_user`.
 
@@ -80,6 +80,8 @@ Settings: `timeout` (1–600000 ms), `allowlist`, `blocklist` (string[]). Gate: 
 
 A remote target names a registered Harnesys host by its exact connection name: `shell` and `terminal_spawn` take `target: { kind: "ssh", host: "<name>" }`, `port_forward` the same target, and `remote_copy` a `host` field. `hosts_list` returns those names with their last-known state and fleet-node flag; an empty result means the owner has registered none. A match reuses the saved host, port, username, Vault credentials and shared ControlMaster; a name that matches nothing is an ad-hoc ssh destination. An `ssh-host` permission rule matches the registered connection name, and the raw hostname otherwise. On an SSH target only the command runs remotely — file tools (`read_file`, `grep`, `glob`, `write_file`, ...) keep operating on the run host, and an SSH source stays files-plus-terminal until its host is made a fleet node.
 
+`shell` has no path gate: file-access rules apply to the file tools, not to commands. Core conduct still forbids using shell to reach a path those tools would refuse (see `file-access` denial text and the `harnesys-system` runtime reference).
+
 ### image — image generation
 Settings: `provider`, `model`. No permission gate.
 
@@ -87,14 +89,23 @@ Settings: `provider`, `model`. No permission gate.
 |---|---|
 | `image_generate` | Generate an image from a detailed English prompt; returns the image's absolute path and attaches the image to the chat. |
 
+### decision — decision-model probabilities
+Settings: `provider`, `model` (override the org decision model). No permission gate.
+
+| Tool | Does |
+|---|---|
+| `decide` | Estimate calibrated probabilities for questions about one shared state: `boolean` → P(true); `choice` → winning key plus the full probability map; `score` → expected level index plus the distribution; `box` → normalized top/bottom/left/right fractions from exactly one image (box support depends on the decision model). Up to 16 questions per call; a model that declines fails the whole call instead of returning a verdict. |
+
 ### web — search, HTTP, browser
-Settings: `provider` (`duckduckgo` \| `searxng`), `searxngUrl`, `maxResults` (1–20), `engine`, `allowPrivateNetwork`, `stealth`, `headed`. `provider`, `searxngUrl` and `maxResults` are optional overrides of the organization search settings (Settings → Browser); omitted means follow the organization default. Gate: `network`.
+Settings: `provider` (`duckduckgo` \| `searxng`), `searxngUrl`, `maxResults` (1–20), `engine`, `allowPrivateNetwork`, `stealth`, `headed`, `browserLoginRefs`. `provider`, `searxngUrl` and `maxResults` are optional overrides of the organization search settings (Settings → Browser); omitted means follow the organization default. `browserLoginRefs` limits which website credentials the pack may use. Gate: `network`.
 Pack skill: `browser` (bypasses the agent's `skills` allowlist).
 
 | Tool | Does |
 |---|---|
 | `web_search` | Web search for current information. Every entry echoes the `provider` that served it (`duckduckgo`\|`searxng`). Single `query` or batched `queries` (up to 5, answers in request order); searxng adds `language`, `time_range`, `categories`, `pageno`, `engines` and returns `engines_used` / `unresponsive_engines` / `infoboxes`; relative/proxy links are resolved against the searxng base and unusable ones dropped with `dropped_unusable_links`. |
 | `fetch` | HTTP request (GET/POST/PUT/PATCH/DELETE/HEAD) for http/https URLs. |
+| `browser_login` | Log the browser session into a website with an org-approved credential; the password stays in the vault and never enters input, output or logs. `browser_login_not_allowed` and `browser_login_failed` are user-actionable, not retryable. |
+| `browser_credentials` | List website logins granted to this agent (`credentialId`, name, login URL, status); use the id with `browser_login`. An empty list means the owner has not granted any website login. |
 | `browser_fetch` | One-shot page scrape to Markdown without a browser session; only on one-shot engines (obscura, lightpanda) — not registered on system browsers (chrome/chromium), use `browser` there. Returns `bytes` and an `empty body` note when a page is unreadable. |
 | `browser` | Full agent-browser CLI surface in a thread session; load the `browser` skill for commands. |
 | `browser_close` | Close the browser session and stop the engine. |
@@ -121,7 +132,10 @@ Forbidden on subagents.
 | `agents_list` | List agents with id, name, role, packs, skills, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions by default; the full instructions arrive when the filter isolates one agent or with `verbose: true`. |
 | `agents_create` | Create a standalone top-level agent; omitted graph → default ReAct graph, omitted budget → `{ maxSteps: 50, policy: "ask" }`. Echoes `model` as `{ provider, model, effort? }`. |
 | `agents_create_subagent` | Create a one-shot delegate under the caller (no user, no `agents` pack). |
-| `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and report into the thread when they settle; per-call `budget` and `permissions`. |
+| `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and report into the thread when they settle; per-call `budget` and `permissions`. A child that hits an `ask` gate settles with `delegated_ask` naming the tool and operation. |
+| `agents_status` | Board of background subagents in this thread; no `spawnId` returns the cheap board, with `spawnId` one child detail (tail, `error`, `blocked`, effects, `toolUse`), and `output: true` is the only full-output collection path. |
+| `agents_send` | Steer a running background subagent; the text is applied at its next safe point. |
+| `agents_stop` | Stop a running background subagent; it cannot be revived. |
 | `agents_handoff` | Transfer this thread to another top-level agent (`control:handoff`). |
 | `agents_update` | Whole-org by default, narrowed to own delegates with the `ownDelegatesOnly` spec. Patch name/role/instructions, model `{ provider, model, effort? }`, budget (limits, policy, plus tuning `warnAtSteps`/`closeOnExhaustion`/`extendDefaultPct`), budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions; setting `permissions` always parks an approval ask (also under `agents: allow`); `permissionsJson`/`permissions` inside `config` fails with an error; graph and packs stay owner-only. |
 | `agents_delete` | Remove your own delegate that is not running anywhere (always own-delegates-only). |
@@ -178,7 +192,7 @@ No settings. Gate: `read` on the history/list/read paths; `threads_wake` is a `w
 | `threads_history` | Read older messages of this or another thread, paged with `beforeSeq`. |
 | `threads_search` | Keyword search over transcripts (`scope=thread` or `scope=org`). |
 | `threads_tail` | Last run-journal events of a thread (runId, kind, time, preview). |
-| `threads_wake` | Enqueue a message for a thread's agent (`threadId` from `threads_list`, `text` 1..8000, optional `dedupKey` 1..128): idle thread → `{status: 'delivered', runId}` starts a new run; active run or parked `wait` → `{status: 'queued', reason: 'active_run' \| 'pending_ask'}` delivered after the run finishes or the wait resolves; `dedupKey` is permanent — the same key enqueues at most once per thread, ever (`{status: 'coalesced'}` on repeat). Group threads are rejected. |
+| `threads_wake` | Enqueue a message for a thread's agent (`threadId` from `threads_list`, `text` 1..8000, optional `dedupKey` 1..128): idle thread → `{status: 'delivered', runId}` starts a new run; active run or parked `wait` → `{status: 'queued', reason: 'active_run' \| 'pending_ask'}` delivered after the run finishes or the wait resolves; `dedupKey` is permanent — the same key enqueues at most once per thread, ever (`{status: 'coalesced'}` on repeat); put the date in the key for recurring wakes, or later days coalesce. Group threads are rejected. |
 | `threads_inbox` | List the thread's undelivered inbox items (FIFO, `limit` 1..100, default 20): `{itemId, text, origin, targetRunId, clientEventId, queuedAt}`; a `targetRunId` item steers that run at its next safe point, the rest deliver as new input when the thread drains. |
 
 The wake goes through the same queue platform trigger fires use: a message never interrupts a tool call or model step in progress. `references/runtime.md` covers the delivery states in full.
@@ -279,11 +293,13 @@ Settings: `store` (`knowledge`), `topK`. No permission gate. The tools and the `
 | `knowledge_read` | Read a document by id from search hits; same actionable setup errors as `knowledge_search`. |
 
 ### skills — org skill management
-No settings. Gates: `fs.write` for create/install, `network` for install and search.
+No settings. Gates: `fs.write` for create/install/delete, `network` for install and search.
 
 | Tool | Does |
 |---|---|
 | `create_skill` | Create an org skill from a description and Markdown instructions. |
+| `list_skills` | List skills visible to the org across all tiers: name, origin, `installedFrom`, `updateAvailable`; no bodies. |
+| `delete_skill` | Delete an org-owned skill; other tiers are refused and the error names the tier. |
 | `install_skill` | Install skills into the org from a git repository. |
 | `search_skills` | Search the skills.sh registry. |
 

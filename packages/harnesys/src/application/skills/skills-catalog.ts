@@ -87,18 +87,19 @@ export interface SkillsCatalog {
   entries: SkillCatalogEntry[];
 }
 export function formatSkillsCatalog(skills: SkillSummary[]): SkillsCatalog {
-  if (skills.length === 0) {
+  const visible = skills.filter((skill) => skill.disableModelInvocation !== true);
+  if (visible.length === 0) {
     return { text: '', entries: [] };
   }
-  let kept = Math.min(skills.length, MAX_ENTRIES);
+  let kept = Math.min(visible.length, MAX_ENTRIES);
   let byChars = false;
-  let rows = catalogRows(skills, kept);
-  let text = renderSkillsCatalog(rows, skills.length - kept, byChars);
+  let rows = catalogRows(visible, kept);
+  let text = renderSkillsCatalog(rows, visible.length - kept, byChars);
   while (kept > 1 && text.length > MAX_CHARS) {
     kept -= 1;
     byChars = true;
-    rows = catalogRows(skills, kept);
-    text = renderSkillsCatalog(rows, skills.length - kept, byChars);
+    rows = catalogRows(visible, kept);
+    text = renderSkillsCatalog(rows, visible.length - kept, byChars);
   }
   const lone = rows[0];
   if (lone !== undefined && text.length > MAX_CHARS) {

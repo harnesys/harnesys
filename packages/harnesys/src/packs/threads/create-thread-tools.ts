@@ -144,7 +144,7 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
       operations: ['write'],
       sideEffect: 'write',
       description:
-        'Wake the agent of a thread with a message. The message goes into the thread inbox (it never interrupts a tool call or model step in progress): thread idle → a new run starts now; a run is active → the message is queued and delivered when that run finishes; the thread is parked in a wait → it is delivered after the wait resolves. dedupKey gives permanent idempotency — the same key enqueues at most once per thread, ever (use it to retry safely); without a key every call enqueues. Group threads are rejected: address the agent in the group chat instead. threadId must be a thread you can see in threads_list. Returns {status: delivered (runId), queued (reason active_run|pending_ask) or coalesced}.',
+        'Wake the agent of a thread with a message. The message goes into the thread inbox (it never interrupts a tool call or model step in progress): thread idle → a new run starts now; a run is active → the message is queued and delivered when that run finishes; the thread is parked in a wait → it is delivered after the wait resolves. dedupKey gives permanent idempotency — the same key enqueues at most once per thread, ever (use it to retry safely; put the date in the key for a recurring wake, e.g. daily-2026-12-01, or later days coalesce into the first); without a key every call enqueues. Group threads are rejected: address the agent in the group chat instead. threadId must be a thread you can see in threads_list. Returns {status: delivered (runId), queued (reason active_run|pending_ask) or coalesced}.',
       input: {
         type: 'object',
         properties: {
@@ -160,7 +160,7 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
             minLength: 1,
             maxLength: 128,
             description:
-              'Optional idempotency key: the same key enqueues at most once per thread, ever. Omit to always enqueue.',
+              'Optional idempotency key: the same key enqueues at most once per thread, ever. Put the date in the key for a recurring wake (e.g. daily-2026-12-01), or later days coalesce into the first. Omit to always enqueue.',
           },
         },
         required: ['threadId', 'text'],

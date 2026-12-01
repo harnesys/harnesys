@@ -54,7 +54,7 @@ function outsideRootsReason(canonicalPath: string, action: FileAction): string {
     `${action} denied: ${canonicalPath} is outside the allowed roots of this agent. ` +
     `Only the user can enable it: agent settings, Sources — share this folder or source with the agent ` +
     `and set its access to "${action}"; for a single file the user can add a file access rule instead. ` +
-    'Do not bypass this with shell commands — ask the user to enable the access, then retry.'
+    'File tools enforce this boundary; shell commands are not path-gated, so using them to reach this path would violate core conduct. Ask the user to enable the access, then retry.'
   );
 }
 

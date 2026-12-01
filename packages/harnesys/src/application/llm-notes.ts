@@ -36,10 +36,16 @@ export function loopNote(tool: string, repeats: number): LlmNote {
 }
 export type BudgetSource = 'own' | 'parent';
 
+export interface BudgetPolicyNote {
+  policy: 'ask' | 'error';
+  extendDefaultPct: number;
+}
+
 export function budgetNote(
   left: BudgetLeft,
   closing = false,
   source: BudgetSource = 'own',
+  policy?: BudgetPolicyNote,
 ): LlmNote {
   const parts: string[] = [];
   if (left.stepsLeft !== undefined) {
@@ -82,8 +88,15 @@ export function budgetNote(
       text: `${origin}${counter} — finish the current work, update the plan, summarize what remains.`,
     };
   }
+  let policyText = 'This budget is fixed for the whole run — no more steps are granted after it.';
+  if (policy !== undefined) {
+    policyText =
+      policy.policy === 'ask'
+        ? `Budget policy: ask — when the limit is reached the run pauses and the user can extend it (default +${policy.extendDefaultPct}% of the limit).`
+        : 'This budget is a hard limit — no more steps are granted after it.';
+  }
   return {
     tag: 'budget',
-    text: `${origin}${counter}. This budget is fixed for the whole run — no more steps are granted after it. Plan the work to fit and wrap up before the last step.`,
+    text: `${origin}${counter}. ${policyText} Plan the work to fit and wrap up before the last step.`,
   };
 }

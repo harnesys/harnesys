@@ -116,6 +116,9 @@ export function createBackgroundSpawnRegistry(): BackgroundSpawnRegistry {
             if (item.error !== undefined) {
               handle.error = item.error;
             }
+            if (item.blocked !== undefined) {
+              handle.blocked = item.blocked;
+            }
             if (item.effects !== undefined) {
               handle.effects = item.effects;
             }

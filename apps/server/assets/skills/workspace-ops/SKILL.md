@@ -10,16 +10,9 @@ Operate a harnesys workspace as a whole: inspect it, configure agents and their 
 
 ## Project layout
 
-Project meta lives under `<workspace>/.harnesys/`:
+Project state lives in the org directory, not in a `.harnesys/` folder inside the workspace: `~/.harnesys/orgs/<orgId>/` holds `org.db`, `settings.json`, `mcp.json`, `skills/` and `plugins/`, while the managed workspace sits under `~/.harnesys/data/orgs/<orgId>/workspace/`. The full on-disk map is the `harnesys-system` skill, `references/data-layout.md`; do not invent paths from memory.
 
-```
-.harnesys/
-  skills/             # workspace skills (<name>/SKILL.md)
-  mcp.json            # MCP server configurations
-  threads/            # thread attachments and logs
-```
-
-Skills load from three roots, ascending precedence: system (`~/.harnesys/skills/`), then workspace (`.harnesys/skills/`). A later root overrides an earlier one by `name`. Format: folder name = skill name (kebab-case `[a-z0-9][a-z0-9-]*`), `SKILL.md` inside with `name`, `description`, optional `when_to_use`, non-empty body. The registry scans once at server start.
+Skills are composed at run time from five registries — system, host, org, plugins and connected sources — with later registries winning on a duplicate `name`. The canonical roots, precedence and grant model are in `harnesys-system`, `references/skills.md`; the Skills page reload (`POST /orgs/:orgId/skills/reload`) re-scans without a restart. Installing a skill never grants it: the name must also be in the agent's `skills` allowlist.
 
 ## Inspect before any change
 
@@ -27,7 +20,7 @@ Skills load from three roots, ascending precedence: system (`~/.harnesys/skills/
 agents_list            # top-level agents plus this agent's own delegates
 plan_get
 pin_list / memory_list / knowledge_search "topic" / threads_search "query" scope=org
-list_dir <path> ; read_file <workspace>/.harnesys/skills/<name>/SKILL.md
+list_dir <path> ; load_skill <name>   # skill bodies come from the registry, not a guessed path
 ```
 
 Cite the exact output or file path in your brief.
@@ -39,12 +32,12 @@ Before creating anything, check what exists (`agents_list`). Creating a new top-
 When creating (`agents_create`) or reviewing an agent:
 
 - `name`, `role`, `instructions` (required)
-- `capabilities` (legacy key in Studio records and presets; the bridge maps it): `{}` = enabled with defaults, `{ spec: {...} }` = enabled with settings, absent/null = off. Booleans are rejected.
-- `skills`: names from the registry; reference only skills that exist
-- `mcpServers`: server IDs from `.harnesys/mcp.json`
+- `capabilities` (legacy key in Studio records and presets; the bridge maps it to `packs`): per pack, `{}`/`true` = enabled with defaults, `{ spec: {...} }` = enabled with settings, `false`/`null` = off. Use the same value shapes as `packs`, documented in `harnesys-system`, `references/packs.md`.
+- `skills`: names from the registry; a name that does not exist does not fail creation — it simply never loads, so confirm it before granting.
+- `mcpServers`: server IDs registered in this org (`mcp_list`), not paths in a config file
 - `budget`: omit `graph` and the host builds the default ReAct loop with `budget: { maxSteps: 50, policy: "ask" }` when budget is omitted. Custom cyclic graphs require `maxSteps` or `deadlineMs`; `policy` is `ask` or `error`; subagents use `error`.
 
-Capability packs: a pack is a bundle of tools; value shapes are `{}` (enabled with defaults), `{ spec: {...} }` (enabled with settings), absent/null (off) — booleans are rejected. The full pack→tool inventory is maintained in one place: the `harnesys-system` skill, `references/packs.md` (load with `load_skill`). Wrong pack names are rejected on save (`400`) and fail the run target at start; they never load silently.
+Capability packs: a pack is a bundle of tools; value shapes are `true`/`{}` (enabled with defaults), `{ spec?, disabledTools?, exposure? }` (enabled with settings or trims), `false`/`null` (off). The full pack→tool inventory and every value shape are maintained in one place: the `harnesys-system` skill, `references/packs.md` (load with `load_skill`). Unknown pack names are accepted at save; at run start they grant no tools and log `[capabilities] pack "x" is not registered by the host` — check the name instead of assuming a save error.
 
 ## Memory and knowledge
 
@@ -66,8 +59,8 @@ Recurring and event-driven runs are trigger instances: installed add-ons provide
 - An instance can carry **pre/post scripts** with a gate. The pre script runs before the fire limits and can suppress the run (`exit 2`, unmatched gate, or a failed command under `skip-run`); the post script runs after the run reaches a terminal status (`always | success | failure`). Their `pwd` is the instance workspace. Debug with `automation_script_runs` and `automation_script_test`.
 - Instances created by an add-on from its own config (repo events, mail, chat feeds) are listed by `automation_list`; edit their scripts and config with `automation_update`.
 - Kind-specific operations (`status`, `test`, `deliveries`, `rotate_secret` and similar) are actions declared by the trigger kind: discover them with `automation_kind_list`/`automation_get` and invoke them with `automation_action`. Do not expect add-on-specific trigger tools; the `automations` pack is the single surface.
-- **Event subscriptions** sit next to schedules and need no add-on: read the catalog with `automation_events` (names are `namespace:domain:event` — `platform:issues:*`, `platform:runs:failed`, plus declared add-on events like `harnesys.scheduler:schedules:missed`), then `automation_create` without `addonId`/`kind` with `config { events: "comma-separated glob patterns", filters? }` and a thread target (wakes with the event payload; busy → queued) or a notify target (`channel` + `recipient` instead of `threadId`: `inbox`, `telegram`, `email`, `webhook`). `automation_fires` shows the 7-day journal: outcome `fired`/`queued`/`notified`/`failed`/`suppressed` with the reason.
-- `wait` joins work inside one run (a fan-out result, a dispatched issue this run acts on, a one-off `wait(delayMs)`); to react when an external event happens, create the trigger targeting this thread and end the turn — the fire wakes a new run. Automations are for recurring or next-session fires.
+- **Event subscriptions** sit next to schedules and need no add-on: read the catalog with `automation_events` (names are `namespace:domain:event` — `platform:issues:*`, `platform:runs:failed`, plus declared add-on events like `harnesys.scheduler:schedules:missed`), then `automation_create` without `addonId`/`kind` with `config { events: "comma-separated glob patterns", filters? }` and a thread target (wakes with the event payload; busy → queued) or a notify target (`channel` + `recipient` instead of `threadId`: `inbox`, `telegram`, `email`, `webhook`). `automation_fires` shows the 7-day journal: outcome `fired`/`queued`/`notified`/`script-only`/`failed`/`suppressed` with the reason.
+- `wait` joins work inside one run (a fan-out result, a dispatched issue this run acts on, a one-off `wait(delayMs)`); it exists only on top-level runs — a sandboxed delegate cannot park. To react when an external event happens, create the trigger targeting this thread and end the turn — the fire wakes a new run. Automations are for recurring or next-session fires.
 
 ## Delegate
 
@@ -76,7 +69,7 @@ Decision rule: research (read-only, parallel) goes to `agents_spawn` delegates; 
 Spawn (delegation):
 
 - Resolve the target from `agents_list` first; `agentId` must be an exact id, unique prefix (8+ chars), or name. Ambiguous or unknown fails.
-- Provide complete input in `{ messages: [{ role: "user", content: "..." }] }` format. Children run sandboxed: no user asks, no approval-gated tools, no spawning further children, no `control:interrupt`/`wait`/map workers.
+- Provide complete input in `{ messages: [{ role: "user", content: "..." }] }` format. Children run sandboxed: no user asks, no approval-gated tools, no spawning further children, no `control:interrupt`/`wait`/`map`, and no `plan_*`/`pin_*` writes. The full allow/deny list is in `agent-creator` §5 and the `harnesys-system` runtime reference.
 - Children cannot answer asks: their budget needs `policy: "error"`, and their definitions must not enable the `agents` pack.
 - Spawns always run in background: the call returns started handles immediately; a settling child posts a report into this thread and wakes a new run — end the turn after spawning. Full child output comes from `agents_status` (`spawnId`, `output: true`).
 
@@ -87,7 +80,7 @@ Handoff (ownership transfer):
 
 Wake a colleague (threads_wake):
 
-- `threads_wake { threadId, text, dedupKey? }` (from the `threads` pack) posts into another thread's queue and never interrupts a step in progress: an idle thread starts a run now (`delivered` + `runId`), a busy one or a thread parked in `wait` gets it after the run finishes or the wait resolves (`queued`). `dedupKey` is permanent per thread — the same key enqueues at most once, ever — so a retry with the same key is safe. Group threads reject wakes; address that agent in the group chat. Read what is still pending with `threads_inbox`.
+- `threads_wake { threadId, text, dedupKey? }` (from the `threads` pack) posts into another thread's queue and never interrupts a step in progress: an idle thread starts a run now (`delivered` + `runId`), a busy one or a thread parked in `wait` gets it after the run finishes or the wait resolves (`queued`). `dedupKey` is permanent per thread — the same key enqueues at most once, ever — so a retry with the same key is safe; for recurring wakes put the date in the key, otherwise later days coalesce into the first. Group threads reject wakes; address that agent in the group chat. Read what is still pending with `threads_inbox`.
 - Use it to hand a fact or a request to the colleague who already owns the thread; use `agents_handoff` only when you are giving up the current thread, `agents_spawn` for throw-away research.
 
 State accumulation:
@@ -103,7 +96,7 @@ Track execution with the plan pack: each step names an owner and exit criteria; 
 2. Automations screen (or the installed automation tools) - correct cron, target thread/agent and instructions
 3. `plan_get` - plan state if the plan pack is in use
 4. `pin_list` / `memory_list` / `knowledge_search` / `threads_search` - memory state
-5. `read_file` / `shell` - file-level check of `.harnesys/` meta
+5. Skills page / `list_skills` and `mcp_list` - registry state; `read_file` / `shell` - file-level check of the actual workspace files
 
 ## Anti-patterns
 

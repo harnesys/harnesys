@@ -19,7 +19,7 @@ After the prompt, the host appends short XML-tagged notes before each model call
 
 | Note | Meaning |
 |---|---|
-| `budget` | Steps/tokens/time left and what to do (finish, wrap up, last step). |
+| `budget` | Steps/tokens/time left, the policy (`ask` = the run pauses and can be extended; `error` = hard cap) and what to do (finish, wrap up, last step). |
 | `loop` | Identical-call streak warning; one more identical call can stop the run. |
 | `tools` | Deferred tool catalog with descriptions; load schemas via `load_tools`. |
 | `core-tools` | When to use `map`, `wait`, `ask_user` (from the `core` pack). |
@@ -50,8 +50,8 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 - Default budget when `budget` is omitted on a ReAct agent: `{ maxSteps: 50, policy: "ask" }`.
 - `policy: "ask"`: on exhaustion the run parks with a budget interrupt and asks the owner to continue, extend or close.
 - `policy: "error"`: on exhaustion the run fails. This is forced for sandboxed runs: `map` workers and spawned delegates.
-- `map` workers inherit the parent budget with the policy forced to `error` (or `{ maxSteps: 50, policy: "error" }` when the parent has none).
-- `agents_spawn` children always run in background: the parent's turn ends after the spawn, and a settling child posts a report message into the parent thread, waking a new parent run; full output via `agents_status` (`spawnId`, `output: true`). Children use the child's own budget or the parent's, capped by any per-call `budget` and `permissions` grant; a child can never exceed its parent's gates.
+- `map` workers inherit the parent budget with the policy forced to `error` (or `{ maxSteps: 50, policy: "error" }` when the parent has none). A worker is a text-only model call: one item plus the shared instruction, no thread history, no tools; a tool call fails that item.
+- `agents_spawn` children always run in background: the parent's turn ends after the spawn, and a settling child posts a report message into the parent thread, waking a new parent run; full output via `agents_status` (`spawnId`, `output: true`). Each spawn call must carry its own `budget`; nothing is inherited from the parent and nothing is split between siblings. A child can never exceed its parent's gates.
 - Custom graphs with cycles require `maxSteps` or `deadlineMs`, otherwise validation fails with `graph has cycle but no budget.maxSteps/deadlineMs`.
 
 ## Fleet placement
@@ -101,7 +101,8 @@ call or model step in progress. Delivery states by target thread state:
   into it;
 - the same `dedupKey` again: nothing enqueues → `{ status: 'coalesced' }`. `dedupKey`
   (1..128) is permanent per thread — the same key enqueues at most once, ever — so it is
-  the safe retry handle; without a key every call enqueues.
+  the safe retry handle; without a key every call enqueues. For a recurring wake put the
+  date in the key (`daily-2026-12-01`), otherwise later days coalesce into the first.
 
 Group threads are rejected: there you address the agent in the group chat.
 `threads_inbox { threadId, limit ≤100 }` lists the undelivered items of a thread in FIFO
@@ -155,10 +156,11 @@ the `automations` skill.
 
 ## Sandboxed children
 
-- `agents_spawn` children run sandboxed: `ask` gates never escalate — hitting one settles the child with `delegated_ask`, so grants on the spawn call are the only approval path. `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.
-- Shared-state tools are refused in a child: `plan_save`, `plan_item_update`, `pin_set`, `pin_remove`.
-- `agents_*` tools are removed inside the sandbox (nesting ban).
-- A child's final message arrives in the parent thread as a settle report on the next parent run; it cannot ask questions back.
+A spawned delegate is a one-shot worker with no interactive user. In one list:
+
+- **Can**: call tools from its own `packs`, load its granted `skills`, use its own `mcpServers`, read and write inside the run root according to its gate map, and return a final text report.
+- **Cannot**: `ask_user`; any approval-gated call (an `ask` gate settles it with `delegated_ask`, naming the tool and operation — upfront grants are the only path); `wait`, `map` and other interactive tools; shared-state writes (`plan_save`, `plan_item_update`, `plan_delete`, `pin_set`, `pin_remove`); the `agents` pack (nesting ban) — `control:spawn` and `control:interrupt` are rejected; and file reads outside the run root without a pre-existing allow rule (a path ask becomes `delegated_ask`; edits outside allowed roots are denied outright). `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.
+- A child's final message arrives in the parent thread as a settle report on the next parent run; it cannot ask questions back. The report carries `error`, `blocked`, `caps`, `effects`, `budget` and `toolUse` when present — read them, not only `output`.
 
 ## Errors you will see
 
@@ -170,6 +172,6 @@ Five causes, in rough order of frequency:
 
 1. The tool is not granted: no pack provides it, or `disallowedTools`/mode removed it. Ask the owner to grant the pack; only the owner edits top-level agents.
 2. The operation gate is `deny` in the effective permission map (agent definition, mode preset, or per-call grant).
-3. The gate is `ask` and the run is sandboxed (subagent or `map` worker) — the answer is `denied in subagent context`, since there is no interactive user.
+3. The gate is `ask` and the run is a sandboxed subagent — the answer is `denied in subagent context`, since there is no interactive user. (`map` workers are text-only and cannot call tools at all.)
 4. The gate is `ask`, the owner declined, or a `PermissionRequest` hook blocked it.
-5. The tool writes shared state (`plan_*`, `pin_*`) from a child, which is always refused.
+5. The tool writes shared state (`plan_save`, `plan_item_update`, `plan_delete`, `pin_set`, `pin_remove`) from a child, which is always refused.

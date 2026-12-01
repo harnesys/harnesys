@@ -35,6 +35,19 @@ function optionalFrontmatterString(data: Record<string, unknown>, key: string): 
   }
   return value;
 }
+function disableModelInvocationOf(data: Record<string, unknown>, fileLabel: string): boolean {
+  const value = data['disable-model-invocation'] ?? data.disableModelInvocation;
+  if (value === undefined || value === null) {
+    return false;
+  }
+  if (typeof value !== 'boolean') {
+    throw new InvalidSkillFileError(
+      `Skill file ${fileLabel}: frontmatter field "disable-model-invocation" must be a boolean`,
+      fileLabel,
+    );
+  }
+  return value;
+}
 export function parseSkillFile(content: string, fileLabel: string): SkillDocument {
   let parsed: matter.GrayMatterFile<string>;
   try {
@@ -56,6 +69,7 @@ export function parseSkillFile(content: string, fileLabel: string): SkillDocumen
   const whenToUse =
     optionalFrontmatterString(record, 'when_to_use') ??
     optionalFrontmatterString(record, 'whenToUse');
+  const disableModelInvocation = disableModelInvocationOf(record, fileLabel);
   const instructions = parsed.content.trim();
   if (instructions.length === 0) {
     throw new InvalidSkillFileError(
@@ -63,8 +77,11 @@ export function parseSkillFile(content: string, fileLabel: string): SkillDocumen
       fileLabel,
     );
   }
-  if (whenToUse === undefined) {
-    return { name, description, instructions };
-  }
-  return { name, description, whenToUse, instructions };
+  return {
+    name,
+    description,
+    ...(whenToUse !== undefined ? { whenToUse } : {}),
+    ...(disableModelInvocation ? { disableModelInvocation: true } : {}),
+    instructions,
+  };
 }

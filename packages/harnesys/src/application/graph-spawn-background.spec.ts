@@ -198,10 +198,16 @@ function needsInputChildRunner(): ChildRunner {
                   nodes: {},
                   interrupt: {
                     interruptId: 'ask-1',
-                    reason: 'fs.write approval required',
+                    reason: 'allow fs.write?',
                     resumeSchema: { type: 'object' },
                     nodeId: 'act',
                     source: 'permission',
+                    tool: {
+                      name: 'write_file',
+                      input: { path: 'out.txt' },
+                      toolCallId: 'call-1',
+                      operation: 'fs.write',
+                    },
                   },
                 },
               },
@@ -300,12 +306,16 @@ describe('background spawn calls', () => {
     await waitUntil(() => reports.length > 0);
     expect(reports[0]?.spawnId).toBe('spawn-bg-ask');
     expect(reports[0]?.error?.code).toBe('delegated_ask');
+    expect(reports[0]?.error?.message).toContain('write_file (fs.write)');
+    expect(registry.listByThread('session-bg-ask')[0]?.blocked).toEqual([
+      { tool: 'write_file', reason: 'fs.write: allow fs.write?' },
+    ]);
     const failed = journal.filter((ev) => ev.type === 'run.failed');
     expect(failed).toHaveLength(1);
     expect(failed[0]?.runId).toBe('spawn-bg-ask');
     expect(failed[0]?.metadata).toMatchObject({
       code: 'delegated_ask',
-      message: expect.stringContaining('permission ask'),
+      message: expect.stringContaining('write_file (fs.write)'),
     });
   });
 

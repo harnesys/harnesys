@@ -169,7 +169,9 @@ The host restarts your process freely, so handlers must tolerate repeats:
 1. `trigger.start` and `worker.start` are replayed after every process start — upsert,
    never blind-insert. `trigger.start` also carries the instance `instructions` and the
    instance `target` (`threadId`, `agentId`, `modeId`, `workspace`); read them, do not
-   rewrite them. `scripts` are not delivered to the add-on because the host executes them.
+   rewrite them. `scripts` are omitted from that `trigger.start` target because the host
+   executes them; an add-on that owns the instance can still read or write them through
+   `ctx.triggers.get` / `ctx.triggers.create` / `ctx.triggers.update`.
 2. `ctx.triggers.fire({ instanceId, runKey, ... })` is deduplicated by `(instanceId,
    runKey)`; make `runKey` deterministic from the source event id.
 3. Handle `config.changed` by re-reading the values instead of caching them for the

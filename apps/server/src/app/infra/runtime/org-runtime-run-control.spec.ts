@@ -99,7 +99,7 @@ describe('backgroundReportTextOf', () => {
     expect(event?.body).toBe('');
   });
 
-  test('appends absent capabilities to the stop report', () => {
+  test('appends unavailable capabilities to the stop report', () => {
     const event = parseThreadEventText(
       backgroundReportTextOf({
         spawnId: 'spn-3',
@@ -109,8 +109,25 @@ describe('backgroundReportTextOf', () => {
       }),
     );
     expect(event?.status).toBe('stopped');
-    expect(event?.body).toContain('Capabilities absent for this agent:');
+    expect(event?.body).toContain('Capabilities unavailable for this agent:');
     expect(event?.body).toContain('- wait — interactive tool');
+  });
+
+  test('lists blocked tool calls on a failure report', () => {
+    const event = parseThreadEventText(
+      backgroundReportTextOf({
+        spawnId: 'spn-6',
+        agentId: 'coder',
+        error: {
+          code: 'delegated_ask',
+          message: 'background child requested a permission ask: write_file (fs.write)',
+        },
+        blocked: [{ tool: 'write_file', reason: 'fs.write: allow fs.write?' }],
+      }),
+    );
+    expect(event?.status).toBe('failed');
+    expect(event?.body).toContain('Blocked tool calls (1):');
+    expect(event?.body).toContain('- `write_file`: fs.write: allow fs.write?');
   });
 
   test('finished report points to agents_status for the full output', () => {

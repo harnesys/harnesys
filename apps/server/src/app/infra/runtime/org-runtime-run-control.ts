@@ -10,13 +10,12 @@ import type {
 } from 'harnesys';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
+import { blockedTextOf, capsTextOf, effectsTextOf } from './spawn-report-format.ts';
 
 const TAIL_EVENTS = 240;
 const TAIL_MAX_CHARS = 600;
 const TAIL_RUN_MAX_CHARS = 200;
 const REPORT_OUTPUT_MAX_CHARS = 4000;
-const REPORT_EFFECTS_MAX_LINES = 16;
-const REPORT_EFFECT_LINE_MAX_CHARS = 100;
 const NO_RUNNING_AGENT = 'no running background agent with this spawnId in this thread';
 
 interface OrgRunControlInput {
@@ -153,6 +152,7 @@ function statusOfHandle(
     status: handle.status,
     ...(handle.output !== undefined ? { output: handle.output } : {}),
     ...(handle.error !== undefined ? { error: handle.error } : {}),
+    ...(handle.blocked !== undefined ? { blocked: handle.blocked } : {}),
     ...(handle.effects !== undefined ? { effects: handle.effects } : {}),
     ...(handle.caps !== undefined ? { caps: handle.caps } : {}),
     ...(handle.toolUse !== undefined ? { toolUse: handle.toolUse } : {}),
@@ -217,43 +217,6 @@ function runningHandleOf(
   return hit ?? null;
 }
 
-function clipEffectNote(note: string): string {
-  const flat = note.replace(/\s+/g, ' ').trim();
-  return flat.length > REPORT_EFFECT_LINE_MAX_CHARS
-    ? `${flat.slice(0, REPORT_EFFECT_LINE_MAX_CHARS)}…`
-    : flat;
-}
-
-function effectsTextOf(journal: SpawnEffectsJournal | undefined): string | null {
-  if (journal === undefined || journal.entries.length === 0) {
-    return null;
-  }
-  const shown = journal.entries.slice(0, REPORT_EFFECTS_MAX_LINES);
-  const lines = shown.map((entry) => {
-    const note = entry.note === undefined ? '' : ` ${clipEffectNote(entry.note)}`;
-    return entry.ok ? `- \`${entry.tool}\`${note}` : `- \`${entry.tool}\` → FAILED${note}`;
-  });
-  const hidden = journal.entries.length - shown.length + journal.omitted;
-  if (hidden > 0) {
-    lines.push(`… +${hidden} more write operations not shown`);
-  }
-  const total = journal.entries.length + journal.omitted;
-  return `Write effects performed (${total}):\n${lines.join('\n')}`;
-}
-
-function capsTextOf(caps: string[] | undefined): string | null {
-  if (caps === undefined || caps.length === 0) {
-    return null;
-  }
-  const shown = caps.slice(0, REPORT_EFFECTS_MAX_LINES);
-  const lines = shown.map((line) => `- ${line}`);
-  const hidden = caps.length - shown.length;
-  if (hidden > 0) {
-    lines.push(`… +${hidden} more`);
-  }
-  return `Capabilities absent for this agent:\n${lines.join('\n')}`;
-}
-
 interface BackgroundReportEnqueueInput {
   threadId: string;
   parentAgentId: string;
@@ -262,6 +225,7 @@ interface BackgroundReportEnqueueInput {
   agentId: string;
   output?: unknown;
   error?: { code: string; message: string };
+  blocked?: Array<{ tool: string; reason: string }>;
   effects?: SpawnEffectsJournal;
   caps?: string[];
 }
@@ -303,6 +267,7 @@ export function backgroundReportTextOf(input: {
   agentId: string;
   output?: unknown;
   error?: { code: string; message: string };
+  blocked?: Array<{ tool: string; reason: string }>;
   effects?: SpawnEffectsJournal;
   caps?: string[];
 }): string {
@@ -313,7 +278,11 @@ export function backgroundReportTextOf(input: {
     at: new Date().toISOString(),
   };
   if (input.error !== undefined) {
-    const extras = [effectsTextOf(input.effects), capsTextOf(input.caps)]
+    const extras = [
+      blockedTextOf(input.blocked),
+      effectsTextOf(input.effects),
+      capsTextOf(input.caps),
+    ]
       .filter((part): part is string => part !== null)
       .join('\n\n');
     if (input.error.code === 'spawn_aborted') {

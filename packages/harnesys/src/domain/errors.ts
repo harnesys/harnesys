@@ -54,6 +54,7 @@ export interface PermissionAskTool {
   input: unknown;
   toolCallId: string;
   subject?: ToolAskSubject;
+  operation?: string;
 }
 export class AskUserInterrupt extends Error {
   readonly prompt: string;

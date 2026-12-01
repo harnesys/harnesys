@@ -44,6 +44,7 @@ import {
   budgetOver,
   budgetReason,
   budgetUsedOf,
+  DEFAULT_EXTEND_PERCENT,
   defaultExtension,
   extendState,
 } from './budget.ts';
@@ -1435,7 +1436,12 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           const wrap = wrapDue();
           const left = budgetLeftForPrompt();
           if (left) {
-            notes.push(budgetNote(left, wrap, opts.sandbox === true ? 'parent' : 'own'));
+            notes.push(
+              budgetNote(left, wrap, opts.sandbox === true ? 'parent' : 'own', {
+                policy: opts.sandbox === true ? 'error' : (agent.budget?.policy ?? 'error'),
+                extendDefaultPct: agent.budget?.extendDefaultPct ?? DEFAULT_EXTEND_PERCENT,
+              }),
+            );
           } else if (wrap) {
             notes.push(budgetNote({}, true, opts.sandbox === true ? 'parent' : 'own'));
           }

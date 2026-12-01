@@ -85,7 +85,13 @@ export type SessionEvent = SessionEventScope &
         source: 'permission' | 'approve' | 'interrupt' | 'ask_user' | 'budget';
         prompt?: string;
         budget?: AskBudget;
-        tool?: { name: string; input: unknown; toolCallId: string; subject?: ToolAskSubject };
+        tool?: {
+          name: string;
+          input: unknown;
+          toolCallId: string;
+          subject?: ToolAskSubject;
+          operation?: string;
+        };
         seq?: number;
         runId?: string;
       }

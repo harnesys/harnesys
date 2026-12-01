@@ -27,11 +27,14 @@ export class FsSkillRegistry implements SkillRegistry {
   }
   async list(): Promise<SkillSummary[]> {
     await this.#ensureScanned();
-    return [...this.#docs.values()].map(({ doc: { name, description, whenToUse } }) => ({
-      name,
-      description,
-      ...(whenToUse !== undefined ? { whenToUse } : {}),
-    }));
+    return [...this.#docs.values()].map(
+      ({ doc: { name, description, whenToUse, disableModelInvocation } }) => ({
+        name,
+        description,
+        ...(whenToUse !== undefined ? { whenToUse } : {}),
+        ...(disableModelInvocation ? { disableModelInvocation: true } : {}),
+      }),
+    );
   }
   async load(id: string): Promise<unknown> {
     await this.#ensureScanned();

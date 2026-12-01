@@ -4,7 +4,7 @@ import type {
   AgentGraph,
   AgentModelRef,
 } from '../domain/agent-definition.ts';
-import type { CapabilityScope, PackAssignment, PackConfig } from '../domain/pack.ts';
+import type { CapabilityScope, PackConfig, PackOverride } from '../domain/pack.ts';
 import type { PermissionMap } from './permissions.ts';
 import type { SideEffect } from './tools.ts';
 
@@ -69,7 +69,7 @@ export interface AgentCatalogCreated {
   instructions: string;
   parentId?: string | null;
   packs: string[];
-  packsConfig?: Record<string, PackAssignment>;
+  packsConfig?: Record<string, PackOverride>;
   model?: AgentCatalogModel;
   budget?: AgentBudget;
   permissions?: PermissionMap;

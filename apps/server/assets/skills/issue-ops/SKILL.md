@@ -116,7 +116,9 @@ A coordinator that hands work to another agent parks on the issue signal instead
 
 1. Dispatch as usual (rule fires or explicit assignee) — the executor's run starts.
 2. `wait` with `signal: 'issue:<issueId>'` and an optional `timeoutMs` (default 30 min).
-   The run parks immediately — no graph edits needed, the `wait` tool is core.
+   The run parks immediately — no graph edits needed, the `wait` tool is core on a
+   top-level run. A sandboxed delegate has no `wait` and cannot park: it must finish
+   the turn, and the issue settlement wakes the parent thread.
    The waiting run must not be the issue's own executor: `wait` refuses to park on the
    execution this run owns (it would settle only when the run ends) — finish the turn instead.
 3. The run resumes within ~1 s of the executor's run settling (completed, failed or
@@ -139,9 +141,9 @@ targeted at this thread wakes a new run on settlement (see the `automations` ski
 already finished; check `fireTrail` or the executor thread to distinguish that from
 "never dispatched".
 
-For keys that are not issue-bound, use the `signals` pack: agree on a key
-(e.g. `deploy:done`), park with `wait({ signal: key })`, and the finishing agent calls
-`signal_fire({ key })`.
+For keys that are not issue-bound, use the `signals` pack (the agent must have it
+granted): agree on a key (e.g. `deploy:done`), park with `wait({ signal: key })`, and
+the finishing agent calls `signal_fire({ key })`.
 
 ## Common mistakes
 

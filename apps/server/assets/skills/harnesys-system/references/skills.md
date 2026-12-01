@@ -11,6 +11,8 @@ A skill is a directory with a `SKILL.md`: YAML frontmatter plus a Markdown body 
 
 A `SKILL.md` that fails parsing is skipped from the catalog. The catalog in the system prompt shows only `name: description (when: when_to_use)`; bodies load on demand.
 
+`disable-model-invocation: true` is supported: the skill stays installed and loadable, but it is hidden from the model's Available skills catalog, so the model cannot pick it on its own. The owner can still attach it to a message; the runtime asks the run to `load_skill` it. Any non-boolean value is a parse error, not silently ignored.
+
 ## Roots and precedence
 
 At run time the skill registry is composed in this order (`composeSkills` in `apps/server/src/app/infra/plugins/plugin-runtime.adapter.ts`, then `composeRunSkills`):
@@ -36,13 +38,14 @@ Installing a skill (Skills page, `install_skill`, `create_skill`, seeding) only 
 
 ## Bundled skills
 
-Seven ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `find-skills`, `harnesys-system`, `issue-ops`, `widget-creator`, `workspace-ops`.
+Eight ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `find-skills`, `harnesys-system`, `issue-ops`, `widget-creator`, `workspace-ops`.
 
 | Skill | Use |
 |---|---|
 | `agent-creator` | Graphs, packs, budgets, HITL and agent-authoring traps before `agents_create`. |
 | `workspace-ops` | Workspace-level operations: agent catalog, packs, skills, memory, delegation. |
 | `issue-ops` | Board dispatch cycle, rules, issue workflow recipes. |
+| `automations` | Trigger config fields, pre/post script gates and the action table. |
 | `widget-creator` | Dashboard WidgetDoc contract, catalog, recipes, validation. |
 | `addon-creator` | Authoring an add-on package. |
 | `find-skills` | Finding and installing skills from known sources. |
@@ -63,4 +66,4 @@ An org skill lives at `~/.harnesys/orgs/<orgId>/skills/<name>/SKILL.md` (plus `r
 
 ## Porting foreign skills
 
-Ecosystem skills written for other harnesses reference foreign tool names. Rewrite them before installing: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch`. `TodoWrite`, `WebSearch`, `NotebookEdit`, `Task` and similar have no Harnesys equivalent.
+Ecosystem skills written for other harnesses reference foreign tool names. Rewrite them before installing: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch`. `TodoWrite`, `WebSearch`, `NotebookEdit`, `Task` and similar have no Harnesys equivalent. `disable-model-invocation` is honored (see above); other harness-specific frontmatter fields are ignored.
