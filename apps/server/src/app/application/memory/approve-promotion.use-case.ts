@@ -1,10 +1,26 @@
 import { EntityNotFoundException, Injectable } from '@harnesys/brix';
 import { promotionEntryOf } from 'harnesys';
+import { MemoryConflictException } from '../../domain/agent/agent-memory.error.ts';
 import type { PromotionFactRow } from '../../domain/agent/agent-memory.port.ts';
 import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { Transactional } from '../../domain/persistence/transactional.decorator.ts';
 import { requireAgent } from '../agents/agent.helpers.ts';
+
+const BUSY_SQLITE_CODES = new Set(['SQLITE_BUSY', 'SQLITE_BUSY_SNAPSHOT', 'SQLITE_LOCKED']);
+
+function isBusySqliteError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return false;
+  }
+  return typeof error.code === 'string' && BUSY_SQLITE_CODES.has(error.code);
+}
+
+function mapPromotionWriteError(error: unknown): unknown {
+  return isBusySqliteError(error)
+    ? new MemoryConflictException('database busy, retry promotion approval')
+    : error;
+}
 
 export interface PromotionDecisionRequest {
   orgId: string;
@@ -24,7 +40,7 @@ export class ApprovePromotionUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  @Transactional()
+  @Transactional({ mapError: mapPromotionWriteError })
   async execute(request: PromotionDecisionRequest): Promise<PromotionDecisionResult> {
     const agent = requireAgent(this.agents, request.orgId, request.agentId);
     const record = await this.pendingRecordOf(request, agent.name);

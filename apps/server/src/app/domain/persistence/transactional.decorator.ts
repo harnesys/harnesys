@@ -5,6 +5,7 @@ export { exitTransactionScope as exit } from './transaction-context.ts';
 
 export interface TransactionalOptions {
   readonly orgId?: (args: readonly unknown[]) => string | undefined;
+  readonly mapError?: (error: unknown) => unknown;
 }
 
 function isOrgScoped(value: unknown): value is { readonly orgId: string } {
@@ -42,10 +43,17 @@ export function Transactional(options?: TransactionalOptions): MethodDecorator {
     }
     const useCase = `${target.constructor?.name ?? 'Unknown'}.${String(propertyKey)}`;
     const resolver = options?.orgId;
+    const mapError = options?.mapError;
 
     const wrapper = function (this: unknown, ...args: unknown[]): unknown {
       const orgId = resolveOrgId(resolver, args, useCase);
-      return orgTransactions().runInTransaction(orgId, () => original.apply(this, args));
+      const result = orgTransactions().runInTransaction(orgId, () => original.apply(this, args));
+      if (mapError === undefined) {
+        return result;
+      }
+      return result.catch((error: unknown) => {
+        throw mapError(error);
+      });
     };
 
     Object.defineProperty(wrapper, 'name', { value: original.name });

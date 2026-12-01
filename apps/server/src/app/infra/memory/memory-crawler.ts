@@ -14,7 +14,7 @@ import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-fact
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
-import { openOrgSqlite, withOrgSqliteAsync } from '../org-sqlite/org-sqlite-session.ts';
+import { orgSqliteHandle, withOrgSqliteAsync } from '../org-sqlite/org-sqlite-session.ts';
 import { packsFromConfig } from '../runtime/agent-definition.mapper.ts';
 import {
   countFacts,
@@ -168,7 +168,9 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     onAgentDone?: (row: MemoryPassAgentRow) => void,
     onPassStart?: (total: number) => void,
   ): Promise<MemoryPassResult> {
-    const session = openOrgSqlite(this.layout, orgId);
+    const session = await withOrgSqliteAsync(this.layout, orgId, () =>
+      orgSqliteHandle(this.layout, orgId),
+    );
     const nowMs = Date.now();
     const quota = this.modelQuotaFactory?.forOrg(orgId);
     const reflect = reflectUseCaseOf(this.useCases, orgId, session, quota);

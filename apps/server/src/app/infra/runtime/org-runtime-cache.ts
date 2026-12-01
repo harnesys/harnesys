@@ -68,9 +68,10 @@ export async function releaseRuntime(cache: OrgRuntimeCache, orgId: string): Pro
   }
 }
 
-export function drainRuntimes(cache: OrgRuntimeCache): void {
-  for (const entry of cache.values()) {
-    void entry.promise.then((runtime) => runtime.close()).catch(() => {});
-  }
+export async function drainRuntimes(cache: OrgRuntimeCache): Promise<void> {
+  const pending = [...cache.values()].map((entry) =>
+    entry.promise.then((runtime) => runtime.close()).catch(() => {}),
+  );
   cache.clear();
+  await Promise.all(pending);
 }

@@ -35,6 +35,7 @@ const activeByScope = new Map<string, ActiveOrgTransaction>();
 const scopeIdByOrg = new Map<string, string>();
 const orgMutexes = new Map<string, OrgMutexState>();
 const accessorStorage = new AsyncLocalStorage<AccessorScope>();
+const accessorHolders = new Set<string>();
 
 function requireActive(scope: TransactionScope, orgId: string): ActiveOrgTransaction {
   const active = activeByScope.get(scope.scopeId);
@@ -75,9 +76,17 @@ export function runInAccessorScope<T>(orgId: string, work: () => T): T {
 }
 
 export function requireNoAccessorScope(orgId: string): void {
-  if (accessorStorage.getStore()?.orgId === orgId) {
+  if (accessorStorage.getStore()?.orgId === orgId || accessorHolders.has(orgId)) {
     throw new TransactionInsideAccessorException(orgId);
   }
+}
+
+export function registerAccessorHolder(orgId: string): void {
+  accessorHolders.add(orgId);
+}
+
+export function unregisterAccessorHolder(orgId: string): void {
+  accessorHolders.delete(orgId);
 }
 
 export function transactionExecutorOf(orgId: string): Transaction<OrgDB> | undefined {

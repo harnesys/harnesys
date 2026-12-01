@@ -8,6 +8,7 @@ import { ReflectThreadUseCase } from '../../application/use-cases/memory/reflect
 import { observeCancelledRun } from '../../domain/approval/cancelled-run-approvals.ts';
 import type { ParkFileRuntime } from '../../domain/approval/park-observer.ts';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
+import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { AgentMemoryPassAdapter } from '../agent-memory/agent-memory-pass.adapter.ts';
@@ -40,6 +41,14 @@ export interface OrgRunStores {
 
 export interface OrgParkRuntimeDeps {
   targetCache: TargetCache;
+}
+
+export function deferAfterCommit(
+  transactions: OrgTransactionPort,
+  orgId: string,
+  work: () => void,
+): void {
+  transactions.afterCommit(orgId, () => queueMicrotask(work));
 }
 
 export function createOrgRunStores(
@@ -81,7 +90,7 @@ export function createOrgRunStores(
       prepareCursors(tx, runId, threadId, prepareUsageEvents(tx, runId, threadId, events)),
     ...(onAppend === undefined ? {} : { onAppend }),
     observe: (_tx, runId, threadId, events) => {
-      queueMicrotask(() => {
+      deferAfterCommit(deps.transactions, deps.orgId, () => {
         observeRunTerminal(
           {
             orgId: deps.orgId,
@@ -95,18 +104,22 @@ export function createOrgRunStores(
         );
       });
       if (deps.approvals) {
-        observeCancelledRun(
-          {
-            approvals: deps.approvals,
-            ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
-          },
+        const cancelled = observeCancelledRun(
+          { approvals: deps.approvals },
           deps.orgId,
           runId,
           events,
         );
+        if (deps.approvalEvents !== undefined && cancelled.length > 0) {
+          deferAfterCommit(deps.transactions, deps.orgId, () => {
+            for (const approval of cancelled) {
+              deps.approvalEvents?.emit(deps.orgId, { type: 'cancelled', approval });
+            }
+          });
+        }
       }
       if (events.some((event) => event.type === 'run.completed')) {
-        queueMicrotask(() => {
+        deferAfterCommit(deps.transactions, deps.orgId, () => {
           try {
             const queued = handleAgentMentions(
               {
@@ -135,10 +148,12 @@ export function createOrgRunStores(
             );
           }
         });
-        consolidate ??= buildConsolidationUseCase(deps, session, modelsPort, runEvents);
-        enqueueConsolidation(consolidationQueues, threadId, () => {
-          const run = consolidate?.execute(deps.orgId, threadId, runId) ?? Promise.resolve();
-          return run;
+        deferAfterCommit(deps.transactions, deps.orgId, () => {
+          consolidate ??= buildConsolidationUseCase(deps, session, modelsPort, runEvents);
+          enqueueConsolidation(consolidationQueues, threadId, () => {
+            const run = consolidate?.execute(deps.orgId, threadId, runId) ?? Promise.resolve();
+            return run;
+          });
         });
       }
     },

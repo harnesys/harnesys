@@ -145,8 +145,8 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     super();
   }
 
-  onModuleDestroy(): void {
-    drainRuntimes(this.runtimes);
+  onModuleDestroy(): Promise<void> {
+    return drainRuntimes(this.runtimes);
   }
 
   private ensure(orgId: string): Promise<OrgRuntime> {

@@ -14,9 +14,11 @@ import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.
 import {
   acquireOrgMutex,
   activeOrgTransaction,
+  registerAccessorHolder,
   requireNoAccessorScope,
   runInAccessorScope,
   transactionExecutorOf,
+  unregisterAccessorHolder,
 } from '../persistence/transaction/active-org-transaction.ts';
 import { configureSqlite, configureSqliteReader } from '../sqlite/configure-sqlite.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
@@ -91,6 +93,7 @@ export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSql
 
 export function openOrgSqlite(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
   activeOrgTransaction(orgId);
+  requireNoAccessorScope(orgId);
   return orgSqliteHandle(layout, orgId);
 }
 
@@ -118,6 +121,12 @@ function isThenable(value: unknown): boolean {
   );
 }
 
+const asyncFunctionPrototype = Object.getPrototypeOf(async () => {});
+
+function isAsyncFunction(value: unknown): boolean {
+  return typeof value === 'function' && Object.getPrototypeOf(value) === asyncFunctionPrototype;
+}
+
 export async function withOrgSqliteAsync<T>(
   layout: HostFsLayoutPort,
   orgId: string,
@@ -131,17 +140,26 @@ export async function withOrgSqliteAsync<T>(
     throw new AsyncAccessorInsideTransactionException(orgId);
   }
   requireNoAccessorScope(orgId);
-  const release = await acquireOrgMutex(orgId);
-  try {
-    const result = runInAccessorScope(orgId, () => fn(orgSqliteHandle(layout, orgId).db));
-    if (!isThenable(result)) {
-      return result;
-    }
-    await Promise.resolve(result);
+  if (isAsyncFunction(fn)) {
     throw new AsyncWorkInsideAccessorException(orgId);
+  }
+  const release = await acquireOrgMutex(orgId);
+  let result: T;
+  try {
+    registerAccessorHolder(orgId);
+    try {
+      result = runInAccessorScope(orgId, () => fn(orgSqliteHandle(layout, orgId).db));
+    } finally {
+      unregisterAccessorHolder(orgId);
+    }
   } finally {
     release();
   }
+  if (!isThenable(result)) {
+    return result;
+  }
+  await Promise.resolve(result);
+  throw new AsyncWorkInsideAccessorException(orgId);
 }
 
 export function invalidateOrgSqliteCache(layout: HostFsLayoutPort, orgId: string): void {

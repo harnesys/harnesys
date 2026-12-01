@@ -10,9 +10,11 @@ import {
   kyselyExecutorFor,
   type OrgSqliteHandle,
   openOrgSqlite,
+  withOrgSqlite,
   withOrgSqliteAsync,
 } from '../../org-sqlite/org-sqlite-session.ts';
 import {
+  captureError,
   captureThrown,
   countInFile,
   countRows,
@@ -83,25 +85,32 @@ describe('OrgTransactionStore accessors', () => {
     expect(countInFile(harness.probePath(ORG_A))).toBe(0);
   });
 
-  test('an async accessor callback is rejected instead of holding the org', async () => {
+  test('an async accessor callback is rejected before it runs', async () => {
+    let ran = false;
     const error = await captureThrown(() =>
-      withOrgSqliteAsync(harness.layout, ORG_A, async () => Bun.sleep(1)),
+      withOrgSqliteAsync(harness.layout, ORG_A, async () => {
+        ran = true;
+        await Bun.sleep(1);
+      }),
     );
 
     expect(error).toBeInstanceOf(AsyncWorkInsideAccessorException);
     expectErrorCode(error, 'ASYNC_WORK_INSIDE_ACCESSOR');
+    expect(ran).toBe(false);
     expect(await harness.store.runInTransaction(ORG_A, async () => 'after')).toBe('after');
   });
 
-  test('an accessor around a transaction rejects instead of self-deadlocking', async () => {
-    const error = await captureThrown(() =>
-      withOrgSqliteAsync(harness.layout, ORG_A, async () =>
-        harness.store.runInTransaction(ORG_A, async () => 'nested'),
-      ),
-    );
+  test('a sync accessor inside the async accessor is rejected and writes nothing', async () => {
+    let error: unknown;
+    await withOrgSqliteAsync(harness.layout, ORG_A, () => {
+      error = captureError(() =>
+        withOrgSqlite(harness.layout, ORG_A, (db) => insertRow(db, 'orphan')),
+      );
+    });
 
     expect(error).toBeInstanceOf(TransactionInsideAccessorException);
-    expect(await harness.store.runInTransaction(ORG_A, async () => 'after')).toBe('after');
+    expectErrorCode(error, 'TRANSACTION_INSIDE_ACCESSOR');
+    expect(countInFile(harness.probePath(ORG_A))).toBe(0);
   });
 
   test('a transaction inside an accessor callback is rejected instead of deadlocking', async () => {
