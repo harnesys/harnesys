@@ -20,7 +20,7 @@ import { AgentEffortField, AgentGenerationFields } from './agent-generation-fiel
 import { ModelSelect } from './model-select';
 
 /** Knobs the engine does not apply from a node-level model ref. */
-const NODE_EXCLUDED_FIELDS = ['contextWindowTokens', 'reasoningMode'] as const;
+const NODE_EXCLUDED_FIELDS = ['contextWindowTokens'] as const;
 
 function routeAutoHint(
   decision: MemoryEmbeddingStatus | null,

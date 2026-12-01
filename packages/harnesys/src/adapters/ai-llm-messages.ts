@@ -67,10 +67,10 @@ function assistantContent(
   }
   return content;
 }
-function assistantMessage(item: MessageRecord, keepReasoning = true): MessageRecord {
+function assistantMessage(item: MessageRecord): MessageRecord {
   const text = typeof item.content === 'string' ? item.content : '';
   const toolCalls = Array.isArray(item.toolCalls) ? (item.toolCalls as MessageRecord[]) : [];
-  const reasoning = keepReasoning && typeof item.reasoning === 'string' ? item.reasoning : '';
+  const reasoning = typeof item.reasoning === 'string' ? item.reasoning : '';
   if (toolCalls.length === 0 && !reasoning) {
     return { role: 'assistant', content: text };
   }
@@ -123,36 +123,17 @@ function convertMessage(item: MessageRecord): MessageRecord | undefined {
   }
   return undefined;
 }
-export interface ModelMessagesOptions {
-  /** Drop reasoning parts from every turn before the last user message. The
-   * current turn always keeps its reasoning. */
-  stripPreviousTurnsReasoning?: boolean;
-}
-export function toModelMessages(raw: unknown[], options: ModelMessagesOptions = {}): unknown[] {
-  const turnStart = options.stripPreviousTurnsReasoning ? currentTurnStart(raw) : -1;
+export function toModelMessages(raw: unknown[]): unknown[] {
   const out: unknown[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const item = raw[i] as MessageRecord;
+  for (const rawItem of raw) {
+    const item = rawItem as MessageRecord;
     if (!item || typeof item !== 'object') {
       continue;
     }
-    const converted =
-      i < turnStart && isAssistant(item) ? assistantMessage(item, false) : convertMessage(item);
+    const converted = convertMessage(item);
     if (converted) {
       out.push(converted);
     }
   }
   return out;
-}
-function isAssistant(item: MessageRecord): boolean {
-  return item.role === 'assistant';
-}
-function currentTurnStart(raw: unknown[]): number {
-  for (let i = raw.length - 1; i >= 0; i--) {
-    const item = raw[i] as MessageRecord;
-    if (item && typeof item === 'object' && item.role === 'user') {
-      return i;
-    }
-  }
-  return 0;
 }

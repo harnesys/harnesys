@@ -121,7 +121,6 @@ describe('toAgentDefinition generation', () => {
   test('config.generation is mapped to the top-level generation handle', () => {
     const generation = {
       temperature: 0.3,
-      stripReasoning: false,
       streamIdleTimeoutMs: 90_000,
       context: { lengthCutContinuations: 1 },
     };

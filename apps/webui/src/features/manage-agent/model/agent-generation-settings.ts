@@ -2,8 +2,6 @@ import type { AgentGenerationSettings, ModelRateLimits } from '@harnesys/studio-
 import { contextSettingsOf } from './agent-context-settings';
 import type { AgentFieldsOutput } from './agent-fields';
 
-type ReasoningSettings = Pick<AgentGenerationSettings, 'stripReasoning'>;
-
 export function generationSettingsOf(values: AgentFieldsOutput): AgentGenerationSettings {
   const context = contextSettingsOf(values);
   const modelLimits = modelLimitsOf(values);
@@ -15,7 +13,6 @@ export function generationSettingsOf(values: AgentFieldsOutput): AgentGeneration
     seed: values.seed,
     maxTokens: values.maxTokens,
     contextWindowTokens: values.contextWindowTokens,
-    ...reasoningSettingsOf(values),
     ...(values.streamIdleTimeoutMs !== undefined
       ? { streamIdleTimeoutMs: values.streamIdleTimeoutMs }
       : {}),
@@ -35,8 +32,4 @@ function modelLimitsOf(values: AgentFieldsOutput): ModelRateLimits | undefined {
     tpd: values.modelLimitTpd,
   };
   return Object.values(limits).some((value) => value !== undefined) ? limits : undefined;
-}
-
-function reasoningSettingsOf(values: AgentFieldsOutput): ReasoningSettings {
-  return { stripReasoning: values.reasoningMode === 'strip' };
 }

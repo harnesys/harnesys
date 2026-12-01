@@ -162,9 +162,7 @@ function buildStreamConfig(
   const provider = buildProvider(options.binding, options.sessionId);
   const model = provider(options.binding.model.name) as never;
   const aiTools = toAiTools(context.names, context.registry);
-  const converted = toModelMessages(options.messages, {
-    stripPreviousTurnsReasoning: options.settings?.generation?.stripReasoning === true,
-  }).filter((message) => {
+  const converted = toModelMessages(options.messages).filter((message) => {
     const role = (message as Record<string, unknown>).role;
     return role !== 'system';
   });

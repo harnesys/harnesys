@@ -34,10 +34,6 @@ export interface AgentGenerationSettings {
   seed?: number;
   maxTokens?: number;
   contextWindowTokens?: number;
-  /** Default: every turn sends its reasoning. true drops reasoning from turns
-   * before the last user message; the current turn always sends it. Reasoning
-   * itself is always persisted. */
-  stripReasoning?: boolean;
   /** Abort a provider stream that delivers no data for this long (ms). */
   streamIdleTimeoutMs?: number;
   /** Provider retry attempts per transient error (min 1 = no retries, default 6). */

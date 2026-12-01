@@ -41,49 +41,22 @@ describe('media insert wire shapes', () => {
   }
 });
 
-describe('stripPreviousTurnsReasoning', () => {
+describe('reasoning in history', () => {
   const reasoningHistory = (): unknown[] => [
     { role: 'user', content: 'first' },
     { role: 'assistant', content: 'a1', reasoning: 'R1', toolCalls: [] },
     { role: 'tool', content: 't1' },
     { role: 'assistant', content: 'a2', reasoning: 'R2', toolCalls: [] },
     { role: 'user', content: 'second' },
-    { role: 'assistant', content: 'a3', reasoning: 'R3', toolCalls: [] },
+    { role: 'assistant', content: 'a3', reasoning: 'R3', toolCalls: [{}] },
     { role: 'tool', content: 't2' },
     { role: 'assistant', content: 'a4', reasoning: 'R4', toolCalls: [] },
   ];
-  test('keeps all reasoning by default', () => {
-    const messages = toModelMessages(reasoningHistory());
-    const json = JSON.stringify(messages);
+  test('every turn sends its reasoning', () => {
+    const json = JSON.stringify(toModelMessages(reasoningHistory()));
     expect(json).toContain('R1');
-    expect(json).toContain('R4');
-  });
-
-  test('drops reasoning of turns before the last user message only', () => {
-    const messages = toModelMessages(reasoningHistory(), { stripPreviousTurnsReasoning: true });
-    const json = JSON.stringify(messages);
-    expect(json).not.toContain('R1');
-    expect(json).not.toContain('R2');
+    expect(json).toContain('R2');
     expect(json).toContain('R3');
     expect(json).toContain('R4');
-  });
-
-  test('older assistant text survives the reasoning cutoff', () => {
-    const messages = toModelMessages(reasoningHistory(), { stripPreviousTurnsReasoning: true });
-    const json = JSON.stringify(messages);
-    expect(json).toContain('a1');
-    expect(json).toContain('a2');
-    expect(json).toContain('a3');
-  });
-
-  test('without a user message the whole history is the current turn', () => {
-    const messages = toModelMessages(
-      [
-        { role: 'assistant', content: 'a1', reasoning: 'R1', toolCalls: [] },
-        { role: 'tool', content: 't1' },
-      ],
-      { stripPreviousTurnsReasoning: true },
-    );
-    expect(JSON.stringify(messages)).toContain('R1');
   });
 });

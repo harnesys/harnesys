@@ -44,7 +44,6 @@ export const agentFieldsSchema = z.object({
   seed: optionalAmount,
   maxTokens: optionalAmount,
   contextWindowTokens: optionalAmount,
-  reasoningMode: z.enum(['strip', 'keep']),
   streamIdleTimeoutMs: optionalPositiveInt,
   providerRetryAttempts: optionalPositiveInt,
   modelLimitRpm: optionalPositiveInt,
@@ -89,8 +88,7 @@ export type AgentGenerationField =
   | 'presencePenalty'
   | 'seed'
   | 'maxTokens'
-  | 'contextWindowTokens'
-  | 'reasoningMode';
+  | 'contextWindowTokens';
 export function emptyAgentFields(): AgentFieldsInput {
   return {
     name: '',
@@ -105,7 +103,6 @@ export function emptyAgentFields(): AgentFieldsInput {
     seed: '',
     maxTokens: '',
     contextWindowTokens: '',
-    reasoningMode: 'keep',
     streamIdleTimeoutMs: '',
     providerRetryAttempts: '',
     modelLimitRpm: '',
@@ -181,7 +178,6 @@ export function agentFieldsFrom(agent: {
     seed: stringify(agent.generation?.seed),
     maxTokens: stringify(agent.generation?.maxTokens),
     contextWindowTokens: stringify(agent.generation?.contextWindowTokens),
-    reasoningMode: reasoningModeOf(agent.generation),
     streamIdleTimeoutMs: stringify(agent.generation?.streamIdleTimeoutMs),
     providerRetryAttempts: stringify(agent.generation?.providerRetryAttempts),
     modelLimitRpm: stringify(agent.generation?.modelLimits?.rpm),
@@ -208,9 +204,6 @@ export function agentFieldsFrom(agent: {
     budgetCloseOnExhaustion: agent.budget?.closeOnExhaustion ?? false,
     budgetExtendPercent: stringify(agent.budget?.extendDefaultPct ?? 25),
   };
-}
-function reasoningModeOf(generation: AgentGenerationSettings | null | undefined): 'strip' | 'keep' {
-  return generation?.stripReasoning === true ? 'strip' : 'keep';
 }
 export function toAgentDraft(values: AgentFieldsOutput): {
   name: string;

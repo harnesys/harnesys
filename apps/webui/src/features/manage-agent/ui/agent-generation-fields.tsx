@@ -4,7 +4,6 @@ import { providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import {
   Field,
-  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -14,7 +13,6 @@ import {
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Slider } from '@/shared/ui/slider';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
   type AgentFieldsInput,
   type AgentFieldsOutput,
@@ -215,45 +213,6 @@ export function AgentGenerationFields({
                     />
                   );
                 })}
-              </FieldGroup>
-            </FieldSet>
-          ) : null}
-
-          {!exclude.includes('reasoningMode') ? (
-            <FieldSet className="gap-2.5">
-              <FieldLegend variant="label" className="text-muted-foreground text-xs">
-                Reasoning
-              </FieldLegend>
-              <FieldGroup className="gap-2.5">
-                <Controller
-                  control={control}
-                  name="reasoningMode"
-                  render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor={`${idPrefix}-reasoningMode`}>
-                        Reasoning in history
-                      </FieldLabel>
-                      <ToggleGroup
-                        variant="segment"
-                        value={[field.value]}
-                        onValueChange={(value) => {
-                          if (value.length === 0) {
-                            return;
-                          }
-                          field.onChange(value[0]);
-                          onCommit?.();
-                        }}
-                      >
-                        <ToggleGroupItem value="strip">Strip</ToggleGroupItem>
-                        <ToggleGroupItem value="keep">Keep</ToggleGroupItem>
-                      </ToggleGroup>
-                      <FieldDescription className="text-[11px] text-muted-foreground leading-snug">
-                        Reasoning is always saved, and the current turn always sends it. Strip drops
-                        it from earlier turns in requests; Keep sends all reasoning.
-                      </FieldDescription>
-                    </Field>
-                  )}
-                />
               </FieldGroup>
             </FieldSet>
           ) : null}
