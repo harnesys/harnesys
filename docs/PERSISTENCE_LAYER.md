@@ -616,17 +616,23 @@ verified against Kysely 0.29.9:
   fired inside a P1 transaction silently joins it, and a P1 transaction started inside a Kysely
   transaction fails with a raw `cannot start a transaction within a transaction`. Rule: one owner.
   `OrgTransactionStore` owns the Kysely transaction, registers the `trx` in the ambient scope, and
-  adapters resolve `trx` from there. Drizzle statements inside that transaction are allowed only as
-  plain statements; a Drizzle `db.transaction` inside it is a second `BEGIN` and stays forbidden
-  until the group commit is ported.
+  adapters resolve `trx` from there. Measured with drizzle 0.45.3 on Bun 1.3.14: a Drizzle
+  `db.transaction` inside a Kysely body is a Bun-native savepoint (`savepoint sp0`), not a second
+  `BEGIN`, and a plain Drizzle statement joins the transaction. Both stay allowed, but they are a
+  silent join: a rollback takes them with it, so the group commit moves under the store instead of
+  relying on that accident. A nested `kysely.transaction()` from the body is worse: it blocks until
+  the outer commit and then runs as a second transaction, so reentry must be handled before Kysely
+  sees it.
 
 Also recorded for the port: `numAffectedRows` and `insertId` are bigints, and `insertId` is the
 implicit rowid, not the primary key on TEXT-PK tables; a malformed statement throws a plain `Error`
 without `.code` (only step errors are `SQLiteError`); `streamQuery` yields one row per result until
 it is rewritten to honor `chunkSize`; `destroy()` is never called on the shared instance.
 
-Before the first Kysely consumer lands, add a bounded query timeout plugin that turns a mis-scoped
-root query into a coded error instead of a hang.
+A Kysely plugin cannot time out a query: it only sees `transformQuery` and `transformResult`. The
+only cancelable wait is connection acquisition (`connection().execute(cb, { signal })`), which
+aborts a queued acquisition and leaves the connection usable. Do not ship a timeout that cannot
+interrupt native SQL; prevent the mis-scoped root query structurally instead.
 
 ## 12. Acceptance
 
