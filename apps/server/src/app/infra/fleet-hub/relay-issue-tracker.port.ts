@@ -48,8 +48,10 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     const res = (await this.post({
       kind: 'issue.list',
       ...(filter?.boardId ? { boardId: filter.boardId } : {}),
+      ...(filter?.includeArchived ? { includeArchived: true } : {}),
     })) as { items: IssueRecord[] };
     return res.items
+      .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
       .filter((issue) => (filter?.statusKey ? issue.statusKey === filter.statusKey : true))
       .filter((issue) =>
         filter?.assigneeAgentId ? issue.assigneeAgentId === filter.assigneeAgentId : true,
@@ -109,6 +111,10 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
           : {}),
       },
     }) as Promise<IssueRecord>;
+  }
+
+  archive(_scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
+    return this.post({ kind: 'issue.archive', issueId, archived }) as Promise<IssueRecord>;
   }
 
   async move(

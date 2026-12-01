@@ -30,6 +30,7 @@ export interface IssueRecord {
   workspaceSubpath: string | null;
   branch: string | null;
   worktreeOnStatus: string | null;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -55,6 +56,7 @@ export interface IssueInsert {
   workspaceSubpath: string | null;
   branch: string | null;
   worktreeOnStatus: string | null;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -78,6 +80,7 @@ export type IssuePatch = Partial<{
   workspaceSubpath: string | null;
   branch: string | null;
   worktreeOnStatus: string | null;
+  archivedAt: string | null;
   updatedAt: string;
 }>;
 

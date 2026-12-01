@@ -74,6 +74,7 @@ export class OrgManagerPort extends ManagerObservationPort {
     const closedKeysByBoard = closedStatusKeysByBoard(this.deps.boards.listByOrg(scope.orgId));
     const openIssues = this.deps.issues
       .listByOrg(scope.orgId)
+      .filter((issue) => issue.archivedAt === null)
       .filter((issue) => !closedKeysByBoard.get(issue.boardId)?.has(issue.statusKey)).length;
     return Promise.resolve(
       buildPulse({

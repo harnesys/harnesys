@@ -34,6 +34,7 @@ export {
   reorderBoardRules,
   reorderBoardStatuses,
   saveBoardRule,
+  setIssueArchived,
   setIssueBoardArchived,
   updateBoardStatus,
   updateIssueBoard,

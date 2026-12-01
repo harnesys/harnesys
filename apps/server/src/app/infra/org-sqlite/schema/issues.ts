@@ -40,6 +40,7 @@ export const issuesTable = sqliteTable(
     worktreeBaseBranch: text('worktree_base_branch'),
     branch: text('branch'),
     worktreeOnStatus: text('worktree_on_status'),
+    archivedAt: text('archived_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

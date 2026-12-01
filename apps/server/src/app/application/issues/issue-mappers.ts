@@ -47,6 +47,7 @@ export function toIssuePublic(record: IssueRecord, deps?: IssueWorktreeRefDeps):
     workspaceSubpath: record.workspaceSubpath,
     branch: record.branch,
     worktreeOnStatus: record.worktreeOnStatus,
+    archivedAt: record.archivedAt,
     worktree: deps ? issueWorktreeRef(record, deps) : null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,

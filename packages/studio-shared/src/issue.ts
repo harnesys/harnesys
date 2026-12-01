@@ -100,6 +100,7 @@ export interface IssueRecord {
   workspaceSubpath: string | null;
   branch: string | null;
   worktreeOnStatus: string | null;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
   attachmentCount?: number;

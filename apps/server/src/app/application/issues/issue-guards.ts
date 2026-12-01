@@ -3,6 +3,7 @@ import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.po
 import { hasOpenBlockers } from '../../domain/issue/dependency-cycle.ts';
 import { evaluateGuards, type GuardFailure } from '../../domain/issue/guard.ts';
 import {
+  IssueArchivedException,
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
   IssueNotFoundException,
@@ -75,6 +76,9 @@ export function loadActiveIssueAndBoard(
   }
   if (board.status === 'archived') {
     throw new IssueBoardArchivedException(board.id);
+  }
+  if (issue.archivedAt !== null) {
+    throw new IssueArchivedException(issue.id);
   }
   return { issue, board };
 }

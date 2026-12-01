@@ -45,6 +45,12 @@ export class IssueBoardArchivedException extends ConflictException {
   }
 }
 
+export class IssueArchivedException extends ConflictException {
+  constructor(issueId: string) {
+    super(`Issue is archived: ${issueId}`, { issueId });
+  }
+}
+
 export class IssueDependencyCycleException extends BusinessRuleException {
   constructor() {
     super('Issue dependency would create a blocks cycle', { code: 'DEPENDENCY_CYCLE' });

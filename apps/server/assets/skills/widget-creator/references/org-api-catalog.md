@@ -167,6 +167,7 @@ Board issues with attachment and comment counts; narrow by board through boardId
 Invalidated by: `desk`
 Query:
 - `boardId` — string (optional)
+- `includeArchived` — "true" | "false" (optional)
 
 | Response path | Type |
 |---|---|
@@ -198,6 +199,7 @@ Query:
 | `items[].workspaceSubpath` | string \| null |
 | `items[].branch` | string \| null |
 | `items[].worktreeOnStatus` | string \| null |
+| `items[].archivedAt` | string \| null |
 | `items[].worktree` | object \| null |
 | `items[].worktree.id` | string |
 | `items[].worktree.branch` | string |

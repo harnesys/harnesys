@@ -50,10 +50,11 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 | `issue_create` | Create an issue with labels/assignee |
 | `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons) |
 | `issue_update` | Edit title/description/labels/assignee |
+| `issue_archive` | Hide finished issues from the board without deleting them; `archived=false` restores |
 | `issue_nudge` | Nudge the assignee; refuses a guard-blocked card (use `issue_redispatch` to force) |
 | `issue_redispatch` | Retry dispatch on a started-status card without moving it |
 | `issue_get` | Read one issue |
-| `issue_list` | List or filter issues |
+| `issue_list` | List or filter issues; archived issues need `includeArchived=true` |
 | `issue_comment` | Add a comment |
 | `issue_dependency` | Manage blockers/dependencies |
 | `issue_attachment_add` | Attach a file |
@@ -71,6 +72,7 @@ number of single calls (fewer turns, one result to read):
 | `issue_create` | `issues` | `{ created, issues, failed }` |
 | `issue_move` | `moves` | `{ moved, failed, suppressed }` |
 | `issue_update` | `updates` | `{ updated, failed }` |
+| `issue_archive` | `issueIds` | `{ updated, failed }` |
 | `issue_comment` | `comments` | `{ commented, failed }` |
 | `issue_dependency` | `links` | `{ linked, failed }` |
 | `issue_nudge` | `issueIds` | `{ nudged, failed }` |

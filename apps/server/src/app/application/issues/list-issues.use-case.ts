@@ -11,6 +11,7 @@ import { toIssuePublic } from './issue-mappers.ts';
 export interface ListIssuesRequest {
   orgId: string;
   boardId?: string | null;
+  includeArchived?: boolean;
 }
 
 @Injectable()
@@ -38,6 +39,7 @@ export class ListIssuesUseCase {
     };
     const items = this.issues
       .listByOrg(request.orgId)
+      .filter((issue) => (request.includeArchived ? true : issue.archivedAt === null))
       .filter((issue) => (request.boardId ? issue.boardId === request.boardId : true))
       .map((issue) => ({
         ...toIssuePublic(issue, publicDeps),

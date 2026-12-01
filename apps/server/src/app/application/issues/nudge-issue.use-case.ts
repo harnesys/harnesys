@@ -7,6 +7,7 @@ import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.po
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import {
+  IssueArchivedException,
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
   IssueExecutionActiveException,
@@ -128,6 +129,9 @@ export class NudgeIssueUseCase {
     }
     if (board.status === 'archived') {
       throw new IssueBoardArchivedException(board.id);
+    }
+    if (issue.archivedAt !== null) {
+      throw new IssueArchivedException(issue.id);
     }
     return board;
   }

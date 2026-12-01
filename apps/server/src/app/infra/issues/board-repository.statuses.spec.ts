@@ -98,6 +98,7 @@ describe('IssueBoardRepositoryAdapter statuses (sqlite)', () => {
       workspaceSubpath: null,
       branch: null,
       worktreeOnStatus: null,
+      archivedAt: null,
       createdAt: now,
       updatedAt: now,
     };

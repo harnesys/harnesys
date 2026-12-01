@@ -103,6 +103,7 @@ export class CreateIssueUseCase {
           : validateWorkspaceSubpath(body.workspaceSubpath),
       branch: body.branch ?? null,
       worktreeOnStatus: body.worktreeOnStatus ?? null,
+      archivedAt: null,
       createdAt: now,
       updatedAt: now,
     };

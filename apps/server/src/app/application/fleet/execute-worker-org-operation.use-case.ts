@@ -113,6 +113,7 @@ export class ExecuteWorkerOrgOperationUseCase {
         return issues.listIssues.execute({
           orgId,
           ...(operation.boardId ? { boardId: operation.boardId } : {}),
+          includeArchived: operation.includeArchived === true,
         });
       case 'issue.get':
         return issues.getIssue.execute({ orgId, issueId: operation.issueId });
@@ -124,6 +125,12 @@ export class ExecuteWorkerOrgOperationUseCase {
           issueId: operation.issueId,
           actorAgentId,
           body: operation.body,
+        });
+      case 'issue.archive':
+        return issues.setIssueArchive.execute({
+          orgId,
+          issueId: operation.issueId,
+          archived: operation.archived,
         });
       case 'issue.status':
         return issues.updateStatus.execute({

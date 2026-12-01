@@ -53,6 +53,7 @@ import { ListIssueCommentsUseCase } from '../../application/issues/list-issue-co
 import { ListIssuesUseCase } from '../../application/issues/list-issues.use-case.ts';
 import { NudgeIssueUseCase } from '../../application/issues/nudge-issue.use-case.ts';
 import { RemoveIssueDependencyUseCase } from '../../application/issues/remove-issue-dependency.use-case.ts';
+import { SetIssueArchiveUseCase } from '../../application/issues/set-issue-archive.use-case.ts';
 import { UpdateIssueUseCase } from '../../application/issues/update-issue.use-case.ts';
 import { UpdateIssueStatusUseCase } from '../../application/issues/update-issue-status.use-case.ts';
 import { UploadIssueAttachmentUseCase } from '../../application/issues/upload-issue-attachment.use-case.ts';
@@ -68,6 +69,7 @@ export class IssuesController {
     private readonly updateIssue: UpdateIssueUseCase,
     private readonly updateStatus: UpdateIssueStatusUseCase,
     private readonly deleteIssue: DeleteIssueUseCase,
+    private readonly setIssueArchive: SetIssueArchiveUseCase,
     private readonly listComments: ListIssueCommentsUseCase,
     private readonly addComment: AddIssueCommentUseCase,
     private readonly addDependency: AddIssueDependencyUseCase,
@@ -85,7 +87,11 @@ export class IssuesController {
     @Param('orgId') orgId: string,
     @Query(ListIssuesQuerySchema) query: ListIssuesQuery,
   ): { items: IssuePublic[] } {
-    return this.listIssues.execute({ orgId, boardId: query.boardId ?? null });
+    return this.listIssues.execute({
+      orgId,
+      boardId: query.boardId ?? null,
+      includeArchived: query.includeArchived === 'true',
+    });
   }
 
   @Post()
@@ -127,6 +133,22 @@ export class IssuesController {
     @Body(UpdateIssueStatusBodySchema) body: UpdateIssueStatusBody,
   ): Promise<{ issue: UpdateIssueStatusResponse }> {
     return { issue: await this.updateStatus.execute({ orgId, issueId, body }) };
+  }
+
+  @Patch(':issueId/archive')
+  archive(
+    @Param('orgId') orgId: string,
+    @Param('issueId') issueId: string,
+  ): { issue: IssuePublic } {
+    return this.setIssueArchive.execute({ orgId, issueId, archived: true });
+  }
+
+  @Patch(':issueId/unarchive')
+  unarchive(
+    @Param('orgId') orgId: string,
+    @Param('issueId') issueId: string,
+  ): { issue: IssuePublic } {
+    return this.setIssueArchive.execute({ orgId, issueId, archived: false });
   }
 
   @Post(':issueId/nudge')

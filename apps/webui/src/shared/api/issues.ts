@@ -193,9 +193,24 @@ export function setIssueBoardArchived(
 
 export async function listIssues(orgId?: string, boardId?: string): Promise<IssueRecord[]> {
   const resolved = requireOrgId(orgId);
-  const query = boardId ? `?boardId=${encodeURIComponent(boardId)}` : '';
-  const res = await apiJson<ListIssuesResponse>(`${issuesBase(resolved)}${query}`);
+  const params = new URLSearchParams({ includeArchived: 'true' });
+  if (boardId) {
+    params.set('boardId', boardId);
+  }
+  const res = await apiJson<ListIssuesResponse>(`${issuesBase(resolved)}?${params.toString()}`);
   return res.items;
+}
+
+export function setIssueArchived(
+  orgId: string,
+  issueId: string,
+  archived: boolean,
+): Promise<IssueRecord> {
+  const action = archived ? 'archive' : 'unarchive';
+  return apiJson<{ issue: IssuePublic }>(
+    `${issuesBase(requireOrgId(orgId))}/${encodeURIComponent(issueId)}/${action}`,
+    { method: 'PATCH' },
+  ).then((res) => res.issue);
 }
 
 export async function createIssueRecord(

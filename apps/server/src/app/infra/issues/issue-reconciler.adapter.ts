@@ -89,6 +89,9 @@ export class IssueReconcilerAdapter
         ]),
     );
     for (const issue of this.issues.listByOrg(orgId)) {
+      if (issue.archivedAt !== null) {
+        continue;
+      }
       const isActive = startedKeys.get(issue.boardId)?.has(issue.statusKey) ?? false;
       if (!isActive && issue.blockedReason === null && issue.retryAt === null) {
         continue;

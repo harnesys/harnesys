@@ -121,7 +121,10 @@ export function BoardStatusesEditor({
   };
 
   const clientCount = (status: BoardStatus): number =>
-    issues.filter((issue) => issue.boardId === boardId && issue.statusKey === status.key).length;
+    issues.filter(
+      (issue) =>
+        issue.boardId === boardId && issue.statusKey === status.key && issue.archivedAt === null,
+    ).length;
 
   const requestRemove = (status: BoardStatus): void => {
     void removeBoardStatus(orgId, boardId, status.key)

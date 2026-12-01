@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS issues (
   worktree_base_branch TEXT,
   branch TEXT,
   worktree_on_status TEXT,
+  archived_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

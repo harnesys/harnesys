@@ -9,6 +9,7 @@ export interface IssueFilters {
   types: IssueType[];
   labels: string[];
   assignees: string[];
+  archived: boolean;
 }
 
 export type IssueSortField =
@@ -40,6 +41,7 @@ export const EMPTY_ISSUE_FILTERS: IssueFilters = {
   types: [],
   labels: [],
   assignees: [],
+  archived: false,
 };
 
 const DEFAULT_SETTINGS: BoardViewSettings = {

@@ -1,6 +1,6 @@
 import type { BoardStatus, IssueType } from '@harnesys/studio-shared';
 import { ISSUE_TYPES } from '@harnesys/studio-shared';
-import { ChevronDownIcon, FilterIcon } from 'lucide-react';
+import { ArchiveIcon, ChevronDownIcon, FilterIcon } from 'lucide-react';
 import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import { useIssueLabelStore } from '@/entities/issue';
 import { Button } from '@/shared/ui/button';
@@ -91,6 +91,15 @@ export function BoardFilterPopover({
         }
       />
       <PopoverContent align="end" sideOffset={4} className="w-56 gap-2 p-1">
+        <FilterGroup title="View">
+          <FilterRow
+            icon={<ArchiveIcon />}
+            label="Archived"
+            checked={filters.archived}
+            onToggle={(checked) => onPatch({ archived: checked })}
+            testId="issue-filter-archived"
+          />
+        </FilterGroup>
         <FilterGroup title="Status">
           {sortedStatuses(statuses).map((status: BoardStatus) => (
             <FilterRow

@@ -55,6 +55,7 @@ export interface IssueRecord {
   workspaceSubpath: string | null;
   branch: string | null;
   worktreeOnStatus: string | null;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -167,6 +168,7 @@ export interface IssueListFilter {
   labelId?: string;
   priority?: number;
   type?: IssueType;
+  includeArchived?: boolean;
   limit?: number;
 }
 export interface IssueSourceAttachmentInput {
@@ -199,6 +201,7 @@ export interface IssueTrackerPort {
   get(scope: CapabilityScope, issueId: string): Promise<IssueDetail>;
   create(scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult>;
   update(scope: CapabilityScope, issueId: string, patch: IssueUpdateInput): Promise<IssueRecord>;
+  archive(scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord>;
   move(
     scope: CapabilityScope,
     issueId: string,

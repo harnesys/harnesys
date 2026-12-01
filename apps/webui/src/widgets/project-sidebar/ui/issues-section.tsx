@@ -36,7 +36,8 @@ export function IssuesSection({
   const orgId = useOrgId() ?? '';
   const boards = useIssueBoardStore((state) => state.boards);
   const issueCount = useIssueStore(
-    (state) => state.items.filter((item) => item.parentIssueId === null).length,
+    (state) =>
+      state.items.filter((item) => item.parentIssueId === null && item.archivedAt === null).length,
   );
   const { openBoard, openDesk } = useStudioNavigation();
   const startCreation = useStartBoardCreation();
@@ -81,7 +82,9 @@ function useBoardCategoryStats(boardId: string) {
     (state) => state.boards.find((board) => board.id === boardId)?.statuses ?? NO_STATUSES,
   );
   const issues = useIssueStore(
-    useShallow((state) => state.items.filter((item) => item.boardId === boardId)),
+    useShallow((state) =>
+      state.items.filter((item) => item.boardId === boardId && item.archivedAt === null),
+    ),
   );
   return countIssuesByCategory(statuses, issues);
 }

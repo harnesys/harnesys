@@ -83,6 +83,7 @@ export const IssuePublicSchema = z.object({
   workspaceSubpath: z.string().min(1).nullable(),
   branch: z.string().trim().min(1).nullable(),
   worktreeOnStatus: z.string().nullable(),
+  archivedAt: z.string().nullable(),
   worktree: IssueWorktreeRefSchema.nullable().default(null),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
@@ -270,6 +271,7 @@ export type GetIssueBoardResponse = z.infer<typeof GetIssueBoardResponseSchema>;
 
 export const ListIssuesQuerySchema = z.object({
   boardId: z.string().uuid().optional(),
+  includeArchived: z.enum(['true', 'false']).optional(),
 });
 export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
 

@@ -49,7 +49,13 @@ interface IssueListToolInput {
   labelId?: string;
   priority?: number;
   type?: IssueType;
+  includeArchived?: boolean;
   limit?: number;
+}
+interface IssueArchiveToolInput {
+  issueId?: string;
+  issueIds?: string[];
+  archived?: boolean;
 }
 interface IssueCommentEntry {
   issueId: string;
@@ -176,6 +182,43 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
           return await deps.issues.redispatch(scope, input.issueId, input.agentId);
         }),
     }),
+    tool('issue_archive', {
+      group: 'issues',
+      description: `Hide issues from the active board without deleting them: one issueId or an issueIds batch. Archived issues drop out of issue_list by default but stay readable with issue_get and issue_list includeArchived=true, and are restored with archived=false. Archiving is silent (no confirmation dialog); use it to keep boards clean after finished work, and delete only when the record is truly unwanted. A batch applies one by one and reports { updated, failed }. ${BATCH_CALL_HINT}`,
+      input: {
+        type: 'object',
+        properties: {
+          issueId: { type: 'string' },
+          issueIds: { type: 'array', items: { type: 'string' } },
+          archived: {
+            type: 'boolean',
+            description: 'true (default) archives, false restores the issue to the board',
+          },
+        },
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          const scope = deps.resolveScope();
+          const input = raw as IssueArchiveToolInput;
+          const archived = input.archived ?? true;
+          if (input.issueIds !== undefined) {
+            if (input.issueId !== undefined) {
+              throw new Error('Provide either issueId or issueIds, not both');
+            }
+            const outcome = await runBatch(
+              input.issueIds,
+              'issueIds',
+              (issueId) => deps.issues.archive(scope, issueId, archived),
+              (issueId, error) => ({ issueId, error }),
+            );
+            return { updated: outcome.done, failed: outcome.failed };
+          }
+          if (input.issueId === undefined) {
+            throw new Error('Provide issueId or an issueIds array');
+          }
+          return await deps.issues.archive(scope, input.issueId, archived);
+        }),
+    }),
     tool('issue_get', {
       group: 'issues',
       description:
@@ -194,7 +237,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_list', {
       group: 'issues',
       description:
-        'List issues with filters: board, status, assignee, label, priority, type. limit defaults to 50, max 200.',
+        'List issues with filters: board, status, assignee, label, priority, type. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). limit defaults to 50, max 200.',
       input: {
         type: 'object',
         properties: {
@@ -207,6 +250,10 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
           labelId: { type: 'string' },
           priority: { type: 'integer', minimum: 1, maximum: 4 },
           type: { type: 'string', enum: ISSUE_TYPES },
+          includeArchived: {
+            type: 'boolean',
+            description: 'Include archived issues (default false)',
+          },
           limit: { type: 'integer', minimum: 1, maximum: 200 },
         },
       },
@@ -221,6 +268,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
             labelId: input.labelId,
             priority: input.priority,
             type: input.type,
+            includeArchived: input.includeArchived,
             limit: input.limit,
           };
           return { items: await deps.issues.list(scope, filter) };

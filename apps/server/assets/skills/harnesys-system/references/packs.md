@@ -186,7 +186,7 @@ The wake goes through the same queue platform trigger fires use: a message never
 ### issues — boards, issues, dispatch
 No settings. No permission gate. Adds the `issue-workflow` tail note.
 
-Bulk writes take a batch field instead of repeated single calls: `issue_create` `issues`, `issue_move` `moves`, `issue_update` `updates`, `issue_comment` `comments`, `issue_dependency` `links`, `issue_nudge` `issueIds`, `issue_attachment_add` `attachments`, `label_create` `labels`, `label_delete` `labelIds`. Entries apply in order; the result reports per-entry `failed` and never blocks the rest. When a dispatched run dies on budget exhaustion, the host posts a `Host notice: budget exhaustion.` comment on the still-in-progress issue (no auto-move, no auto-retry).
+Bulk writes take a batch field instead of repeated single calls: `issue_create` `issues`, `issue_move` `moves`, `issue_update` `updates`, `issue_archive` `issueIds`, `issue_comment` `comments`, `issue_dependency` `links`, `issue_nudge` `issueIds`, `issue_attachment_add` `attachments`, `label_create` `labels`, `label_delete` `labelIds`. Entries apply in order; the result reports per-entry `failed` and never blocks the rest. When a dispatched run dies on budget exhaustion, the host posts a `Host notice: budget exhaustion.` comment on the still-in-progress issue (no auto-move, no auto-retry).
 
 | Tool | Does |
 |---|---|
@@ -200,10 +200,11 @@ Bulk writes take a batch field instead of repeated single calls: `issue_create` 
 | `issue_create` | Create an issue in the entry status unless `statusKey` is given; entry rules fire; open blockers suppress firing and the result carries `fireSuppressed`. |
 | `issue_move` | Move to any status; optional assignee override and comment; open blockers suppress firing and the result carries `fireSuppressed`. |
 | `issue_update` | Edit fields, labels, assignee (`unassign`), due date (`clear`), or board. |
+| `issue_archive` | Archive issues to hide them from the board (`archived=false` restores); batch via `issueIds`. Archived issues stay readable with `issue_get` or `issue_list includeArchived=true`. |
 | `issue_nudge` | Re-fire the assignee on an issue in a started status; refuses a card blocked by a rule guard (use `issue_redispatch` to force). |
 | `issue_redispatch` | Force a fresh dispatch attempt on a started-status issue (clears `blockedReason`/`retryAt`); optional `agentId` override; fails while an execution is active. |
 | `issue_get` | Full issue view: comments, subtasks, dependencies, attachments, board rules. |
-| `issue_list` | Filter by board/status/assignee/label/priority/type. |
+| `issue_list` | Filter by board/status/assignee/label/priority/type; archived issues are hidden unless `includeArchived=true`. |
 | `issue_comment` | Add a comment as this agent. |
 | `issue_dependency` | Add or remove a `blocks`/`relates`/`duplicate` dependency. |
 | `issue_attachment_add` | Attach a source file reference (`sourceId` + path). |

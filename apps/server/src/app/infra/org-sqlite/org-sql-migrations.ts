@@ -113,7 +113,7 @@ export function migrateModePresetToolColumns(
   }
 }
 
-export function migrateIssuesBranchColumns(
+export function migrateIssueColumns(
   exec: (sql: string) => void,
   all: (sql: string) => ColumnInfo[],
 ): void {
@@ -125,6 +125,7 @@ export function migrateIssuesBranchColumns(
     { name: 'branch', ddl: 'TEXT' },
     { name: 'workspace_subpath', ddl: 'TEXT' },
     { name: 'worktree_on_status', ddl: 'TEXT' },
+    { name: 'archived_at', ddl: 'TEXT' },
   ];
   for (const column of columns) {
     if (!present.has(column.name)) {

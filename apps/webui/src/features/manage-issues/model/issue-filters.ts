@@ -55,6 +55,9 @@ export function sortIssues(
 
 export function applyIssueFilters(issues: IssueRecord[], filters: IssueFilters): IssueRecord[] {
   return issues.filter((issue) => {
+    if (filters.archived ? issue.archivedAt === null : issue.archivedAt !== null) {
+      return false;
+    }
     if (filters.statuses.length > 0 && !filters.statuses.includes(issue.statusKey)) {
       return false;
     }
@@ -83,6 +86,7 @@ export function activeFilterCount(filters: IssueFilters): number {
     filters.priorities.length +
     filters.types.length +
     filters.labels.length +
-    filters.assignees.length
+    filters.assignees.length +
+    (filters.archived ? 1 : 0)
   );
 }

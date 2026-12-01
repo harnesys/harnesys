@@ -36,6 +36,7 @@ import { RedispatchIssueUseCase } from '../../../application/issues/redispatch-i
 import { RemoveBoardRuleUseCase } from '../../../application/issues/remove-board-rule.use-case.ts';
 import { RemoveIssueDependencyUseCase } from '../../../application/issues/remove-issue-dependency.use-case.ts';
 import { SaveBoardRuleUseCase } from '../../../application/issues/save-board-rule.use-case.ts';
+import { SetIssueArchiveUseCase } from '../../../application/issues/set-issue-archive.use-case.ts';
 import { UpdateIssueUseCase } from '../../../application/issues/update-issue.use-case.ts';
 import { UpdateIssueBoardUseCase } from '../../../application/issues/update-issue-board.use-case.ts';
 import { UpdateIssueStatusUseCase } from '../../../application/issues/update-issue-status.use-case.ts';
@@ -48,6 +49,7 @@ export interface OrgIssueDeps {
   getIssue: Pick<GetIssueUseCase, 'execute'>;
   createIssue: Pick<CreateIssueUseCase, 'execute'>;
   updateIssue: Pick<UpdateIssueUseCase, 'execute'>;
+  setIssueArchive: Pick<SetIssueArchiveUseCase, 'execute'>;
   updateStatus: Pick<UpdateIssueStatusUseCase, 'execute'>;
   nudgeIssue: Pick<NudgeIssueUseCase, 'execute'>;
   redispatchIssue: Pick<RedispatchIssueUseCase, 'execute'>;
@@ -95,6 +97,7 @@ export class OrgIssuePort implements IssueTrackerPort {
         .filter((issue) => (filter?.labelId ? issue.labels.includes(filter.labelId) : true))
         .filter((issue) => (filter?.priority ? issue.priority === filter.priority : true))
         .filter((issue) => (filter?.type ? issue.type === filter.type : true))
+        .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
         .slice(0, limit),
     );
   }
@@ -160,6 +163,11 @@ export class OrgIssuePort implements IssueTrackerPort {
       },
     });
     return Promise.resolve(res);
+  }
+
+  async archive(scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
+    const res = this.deps.setIssueArchive.execute({ orgId: scope.orgId, issueId, archived });
+    return res.issue;
   }
 
   async move(

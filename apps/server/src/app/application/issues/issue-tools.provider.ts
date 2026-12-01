@@ -19,6 +19,7 @@ import { RedispatchIssueUseCase } from './redispatch-issue.use-case.ts';
 import { RemoveBoardRuleUseCase } from './remove-board-rule.use-case.ts';
 import { RemoveIssueDependencyUseCase } from './remove-issue-dependency.use-case.ts';
 import { SaveBoardRuleUseCase } from './save-board-rule.use-case.ts';
+import { SetIssueArchiveUseCase } from './set-issue-archive.use-case.ts';
 import { UpdateIssueUseCase } from './update-issue.use-case.ts';
 import { UpdateIssueBoardUseCase } from './update-issue-board.use-case.ts';
 import { UpdateIssueStatusUseCase } from './update-issue-status.use-case.ts';
@@ -32,6 +33,7 @@ export class IssueToolsProvider {
     private readonly getIssue: GetIssueUseCase,
     private readonly createIssue: CreateIssueUseCase,
     private readonly updateIssue: UpdateIssueUseCase,
+    private readonly setIssueArchive: SetIssueArchiveUseCase,
     private readonly updateStatus: UpdateIssueStatusUseCase,
     private readonly nudgeIssue: NudgeIssueUseCase,
     private readonly redispatchIssue: RedispatchIssueUseCase,
@@ -55,6 +57,7 @@ export class IssueToolsProvider {
       getIssue: this.getIssue,
       createIssue: this.createIssue,
       updateIssue: this.updateIssue,
+      setIssueArchive: this.setIssueArchive,
       updateStatus: this.updateStatus,
       nudgeIssue: this.nudgeIssue,
       redispatchIssue: this.redispatchIssue,

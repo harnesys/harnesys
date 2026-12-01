@@ -1,5 +1,5 @@
 import type { BoardStatus, IssueLabelRecord, IssueRecord } from '@harnesys/studio-shared';
-import { CheckIcon, MoreHorizontalIcon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, MoreHorizontalIcon } from 'lucide-react';
 import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
@@ -19,7 +19,7 @@ import { confirmDeleteIssue } from '../model/issue-dialogs';
 import { useIssueDrawerStore } from '../model/issue-drawer.store';
 import { ISSUE_PRIORITY_OPTIONS, issueTypeIcon, priorityMeta } from '../model/issue-meta';
 import type { IssueSortField } from '../model/issue-view.store';
-import { deleteIssue, setIssuePriority } from '../model/issues';
+import { archiveIssue, deleteIssue, setIssuePriority } from '../model/issues';
 import { useSourceFileDrop } from '../model/use-source-file-drop';
 
 const SORTABLE: { field: IssueSortField; label: string; className?: string }[] = [
@@ -213,6 +213,7 @@ function IssueRow({
 }
 
 function RowMenu({ issue, orgId }: { issue: IssueRecord; orgId: string }) {
+  const archived = issue.archivedAt !== null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -251,6 +252,19 @@ function RowMenu({ issue, orgId }: { issue: IssueRecord; orgId: string }) {
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
+        <DropdownMenuItem
+          className="flex items-center gap-2 text-xs"
+          onClick={() => {
+            void archiveIssue(orgId, issue.id, !archived);
+          }}
+        >
+          {archived ? (
+            <ArchiveRestoreIcon className="size-3.5" />
+          ) : (
+            <ArchiveIcon className="size-3.5" />
+          )}
+          {archived ? 'Restore' : 'Archive'}
+        </DropdownMenuItem>
         <DropdownMenuItem
           variant="destructive"
           className="text-xs"

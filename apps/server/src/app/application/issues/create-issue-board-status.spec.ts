@@ -78,6 +78,7 @@ function issueRecord(id: string, title: string): IssueRecord {
     workspaceSubpath: null,
     branch: null,
     worktreeOnStatus: null,
+    archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
   };

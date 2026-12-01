@@ -5,6 +5,7 @@ import {
   commitIssueRecord,
   createIssueRecord,
   deleteIssueRecord,
+  setIssueArchived,
   updateIssueRecord,
   updateIssueStatusRecord,
 } from '@/shared/api';
@@ -177,6 +178,21 @@ export async function setIssuePriority(
     return true;
   } catch (error) {
     toast.add({ title: 'Update failed', description: errorMessage(error), type: 'error' });
+    return false;
+  }
+}
+
+export async function archiveIssue(
+  orgId: string,
+  issueId: string,
+  archived: boolean,
+): Promise<boolean> {
+  try {
+    const issue = await setIssueArchived(orgId, issueId, archived);
+    useIssueStore.getState().upsert(issue);
+    return true;
+  } catch (error) {
+    toast.add({ title: 'Archive failed', description: errorMessage(error), type: 'error' });
     return false;
   }
 }

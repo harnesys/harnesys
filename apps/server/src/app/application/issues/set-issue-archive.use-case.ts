@@ -1,0 +1,34 @@
+import { Injectable } from '@harnesys/brix';
+import type { IssuePublic } from '@harnesys/contracts';
+import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
+import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
+import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { toIssuePublic } from './issue-mappers.ts';
+
+export interface SetIssueArchiveRequest {
+  orgId: string;
+  issueId: string;
+  archived: boolean;
+}
+
+@Injectable()
+export class SetIssueArchiveUseCase {
+  constructor(
+    private readonly issues: IssueRepositoryPort,
+    private readonly events: IssueEventsPort,
+  ) {}
+
+  execute(request: SetIssueArchiveRequest): { issue: IssuePublic } {
+    const issue = this.issues.findById(request.orgId, request.issueId);
+    if (!issue) {
+      throw new IssueNotFoundException(request.issueId);
+    }
+    const now = new Date().toISOString();
+    const updated = this.issues.update(request.orgId, issue.id, {
+      archivedAt: request.archived ? (issue.archivedAt ?? now) : null,
+      updatedAt: now,
+    });
+    this.events.emit(request.orgId, { type: 'issue', issue: updated });
+    return { issue: toIssuePublic(updated) };
+  }
+}

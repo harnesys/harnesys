@@ -43,7 +43,9 @@ export function IssueDependencies({
   const [adding, setAdding] = useState(false);
   const allIssues = useIssueStore((state) => state.items);
   const linked = new Set(detail.dependencies.map((dep) => dep.dependsOnIssueId));
-  const available = allIssues.filter((item) => item.id !== issue.id && !linked.has(item.id));
+  const available = allIssues.filter(
+    (item) => item.id !== issue.id && item.archivedAt === null && !linked.has(item.id),
+  );
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">

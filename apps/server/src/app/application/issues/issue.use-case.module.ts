@@ -36,6 +36,7 @@ import { ReorderBoardRulesUseCase } from './reorder-board-rules.use-case.ts';
 import { ReorderBoardStatusesUseCase } from './reorder-board-statuses.use-case.ts';
 import { RunSettledRulesUseCase } from './run-settled-rules.use-case.ts';
 import { SaveBoardRuleUseCase } from './save-board-rule.use-case.ts';
+import { SetIssueArchiveUseCase } from './set-issue-archive.use-case.ts';
 import { SetIssueBoardArchiveUseCase } from './set-issue-board-archive.use-case.ts';
 import { UpdateBoardStatusUseCase } from './update-board-status.use-case.ts';
 import { UpdateIssueUseCase } from './update-issue.use-case.ts';
@@ -64,6 +65,7 @@ const useCases = [
   GetIssueUseCase,
   UpdateIssueUseCase,
   UpdateIssueStatusUseCase,
+  SetIssueArchiveUseCase,
   DeleteIssueUseCase,
   AddIssueCommentUseCase,
   ListIssueCommentsUseCase,

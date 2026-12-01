@@ -1,5 +1,7 @@
 import type { BoardStatus, IssueLabelRecord, IssueRecord } from '@harnesys/studio-shared';
 import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
   CalendarIcon,
   CircleSlashIcon,
   FlagIcon,
@@ -7,7 +9,6 @@ import {
   MessageSquareIcon,
   PaperclipIcon,
   SquareKanbanIcon,
-  Trash2Icon,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
@@ -21,7 +22,6 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { issueCode, statusOf } from '../model/board-columns';
-import { confirmDeleteIssue } from '../model/issue-dialogs';
 import { useIssueDrawerStore } from '../model/issue-drawer.store';
 import {
   ISSUE_PRIORITY_OPTIONS,
@@ -29,7 +29,7 @@ import {
   priorityMeta,
   toDateInputValue,
 } from '../model/issue-meta';
-import { deleteIssue, setIssuePriority } from '../model/issues';
+import { archiveIssue, setIssuePriority } from '../model/issues';
 import { useOpenIssueThread } from '../model/use-open-issue-thread';
 import { useSourceFileDrop } from '../model/use-source-file-drop';
 
@@ -62,6 +62,7 @@ export function IssueCard({
   const status = statusOf(statuses, issue.statusKey);
   const cardLabels = labels.filter((label) => issue.labels.includes(label.id));
   const sourceDrop = useSourceFileDrop(orgId, issue.id);
+  const archived = issue.archivedAt !== null;
   return (
     <li
       className={cn(
@@ -210,20 +211,20 @@ export function IssueCard({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="text-muted-foreground hover:text-destructive"
-          title="Delete issue"
-          data-testid={`issue-card-delete-${issue.id}`}
+          className="text-muted-foreground hover:text-foreground"
+          title={archived ? 'Restore issue' : 'Archive issue'}
+          data-testid={`issue-card-archive-${issue.id}`}
           onClick={(event) => {
             event.stopPropagation();
-            void confirmDeleteIssue(issue).then((confirmed) => {
-              if (confirmed) {
-                void deleteIssue(orgId, issue.id);
-              }
-            });
+            void archiveIssue(orgId, issue.id, !archived);
           }}
         >
-          <Trash2Icon className="size-3.5" />
-          <span className="sr-only">Delete issue</span>
+          {archived ? (
+            <ArchiveRestoreIcon className="size-3.5" />
+          ) : (
+            <ArchiveIcon className="size-3.5" />
+          )}
+          <span className="sr-only">{archived ? 'Restore issue' : 'Archive issue'}</span>
         </Button>
       </span>
     </li>

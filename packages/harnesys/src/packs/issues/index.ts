@@ -11,7 +11,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
   name: 'issues',
   version: '1.0.0',
   description:
-    'Issue boards: issue_board_list / source_list / board_create / board_update / board_rule_save / board_rule_delete / board_delete / issue_create / issue_move / issue_update / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
+    'Issue boards: issue_board_list / source_list / board_create / board_update / board_rule_save / board_rule_delete / board_delete / issue_create / issue_move / issue_update / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
   icon: 'issues',
   meta: {
     tools: [
@@ -61,6 +61,11 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
         name: 'issue_update',
         description:
           'Edit issue fields, labels, assignee ("unassign" clears), dueDate ("clear"), or move between boards; accepts an updates batch.',
+      },
+      {
+        name: 'issue_archive',
+        description:
+          'Archive issues to hide them from the active board (restore with archived=false); accepts an issueIds batch. Archived issues stay readable via issue_get or issue_list includeArchived=true.',
       },
       {
         name: 'issue_nudge',

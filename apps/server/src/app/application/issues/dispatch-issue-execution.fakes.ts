@@ -252,6 +252,7 @@ export function issueRecord(parts: Partial<IssueRecord> = {}): IssueRecord {
     workspaceSubpath: null,
     branch: 'main',
     worktreeOnStatus: null,
+    archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
     ...parts,

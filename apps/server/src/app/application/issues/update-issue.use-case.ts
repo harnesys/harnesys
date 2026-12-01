@@ -114,6 +114,9 @@ export class UpdateIssueUseCase {
     previous: IssueRecord,
     updated: IssueRecord,
   ): boolean {
+    if (updated.archivedAt !== null) {
+      return false;
+    }
     if (updated.assigneeAgentId === null || updated.assigneeAgentId === previous.assigneeAgentId) {
       return false;
     }

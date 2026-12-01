@@ -18,6 +18,7 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('issue.list'),
     boardId: z.string().uuid().optional(),
+    includeArchived: z.boolean().optional(),
   }),
   z.object({ kind: z.literal('issue.get'), issueId: z.string().uuid() }),
   z.object({ kind: z.literal('issue.create'), body: CreateIssueBodySchema }),
@@ -25,6 +26,11 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
     kind: z.literal('issue.update'),
     issueId: z.string().uuid(),
     body: UpdateIssueBodySchema,
+  }),
+  z.object({
+    kind: z.literal('issue.archive'),
+    issueId: z.string().uuid(),
+    archived: z.boolean(),
   }),
   z.object({
     kind: z.literal('issue.status'),

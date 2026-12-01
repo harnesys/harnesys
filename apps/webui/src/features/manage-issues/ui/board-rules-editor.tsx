@@ -45,7 +45,10 @@ export function BoardRulesEditor({
   const boardIssues = useIssueStore(
     useShallow((state) =>
       state.items.filter(
-        (issue) => issue.boardId === boardId && (!statusScope || issue.statusKey === statusScope),
+        (issue) =>
+          issue.boardId === boardId &&
+          issue.archivedAt === null &&
+          (!statusScope || issue.statusKey === statusScope),
       ),
     ),
   );

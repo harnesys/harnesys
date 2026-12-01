@@ -114,7 +114,7 @@ import {
 } from './org-sql-memory.ts';
 import {
   type ColumnInfo,
-  migrateIssuesBranchColumns,
+  migrateIssueColumns,
   migrateModePresetToolColumns,
   migratePendingPlacementsEnvironmentColumn,
   migrateRunsAttributionColumns,
@@ -264,7 +264,7 @@ export function ensureOrgSchema(
   exec(CREATE_ISSUES_SQL);
   assertIssuesStatusKey(all);
   if (all) {
-    migrateIssuesBranchColumns(exec, all);
+    migrateIssueColumns(exec, all);
   }
   migrateIssuesDispatchColumns(exec, all);
   exec(CREATE_ISSUE_COMMENTS_SQL);

@@ -157,6 +157,7 @@ export function toIssue(row: IssueRow): IssueRecord {
     workspaceSubpath: row.workspaceSubpath ?? null,
     branch: resolveIssueBranch(row),
     worktreeOnStatus: row.worktreeOnStatus ?? null,
+    archivedAt: row.archivedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -184,6 +185,7 @@ function toRow(rec: IssueInsert): IssueInsertRow {
     workspaceSubpath: rec.workspaceSubpath,
     branch: rec.branch,
     worktreeOnStatus: rec.worktreeOnStatus,
+    archivedAt: rec.archivedAt,
     createdAt: rec.createdAt,
     updatedAt: rec.updatedAt,
   };
