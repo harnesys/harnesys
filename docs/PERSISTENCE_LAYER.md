@@ -160,8 +160,9 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
   no write path. Reads outside a transaction use it; a read inside a transaction uses `trx`.
 - **Group commit.** A flush goes through the store, so it waits for the org mutex and writes after a
   user transaction commits, never inside it.
-- `@Transactional()` wraps a use-case method in `runInTransaction`; it has no production consumer
-  yet, because the first domains that need it arrive with the Kysely conversions.
+- `@Transactional()` wraps a use-case method in `runInTransaction`. Its first consumer is
+  `ApprovePromotionUseCase.execute`: the instruction block and the promotion status commit together,
+  and the adapter's transaction-scoped write joins the ambient scope.
 - Postgres provider (P3): a real `BEGIN` per callback at READ COMMITTED, async bodies allowed
   because each transaction owns a pooled connection; reentrant calls reuse the context.
 - `SqliteWorkerSession`: a callback cannot cross the worker boundary, so a transaction becomes a
@@ -183,10 +184,10 @@ connection-scoped; the store arrives through DI instead of the static
 cannot reach the container.
 
 P2 deviations, accepted: `openIdentity()` is deferred to P3 with its first consumer; the memory
-pass still performs its own database work outside the accessor across model calls, which P2.3 closes
-by splitting prepare/decide/apply phases; lifecycle `observe` still fires inside its transaction
-until the lifecycle store moves to the same owner; and the P0.5 teardown must close the writer and
-the reader and delete the `-wal`/`-shm` sidecars when an org database is replaced.
+pass performs its own database work outside the accessor across model calls, which P2.4 closes by
+splitting prepare/decide/apply phases (its last own transaction, promotion approval, now runs
+through the store); and the P0.5 teardown must close the writer and the reader and delete the
+`-wal`/`-shm` sidecars when an org database is replaced.
 
 ### 4.2 Single-writer assumptions audit (P2, before the Postgres provider)
 
@@ -599,12 +600,12 @@ Debt found while migrating, to close by P4:
 | Debt | Where | Close in |
 |---|---|---|
 | Five session patterns for identity, machine, plugins, addons | `infra/*-session.ts`, `infra/addons/storage/*` | P4 |
-| Raw `openOrgSqlite` adapters that cache a handle at construction | addon repos, model quota, work executor | P2.2 |
+| Raw `openOrgSqlite` adapters that bypass the handle, reader, and transaction seam | addon repos, model quota, work executor | P4 |
 | `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
 | `org_id` is missing on `runs`, `run_events`, `usage`, `thread_log_deletions`, `thread_message_queue` | schema | P3 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
-| Memory pass runs model calls outside the accessor but keeps its own database work unguarded | `memory-crawler.ts`, memory use cases | P2.3 |
+| Memory use cases run direct database statements between model calls; they no longer open their own transactions, but the statements are not behind the accessor | `consolidate`/`reflect`/`promote` use cases | P2.4 |
 | Teardown closes neither the writer nor the reader and leaves `-wal`/`-shm` behind | `org-sqlite-session.ts`, `host-fs-layout.adapter.ts` | P0.5 |
 
 ### 11.3 Phase performance gate

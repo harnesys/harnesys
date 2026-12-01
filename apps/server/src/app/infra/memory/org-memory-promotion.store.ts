@@ -82,22 +82,21 @@ export class OrgMemoryPromotionStore {
 
   appendInstructionBlock(orgId: string, agentName: string, block: string): boolean {
     try {
-      return this.db.transaction((tx) => {
-        const row = tx
-          .select({ instructions: agentsTable.instructions })
-          .from(agentsTable)
-          .where(and(eq(agentsTable.orgId, orgId), eq(agentsTable.name, agentName)))
-          .get();
-        if (row === undefined || instructionBlockPresent(row.instructions, block)) {
-          return false;
-        }
-        const next = row.instructions.length === 0 ? block : `${row.instructions}\n\n${block}`;
-        tx.update(agentsTable)
-          .set({ instructions: next, updatedAt: new Date().toISOString() })
-          .where(and(eq(agentsTable.orgId, orgId), eq(agentsTable.name, agentName)))
-          .run();
-        return true;
-      });
+      const row = this.db
+        .select({ instructions: agentsTable.instructions })
+        .from(agentsTable)
+        .where(and(eq(agentsTable.orgId, orgId), eq(agentsTable.name, agentName)))
+        .get();
+      if (row === undefined || instructionBlockPresent(row.instructions, block)) {
+        return false;
+      }
+      const next = row.instructions.length === 0 ? block : `${row.instructions}\n\n${block}`;
+      this.db
+        .update(agentsTable)
+        .set({ instructions: next, updatedAt: new Date().toISOString() })
+        .where(and(eq(agentsTable.orgId, orgId), eq(agentsTable.name, agentName)))
+        .run();
+      return true;
     } catch (err) {
       if (
         err instanceof SQLiteError &&

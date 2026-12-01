@@ -30,6 +30,7 @@ import {
 } from '../../domain/agent/agent-memory.port.ts';
 import { type EmbeddingModelRef, StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
@@ -212,7 +213,10 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
 
 @Injectable()
 export class AgentPromotionAdapter extends AgentPromotionStorePort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(
+    private readonly layout: HostFsLayoutPort,
+    private readonly transactions: OrgTransactionPort,
+  ) {
     super();
   }
 
@@ -241,7 +245,7 @@ export class AgentPromotionAdapter extends AgentPromotionStorePort {
   }
 
   appendInstructionBlock(orgId: string, agentName: string, block: string): Promise<boolean> {
-    return Promise.resolve(
+    return this.transactions.runInTransaction(orgId, () =>
       withOrgSqlite(this.layout, orgId, (db) =>
         new OrgMemoryPromotionStore(db).appendInstructionBlock(orgId, agentName, block),
       ),

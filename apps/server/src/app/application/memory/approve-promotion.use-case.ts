@@ -3,6 +3,7 @@ import { promotionEntryOf } from 'harnesys';
 import type { PromotionFactRow } from '../../domain/agent/agent-memory.port.ts';
 import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { Transactional } from '../../domain/persistence/transactional.decorator.ts';
 import { requireAgent } from '../agents/agent.helpers.ts';
 
 export interface PromotionDecisionRequest {
@@ -23,6 +24,7 @@ export class ApprovePromotionUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
+  @Transactional()
   async execute(request: PromotionDecisionRequest): Promise<PromotionDecisionResult> {
     const agent = requireAgent(this.agents, request.orgId, request.agentId);
     const record = await this.pendingRecordOf(request, agent.name);
