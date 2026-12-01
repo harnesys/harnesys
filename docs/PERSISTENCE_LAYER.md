@@ -118,25 +118,33 @@ api/rest → application (ports) → OrgStore (Kysely<OrgDB>) → PersistencePro
 
 ### 4.1 Transactions and the writer lease
 
-The transaction API is async and the SQLite connection is shared per org. Without a guard, a
-statement from agent B can run inside agent A's open `BEGIN IMMEDIATE`, and B's write commits or
-rolls back together with A's. The guard is explicit, and it adapts the Jax project's
-`TransactionStore` plus `@Transactional()` (`Archive/Jax/api/src/app/infra/persistence/transaction/`).
+The SQLite connection is shared per org. Without a guard, a statement from agent B can run inside
+agent A's open `BEGIN IMMEDIATE`, and B's write commits or rolls back together with A's. The guard
+is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transactional()`
+(`Archive/Jax/api/src/app/infra/persistence/transaction/`).
 
-- `OrgTransactionStore` keeps the ambient transaction in `AsyncLocalStorage` as `{ orgId, tx }`.
+- `OrgTransactionStore` keeps the ambient scope in `AsyncLocalStorage` as `{ orgId, scopeId }`.
+  The scope is a marker, not a database handle: the connection is the org's one writer.
 - `@Transactional()` wraps a use-case method in `store.runInTransaction(orgId, fn)`. A nested call
-  reuses the active transaction when `orgId` matches and throws `CrossOrgTransaction` when it does
+  reuses the active transaction when `orgId` matches and throws `CROSS_ORG_TRANSACTION` when it does
   not: no use case touches two orgs inside one transaction, and the error prevents lock-order
-  deadlocks. The decorator accepts an optional isolation level; Postgres applies it, SQLite ignores
-  it because `BEGIN IMMEDIATE` is its only writable mode.
+  deadlocks. The decorator takes an optional isolation level; Postgres applies it, SQLite ignores it
+  because `BEGIN IMMEDIATE` is its only writable mode.
 - `exit(fn)` runs callbacks scheduled from inside a transaction (timers, `queueMicrotask`, Cron)
-  outside the context, so they never touch a released handle.
-- SQLite provider: one writer connection per org plus a per-org async mutex. A transaction holds
-  the mutex for the whole callback, `BEGIN IMMEDIATE` through `COMMIT`. Other work for that org
-  waits. Reads outside a transaction use a separate reader connection (WAL snapshot); reads inside
-  a transaction use `tx`.
-- Postgres provider: a real `BEGIN` per callback at READ COMMITTED, no mutex, reentrant calls reuse
-  the context.
+  outside the context. A callback scheduled without it keeps the stale scope and fails with
+  `TRANSACTION_HANDLE_EXPIRED` on its first statement.
+- `withOrgSqlite` resolves the ambient transaction for its org and returns the same root handle, so
+  the 357 call sites needed no change. Three guards: a scope for another org throws
+  `CROSS_ORG_TRANSACTION`; a scope whose transaction has already committed throws
+  `TRANSACTION_HANDLE_EXPIRED`; a caller with no scope while another unit of work holds the org
+  throws `ORG_TRANSACTION_IN_PROGRESS` instead of silently joining or interleaving.
+- P1 restricts the transaction body to synchronous work and rejects a thenable with
+  `ASYNC_TRANSACTION_UNSUPPORTED`. The drizzle `bun:sqlite` transaction commits synchronously, and
+  on one shared connection an awaited gap lets an unrelated statement run inside the open `BEGIN`
+  (verified against drizzle 0.45.3 and Bun 1.3.14). Async bodies need a per-org mutex plus an async
+  accessor for every call site, so they land in P2 together with Kysely, not as a big-bang in P1.
+- Postgres provider (P3): a real `BEGIN` per callback at READ COMMITTED, async bodies allowed
+  because each transaction owns a pooled connection; reentrant calls reuse the context.
 - `SqliteWorkerSession`: a callback cannot cross the worker boundary, so a transaction becomes a
   sequence of messages and the writer lock is held across round trips. The interface stays the
   same; latency does not.
@@ -149,9 +157,14 @@ Source of the adaptation, outside this repository:
 | `/Users/mikestotik/Projects/Archive/Jax/api/src/app/infra/persistence/transaction/transactional.decorator.ts` | `@Transactional(isolation?)` method wrapper calling `runInTransaction` | The decorator |
 | `/Users/mikestotik/Projects/Archive/Jax/api/src/app/infra/persistence/transaction/transactional.decorator.spec.ts` | Mock-based spec that the wrapper calls `runInTransaction` with the level | The spec shape |
 
-Changed for Harnesys: `orgId` lives in the store and a mismatch throws `CrossOrgTransaction`; the
-SQLite provider owns a per-org mutex (Jax leaned on TypeORM opening a connection per transaction);
-the data source arrives through DI instead of the static `TransactionStore.init(dataSource)`.
+Changed for Harnesys: `orgId` lives in the scope and a mismatch throws `CROSS_ORG_TRANSACTION`; the
+scope carries no entity manager, because there is one connection per org and the transaction is
+connection-scoped; the store arrives through DI instead of the static
+`TransactionStore.init(dataSource)`, with a module-level binding only for the decorator, which
+cannot reach the container.
+
+P1 deviations, accepted: `openIdentity()` is deferred to P3 with its first consumer, the reader
+connection is deferred to P2, and P1 converts no `withOrgSqlite` call site.
 
 ### 4.2 Single-writer assumptions audit (P2, before the Postgres provider)
 
@@ -262,10 +275,14 @@ stale data, which is the behavior that shipped before the registry.
 ## 6. Async boundary
 
 `bun:sqlite` calls are synchronous and `pg` is not, so the persistence API becomes async
-everywhere. The port boundary already is: 332 `withOrgSqlite(() => ...)` call sites live inside
-adapters, and adapters already return promises to use cases. The mechanical change is
-`withOrgSqlite(layout, orgId, fn)` → `await session(db => ...)` inside each adapter, with the
-transaction variant taking an async callback.
+everywhere. The port boundary already is: 357 `withOrgSqlite(() => ...)` call sites live inside
+adapters, and adapters already return promises to use cases.
+
+The conversion is per domain, not a big-bang. P1 ships the seam and keeps `withOrgSqlite`
+synchronous with sync-only transactions (section 4.1). P2 moves the hot domains to Kysely, and each
+moved domain converts its `withOrgSqlite(layout, orgId, fn)` to the async session accessor in the
+same change; the per-org mutex lands with the first async transaction. P4 finishes the remaining
+domains. A half-converted tree stays correct because the sync accessor is still guarded.
 
 ## 7. Scope tiers
 
@@ -475,7 +492,7 @@ to carry over that the org import does not already contain.
 | Phase | Content | Gate |
 |---|---|---|
 | P0 | Pragmas, session registry, group commit, query audit | Ten-agent benchmark meets the section 12 latency, loop, BUSY, and RSS targets |
-| P1 | Async session/transaction seam, `PersistenceProvider` interface, SQLite provider | Boot, types, full test suite |
+| P1 | Async session seam, `PersistenceProvider` interface, SQLite provider, `OrgTransactionStore` + `@Transactional`, sync transaction bodies and the three guards | Boot, types, full test suite, transaction specs |
 | P2 | Kysely for hot domains: runs, run events, threads, transcript, notifications, usage | Same benchmark, same tests, Drizzle still covers the rest |
 | P3 | Postgres provider for Tier 1 and 2; dialect switch in config | Server boots against Postgres; parity fixtures pass |
 | P4 | Remaining domains on Kysely; delete Drizzle and `OrgSqliteDb` | `rg` gate in section 12 is clean |
