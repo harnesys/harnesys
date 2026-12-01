@@ -7,6 +7,7 @@ The desk installs as an app on Android, iOS/iPadOS, and desktop Chromium from th
 | File | Role |
 |---|---|
 | `apps/webui/public/site.webmanifest` | Name, `standalone` display, `#0f1114` theme, 192/512 icons in `any` and `maskable` variants |
+| `apps/webui/public/icon.svg`, `icon-maskable.svg` | Icon sources; `scripts/icons-web.sh` rasterizes the manifest icons and `apple-touch-icon.png` from them |
 | `apps/webui/index.html` | `theme-color` (synced to the resolved theme), Apple web-app meta, manifest link |
 | `apps/webui/public/sw.js` | Service worker: shell + asset caching, offline fallback, update handshake |
 | `apps/webui/public/offline.html` | Standalone offline page used when even the shell is missing |
@@ -59,3 +60,5 @@ bun apps/webui/server/index.ts    # serves dist on HARNESYS_WEB_PORT (8080)
 ```
 
 Open the served URL over HTTPS or `localhost`. Plain-HTTP LAN origins cannot register the worker.
+
+Regenerate icons after editing the SVG sources with `./scripts/icons-web.sh`.
