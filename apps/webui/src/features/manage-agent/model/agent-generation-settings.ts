@@ -2,7 +2,7 @@ import type { AgentGenerationSettings, ModelRateLimits } from '@harnesys/studio-
 import { contextSettingsOf } from './agent-context-settings';
 import type { AgentFieldsOutput } from './agent-fields';
 
-type ReasoningSettings = Pick<AgentGenerationSettings, 'stripReasoning' | 'reasoningKeepRounds'>;
+type ReasoningSettings = Pick<AgentGenerationSettings, 'stripReasoning'>;
 
 export function generationSettingsOf(values: AgentFieldsOutput): AgentGenerationSettings {
   const context = contextSettingsOf(values);
@@ -38,16 +38,5 @@ function modelLimitsOf(values: AgentFieldsOutput): ModelRateLimits | undefined {
 }
 
 function reasoningSettingsOf(values: AgentFieldsOutput): ReasoningSettings {
-  if (values.reasoningMode === 'strip') {
-    return {};
-  }
-  if (values.reasoningMode === 'keep') {
-    return { stripReasoning: false };
-  }
-  return {
-    stripReasoning: false,
-    ...(values.reasoningKeepRounds !== undefined
-      ? { reasoningKeepRounds: values.reasoningKeepRounds }
-      : {}),
-  };
+  return { stripReasoning: values.reasoningMode === 'strip' };
 }

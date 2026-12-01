@@ -122,7 +122,6 @@ describe('toAgentDefinition generation', () => {
     const generation = {
       temperature: 0.3,
       stripReasoning: false,
-      reasoningKeepRounds: 2,
       streamIdleTimeoutMs: 90_000,
       context: { lengthCutContinuations: 1 },
     };

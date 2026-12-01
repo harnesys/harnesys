@@ -44,8 +44,7 @@ export const agentFieldsSchema = z.object({
   seed: optionalAmount,
   maxTokens: optionalAmount,
   contextWindowTokens: optionalAmount,
-  reasoningMode: z.enum(['strip', 'part', 'keep']),
-  reasoningKeepRounds: optionalNonNegativeInt,
+  reasoningMode: z.enum(['strip', 'keep']),
   streamIdleTimeoutMs: optionalPositiveInt,
   providerRetryAttempts: optionalPositiveInt,
   modelLimitRpm: optionalPositiveInt,
@@ -106,8 +105,7 @@ export function emptyAgentFields(): AgentFieldsInput {
     seed: '',
     maxTokens: '',
     contextWindowTokens: '',
-    reasoningMode: 'strip',
-    reasoningKeepRounds: '',
+    reasoningMode: 'keep',
     streamIdleTimeoutMs: '',
     providerRetryAttempts: '',
     modelLimitRpm: '',
@@ -184,7 +182,6 @@ export function agentFieldsFrom(agent: {
     maxTokens: stringify(agent.generation?.maxTokens),
     contextWindowTokens: stringify(agent.generation?.contextWindowTokens),
     reasoningMode: reasoningModeOf(agent.generation),
-    reasoningKeepRounds: stringify(agent.generation?.reasoningKeepRounds),
     streamIdleTimeoutMs: stringify(agent.generation?.streamIdleTimeoutMs),
     providerRetryAttempts: stringify(agent.generation?.providerRetryAttempts),
     modelLimitRpm: stringify(agent.generation?.modelLimits?.rpm),
@@ -212,13 +209,8 @@ export function agentFieldsFrom(agent: {
     budgetExtendPercent: stringify(agent.budget?.extendDefaultPct ?? 25),
   };
 }
-function reasoningModeOf(
-  generation: AgentGenerationSettings | null | undefined,
-): 'strip' | 'part' | 'keep' {
-  if (generation?.stripReasoning !== false) {
-    return 'strip';
-  }
-  return generation.reasoningKeepRounds !== undefined ? 'part' : 'keep';
+function reasoningModeOf(generation: AgentGenerationSettings | null | undefined): 'strip' | 'keep' {
+  return generation?.stripReasoning === true ? 'strip' : 'keep';
 }
 export function toAgentDraft(values: AgentFieldsOutput): {
   name: string;

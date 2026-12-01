@@ -34,11 +34,10 @@ export interface AgentGenerationSettings {
   seed?: number;
   maxTokens?: number;
   contextWindowTokens?: number;
-  /** Keep model reasoning in persisted history (default: stripped before storage). */
+  /** Default: every turn sends its reasoning. true drops reasoning from turns
+   * before the last user message; the current turn always sends it. Reasoning
+   * itself is always persisted. */
   stripReasoning?: boolean;
-  /** In requests, keep provider reasoning only for the last N assistant rounds.
-   * Requires stripReasoning=false; undefined = keep all (default). */
-  reasoningKeepRounds?: number;
   /** Abort a provider stream that delivers no data for this long (ms). */
   streamIdleTimeoutMs?: number;
   /** Provider retry attempts per transient error (min 1 = no retries, default 6). */

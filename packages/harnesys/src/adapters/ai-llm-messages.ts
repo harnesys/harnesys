@@ -124,13 +124,12 @@ function convertMessage(item: MessageRecord): MessageRecord | undefined {
   return undefined;
 }
 export interface ModelMessagesOptions {
-  /** In requests, keep reasoning parts only for the last N assistant rounds
-   * that carry reasoning; undefined = keep all, 0 = strip all. */
-  reasoningKeepRounds?: number;
+  /** Drop reasoning parts from every turn before the last user message. The
+   * current turn always keeps its reasoning. */
+  stripPreviousTurnsReasoning?: boolean;
 }
 export function toModelMessages(raw: unknown[], options: ModelMessagesOptions = {}): unknown[] {
-  const keepRounds = positiveIntOrUndefined(options.reasoningKeepRounds);
-  const keepFrom = keepRounds === undefined ? undefined : keepFromIndex(raw, keepRounds);
+  const turnStart = options.stripPreviousTurnsReasoning ? currentTurnStart(raw) : -1;
   const out: unknown[] = [];
   for (let i = 0; i < raw.length; i++) {
     const item = raw[i] as MessageRecord;
@@ -138,37 +137,22 @@ export function toModelMessages(raw: unknown[], options: ModelMessagesOptions = 
       continue;
     }
     const converted =
-      keepFrom !== undefined && isAssistant(item) && i <= keepFrom
-        ? assistantMessage(item, false)
-        : convertMessage(item);
+      i < turnStart && isAssistant(item) ? assistantMessage(item, false) : convertMessage(item);
     if (converted) {
       out.push(converted);
     }
   }
   return out;
 }
-function positiveIntOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0
-    ? Math.floor(value)
-    : undefined;
-}
 function isAssistant(item: MessageRecord): boolean {
   return item.role === 'assistant';
 }
-function keepFromIndex(raw: unknown[], keepRounds: number): number {
-  const positions: number[] = [];
-  for (let i = 0; i < raw.length; i++) {
+function currentTurnStart(raw: unknown[]): number {
+  for (let i = raw.length - 1; i >= 0; i--) {
     const item = raw[i] as MessageRecord;
-    if (
-      item &&
-      typeof item === 'object' &&
-      isAssistant(item) &&
-      typeof item.reasoning === 'string' &&
-      item.reasoning !== ''
-    ) {
-      positions.push(i);
+    if (item && typeof item === 'object' && item.role === 'user') {
+      return i;
     }
   }
-  const cutoff = positions.length - keepRounds;
-  return cutoff > 0 ? (positions[cutoff - 1] ?? -1) : -1;
+  return 0;
 }

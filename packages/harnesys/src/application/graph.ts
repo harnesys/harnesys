@@ -1586,11 +1586,10 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             arr = Array.isArray(inp?.messages) ? [...(inp.messages as unknown[])] : [];
             st[key] = arr;
           }
-          const keepReasoning = agent.generation?.stripReasoning === false;
           assistantMsg = {
             role: 'assistant',
             content: res.text ?? '',
-            ...(keepReasoning ? { reasoning: res.reasoning } : {}),
+            ...(res.reasoning ? { reasoning: res.reasoning } : {}),
             toolCalls: res.toolCalls,
             finishReason: res.finishReason,
             sources: res.sources,

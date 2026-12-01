@@ -245,20 +245,14 @@ export function AgentGenerationFields({
                         }}
                       >
                         <ToggleGroupItem value="strip">Strip</ToggleGroupItem>
-                        <ToggleGroupItem value="part">Part</ToggleGroupItem>
                         <ToggleGroupItem value="keep">Keep</ToggleGroupItem>
                       </ToggleGroup>
                       <FieldDescription className="text-[11px] text-muted-foreground leading-snug">
-                        Strip saves history without model reasoning. Part keeps it saved but sends
-                        only the last N rounds. Keep saves and sends all reasoning.
+                        Reasoning is always saved, and the current turn always sends it. Strip drops
+                        it from earlier turns in requests; Keep sends all reasoning.
                       </FieldDescription>
                     </Field>
                   )}
-                />
-                <ReasoningKeepRoundsField
-                  control={control}
-                  idPrefix={idPrefix}
-                  onCommit={onCommit}
                 />
               </FieldGroup>
             </FieldSet>
@@ -277,53 +271,4 @@ function parseOptional(value: string | undefined): number | undefined {
 }
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
-}
-function ReasoningKeepRoundsField({
-  control,
-  idPrefix,
-  onCommit,
-}: {
-  control: AgentFieldsControl;
-  idPrefix: string;
-  onCommit?: () => void;
-}) {
-  const mode = useWatch({ control, name: 'reasoningMode' });
-  return (
-    <Controller
-      control={control}
-      name="reasoningKeepRounds"
-      render={({ field, fieldState }) => (
-        <Field className="gap-1.5" data-invalid={fieldState.invalid || undefined}>
-          <FieldLabel htmlFor={`${idPrefix}-reasoningKeepRounds`}>
-            Reasoning rounds in requests
-          </FieldLabel>
-          <Input
-            id={`${idPrefix}-reasoningKeepRounds`}
-            inputMode="numeric"
-            placeholder="all"
-            disabled={mode !== 'part'}
-            aria-invalid={fieldState.invalid || undefined}
-            value={typeof field.value === 'string' ? field.value : ''}
-            onChange={field.onChange}
-            onBlur={() => {
-              field.onBlur();
-              onCommit?.();
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.currentTarget.blur();
-              }
-            }}
-            name={field.name}
-            ref={field.ref}
-          />
-          <FieldDescription className="text-[11px] text-muted-foreground leading-snug">
-            Recent assistant rounds whose reasoning is sent back to the provider in Part mode. Blank
-            = all rounds, 0 = none.
-          </FieldDescription>
-          {fieldState.error ? <FieldError>{fieldState.error.message}</FieldError> : null}
-        </Field>
-      )}
-    />
-  );
 }

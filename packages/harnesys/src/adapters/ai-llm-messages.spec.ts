@@ -41,54 +41,49 @@ describe('media insert wire shapes', () => {
   }
 });
 
-describe('reasoningKeepRounds', () => {
+describe('stripPreviousTurnsReasoning', () => {
   const reasoningHistory = (): unknown[] => [
     { role: 'user', content: 'first' },
     { role: 'assistant', content: 'a1', reasoning: 'R1', toolCalls: [] },
     { role: 'tool', content: 't1' },
-    { role: 'user', content: 'second' },
     { role: 'assistant', content: 'a2', reasoning: 'R2', toolCalls: [] },
+    { role: 'user', content: 'second' },
     { role: 'assistant', content: 'a3', reasoning: 'R3', toolCalls: [] },
+    { role: 'tool', content: 't2' },
+    { role: 'assistant', content: 'a4', reasoning: 'R4', toolCalls: [] },
   ];
   test('keeps all reasoning by default', () => {
-    const messages = toModelMessages(reasoningHistory()) as { content: unknown }[];
-    expect(JSON.stringify(messages)).toContain('R1');
-    expect(JSON.stringify(messages)).toContain('R3');
+    const messages = toModelMessages(reasoningHistory());
+    const json = JSON.stringify(messages);
+    expect(json).toContain('R1');
+    expect(json).toContain('R4');
   });
 
-  test('keeps only the last N reasoning rounds', () => {
-    const messages = toModelMessages(reasoningHistory(), { reasoningKeepRounds: 2 }) as Record<
-      string,
-      unknown
-    >[];
-    expect(JSON.stringify(messages)).not.toContain('R1');
-    expect(JSON.stringify(messages)).toContain('R2');
-    expect(JSON.stringify(messages)).toContain('R3');
+  test('drops reasoning of turns before the last user message only', () => {
+    const messages = toModelMessages(reasoningHistory(), { stripPreviousTurnsReasoning: true });
+    const json = JSON.stringify(messages);
+    expect(json).not.toContain('R1');
+    expect(json).not.toContain('R2');
+    expect(json).toContain('R3');
+    expect(json).toContain('R4');
   });
 
   test('older assistant text survives the reasoning cutoff', () => {
-    const messages = toModelMessages(reasoningHistory(), { reasoningKeepRounds: 1 }) as Record<
-      string,
-      unknown
-    >[];
-    expect(JSON.stringify(messages)).not.toContain('R2');
-    expect(JSON.stringify(messages)).toContain('R3');
-    expect(JSON.stringify(messages)).toContain('a2');
+    const messages = toModelMessages(reasoningHistory(), { stripPreviousTurnsReasoning: true });
+    const json = JSON.stringify(messages);
+    expect(json).toContain('a1');
+    expect(json).toContain('a2');
+    expect(json).toContain('a3');
   });
 
-  test('zero strips every reasoning part but keeps assistant text', () => {
-    const messages = toModelMessages(reasoningHistory(), { reasoningKeepRounds: 0 }) as Record<
-      string,
-      unknown
-    >[];
-    expect(JSON.stringify(messages)).not.toContain('R1');
-    expect(JSON.stringify(messages)).not.toContain('R3');
-    expect(JSON.stringify(messages)).toContain('a1');
-    expect(JSON.stringify(messages)).toContain('a3');
-  });
-
-  test('a window wider than the history keeps everything', () => {
-    const messages = toModelMessages(reasoningHistory(), { reasoningKeepRounds: 99 });
+  test('without a user message the whole history is the current turn', () => {
+    const messages = toModelMessages(
+      [
+        { role: 'assistant', content: 'a1', reasoning: 'R1', toolCalls: [] },
+        { role: 'tool', content: 't1' },
+      ],
+      { stripPreviousTurnsReasoning: true },
+    );
     expect(JSON.stringify(messages)).toContain('R1');
   });
 });

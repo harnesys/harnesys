@@ -56,10 +56,6 @@ export function filterGenerationSettings(
     out.stripReasoning = settings.stripReasoning;
     wrote = true;
   }
-  if (settings.reasoningKeepRounds !== undefined) {
-    out.reasoningKeepRounds = settings.reasoningKeepRounds;
-    wrote = true;
-  }
   if (settings.streamIdleTimeoutMs !== undefined) {
     out.streamIdleTimeoutMs = settings.streamIdleTimeoutMs;
     wrote = true;
