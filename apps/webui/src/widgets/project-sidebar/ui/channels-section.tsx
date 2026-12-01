@@ -6,6 +6,7 @@ import { useThreadWaiting } from '@/features/desk';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
+import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { IconRef } from '@/shared/ui/icon';
@@ -110,6 +111,15 @@ function ChannelRow({
       <button
         type="button"
         className="flex min-w-0 flex-1 items-start gap-2 px-2 py-2 text-left"
+        draggable
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = 'copy';
+          setEntityRefDrag(event.dataTransfer, {
+            kind: 'thread',
+            id: thread.id,
+            name: thread.title,
+          });
+        }}
         onClick={open}
       >
         <span

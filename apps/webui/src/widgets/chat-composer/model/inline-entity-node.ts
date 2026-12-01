@@ -2,8 +2,9 @@ import type { Editor } from '@tiptap/core';
 import { Node } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { ReactNodeViewRenderer } from '@tiptap/react';
+import { type EntityKind, isEntityKind, isValidEntityRef } from '@/shared/lib/entity-kinds';
+import { entityMarkdownLink } from '@/shared/lib/entity-ref-link';
 import { EntityChipView } from '../ui/entity-chip-view';
-import { type EntityKind, isEntityKind, isValidEntityRef } from './entity-kinds';
 export interface InlineEntityAttrs {
   kind: EntityKind;
   ref: string;
@@ -15,13 +16,19 @@ export function inlineEntityText(kind: EntityKind, ref: string, href: string): s
   if (kind === 'mention') {
     return `@${ref}`;
   }
-  if (kind === 'file' && href.length > 0) {
+  if (kind === 'skill') {
+    return ref;
+  }
+  if (kind === 'file') {
+    if (href.length === 0) {
+      return ref;
+    }
     return `[${refBasename(ref)}](${href})`;
   }
-  if (kind !== 'skill' && href.length > 0) {
-    return `${ref} (${kind} id: ${href})`;
+  if (href.length === 0) {
+    return ref;
   }
-  return ref;
+  return entityMarkdownLink(kind, ref, href);
 }
 function refBasename(ref: string): string {
   return ref.slice(ref.lastIndexOf('/') + 1);

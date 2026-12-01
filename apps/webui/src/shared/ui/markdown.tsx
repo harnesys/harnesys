@@ -1,7 +1,7 @@
 import hljs from 'highlight.js/lib/common';
 import { memo } from 'react';
 import type { Components } from 'react-markdown';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -21,6 +21,11 @@ const STREAM_REMARK: PluggableList = [remarkGfm];
 const FULL_REMARK: PluggableList = [remarkGfm, remarkMath];
 const STREAM_REHYPE: PluggableList = [];
 const FULL_REHYPE: PluggableList = [rehypeKatex];
+const APP_LINK_SCHEMES = ['entity:', 'mention:'];
+
+function markdownUrlTransform(url: string): string {
+  return APP_LINK_SCHEMES.some((scheme) => url.startsWith(scheme)) ? url : defaultUrlTransform(url);
+}
 
 const MarkdownBlock = memo(function MarkdownBlock({
   text,
@@ -41,6 +46,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
       remarkPlugins={remarkPlugins}
       rehypePlugins={rehypePlugins}
       components={components}
+      urlTransform={markdownUrlTransform}
     >
       {text}
     </ReactMarkdown>

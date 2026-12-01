@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Agent, AgentStatus } from '@/entities/agent';
 import { AgentRecordAvatar, statusLabel } from '@/entities/agent';
 import { useAgentHasUnread, useAgentLiveStatus } from '@/features/desk';
+import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
@@ -33,6 +34,11 @@ export function AgentCard({
       selected={selected}
       className="pl-1"
       data-unread={hasUnread ? 'true' : 'false'}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'copy';
+        setEntityRefDrag(event.dataTransfer, { kind: 'agent', id: agent.id, name: agent.name });
+      }}
       leading={
         <span className="relative inline-flex size-[18px] shrink-0 rounded-full">
           <AgentRecordAvatar agent={agent} className="size-[18px]" />

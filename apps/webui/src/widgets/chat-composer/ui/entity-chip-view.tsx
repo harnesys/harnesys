@@ -1,20 +1,10 @@
 import type { NodeViewProps } from '@tiptap/core';
 import { NodeViewWrapper } from '@tiptap/react';
-import {
-  AtSignIcon,
-  CalendarClockIcon,
-  HardDriveIcon,
-  type LucideIcon,
-  SquareKanbanIcon,
-  SquareTerminalIcon,
-  WebhookIcon,
-  XIcon,
-  ZapIcon,
-} from 'lucide-react';
+import { XIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { type EntityKind, isEntityKind, isValidEntityRef } from '@/shared/lib/entity-kinds';
 import { formatBytes } from '@/shared/lib/file-meta';
-import { FileTypeIcon } from '@/shared/ui/icons';
-import { type EntityKind, isEntityKind, isValidEntityRef } from '../model/entity-kinds';
+import { EntityChipIcon } from '@/shared/ui/entity-chip';
 import { getPendingFile } from '../model/pending-files';
 
 export function EntityChipView(props: NodeViewProps) {
@@ -115,21 +105,3 @@ function entityChipTitle(kind: EntityKind, ref: string, href: string): string {
 function entityChipLabel(kind: EntityKind, ref: string): string {
   return kind === 'mention' ? `@${ref}` : ref;
 }
-
-function EntityChipIcon({ kind, ref }: { kind: EntityKind; ref: string }) {
-  if (kind === 'file') {
-    return <FileTypeIcon name={ref} size="xs" />;
-  }
-  const Icon = ENTITY_ICONS[kind];
-  return <Icon className="size-3 shrink-0 text-muted-foreground" />;
-}
-
-const ENTITY_ICONS: Record<Exclude<EntityKind, 'file'>, LucideIcon> = {
-  skill: ZapIcon,
-  terminal: SquareTerminalIcon,
-  source: HardDriveIcon,
-  board: SquareKanbanIcon,
-  schedule: CalendarClockIcon,
-  webhook: WebhookIcon,
-  mention: AtSignIcon,
-};

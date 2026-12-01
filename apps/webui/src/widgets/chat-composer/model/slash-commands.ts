@@ -1,5 +1,5 @@
 import { compactThread } from '@/features/compact-thread';
-import type { EntityKind } from './entity-kinds';
+import type { EntityKind } from '@/shared/lib/entity-kinds';
 export interface SlashCommandContext {
   threadId: string;
 }

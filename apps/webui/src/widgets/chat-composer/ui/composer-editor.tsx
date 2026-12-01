@@ -17,12 +17,12 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { isValidEntityRef } from '@/shared/lib/entity-kinds';
 import { type DraggedEntity, parseEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { parseFileRefDrag } from '@/shared/lib/file-ref-drag';
 import { type ComposerPayload, serializeComposerDoc } from '../model/composer-doc';
 import { clearComposerDraft, readComposerDraft, saveComposerDraft } from '../model/composer-drafts';
 import { fileItems } from '../model/composer-providers';
-import { isValidEntityRef } from '../model/entity-kinds';
 import type { FileOption } from '../model/file-source';
 import { $insertInlineEntity, InlineEntityNode } from '../model/inline-entity-node';
 import { filterMentions, type MentionOption } from '../model/mention-source';

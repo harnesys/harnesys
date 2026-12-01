@@ -19,6 +19,7 @@ import {
   useAgentsDisplayStore,
 } from '@/features/desk/model/agents-display.store';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
+import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -239,6 +240,11 @@ function InlineThreadRow({
       className="pl-2"
       testId={`agent-thread-${thread.id}`}
       selected={selected}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'copy';
+        setEntityRefDrag(event.dataTransfer, { kind: 'thread', id: thread.id, name: thread.title });
+      }}
       leading={
         <ThreadKindIcon
           kind={thread.kind}

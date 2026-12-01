@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelectedAgent } from '@/features/desk';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { effectiveSkillsQuery } from '@/shared/api/org-skills';
-import { isValidEntityRef } from './entity-kinds';
+import { isValidEntityRef } from '@/shared/lib/entity-kinds';
 export interface SkillOption {
   name: string;
   description: string;

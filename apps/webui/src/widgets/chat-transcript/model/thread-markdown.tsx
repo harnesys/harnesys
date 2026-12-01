@@ -5,8 +5,10 @@ import { AgentAvatar, AgentRecordAvatar, initialsFromName, useAgentStore } from 
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { useFileLinkComponents } from '@/features/ide';
 import { useUserColor } from '@/shared/api/members';
+import { parseEntityHref } from '@/shared/lib/entity-ref-link';
 import { markMentions, mentionHandle, mentionSlugOf } from '@/shared/lib/markdown-mentions';
 import { cn } from '@/shared/lib/utils';
+import { EntityChip } from '@/shared/ui/entity-chip';
 import { Markdown } from '@/shared/ui/markdown';
 import { UserAvatar } from '@/shared/ui/user-avatar';
 
@@ -47,6 +49,16 @@ export function useThreadMarkdownComponents(threadId?: string): Components {
   const members = membersOf(thread);
   return {
     a: (props) => {
+      const entity = parseEntityHref(props.href);
+      if (entity) {
+        return (
+          <EntityChip
+            kind={entity.kind}
+            label={entityLabel(props.children)}
+            title={`${entity.kind} id: ${entity.id}`}
+          />
+        );
+      }
       const slug = mentionSlugOf(props.href);
       if (!slug) {
         return FileLinkAnchor ? (
@@ -105,6 +117,13 @@ export function ThreadMarkdown({
       components={components}
     />
   );
+}
+
+function entityLabel(children: ReactNode): string {
+  if (Array.isArray(children)) {
+    return children.map((child) => String(child)).join('');
+  }
+  return children === undefined || children === null ? '' : String(children);
 }
 
 function MentionUserAvatar({ member }: { member: MentionMember }) {

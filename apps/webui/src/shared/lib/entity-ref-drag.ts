@@ -1,6 +1,23 @@
 export const ENTITY_REF_MIME = 'application/x-harnesys-entity-ref';
 
-export type DraggedEntityKind = 'terminal' | 'source' | 'board' | 'schedule' | 'webhook';
+export type DraggedEntityKind =
+  | 'terminal'
+  | 'source'
+  | 'board'
+  | 'schedule'
+  | 'webhook'
+  | 'agent'
+  | 'thread';
+
+const DRAGGED_ENTITY_KINDS: readonly DraggedEntityKind[] = [
+  'terminal',
+  'source',
+  'board',
+  'schedule',
+  'webhook',
+  'agent',
+  'thread',
+];
 
 export interface DraggedEntity {
   kind: DraggedEntityKind;
@@ -9,7 +26,11 @@ export interface DraggedEntity {
 }
 
 export function setEntityRefDrag(dataTransfer: DataTransfer, entity: DraggedEntity): void {
-  dataTransfer.setData(ENTITY_REF_MIME, JSON.stringify(entity));
+  dataTransfer.setData(ENTITY_REF_MIME, JSON.stringify({ ...entity, name: dragName(entity.name) }));
+}
+
+function dragName(name: string): string {
+  return name.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
 export function parseEntityRefDrag(dataTransfer: DataTransfer): DraggedEntity | null {
@@ -33,13 +54,7 @@ export function parseEntityRefDrag(dataTransfer: DataTransfer): DraggedEntity | 
 }
 
 function isDraggedEntityKind(value: unknown): value is DraggedEntityKind {
-  return (
-    value === 'terminal' ||
-    value === 'source' ||
-    value === 'board' ||
-    value === 'schedule' ||
-    value === 'webhook'
-  );
+  return DRAGGED_ENTITY_KINDS.some((kind) => kind === value);
 }
 
 function isNonEmptyString(value: unknown): value is string {

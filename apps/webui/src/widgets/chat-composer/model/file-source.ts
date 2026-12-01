@@ -7,7 +7,7 @@ import { useThreadEvents } from '@/features/desk';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { listSourceFilesTree, sourceFilesTreeQueryKey } from '@/shared/api/files';
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
-import { isValidEntityRef } from './entity-kinds';
+import { isValidEntityRef } from '@/shared/lib/entity-kinds';
 export type FileOptionSource = 'upload' | 'attachment' | 'source';
 export interface FileOption {
   ref: string;
