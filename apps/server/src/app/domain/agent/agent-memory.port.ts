@@ -1,10 +1,12 @@
 import type { MemoryTraceRow } from '@harnesys/contracts';
 import type {
   MemoryRecord,
+  MemoryRecordSource,
   MemoryScopeId,
   PinRecord,
   PinUpsertInput,
   SemanticListQuery,
+  SemanticScope,
   SemanticUpdateInput,
   SemanticUpsertInput,
 } from 'harnesys';
@@ -103,6 +105,92 @@ export abstract class AgentPromotionStorePort {
     threshold: number,
   ): Promise<PromotionCandidate[]>;
   abstract applyPromotions(input: PromotionApplyInput): Promise<void>;
+}
+
+export interface MemoryFactSnapshot {
+  id: string;
+  text: string;
+  key: string | null;
+  importance: number;
+}
+
+export interface ConsolidationCursorSnapshot {
+  lastRunId: string;
+  lastSeq: number;
+}
+
+export interface ConsolidationSnapshot {
+  cursor?: ConsolidationCursorSnapshot;
+  presentedFacts: MemoryFactSnapshot[];
+}
+
+export interface ReflectionSnapshot {
+  lastReflectedAt?: string;
+  sessionFacts: MemoryFactSnapshot[];
+  longFacts: MemoryFactSnapshot[];
+}
+
+export interface MemoryFactWriteInput {
+  text: string;
+  scope: SemanticScope;
+  key?: string;
+  threadId?: string;
+  source: MemoryRecordSource;
+  importance?: number;
+}
+
+export interface MemoryFactUpdateWrite extends MemoryFactWriteInput {
+  action: 'update';
+  factId: string;
+}
+
+export interface MemoryFactInsertWrite extends MemoryFactWriteInput {
+  action: 'add' | 'supersede';
+  supersedes?: string;
+}
+
+export type MemoryFactWrite = MemoryFactUpdateWrite | MemoryFactInsertWrite;
+
+export interface ConsolidationApplyInput {
+  orgId: string;
+  agentName: string;
+  threadId: string;
+  facts: MemoryFactWrite[];
+  cursor: {
+    lastRunId: string;
+    lastSeq: number;
+    updatedAt: string;
+  };
+  afterCommit?: (wrote: AppliedMemoryFact[]) => void;
+}
+
+export interface ReflectionApplyInput {
+  orgId: string;
+  agentName: string;
+  facts: MemoryFactWrite[];
+  reflectedAt: string;
+  afterCommit?: (wrote: AppliedMemoryFact[]) => void;
+}
+
+export interface AppliedMemoryFact {
+  factId: string;
+  action: 'added' | 'updated';
+  text: string;
+}
+
+export abstract class AgentMemoryConsolidationPort {
+  abstract threadAgentId(orgId: string, threadId: string): Promise<string | undefined>;
+  abstract snapshot(
+    orgId: string,
+    agentName: string,
+    threadId: string,
+  ): Promise<ConsolidationSnapshot>;
+  abstract apply(input: ConsolidationApplyInput): Promise<AppliedMemoryFact[]>;
+}
+
+export abstract class AgentMemoryReflectionPort {
+  abstract snapshotReflection(orgId: string, agentName: string): Promise<ReflectionSnapshot>;
+  abstract applyReflection(input: ReflectionApplyInput): Promise<AppliedMemoryFact[]>;
 }
 
 export interface MemoryEmbeddingPin {

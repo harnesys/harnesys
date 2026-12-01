@@ -1,9 +1,7 @@
 import { parseMemoryPolicy } from '@harnesys/contracts';
-import { and, desc, eq, isNull } from 'drizzle-orm';
 import {
   type Logger,
   MEMORY_EXTRACTION_MAX_EVENTS,
-  MEMORY_RECONCILE_FACTS_LIMIT,
   type ModelBinding,
   type ModelQuotaPort,
   type ModelsPort,
@@ -12,26 +10,25 @@ import {
   type SessionEvent,
 } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
+import type {
+  AgentMemoryConsolidationPort,
+  AppliedMemoryFact,
+} from '../../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
-import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
-import { OrgMemoryConsolidationStore } from '../../../infra/memory/org-memory-consolidation.store.ts';
-import type { OrgSqliteDb } from '../../../infra/org-sqlite/org-sqlite-session.ts';
-import { memoryFactsTable } from '../../../infra/org-sqlite/schema/agent-memory.ts';
-import { threadAgentsTable } from '../../../infra/org-sqlite/schema/threads.ts';
 import { packsFromConfig } from '../../../infra/runtime/agent-definition.mapper.ts';
-import { OrgSemanticPort } from '../../../infra/runtime/packs/org-semantic.port.ts';
 import { parseExtractionFacts } from './consolidate-thread-model.helpers.ts';
 import {
   type AgentModelCoords,
   type AgentModelCoordsResolver,
   type AppliedCounts,
   appendConsolidationEvents,
-  applyFactDecisions,
+  appliedCountsOf,
   type ConsolidateModelCoordsResolver,
   completeOnce,
-  emptyCounts,
   extractionPrompt,
   type FactContextRow,
+  type FactDecisionPlan,
+  planFactDecisions,
   reconcilePrompt,
   resolveCoords,
   usageOf,
@@ -46,12 +43,11 @@ import { PromoteFactsUseCase } from './promote-facts.use-case.ts';
 import { ReflectThreadUseCase } from './reflect-thread.use-case.ts';
 
 export interface ConsolidateThreadDeps {
-  db: OrgSqliteDb;
+  memory: AgentMemoryConsolidationPort;
   models: ModelsPort;
   events: RunEventStore;
   agents: AgentRegistryPort;
   logger: Logger;
-  embeddings?: EmbeddingsPort;
   agentModelCoords?: AgentModelCoordsResolver;
   consolidateModelCoords?: ConsolidateModelCoordsResolver;
   quota?: ModelQuotaPort;
@@ -59,14 +55,20 @@ export interface ConsolidateThreadDeps {
   promote?: PromoteFactsUseCase;
 }
 
-export class ConsolidateThreadUseCase {
-  private readonly semantic: OrgSemanticPort;
-  private readonly cursors: OrgMemoryConsolidationStore;
+interface ApplyInput {
+  orgId: string;
+  agent: AgentRecord;
+  threadId: string;
+  runId: string;
+  context: FactContextRow[];
+  candidates: MemoryCandidate[];
+  decisions: ConsolidationDecision[];
+  cursor: { lastRunId: string; lastSeq: number };
+  usage: ModelUsage;
+}
 
-  constructor(private readonly deps: ConsolidateThreadDeps) {
-    this.semantic = new OrgSemanticPort(deps.db, deps.embeddings);
-    this.cursors = new OrgMemoryConsolidationStore(deps.db);
-  }
+export class ConsolidateThreadUseCase {
+  constructor(private readonly deps: ConsolidateThreadDeps) {}
 
   async execute(orgId: string, threadId: string, runId: string): Promise<void> {
     try {
@@ -82,7 +84,7 @@ export class ConsolidateThreadUseCase {
   }
 
   private async run(orgId: string, threadId: string, runId: string): Promise<void> {
-    const agent = this.agentOf(orgId, threadId);
+    const agent = await this.agentOf(orgId, threadId);
     if (agent === undefined) {
       return;
     }
@@ -90,7 +92,8 @@ export class ConsolidateThreadUseCase {
     if (policy?.consolidate === false) {
       return;
     }
-    const pending = await this.pendingOf(orgId, agent, threadId);
+    const prepared = await this.pendingOf(orgId, agent, threadId);
+    const pending = prepared.pending;
     if (pending.length === 0) {
       return;
     }
@@ -147,27 +150,23 @@ export class ConsolidateThreadUseCase {
       threadId,
       runId,
       candidates,
+      context: prepared.context,
       usage,
     });
     if (decisions === undefined) {
       return;
     }
-    const counts = await this.apply(orgId, agent, threadId, candidates, decisions);
     const last = window.consumed[window.consumed.length - 1];
-    appendConsolidationEvents(this.deps.events, {
+    const counts = await this.apply({
+      orgId,
+      agent,
       threadId,
       runId,
-      agentId: agent.id,
-      counts,
+      context: prepared.context,
+      candidates,
+      decisions,
+      cursor: { lastRunId: last?.runId ?? '', lastSeq: last?.seq ?? 0 },
       usage,
-    });
-    this.cursors.save({
-      orgId,
-      agentName: agent.name,
-      threadId,
-      lastRunId: last?.runId ?? '',
-      lastSeq: last?.seq ?? 0,
-      updatedAt: new Date().toISOString(),
     });
     await this.chainMemoryPasses({ orgId, agent, threadId, runId, counts });
   }
@@ -204,17 +203,12 @@ export class ConsolidateThreadUseCase {
     });
   }
 
-  private agentOf(orgId: string, threadId: string): AgentRecord | undefined {
-    const member = this.deps.db
-      .select()
-      .from(threadAgentsTable)
-      .where(eq(threadAgentsTable.threadId, threadId))
-      .limit(1)
-      .get();
-    if (!member) {
+  private async agentOf(orgId: string, threadId: string): Promise<AgentRecord | undefined> {
+    const agentId = await this.deps.memory.threadAgentId(orgId, threadId);
+    if (agentId === undefined) {
       return undefined;
     }
-    const agent = this.deps.agents.findById(orgId, member.agentId);
+    const agent = this.deps.agents.findById(orgId, agentId);
     if (!agent || agent.level === 'delegate') {
       return undefined;
     }
@@ -228,10 +222,17 @@ export class ConsolidateThreadUseCase {
     orgId: string,
     agent: AgentRecord,
     threadId: string,
-  ): Promise<SessionEvent[]> {
-    const cursor = this.cursors.find(orgId, agent.name, threadId);
+  ): Promise<{ pending: SessionEvent[]; context: FactContextRow[] }> {
+    const snapshot = await this.deps.memory.snapshot(orgId, agent.name, threadId);
     const threadEvents = await this.deps.events.listByThread(threadId);
-    return pendingEventsOf(threadEvents, cursor);
+    return {
+      pending: pendingEventsOf(threadEvents, snapshot.cursor),
+      context: snapshot.presentedFacts.map((row) => ({
+        id: row.id,
+        text: row.text,
+        key: row.key,
+      })),
+    };
   }
 
   private async decideOf(input: {
@@ -242,15 +243,15 @@ export class ConsolidateThreadUseCase {
     threadId: string;
     runId: string;
     candidates: MemoryCandidate[];
+    context: FactContextRow[];
     usage: ModelUsage;
   }): Promise<ConsolidationDecision[] | undefined> {
     if (input.candidates.length === 0) {
       return [];
     }
-    const context = this.reconcileContextOf(input.orgId, input.agentName);
     const reconcile = await completeOnce(
       input.binding,
-      reconcilePrompt(input.candidates, context),
+      reconcilePrompt(input.candidates, input.context),
       this.deps.quota,
     );
     if (reconcile === undefined || reconcile.finishReason !== 'stop') {
@@ -268,47 +269,37 @@ export class ConsolidateThreadUseCase {
     return parseConsolidationVerdict(reconcile.text ?? '', input.candidates);
   }
 
-  private reconcileContextOf(orgId: string, agentName: string): FactContextRow[] {
-    return this.deps.db
-      .select({
-        id: memoryFactsTable.id,
-        text: memoryFactsTable.text,
-        key: memoryFactsTable.key,
-      })
-      .from(memoryFactsTable)
-      .where(
-        and(
-          eq(memoryFactsTable.orgId, orgId),
-          eq(memoryFactsTable.agentName, agentName),
-          eq(memoryFactsTable.scope, 'long'),
-          isNull(memoryFactsTable.supersededBy),
-        ),
-      )
-      .orderBy(desc(memoryFactsTable.updatedAt))
-      .limit(MEMORY_RECONCILE_FACTS_LIMIT)
-      .all();
-  }
-
-  private async apply(
-    orgId: string,
-    agent: AgentRecord,
-    threadId: string,
-    candidates: MemoryCandidate[],
-    decisions: ConsolidationDecision[],
-  ): Promise<AppliedCounts> {
-    const counts = emptyCounts();
-    await applyFactDecisions({
-      db: this.deps.db,
-      semantic: this.semantic,
-      scopeId: { orgId, agentName: agent.name, threadId },
-      context: this.reconcileContextOf(orgId, agent.name),
-      candidates,
-      decisions,
-      counts,
+  private async apply(input: ApplyInput): Promise<AppliedCounts> {
+    const plan: FactDecisionPlan = planFactDecisions({
+      context: input.context,
+      candidates: input.candidates,
+      decisions: input.decisions,
+      threadId: input.threadId,
       source: 'agent',
       scopeOf: (candidate) => candidate.scope,
     });
-    return counts;
+    const wrote = await this.deps.memory.apply({
+      orgId: input.orgId,
+      agentName: input.agent.name,
+      threadId: input.threadId,
+      facts: plan.writes,
+      cursor: { ...input.cursor, updatedAt: new Date().toISOString() },
+      afterCommit: (applied) => this.emitEvents(input, plan, applied),
+    });
+    return appliedCountsOf(plan, wrote);
+  }
+
+  private emitEvents(input: ApplyInput, plan: FactDecisionPlan, wrote: AppliedMemoryFact[]): void {
+    const counts = appliedCountsOf(plan, wrote);
+    queueMicrotask(() => {
+      appendConsolidationEvents(this.deps.events, {
+        threadId: input.threadId,
+        runId: input.runId,
+        agentId: input.agent.id,
+        counts,
+        usage: input.usage,
+      });
+    });
   }
 }
 

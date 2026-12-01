@@ -73,6 +73,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       agents: this.agents,
       transactions,
       promotions: this.promotions,
+      layout: this.layout,
     };
     this.log = logger.child('memory-crawler');
   }

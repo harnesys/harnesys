@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm';
 import {
   type CallModelResult,
   callModel,
@@ -14,9 +13,11 @@ import {
   type SessionEvent,
 } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
-import type { OrgSqliteDb } from '../../../infra/org-sqlite/org-sqlite-session.ts';
-import { memoryFactsTable } from '../../../infra/org-sqlite/schema/agent-memory.ts';
-import { OrgSemanticPort } from '../../../infra/runtime/packs/org-semantic.port.ts';
+import type {
+  AppliedMemoryFact,
+  MemoryFactWrite,
+  MemoryFactWriteInput,
+} from '../../../domain/agent/agent-memory.port.ts';
 import { compactEvents, numberAt } from './consolidate-thread-model.helpers.ts';
 import { type ConsolidationDecision, type MemoryCandidate } from './consolidation-decisions.ts';
 
@@ -36,23 +37,123 @@ export interface FactContextRow {
   key: string | null;
 }
 
-export interface AppliedFactRow {
-  factId: string;
-  action: 'added' | 'updated';
-  text: string;
-}
-
 export interface AppliedCounts {
   added: number;
   updated: number;
   superseded: number;
   skipped: number;
   supersededPairs: Array<{ factId: string; supersededById: string }>;
-  wrote: AppliedFactRow[];
+  wrote: AppliedMemoryFact[];
 }
 
-export function emptyCounts(): AppliedCounts {
-  return { added: 0, updated: 0, superseded: 0, skipped: 0, supersededPairs: [], wrote: [] };
+export interface FactDecisionPlan {
+  writes: MemoryFactWrite[];
+  added: number;
+  updated: number;
+  skipped: number;
+}
+
+interface FactDecisionInput {
+  context: FactContextRow[];
+  candidates: MemoryCandidate[];
+  decisions: ConsolidationDecision[];
+  threadId?: string;
+  source: MemoryRecordSource;
+  scopeOf: (candidate: MemoryCandidate) => SemanticScope;
+}
+
+type PlannedDecision =
+  | { kind: 'skipped' }
+  | { kind: 'added' | 'updated' | 'superseded'; write: MemoryFactWrite };
+
+export function planFactDecisions(input: FactDecisionInput): FactDecisionPlan {
+  const plan: FactDecisionPlan = { writes: [], added: 0, updated: 0, skipped: 0 };
+  for (const decision of input.decisions) {
+    const planned = planDecision(input, decision);
+    if (planned === undefined) {
+      continue;
+    }
+    if (planned.kind === 'skipped') {
+      plan.skipped += 1;
+      continue;
+    }
+    plan.writes.push(planned.write);
+    if (planned.kind === 'added') {
+      plan.added += 1;
+    }
+    if (planned.kind === 'updated') {
+      plan.updated += 1;
+    }
+  }
+  return plan;
+}
+
+function planDecision(
+  input: FactDecisionInput,
+  decision: ConsolidationDecision,
+): PlannedDecision | undefined {
+  const candidate = input.candidates[decision.index];
+  if (candidate === undefined) {
+    return undefined;
+  }
+  if (decision.action === 'noop') {
+    return { kind: 'skipped' };
+  }
+  const write = writeBaseOf(input, decision, candidate);
+  const existing = existingFactOf(input, decision);
+  if (decision.action === 'update' && existing !== null) {
+    return { kind: 'updated', write: { ...write, action: 'update', factId: existing.id } };
+  }
+  if (decision.action === 'supersede' && existing !== null) {
+    return {
+      kind: 'superseded',
+      write: { ...write, action: 'supersede', supersedes: existing.id },
+    };
+  }
+  return { kind: 'added', write: { ...write, action: 'add' } };
+}
+
+function writeBaseOf(
+  input: FactDecisionInput,
+  decision: ConsolidationDecision,
+  candidate: MemoryCandidate,
+): MemoryFactWriteInput {
+  return {
+    text: decision.text ?? candidate.text,
+    scope: input.scopeOf(candidate),
+    ...(candidate.key === undefined ? {} : { key: candidate.key }),
+    threadId: input.threadId,
+    source: input.source,
+    importance: decision.importance ?? candidate.importance,
+  };
+}
+
+function existingFactOf(
+  input: FactDecisionInput,
+  decision: ConsolidationDecision,
+): FactContextRow | null {
+  if (decision.action !== 'update' && decision.action !== 'supersede') {
+    return null;
+  }
+  return presentedFactOf(input.context, decision.existingId);
+}
+
+export function appliedCountsOf(plan: FactDecisionPlan, wrote: AppliedMemoryFact[]): AppliedCounts {
+  const supersededPairs = plan.writes.flatMap((write, index) => {
+    const result = wrote[index];
+    if (write.action !== 'supersede' || write.supersedes === undefined || result === undefined) {
+      return [];
+    }
+    return [{ factId: write.supersedes, supersededById: result.factId }];
+  });
+  return {
+    added: plan.added,
+    updated: plan.updated,
+    superseded: supersededPairs.length,
+    skipped: plan.skipped,
+    supersededPairs,
+    wrote,
+  };
 }
 
 export interface ConsolidationEventInput {
@@ -169,87 +270,6 @@ export function reconcilePrompt(candidates: MemoryCandidate[], context: FactCont
   return `${MEMORY_RECONCILE_RUBRIC}\n\nCandidates (JSON):\n${JSON.stringify(
     candidates,
   )}\n\nExisting facts (JSON):\n${JSON.stringify(context)}`;
-}
-
-export interface ReflectFactRow {
-  id: string;
-  text: string;
-  key: string | null;
-  importance: number;
-}
-
-export interface FactWriteInput {
-  db: OrgSqliteDb;
-  semantic: OrgSemanticPort;
-  scopeId: { orgId: string; agentName: string; threadId?: string };
-  context: FactContextRow[];
-  candidates: MemoryCandidate[];
-  decisions: ConsolidationDecision[];
-  counts: AppliedCounts;
-  source: MemoryRecordSource;
-  scopeOf: (candidate: MemoryCandidate) => SemanticScope;
-}
-
-export async function applyFactDecisions(input: FactWriteInput): Promise<void> {
-  for (const decision of input.decisions) {
-    const candidate = input.candidates[decision.index];
-    if (candidate === undefined) {
-      continue;
-    }
-    await applyFactDecision(input, decision, candidate);
-  }
-}
-
-async function applyFactDecision(
-  input: FactWriteInput,
-  decision: ConsolidationDecision,
-  candidate: MemoryCandidate,
-): Promise<void> {
-  const { counts, context } = input;
-  if (decision.action === 'noop') {
-    counts.skipped += 1;
-    return;
-  }
-  const text = decision.text ?? candidate.text;
-  const importance = decision.importance ?? candidate.importance;
-  const existing =
-    decision.action === 'update' || decision.action === 'supersede'
-      ? presentedFactOf(context, decision.existingId)
-      : null;
-  if (decision.action === 'update' && existing !== null) {
-    await input.semantic.update(input.scopeId, { id: existing.id, text });
-    setFactImportance(input.db, existing.id, importance);
-    counts.updated += 1;
-    counts.wrote.push({ factId: existing.id, action: 'updated', text });
-    return;
-  }
-  const created = await input.semantic.upsert(input.scopeId, {
-    scope: input.scopeOf(candidate),
-    text,
-    ...(candidate.key === undefined ? {} : { key: candidate.key }),
-    threadId: input.scopeId.threadId,
-    source: input.source,
-  });
-  setFactImportance(input.db, created.id, importance);
-  counts.wrote.push({ factId: created.id, action: 'added', text });
-  if (decision.action === 'supersede' && existing !== null) {
-    input.db
-      .update(memoryFactsTable)
-      .set({ supersededBy: created.id })
-      .where(eq(memoryFactsTable.id, existing.id))
-      .run();
-    counts.superseded += 1;
-    counts.supersededPairs.push({ factId: existing.id, supersededById: created.id });
-    return;
-  }
-  counts.added += 1;
-}
-
-function setFactImportance(db: OrgSqliteDb, id: string, importance: number | undefined): void {
-  if (importance === undefined) {
-    return;
-  }
-  db.update(memoryFactsTable).set({ importance }).where(eq(memoryFactsTable.id, id)).run();
 }
 
 function presentedFactOf(

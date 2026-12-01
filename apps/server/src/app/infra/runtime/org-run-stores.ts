@@ -10,6 +10,7 @@ import type { ParkFileRuntime } from '../../domain/approval/park-observer.ts';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
+import { AgentMemoryPassAdapter } from '../agent-memory/agent-memory-pass.adapter.ts';
 import { AgentPromotionAdapter } from '../agent-memory/agent-promotion.adapter.ts';
 import {
   decisionModelIdOf,
@@ -222,6 +223,7 @@ function buildConsolidationUseCase(
   });
   const agentModelCoords = modelCoordsOf(deps);
   const quota = deps.modelQuotaFactory?.forOrg(deps.orgId);
+  const memory = new AgentMemoryPassAdapter(deps.layout, deps.transactions, embeddings);
   const promotions = new AgentPromotionAdapter(deps.layout, deps.transactions);
   const consolidateModelCoords = (modelId: string) => {
     const model = deps.models.findById(deps.orgId, modelId);
@@ -231,22 +233,20 @@ function buildConsolidationUseCase(
       : undefined;
   };
   return new ConsolidateThreadUseCase({
-    db: session.db,
+    memory,
     models: modelsPort,
     events: runEvents,
     agents: deps.agents,
     logger: CONSOLE_LOGGER,
     ...(quota ? { quota } : {}),
-    embeddings,
     agentModelCoords,
     consolidateModelCoords,
     reflect: new ReflectThreadUseCase({
-      db: session.db,
+      memory,
       models: modelsPort,
       events: runEvents,
       logger: CONSOLE_LOGGER,
       ...(quota ? { quota } : {}),
-      embeddings,
       episodic: new OrgEpisodicPort(session.db),
       agentModelCoords,
       consolidateModelCoords,

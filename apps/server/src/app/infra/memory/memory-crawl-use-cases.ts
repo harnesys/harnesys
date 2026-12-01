@@ -8,11 +8,13 @@ import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import { AgentMemoryPassAdapter } from '../agent-memory/agent-memory-pass.adapter.ts';
 import type { OrgSqliteDb, OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
 import { OrgEpisodicPort } from '../runtime/packs/org-episodic.port.ts';
 import { immediateEventsOf } from './immediate-run-events.ts';
@@ -25,6 +27,7 @@ export interface MemoryUseCaseDeps {
   readonly agents: AgentRegistryPort;
   readonly promotions: AgentPromotionStorePort;
   readonly transactions: OrgTransactionPort;
+  readonly layout: HostFsLayoutPort;
 }
 
 export function promoteUseCaseOf(
@@ -55,13 +58,17 @@ export function reflectUseCaseOf(
   session: OrgSqliteHandle,
   quota: ModelQuotaPort | undefined,
 ): ReflectThreadUseCase {
+  const memory = new AgentMemoryPassAdapter(
+    deps.layout,
+    deps.transactions,
+    embeddingsOf(deps, orgId, session),
+  );
   return new ReflectThreadUseCase({
-    db: session.db,
+    memory,
     models: createOrgModelsPort(orgId, deps.providers, deps.models, deps.secrets),
     events: immediateEventsOf(orgId, session, deps.transactions),
     logger: CONSOLE_LOGGER,
     ...(quota ? { quota } : {}),
-    embeddings: embeddingsOf(deps, orgId, session),
     episodic: new OrgEpisodicPort(session.db),
     agentModelCoords: (agent: AgentRecord) => coordsOf(deps, orgId, agent.modelId),
     consolidateModelCoords: (modelId: string) => coordsOf(deps, orgId, modelId),
@@ -80,14 +87,18 @@ export function consolidateUseCaseOf(
   session: OrgSqliteHandle,
   wiring: ConsolidateWiring,
 ): ConsolidateThreadUseCase {
+  const memory = new AgentMemoryPassAdapter(
+    deps.layout,
+    deps.transactions,
+    embeddingsOf(deps, orgId, session),
+  );
   return new ConsolidateThreadUseCase({
-    db: session.db,
+    memory,
     models: createOrgModelsPort(orgId, deps.providers, deps.models, deps.secrets),
     events: immediateEventsOf(orgId, session, deps.transactions),
     agents: deps.agents,
     logger: CONSOLE_LOGGER,
     ...(wiring.quota ? { quota: wiring.quota } : {}),
-    embeddings: embeddingsOf(deps, orgId, session),
     agentModelCoords: (agent: AgentRecord) => coordsOf(deps, orgId, agent.modelId),
     consolidateModelCoords: (modelId: string) => coordsOf(deps, orgId, modelId),
     reflect: wiring.reflect,

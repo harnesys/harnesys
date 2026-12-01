@@ -1,8 +1,8 @@
 # Persistence layer: SQLite and Postgres
 
 Status: phase 0 (section 5) and P1 (section 4.1) are implemented on this branch, and the P2
-run-event and run-lifecycle paths (including the lifecycle `claim`/`renewLease` writes) are
-migrated; the remaining P2 domains and P3 and later are proposals. Decided:
+run-event, run-lifecycle, and memory consolidation/reflection paths are migrated; the remaining P2
+domains and P3 and later are proposals. Decided:
 delivery shape is `docker compose` with a bundled Postgres (section 9), all persistence lives in
 one Postgres database scoped by `org_id` (sections 7 and 10), the query layer is Kysely
 (section 3), and production moves to Postgres by a clean deploy plus an import of the exported
@@ -185,13 +185,16 @@ connection-scoped; the store arrives through DI instead of the static
 `TransactionStore.init(dataSource)`, with a module-level binding only for the decorator, which
 cannot reach the container.
 
-P2 deviations, accepted: `openIdentity()` is deferred to P3 with its first consumer; the memory
-pass still performs its own database work outside the accessor across model calls in the
-consolidate and reflect paths, which P2.4 closes by splitting prepare/decide/apply phases; the
-promote path now reads candidates and applies pending promotions plus traces through
-`AgentPromotionStorePort` in one transaction (promotion approval already runs through the store);
-and the P0.5 teardown must close the writer and the reader and delete the `-wal`/`-shm` sidecars
-when an org database is replaced.
+P2 deviations, accepted: `openIdentity()` is deferred to P3 with its first consumer; and the P0.5
+teardown must close the writer and the reader and delete the `-wal`/`-shm` sidecars when an org
+database is replaced.
+
+The memory passes read a per-thread snapshot through
+`AgentMemoryConsolidationPort`/`AgentMemoryReflectionPort` before model calls, compute embeddings
+before the write transaction, and apply facts, vectors, supersede markers, and cursors in one
+transaction per pass through `AgentMemoryPassAdapter`. The promote path reads candidates and applies
+pending promotions plus traces through `AgentPromotionStorePort` in one transaction (promotion
+approval already runs through the store).
 
 ### 4.2 Single-writer assumptions audit (P2, before the Postgres provider)
 
@@ -558,7 +561,9 @@ transaction-scoped writer. In the run lifecycle, `get`, `activeByThread`, `child
 `listClaimable`, `listDueTimers`, `listWaitingAwait`, and `listStaleRunning` read through Kysely,
 and `claim`/`renewLease` are single-statement Kysely writes that resolve the ambient `trx` inside a
 unit of work and the root writer outside it; `create`/`transition` keep the Drizzle write path until
-the run-event write conversion.
+the run-event write conversion. The memory consolidation and reflection paths read through their
+domain ports and write facts, vectors, and cursors under one `runInTransaction` per pass; embeddings
+run before the transaction starts.
 
 ### 11.1 Checkers and automated fixes
 
@@ -616,7 +621,6 @@ Debt found while migrating, to close by P4:
 | `org_id` is missing on `runs`, `run_events`, `usage`, `thread_log_deletions`, `thread_message_queue` | schema | P3 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
-| Memory use cases run direct database statements between model calls; `consolidate`/`reflect` still do, while `promote` reads candidates and applies promotions plus traces through `AgentPromotionStorePort` in one transaction | `consolidate-thread`/`reflect-thread` use cases | P2.4 |
 | Run lifecycle `create`/`transition` still read back and write through Drizzle | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P2.4 |
 | `appendWithinTx` is Drizzle-only, so the run-event write path cannot move to Kysely yet | `sqlite-run-events.adapter.ts`, `run-events-*.ts` | P2.4 |
 | The worker-claim guard has a Kysely and a Drizzle form in one owner; the Drizzle form remains for `recover-orphaned-runs.ts` | `worker-claims.ts` | P4 |

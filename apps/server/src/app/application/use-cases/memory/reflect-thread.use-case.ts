@@ -1,12 +1,10 @@
 import { parseMemoryPolicy } from '@harnesys/contracts';
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import {
   type CallModelResult,
   type EpisodicHit,
   type EpisodicPort,
   type Logger,
   MEMORY_REFLECT_EPISODIC_LIMIT,
-  MEMORY_REFLECT_FACTS_LIMIT,
   MEMORY_REFLECT_RUBRIC,
   type ModelQuotaPort,
   type ModelsPort,
@@ -14,23 +12,16 @@ import {
   type RunEventStore,
 } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
-import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
-import { OrgMemoryReflectStore } from '../../../infra/memory/org-memory-reflect.store.ts';
-import type { OrgSqliteDb } from '../../../infra/org-sqlite/org-sqlite-session.ts';
-import {
-  type MemoryFactRow,
-  memoryFactsTable,
-} from '../../../infra/org-sqlite/schema/agent-memory.ts';
-import { OrgSemanticPort } from '../../../infra/runtime/packs/org-semantic.port.ts';
+import type { AgentMemoryReflectionPort } from '../../../domain/agent/agent-memory.port.ts';
 import {
   type AgentModelCoords,
   type AgentModelCoordsResolver,
   type AppliedCounts,
   appendConsolidationEvents,
-  applyFactDecisions,
+  appliedCountsOf,
   type ConsolidateModelCoordsResolver,
   completeOnce,
-  emptyCounts,
+  planFactDecisions,
   resolveCoords,
   usageOf,
 } from './consolidate-thread-model.ts';
@@ -39,11 +30,10 @@ import { type MemoryCandidate, parseConsolidationVerdict } from './consolidation
 const HOUR_MS = 3_600_000;
 
 export interface ReflectThreadDeps {
-  db: OrgSqliteDb;
+  memory: AgentMemoryReflectionPort;
   models: ModelsPort;
   events: RunEventStore;
   logger: Logger;
-  embeddings?: EmbeddingsPort;
   episodic?: EpisodicPort;
   agentModelCoords?: AgentModelCoordsResolver;
   consolidateModelCoords?: ConsolidateModelCoordsResolver;
@@ -100,13 +90,7 @@ export function reflectDue(
 }
 
 export class ReflectThreadUseCase {
-  private readonly semantic: OrgSemanticPort;
-  private readonly reflects: OrgMemoryReflectStore;
-
-  constructor(private readonly deps: ReflectThreadDeps) {
-    this.semantic = new OrgSemanticPort(deps.db, deps.embeddings);
-    this.reflects = new OrgMemoryReflectStore(deps.db);
-  }
+  constructor(private readonly deps: ReflectThreadDeps) {}
 
   async execute(
     orgId: string,
@@ -135,15 +119,15 @@ export class ReflectThreadUseCase {
     if (policy?.reflect !== true) {
       return;
     }
-    const lastReflectedAt = this.reflects.find(orgId, agent.name);
-    if (!reflectDue(lastReflectedAt, nowMs, policy.reflectInterval ?? 24)) {
+    const snapshot = await this.deps.memory.snapshotReflection(orgId, agent.name);
+    if (!reflectDue(snapshot.lastReflectedAt, nowMs, policy.reflectInterval ?? 24)) {
       return;
     }
-    const sessionRows = this.factRowsOf(orgId, agent.name, 'session');
+    const sessionRows = snapshot.sessionFacts;
     if (sessionRows.length === 0) {
       return;
     }
-    const longRows = this.factRowsOf(orgId, agent.name, 'long');
+    const longRows = snapshot.longFacts;
     const episodic = await this.episodicHitsOf(orgId, agent.id);
     const resolved = resolveCoords(
       agent,
@@ -159,7 +143,7 @@ export class ReflectThreadUseCase {
       return;
     }
     const binding = await this.deps.models.get(resolved.coords.provider, resolved.coords.model);
-    const prompt = reflectPrompt(sessionRows.map(toPromptRow), episodic, longRows.map(toPromptRow));
+    const prompt = reflectPrompt(sessionRows, episodic, longRows);
     const result = await completeOnce(binding, prompt, this.deps.quota);
     if (result === undefined || result.finishReason !== 'stop') {
       this.deps.logger.warn('memory reflect llm failed', {
@@ -171,22 +155,29 @@ export class ReflectThreadUseCase {
     }
     const candidates = sessionRows.map(sessionCandidateOf);
     const decisions = parseConsolidationVerdict(result.text ?? '', candidates);
-    const counts = emptyCounts();
-    await applyFactDecisions({
-      db: this.deps.db,
-      semantic: this.semantic,
-      scopeId: { orgId, agentName: agent.name },
+    const plan = planFactDecisions({
       context: longRows,
       candidates,
       decisions,
-      counts,
       source: 'compaction',
       scopeOf: () => 'long',
     });
-    this.reflects.save(orgId, agent.name, new Date(nowMs).toISOString());
-    if (origin !== undefined) {
-      this.appendEvent(origin, agent, counts, resolved.coords, result);
-    }
+    await this.deps.memory.applyReflection({
+      orgId,
+      agentName: agent.name,
+      facts: plan.writes,
+      reflectedAt: new Date(nowMs).toISOString(),
+      ...(origin === undefined
+        ? {}
+        : {
+            afterCommit: (wrote) => {
+              const counts = appliedCountsOf(plan, wrote);
+              queueMicrotask(() =>
+                this.appendEvent(origin, agent, counts, resolved.coords, result),
+              );
+            },
+          }),
+    });
   }
 
   private appendEvent(
@@ -218,30 +209,9 @@ export class ReflectThreadUseCase {
       limit: MEMORY_REFLECT_EPISODIC_LIMIT,
     });
   }
-
-  private factRowsOf(orgId: string, agentName: string, scope: 'session' | 'long'): MemoryFactRow[] {
-    return this.deps.db
-      .select()
-      .from(memoryFactsTable)
-      .where(
-        and(
-          eq(memoryFactsTable.orgId, orgId),
-          eq(memoryFactsTable.agentName, agentName),
-          eq(memoryFactsTable.scope, scope),
-          isNull(memoryFactsTable.supersededBy),
-        ),
-      )
-      .orderBy(desc(memoryFactsTable.updatedAt), asc(memoryFactsTable.id))
-      .limit(MEMORY_REFLECT_FACTS_LIMIT)
-      .all();
-  }
 }
 
-function toPromptRow(row: MemoryFactRow): ReflectFactRow {
-  return { id: row.id, text: row.text, key: row.key, importance: row.importance };
-}
-
-function sessionCandidateOf(row: MemoryFactRow): MemoryCandidate {
+function sessionCandidateOf(row: ReflectFactRow): MemoryCandidate {
   return {
     text: row.text,
     scope: 'session',
