@@ -603,6 +603,31 @@ the touched adapter regresses by more than 20% against the pre-slice number. Kys
 compile step per statement and a microtask per call; the read loop and the batch benchmark are how
 that cost is kept visible.
 
+### 11.4 P2.1 preconditions
+
+Kysely on a single connection has two failure modes that the driver cannot fix from inside, both
+verified against Kysely 0.29.9:
+
+- A root-handle query issued inside a Kysely transaction deadlocks on Kysely's internal
+  `ConnectionMutex` (`supportsMultipleConnections=false`); there is no timeout and the org's
+  connection stays bricked. Rule: inside a transaction only the transaction handle is used. Ports
+  that run on Kysely receive an executor resolved from the ambient scope, never the root handle.
+- The P1 `OrgTransactionStore` and Kysely are two transaction owners on one connection. Kysely work
+  fired inside a P1 transaction silently joins it, and a P1 transaction started inside a Kysely
+  transaction fails with a raw `cannot start a transaction within a transaction`. Rule: one owner.
+  `OrgTransactionStore` owns the Kysely transaction, registers the `trx` in the ambient scope, and
+  adapters resolve `trx` from there. Drizzle statements inside that transaction are allowed only as
+  plain statements; a Drizzle `db.transaction` inside it is a second `BEGIN` and stays forbidden
+  until the group commit is ported.
+
+Also recorded for the port: `numAffectedRows` and `insertId` are bigints, and `insertId` is the
+implicit rowid, not the primary key on TEXT-PK tables; a malformed statement throws a plain `Error`
+without `.code` (only step errors are `SQLiteError`); `streamQuery` yields one row per result until
+it is rewritten to honor `chunkSize`; `destroy()` is never called on the shared instance.
+
+Before the first Kysely consumer lands, add a bounded query timeout plugin that turns a mis-scoped
+root query into a coded error instead of a hang.
+
 ## 12. Acceptance
 
 - Ten concurrent agent runs for ten minutes, then twenty-five: `append` p95 under 20 ms, event
