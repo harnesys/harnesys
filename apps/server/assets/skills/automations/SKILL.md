@@ -42,8 +42,10 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
 `harnesys.scheduler:schedules:missed`).
 
 1. `automation_events` — the catalog: every entry carries `name` and `source`
-   (`"platform"`, or `{ addonId, available }` for add-on events, which add their declared
-   `title`). `available: false` means the declaring add-on is disabled: a pattern hitting
+   (`"platform"`, or `{ addonId, available }` for add-on events). `title`/`description`
+   appear when the declaration carries them — platform entries document a payload worth
+   explaining there (e.g. `platform:sources:changed` lists `kind`/`fileKind`/`changedPath`).
+   `available: false` means the declaring add-on is disabled: a pattern hitting
    only those events never fires until it is enabled again. List here first — never guess
    names.
 2. `automation_create` with `config` `{ events, filters? }`: `events` is a

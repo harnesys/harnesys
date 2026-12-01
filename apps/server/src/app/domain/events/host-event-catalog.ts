@@ -7,6 +7,8 @@ export interface HostEventDefinition {
   name: string;
   version: number;
   payload: z.ZodType;
+  title?: string;
+  description?: string;
   dedup?: EventDedup;
 }
 
@@ -282,6 +284,9 @@ export const HOST_EVENT_CATALOG: readonly HostEventDefinition[] = [
   {
     name: 'platform:sources:changed',
     version: 1,
+    title: 'Source changed',
+    description:
+      'Registry change of a source (kind "registry"), or a file change inside a locally materialized source root (kind "fs" with fileKind "create" | "change" | "delete" and changedPath relative to the source root). Subscribe with filters like { "kind": "fs", "changedPath": { "glob": "runs/*/manifest.json" } } to wake on specific files.',
     payload: sourceChangedPayload,
     dedup: { byOccurrence: true },
   },

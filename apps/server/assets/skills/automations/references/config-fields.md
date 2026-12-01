@@ -78,6 +78,20 @@ stores it. Its two fields:
   or a glob (`{"fileKind": {"glob": "*.md"}}`), all paths ANDed. Invalid JSON is
   accepted at save but matches nothing afterwards (the server log carries the reason).
 
+Source file watcher: `platform:sources:changed` fires for registry changes and for files
+inside a locally materialized source (`kind: "fs"`, `fileKind: create|change|delete`,
+`changedPath` relative to the source root). Watch one pattern, not the whole worktree:
+
+```json
+{
+  "events": "platform:sources:changed",
+  "filters": "{\"kind\": \"fs\", \"changedPath\": {\"glob\": \"runs/*/manifest.json\"}}"
+}
+```
+
+Writes made by the same run that consumes the trigger also fire this event — guard the
+target thread against loops, and mind the `perDay` limit on large batches.
+
 Limits are platform-owned here: `{ perDay: 200, throttleSec: 1 }` default. Dedup runs
 per instance on the identity from the event declaration (`dedup.fields` dot-paths, else
 one fire per occurrence), inside the 7-day fire journal window.

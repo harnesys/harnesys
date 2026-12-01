@@ -21,6 +21,12 @@ export class EventCatalogAdapter extends EventCatalogPort {
   override list(orgId: string): EventCatalogEntry[] {
     const entries: EventCatalogEntry[] = HOST_EVENT_CATALOG.map((definition) => {
       const entry: EventCatalogEntry = { name: definition.name, source: 'platform' };
+      if (definition.title !== undefined) {
+        entry.title = definition.title;
+      }
+      if (definition.description !== undefined) {
+        entry.description = definition.description;
+      }
       if (definition.dedup !== undefined) {
         entry.dedup = definition.dedup;
       }

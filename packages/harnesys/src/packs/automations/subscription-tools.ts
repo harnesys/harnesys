@@ -18,7 +18,7 @@ export function createSubscriptionTools(deps: SubscriptionToolsDeps): ToolDefini
     tool('automation_events', {
       group: 'automations',
       description:
-        'Event catalog for platform subscriptions — the menu automation_create subscribes to. Every entry: name (namespace:domain:event, e.g. platform:issues:changed) and source ("platform" or { addonId, available }); title and description appear only on add-on entries, platform entries carry neither; source.available false means the add-on that declares the event is disabled, so a subscription pattern hitting only those events never fires. Patterns are globs over the full event name: * matches anywhere in the name, including across ":" segments — platform:*, platform:issues:*, acme.github:pulls:*, *:*:failed. List here before creating or editing a subscription.',
+        'Event catalog for platform subscriptions — the menu automation_create subscribes to. Every entry: name (namespace:domain:event, e.g. platform:issues:changed) and source ("platform" or { addonId, available }); title and description appear when the declaration carries them (source.available false means the add-on that declares the event is disabled, so a subscription pattern hitting only those events never fires). Patterns are globs over the full event name: * matches anywhere in the name, including across ":" segments — platform:*, platform:issues:*, acme.github:pulls:*, *:*:failed. List here before creating or editing a subscription.',
       input: { type: 'object' },
       execute: () =>
         runGuard(async () => ({ items: await deps.automations.events(deps.resolveScope().orgId) })),

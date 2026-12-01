@@ -132,16 +132,19 @@ Each org has an in-process event bus carrying namespaced events, `namespace:doma
 The `platform` namespace is reserved for the host catalog — run lifecycle
 (`platform:runs:started|finished|failed|parked|cleared`), `platform:issues:changed|deleted|execution-settled`,
 `platform:approvals:requested|decided|cancelled`, `platform:threads:created`, and
-apps/accounts/addons/config/permissions/dashboards/sources lifecycle (authoritative list:
-`apps/server/src/app/domain/events/host-event-catalog.ts`, with the per-event dedup hints).
+apps/accounts/addons/config/permissions/dashboards lifecycle plus `platform:sources:changed`
+(source registry changes and file changes inside a locally materialized source:
+`kind: "fs"` with `fileKind: create|change|delete` and `changedPath`; authoritative list:
+`apps/server/src/app/domain/events/host-event-catalog.ts`, with payload titles,
+descriptions and the per-event dedup hints).
 Add-on events are namespaced by the add-on id: `${addonId}:${domain}:${name}`. Declaration
 is the only door: an `event` contribution in the manifest admits the name to the catalog,
 an undeclared emit is dropped with a server warning, and events of a disabled add-on are
 listed as unavailable and never fire a subscription until it is enabled again.
 
 Agents consume it through the `automations` pack without any add-on:
-`automation_events` lists the catalog (`{ name, source }`, add-on entries add their
-declared `title` and availability),
+`automation_events` lists the catalog (`{ name, source }` plus `title`/`description`
+when declared, platform or add-on),
 `automation_create` without `addonId`/`kind` creates a platform `subscription` (config
 `{ events: comma-separated glob patterns, filters? }`, target = thread wake or notify
 channel), and `automation_fires` reads the per-fire journal (7 days):
