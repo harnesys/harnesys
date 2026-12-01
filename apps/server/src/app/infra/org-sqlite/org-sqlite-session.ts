@@ -2,7 +2,9 @@ import { Database } from 'bun:sqlite';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { activeOrgTransactionDb } from '../persistence/transaction/active-org-transaction.ts';
+import { AsyncTransactionUnsupportedException } from '../../domain/persistence/transaction.error.ts';
+import { currentTransactionScope } from '../../domain/persistence/transaction-context.ts';
+import { activeOrgTransaction } from '../persistence/transaction/active-org-transaction.ts';
 import { configureSqlite } from '../sqlite/configure-sqlite.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
 import * as knowledgeSchema from './schema/index.ts';
@@ -32,7 +34,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string): void {
   ensuredOrgPaths.add(path);
 }
 
-function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
+export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
   const path = layout.orgDbPath(orgId);
   const cached = orgHandles.get(path);
   if (cached !== undefined) {
@@ -50,16 +52,12 @@ function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSqliteHand
   return handle;
 }
 
-export function openOrgSqlite(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
-  return orgSqliteHandle(layout, orgId);
+function resolveOrgHandle(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
+  return activeOrgTransaction(orgId) ?? orgSqliteHandle(layout, orgId);
 }
 
-function resolveOrgDb(layout: HostFsLayoutPort, orgId: string): OrgSqliteDb {
-  const transactionDb = activeOrgTransactionDb(orgId);
-  if (transactionDb !== undefined) {
-    return transactionDb;
-  }
-  return orgSqliteHandle(layout, orgId).db;
+export function openOrgSqlite(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
+  return resolveOrgHandle(layout, orgId);
 }
 
 export function withOrgSqlite<T>(
@@ -67,7 +65,7 @@ export function withOrgSqlite<T>(
   orgId: string,
   fn: (db: OrgSqliteDb) => T,
 ): T {
-  return fn(resolveOrgDb(layout, orgId));
+  return fn(resolveOrgHandle(layout, orgId).db);
 }
 
 export async function withOrgSqliteAsync<T>(
@@ -75,19 +73,14 @@ export async function withOrgSqliteAsync<T>(
   orgId: string,
   fn: (db: OrgSqliteDb) => Promise<T>,
 ): Promise<T> {
-  return await fn(resolveOrgDb(layout, orgId));
+  if (currentTransactionScope()?.orgId === orgId) {
+    throw new AsyncTransactionUnsupportedException(orgId);
+  }
+  return await fn(resolveOrgHandle(layout, orgId).db);
 }
 
 export function invalidateOrgSqliteCache(layout: HostFsLayoutPort, orgId: string): void {
   const path = layout.orgDbPath(orgId);
   orgHandles.delete(path);
   ensuredOrgPaths.delete(path);
-}
-
-export function closeOrgSqliteHandles(): void {
-  for (const handle of orgHandles.values()) {
-    handle.sqlite.close();
-  }
-  orgHandles.clear();
-  ensuredOrgPaths.clear();
 }

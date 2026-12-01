@@ -18,7 +18,12 @@ import {
 import { exit } from '../../../domain/persistence/transactional.decorator.ts';
 import { sqliteClient } from '../../knowledge/sqlite-client.ts';
 import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
-import { withOrgSqlite } from '../../org-sqlite/org-sqlite-session.ts';
+import {
+  invalidateOrgSqliteCache,
+  openOrgSqlite,
+  withOrgSqlite,
+  withOrgSqliteAsync,
+} from '../../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence-provider.ts';
 import { SqlitePersistenceProvider } from '../sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from './org-transaction.store.ts';
@@ -52,6 +57,10 @@ function countInFile(path: string): number {
   }
 }
 
+function insertInto(db: OrgSqliteDb, value: string): void {
+  sqliteClient(db).query('INSERT INTO tx_probe (value) VALUES (?)').run(value);
+}
+
 function captureError(work: () => unknown): unknown {
   try {
     work();
@@ -61,13 +70,17 @@ function captureError(work: () => unknown): unknown {
   return undefined;
 }
 
-async function captureRejection(work: () => Promise<unknown>): Promise<unknown> {
+async function captureThrown(work: () => unknown): Promise<unknown> {
   try {
     await work();
   } catch (error) {
     return error;
   }
   return undefined;
+}
+
+function expectErrorCode(error: unknown, code: string): void {
+  expect((error as { readonly errorCode?: string }).errorCode).toBe(code);
 }
 
 describe('OrgTransactionStore', () => {
@@ -86,9 +99,7 @@ describe('OrgTransactionStore', () => {
   }
 
   function insertRow(orgId: string, value: string): void {
-    withOrgSqlite(layout, orgId, (db) => {
-      sqliteClient(db).query('INSERT INTO tx_probe (value) VALUES (?)').run(value);
-    });
+    withOrgSqlite(layout, orgId, (db) => insertInto(db, value));
   }
 
   beforeEach(async () => {
@@ -104,9 +115,10 @@ describe('OrgTransactionStore', () => {
     }
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     for (const session of sessions.values()) {
-      await session.close();
+      invalidateOrgSqliteCache(layout, session.orgId);
+      session.sqlite.close();
     }
     sessions.clear();
     rmSync(home, { recursive: true, force: true });
@@ -124,7 +136,7 @@ describe('OrgTransactionStore', () => {
   });
 
   test('a thrown body rolls back every write', async () => {
-    const error = await captureRejection(() =>
+    const error = await captureThrown(() =>
       store.runInTransaction(ORG_A, () => {
         insertRow(ORG_A, 'first');
         insertRow(ORG_A, 'second');
@@ -139,11 +151,11 @@ describe('OrgTransactionStore', () => {
 
   test('a nested same-org call reuses the open transaction', async () => {
     const spy = spyOn(sessionOf(ORG_A).sqlite, 'exec');
-    const nested: Array<Promise<number>> = [];
+    const values: Array<number | Promise<number>> = [];
     try {
       await store.runInTransaction(ORG_A, () => {
         insertRow(ORG_A, 'outer');
-        nested.push(
+        values.push(
           store.runInTransaction(ORG_A, () => {
             insertRow(ORG_A, 'inner');
             return 1;
@@ -151,11 +163,7 @@ describe('OrgTransactionStore', () => {
         );
         return 0;
       });
-      const [inner] = nested;
-      if (inner === undefined) {
-        throw new Error('nested transaction was not started');
-      }
-      expect(await inner).toBe(1);
+      expect(values).toEqual([1]);
       expect(spy.mock.calls.filter((call) => call[0] === 'BEGIN IMMEDIATE')).toHaveLength(1);
       expect(spy.mock.calls.filter((call) => call[0] === 'COMMIT')).toHaveLength(1);
     } finally {
@@ -165,8 +173,49 @@ describe('OrgTransactionStore', () => {
     expect(countInFile(layout.orgDbPath(ORG_A))).toBe(2);
   });
 
+  test('a throwing nested body rolls back the outer transaction', async () => {
+    const error = await captureThrown(() =>
+      store.runInTransaction(ORG_A, () => {
+        insertRow(ORG_A, 'outer');
+        store.runInTransaction(ORG_A, () => {
+          insertRow(ORG_A, 'inner');
+          throw new Error('inner boom');
+        });
+        return 'committed';
+      }),
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) {
+      expect(error.message).toBe('inner boom');
+    }
+    expect(countInFile(layout.orgDbPath(ORG_A))).toBe(0);
+    expect(countRows(sessionOf(ORG_A).db)).toBe(0);
+  });
+
+  test('withOrgSqliteAsync inside a body is rejected and writes nothing', async () => {
+    const pending: Array<Promise<unknown>> = [];
+    const error = await captureThrown(() =>
+      store.runInTransaction(ORG_A, () => {
+        insertRow(ORG_A, 'kept');
+        pending.push(
+          captureThrown(() =>
+            withOrgSqliteAsync(layout, ORG_A, async (db) => insertInto(db, 'orphan')),
+          ),
+        );
+        throw new Error('boom');
+      }),
+    );
+    const [asyncError] = await Promise.all(pending);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(asyncError).toBeInstanceOf(AsyncTransactionUnsupportedException);
+    expectErrorCode(asyncError, 'ASYNC_TRANSACTION_UNSUPPORTED');
+    expect(countInFile(layout.orgDbPath(ORG_A))).toBe(0);
+  });
+
   test('a thenable body is rejected and rolled back', async () => {
-    const error = await captureRejection(() =>
+    const error = await captureThrown(() =>
       store.runInTransaction(ORG_A, async () => {
         insertRow(ORG_A, 'async');
         return 'value';
@@ -174,9 +223,6 @@ describe('OrgTransactionStore', () => {
     );
 
     expect(error).toBeInstanceOf(AsyncTransactionUnsupportedException);
-    if (error instanceof AsyncTransactionUnsupportedException) {
-      expect(error.errorCode).toBe('ASYNC_TRANSACTION_UNSUPPORTED');
-    }
     expect(countInFile(layout.orgDbPath(ORG_A))).toBe(0);
   });
 
@@ -195,13 +241,11 @@ describe('OrgTransactionStore', () => {
     );
 
     expect(error).toBeInstanceOf(TransactionHandleExpiredException);
-    if (error instanceof TransactionHandleExpiredException) {
-      expect(error.errorCode).toBe('TRANSACTION_HANDLE_EXPIRED');
-    }
+    expectErrorCode(error, 'TRANSACTION_HANDLE_EXPIRED');
   });
 
   test('a scope whose transaction already ended is rejected', async () => {
-    const error = await captureRejection(() =>
+    const error = await captureThrown(() =>
       store.runInTransaction(ORG_A, () => {
         sessionOf(ORG_A).sqlite.exec('COMMIT');
         return withOrgSqlite(layout, ORG_A, (db) => countRows(db));
@@ -209,6 +253,25 @@ describe('OrgTransactionStore', () => {
     );
 
     expect(error).toBeInstanceOf(TransactionHandleExpiredException);
+  });
+
+  test('a body that commits itself fails with TRANSACTION_HANDLE_EXPIRED and frees the org', async () => {
+    const error = await captureThrown(() =>
+      store.runInTransaction(ORG_A, () => {
+        insertRow(ORG_A, 'manual');
+        sessionOf(ORG_A).sqlite.exec('COMMIT');
+        return 'committed';
+      }),
+    );
+
+    expect(error).toBeInstanceOf(TransactionHandleExpiredException);
+    expectErrorCode(error, 'TRANSACTION_HANDLE_EXPIRED');
+    const result = await store.runInTransaction(ORG_A, () => {
+      insertRow(ORG_A, 'after');
+      return 'ok';
+    });
+    expect(result).toBe('ok');
+    expect(countInFile(layout.orgDbPath(ORG_A))).toBe(2);
   });
 
   test('exit lets a callback scheduled inside the body read after commit', async () => {
@@ -230,8 +293,8 @@ describe('OrgTransactionStore', () => {
     expect(await deferred).toBe(1);
   });
 
-  test('a transaction cannot touch another org and neither file keeps a row', async () => {
-    const error = await captureRejection(() =>
+  test('a transaction cannot touch another org through withOrgSqlite', async () => {
+    const error = await captureThrown(() =>
       store.runInTransaction(ORG_A, () => {
         insertRow(ORG_A, 'a');
         return withOrgSqlite(layout, ORG_B, (db) => countRows(db));
@@ -239,23 +302,44 @@ describe('OrgTransactionStore', () => {
     );
 
     expect(error).toBeInstanceOf(CrossOrgTransactionException);
-    if (error instanceof CrossOrgTransactionException) {
-      expect(error.errorCode).toBe('CROSS_ORG_TRANSACTION');
-    }
+    expectErrorCode(error, 'CROSS_ORG_TRANSACTION');
     expect(countInFile(layout.orgDbPath(ORG_A))).toBe(0);
     expect(countInFile(layout.orgDbPath(ORG_B))).toBe(0);
   });
 
+  test('openOrgSqlite for another org inside a transaction is rejected', async () => {
+    const error = await captureThrown(() =>
+      store.runInTransaction(ORG_A, () => {
+        insertRow(ORG_A, 'a');
+        return openOrgSqlite(layout, ORG_B);
+      }),
+    );
+
+    expect(error).toBeInstanceOf(CrossOrgTransactionException);
+    expect(countInFile(layout.orgDbPath(ORG_A))).toBe(0);
+  });
+
   test('a scope-less caller cannot read while the org is held', async () => {
-    const error = await captureRejection(() =>
+    const error = await captureThrown(() =>
       store.runInTransaction(ORG_A, () =>
         exit(() => withOrgSqlite(layout, ORG_A, (db) => countRows(db))),
       ),
     );
 
     expect(error).toBeInstanceOf(ConcurrentOrgTransactionException);
-    if (error instanceof ConcurrentOrgTransactionException) {
-      expect(error.errorCode).toBe('ORG_TRANSACTION_IN_PROGRESS');
-    }
+    expectErrorCode(error, 'ORG_TRANSACTION_IN_PROGRESS');
+  });
+
+  test('a second concurrent transaction for one org is rejected without waiting', async () => {
+    const first = store.runInTransaction(ORG_A, () => {
+      insertRow(ORG_A, 'first');
+      return 'first';
+    });
+    const error = await captureThrown(() => store.runInTransaction(ORG_A, () => 'second'));
+
+    expect(error).toBeInstanceOf(ConcurrentOrgTransactionException);
+    expectErrorCode(error, 'ORG_TRANSACTION_IN_PROGRESS');
+    expect(await first).toBe('first');
+    expect(countInFile(layout.orgDbPath(ORG_A))).toBe(1);
   });
 });

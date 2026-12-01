@@ -65,3 +65,14 @@ export class MissingTransactionPortException extends DomainException {
     );
   }
 }
+
+export class TransactionPortReboundException extends DomainException {
+  constructor() {
+    super(
+      'TRANSACTION_PORT_REBOUND',
+      'Org transaction port is already bound to another instance',
+      undefined,
+      500,
+    );
+  }
+}

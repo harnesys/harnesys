@@ -1,6 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { OrgTransactionPort } from './org-transaction.port.ts';
-import { MissingTransactionPortException } from './transaction.error.ts';
+import {
+  MissingTransactionPortException,
+  TransactionPortReboundException,
+} from './transaction.error.ts';
 
 export interface TransactionScope {
   readonly orgId: string;
@@ -27,6 +30,12 @@ export function exitTransactionScope<T>(work: () => T): T {
 }
 
 export function bindOrgTransactions(port: OrgTransactionPort): void {
+  if (boundPort === port) {
+    return;
+  }
+  if (boundPort !== undefined) {
+    throw new TransactionPortReboundException();
+  }
   boundPort = port;
 }
 

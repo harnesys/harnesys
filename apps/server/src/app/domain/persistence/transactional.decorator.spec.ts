@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import type { RunInTransactionOptions } from './org-transaction.port.ts';
+import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { OrgTransactionPort } from './org-transaction.port.ts';
-import { MissingTransactionOrgException } from './transaction.error.ts';
+import {
+  MissingTransactionOrgException,
+  TransactionPortReboundException,
+} from './transaction.error.ts';
 import {
   bindOrgTransactions,
   createTransactionScope,
@@ -10,75 +12,111 @@ import {
 } from './transaction-context.ts';
 import { exit, Transactional } from './transactional.decorator.ts';
 
-interface TransactionCall {
-  readonly orgId: string;
-  readonly options: RunInTransactionOptions | undefined;
-}
-
 class RecordingTransactionPort extends OrgTransactionPort {
-  readonly calls: TransactionCall[] = [];
+  readonly calls: string[] = [];
 
-  override async runInTransaction<T>(
-    orgId: string,
-    work: () => T,
-    options?: RunInTransactionOptions,
-  ): Promise<T> {
-    this.calls.push({ orgId, options });
+  override runInTransaction<T>(orgId: string, work: () => T): T {
+    this.calls.push(orgId);
     return work();
   }
 }
 
 class OrgScopedUseCase {
-  @Transactional({ isolation: 'serializable' })
-  async run(input: { orgId: string }): Promise<string> {
+  @Transactional()
+  run(input: { orgId: string }): string {
     return input.orgId;
   }
 }
 
 class AnonymousUseCase {
   @Transactional()
-  async run(): Promise<string> {
+  run(): string {
     return 'ran';
   }
 }
 
-async function captureError(work: () => Promise<unknown>): Promise<unknown> {
+class EmptyOrgResolverUseCase {
+  @Transactional({ orgId: () => '' })
+  run(): string {
+    return 'ran';
+  }
+}
+
+const undefinedOrgId = (): string | undefined => undefined;
+
+class UndefinedOrgResolverUseCase {
+  @Transactional({ orgId: undefinedOrgId })
+  run(): string {
+    return 'ran';
+  }
+}
+
+function captureError(work: () => unknown): unknown {
   try {
-    await work();
+    work();
   } catch (error) {
     return error;
   }
   return undefined;
 }
 
-describe('Transactional', () => {
-  let port: RecordingTransactionPort;
+function expectMissingOrg(error: unknown, useCase: string): void {
+  expect(error).toBeInstanceOf(MissingTransactionOrgException);
+  if (error instanceof MissingTransactionOrgException) {
+    expect(error.errorCode).toBe('MISSING_TRANSACTION_ORG');
+    expect(error.status).toBe(500);
+    expect(error.message).toContain(useCase);
+  }
+}
 
-  beforeEach(() => {
-    port = new RecordingTransactionPort();
+describe('Transactional', () => {
+  const port = new RecordingTransactionPort();
+
+  beforeAll(() => {
     bindOrgTransactions(port);
   });
 
-  afterEach(() => {
-    bindOrgTransactions(new RecordingTransactionPort());
+  beforeEach(() => {
+    port.calls.length = 0;
   });
 
-  test('resolves the org from args[0] and forwards the isolation level', async () => {
-    const result = await new OrgScopedUseCase().run({ orgId: 'org-1' });
+  test('resolves the org from args[0] and returns the port value unwrapped', () => {
+    const result = new OrgScopedUseCase().run({ orgId: 'org-1' });
 
     expect(result).toBe('org-1');
-    expect(port.calls).toEqual([{ orgId: 'org-1', options: { isolation: 'serializable' } }]);
+    expect(result).not.toBeInstanceOf(Promise);
+    expect(port.calls).toEqual(['org-1']);
   });
 
-  test('rejects with MISSING_TRANSACTION_ORG when args[0] has no org id', async () => {
-    const error = await captureError(() => new AnonymousUseCase().run());
+  test('rejects with MISSING_TRANSACTION_ORG when args[0] has no org id', () => {
+    const error = captureError(() => new AnonymousUseCase().run());
 
-    expect(error).toBeInstanceOf(MissingTransactionOrgException);
+    expectMissingOrg(error, 'AnonymousUseCase.run');
     expect(port.calls).toHaveLength(0);
-    if (error instanceof MissingTransactionOrgException) {
-      expect(error.errorCode).toBe('MISSING_TRANSACTION_ORG');
+  });
+
+  test('rejects with MISSING_TRANSACTION_ORG when a custom resolver returns empty', () => {
+    const error = captureError(() => new EmptyOrgResolverUseCase().run());
+
+    expectMissingOrg(error, 'EmptyOrgResolverUseCase.run');
+    expect(port.calls).toHaveLength(0);
+  });
+
+  test('rejects with MISSING_TRANSACTION_ORG when a custom resolver returns undefined', () => {
+    const error = captureError(() => new UndefinedOrgResolverUseCase().run());
+
+    expectMissingOrg(error, 'UndefinedOrgResolverUseCase.run');
+    expect(port.calls).toHaveLength(0);
+  });
+
+  test('binds the same port twice and rejects a different one', () => {
+    expect(() => bindOrgTransactions(port)).not.toThrow();
+    const error = captureError(() => bindOrgTransactions(new RecordingTransactionPort()));
+
+    expect(error).toBeInstanceOf(TransactionPortReboundException);
+    if (error instanceof TransactionPortReboundException) {
+      expect(error.errorCode).toBe('TRANSACTION_PORT_REBOUND');
       expect(error.status).toBe(500);
-      expect(error.message).toContain('AnonymousUseCase.run');
     }
   });
 });

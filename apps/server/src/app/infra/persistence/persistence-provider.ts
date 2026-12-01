@@ -5,10 +5,8 @@ export interface OrgSession {
   readonly orgId: string;
   readonly db: OrgSqliteDb;
   readonly sqlite: Database;
-  close(): Promise<void>;
 }
 
 export abstract class PersistenceProvider {
   abstract openOrg(orgId: string): Promise<OrgSession>;
-  abstract close(): Promise<void>;
 }

@@ -1,4 +1,3 @@
-import type { Database } from 'bun:sqlite';
 import {
   ConcurrentOrgTransactionException,
   CrossOrgTransactionException,
@@ -6,19 +5,18 @@ import {
 } from '../../../domain/persistence/transaction.error.ts';
 import type { TransactionScope } from '../../../domain/persistence/transaction-context.ts';
 import { currentTransactionScope } from '../../../domain/persistence/transaction-context.ts';
-import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
+import type { OrgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 
 interface ActiveTransaction {
   readonly scope: TransactionScope;
-  readonly db: OrgSqliteDb;
-  readonly sqlite: Database;
+  readonly handle: OrgSqliteHandle;
 }
 
 const activeByScope = new Map<string, ActiveTransaction>();
 const scopeIdByOrg = new Map<string, string>();
 const claimedOrgs = new Set<string>();
 
-export function activeOrgTransactionDb(orgId: string): OrgSqliteDb | undefined {
+export function activeOrgTransaction(orgId: string): OrgSqliteHandle | undefined {
   const scope = currentTransactionScope();
   if (scope === undefined) {
     if (scopeIdByOrg.has(orgId)) {
@@ -30,18 +28,14 @@ export function activeOrgTransactionDb(orgId: string): OrgSqliteDb | undefined {
     throw new CrossOrgTransactionException(scope.orgId, orgId);
   }
   const active = activeByScope.get(scope.scopeId);
-  if (active === undefined || !active.sqlite.inTransaction) {
+  if (active === undefined || !active.handle.sqlite.inTransaction) {
     throw new TransactionHandleExpiredException(orgId);
   }
-  return active.db;
+  return active.handle;
 }
 
-export function registerActiveTransaction(
-  scope: TransactionScope,
-  db: OrgSqliteDb,
-  sqlite: Database,
-): void {
-  activeByScope.set(scope.scopeId, { scope, db, sqlite });
+export function registerActiveTransaction(scope: TransactionScope, handle: OrgSqliteHandle): void {
+  activeByScope.set(scope.scopeId, { scope, handle });
   scopeIdByOrg.set(scope.orgId, scope.scopeId);
 }
 

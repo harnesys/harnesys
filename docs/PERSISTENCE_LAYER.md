@@ -128,8 +128,9 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
 - `@Transactional()` wraps a use-case method in `store.runInTransaction(orgId, fn)`. A nested call
   reuses the active transaction when `orgId` matches and throws `CROSS_ORG_TRANSACTION` when it does
   not: no use case touches two orgs inside one transaction, and the error prevents lock-order
-  deadlocks. The decorator takes an optional isolation level; Postgres applies it, SQLite ignores it
-  because `BEGIN IMMEDIATE` is its only writable mode.
+  deadlocks. Reentry is synchronous and hands back the body's value, so a nested throw aborts the
+  outer transaction instead of becoming an unobservable rejection. Isolation levels are not part of
+  the P1 contract; Postgres adds them in P3.
 - `exit(fn)` runs callbacks scheduled from inside a transaction (timers, `queueMicrotask`, Cron)
   outside the context. A callback scheduled without it keeps the stale scope and fails with
   `TRANSACTION_HANDLE_EXPIRED` on its first statement.
@@ -143,6 +144,13 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
   on one shared connection an awaited gap lets an unrelated statement run inside the open `BEGIN`
   (verified against drizzle 0.45.3 and Bun 1.3.14). Async bodies need a per-org mutex plus an async
   accessor for every call site, so they land in P2 together with Kysely, not as a big-bang in P1.
+  For the same reason `withOrgSqliteAsync` throws inside a transaction: a promise resolved before
+  the commit would run its callback after the rollback. `openOrgSqlite` goes through the same
+  guard, so the addon adapters that still open a raw handle cannot bypass it.
+- While a transaction is open for an org, any other unit of work for that org fails fast with
+  `ORG_TRANSACTION_IN_PROGRESS` instead of reading uncommitted rows through the shared connection.
+  That includes reads. The separate WAL reader connection is the P2 fix; until then a transaction
+  must stay short.
 - Postgres provider (P3): a real `BEGIN` per callback at READ COMMITTED, async bodies allowed
   because each transaction owns a pooled connection; reentrant calls reuse the context.
 - `SqliteWorkerSession`: a callback cannot cross the worker boundary, so a transaction becomes a
@@ -164,7 +172,9 @@ connection-scoped; the store arrives through DI instead of the static
 cannot reach the container.
 
 P1 deviations, accepted: `openIdentity()` is deferred to P3 with its first consumer, the reader
-connection is deferred to P2, and P1 converts no `withOrgSqlite` call site.
+connection is deferred to P2, P1 converts no `withOrgSqlite` call site, and P1 ships the seam with no
+production consumer: `EnableAddonUseCase` cannot be atomic because it migrates the addon `data.db` on
+a second connection, so the first real consumer arrives in P2 with the domains that move to Kysely.
 
 ### 4.2 Single-writer assumptions audit (P2, before the Postgres provider)
 

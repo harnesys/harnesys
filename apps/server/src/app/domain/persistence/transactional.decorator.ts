@@ -1,12 +1,10 @@
-import type { TransactionIsolation } from './org-transaction.port.ts';
 import { MissingTransactionOrgException } from './transaction.error.ts';
 import { orgTransactions } from './transaction-context.ts';
 
 export { exitTransactionScope as exit } from './transaction-context.ts';
 
 export interface TransactionalOptions {
-  readonly isolation?: TransactionIsolation;
-  readonly orgId?: (args: readonly unknown[]) => string;
+  readonly orgId?: (args: readonly unknown[]) => string | undefined;
 }
 
 function isOrgScoped(value: unknown): value is { readonly orgId: string } {
@@ -19,12 +17,21 @@ function isOrgScoped(value: unknown): value is { readonly orgId: string } {
   );
 }
 
-function resolveDefaultOrgId(args: readonly unknown[], useCase: string): string {
+function defaultOrgId(args: readonly unknown[]): string | undefined {
   const first = args[0];
-  if (isOrgScoped(first)) {
-    return first.orgId;
+  return isOrgScoped(first) ? first.orgId : undefined;
+}
+
+function resolveOrgId(
+  resolver: ((args: readonly unknown[]) => string | undefined) | undefined,
+  args: readonly unknown[],
+  useCase: string,
+): string {
+  const resolved = resolver ? resolver(args) : defaultOrgId(args);
+  if (typeof resolved !== 'string' || resolved.length === 0) {
+    throw new MissingTransactionOrgException(useCase);
   }
-  throw new MissingTransactionOrgException(useCase);
+  return resolved;
 }
 
 export function Transactional(options?: TransactionalOptions): MethodDecorator {
@@ -36,11 +43,9 @@ export function Transactional(options?: TransactionalOptions): MethodDecorator {
     const useCase = `${target.constructor?.name ?? 'Unknown'}.${String(propertyKey)}`;
     const resolver = options?.orgId;
 
-    const wrapper = function (this: unknown, ...args: unknown[]): Promise<unknown> {
-      const orgId = resolver ? resolver(args) : resolveDefaultOrgId(args, useCase);
-      return orgTransactions().runInTransaction(orgId, () => original.apply(this, args), {
-        isolation: options?.isolation,
-      });
+    const wrapper = function (this: unknown, ...args: unknown[]): unknown {
+      const orgId = resolveOrgId(resolver, args, useCase);
+      return orgTransactions().runInTransaction(orgId, () => original.apply(this, args));
     };
 
     Object.defineProperty(wrapper, 'name', { value: original.name });

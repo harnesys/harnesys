@@ -1,10 +1,10 @@
 import type { Database } from 'bun:sqlite';
 import { Injectable } from '@harnesys/brix';
-import type { RunInTransactionOptions } from '../../../domain/persistence/org-transaction.port.ts';
 import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import {
   AsyncTransactionUnsupportedException,
   CrossOrgTransactionException,
+  TransactionHandleExpiredException,
 } from '../../../domain/persistence/transaction.error.ts';
 import type { TransactionScope } from '../../../domain/persistence/transaction-context.ts';
 import {
@@ -43,28 +43,39 @@ export class OrgTransactionStore extends OrgTransactionPort {
     super();
   }
 
-  override async runInTransaction<T>(
-    orgId: string,
-    work: () => T,
-    _options?: RunInTransactionOptions,
-  ): Promise<T> {
+  override runInTransaction<T>(orgId: string, work: () => T): T | Promise<T> {
     const ambient = currentTransactionScope();
     if (ambient !== undefined) {
       return this.runReentrant(orgId, ambient.orgId, work);
     }
     claimOrgTransaction(orgId);
     const scope = createTransactionScope(orgId);
-    try {
-      const session = await this.provider.openOrg(orgId);
-      return this.runScoped(scope, session, orgId, work);
-    } finally {
-      unregisterActiveTransaction(scope.scopeId);
-      releaseOrgTransaction(orgId);
-    }
+    return this.openScoped(scope, orgId, work);
   }
 
   exit<T>(work: () => T): T {
     return exitTransactionScope(work);
+  }
+
+  private openScoped<T>(scope: TransactionScope, orgId: string, work: () => T): Promise<T> {
+    return this.provider.openOrg(orgId).then(
+      (session) => {
+        try {
+          return this.runScoped(scope, session, orgId, work);
+        } finally {
+          this.finishScope(scope, orgId);
+        }
+      },
+      (error: unknown) => {
+        this.finishScope(scope, orgId);
+        throw error;
+      },
+    );
+  }
+
+  private finishScope(scope: TransactionScope, orgId: string): void {
+    unregisterActiveTransaction(scope.scopeId);
+    releaseOrgTransaction(orgId);
   }
 
   private runReentrant<T>(orgId: string, ambientOrgId: string, work: () => T): T {
@@ -84,13 +95,16 @@ export class OrgTransactionStore extends OrgTransactionPort {
     orgId: string,
     work: () => T,
   ): T {
-    const { sqlite, db } = session;
+    const { sqlite } = session;
     sqlite.exec('BEGIN IMMEDIATE');
-    registerActiveTransaction(scope, db, sqlite);
+    registerActiveTransaction(scope, session);
     try {
       const result = runInTransactionScope(scope, work);
       if (isThenable(result)) {
         throw new AsyncTransactionUnsupportedException(orgId);
+      }
+      if (!sqlite.inTransaction) {
+        throw new TransactionHandleExpiredException(orgId);
       }
       sqlite.exec('COMMIT');
       return result;
