@@ -261,6 +261,29 @@ the 4 ms flush, every `append` pays 0-4 ms of queue latency, an append on a clos
 with `run_event_seq_conflict`, and a nested `db.transaction()` on the shared handle is now a savepoint
 instead of a lock wait.
 
+### 5.2 Performance invariants
+
+These hold for every phase; a change that breaks one is a regression even if the tests pass.
+
+- One connection per store, opened by the registry, never per call and never per event. A second
+  `new Database(path)` for the same org outside the owner is a defect.
+- One Kysely instance per handle. Compiling a query per call is expected; connecting per call is
+  not. `destroy()` on our dialect is a no-op because the registry owns the lifetime.
+- Writes for one org batch into one transaction per window (group commit). A per-event transaction
+  is the pattern phase 0 removed.
+- Reads do not queue behind an open write transaction: the WAL reader connection is the P2 answer,
+  and readers inside a transaction use the transaction handle for read-your-writes.
+- Bun caches prepared statements per connection; we keep the connection, not a statement-per-call
+  design. Nothing builds a database handle, runs one statement, and drops it.
+- Postgres: one pool per process for the one database (section 10), sized from configuration, with
+  PgBouncer for large installs. No pool and no connection per request or per tenant.
+- Queues and buffers are bounded and reject on overflow with a coded error; no unbounded growth and
+  no silent drop.
+- Every phase ships the benchmark: `append` p95, event-loop p99, rejected appends, RSS, event
+  fidelity, and `integrity_check`. A phase that regresses `append` p95 by more than 25% does not
+  land (section 11.3).
+
+
 ### 5.1 Org teardown seam (P0.5, separate change)
 
 The registry drops the cached handle on invalidation. It does not close it: three production paths
@@ -536,6 +559,15 @@ Rules for P0 through P4:
    integration owner runs it on a clean tree after merges.
 5. Diff gate. Compare `git diff --stat` before and after the fix pass. A deletion larger than the
    change itself, or a drop in file count, blocks the commit and gets reviewed line by line.
+
+### 11.3 Phase performance gate
+
+Each P2-P4 slice runs `scripts/p0-bench.ts --minutes 1 --agents 10` before commit. The phase stops
+and the slice is reverted if `append` p95 rises above 11.4 ms (a 25% regression over the P0 9.1 ms),
+event-loop delay p99 rises above 10 ms, event fidelity or `integrity_check` fails, or a read loop on
+the touched adapter regresses by more than 20% against the pre-slice number. Kysely adds a query
+compile step per statement and a microtask per call; the read loop and the batch benchmark are how
+that cost is kept visible.
 
 ### 11.2 Migration hygiene
 
