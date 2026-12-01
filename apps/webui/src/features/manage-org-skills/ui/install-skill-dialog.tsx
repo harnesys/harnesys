@@ -1,33 +1,43 @@
 import type {
   DiscoverSkillsResponse,
   InstallSkillsBody,
-  SkillCandidate,
   SkillSearchHit,
 } from '@harnesys/contracts';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FolderGit2Icon, SearchIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
 import {
   discoverSkills,
   installSkills,
   orgSkillsQueryKey,
-  searchSkills,
+  skillSearchQuery,
 } from '@/shared/api/org-skills';
+import { useDebouncedValue } from '@/shared/lib/use-debounced-value';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import { Checkbox } from '@/shared/ui/checkbox';
-import { DialogFooter } from '@/shared/ui/dialog';
-import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
-import { Input } from '@/shared/ui/input';
+import { Spinner } from '@/shared/ui/spinner';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
+import type { InstallSkillStepValues } from '../model/install-skill-form';
 import {
-  emptyInstallSkillStep,
-  type InstallSkillStepValues,
-  installSkillStepSchema,
-  toDiscoverBody,
-} from '../model/install-skill-form';
+  findCandidateForHit,
+  isSearchableQuery,
+  type SkillSortMode,
+} from '../model/skill-registry';
+import { SkillRegistrySearch } from './skill-registry-search';
+import { SkillRepoReview } from './skill-repo-review';
+import { SkillRepoUrlForm } from './skill-repo-url-form';
+
+const SEARCH_DEBOUNCE_MS = 250;
+
+type SkillSourceTab = 'registry' | 'url';
+
+interface ScanTarget {
+  url: string;
+  ref?: string;
+  hit?: SkillSearchHit;
+}
 
 interface InstallSkillDialogData {
   orgId: string;
@@ -39,47 +49,24 @@ export function InstallSkillDialog({
 }: DialogComponentProps<boolean, InstallSkillDialogData>) {
   const orgId = data?.orgId ?? '';
   const queryClient = useQueryClient();
-  const form = useForm<InstallSkillStepValues>({
-    resolver: zodResolver(installSkillStepSchema),
-    defaultValues: emptyInstallSkillStep(),
-  });
+  const [tab, setTab] = useState<SkillSourceTab>('registry');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<SkillSortMode>('relevance');
+  const [target, setTarget] = useState<ScanTarget | null>(null);
   const [discovery, setDiscovery] = useState<DiscoverSkillsResponse | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<ReadonlyArray<SkillSearchHit>>([]);
-  const [degradedHint, setDegradedHint] = useState('');
+  const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
+  const search = useQuery(skillSearchQuery(debouncedQuery));
 
   const discover = useMutation({
-    mutationFn: (body: InstallSkillStepValues) => discoverSkills(orgId, toDiscoverBody(body)),
-    onSuccess: (result) => {
+    mutationFn: (scan: ScanTarget) =>
+      discoverSkills(orgId, scan.ref ? { url: scan.url, ref: scan.ref } : { url: scan.url }),
+    onSuccess: (result, scan) => {
       setDiscovery(result);
-      setSelected(new Set());
-    },
-    onError: (error) => {
-      toast.add({
-        title: error instanceof Error ? error.message : 'Could not scan the repository',
-      });
+      const picked = scan.hit ? findCandidateForHit(result.candidates, scan.hit) : undefined;
+      setSelected(picked ? new Set([picked.subPath]) : new Set());
     },
   });
-
-  const search = useMutation({
-    mutationFn: (q: string) => searchSkills(q),
-    onSuccess: (result) => {
-      setHits(result.results);
-      setDegradedHint(result.degraded ? (result.hint ?? 'Registry unavailable') : '');
-    },
-    onError: (error) => {
-      toast.add({
-        title: error instanceof Error ? error.message : 'Search failed',
-      });
-    },
-  });
-
-  const installFromHit = (hit: SkillSearchHit) => {
-    form.setValue('url', hit.installUrl);
-    toast.add({ title: `Scanning ${hit.source}…` });
-    discover.mutate({ url: hit.installUrl, ref: '' });
-  };
 
   const install = useMutation({
     mutationFn: (body: InstallSkillsBody) => installSkills(orgId, body),
@@ -107,78 +94,19 @@ export function InstallSkillDialog({
     },
   });
 
-  if (!discovery) {
-    return (
-      <form
-        className="flex min-h-0 flex-col gap-4"
-        onSubmit={form.handleSubmit((values) => {
-          toast.add({ title: 'Scanning repository…' });
-          discover.mutate(values);
-        })}
-      >
-        <FieldGroup className="min-h-0 overflow-y-auto">
-          <Field>
-            <FieldLabel htmlFor="install-skill-search">Search registry</FieldLabel>
-            <div className="flex gap-2">
-              <Input
-                id="install-skill-search"
-                placeholder="Skill name or keyword"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    search.mutate(query);
-                  }
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={query.trim().length < 2 || search.isPending}
-                onClick={() => search.mutate(query)}
-              >
-                {search.isPending ? 'Searching…' : 'Search'}
-              </Button>
-            </div>
-          </Field>
-          {degradedHint ? <p className="text-muted-foreground text-xs">{degradedHint}</p> : null}
-          {hits.length > 0 ? (
-            <SearchHits hits={hits} disabled={discover.isPending} onPick={installFromHit} />
-          ) : null}
-          <div className="flex items-center gap-3">
-            <span className="h-px flex-1 bg-border" />
-            <span className="text-muted-foreground text-xs uppercase">or paste repository URL</span>
-            <span className="h-px flex-1 bg-border" />
-          </div>
-          <Field>
-            <FieldLabel htmlFor="install-skill-url">Repository URL</FieldLabel>
-            <Input
-              id="install-skill-url"
-              placeholder="https://github.com/org/repo"
-              {...form.register('url')}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="install-skill-ref">Branch or tag (optional)</FieldLabel>
-            <Input id="install-skill-ref" placeholder="main" {...form.register('ref')} />
-          </Field>
-        </FieldGroup>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onResolve?.()}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={discover.isPending}>
-            {discover.isPending ? 'Scanning…' : 'Scan repository'}
-          </Button>
-        </DialogFooter>
-      </form>
-    );
-  }
+  const startScan = (scan: ScanTarget) => {
+    setDiscovery(null);
+    setTarget(scan);
+    discover.mutate(scan);
+  };
 
-  const container = discovery.candidates.filter((c) => !c.outsideContainer);
-  const outside = discovery.candidates.filter((c) => c.outsideContainer);
-  const toggle = (subPath: string, checked: boolean) => {
+  const backToSource = () => {
+    setDiscovery(null);
+    setTarget(null);
+    discover.reset();
+  };
+
+  const toggleCandidate = (subPath: string, checked: boolean) => {
     setSelected((current) => {
       const next = new Set(current);
       if (checked) {
@@ -189,142 +117,176 @@ export function InstallSkillDialog({
       return next;
     });
   };
+
+  const selectAll = (checked: boolean) => {
+    if (!discovery) {
+      return;
+    }
+    const picked = target?.hit ? findCandidateForHit(discovery.candidates, target.hit) : undefined;
+    if (!checked) {
+      setSelected(picked ? new Set([picked.subPath]) : new Set());
+      return;
+    }
+    setSelected(
+      new Set(
+        discovery.candidates
+          .filter((candidate) => !candidate.invalidReason)
+          .map((candidate) => candidate.subPath),
+      ),
+    );
+  };
+
   const submitInstall = () => {
+    if (!target || !discovery) {
+      return;
+    }
     install.mutate({
-      url: form.getValues('url'),
-      ...(form.getValues('ref') ? { ref: form.getValues('ref') } : {}),
+      url: target.url,
+      ...(target.ref ? { ref: target.ref } : {}),
       revision: discovery.revision,
       selections: [...selected],
     });
   };
 
+  if (target) {
+    const label = sourceLabel(target);
+    if (discovery) {
+      return (
+        <SkillRepoReview
+          sourceLabel={label}
+          revision={discovery.revision}
+          {...(target.hit ? { hit: target.hit } : {})}
+          candidates={discovery.candidates}
+          selected={selected}
+          diagnostics={discovery.diagnostics}
+          installing={install.isPending}
+          onToggle={toggleCandidate}
+          onSelectAll={selectAll}
+          onBack={backToSource}
+          onInstall={submitInstall}
+        />
+      );
+    }
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        {discover.isError ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+            <div className="flex items-start gap-2 text-destructive">
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              <div className="flex flex-col gap-1">
+                <p className="font-medium text-sm">Could not scan {label}</p>
+                <p className="text-xs leading-relaxed">
+                  {errorMessage(discover.error, 'The repository could not be cloned or read.')}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={backToSource}>
+                Change source
+              </Button>
+              <Button type="button" onClick={() => discover.mutate(target)}>
+                Try again
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-border/60 px-6 py-10 text-center">
+            <Spinner className="size-5 text-muted-foreground" />
+            <p className="mt-1 font-medium text-sm">Scanning {label}…</p>
+            <p className="max-w-sm text-muted-foreground text-xs leading-relaxed">
+              Cloning the repository and reading SKILL.md files. Nothing is installed until you pick
+              the skills to copy.
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="mt-2 text-muted-foreground"
+              onClick={backToSource}
+            >
+              Cancel
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-col gap-4">
-      <FieldGroup className="min-h-0 flex-1 overflow-y-auto">
-        <CandidateGroup
-          title="Skills"
-          candidates={container}
-          selected={selected}
-          onToggle={toggle}
-        />
-        {outside.length > 0 ? (
-          <CandidateGroup
-            title="Outside standard directories"
-            candidates={outside}
-            selected={selected}
-            onToggle={toggle}
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          if (value === 'registry' || value === 'url') {
+            setTab(value);
+          }
+        }}
+      >
+        <TabsList className="self-start">
+          <TabsTrigger value="registry">
+            <SearchIcon data-icon="inline-start" />
+            Registry
+          </TabsTrigger>
+          <TabsTrigger value="url">
+            <FolderGit2Icon data-icon="inline-start" />
+            Git URL
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="registry">
+          <SkillRegistrySearch
+            query={query}
+            onQueryChange={setQuery}
+            sort={sort}
+            onSortChange={setSort}
+            hits={search.data?.results ?? []}
+            pending={isSearchableQuery(debouncedQuery) && search.isFetching}
+            errorText={search.isError ? errorMessage(search.error) : ''}
+            degradedHint={
+              search.data?.degraded
+                ? (search.data.hint ?? 'The skills registry is unavailable right now.')
+                : ''
+            }
+            onRetry={() => {
+              void search.refetch();
+            }}
+            onPick={(hit) => startScan({ url: hit.installUrl, hit })}
+            onUseGitUrl={() => setTab('url')}
           />
-        ) : null}
-      </FieldGroup>
-      <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={install.isPending}
-          onClick={() => setDiscovery(null)}
-        >
-          Back
-        </Button>
-        <Button
-          type="button"
-          disabled={selected.size < 1 || install.isPending}
-          onClick={submitInstall}
-        >
-          {install.isPending
-            ? 'Installing…'
-            : `Install ${selected.size} skill${selected.size === 1 ? '' : 's'}`}
-        </Button>
-      </DialogFooter>
+        </TabsContent>
+        <TabsContent value="url">
+          <SkillRepoUrlForm
+            pending={discover.isPending}
+            onCancel={() => onResolve?.()}
+            onScan={(values: InstallSkillStepValues) =>
+              startScan({
+                url: values.url,
+                ...(values.ref ? { ref: values.ref } : {}),
+              })
+            }
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
 
-interface SearchHitsProps {
-  hits: ReadonlyArray<SkillSearchHit>;
-  disabled: boolean;
-  onPick: (hit: SkillSearchHit) => void;
-}
-
-function SearchHits({ hits, disabled, onPick }: SearchHitsProps) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-        Registry results
-      </p>
-      {hits.map((hit) => (
-        <button
-          key={hit.id}
-          type="button"
-          disabled={disabled}
-          className="min-w-0 cursor-pointer rounded-md px-1 py-1 text-left hover:opacity-90 disabled:cursor-default disabled:opacity-60"
-          onClick={() => onPick(hit)}
-        >
-          <span className="block truncate font-mono text-[13px] leading-5">{hit.name}</span>
-          <span className="block truncate text-muted-foreground text-xs leading-4">
-            {hit.source} · {hit.installs} installs
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-interface CandidateGroupProps {
-  title: string;
-  candidates: SkillCandidate[];
-  selected: ReadonlySet<string>;
-  onToggle: (subPath: string, checked: boolean) => void;
-}
-
-function CandidateGroup({ title, candidates, selected, onToggle }: CandidateGroupProps) {
-  if (candidates.length === 0) {
-    return null;
+function sourceLabel(target: ScanTarget): string {
+  if (target.hit) {
+    return target.hit.source;
   }
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p className="font-medium text-muted-foreground text-xs uppercase tracking-wide">{title}</p>
-      {candidates.map((candidate) => {
-        const disabled = Boolean(candidate.invalidReason);
-        const checked = selected.has(candidate.subPath);
-        return (
-          <div key={candidate.subPath} className="flex items-start gap-2 rounded-md px-1 py-1">
-            <Checkbox
-              checked={checked}
-              disabled={disabled}
-              onCheckedChange={(value) => onToggle(candidate.subPath, value === true)}
-            />
-            <button
-              type="button"
-              disabled={disabled}
-              className={
-                disabled
-                  ? 'min-w-0 flex-1 text-left opacity-60'
-                  : 'min-w-0 flex-1 cursor-pointer text-left hover:opacity-90'
-              }
-              onClick={() => onToggle(candidate.subPath, !checked)}
-            >
-              <span className="block truncate font-mono text-[13px] leading-5">
-                {candidate.name}
-              </span>
-              <span className="block truncate text-muted-foreground text-xs leading-4">
-                {candidate.invalidReason
-                  ? `${candidate.description} — invalid: ${candidate.invalidReason}`
-                  : `${candidate.description} (${candidate.subPath})`}
-              </span>
-            </button>
-          </div>
-        );
-      })}
-    </div>
-  );
+  return target.url.replace(/^https?:\/\//, '').replace(/\.git$/, '');
+}
+
+function errorMessage(error: unknown, fallback = 'The skills registry request failed.'): string {
+  return error instanceof Error ? error.message : fallback;
 }
 
 export function openInstallSkillDialog(orgId: string) {
   return dialog.open<boolean, InstallSkillDialogData>(InstallSkillDialog, {
-    title: 'Install skills from repository',
+    title: 'Install skills',
     description:
-      'Search the skills registry or paste a git repository, then pick skills to copy into this organization.',
-    className: 'sm:max-w-lg',
+      'Browse the public skills registry or paste a git repository, then pick the skills to copy into this organization.',
+    className: 'sm:max-w-2xl',
     testId: 'install-skill-dialog',
     data: { orgId },
   });

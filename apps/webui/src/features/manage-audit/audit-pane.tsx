@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCwIcon } from 'lucide-react';
 import { useState } from 'react';
-import { useDebouncedValue } from '@/features/find-in-files/model/use-debounced-value';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { AUDIT_PAGE_SIZE, type OrgAuditQuery, orgAuditPageOptions } from '@/shared/api/org-audit';
+import { useDebouncedValue } from '@/shared/lib/use-debounced-value';
 import { Button } from '@/shared/ui/button';
 import {
   RowListSkeleton,

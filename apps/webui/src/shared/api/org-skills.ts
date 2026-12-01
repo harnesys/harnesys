@@ -142,6 +142,17 @@ export function searchSkills(query: string) {
   return apiJson<SkillSearchResponse>(`/api/skills/search?q=${encodeURIComponent(query)}`);
 }
 
+export function skillSearchQuery(query: string) {
+  const trimmed = query.trim();
+  return queryOptions({
+    queryKey: ['skills', 'search', trimmed] as const,
+    queryFn: () => searchSkills(trimmed),
+    enabled: trimmed.length >= 2,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
 export function reloadOrgSkills(orgId: string) {
   return apiJson<ListOrgSkillsResponse>(`${skillsBase(orgId)}/reload`, {
     method: 'POST',

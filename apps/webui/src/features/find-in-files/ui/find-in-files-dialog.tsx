@@ -3,6 +3,7 @@ import { type KeyboardEvent, useState } from 'react';
 import { useProjects } from '@/entities/project';
 import type { ContentSearchFile, ContentSearchResponse } from '@/shared/api/content-search';
 import { useOrgId } from '@/shared/config/location';
+import { useDebouncedValue } from '@/shared/lib/use-debounced-value';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { DialogTitle } from '@/shared/ui/dialog';
 import { Resizer } from '@/shared/ui/resizer';
@@ -18,7 +19,6 @@ import {
   visibleTargets,
 } from '../model/find-in-files-search';
 import { useOpenFindHit } from '../model/open-find-hit';
-import { useDebouncedValue } from '../model/use-debounced-value';
 import { usePreviewHeight } from '../model/use-preview-height';
 import { useReplaceFlow } from '../model/use-replace-flow';
 import { useReplacedHits } from '../model/use-replaced-hits';
