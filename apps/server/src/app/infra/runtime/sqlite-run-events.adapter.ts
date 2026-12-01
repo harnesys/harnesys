@@ -1,6 +1,5 @@
 import { and, eq, gt, isNotNull } from 'drizzle-orm';
 import {
-  codedRunError,
   type PendingSessionEvent,
   type RunEventAppendSink,
   type RunEventStore,
@@ -9,8 +8,15 @@ import {
 } from 'harnesys';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { runEventsTable, runsTable } from '../org-sqlite/schema/index.ts';
-import { appendOneEvent, joinedRows, rowsToEvents } from './run-events-append.ts';
+import {
+  appendOneEvent,
+  joinedRows,
+  type RunEventObserver,
+  type RunEventPreparer,
+  rowsToEvents,
+} from './run-events-append.ts';
 import { stampFinalAnswer } from './run-events-final-answer.ts';
+import { RunEventGroupCommit } from './run-events-group-commit.ts';
 import {
   removeThreadEventRange,
   removeThreadEventRow,
@@ -18,19 +24,7 @@ import {
   truncateThreadEvents,
 } from './sqlite-thread-truncate.ts';
 
-export type RunEventObserver = (
-  tx: OrgSqliteDb,
-  runId: string,
-  threadId: string,
-  events: SessionEvent[],
-) => void;
-
-export type RunEventPreparer = (
-  tx: OrgSqliteDb,
-  runId: string,
-  threadId: string,
-  events: PendingSessionEvent[],
-) => PendingSessionEvent[];
+export type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
 
 export type RunEventAppendListener = RunEventAppendSink;
 
@@ -42,11 +36,21 @@ export interface RunEventStoreOptions {
 
 export class SqliteRunEventStore implements RunEventStore {
   private readonly seqByRun = new Map<string, number>();
+  private readonly committer: RunEventGroupCommit;
 
   constructor(
     private readonly db: OrgSqliteDb,
     private readonly options?: RunEventStoreOptions,
-  ) {}
+  ) {
+    this.committer = new RunEventGroupCommit({
+      db,
+      cachedSeq: (runId) => this.seqByRun.get(runId),
+      bumpSeq: (runId, seq) => this.bump(runId, seq),
+      ...(options?.prepare === undefined ? {} : { prepare: options.prepare }),
+      ...(options?.observe === undefined ? {} : { observe: options.observe }),
+      ...(options?.onAppend === undefined ? {} : { onAppend: options.onAppend }),
+    });
+  }
 
   private lastSeqOf(runId: string, tx: OrgSqliteDb): number {
     const known = this.seqByRun.get(runId);
@@ -61,17 +65,6 @@ export class SqliteRunEventStore implements RunEventStore {
     const known = this.seqByRun.get(runId) ?? 0;
     if (seq > known) {
       this.seqByRun.set(runId, seq);
-    }
-  }
-
-  private emitAppended(threadId: string, runId: string, events: SessionEvent[]): void {
-    if (events.length === 0) {
-      return;
-    }
-    try {
-      this.options?.onAppend?.(threadId, runId, events);
-    } catch {
-      // events are committed already; realtime fan-out must not fail the append
     }
   }
 
@@ -131,36 +124,23 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   append(runId: string, expectedEpoch: number, events: SessionEvent[]): Promise<SessionEvent[]> {
-    try {
-      let threadId = '';
-      const stored = this.db.transaction(
-        (tx): SessionEvent[] => {
-          const row = tx.select().from(runsTable).where(eq(runsTable.runId, runId)).get();
-          if (row?.status !== 'running' || row?.leaseEpoch !== expectedEpoch) {
-            throw codedRunError(
-              'lease_stale',
-              `run ${runId} not executable by epoch ${expectedEpoch}`,
-            );
-          }
-          threadId = row.threadId;
-          return this.appendWithinTx(tx as OrgSqliteDb, runId, row.threadId, events);
-        },
-        { behavior: 'immediate' },
-      );
-      this.emitAppended(threadId, runId, stored);
-      return Promise.resolve(stored);
-    } catch (error) {
-      return Promise.reject(error);
-    }
+    return new Promise((resolve, reject) => {
+      this.committer.enqueue({ runId, expectedEpoch, events, resolve, reject });
+    });
   }
 
-  appendForThread(threadId: string, runId: string, events: PendingSessionEvent[]): SessionEvent[] {
-    const stored = this.db.transaction(
-      (tx): SessionEvent[] => this.appendWithinTx(tx as OrgSqliteDb, runId, threadId, events),
-      { behavior: 'immediate' },
-    );
-    this.emitAppended(threadId, runId, stored);
-    return stored;
+  appendForThread(
+    threadId: string,
+    runId: string,
+    events: PendingSessionEvent[],
+  ): Promise<SessionEvent[]> {
+    return new Promise((resolve, reject) => {
+      this.committer.enqueue({ runId, threadId, events, resolve, reject });
+    });
+  }
+
+  close(): void {
+    this.committer.close();
   }
 
   tail(runId: string, fromSeq: number): Promise<SessionEvent[]> {

@@ -36,6 +36,9 @@ export const runEventsTable = sqliteTable(
     clientIdx: uniqueIndex('run_events_client_idx')
       .on(table.threadId, table.clientEventId)
       .where(sql`conversational = 1 AND client_event_id IS NOT NULL`),
+    clientLookupIdx: index('run_events_client_lookup_idx')
+      .on(table.threadId, table.clientEventId)
+      .where(sql`client_event_id IS NOT NULL`),
     conversationIdx: index('run_events_conversation_idx')
       .on(table.threadId, table.threadSeq)
       .where(sql`conversational = 1`),

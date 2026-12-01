@@ -707,6 +707,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS run_events_run_seq_idx
 CREATE UNIQUE INDEX IF NOT EXISTS run_events_client_idx
   ON run_events(thread_id, client_event_id)
   WHERE conversational = 1 AND client_event_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS run_events_client_lookup_idx
+  ON run_events(thread_id, client_event_id) WHERE client_event_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS run_events_conversation_idx
   ON run_events(thread_id, thread_seq) WHERE conversational = 1;
 CREATE INDEX IF NOT EXISTS run_events_thread_run_idx

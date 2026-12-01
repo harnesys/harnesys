@@ -54,7 +54,7 @@ function storeWithDbOf(): { store: SqliteRunEventStore; db: Database } {
 }
 
 describe('SqliteRunEventStore agent events', () => {
-  test('keeps the delegate agentId of agent.failed instead of the run agent', () => {
+  test('keeps the delegate agentId of agent.failed instead of the run agent', async () => {
     const store = storeOf();
     const pending: PendingSessionEvent = {
       type: 'agent.failed',
@@ -63,7 +63,7 @@ describe('SqliteRunEventStore agent events', () => {
       code: 'unknown_path',
       message: 'boom',
     } as PendingSessionEvent;
-    const [stored] = store.appendForThread(THREAD_ID, RUN_ID, [pending]);
+    const [stored] = await store.appendForThread(THREAD_ID, RUN_ID, [pending]);
     expect(stored?.agentId).toBe(DELEGATE_ID);
   });
 
@@ -75,7 +75,7 @@ describe('SqliteRunEventStore agent events', () => {
       agentName: 'Spawn Tester 1',
       spawnId: 'spawn-1',
     } as PendingSessionEvent;
-    store.appendForThread(THREAD_ID, RUN_ID, [pending]);
+    await store.appendForThread(THREAD_ID, RUN_ID, [pending]);
     const events = await store.tail(RUN_ID, 0);
     const completed = events.find((ev) => ev.type === 'agent.completed');
     expect(completed?.agentId).toBe(DELEGATE_ID);
@@ -86,7 +86,7 @@ describe('SqliteRunEventStore agent events', () => {
 describe('SqliteRunEventStore truncation', () => {
   test('records a closed deletion range that stops at the removed tail', async () => {
     const { store, db } = storeWithDbOf();
-    store.appendForThread(THREAD_ID, RUN_ID, [
+    await store.appendForThread(THREAD_ID, RUN_ID, [
       { type: 'user', text: 'one' },
       { type: 'user', text: 'two' },
       { type: 'user', text: 'three' },

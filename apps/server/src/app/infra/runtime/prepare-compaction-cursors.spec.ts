@@ -58,11 +58,11 @@ async function appendHistory(
   store: SqliteRunEventStore,
   anchor: PendingSessionEvent,
 ): Promise<SessionEvent[]> {
-  store.appendForThread(THREAD_ID, RUN_ID, [
+  await store.appendForThread(THREAD_ID, RUN_ID, [
     { type: 'user', text: 'hi' } as PendingSessionEvent,
     { type: 'model.usage', text: 'a', usage: {} } as PendingSessionEvent,
   ]);
-  store.appendForThread(THREAD_ID, RUN_ID, [anchor]);
+  await store.appendForThread(THREAD_ID, RUN_ID, [anchor]);
   return store.listByThread(THREAD_ID);
 }
 

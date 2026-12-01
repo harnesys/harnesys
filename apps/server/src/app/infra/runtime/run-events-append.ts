@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { PendingSessionEvent, SessionEvent } from 'harnesys';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { runEventsTable, runsTable } from '../org-sqlite/schema/index.ts';
@@ -22,6 +22,41 @@ export interface AppendOneResult {
   persistedMax: number;
 }
 
+export interface RunEventRowInput {
+  pending: PendingSessionEvent;
+  runId: string;
+  threadId: string;
+  now: number;
+  seq: number;
+  threadSeq: number;
+  agentId?: string;
+  agentName?: string;
+}
+
+export interface BuiltRunEvent {
+  event: SessionEvent;
+  row: typeof runEventsTable.$inferInsert;
+}
+
+export interface ClientEventKey {
+  threadId: string;
+  clientEventId: string;
+}
+
+export type RunEventObserver = (
+  tx: OrgSqliteDb,
+  runId: string,
+  threadId: string,
+  events: SessionEvent[],
+) => void;
+
+export type RunEventPreparer = (
+  tx: OrgSqliteDb,
+  runId: string,
+  threadId: string,
+  events: PendingSessionEvent[],
+) => PendingSessionEvent[];
+
 export function joinedRows(tx: OrgSqliteDb) {
   return tx
     .select({ event: runEventsTable, agentId: runsTable.agentId, agentName: runsTable.agentName })
@@ -39,12 +74,16 @@ export function rowsToEvents(
   return rows.map((row) => rowToEvent(row.event, { id: row.agentId, name: row.agentName }));
 }
 
-function clientEventIdOf(event: PendingSessionEvent): string | undefined {
+export function clientEventIdOf(event: PendingSessionEvent): string | undefined {
   return (event as { clientEventId?: string }).clientEventId;
 }
 
-function seqOf(event: PendingSessionEvent | SessionEvent): number {
+export function seqOf(event: PendingSessionEvent | SessionEvent): number {
   return (event as { seq?: number }).seq ?? 0;
+}
+
+export function clientEventKeyOf(threadId: string, clientEventId: string): string {
+  return `${threadId}\u0000${clientEventId}`;
 }
 
 function isConversationalType(type: string): boolean {
@@ -66,6 +105,66 @@ function findByClientEventId(
     : null;
 }
 
+export function findClientEvents(
+  tx: OrgSqliteDb,
+  keys: ClientEventKey[],
+): Map<string, SessionEvent> {
+  const found = new Map<string, SessionEvent>();
+  if (keys.length === 0) {
+    return found;
+  }
+  const threadIds = [...new Set(keys.map((key) => key.threadId))];
+  const clientEventIds = [...new Set(keys.map((key) => key.clientEventId))];
+  const rows = joinedRows(tx)
+    .where(
+      and(
+        inArray(runEventsTable.threadId, threadIds),
+        inArray(runEventsTable.clientEventId, clientEventIds),
+      ),
+    )
+    .all();
+  for (const row of rows) {
+    const clientEventId = row.event.clientEventId;
+    if (clientEventId !== null) {
+      found.set(
+        clientEventKeyOf(row.event.threadId, clientEventId),
+        rowToEvent(row.event, { id: row.agentId, name: row.agentName }),
+      );
+    }
+  }
+  return found;
+}
+
+export function buildRunEventRow(input: RunEventRowInput): BuiltRunEvent {
+  const conversational = isConversationalType(input.pending.type);
+  const agent = {
+    ...(input.agentId ? { agentId: input.agentId } : {}),
+    ...(input.agentName ? { agentName: input.agentName } : {}),
+  };
+  const clientEventId = clientEventIdOf(input.pending);
+  return {
+    event: {
+      ...agent,
+      ...input.pending,
+      seq: input.seq,
+      runId: input.runId,
+      threadSeq: input.threadSeq,
+      conversational,
+    } as SessionEvent,
+    row: {
+      threadId: input.threadId,
+      threadSeq: input.threadSeq,
+      runId: input.runId,
+      seq: input.seq,
+      type: input.pending.type,
+      timestamp: input.now,
+      metadata: JSON.stringify({ ...agent, ...input.pending }),
+      clientEventId: clientEventId ?? null,
+      conversational: conversational ? 1 : 0,
+    },
+  };
+}
+
 export function appendOneEvent(tx: OrgSqliteDb, input: AppendOneInput): AppendOneResult {
   const clientEventId = clientEventIdOf(input.pending);
   if (clientEventId !== undefined) {
@@ -83,34 +182,19 @@ export function appendOneEvent(tx: OrgSqliteDb, input: AppendOneInput): AppendOn
   const counter = seq > input.counter ? seq : input.counter;
   const persistedMax = seq > input.persistedMax ? seq : input.persistedMax;
   const threadSeq = nextThreadSeq(tx, input.threadId);
-  const conversational = isConversationalType(input.pending.type);
-  const agent = {
+  const built = buildRunEventRow({
+    pending: input.pending,
+    runId: input.runId,
+    threadId: input.threadId,
+    now: input.now,
+    seq,
+    threadSeq,
     ...(input.agentId ? { agentId: input.agentId } : {}),
     ...(input.agentName ? { agentName: input.agentName } : {}),
-  };
-  const full = {
-    ...agent,
-    ...input.pending,
-    seq,
-    runId: input.runId,
-    threadSeq,
-    conversational,
-  } as SessionEvent;
-  tx.insert(runEventsTable)
-    .values({
-      threadId: input.threadId,
-      threadSeq,
-      runId: input.runId,
-      seq,
-      type: input.pending.type,
-      timestamp: input.now,
-      metadata: JSON.stringify({ ...agent, ...input.pending }),
-      clientEventId: clientEventId ?? null,
-      conversational: conversational ? 1 : 0,
-    })
-    .run();
-  if (conversational) {
+  });
+  tx.insert(runEventsTable).values(built.row).run();
+  if (built.row.conversational === 1) {
     bumpConversationCount(tx, input.threadId, 1);
   }
-  return { event: full, counter, persistedMax };
+  return { event: built.event, counter, persistedMax };
 }

@@ -294,13 +294,13 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   const closer = createOrgRuntimeCloser({
     runtime,
     plugin,
-    session,
     engine,
     claimerOf: () => claimer,
     threadSessions,
     targetCache,
     sessionRequested,
     sessionRequestedModes,
+    drainRunEvents: () => runEvents.close(),
   });
   return {
     orgId: deps.orgId,

@@ -35,19 +35,18 @@ function publishHookEvent(input: { events: RunEventStore }, report: HookRunRepor
     return;
   }
   try {
-    void Promise.resolve(
-      input.events.appendForThread(threadId, runId, [
-        {
-          type: 'hook',
-          hookId: report.hookId,
-          event: report.event,
-          status: report.status,
-          handlerType: report.handlerType,
-          ...(report.summary !== undefined ? { summary: report.summary } : {}),
-          durationMs: report.durationMs,
-        },
-      ]),
-    );
+    const appended = input.events.appendForThread(threadId, runId, [
+      {
+        type: 'hook',
+        hookId: report.hookId,
+        event: report.event,
+        status: report.status,
+        handlerType: report.handlerType,
+        ...(report.summary !== undefined ? { summary: report.summary } : {}),
+        durationMs: report.durationMs,
+      },
+    ]);
+    void Promise.resolve(appended).catch(() => {});
   } catch {
     // публикация события не должна ронять прогон
   }
