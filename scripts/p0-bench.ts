@@ -258,7 +258,7 @@ async function main(): Promise<number> {
     handle = openOrgSqlite(layout, ORG_ID);
     const activeHandle = handle;
     seedDatabase(activeHandle, options.agents);
-    const activeStore = new SqliteRunEventStore(activeHandle.db);
+    const activeStore = new SqliteRunEventStore(activeHandle.db, activeHandle.kysely);
     store = activeStore;
     const stats: BenchStats = {
       latenciesMs: [],

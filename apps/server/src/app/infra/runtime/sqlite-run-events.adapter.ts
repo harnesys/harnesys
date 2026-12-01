@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
   type PendingSessionEvent,
   type RunEventAppendSink,
@@ -6,21 +6,25 @@ import {
   type SessionEvent,
   type TruncateThreadResult,
 } from 'harnesys';
+import type { Kysely } from 'kysely';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runEventsTable, runsTable } from '../org-sqlite/schema/index.ts';
+import { runsTable } from '../org-sqlite/schema/index.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import {
+  rowsToSessionEvents,
+  runEventRowsQuery,
+  runEventRowToSessionEvent,
+} from './run-event-rows.ts';
 import {
   appendOneEvent,
-  joinedRows,
   type RunEventObserver,
   type RunEventPreparer,
-  rowsToEvents,
 } from './run-events-append.ts';
 import { stampFinalAnswer } from './run-events-final-answer.ts';
 import { RunEventGroupCommit } from './run-events-group-commit.ts';
 import {
   removeThreadEventRange,
   removeThreadEventRow,
-  rowToEvent,
   truncateThreadEvents,
 } from './sqlite-thread-truncate.ts';
 
@@ -40,6 +44,7 @@ export class SqliteRunEventStore implements RunEventStore {
 
   constructor(
     private readonly db: OrgSqliteDb,
+    private readonly kysely: Kysely<OrgDB>,
     private readonly options?: RunEventStoreOptions,
   ) {
     this.committer = new RunEventGroupCommit({
@@ -66,10 +71,6 @@ export class SqliteRunEventStore implements RunEventStore {
     if (seq > known) {
       this.seqByRun.set(runId, seq);
     }
-  }
-
-  private agentJoinedRows() {
-    return joinedRows(this.db);
   }
 
   next(runId: string): number {
@@ -143,52 +144,57 @@ export class SqliteRunEventStore implements RunEventStore {
     this.committer.close();
   }
 
-  tail(runId: string, fromSeq: number): Promise<SessionEvent[]> {
-    const rows = this.agentJoinedRows()
-      .where(and(eq(runEventsTable.runId, runId), gt(runEventsTable.seq, fromSeq)))
-      .orderBy(runEventsTable.seq)
-      .all();
-    return Promise.resolve(rowsToEvents(rows));
+  async tail(runId: string, fromSeq: number): Promise<SessionEvent[]> {
+    const rows = await runEventRowsQuery(this.kysely)
+      .where('run_events.run_id', '=', runId)
+      .where('run_events.seq', '>', fromSeq)
+      .orderBy('run_events.seq')
+      .execute();
+    return rowsToSessionEvents(rows);
   }
 
-  latestSeq(runId: string): Promise<number> {
-    const row = this.db.select().from(runsTable).where(eq(runsTable.runId, runId)).get();
-    return Promise.resolve(row?.lastSeq ?? 0);
+  async latestSeq(runId: string): Promise<number> {
+    const row = await this.kysely
+      .selectFrom('runs')
+      .select('last_seq')
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    return row?.last_seq ?? 0;
   }
 
-  listByRun(runId: string): Promise<SessionEvent[]> {
-    const rows = this.agentJoinedRows()
-      .where(eq(runEventsTable.runId, runId))
-      .orderBy(runEventsTable.seq)
-      .all();
-    return Promise.resolve(rowsToEvents(rows));
+  async listByRun(runId: string): Promise<SessionEvent[]> {
+    const rows = await runEventRowsQuery(this.kysely)
+      .where('run_events.run_id', '=', runId)
+      .orderBy('run_events.seq')
+      .execute();
+    return rowsToSessionEvents(rows);
   }
 
-  listByThread(threadId: string): Promise<SessionEvent[]> {
-    const rows = this.agentJoinedRows()
-      .where(eq(runEventsTable.threadId, threadId))
-      .orderBy(runEventsTable.threadSeq)
-      .all();
-    return Promise.resolve(rowsToEvents(rows));
+  async listByThread(threadId: string): Promise<SessionEvent[]> {
+    const rows = await runEventRowsQuery(this.kysely)
+      .where('run_events.thread_id', '=', threadId)
+      .orderBy('run_events.thread_seq')
+      .execute();
+    return rowsToSessionEvents(rows);
   }
 
-  eventAt(threadId: string, threadSeq: number): Promise<SessionEvent | null> {
-    const row = this.agentJoinedRows()
-      .where(and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.threadSeq, threadSeq)))
-      .get();
-    return Promise.resolve(
-      row ? rowToEvent(row.event, { id: row.agentId, name: row.agentName }) : null,
-    );
+  async eventAt(threadId: string, threadSeq: number): Promise<SessionEvent | null> {
+    const row = await runEventRowsQuery(this.kysely)
+      .where('run_events.thread_id', '=', threadId)
+      .where('run_events.thread_seq', '=', threadSeq)
+      .executeTakeFirst();
+    return row === undefined ? null : runEventRowToSessionEvent(row);
   }
 
-  hasRun(runId: string): Promise<boolean> {
-    const row = this.db
-      .select({ threadSeq: runEventsTable.threadSeq })
-      .from(runEventsTable)
-      .where(and(eq(runEventsTable.runId, runId), isNotNull(runEventsTable.runId)))
+  async hasRun(runId: string): Promise<boolean> {
+    const row = await this.kysely
+      .selectFrom('run_events')
+      .select('thread_seq')
+      .where('run_id', '=', runId)
+      .where('run_id', 'is not', null)
       .limit(1)
-      .get();
-    return Promise.resolve(row !== undefined);
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   truncateThreadFrom(threadId: string, threadSeq: number): Promise<TruncateThreadResult> {

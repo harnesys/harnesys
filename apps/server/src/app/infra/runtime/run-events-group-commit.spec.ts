@@ -9,6 +9,8 @@ import {
   CREATE_THREADS_SQL,
 } from '../org-sqlite/org-sql.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 
 const THREAD_ID = 'thread-1';
@@ -42,9 +44,10 @@ function harnessOf(): Harness {
   insertRun(sqlite, RUN_ID, THREAD_ID);
   insertRun(sqlite, OTHER_RUN_ID, OTHER_THREAD_ID);
   const db = drizzle(sqlite, { schema });
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
   const harness: Harness = {
-    store: new SqliteRunEventStore(db),
-    immediate: new ImmediateRunEventStore(db),
+    store: new SqliteRunEventStore(db, kysely),
+    immediate: new ImmediateRunEventStore(db, kysely),
     sqlite,
   };
   openHarnesses.push(harness);

@@ -1,10 +1,15 @@
 import type { PendingSessionEvent, SessionEvent } from 'harnesys';
+import type { Kysely } from 'kysely';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { SqliteRunEventStore } from '../runtime/sqlite-run-events.adapter.ts';
 
 export class ImmediateRunEventStore extends SqliteRunEventStore {
-  constructor(private readonly connection: OrgSqliteDb) {
-    super(connection);
+  constructor(
+    private readonly connection: OrgSqliteDb,
+    kysely: Kysely<OrgDB>,
+  ) {
+    super(connection, kysely);
   }
 
   override appendForThread(

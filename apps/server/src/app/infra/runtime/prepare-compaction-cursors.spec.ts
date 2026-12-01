@@ -8,6 +8,8 @@ import {
   CREATE_THREADS_SQL,
 } from '../org-sqlite/org-sql.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { createCompactionCursorPreparer } from './prepare-compaction-cursors.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 
@@ -35,7 +37,13 @@ function storeOf(): SqliteRunEventStore {
     )
     .run(RUN_ID, THREAD_ID, at, at);
   const prepare = createCompactionCursorPreparer();
-  return new SqliteRunEventStore(drizzle(sqlite, { schema }), { prepare });
+  return new SqliteRunEventStore(
+    drizzle(sqlite, { schema }),
+    createBunSqliteKysely<OrgDB>(sqlite),
+    {
+      prepare,
+    },
+  );
 }
 
 function anchorEvent(overrides: Partial<PendingSessionEvent>): PendingSessionEvent {
