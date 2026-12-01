@@ -16,6 +16,7 @@ export function RailNavButton({
   icon,
   signal,
   active,
+  labeled = false,
   onSelect,
   dragProps,
   dragging = false,
@@ -25,6 +26,7 @@ export function RailNavButton({
   icon: ReactNode;
   signal?: SectionSignal;
   active: boolean;
+  labeled?: boolean;
   onSelect: () => void;
   dragProps?: SectionDragProps;
   dragging?: boolean;
@@ -41,7 +43,7 @@ export function RailNavButton({
         .join(', ')
     : '';
   return (
-    <div className="relative shrink-0">
+    <div className={cn('relative shrink-0', labeled && 'w-full')}>
       <Tooltip>
         <TooltipTrigger
           render={
@@ -54,7 +56,8 @@ export function RailNavButton({
               {...dragProps}
               draggable={Boolean(dragProps)}
               className={cn(
-                'relative flex size-7 shrink-0 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+                'relative flex shrink-0 flex-col items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+                labeled ? 'w-full gap-0.5 px-0.5 py-1' : 'size-7',
                 active
                   ? SECTION_TINTS[id]
                   : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -65,12 +68,19 @@ export function RailNavButton({
           }
         >
           <span className="flex items-center justify-center [&>svg]:size-4">{icon}</span>
+          {labeled ? (
+            <span className="max-w-full truncate text-[8px] leading-[10px]">{label}</span>
+          ) : null}
           {signal?.attention ? (
-            <span className="absolute -right-0.5 -bottom-0.5 flex">
+            <span
+              className={cn('absolute flex', labeled ? 'top-0 right-0' : '-right-0.5 -bottom-0.5')}
+            >
               <SectionSignalBadge signal={signal} />
             </span>
           ) : null}
-          {signal?.live ? <SectionLiveDot /> : null}
+          {signal?.live ? (
+            <SectionLiveDot className={labeled ? 'top-1 left-1' : undefined} />
+          ) : null}
         </TooltipTrigger>
         <TooltipContent side="right" sideOffset={10}>
           <span className="flex flex-col">

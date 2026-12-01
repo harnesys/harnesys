@@ -1,5 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, useState } from 'react';
 import { OrgHeader } from '@/features/switch-org';
+import { cn } from '@/shared/lib/utils';
 import { Resizer } from '@/shared/ui/resizer';
 import { useSidebar } from '@/shared/ui/sidebar';
 import { InboxBell } from '@/widgets/inbox-bell';
@@ -19,10 +20,12 @@ import { RailSectionPanel } from './rail-section-panel';
 export function ProjectRail({
   width,
   dragging,
+  labeled,
   onResizeStart,
 }: {
   width: number;
   dragging: boolean;
+  labeled: boolean;
   onResizeStart: (event: ReactMouseEvent) => void;
 }) {
   const partsFor = useRailParts();
@@ -53,7 +56,10 @@ export function ProjectRail({
   return (
     <div className="flex h-full min-h-0 shrink-0" data-testid="project-rail">
       <aside
-        className="flex w-12 shrink-0 flex-col border-sidebar-border/70 border-r bg-sidebar text-sidebar-foreground"
+        className={cn(
+          'flex shrink-0 flex-col border-sidebar-border/70 border-r bg-sidebar text-sidebar-foreground',
+          labeled ? 'w-16' : 'w-12',
+        )}
         data-testid="project-rail-bar"
       >
         <div className="mb-0.5 flex h-10 shrink-0 items-center justify-center">
@@ -65,7 +71,10 @@ export function ProjectRail({
         <div aria-hidden className="mx-auto my-2 h-px w-6 shrink-0 bg-sidebar-border" />
         <nav
           aria-label="Sections"
-          className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-1 pb-2"
+          className={cn(
+            'no-scrollbar flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-1 pb-2',
+            labeled ? 'gap-1' : 'gap-2',
+          )}
         >
           {visible.map((id) => {
             const parts = partsFor(id);
@@ -77,6 +86,7 @@ export function ProjectRail({
                 icon={parts.icon}
                 signal={signals[id]}
                 active={id === activeId}
+                labeled={labeled}
                 onSelect={() => select(id)}
                 dragProps={reorderable ? headerProps(id) : undefined}
                 dragging={draggingId === id}

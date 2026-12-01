@@ -39,7 +39,8 @@ export function ProjectPage() {
   const { width: sidebarWidth, dragging: sidebarDragging, onResizeStart } = useSidebarWidth();
   const { sidebarLayout } = useTheme();
   const isMobile = useIsMobile();
-  const railMode = sidebarLayout === 'rail' && !isMobile;
+  const railMode = !isMobile;
+  const sidebarLabeled = sidebarLayout === 'labeled';
   return (
     <SidebarProvider
       style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
@@ -51,6 +52,7 @@ export function ProjectPage() {
         sidebarWidth={sidebarWidth}
         sidebarDragging={sidebarDragging}
         railMode={railMode}
+        sidebarLabeled={sidebarLabeled}
       />
     </SidebarProvider>
   );
@@ -79,11 +81,13 @@ function ProjectShell({
   sidebarWidth,
   sidebarDragging,
   railMode,
+  sidebarLabeled,
 }: {
   onSidebarResizeStart: (event: ReactMouseEvent) => void;
   sidebarWidth: number;
   sidebarDragging: boolean;
   railMode: boolean;
+  sidebarLabeled: boolean;
 }) {
   const params = useParams();
   const { orgId, focus } = useStudioLocation();
@@ -133,6 +137,7 @@ function ProjectShell({
         <ProjectRail
           width={sidebarWidth}
           dragging={sidebarDragging}
+          labeled={sidebarLabeled}
           onResizeStart={onSidebarResizeStart}
         />
       ) : (

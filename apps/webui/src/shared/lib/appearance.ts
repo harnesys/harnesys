@@ -34,12 +34,16 @@ export const UI_THEMES = ['system', 'light', 'dark'] as const;
 export type UiTheme = (typeof UI_THEMES)[number];
 export const DEFAULT_UI_THEME: UiTheme = 'dark';
 
-export const UI_SIDEBAR_LAYOUTS = ['rail', 'classic'] as const;
+export const UI_SIDEBAR_LAYOUTS = ['compact', 'labeled'] as const;
 export type UiSidebarLayout = (typeof UI_SIDEBAR_LAYOUTS)[number];
-export const DEFAULT_UI_SIDEBAR_LAYOUT: UiSidebarLayout = 'rail';
+export const DEFAULT_UI_SIDEBAR_LAYOUT: UiSidebarLayout = 'compact';
 export const UI_SIDEBAR_LAYOUT_LABELS: Record<UiSidebarLayout, string> = {
-  classic: 'Classic',
-  rail: 'Rail',
+  compact: 'Compact',
+  labeled: 'Labeled',
+};
+const LEGACY_SIDEBAR_LAYOUTS: Record<string, UiSidebarLayout> = {
+  rail: 'compact',
+  classic: 'compact',
 };
 
 export interface AppearanceSettings {
@@ -76,6 +80,15 @@ export function isUiSidebarLayout(value: string | null | undefined): value is Ui
   );
 }
 
+function resolveSidebarLayout(value: string | null): UiSidebarLayout {
+  if (isUiSidebarLayout(value)) {
+    return value;
+  }
+  return value
+    ? (LEGACY_SIDEBAR_LAYOUTS[value] ?? DEFAULT_UI_SIDEBAR_LAYOUT)
+    : DEFAULT_UI_SIDEBAR_LAYOUT;
+}
+
 export function loadAppearance(): AppearanceSettings {
   try {
     const raw = localStorage.getItem(APPEARANCE_STORAGE_KEY);
@@ -95,7 +108,7 @@ export function loadAppearance(): AppearanceSettings {
       theme: isUiTheme(theme) ? theme : DEFAULT_UI_THEME,
       scale: isUiScale(scale) ? scale : DEFAULT_UI_SCALE,
       accent: isUiAccent(accent) ? accent : DEFAULT_UI_ACCENT,
-      sidebarLayout: isUiSidebarLayout(sidebarLayout) ? sidebarLayout : DEFAULT_UI_SIDEBAR_LAYOUT,
+      sidebarLayout: resolveSidebarLayout(sidebarLayout),
     };
   } catch {
     return { ...DEFAULT_APPEARANCE };

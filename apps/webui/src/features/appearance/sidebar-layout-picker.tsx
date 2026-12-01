@@ -8,13 +8,13 @@ import { cn } from '@/shared/lib/utils';
 import { useTheme } from '@/shared/ui/theme-provider';
 
 const LAYOUT_ICONS: Record<UiSidebarLayout, LucideIcon> = {
-  classic: PanelLeftIcon,
-  rail: PanelLeftDashedIcon,
+  compact: PanelLeftDashedIcon,
+  labeled: PanelLeftIcon,
 };
 
 const LAYOUT_DESCRIPTIONS: Record<UiSidebarLayout, string> = {
-  classic: 'Every section stacked in one sidebar.',
-  rail: 'Icon bar with one section docked.',
+  compact: 'Icon bar with one section docked.',
+  labeled: 'Icon bar with section names under the icons.',
 };
 
 export function SidebarLayoutPicker() {
@@ -57,41 +57,13 @@ export function SidebarLayoutPicker() {
 }
 
 function SidebarLayoutPreview({ layout }: { layout: UiSidebarLayout }) {
-  if (layout === 'classic') {
-    return <ClassicLayoutPreview />;
+  if (layout === 'labeled') {
+    return <LabeledLayoutPreview />;
   }
-  return <RailLayoutPreview />;
+  return <CompactLayoutPreview />;
 }
 
-function ClassicLayoutPreview() {
-  return (
-    <span aria-hidden className="absolute inset-0 flex bg-background">
-      <span className="flex w-[40%] flex-col gap-1 border-border border-r bg-sidebar p-1.5">
-        <span className="flex items-center gap-1">
-          <span className="size-2.5 rounded-[3px] bg-live/70" />
-          <span className="h-1 w-6 rounded-full bg-foreground/25" />
-        </span>
-        <span className="mt-1 flex flex-col gap-1">
-          <span className="h-1 w-full rounded-full bg-foreground/15" />
-          <span className="h-1 w-5/6 rounded-full bg-foreground/15" />
-          <span className="h-1 w-4/5 rounded-full bg-foreground/15" />
-          <span className="h-1 w-3/5 rounded-full bg-foreground/15" />
-        </span>
-        <span className="mt-auto flex items-center gap-1">
-          <span className="size-1.5 rounded-full bg-foreground/20" />
-          <span className="size-1.5 rounded-full bg-foreground/20" />
-        </span>
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1 p-1.5">
-        <span className="h-1 w-2/3 rounded-full bg-foreground/20" />
-        <span className="h-1 w-1/2 rounded-full bg-foreground/10" />
-        <span className="mt-auto h-1 w-1/3 rounded-full bg-live/60" />
-      </span>
-    </span>
-  );
-}
-
-function RailLayoutPreview() {
+function CompactLayoutPreview() {
   return (
     <span aria-hidden className="absolute inset-0 flex bg-background">
       <span className="flex w-[18%] flex-col items-center gap-1 border-border border-r bg-sidebar p-1">
@@ -101,6 +73,48 @@ function RailLayoutPreview() {
         <span className="size-1.5 rounded-[2px] bg-foreground/20" />
         <span className="mt-auto size-1.5 rounded-full bg-foreground/20" />
       </span>
+      <DockedSectionPreview />
+    </span>
+  );
+}
+
+function LabeledLayoutPreview() {
+  return (
+    <span aria-hidden className="absolute inset-0 flex bg-background">
+      <span className="flex w-[30%] flex-col items-center gap-1.5 border-border border-r bg-sidebar p-1">
+        <span className="size-2.5 rounded-[3px] bg-live/70" />
+        <LabeledItem tone="live" width="w-5" />
+        <LabeledItem tone="muted" width="w-4" />
+        <LabeledItem tone="muted" width="w-3" />
+      </span>
+      <DockedSectionPreview />
+    </span>
+  );
+}
+
+function LabeledItem({ tone, width }: { tone: 'live' | 'muted'; width: string }) {
+  return (
+    <span className="flex flex-col items-center gap-0.5">
+      <span
+        className={cn(
+          'size-1.5 rounded-[2px]',
+          tone === 'live' ? 'bg-live/70' : 'bg-foreground/20',
+        )}
+      />
+      <span
+        className={cn(
+          'h-0.5 rounded-full',
+          width,
+          tone === 'live' ? 'bg-live/50' : 'bg-foreground/15',
+        )}
+      />
+    </span>
+  );
+}
+
+function DockedSectionPreview() {
+  return (
+    <>
       <span className="flex w-[36%] flex-col gap-1 border-border border-r bg-sidebar p-1.5">
         <span className="flex items-center gap-1">
           <span className="size-1.5 rounded-[2px] bg-foreground/25" />
@@ -114,6 +128,6 @@ function RailLayoutPreview() {
         <span className="h-1 w-3/4 rounded-full bg-foreground/15" />
         <span className="mt-auto h-1 w-1/2 rounded-full bg-live/60" />
       </span>
-    </span>
+    </>
   );
 }
