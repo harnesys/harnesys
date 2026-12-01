@@ -23,7 +23,7 @@ interface RunIdRow {
   run_id: string;
 }
 
-export interface RunRecordRow extends RunAttributionRow {
+interface RunRecordRow extends RunAttributionRow {
   runId: string;
   threadId: string;
   agentId: string | null;

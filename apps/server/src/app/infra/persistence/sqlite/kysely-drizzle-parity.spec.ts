@@ -24,7 +24,6 @@ import {
   recordStatements,
   runLifecycleOf,
   runValues,
-  STALE_NOW,
   seedLifecycleRows,
   staleWhere,
   THREAD_COLUMNS,
@@ -243,6 +242,7 @@ describe('kysely and drizzle parity', () => {
 });
 
 const runs = schema.runsTable;
+const STALE_NOW = Date.parse(NOW) + 3_600_000;
 
 function recordOf(row: RunRow | undefined): RunRecord | null {
   return row ? rowToRecord(row) : null;

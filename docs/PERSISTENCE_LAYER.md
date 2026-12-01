@@ -1,6 +1,8 @@
 # Persistence layer: SQLite and Postgres
 
-Status: phase 0 implemented on this branch (section 5); P1 and later are proposals. Decided:
+Status: phase 0 (section 5) and P1 (section 4.1) are implemented on this branch, and the P2
+run-event and run-lifecycle paths (including the lifecycle `claim`/`renewLease` writes) are
+migrated; the remaining P2 domains and P3 and later are proposals. Decided:
 delivery shape is `docker compose` with a bundled Postgres (section 9), all persistence lives in
 one Postgres database scoped by `org_id` (sections 7 and 10), the query layer is Kysely
 (section 3), and production moves to Postgres by a clean deploy plus an import of the exported
@@ -550,10 +552,11 @@ the Postgres provider refuses to serve it through a port-level `UnsupportedOnThi
 error, which the API maps to `503` with the feature name.
 
 P2 progress: the run-event reads run on Kysely and its batched writes stay on the synchronous
-transaction-scoped writer; the run-lifecycle reads (`get`, `activeByThread`, `childrenByParent`,
-`claim`, `renewLease`, `listClaimable`, `listDueTimers`, `listWaitingAwait`, `listStaleRunning`)
-run on Kysely (P2.4a), while `create`/`transition` keep the Drizzle write path until the
-run-event write conversion.
+transaction-scoped writer. In the run lifecycle, `get`, `activeByThread`, `childrenByParent`,
+`listClaimable`, `listDueTimers`, `listWaitingAwait`, and `listStaleRunning` read through Kysely,
+and `claim`/`renewLease` are single-statement Kysely writes that resolve the ambient `trx` inside a
+unit of work and the root writer outside it; `create`/`transition` keep the Drizzle write path until
+the run-event write conversion.
 
 ### 11.1 Checkers and automated fixes
 
@@ -612,7 +615,8 @@ Debt found while migrating, to close by P4:
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
 | Memory use cases run direct database statements between model calls; they no longer open their own transactions, but the statements are not behind the accessor | `consolidate`/`reflect`/`promote` use cases | P2.4 |
-| Run lifecycle `create`/`transition` still read back and write through Drizzle; `appendWithinTx` is Drizzle-only | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P2.4 |
+| Run lifecycle `create`/`transition` still read back and write through Drizzle | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P2.4 |
+| `appendWithinTx` is Drizzle-only, so the run-event write path cannot move to Kysely yet | `sqlite-run-events.adapter.ts`, `run-events-*.ts` | P2.4 |
 | The worker-claim guard has a Kysely and a Drizzle form in one owner; the Drizzle form remains for `recover-orphaned-runs.ts` | `worker-claims.ts` | P4 |
 | Teardown closes neither the writer nor the reader and leaves `-wal`/`-shm` behind | `org-sqlite-session.ts`, `host-fs-layout.adapter.ts` | P0.5 |
 

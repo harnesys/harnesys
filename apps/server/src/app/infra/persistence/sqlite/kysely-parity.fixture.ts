@@ -25,10 +25,10 @@ import { sessionOfOrg, transactionStoreOf } from './persistence-session.fixture.
 export const NOW = '2026-11-05T00:00:00.000Z';
 export const ORG_ID = 'org-parity';
 export const TIMESTAMP = 1762300800000;
-export const STALE_NOW = Date.parse(NOW) + 3_600_000;
 
 const T = TIMESTAMP;
 const S = Date.parse(NOW) + 3_600_000;
+const G = DEFAULT_STALE_RUN_GRACE_MS;
 const runs = schema.runsTable;
 const INSERT_CLAIM_SQL =
   'INSERT INTO event_claims (run_id, node_id, lease_until, token, done_at) VALUES (?, ?, ?, ?, ?)';
@@ -180,7 +180,7 @@ export function insertRunEventWithDrizzle(
     .run();
 }
 
-export interface RunSeed {
+interface RunSeed {
   runId: string;
   threadId: string;
   status: string;
@@ -206,16 +206,13 @@ export interface RunSeed {
 
 const at = (seconds: number): string => new Date(Date.parse(NOW) + seconds * 1000).toISOString();
 
-export function insertRunRowWithDrizzle(fixture: Fixture, seed: RunSeed): void {
+function insertRunRowWithDrizzle(fixture: Fixture, seed: RunSeed): void {
   const { claim, ...row } = seed;
   fixture.sqlite.query(ENSURE_THREAD_SQL).run(row.threadId, ORG_ID, row.threadId, NOW, NOW, NOW);
   fixture.db
     .insert(runs)
     .values({
       ...row,
-      runId: row.runId,
-      threadId: row.threadId,
-      status: row.status,
       agentName: 'coder',
       createdAt: row.createdAt ?? NOW,
       updatedAt: row.updatedAt ?? NOW,
@@ -272,11 +269,14 @@ export function seedLifecycleRows(fixture: Fixture): void {
   row('r-wait-2', 't-w2', 'waiting', { waitFireAt: T + 1000, wakeKey: 'k2', updatedAt: at(1) });
   row('r-wait-3', 't-w3', 'waiting', { wakeKey: 'k3', updatedAt: at(3) });
   row('r-wait-4', 't-w4', 'waiting', { waitFireAt: T + 500, updatedAt: at(4) });
+  row('r-wait-future', 't-w5', 'waiting', { waitFireAt: T + 20_000, updatedAt: at(5) });
   row('r-stale-null', 't-s1', 'running', { updatedAt: at(1) });
   row('r-stale-exp', 't-s2', 'running', { leaseExpiresAt: S - 100_000, updatedAt: at(2) });
   row('r-stale-live', 't-s3', 'running', { leaseExpiresAt: S + 100_000, updatedAt: at(1) });
   row('r-stale-recent', 't-s4', 'running', { updatedAt: new Date(S - 1000).toISOString() });
   row('r-stale-child', 't-s4', 'running', { parentRunId: 'r-parent', updatedAt: at(1) });
+  row('r-lease-edge', 't-s9', 'running', { leaseExpiresAt: S - G, updatedAt: at(1) });
+  row('r-updated-edge', 't-s10', 'running', { updatedAt: new Date(S - G).toISOString() });
   row('r-stale-claimed', 't-s6', 'running', { updatedAt: at(1), claim: null });
   row('r-stale-done', 't-s7', 'running', { updatedAt: at(3), claim: at(2) });
   row('r-claim-k', 't-ck', 'queued', { leaseEpoch: 4, createdAt: at(7), updatedAt: at(20) });

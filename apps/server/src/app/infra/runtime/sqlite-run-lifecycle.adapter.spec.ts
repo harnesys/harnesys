@@ -227,10 +227,86 @@ describe('SqliteRunLifecycleStore unit of work', () => {
     expect(harness.appended[0]?.inTransaction).toBe(false);
     expect(eventCount(harness.handle)).toBe(1);
   });
+
+  test('claim resolves the ambient transaction, sees the row inside and commits', async () => {
+    const harness = harnessOf();
+    insertRun(harness.handle, 'queued');
+    const inside = await harness.store.runInTransaction(ORG_ID, async () => {
+      const claimed = await harness.lifecycle.claim('run-1', 'inst-1', 5000);
+      const seen = await harness.lifecycle.get('run-1');
+      return { claimed, seen };
+    });
+
+    expect(inside.claimed?.status).toBe('running');
+    expect(inside.claimed?.leaseEpoch).toBe(1);
+    expect(inside.seen?.status).toBe('running');
+    expect(runRow(harness.handle)?.leaseEpoch).toBe(1);
+  });
+
+  test('claim rolls back with its ambient transaction', async () => {
+    const harness = harnessOf();
+    insertRun(harness.handle, 'queued');
+    const error = await captureThrown(() =>
+      harness.store.runInTransaction(ORG_ID, async () => {
+        await harness.lifecycle.claim('run-1', 'inst-1', 5000);
+        throw new Error('claim rollback');
+      }),
+    );
+
+    expect((error as Error).message).toBe('claim rollback');
+    expect(runRow(harness.handle)?.status).toBe('queued');
+    expect(runRow(harness.handle)?.leaseEpoch).toBe(0);
+  });
+
+  test('renewLease resolves the ambient transaction and rolls back with it', async () => {
+    const harness = harnessOf();
+    insertRun(harness.handle, 'running', { instanceId: 'inst-1', epoch: 2, expiresAt: 1000 });
+    const committed = await harness.store.runInTransaction(ORG_ID, async () => {
+      const renewed = await harness.lifecycle.renewLease('run-1', 'inst-1', 7000);
+      const seen = await harness.lifecycle.get('run-1');
+      return { renewed, seen };
+    });
+
+    expect(committed.renewed).toBe(true);
+    expect(committed.seen?.leaseExpiresAt).toBeGreaterThan(1000);
+    const committedLease = committed.seen?.leaseExpiresAt;
+    const error = await captureThrown(() =>
+      harness.store.runInTransaction(ORG_ID, async () => {
+        await harness.lifecycle.renewLease('run-1', 'inst-1', 9000);
+        throw new Error('renew rollback');
+      }),
+    );
+
+    expect((error as Error).message).toBe('renew rollback');
+    expect((await harness.lifecycle.get('run-1'))?.leaseExpiresAt).toBe(committedLease);
+  });
 });
 
 function runOf(runId: string): RunCreateInput {
   return { runId, threadId: THREAD_ID, agentId: '', agentName: 'alpha' };
+}
+
+function insertRun(
+  handle: OrgSqliteHandle,
+  status: string,
+  lease?: { instanceId: string; epoch: number; expiresAt: number },
+): void {
+  handle.db
+    .insert(runsTable)
+    .values({
+      runId: 'run-1',
+      threadId: THREAD_ID,
+      agentName: 'alpha',
+      status,
+      attempt: 1,
+      leaseInstanceId: lease?.instanceId ?? null,
+      leaseExpiresAt: lease?.expiresAt ?? null,
+      leaseEpoch: lease?.epoch ?? 0,
+      lastSeq: 0,
+      createdAt: AT,
+      updatedAt: AT,
+    })
+    .run();
 }
 
 function runCount(handle: OrgSqliteHandle): number {
