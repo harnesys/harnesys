@@ -1,8 +1,7 @@
 # Persistence layer: SQLite and Postgres
 
-Status: phase 0 (section 5) and P1 (section 4.1) are implemented on this branch, and the P2
-run-event, run-lifecycle, and memory consolidation/reflection paths are migrated; the remaining P2
-domains and P3 and later are proposals. Decided:
+Status: phase 0 (section 5), P1 (section 4.1), and P2 (P2.0-P2.5, section 11.5) are implemented on
+this branch. P0.5 (section 5.1), P3, P4, P5, and P6 and later are proposals. Decided:
 delivery shape is `docker compose` with a bundled Postgres (section 9), all persistence lives in
 one Postgres database scoped by `org_id` (sections 7 and 10), the query layer is Kysely
 (section 3), and production moves to Postgres by a clean deploy plus an import of the exported
@@ -556,14 +555,20 @@ P2 and P4 are per-domain swaps, so each phase ships independently. Until a domai
 the Postgres provider refuses to serve it through a port-level `UnsupportedOnThisDeployment`
 error, which the API maps to `503` with the feature name.
 
-P2 progress: the run-event reads run on Kysely and its batched writes stay on the synchronous
-transaction-scoped writer. In the run lifecycle, `get`, `activeByThread`, `childrenByParent`,
-`listClaimable`, `listDueTimers`, `listWaitingAwait`, and `listStaleRunning` read through Kysely,
-and `claim`/`renewLease` are single-statement Kysely writes that resolve the ambient `trx` inside a
-unit of work and the root writer outside it; `create`/`transition` keep the Drizzle write path until
-the run-event write conversion. The memory consolidation and reflection paths read through their
-domain ports and write facts, vectors, and cursors under one `runInTransaction` per pass; embeddings
-run before the transaction starts.
+P2 complete (P2.0-P2.5): P2.0 shipped the Kysely dialect, the org schema subset, and the parity
+spec; P2.1 recorded the transaction preconditions (section 11.4) and read run events through Kysely;
+P2.2 made `OrgTransactionStore` the single transaction owner, added the WAL reader and the async
+accessor, and moved truncate/remove under the store; P2.3 moved lifecycle `create`/`transition` under
+the same owner; P2.4 read the seven lifecycle queries through Kysely and made the memory passes
+atomic; P2.5 adds the read-loop benchmark (section 11.5).
+The run-event batched writes stay on the synchronous transaction-scoped writer. In the run
+lifecycle, `get`, `activeByThread`, `childrenByParent`, `listClaimable`, `listDueTimers`,
+`listWaitingAwait`, and `listStaleRunning` read through Kysely, and `claim`/`renewLease` are
+single-statement Kysely writes that resolve the ambient `trx` inside a unit of work and the root
+writer outside it; `create`/`transition` still read back and write through Drizzle, and
+`appendWithinTx` is Drizzle-only (both P4 debt below). The memory consolidation and reflection paths
+read through their domain ports and write facts, vectors, and cursors under one `runInTransaction`
+per pass; embeddings run before the transaction starts.
 
 ### 11.1 Checkers and automated fixes
 
@@ -621,10 +626,17 @@ Debt found while migrating, to close by P4:
 | `org_id` is missing on `runs`, `run_events`, `usage`, `thread_log_deletions`, `thread_message_queue` | schema | P3 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
-| Run lifecycle `create`/`transition` still read back and write through Drizzle | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P2.4 |
-| `appendWithinTx` is Drizzle-only, so the run-event write path cannot move to Kysely yet | `sqlite-run-events.adapter.ts`, `run-events-*.ts` | P2.4 |
+| Run lifecycle `create`/`transition` still read back and write through Drizzle | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P4 |
+| `appendWithinTx` is Drizzle-only, so the run-event write path cannot move to Kysely yet | `sqlite-run-events.adapter.ts`, `run-events-*.ts` | P4 |
 | The worker-claim guard has a Kysely and a Drizzle form in one owner; the Drizzle form remains for `recover-orphaned-runs.ts` | `worker-claims.ts` | P4 |
 | Teardown closes neither the writer nor the reader and leaves `-wal`/`-shm` behind | `org-sqlite-session.ts`, `host-fs-layout.adapter.ts` | P0.5 |
+| Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
+
+Three memory debts are closed in P2: consolidation and reflection read their snapshot through
+`AgentMemoryConsolidationPort`/`AgentMemoryReflectionPort` before model calls (e1); embeddings are
+computed before the write transaction starts (e2); facts, vectors, supersede markers, and cursors
+apply in one transaction per pass, and promotion apply plus approval each run as one unit of work
+(e3). The e1/e2/e3 ledger rows are closed by those changes, not re-slotted.
 
 ### 11.3 Phase performance gate
 
@@ -634,6 +646,16 @@ event-loop delay p99 rises above 10 ms, event fidelity or `integrity_check` fail
 the touched adapter regresses by more than 20% against the pre-slice number. Kysely adds a query
 compile step per statement and a microtask per call; the read loop and the batch benchmark are how
 that cost is kept visible.
+
+`scripts/p2-bench.ts` adds the read loop: one loop cycles the seven lifecycle reads through
+`SqliteRunLifecycleStore` over the WAL reader while the configured agents append eight-event batches,
+and a raw prepared statement on the same reader connection is the baseline for every query.
+`--agents` is one of 10/50/100, `--minutes` defaults to 1, `--out` writes JSON, and the home is
+always a fresh temp directory. Append p95 and loop p99 use the thresholds above. The read row flags
+Kysely p95 above raw p95 by more than 20%, the read-regression limit in the paragraph above; the raw
+statement is the reproducible lower bound that excludes Kysely's per-call compile, so the flag is a
+watch signal, not a pass/fail target. P2.5 is the first read baseline: P3 and P4 compare against its
+0.78 ms p95 at ten agents and stop above 0.94 ms, 20% over.
 
 ### 11.4 P2.1 preconditions
 
@@ -665,6 +687,28 @@ A Kysely plugin cannot time out a query: it only sees `transformQuery` and `tran
 only cancelable wait is connection acquisition (`connection().execute(cb, { signal })`), which
 aborts a queued acquisition and leaves the connection usable. Do not ship a timeout that cannot
 interrupt native SQL; prevent the mis-scoped root query structurally instead.
+
+### 11.5 P2 read-loop benchmark (P2.5)
+
+One minute per point, 10/50/100 agents appending eight-event batches every 200 ms ± 40 ms while one
+reader loop runs the seven lifecycle reads and the raw baseline every 20 ms. Real
+`SqliteRunLifecycleStore`, real WAL reader, real `SqliteRunEventStore` over the org registry, temp
+home; thresholds are the section 11.3 P2 gate.
+
+| Agents | `append` p95 | read p95 (Kysely) | read p95 (raw) | loop p99 | Rejected | Integrity |
+|---|---|---|---|---|---|---|
+| 10 | 11.2 ms | 0.78 ms | 0.26 ms | 5.4 ms | 0 | ok |
+| 50 | 18.5 ms | 0.66 ms | 0.24 ms | 20.3 ms | 0 | ok |
+| 100 | 49.5 ms | 0.64 ms | 0.23 ms | 41.5 ms | 0 | ok |
+
+The ten-agent point passes the gate: 2,890 appends / 23,050 events, event fidelity sent = returned =
+rows, RSS +31 MB, zero rejected appends, integrity ok. Read p95 stays sub-millisecond from 10 to 100
+agents because the WAL reader does not queue behind `BEGIN IMMEDIATE`; Kysely's compile and promise
+cost is 0.4-0.5 ms at p95 over the raw statement (+202% / +182% / +177%, above the 20% flag) and p99
+stays at 0.93-1.12 ms. The 50 and 100 points are scale probes, not acceptance points: `append` p95,
+loop p99, and RSS (+61 MB / +90 MB) show the one-process SQLite ceiling that section 15 predicts.
+Throughput rises from 382 events/s at 10 agents to 1,863 at 50 and 3,281 at 100; event fidelity and
+integrity hold at all three points (113,498 and 206,492 events at 50 and 100 agents).
 
 ## 12. Acceptance
 

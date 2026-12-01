@@ -103,7 +103,7 @@ function percentile(sorted: number[], fraction: number): number {
   return sorted[rank] ?? 0;
 }
 
-function percentilesOf(values: number[]): Percentiles {
+export function percentilesOf(values: number[]): Percentiles {
   const sorted = [...values].sort((left, right) => left - right);
   return {
     p50: percentile(sorted, 0.5),
