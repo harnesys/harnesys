@@ -124,10 +124,14 @@ agent A's open `BEGIN IMMEDIATE`, and B's write commits or rolls back together w
 is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transactional()`
 (`Archive/Jax/api/src/app/infra/persistence/transaction/`).
 
-- **One owner.** `OrgTransactionStore` is the only place that opens, commits, or rolls back. A
+- **One owner for P2 stores.** For the run, run-event, thread, transcript, notification, and usage
+  stores moved in P2, `OrgTransactionStore` is the only place that opens, commits, or rolls back. A
   top-level call takes the per-org FIFO mutex and runs `kysely.transaction().execute`, whose dialect
   issues `BEGIN IMMEDIATE`; Kysely commits or rolls back, the mutex is released in `finally`, and a
-  rejected body releases it too. Adapters never issue `BEGIN`/`COMMIT`.
+  rejected body releases it too. Adapters never issue `BEGIN`/`COMMIT`. Top-level Drizzle
+  transactions remain outside P2 (section 11.2 debt): with no P2 unit active they open directly on
+  the shared connection below the store and its mutex; inside a P2 unit they join it as a
+  savepoint.
 - **Ambient scope.** `AsyncLocalStorage` carries `{ orgId, scopeId }`; infra keeps
   `{ orgId, sqlite, trx }` beside it. A scope is a unit-of-work marker, not a handle, and it is the
   only process-level state the persistence layer allows.
@@ -141,13 +145,17 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
   never used for reads outside a transaction.
 - **Sync accessors.** `withOrgSqlite` (Drizzle, synchronous) joins the ambient transaction; a
   caller with no scope while another unit of work holds the org throws `ORG_TRANSACTION_IN_PROGRESS`
-  rather than reading uncommitted rows through the shared connection.
+  rather than reading uncommitted rows through the shared connection. While a
+  `withOrgSqliteAsync` callback holds the org, another sync accessor rejects with
+  `TRANSACTION_INSIDE_ACCESSOR`: the holder is tracked per org, not only in the caller's ambient
+  context.
 - **Async accessor.** `withOrgSqliteAsync` is the short exclusive accessor: it waits for the org
   mutex outside a transaction, runs a synchronous callback under it, and releases it in `finally`.
-  It is for database work only. An async callback rejects with `ASYNC_WORK_INSIDE_ACCESSOR`, starting
-  a transaction inside it rejects with `TRANSACTION_INSIDE_ACCESSOR`, and calling it inside a
-  transaction rejects with `ASYNC_ACCESSOR_INSIDE_TRANSACTION`. Model, HTTP, and tool work runs
-  outside it; holding the mutex across an LLM round trip was a measured liveness defect.
+  It is for database work only. An `AsyncFunction` callback rejects with `ASYNC_WORK_INSIDE_ACCESSOR`
+  before it runs, and any other thenable return rejects with the same error after the holder is
+  released. Starting a transaction inside it rejects with `TRANSACTION_INSIDE_ACCESSOR`, and calling
+  it inside a transaction rejects with `ASYNC_ACCESSOR_INSIDE_TRANSACTION`. Model, HTTP, and tool
+  work runs outside it; holding the mutex across an LLM round trip was a measured liveness defect.
 - **Writes inside a transaction.** An async `append`/`appendForThread` inside a transaction rejects
   with `TRANSACTION_SCOPED_WRITE_REQUIRED` before writing: a promise resolved at write time would
   claim durability the transaction has not granted. The transaction-scoped writer is the synchronous
@@ -156,14 +164,20 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
   scope and returns; the store runs it after the COMMIT that owns the scope, and drops it when the
   body rolls back. A callback registered by a reentrant call rides the outer scope, so it cannot
   fire before the outer commit. Callbacks are fire-and-forget notifications: the consumer owns the
-  error handling, and a throwing callback does not change the committed outcome.
+  error handling, and a throwing callback does not change the committed outcome. Run-event observers
+  use it for deferred work (issue release, agent mentions, memory consolidation); a run cancellation
+  writes its approval rows synchronously inside the transaction and emits the notification after the
+  commit.
 - **Reader.** One lazy read-only `Database` plus one Kysely per handle, with reader-safe pragmas and
   no write path. Reads outside a transaction use it; a read inside a transaction uses `trx`.
 - **Group commit.** A flush goes through the store, so it waits for the org mutex and writes after a
   user transaction commits, never inside it.
 - `@Transactional()` wraps a use-case method in `runInTransaction`. Its first consumer is
   `ApprovePromotionUseCase.execute`: the instruction block and the promotion status commit together,
-  and the adapter's transaction-scoped write joins the ambient scope.
+  and the adapter's transaction-scoped write joins the ambient scope. The decorator accepts
+  `mapError` for failures at the transaction boundary (a busy `BEGIN IMMEDIATE`, for example); the
+  consumer's domain maps them to its own 409 conflict without the generic decorator importing that
+  domain.
 - Postgres provider (P3): a real `BEGIN` per callback at READ COMMITTED, async bodies allowed
   because each transaction owns a pooled connection; reentrant calls reuse the context.
 - `SqliteWorkerSession`: a callback cannot cross the worker boundary, so a transaction becomes a
@@ -557,7 +571,8 @@ error, which the API maps to `503` with the feature name.
 
 P2 complete (P2.0-P2.5): P2.0 shipped the Kysely dialect, the org schema subset, and the parity
 spec; P2.1 recorded the transaction preconditions (section 11.4) and read run events through Kysely;
-P2.2 made `OrgTransactionStore` the single transaction owner, added the WAL reader and the async
+P2.2 made `OrgTransactionStore` the single transaction owner for the P2 stores (other domains still
+open top-level Drizzle transactions, section 11.2), added the WAL reader and the async
 accessor, and moved truncate/remove under the store; P2.3 moved lifecycle `create`/`transition` under
 the same owner; P2.4 read the seven lifecycle queries through Kysely and made the memory passes
 atomic; P2.5 adds the read-loop benchmark (section 11.5).
@@ -628,6 +643,7 @@ Debt found while migrating, to close by P4:
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
 | Run lifecycle `create`/`transition` still read back and write through Drizzle | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P4 |
 | `appendWithinTx` is Drizzle-only, so the run-event write path cannot move to Kysely yet | `sqlite-run-events.adapter.ts`, `run-events-*.ts` | P4 |
+| Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `send-thread-message.use-case.ts:57`, `thread-message-queue.use-case.ts:55`, `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
 | The worker-claim guard has a Kysely and a Drizzle form in one owner; the Drizzle form remains for `recover-orphaned-runs.ts` | `worker-claims.ts` | P4 |
 | Teardown closes neither the writer nor the reader and leaves `-wal`/`-shm` behind | `org-sqlite-session.ts`, `host-fs-layout.adapter.ts` | P0.5 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
@@ -694,6 +710,13 @@ One minute per point, 10/50/100 agents appending eight-event batches every 200 m
 reader loop runs the seven lifecycle reads and the raw baseline every 20 ms. Real
 `SqliteRunLifecycleStore`, real WAL reader, real `SqliteRunEventStore` over the org registry, temp
 home; thresholds are the section 11.3 P2 gate.
+
+The 20 ms cadence is a measurement choice, not the production cadence. The scheduled consumer,
+`tickWaitTimers`, runs about once per second, so this loop issues roughly 50x more read rounds than
+production and collects about 3,000 samples per minute, enough for a p99 inside a one-minute point.
+The numbers below answer "what does one read cost while appends are in flight"; they do not claim
+that production reads every 20 ms, and a one-second cadence would need a much longer point (or
+repetitions) to reach the same sample count.
 
 | Agents | `append` p95 | read p95 (Kysely) | read p95 (raw) | loop p99 | Rejected | Integrity |
 |---|---|---|---|---|---|---|
