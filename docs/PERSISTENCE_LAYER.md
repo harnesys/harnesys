@@ -560,15 +560,6 @@ Rules for P0 through P4:
 5. Diff gate. Compare `git diff --stat` before and after the fix pass. A deletion larger than the
    change itself, or a drop in file count, blocks the commit and gets reviewed line by line.
 
-### 11.3 Phase performance gate
-
-Each P2-P4 slice runs `scripts/p0-bench.ts --minutes 1 --agents 10` before commit. The phase stops
-and the slice is reverted if `append` p95 rises above 11.4 ms (a 25% regression over the P0 9.1 ms),
-event-loop delay p99 rises above 10 ms, event fidelity or `integrity_check` fails, or a read loop on
-the touched adapter regresses by more than 20% against the pre-slice number. Kysely adds a query
-compile step per statement and a microtask per call; the read loop and the batch benchmark are how
-that cost is kept visible.
-
 ### 11.2 Migration hygiene
 
 The rewrite is the moment to remove the debt it touches. These rules apply to every P2-P4 slice, not
@@ -602,6 +593,15 @@ Debt found while migrating, to close by P4:
 | `org_id` is missing on `runs`, `run_events`, `usage`, `thread_log_deletions`, `thread_message_queue` | schema | P3 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
+
+### 11.3 Phase performance gate
+
+Each P2-P4 slice runs `scripts/p0-bench.ts --minutes 1 --agents 10` before commit. The phase stops
+and the slice is reverted if `append` p95 rises above 11.4 ms (a 25% regression over the P0 9.1 ms),
+event-loop delay p99 rises above 10 ms, event fidelity or `integrity_check` fails, or a read loop on
+the touched adapter regresses by more than 20% against the pre-slice number. Kysely adds a query
+compile step per statement and a microtask per call; the read loop and the batch benchmark are how
+that cost is kept visible.
 
 ## 12. Acceptance
 
