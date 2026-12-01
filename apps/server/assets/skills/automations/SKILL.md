@@ -18,11 +18,12 @@ References load with `load_skill` `{ "name": "automations", "file":
    `addonId`, `kind`, `configFields`, `connection`, `limits` and `actions`.
    Never guess config keys: build `config` from `configFields`.
 2. Check the target thread. A fire lands in that thread, so pick a thread whose
-   agent should do the work. Several trigger instances may share one thread as
-   long as they all carry the same `workspace` (or none); their fires serialize
-   through the thread queue, a fire on a busy thread is queued and delivered
-   later. Defaults are the calling thread and agent; pass `threadId`/`agentId` to
-   target another.
+   agent should do the work: the agent must already be a member of it
+   (personal threads hold exactly one agent, see Target). Several trigger
+   instances may share one thread as long as they all carry the same `workspace`
+   (or none); their fires serialize through the thread queue, a fire on a busy
+   thread is queued and delivered later. Defaults are the calling thread and
+   agent; pass `threadId`/`agentId` to target another.
 3. `automation_create` with `addonId`, `kind`, `label`, `config`, optional
    `instructions`, `workspace` and `scripts`.
 4. `automation_get` — confirm what the host stored (config defaults are filled in).
@@ -110,10 +111,18 @@ for the platform `subscription` config (`events`/`filters`).
 ## Target
 
 `threadId` + `agentId` are the run destination; `modeId` optionally pins an agent
-mode. `workspace` binds the thread's working directory for fired runs:
+mode. The agent must already be a member of the target thread. Personal threads
+(`chat`, `schedule`, `webhook`, `issue`) hold exactly one agent, so a trigger there
+can only run that agent; to run another agent, point the trigger at a thread that
+agent owns (the WebUI automation form's **New dedicated thread** creates one) or
+at a group thread that includes it (the owner manages group members in thread
+settings). Thread kinds and membership: `harnesys-system` skill, "Threads and
+agents".
+
+`workspace` binds the thread's working directory for fired runs:
 `inherit` keeps the thread default, `folder { path }` points at an existing
 directory (protected system roots are refused), `thread`/`source`/`worktree`
-pick the matching thread workspace. Only chat threads accept a workspace.
+pick the matching thread workspace. Issue and group threads reject a workspace.
 
 `instructions` are appended to every fired run; the trigger's text is the event
 body. Keep instructions short and task-shaped. A fire into a chat thread that still

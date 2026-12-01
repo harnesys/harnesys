@@ -77,6 +77,11 @@ export function formatRuntimeSection(runtime: RuntimePromptInfo | undefined): st
   lines.push(`- Host: ${runtime.hostName}`);
   lines.push(`- Environment: ${runtime.environment === 'container' ? 'Container' : 'Host'}`);
   lines.push(`- You are working inside \`${runtime.primaryDirectory}\` (${runtime.primaryKind}).`);
+  if (runtime.thread) {
+    lines.push(
+      `- Thread: ${runtime.thread.id} (${runtime.thread.kind}); personal threads (chat, schedule, webhook, issue) hold exactly one agent, group threads hold members.`,
+    );
+  }
   lines.push(
     '- Prefer relative paths for files inside the run root; absolute paths only for files outside it. Access outside the run root requires user approval.',
   );

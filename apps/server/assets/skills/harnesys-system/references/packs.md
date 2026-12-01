@@ -137,7 +137,7 @@ No settings. No permission gate. Manages trigger instances of every installed ad
 | `automation_list` | List instances with addonId, kind, label, enabled, config and target. |
 | `automation_get` | Read one instance including the full target and pre/post scripts. |
 | `automation_create` | Create an instance for any kind; threadId/agentId default to the caller; config must satisfy the kind's fields. Omit `addonId`/`kind` to create a platform event subscription instead: `config { events: "comma-separated glob patterns over the catalog, e.g. platform:issues:*, harnesys.scheduler:schedules:missed", filters? }`, target = thread or notify (`channel` + `recipient`, mutually exclusive with `threadId`/`agentId`; `inbox`/`telegram`/`email`/`webhook`, scripts rejected). A pattern matching no catalog event is refused (422, nearest names). |
-| `automation_update` | Patch label/config/instructions/enabled or target fields; target fields merge into the stored target, so `scripts` alone updates only scripts. |
+| `automation_update` | Patch label/config/instructions/enabled or target fields; target fields merge into the stored target, so `scripts` alone updates only scripts. The target agent must already be a member of the target thread (personal threads hold one agent). |
 | `automation_action` | Invoke a kind-declared action (`status`, `test`, `deliveries`, `rotate_secret`, ...) with input validated against the action `inputSchema`. |
 | `automation_set_enabled` | Pause or resume an instance. |
 | `automation_delete` | Delete an instance permanently; requires `confirm=true`. |

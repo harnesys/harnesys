@@ -19,6 +19,9 @@ export interface AutomationToolsDeps {
   resolveScope: () => CapabilityScope;
 }
 
+const TARGET_AGENT_RULE =
+  'The target agent must already be a member of the target thread: personal threads (chat, schedule, webhook, issue) hold exactly one agent, so a trigger there can only run that agent. To run another agent, target a thread it owns (the WebUI automation form creates one with "New dedicated thread") or a group thread that includes it.';
+
 const SCRIPTS_SCHEMA: JsonSchema = {
   type: 'object',
   description:
@@ -124,7 +127,9 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_create', {
       group: 'automations',
       description:
-        'Create a trigger instance: pass addonId+kind of an installed add-on (learn the config fields from automation_kind_list), or omit both to create a platform event subscription (kind "subscription", config { events, filters? } where events are comma-separated glob patterns from automation_events, e.g. "platform:issues:*, acme.github:pulls:*", and filters is an optional JSON string of dot-path matchers: equality "{\\"change\\":\\"status\\"}", a list, or a glob "{\\"changedPath\\":{\\"glob\\":\\"runs/*/manifest.json\\"}}"). A subscription fires when a catalog event matches a pattern (and the filters): a thread target wakes the thread with the event payload; a notify target (channel + recipient instead of threadId/agentId) delivers a notification through that channel with outcome "notified" and runs no agent. Channels: inbox always available (its recipient is the empty object {}); telegram/email/webhook require their add-on connected. Scripts are not allowed on notify targets. Defaults threadId/agentId to the calling thread and agent. A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
+        'Create a trigger instance: pass addonId+kind of an installed add-on (learn the config fields from automation_kind_list), or omit both to create a platform event subscription (kind "subscription", config { events, filters? } where events are comma-separated glob patterns from automation_events, e.g. "platform:issues:*, acme.github:pulls:*", and filters is an optional JSON string of dot-path matchers: equality "{\\"change\\":\\"status\\"}", a list, or a glob "{\\"changedPath\\":{\\"glob\\":\\"runs/*/manifest.json\\"}}"). A subscription fires when a catalog event matches a pattern (and the filters): a thread target wakes the thread with the event payload; a notify target (channel + recipient instead of threadId/agentId) delivers a notification through that channel with outcome "notified" and runs no agent. Channels: inbox always available (its recipient is the empty object {}); telegram/email/webhook require their add-on connected. Scripts are not allowed on notify targets. Defaults threadId/agentId to the calling thread and agent. ' +
+        TARGET_AGENT_RULE +
+        ' A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
       input: {
         type: 'object',
         properties: {
@@ -147,8 +152,15 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
               'Kind config validated against its configFields; for a platform subscription { events: "comma-separated glob patterns", filters?: "JSON string of dot-path matchers" } — names come from automation_events',
           },
           instructions: { type: 'string' },
-          threadId: { type: 'string' },
-          agentId: { type: 'string' },
+          threadId: {
+            type: 'string',
+            description: 'Target thread; defaults to this thread',
+          },
+          agentId: {
+            type: 'string',
+            description:
+              'Agent that runs fires; must be a member of the target thread; defaults to this agent',
+          },
           modeId: { type: 'string' },
           workspace: WORKSPACE_SCHEMA,
           scripts: SCRIPTS_SCHEMA,
@@ -182,7 +194,8 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_update', {
       group: 'automations',
       description:
-        'Update a trigger instance: label, config, instructions, enabled, or target fields (threadId/agentId/modeId/workspace/scripts). Target fields are merged into the stored target, so passing scripts alone changes only the scripts. Pass scripts: {} to clear pre/post scripts.',
+        'Update a trigger instance: label, config, instructions, enabled, or target fields (threadId/agentId/modeId/workspace/scripts). Target fields are merged into the stored target, so passing scripts alone changes only the scripts. Pass scripts: {} to clear pre/post scripts. ' +
+        TARGET_AGENT_RULE,
       input: {
         type: 'object',
         properties: {
@@ -191,8 +204,14 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           config: { type: 'object' },
           instructions: { type: 'string' },
           enabled: { type: 'boolean' },
-          threadId: { type: 'string' },
-          agentId: { type: 'string' },
+          threadId: {
+            type: 'string',
+            description: 'New target thread; its agent must be a member',
+          },
+          agentId: {
+            type: 'string',
+            description: 'Agent that runs fires; must be a member of the target thread',
+          },
           modeId: { type: 'string' },
           workspace: WORKSPACE_SCHEMA,
           scripts: SCRIPTS_SCHEMA,

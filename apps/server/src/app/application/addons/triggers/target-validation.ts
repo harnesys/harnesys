@@ -1,7 +1,9 @@
+import type { ThreadKind } from '@harnesys/contracts';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import { NotificationChannelCatalogPort } from '../../../domain/addons/ports/notification-channel-catalog.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { validateConfigFields } from '../../../domain/addons/trigger-config.ts';
+import { isMultiAgentThreadKind } from '../../../domain/thread/thread.ts';
 import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { triggerInstanceThreadId } from '../../threads/trigger-thread-binding.ts';
@@ -88,7 +90,17 @@ function assertThreadTarget(
   }
   const members = deps.threadAgents.listByThread(orgId, thread.id);
   if (!members.some((member) => member.agentId === target.agentId)) {
-    throw new AddonException('invalid_params', 422, 'target.agentId is not a thread member');
+    throw new AddonException(
+      'invalid_params',
+      422,
+      notMemberMessage(thread.kind, thread.id, target.agentId, members),
+      {
+        threadId: thread.id,
+        threadKind: thread.kind,
+        targetAgentId: target.agentId,
+        memberAgentIds: members.map((member) => member.agentId),
+      },
+    );
   }
   const conflicting = deps.triggers
     .list(orgId)
@@ -106,6 +118,27 @@ function assertThreadTarget(
     );
   }
   return target;
+}
+
+function notMemberMessage(
+  kind: ThreadKind,
+  threadId: string,
+  agentId: string,
+  members: readonly { agentId: string }[],
+): string {
+  if (!isMultiAgentThreadKind(kind)) {
+    const current = members[0]?.agentId ?? 'none';
+    return (
+      `target.agentId is not a thread member: ${kind} thread ${threadId} is personal and holds exactly one agent (${current}). ` +
+      `A trigger there can only run that agent; point it at a thread owned by agent ${agentId} ` +
+      '(owner action: WebUI Automations → New dedicated thread) or at a group thread that includes the agent'
+    );
+  }
+  const memberIds = members.map((member) => member.agentId).join(', ') || 'none';
+  return (
+    `target.agentId is not a thread member: agent ${agentId} is not a member of group thread ${threadId} ` +
+    `(members: ${memberIds}); add the agent there in Thread settings → Members (owner action)`
+  );
 }
 
 export function workspaceOf(targetJson: string): unknown {

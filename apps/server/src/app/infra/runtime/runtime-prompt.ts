@@ -1,4 +1,4 @@
-import type { RunEnvironment } from '@harnesys/contracts';
+import type { RunEnvironment, ThreadKind } from '@harnesys/contracts';
 import type {
   RuntimePromptInfo,
   RuntimePromptPrimarySource,
@@ -18,6 +18,7 @@ import type { PrimarySourceRef } from '../../domain/thread/thread-runtime-contex
 
 interface PreparedPromptTarget {
   agent: { id: string; sharedSourceIds: string[] };
+  thread?: { id: string; kind: ThreadKind };
   runtime: {
     hostId: string;
     primaryDirectory: string;
@@ -51,6 +52,7 @@ export function runRuntimePromptInfo(
     primaryKind: prepared.runtime.primaryKind,
     threadDir: prepared.runtime.threadDir,
     sharedSources: promptSourcesOf(deps, prepared),
+    ...(prepared.thread ? { thread: prepared.thread } : {}),
     ...(worktree ? { worktree } : {}),
     ...(primarySource ? { primarySource } : {}),
   };

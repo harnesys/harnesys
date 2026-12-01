@@ -44,6 +44,10 @@ export function toThreadRecord(rec: ThreadInsert): ThreadRecord {
   };
 }
 
+export function isMultiAgentThreadKind(kind: ThreadKind): boolean {
+  return kind === 'group';
+}
+
 export type ThreadActiveRunStatus = 'queued' | 'running' | 'needs_input' | 'waiting';
 
 export interface ThreadActiveRun {

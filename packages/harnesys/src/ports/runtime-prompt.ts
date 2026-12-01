@@ -1,3 +1,5 @@
+import type { ThreadKind } from '@harnesys/contracts';
+
 export type RuntimeIndexState = 'not-indexed' | 'selected-paths' | 'entire-source';
 
 export interface RuntimePromptSource {
@@ -19,6 +21,11 @@ export interface RuntimePromptPrimarySource {
   branch?: string;
 }
 
+export interface RuntimePromptThread {
+  id: string;
+  kind: ThreadKind;
+}
+
 export interface RuntimePromptInfo {
   hostName: string;
   environment: 'host' | 'container';
@@ -26,6 +33,7 @@ export interface RuntimePromptInfo {
   primaryKind: 'thread' | 'directory' | 'worktree' | 'source';
   threadDir: string;
   sharedSources: RuntimePromptSource[];
+  thread?: RuntimePromptThread;
   worktree?: RuntimePromptWorktree;
   primarySource?: RuntimePromptPrimarySource;
 }

@@ -61,7 +61,7 @@ Recurring and event-driven runs are trigger instances: installed add-ons provide
 
 - `automation_kind_list` returns each kind with its `configFields` (type, required, options, help, visibility). Build `config` from that schema; the host rejects missing required fields and values outside the options.
 - `automation_list` and `automation_get` show instances and their target. `automation_create` defaults threadId/agentId to this thread and agent; several instances may share one thread as long as they carry the same workspace (or none), and their fires serialize through the thread queue.
-- `automation_update` patches label/config/instructions/enabled/target. Passing `scripts` alone updates only the scripts; `scripts: {}` clears them.
+- `automation_update` patches label/config/instructions/enabled/target. Passing `scripts` alone updates only the scripts; `scripts: {}` clears them. Retargeting requires the target agent to already be a member of the target thread (personal threads hold exactly one agent).
 - `automation_set_enabled` pauses or resumes; `automation_delete` requires `confirm=true`.
 - An instance can carry **pre/post scripts** with a gate. The pre script runs before the fire limits and can suppress the run (`exit 2`, unmatched gate, or a failed command under `skip-run`); the post script runs after the run reaches a terminal status (`always | success | failure`). Their `pwd` is the instance workspace. Debug with `automation_script_runs` and `automation_script_test`.
 - Instances created by an add-on from its own config (repo events, mail, chat feeds) are listed by `automation_list`; edit their scripts and config with `automation_update`.

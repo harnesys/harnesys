@@ -186,6 +186,7 @@ export function prepareTarget(
     permissions: runPermissions(deps, agent, modeId),
     paths,
     threadDir,
+    thread: { id: thread.id, kind: thread.kind },
     scope,
     runtime,
     channelNote,

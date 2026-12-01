@@ -6,6 +6,7 @@ import {
   ThreadNotFoundException,
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
+import { isMultiAgentThreadKind } from '../../domain/thread/thread.ts';
 import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
@@ -31,9 +32,9 @@ export class AddThreadAgentUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    if (thread.kind === 'chat') {
+    if (!isMultiAgentThreadKind(thread.kind)) {
       throw new ThreadValidationException(
-        'a chat thread has exactly one agent; create a group thread instead',
+        `thread ${thread.id} is a personal ${thread.kind} thread with exactly one agent; create a group thread to run several agents`,
       );
     }
     if (!this.agents.findById(request.orgId, request.body.agentId)) {
