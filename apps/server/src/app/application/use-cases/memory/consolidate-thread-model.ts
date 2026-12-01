@@ -91,7 +91,12 @@ export function appendConsolidationEvents(
   if (usage.promptTokens > 0 || usage.generatedTokens > 0) {
     pending.push({ type: 'model.usage', usage, agentId, origin: 'memory' });
   }
-  void events.appendForThread(threadId, runId, pending);
+  try {
+    const appended = events.appendForThread(threadId, runId, pending);
+    void Promise.resolve(appended).catch(() => {});
+  } catch {
+    return;
+  }
 }
 
 export function resolveCoords(

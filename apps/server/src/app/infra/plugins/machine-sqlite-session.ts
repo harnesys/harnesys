@@ -56,10 +56,3 @@ function machineSqliteHandle(layout: HostFsLayoutPort): MachineSqliteHandle {
 export function withMachineSqlite<T>(layout: HostFsLayoutPort, fn: (db: MachineSqliteDb) => T): T {
   return fn(machineSqliteHandle(layout).db);
 }
-
-export function invalidateMachineSqliteCache(layout: HostFsLayoutPort): void {
-  const path = layout.machineDbPath();
-  const cached = machineHandles.get(path);
-  machineHandles.delete(path);
-  cached?.sqlite.close();
-}

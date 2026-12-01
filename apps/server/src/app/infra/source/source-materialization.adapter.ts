@@ -1,11 +1,7 @@
-import { Database } from 'bun:sqlite';
-import { existsSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import type { MaterializationOrigin, MaterializationState } from '@harnesys/contracts';
 import { MaterializationOriginSchema, MaterializationStateSchema } from '@harnesys/contracts';
 import { and, eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
   decideMaterializationRevision,
@@ -19,8 +15,7 @@ import {
   sourceMaterializationProjections,
   sourceMaterializations,
 } from '../org-sqlite/org.schema.ts';
-import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
-import { configureSqlite } from '../sqlite/configure-sqlite.ts';
+import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 
 @Injectable()
 export class SourceMaterializationAdapter extends SourceMaterializationPort {
@@ -29,9 +24,7 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
   }
 
   find(orgId: string, sourceId: string, hostId: string): MaterializationRecord | null {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sourceMaterializations } });
+    return withOrgSqlite(this.layout, orgId, (db) => {
       const row = db
         .select()
         .from(sourceMaterializations)
@@ -44,16 +37,12 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
         )
         .get();
       return row ? mapMaterialization(row) : null;
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   listForSource(orgId: string, sourceId: string): MaterializationRecord[] {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sourceMaterializations } });
-      return db
+    return withOrgSqlite(this.layout, orgId, (db) =>
+      db
         .select()
         .from(sourceMaterializations)
         .where(
@@ -63,16 +52,12 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
           ),
         )
         .all()
-        .map(mapMaterialization);
-    } finally {
-      sqlite.close();
-    }
+        .map(mapMaterialization),
+    );
   }
 
   upsert(input: UpsertMaterializationInput): void {
-    const sqlite = this.open(input.orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sourceMaterializations } });
+    withOrgSqlite(this.layout, input.orgId, (db) => {
       const existing = db
         .select()
         .from(sourceMaterializations)
@@ -113,17 +98,11 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
         return;
       }
       db.insert(sourceMaterializations).values(values).run();
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   removeForSource(orgId: string, sourceId: string): void {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, {
-        schema: { sourceMaterializations, sourceMaterializationProjections },
-      });
+    withOrgSqlite(this.layout, orgId, (db) => {
       db.delete(sourceMaterializations)
         .where(
           and(
@@ -140,9 +119,7 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
           ),
         )
         .run();
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   findProjection(
@@ -150,9 +127,7 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
     sourceId: string,
     hostId: string,
   ): MaterializationProjectionRecord | null {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sourceMaterializationProjections } });
+    return withOrgSqlite(this.layout, orgId, (db) => {
       const row = db
         .select()
         .from(sourceMaterializationProjections)
@@ -165,16 +140,12 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
         )
         .get();
       return row ? mapProjection(row) : null;
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   listProjectionsForSource(orgId: string, sourceId: string): MaterializationProjectionRecord[] {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sourceMaterializationProjections } });
-      return db
+    return withOrgSqlite(this.layout, orgId, (db) =>
+      db
         .select()
         .from(sourceMaterializationProjections)
         .where(
@@ -184,16 +155,12 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
           ),
         )
         .all()
-        .map(mapProjection);
-    } finally {
-      sqlite.close();
-    }
+        .map(mapProjection),
+    );
   }
 
   upsertProjection(input: MaterializationProjectionRecord): MaterializationRevisionDecision {
-    const sqlite = this.open(input.orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sourceMaterializationProjections } });
+    return withOrgSqlite(this.layout, input.orgId, (db) => {
       const existing = db
         .select()
         .from(sourceMaterializationProjections)
@@ -241,25 +208,7 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
       }
       db.insert(sourceMaterializationProjections).values(values).run();
       return decision;
-    } finally {
-      sqlite.close();
-    }
-  }
-
-  private open(orgId: string): Database {
-    const path = this.layout.orgDbPath(orgId);
-    if (!existsSync(path) && !existsSync(dirname(path))) {
-      this.layout.ensureOrgDir(orgId);
-    }
-    const sqlite = new Database(path, { create: true });
-    configureSqlite(sqlite);
-    ensureOrgSchema(
-      (sql) => {
-        sqlite.exec(sql);
-      },
-      (sql) => sqlite.query(sql).all() as { name: string }[],
-    );
-    return sqlite;
+    });
   }
 }
 

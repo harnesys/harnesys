@@ -76,8 +76,6 @@ export function createOrgRunStores(
       prepareCursors(tx, runId, threadId, prepareUsageEvents(tx, runId, threadId, events)),
     ...(onAppend === undefined ? {} : { onAppend }),
     observe: (_tx, runId, threadId, events) => {
-      // adapters open their own sqlite connection and would hit SQLITE_BUSY
-      // against this transaction's write lock. Defer until after commit.
       queueMicrotask(() => {
         observeRunTerminal(
           {

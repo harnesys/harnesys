@@ -25,7 +25,7 @@ import {
 } from '../org-sqlite/org-sqlite-session.ts';
 import { packsFromConfig } from '../runtime/agent-definition.mapper.ts';
 import { OrgEpisodicPort } from '../runtime/packs/org-episodic.port.ts';
-import { SqliteRunEventStore } from '../runtime/sqlite-run-events.adapter.ts';
+import { ImmediateRunEventStore } from './immediate-run-events.ts';
 import {
   countFacts,
   countPromotions,
@@ -292,7 +292,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     return new ConsolidateThreadUseCase({
       db,
       models: createOrgModelsPort(orgId, this.providers, this.models, this.secrets),
-      events: new SqliteRunEventStore(db),
+      events: new ImmediateRunEventStore(db),
       agents: this.agents,
       logger: CONSOLE_LOGGER,
       ...(quota ? { quota } : {}),
@@ -312,7 +312,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     return new ReflectThreadUseCase({
       db,
       models: createOrgModelsPort(orgId, this.providers, this.models, this.secrets),
-      events: new SqliteRunEventStore(db),
+      events: new ImmediateRunEventStore(db),
       logger: CONSOLE_LOGGER,
       ...(quota ? { quota } : {}),
       embeddings: this.embeddingsOf(orgId, db),

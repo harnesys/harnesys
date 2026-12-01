@@ -9,28 +9,30 @@ import {
   buildRunEventRow,
   type ClientEventKey,
   clientEventIdOf,
-  clientEventKeyOf,
   findClientEvents,
   type RunEventObserver,
   type RunEventPreparer,
-  seqOf,
 } from './run-events-append.ts';
 import { stampFinalAnswer } from './run-events-final-answer.ts';
+import { type PlannedEntry, type PlannedEvent, planEvents } from './run-events-group-plan.ts';
 
-export const RUN_EVENT_INSERT_CHUNK = 100;
+const RUN_EVENT_INSERT_CHUNK = 100;
 
 export interface RunEventAppendOp {
   runId: string;
-  expectedEpoch?: number;
   threadId?: string;
+  advisorySeq?: boolean;
   events: PendingSessionEvent[];
   resolve: (stored: SessionEvent[]) => void;
   reject: (error: unknown) => void;
 }
 
+export interface RunEventAppendRequest extends RunEventAppendOp {
+  expectedEpoch?: number;
+}
+
 export interface RunGroupMeta {
   threadId: string;
-  lastSeq: number;
   agentId?: string;
   agentName?: string;
 }
@@ -40,179 +42,89 @@ export interface StoredOp {
   threadId: string;
 }
 
-export interface GroupResult {
-  stored: StoredOp[];
+export interface RunGroupState {
+  counter: number;
+  persistedMax: number;
+  seqSeen: Map<number, SessionEvent>;
+}
+
+interface RunOpResult {
+  stored: StoredOp;
   counter: number;
   processed: number;
 }
 
-export interface RunGroupWriteDeps {
-  cachedSeq: (runId: string) => number | undefined;
+interface RunGroupWriteDeps {
   prepare?: RunEventPreparer;
   observe?: RunEventObserver;
 }
 
-interface PreparedOp {
-  threadId: string;
-  events: PendingSessionEvent[];
+export function initialRunState(lastSeq: number, cachedSeq: number | undefined): RunGroupState {
+  return {
+    counter: Math.max(lastSeq, cachedSeq ?? 0),
+    persistedMax: lastSeq,
+    seqSeen: new Map(),
+  };
 }
 
-interface PlannedEvent {
-  threadId: string;
-  pending: PendingSessionEvent;
-  now: number;
-  seq: number;
-}
-
-type PlannedEntry = { kind: 'insert'; index: number } | { kind: 'existing'; event: SessionEvent };
-
-interface OpGroup {
-  entries: PlannedEntry[];
-  threadId: string;
-}
-
-interface PlanContext {
-  seen: Map<string, PlannedEntry>;
-  existing: Map<string, SessionEvent>;
-  plan: PlannedEvent[];
-  counter: number;
-  persistedMax: number;
-}
-
-interface PlannedGroup {
-  plan: PlannedEvent[];
-  groups: OpGroup[];
-  counter: number;
-  persistedMax: number;
-  processed: number;
-}
-
-interface RunRow {
-  threadId: string;
-  lastSeq: number;
-  agentId: string | null;
-  agentName: string;
-}
-
-export function writeRunGroup(
+export function writeRunOp(
   tx: OrgSqliteDb,
-  runId: string,
-  ops: RunEventAppendOp[],
+  op: RunEventAppendOp,
   meta: RunGroupMeta | undefined,
   deps: RunGroupWriteDeps,
-): GroupResult {
-  const row = meta ?? selectRunRow(tx, runId);
-  const prepared = prepareOps(tx, runId, ops, meta, deps.prepare);
-  const planned = planGroup(
-    prepared,
-    findClientEvents(tx, clientKeysOf(prepared)),
-    deps.cachedSeq(runId) ?? row?.lastSeq ?? 0,
-    row?.lastSeq ?? 0,
-  );
-  const built = buildRows(tx, runId, planned.plan, row);
+  state: RunGroupState,
+): RunOpResult {
+  const threadId = op.threadId ?? meta?.threadId ?? '';
+  const events = prepareEvents(tx, op.runId, threadId, op.events, deps.prepare);
+  const planned = planEvents(tx, threadId, events, {
+    runId: op.runId,
+    advisorySeq: op.advisorySeq === true,
+    existing: findClientEvents(tx, clientKeysOf(threadId, events)),
+    seqStored: state.seqSeen,
+    counter: state.counter,
+    persistedMax: state.persistedMax,
+  });
+  const built = buildRows(tx, op.runId, planned.plan, meta);
   insertRows(tx, built);
   bumpThreads(tx, built);
-  updateRunSeq(tx, runId, planned.persistedMax, planned.processed);
-  const stored = resolveOps(planned.groups, built);
-  observeOps(tx, runId, stored, deps.observe);
-  return { stored, counter: planned.counter, processed: planned.processed };
+  updateRunSeq(tx, op.runId, planned.persistedMax, planned.entries.length);
+  const stored: StoredOp = { stored: resolveEntries(planned.entries, built), threadId };
+  observeOp(tx, op.runId, stored, deps.observe);
+  state.counter = planned.counter;
+  state.persistedMax = planned.persistedMax;
+  for (const item of built) {
+    const seq = item.row.seq;
+    if (seq !== null && seq !== undefined) {
+      state.seqSeen.set(seq, item.event);
+    }
+  }
+  return {
+    stored,
+    counter: planned.counter,
+    processed: planned.entries.length,
+  };
 }
 
-function prepareOps(
+function prepareEvents(
   tx: OrgSqliteDb,
   runId: string,
-  ops: RunEventAppendOp[],
-  meta: RunGroupMeta | undefined,
+  threadId: string,
+  events: PendingSessionEvent[],
   prepare: RunEventPreparer | undefined,
-): PreparedOp[] {
-  return ops.map((op) => {
-    const threadId = op.threadId ?? meta?.threadId ?? '';
-    const events = prepare ? prepare(tx, runId, threadId, op.events) : op.events;
-    return { threadId, events: stampFinalAnswer(tx, runId, events) };
-  });
+): PendingSessionEvent[] {
+  const prepared = prepare ? prepare(tx, runId, threadId, events) : events;
+  return stampFinalAnswer(tx, runId, prepared);
 }
 
-function clientKeysOf(prepared: PreparedOp[]): ClientEventKey[] {
+function clientKeysOf(threadId: string, events: PendingSessionEvent[]): ClientEventKey[] {
   const keys: ClientEventKey[] = [];
-  for (const item of prepared) {
-    for (const pending of item.events) {
-      const clientEventId = clientEventIdOf(pending);
-      if (clientEventId !== undefined) {
-        keys.push({ threadId: item.threadId, clientEventId });
-      }
+  for (const pending of events) {
+    const clientEventId = clientEventIdOf(pending);
+    if (clientEventId !== undefined) {
+      keys.push({ threadId, clientEventId });
     }
   }
   return keys;
-}
-
-function planGroup(
-  prepared: PreparedOp[],
-  existing: Map<string, SessionEvent>,
-  counter: number,
-  persistedMax: number,
-): PlannedGroup {
-  const context: PlanContext = {
-    seen: new Map(),
-    existing,
-    plan: [],
-    counter,
-    persistedMax,
-  };
-  const groups: OpGroup[] = [];
-  let processed = 0;
-  for (const item of prepared) {
-    const entries = item.events.map((pending) => planEvent(context, item.threadId, pending));
-    processed += entries.length;
-    groups.push({ entries, threadId: item.threadId });
-  }
-  return {
-    plan: context.plan,
-    groups,
-    counter: context.counter,
-    persistedMax: context.persistedMax,
-    processed,
-  };
-}
-
-function planEvent(
-  context: PlanContext,
-  threadId: string,
-  pending: PendingSessionEvent,
-): PlannedEntry {
-  const clientEventId = clientEventIdOf(pending);
-  if (clientEventId !== undefined) {
-    const key = clientEventKeyOf(threadId, clientEventId);
-    const known = context.seen.get(key);
-    if (known) {
-      return known;
-    }
-    const existing = context.existing.get(key);
-    if (existing) {
-      const entry: PlannedEntry = { kind: 'existing', event: existing };
-      context.seen.set(key, entry);
-      return entry;
-    }
-    context.seen.set(key, { kind: 'insert', index: context.plan.length });
-  }
-  const pre = seqOf(pending);
-  const seq = pre > 0 ? pre : context.counter + 1;
-  context.counter = seq > context.counter ? seq : context.counter;
-  context.persistedMax = seq > context.persistedMax ? seq : context.persistedMax;
-  context.plan.push({ threadId, pending, now: Date.now(), seq });
-  return { kind: 'insert', index: context.plan.length - 1 };
-}
-
-function selectRunRow(tx: OrgSqliteDb, runId: string): RunRow | undefined {
-  return tx
-    .select({
-      threadId: runsTable.threadId,
-      lastSeq: runsTable.lastSeq,
-      agentId: runsTable.agentId,
-      agentName: runsTable.agentName,
-    })
-    .from(runsTable)
-    .where(eq(runsTable.runId, runId))
-    .get();
 }
 
 function takeThreadSeq(tx: OrgSqliteDb, threadId: string, count: number): number {
@@ -232,7 +144,7 @@ function buildRows(
   tx: OrgSqliteDb,
   runId: string,
   plan: PlannedEvent[],
-  row: RunRow | RunGroupMeta | undefined,
+  meta: RunGroupMeta | undefined,
 ): BuiltRunEvent[] {
   const counts = new Map<string, number>();
   for (const item of plan) {
@@ -242,8 +154,8 @@ function buildRows(
   for (const [threadId, count] of counts) {
     bases.set(threadId, takeThreadSeq(tx, threadId, count));
   }
-  const agentId = row?.agentId ?? undefined;
-  const agentName = row?.agentName;
+  const agentId = meta?.agentId;
+  const agentName = meta?.agentName;
   return plan.map((item) => {
     const threadSeq = bases.get(item.threadId) ?? 1;
     bases.set(item.threadId, threadSeq + 1);
@@ -284,37 +196,34 @@ function updateRunSeq(tx: OrgSqliteDb, runId: string, lastSeq: number, processed
     return;
   }
   tx.update(runsTable)
-    .set({ lastSeq, updatedAt: new Date().toISOString() })
+    .set({
+      lastSeq: sql`MAX(${runsTable.lastSeq}, ${lastSeq})`,
+      updatedAt: new Date().toISOString(),
+    })
     .where(eq(runsTable.runId, runId))
     .run();
 }
 
-function resolveOps(groups: OpGroup[], built: BuiltRunEvent[]): StoredOp[] {
+function resolveEntries(entries: PlannedEntry[], built: BuiltRunEvent[]): SessionEvent[] {
   const events = built.map((item) => item.event);
-  return groups.map((group) => {
-    const stored: SessionEvent[] = [];
-    for (const entry of group.entries) {
-      const event = entry.kind === 'existing' ? entry.event : events[entry.index];
-      if (event) {
-        stored.push(event);
-      }
+  const stored: SessionEvent[] = [];
+  for (const entry of entries) {
+    const event = entry.kind === 'existing' ? entry.event : events[entry.index];
+    if (event) {
+      stored.push(event);
     }
-    return { stored, threadId: group.threadId };
-  });
+  }
+  return stored;
 }
 
-function observeOps(
+function observeOp(
   tx: OrgSqliteDb,
   runId: string,
-  stored: StoredOp[],
+  stored: StoredOp,
   observe: RunEventObserver | undefined,
 ): void {
-  if (!observe) {
+  if (!observe || stored.stored.length === 0) {
     return;
   }
-  for (const entry of stored) {
-    if (entry.stored.length > 0) {
-      observe(tx, runId, entry.threadId, entry.stored);
-    }
-  }
+  observe(tx, runId, stored.threadId, stored.stored);
 }

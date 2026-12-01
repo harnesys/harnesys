@@ -1,6 +1,3 @@
-import { Database } from 'bun:sqlite';
-import { existsSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { Injectable, Logger } from '@harnesys/brix';
 import type {
   SourceAvailability,
@@ -9,7 +6,6 @@ import type {
   UiVisibility,
 } from '@harnesys/contracts';
 import { and, eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import {
@@ -18,8 +14,7 @@ import {
   SourceRegistryPort,
 } from '../../domain/source/source-registry.port.ts';
 import { sources } from '../org-sqlite/org.schema.ts';
-import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
-import { configureSqlite } from '../sqlite/configure-sqlite.ts';
+import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import {
   asVisibility,
   parseAvailability,
@@ -42,24 +37,18 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
   }
 
   list(orgId: string): SourceRecord[] {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
-      return db
+    return withOrgSqlite(this.layout, orgId, (db) =>
+      db
         .select()
         .from(sources)
         .where(eq(sources.orgId, orgId))
         .all()
-        .map((row) => mapSource(row, this.log));
-    } finally {
-      sqlite.close();
-    }
+        .map((row) => mapSource(row, this.log)),
+    );
   }
 
   findById(orgId: string, sourceId: string): SourceRecord | null {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
+    return withOrgSqlite(this.layout, orgId, (db) => {
       const row = db
         .select()
         .from(sources)
@@ -71,9 +60,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
       const source = mapSource(row, this.log);
       this.sourceOrgs.set(source.id, source.orgId);
       return source;
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   findBySourceId(sourceId: string): SourceRecord | null {
@@ -95,9 +82,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
   }
 
   findManagedWorkspace(orgId: string): SourceRecord | null {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
+    return withOrgSqlite(this.layout, orgId, (db) => {
       const rows = db
         .select()
         .from(sources)
@@ -110,15 +95,11 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
         }
       }
       return rows[0] ? mapSource(rows[0], this.log) : null;
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   insert(input: InsertSourceInput): void {
-    const sqlite = this.open(input.orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
+    withOrgSqlite(this.layout, input.orgId, (db) => {
       db.insert(sources)
         .values({
           id: input.id,
@@ -135,122 +116,79 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
         })
         .run();
       this.sourceOrgs.set(input.id, input.orgId);
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   updateVisibility(orgId: string, sourceId: string, uiVisibility: UiVisibility): void {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
-      const now = new Date().toISOString();
+    withOrgSqlite(this.layout, orgId, (db) => {
       db.update(sources)
-        .set({ uiVisibility, updatedAt: now })
+        .set({ uiVisibility, updatedAt: new Date().toISOString() })
         .where(and(eq(sources.orgId, orgId), eq(sources.id, sourceId)))
         .run();
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   updateName(orgId: string, sourceId: string, name: string): void {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
-      const now = new Date().toISOString();
+    withOrgSqlite(this.layout, orgId, (db) => {
       db.update(sources)
-        .set({ name, updatedAt: now })
+        .set({ name, updatedAt: new Date().toISOString() })
         .where(and(eq(sources.orgId, orgId), eq(sources.id, sourceId)))
         .run();
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   updateDistribution(orgId: string, sourceId: string, distribution: SourceDistribution): void {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
-      const now = new Date().toISOString();
+    withOrgSqlite(this.layout, orgId, (db) => {
       db.update(sources)
-        .set({ distributionJson: JSON.stringify(distribution), updatedAt: now })
+        .set({
+          distributionJson: JSON.stringify(distribution),
+          updatedAt: new Date().toISOString(),
+        })
         .where(and(eq(sources.orgId, orgId), eq(sources.id, sourceId)))
         .run();
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   updateVcs(orgId: string, sourceId: string, vcs: SourceVcs | null): void {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
-      const now = new Date().toISOString();
+    withOrgSqlite(this.layout, orgId, (db) => {
       db.update(sources)
-        .set({ vcsJson: vcs === null ? null : JSON.stringify(vcs), updatedAt: now })
+        .set({
+          vcsJson: vcs === null ? null : JSON.stringify(vcs),
+          updatedAt: new Date().toISOString(),
+        })
         .where(and(eq(sources.orgId, orgId), eq(sources.id, sourceId)))
         .run();
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   updateAvailability(orgId: string, sourceId: string, availability: SourceAvailability): void {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
-      const now = new Date().toISOString();
+    withOrgSqlite(this.layout, orgId, (db) => {
       db.update(sources)
-        .set({ availabilityJson: JSON.stringify(availability), updatedAt: now })
+        .set({
+          availabilityJson: JSON.stringify(availability),
+          updatedAt: new Date().toISOString(),
+        })
         .where(and(eq(sources.orgId, orgId), eq(sources.id, sourceId)))
         .run();
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   updateLspJson(orgId: string, sourceId: string, lspJson: string | null): void {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
-      const now = new Date().toISOString();
+    withOrgSqlite(this.layout, orgId, (db) => {
       db.update(sources)
-        .set({ lspJson, updatedAt: now })
+        .set({ lspJson, updatedAt: new Date().toISOString() })
         .where(and(eq(sources.orgId, orgId), eq(sources.id, sourceId)))
         .run();
-    } finally {
-      sqlite.close();
-    }
+    });
   }
 
   remove(orgId: string, sourceId: string): void {
-    const sqlite = this.open(orgId);
-    try {
-      const db = drizzle(sqlite, { schema: { sources } });
+    withOrgSqlite(this.layout, orgId, (db) => {
       db.delete(sources)
         .where(and(eq(sources.orgId, orgId), eq(sources.id, sourceId)))
         .run();
       this.sourceOrgs.delete(sourceId);
-    } finally {
-      sqlite.close();
-    }
-  }
-
-  private open(orgId: string): Database {
-    const path = this.layout.orgDbPath(orgId);
-    if (!existsSync(path) && !existsSync(dirname(path))) {
-      this.layout.ensureOrgDir(orgId);
-    }
-    const sqlite = new Database(path, { create: true });
-    configureSqlite(sqlite);
-    ensureOrgSchema(
-      (sql) => {
-        sqlite.exec(sql);
-      },
-      (sql) => sqlite.query(sql).all() as { name: string }[],
-    );
-    return sqlite;
+    });
   }
 }
 

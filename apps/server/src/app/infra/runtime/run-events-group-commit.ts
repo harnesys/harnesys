@@ -4,17 +4,20 @@ import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { runsTable } from '../org-sqlite/schema/index.ts';
 import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
 import {
+  initialRunState,
   type RunEventAppendOp,
+  type RunEventAppendRequest,
   type RunGroupMeta,
+  type RunGroupState,
   type StoredOp,
-  writeRunGroup,
+  writeRunOp,
 } from './run-events-group-write.ts';
 
-export const RUN_EVENT_GROUP_COMMIT_MS = 4;
-export const MAX_PENDING_OPS = 512;
-export const MAX_PENDING_EVENTS = 8192;
+const RUN_EVENT_GROUP_COMMIT_MS = 4;
+const MAX_PENDING_OPS = 512;
+const MAX_PENDING_EVENTS = 8192;
 
-export interface RunEventGroupCommitDeps {
+interface RunEventGroupCommitDeps {
   db: OrgSqliteDb;
   cachedSeq: (runId: string) => number | undefined;
   bumpSeq: (runId: string, seq: number) => void;
@@ -23,14 +26,38 @@ export interface RunEventGroupCommitDeps {
   onAppend?: RunEventAppendSink;
 }
 
+interface RunEventLease {
+  runId: string;
+  expectedEpoch: number;
+}
+
+interface QueuedAppend {
+  op: RunEventAppendOp;
+  lease: RunEventLease | null;
+}
+
+interface RunPreflightRow {
+  runId: string;
+  threadId: string;
+  status: string;
+  leaseEpoch: number;
+  lastSeq: number;
+  agentId: string | null;
+  agentName: string;
+}
+
 type OpOutcome = { ok: true; value: StoredOp } | { ok: false; error: unknown };
 
-export function storeClosedError(): Error {
+function storeClosedError(): Error {
   return codedRunError('run_event_store_closed', 'run event store is closed');
 }
 
+function appendLostError(runId: string): Error {
+  return codedRunError('run_event_append_lost', `run ${runId} append outcome was lost`);
+}
+
 export class RunEventGroupCommit {
-  private readonly queue: RunEventAppendOp[] = [];
+  private readonly queue: QueuedAppend[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pendingEvents = 0;
   private flushing = false;
@@ -39,13 +66,14 @@ export class RunEventGroupCommit {
 
   constructor(private readonly deps: RunEventGroupCommitDeps) {}
 
-  enqueue(op: RunEventAppendOp): void {
+  enqueue(request: RunEventAppendRequest): void {
+    const entry = queuedAppendOf(request);
     if (this.closed) {
-      op.reject(storeClosedError());
+      entry.op.reject(storeClosedError());
       return;
     }
-    this.queue.push(op);
-    this.pendingEvents += op.events.length;
+    this.queue.push(entry);
+    this.pendingEvents += entry.op.events.length;
     if (this.queue.length >= MAX_PENDING_OPS || this.pendingEvents >= MAX_PENDING_EVENTS) {
       this.flushNow();
       return;
@@ -67,8 +95,8 @@ export class RunEventGroupCommit {
     this.closed = true;
     const pending = this.queue.splice(0, this.queue.length);
     this.pendingEvents = 0;
-    for (const op of pending) {
-      op.reject(storeClosedError());
+    for (const entry of pending) {
+      entry.op.reject(storeClosedError());
     }
   }
 
@@ -108,8 +136,8 @@ export class RunEventGroupCommit {
     try {
       this.settle(batch, this.writeBatch(batch));
     } catch (error) {
-      for (const op of batch) {
-        op.reject(error);
+      for (const entry of batch) {
+        entry.op.reject(error);
       }
     } finally {
       this.flushing = false;
@@ -120,15 +148,19 @@ export class RunEventGroupCommit {
     }
   }
 
-  private settle(batch: RunEventAppendOp[], outcomes: Map<RunEventAppendOp, OpOutcome>): void {
-    for (const op of batch) {
-      const outcome = outcomes.get(op);
-      if (outcome?.ok !== true) {
-        op.reject(outcome?.error ?? storeClosedError());
+  private settle(batch: QueuedAppend[], outcomes: Map<RunEventAppendOp, OpOutcome>): void {
+    for (const entry of batch) {
+      const outcome = outcomes.get(entry.op);
+      if (outcome === undefined) {
+        entry.op.reject(appendLostError(entry.op.runId));
         continue;
       }
-      this.emit(op, outcome.value);
-      op.resolve(outcome.value.stored);
+      if (!outcome.ok) {
+        entry.op.reject(outcome.error);
+        continue;
+      }
+      this.emit(entry.op, outcome.value);
+      entry.op.resolve(outcome.value.stored);
     }
   }
 
@@ -136,66 +168,70 @@ export class RunEventGroupCommit {
     if (value.stored.length === 0) {
       return;
     }
-    try {
-      this.deps.onAppend?.(value.threadId, op.runId, value.stored);
-    } catch {
-      // events are committed already; realtime fan-out must not fail the append
-    }
+    emitSafely(() => this.deps.onAppend?.(value.threadId, op.runId, value.stored));
   }
 
-  private writeBatch(batch: RunEventAppendOp[]): Map<RunEventAppendOp, OpOutcome> {
+  private writeBatch(batch: QueuedAppend[]): Map<RunEventAppendOp, OpOutcome> {
     return this.deps.db.transaction((tx) => this.runBatch(tx as OrgSqliteDb, batch), {
       behavior: 'immediate',
     });
   }
 
-  private runBatch(tx: OrgSqliteDb, batch: RunEventAppendOp[]): Map<RunEventAppendOp, OpOutcome> {
+  private runBatch(tx: OrgSqliteDb, batch: QueuedAppend[]): Map<RunEventAppendOp, OpOutcome> {
     const outcomes = new Map<RunEventAppendOp, OpOutcome>();
-    const metas = this.leaseMetas(tx, batch, outcomes);
-    for (const [runId, ops] of groupOps(batch, outcomes)) {
-      this.writeGroup(tx, runId, ops, metas.get(runId), outcomes);
+    const rows = this.preflightRuns(tx, batch, outcomes);
+    const states = new Map<string, RunGroupState>();
+    for (const entry of batch) {
+      const op = entry.op;
+      if (outcomes.has(op)) {
+        continue;
+      }
+      const row = rows.get(op.runId);
+      const state =
+        states.get(op.runId) ?? initialRunState(row?.lastSeq ?? 0, this.deps.cachedSeq(op.runId));
+      states.set(op.runId, state);
+      this.writeOp(tx, op, metaOf(row), state, outcomes);
     }
     return outcomes;
   }
 
-  private writeGroup(
+  private writeOp(
     tx: OrgSqliteDb,
-    runId: string,
-    ops: RunEventAppendOp[],
+    op: RunEventAppendOp,
     meta: RunGroupMeta | undefined,
+    state: RunGroupState,
     outcomes: Map<RunEventAppendOp, OpOutcome>,
   ): void {
+    let failed = false;
+    let failure: unknown;
     try {
-      const result = tx.transaction((inner) =>
-        writeRunGroup(inner as OrgSqliteDb, runId, ops, meta, this.deps),
-      );
-      if (result.processed > 0) {
-        this.deps.bumpSeq(runId, result.counter);
-      }
-      ops.forEach((op, index) => {
-        const stored = result.stored[index];
-        if (stored) {
-          outcomes.set(op, { ok: true, value: stored });
+      const result = tx.transaction((inner) => {
+        try {
+          return writeRunOp(inner as OrgSqliteDb, op, meta, this.deps, state);
+        } catch (error) {
+          failed = true;
+          failure = error;
+          throw error;
         }
       });
-    } catch (error) {
-      for (const op of ops) {
-        outcomes.set(op, { ok: false, error });
+      if (result.processed > 0) {
+        this.deps.bumpSeq(op.runId, result.counter);
       }
+      outcomes.set(op, { ok: true, value: result.stored });
+    } catch (error) {
+      if (!failed || error !== failure) {
+        throw error;
+      }
+      outcomes.set(op, { ok: false, error: failure });
     }
   }
 
-  private leaseMetas(
+  private preflightRuns(
     tx: OrgSqliteDb,
-    batch: RunEventAppendOp[],
+    batch: QueuedAppend[],
     outcomes: Map<RunEventAppendOp, OpOutcome>,
-  ): Map<string, RunGroupMeta> {
-    const metas = new Map<string, RunGroupMeta>();
-    const checked = batch.filter((op) => op.expectedEpoch !== undefined);
-    if (checked.length === 0) {
-      return metas;
-    }
-    const runIds = [...new Set(checked.map((op) => op.runId))];
+  ): Map<string, RunPreflightRow> {
+    const runIds = [...new Set(batch.map((entry) => entry.op.runId))];
     const rows = tx
       .select({
         runId: runsTable.runId,
@@ -210,44 +246,57 @@ export class RunEventGroupCommit {
       .where(inArray(runsTable.runId, runIds))
       .all();
     const byRun = new Map(rows.map((row) => [row.runId, row]));
-    for (const op of checked) {
-      const row = byRun.get(op.runId);
-      if (row?.status !== 'running' || row.leaseEpoch !== op.expectedEpoch) {
-        outcomes.set(op, {
+    for (const entry of batch) {
+      const lease = entry.lease;
+      if (lease === null) {
+        continue;
+      }
+      const row = byRun.get(lease.runId);
+      if (row?.status !== 'running' || row.leaseEpoch !== lease.expectedEpoch) {
+        outcomes.set(entry.op, {
           ok: false,
           error: codedRunError(
             'lease_stale',
-            `run ${op.runId} not executable by epoch ${op.expectedEpoch}`,
+            `run ${lease.runId} not executable by epoch ${lease.expectedEpoch}`,
           ),
         });
-        continue;
       }
-      metas.set(op.runId, {
-        threadId: row.threadId,
-        lastSeq: row.lastSeq,
-        agentId: row.agentId ?? undefined,
-        agentName: row.agentName,
-      });
     }
-    return metas;
+    return byRun;
   }
 }
 
-function groupOps(
-  batch: RunEventAppendOp[],
-  outcomes: Map<RunEventAppendOp, OpOutcome>,
-): Map<string, RunEventAppendOp[]> {
-  const groups = new Map<string, RunEventAppendOp[]>();
-  for (const op of batch) {
-    if (outcomes.has(op)) {
-      continue;
-    }
-    const ops = groups.get(op.runId);
-    if (ops) {
-      ops.push(op);
-    } else {
-      groups.set(op.runId, [op]);
-    }
+function queuedAppendOf(request: RunEventAppendRequest): QueuedAppend {
+  const lease =
+    request.expectedEpoch === undefined
+      ? null
+      : { runId: request.runId, expectedEpoch: request.expectedEpoch };
+  return {
+    op: {
+      runId: request.runId,
+      events: request.events,
+      resolve: request.resolve,
+      reject: request.reject,
+      advisorySeq: lease !== null,
+      ...(request.threadId === undefined ? {} : { threadId: request.threadId }),
+    },
+    lease,
+  };
+}
+
+function metaOf(row: RunPreflightRow | undefined): RunGroupMeta | undefined {
+  if (row === undefined) {
+    return undefined;
   }
-  return groups;
+  return {
+    threadId: row.threadId,
+    agentName: row.agentName,
+    ...(row.agentId === null ? {} : { agentId: row.agentId }),
+  };
+}
+
+function emitSafely(emit: () => void): void {
+  try {
+    emit();
+  } catch {}
 }
