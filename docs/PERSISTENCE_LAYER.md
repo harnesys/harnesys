@@ -1,18 +1,21 @@
 # Persistence layer: SQLite and Postgres
 
-Status: proposal, not implemented. Decided: delivery shape is `docker compose` with a bundled
-Postgres (section 9), tenancy is one database per org in v1, and phase 0 ships before any provider
-work (section 15). Open: query layer (section 3) and the scope of the first Postgres build
-(section 7).
+Status: phase 0 implemented on this branch (section 5); P1 and later are proposals. Decided:
+delivery shape is `docker compose` with a bundled Postgres (section 9), tenancy is one database per
+org in v1, the query layer is Kysely (section 3), and phase 0 ships before any provider work
+(section 15). Open: the scope of the first Postgres build (section 7) and the cutover timing
+(section 14).
 
 The layer has to do two jobs at once: run on SQLite for the desktop build and on Postgres for the
 enterprise Docker build, and stop the stall that appears with more than ten concurrent agents.
 Both jobs point at the same object, the per-org session in `infra/org-sqlite`, so they are
 designed together.
 
-## 1. What stalls today
+## 1. What stalled before phase 0
 
-Five mechanisms in the current layer, each visible in code:
+Five mechanisms, each visible in code. Phase 0 removed the second, third, fourth, and the per-call
+opens of the fifth on the org path; the text stays as the diagnosis the benchmark is measured
+against.
 
 1. **Every statement blocks the event loop.** Each org has one cached `bun:sqlite` `Database`
    (`org-sqlite-session.ts:62-89`), and `bun:sqlite` is synchronous. Ten agents streaming through
@@ -33,7 +36,8 @@ Five mechanisms in the current layer, each visible in code:
 4. **The hot path does filesystem work per call.** `withOrgSqlite` runs `ensureHome()`
    (`mkdirSync` + `chmodSync`), `ensureOrgDir()` (`mkdirSync` + `chmodSync`), `existsSync(dbPath)`,
    then a map lookup (`host-fs-layout.adapter.ts:222-240`, `org-sqlite-session.ts:64-80`). There
-   are 332 `withOrgSqlite(` call sites in `app/infra`.
+   were 332 `withOrgSqlite(` call sites in `app/infra` before phase 0, 357 after the source
+   adapters moved onto the registry.
 5. **Five session patterns, three of them open a connection per call.** `withOrgSqliteAsync`
    (`org-sqlite-session.ts:97-108`) opens and closes a new `Database` per call;
    `withMachineSqlite` opens, runs three schema ensures, and closes per call
@@ -46,7 +50,7 @@ At ten agents the per-org connection and the writer lock are shared by every run
 segment writes queues reads behind it on the same thread, and the extra connections fight for the
 file lock.
 
-Nothing below is measured yet. Phase 0 produces the numbers before the query layer moves.
+Phase 0 is measured (section 5); the provider work below is not written yet.
 
 ## 2. Goals
 
@@ -69,12 +73,12 @@ hand-written in `org-sql.ts`/`org-sql-ensure.ts` and no drizzle migration files 
 
 | # | Shape | Effort | Type safety | Maintenance | Verdict |
 |---|---|---|---|---|---|
-| A | Two Drizzle adapter sets (`Sqlite*Repository`, `Postgres*Repository`) | High; duplicates 913 query sites | Good per dialect | Every change written twice, drift permanent | Reject |
+| A | Two Drizzle adapter sets (`Sqlite*Repository`, `Postgres*Repository`) | High; duplicates 1087 query sites | Good per dialect | Every change written twice, drift permanent | Reject |
 | B | Kysely: one typed query layer, dialect swapped in the provider | High once; mechanical per domain | Good, one schema type | One implementation | Recommend |
 | C | Own SQL runner plus hand-written row mappers | High; more code than B | Weak, runtime only | One implementation, no compile checks | Reject |
 | D | SQLite only, shard agents across processes | Medium | Unchanged | Hides the lock instead of removing it | Reject |
 
-A loses because 913 `.select/.insert/.update/.delete` sites in `app/infra` would be written twice
+A loses because 1087 `.select/.insert/.update/.delete` sites in `app/infra` would be written twice
 and then drift; the "just switch the driver" goal dies the first time one side is patched.
 
 C loses against B on the same rewrite volume: Kysely checks columns and join shapes at compile
@@ -166,25 +170,34 @@ Every row gets a spec that runs on both dialects. A race that appears only on Po
 
 ## 5. Performance work, phase 0
 
-Phase 0 changes no public API and no port signature; it removes the stalls in the current SQLite
-path so the later rewrite is measured against a sane baseline.
+Phase 0 changes no port signature; it removes the stalls in the current SQLite path so the later
+rewrite is measured against a sane baseline. Visible behavior does change: `appendForThread` is
+asynchronous and commits are batched (see the measured block below).
 
 1. Pragmas on every connection: `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`,
-   `cache_size=-8000`, `mmap_size=268435456`, `wal_autocheckpoint=1000`, `foreign_keys=ON` (set
-   today in `org-sqlite-session.ts:20-25`, keep it and assert it on every connection; an import into
-   Postgres fails on orphan rows otherwise). One setup function shared by every session.
+   `cache_size=-8000`, `mmap_size=268435456`, `wal_autocheckpoint=1000`, `foreign_keys=ON`. One
+   setup function shared by every session, `infra/sqlite/configure-sqlite.ts`; an import into
+   Postgres fails on orphan rows if `foreign_keys` is not pinned.
    `synchronous=NORMAL` is what Bun already runs after `journal_mode=WAL` (measured: 2 before, 1
    after), so the explicit pragma guards against a runtime default change rather than buying speed.
    It still has a durability cost: on power loss the last few committed events can be lost, without
    corruption. Acceptable for the event log, and recorded here as a deliberate choice.
 2. Session registry replaces the cache plus the per-call opens: one writer connection per org, one
-   optional reader connection, `ensureHome`/`ensureOrgDir`/`existsSync` only when a session is
-   created. `withOrgSqliteAsync`, `withMachineSqlite`, fleet work, and addon job state use it.
-3. Group commit: a per-org write queue coalesces `append` calls for every run of that org inside
-   one tick (target 4-10 ms) and writes them in one `BEGIN IMMEDIATE` transaction. The writer lock
-   is per org, so batching per run would still pay one transaction per agent per tick.
-   `nextThreadSeq` runs once per thread per batch, `findByClientEventId` only for events that carry
-   a client id, `UPDATE runs` once per run per batch.
+   per machine DB, `ensureHome`/`ensureOrgDir`/`existsSync` only when a handle is created. The
+   org registry serves `withOrgSqliteAsync`, fleet work, addon job state, knowledge, model quota,
+   and the source adapters; `withMachineSqlite` has its own handle. Invalidation drops the registry
+   entry without closing the old handle, because a live runtime may still use it (section 5.1).
+3. Group commit: one queue per org runtime store coalesces `append` calls for every run of that org
+   inside a 4 ms window and writes them in one `BEGIN IMMEDIATE` transaction. The writer lock is per
+   database, so batching per run would still pay one transaction per agent per tick. `nextThreadSeq`
+   runs once per thread per batch, the client-id lookup and `UPDATE runs` once per append. One
+   savepoint per append isolates a failing write from its siblings. A replay with the same seq and
+   the same payload resolves to the row already stored (the fleet path is at-least-once). Two
+   allocators can still meet on one `(run_id, seq)`, because consolidation writes through an
+   immediate transaction while the queue holds events in memory: an engine append whose seq was
+   taken by a different event gets a fresh seq, and a producer-assigned seq (`appendForThread`)
+   rejects with `run_event_seq_conflict` instead of being silently replaced. `runs.last_seq` is
+   written as `MAX(last_seq, ?)`, so an interleaved writer cannot roll it back.
 4. Query count audit on list paths (`thread list`, `issue list`, `run tail`) with `EXPLAIN QUERY
    PLAN`; remove N+1 reads and add the missing indexes.
 5. Benchmark. If p99 event-loop delay still exceeds the target at ten agents, the SQLite session
@@ -197,6 +210,32 @@ batch, the duplicate `SELECT runs` and the per-event `UPDATE threads` collapse, 
 `SQLITE_BUSY` disappear. No fsync is removed, because WAL under Bun already commits at
 `synchronous=NORMAL`. Statements still run on the main thread; the worker step covers the case where
 that is not enough.
+
+Measured after phase 0 (`scripts/p0-bench.ts`, ten writers, eight-event journal batches every
+200 ms ± 40 ms, one minute, real `SqliteRunEventStore` over the real org registry):
+
+| Metric | Target | Measured |
+|---|---|---|
+| `append` p95 | < 20 ms | 9.1 ms |
+| `append` p99 | — | 15.2 ms |
+| event loop delay p99 | < 50 ms | 4.1 ms |
+| rejected appends | 0 | 0 |
+| events sent = returned = rows | equal | equal |
+| RSS delta | < 100 MB | 25 MB |
+| throughput | — | 385 events/s, 48 appends/s |
+| `PRAGMA integrity_check` | ok | ok |
+
+The harness has no SSE fan-out and no pricing or quota prepare hooks, so it measures the persistence
+path, not full server load; the ten-minute run in section 12 stays the acceptance gate. Per call the
+statement count barely moves (8 to 9, one extra `SAVEPOINT`/`RELEASE`); per window it collapses: ten
+appends to ten runs cost 80 statements and 10 `BEGIN IMMEDIATE` before, 63 statements and one
+transaction after, and ten appends to one run drop from 80 statements to 9.
+
+Behavior visible to callers after phase 0: `appendForThread` returns a promise that settles after
+the 4 ms flush, every `append` pays 0-4 ms of queue latency, an append on a closed store rejects with
+`run_event_store_closed`, a producer-assigned seq that is already taken by a different event rejects
+with `run_event_seq_conflict`, and a nested `db.transaction()` on the shared handle is now a savepoint
+instead of a lock wait.
 
 ### 5.1 Org teardown seam (P0.5, separate change)
 
@@ -415,7 +454,7 @@ served from it; only rows move. Identity (`identity.db`) moves in step 4 as part
 
 | Phase | Content | Gate |
 |---|---|---|
-| P0 | Pragmas, session registry, group commit, query audit | Benchmark with 10 agents improves; no behavior change |
+| P0 | Pragmas, session registry, group commit, query audit | Ten-agent benchmark meets the section 12 latency, loop, BUSY, and RSS targets |
 | P1 | Async session/transaction seam, `PersistenceProvider` interface, SQLite provider | Boot, types, full test suite |
 | P2 | Kysely for hot domains: runs, run events, threads, transcript, notifications, usage | Same benchmark, same tests, Drizzle still covers the rest |
 | P3 | Postgres provider for Tier 1 and 2; dialect switch in config | Server boots against Postgres; parity fixtures pass |
@@ -438,7 +477,8 @@ the next pass deletes them too.
 Rules for P0 through P4:
 
 1. `--unsafe` is off. Only `biome check --write` (safe fixes). No `--unsafe` in scripts, prompts, or
-   CI for the duration of the rewrite. Add `"lint:fix:safe": "biome check --write ."` and use it.
+   CI for the duration of the rewrite. `"lint:fix:safe": "biome check --write ."` exists in the root
+   `package.json` and is the only fix command allowed.
 2. Lint runs only on a tree where `tsc --noEmit` is green. A type error means the module graph is
    incomplete, and that is when unused-code detection lies.
 3. Deletions are manual and separate. Unused imports, variables, exports, and files are removed in a
@@ -451,7 +491,9 @@ Rules for P0 through P4:
 ## 12. Acceptance
 
 - Ten concurrent agent runs for ten minutes, then twenty-five: `append` p95 under 20 ms, event
-  loop delay p99 under 50 ms, zero `SQLITE_BUSY`, RSS stable.
+  loop delay p99 under 50 ms, zero `SQLITE_BUSY`, RSS stable. `scripts/p0-bench.ts` reproduces the
+  first configuration in one minute and fails its own exit code when a target is missed; its current
+  numbers are in section 5.
 - `rg -n "sqlite|postgres|bun:sqlite|drizzle|\\bpg\\b" apps/server/src/app/{domain,application,api}`
   returns only the documented aliases, and a `scripts/check-persistence-names.ts` gate (modelled
   on `scripts/check-provider-names.ts`) fails on new leaks.
@@ -504,12 +546,13 @@ Decided:
 - Tenancy: one database per org in v1; `TENANCY=schema` deferred behind the tenant resolver.
 - Scaling: phase 0 first, Postgres when the deployment needs more than one server replica or more
   than about 50 concurrent agents (section 15).
+- Query layer: option B, Kysely with one implementation. Option A was rejected because it duplicates
+  1087 query sites and permanent drift outweighs the per-dialect freedom (section 3).
 
 Open:
 
-1. Query layer: option B (Kysely, one implementation) against option A (two Drizzle adapter sets).
-2. First Postgres build scope: Tier 1 + Tier 2, or Tier 1 only.
-3. Desktop to server cutover: ship in the first server release, or after the benchmark phase.
+1. First Postgres build scope: Tier 1 + Tier 2, or Tier 1 only.
+2. Desktop to server cutover: ship in the first server release, or after the benchmark phase.
 
 ## 15. Scaling: hundreds of agents
 
