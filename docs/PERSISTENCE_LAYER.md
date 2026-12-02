@@ -5,9 +5,10 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 (section 11.8), threads phase 1 (section 11.9), threads phase 2b (section 11.10), threads phase 3a
 (section 11.11), threads phase 3b (section 11.12), P3c3a (section 11.13), P4 secrets
 (section 11.14), P4 usage and notifications (section 11.15), P4 one Kysely identity store
-(section 11.18), E1 provider selection (section 11.21), and E2 SQLite domain gates
-(section 11.22) are implemented on this branch, including the Postgres identity schema and
-`openIdentity`. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
+(section 11.18), E1 provider selection (section 11.21), E2 SQLite domain gates
+(section 11.22), and E3 the Postgres scale bench (section 11.23) are implemented on this branch,
+including the Postgres identity schema and `openIdentity`. P3b, P4, P5, P6, and later are proposals.
+Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
 plus an import of the exported org database, with no in-place migration (section 10.1).
@@ -776,6 +777,14 @@ statement is the reproducible lower bound that excludes Kysely's per-call compil
 watch signal, not a pass/fail target. P2.5 is the first read baseline: P3 and P4 compare against its
 0.78 ms p95 at ten agents and stop above 0.94 ms, 20% over.
 
+`scripts/p3-bench.ts` applies the same profile to the converted run, thread, claim, and queue path
+on Postgres: disposable database created and dropped outside the app, real stores through
+`PostgresPersistenceProvider`, a 20 ms lifecycle read loop plus a 100 ms claim/queue read loop, and
+the same `--minutes`/`--agents` conventions. It gates the ten-agent point at append p95 < 11.4 ms and
+loop p99 < 10 ms, the 50/100 points at append p95 < 20 ms, and every point at zero rejected
+appends, RSS < 100 MB, exact event fidelity, database integrity, and passing claim/queue probes.
+Section 11.23 records the result.
+
 ### 11.4 P2.1 preconditions
 
 Kysely on a single connection has two failure modes that the driver cannot fix from inside, both
@@ -1459,6 +1468,112 @@ skipped-workspace note. SQLite gates: `bun test` 3844 pass, 63 skip, 0 fail with
 login. `scripts/p2-bench.ts --minutes 1 --agents 10`: `append` p95 10.874 ms (< 11.4), event-loop
 p99 5.046 ms (< 10), zero rejected appends, 23,098 events sent = returned = rows, integrity ok.
 
+### 11.23 E3: Postgres scale bench
+
+`scripts/p3-bench.ts` measures the converted run, thread, claim, and queue path on Postgres with the
+same load profile as P2.5: eight-event batches every 200 ms ± 40 ms, one lifecycle read loop every
+20 ms, one claim/queue read loop every 100 ms, and one process using the real
+`SqliteRunEventStore`, `SqliteRunLifecycleStore`, `EventClaimAdapter`, and queue store through
+`PostgresPersistenceProvider` and `OrgTransactionStore`. `--minutes` defaults to 1 and `--agents` is
+10, 50, or 100, matching `scripts/p2-bench.ts`; `--out` writes JSON.
+
+The bench creates `harnesys_p3_bench_<agents>_<timestamp>_<rand>` through an admin connection to
+`DATABASE_URL` (the `createdb` equivalent), lets the provider run the org, identity, and machine
+migrations, seeds threads, runs, claims, and queue rows, and drops the database with `WITH (FORCE)`
+in a `finally`. The provider never creates a database. Agent identity is the run's
+`agent_id`/`agent_name` plus `thread_agents`: the `agents` domain is not in the Postgres schema until
+P4. After the timed window the bench runs claim and queue probes on dedicated rows: two nodes race
+one claim (one owner, loser renew rejected, winner marked done), and two calls race one plain and one
+thread-scoped enqueue (one duplicate each, one thread event, counters advanced).
+
+Gates: ten agents must hold append p95 < 11.4 ms (the section 11.3 P2 gate, 25% over P0 9.1 ms) and
+event-loop delay p99 < 10 ms; 50 and 100 agents must hold append p95 < 20 ms (the section 12
+acceptance target). Every point must have zero rejected appends, RSS delta < 100 MB, events sent =
+returned = agent rows, zero seq gaps, run counter mismatches, thread counter mismatches, FK violations,
+and duplicate seqs, and passing claim and queue probes. The read rows compare the real store with one
+dedicated raw `pg` client; the P2.5 0.78 ms read baseline stays a watch row because that baseline is
+the in-process SQLite reader and Postgres adds a network hop.
+
+Primary run, 2026-12-02, host to the dev Postgres container (`127.0.0.1:55432`, Docker Desktop port
+forward):
+
+| Agents | append p50 | append p95 | append p99 | read p95 store | read p95 raw | loop p99 | rejected | RSS | fidelity | integrity | result |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10 | 17.86 ms | 31.50 ms | 42.31 ms | 2.82 ms | 2.60 ms | 3.10 ms | 0 | +29.2 MB | equal | ok | FAIL |
+| 50 | 86.51 ms | 153.98 ms | 220.22 ms | 2.33 ms | 2.13 ms | 1.67 ms | 0 | +37.4 MB | equal | ok | FAIL |
+| 100 | 313.34 ms | 498.04 ms | 662.91 ms | 2.38 ms | 2.18 ms | 1.73 ms | 0 | +36.8 MB | equal | ok | FAIL |
+
+All three points fail only the append target. The ten-agent loop p99 target passes; the 50/100 points
+carry no loop target, and their observed loop p99 stays under 2 ms. Rejected appends, RSS, event
+fidelity (`sent = returned = agent rows` at 21,914 / 82,314 / 91,276 events), seq and counter
+integrity, migrations (org 12, identity 2, machine 1), claim probes, queue probes, and database drop
+pass at every point.
+
+The same bench from a one-off `oven/bun:1` container on the `harnesys-dev_default` network (no host
+port forward, otherwise unchanged) is the compose-shaped number:
+
+| Agents | append p50 | append p95 | append p99 | read p95 store | read p95 raw | loop p99 | throughput |
+|---|---|---|---|---|---|---|---|
+| 10 | 10.64 ms | 16.60 ms | 23.20 ms | 1.68 ms | 1.42 ms | 1.28 ms | 378 events/s |
+| 50 | 19.22 ms | 47.68 ms | 85.12 ms | 1.33 ms | 1.10 ms | 1.17 ms | 1,789 events/s |
+| 100 | 52.65 ms | 222.36 ms | 316.18 ms | 1.27 ms | 1.06 ms | 1.27 ms | 2,939 events/s |
+
+SQLite P2.5 and Postgres side by side:
+
+| Agents | SQLite append p95 | Postgres append p95 (host) | Postgres append p95 (network) | SQLite read p95 | Postgres read p95 (host) | Postgres read p95 (network) |
+|---|---|---|---|---|---|---|
+| 10 | 11.2 ms | 31.50 ms | 16.60 ms | 0.78 ms | 2.82 ms | 1.68 ms |
+| 50 | 18.5 ms | 153.98 ms | 47.68 ms | 0.66 ms | 2.33 ms | 1.33 ms |
+| 100 | 49.5 ms | 498.04 ms | 222.36 ms | 0.64 ms | 2.38 ms | 1.27 ms |
+
+Measured findings:
+
+- **No correctness defect.** Seq allocation stays gapless, `runs.last_seq` and
+  `threads.last_thread_seq` match the rows, FKs and unique indexes hold, event fidelity is exact,
+  and every claim and queue race resolves to one row at 10, 50, and 100 agents. No fix was needed in
+  the run, thread, claim, or queue stores.
+- **The append target fails at every point.** The ten-agent P2 gate is missed (31.50 ms host, 16.60 ms
+  network) and the 50/100 target is missed by 2-25x. The failure is the single per-org transaction
+  serializer, not Postgres: `OrgTransactionStore` owns one transaction per org, group commit packs a
+  4 ms window into it, and every append adds about eight SQL statements (preflight, savepoint, run
+  seq update, thread seq update, event insert, release, commit) inside that one transaction. At 50
+  and 100 agents the batch service rate stays around 171-188 appends/s on the host and 224-369/s on
+  the network while the offered load is 250 and 500 appends/s, so the queue grows and append latency
+  tracks the drain time. Peak appends in flight is 50 and 100, and p95 at 100 agents varies with the
+  queue state (103-222 ms across network runs).
+- **The event loop and the pool are not the ceiling.** Event-loop delay p99 is 1.2-3.1 ms and the pool
+  peaks at 3-4 connections of the configured 10, with zero lock waits. Postgres is idle; the JS thread
+  is free. The old SQLite stall is gone, but the async driver does not remove the one-writer
+  transaction.
+- **Reads stay sub-3 ms.** The real store adds 8-10% over the raw statement at p95 on the lifecycle
+  reads on the host and 18-20% on the network; path reads are often faster than the single-connection
+  raw client because the store uses the pool. The 2.1-2.8 ms host and 1.0-1.4 ms network numbers are
+  the Postgres round trip, not Kysely compile: the raw baseline is 2.1-2.6 ms on the host and
+  1.0-1.4 ms on the network. The P2.5 0.78 ms SQLite reader baseline is not reachable across a
+  socket; the flag is expected and is not a regression against a previous Postgres number.
+- **Throughput does not rise with agents in one process.** SQLite P2.5 reached 382 / 1,863 / 3,281
+  events/s at 10/50/100. Postgres reaches 364 / 1,362 / 1,494 events/s on the host and 378 / 1,789 /
+  2,939 on the network. Postgres does not raise the single-process ceiling; it removes the event-loop
+  stall (SQLite loop p99 5.4 / 20.3 / 41.5 ms against 3.1 / 1.7 / 1.7 ms) and enables multiple
+  replicas. The section 15 shape stays: 100+ agents means N app replicas, not a larger pool.
+- **Moving the ceiling is P4/P5 work, not an E3 patch.** The candidates are a batch write that shares
+  one seq allocation, one multi-row insert, and one thread counter update across the ops in a window
+  (today each op pays its own savepoint and statements), a larger group-commit window, or splitting
+  agents across processes so each replica owns a smaller batch. E3 ships none of them; it records the
+  measurement and the serializer.
+
+P4 remains: issues, knowledge, addons, memory, sources, the agent registry writes, the plan
+endpoints, group mentions, the run-event prepare hooks (usage pricing and compaction cursor lookup),
+and the top-level Drizzle transactions in approvals, permission rules, and the board are still
+SQLite-backed. E2 gates them with `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` in postgres mode and
+`/health` reports `org-data: unsupported` until they move. E3 changes no provider wiring, gate, or
+cutover script.
+
+Cutover stays the section 10.1/16 sequence: clean deploy, export `org.db`, create the admin account
+and the org with the same id, run `scripts/oneoff/restore-org-sqlite.ts`, re-enter integration
+secrets, and re-enroll workers. It is blocked on P4 because a Postgres deployment cannot serve the
+gated domains yet. The old SQLite volume and image remain the rollback.
+
 ## 12. Acceptance
 
 - Ten concurrent agent runs for ten minutes, then twenty-five: `append` p95 under 20 ms, event
@@ -1556,6 +1671,12 @@ Numbers to confirm in the phase 0 and P3 benchmarks:
 | 10 agents | one process, SQLite, group commit | event loop |
 | 50 agents | one process, SQLite or Postgres | event loop and tool execution |
 | 100+ agents | N app replicas plus one Postgres | Postgres connections, SSE fan-out |
+
+E3 (section 11.23) confirmed the one-process shape: at 100 agents the per-org transaction serializer
+caps at 188 appends/s (host transport) or 369 appends/s (compose network) while event-loop delay p99
+stays 1.3-1.7 ms and the pool peaks at 3-4 of 10 connections. Postgres is not the ceiling in one
+process; a larger pool does not help, and the next lever is replicas with cross-process lease and
+claim correctness, which the run-path concurrency specs already exercise.
 
 Scaling to replicas changes three subsystems that assume a single process:
 

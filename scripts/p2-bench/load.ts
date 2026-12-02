@@ -35,7 +35,7 @@ function usageEvent(index: number, tick: number): SessionEvent {
   };
 }
 
-function buildBatch(index: number, tick: number): SessionEvent[] {
+export function buildBatch(index: number, tick: number): SessionEvent[] {
   const events: SessionEvent[] = [];
   for (let slot = 0; slot < BATCH; slot += 1) {
     if (slot === 0 && tick > 0 && tick % 10 === 0) {
