@@ -49,14 +49,19 @@ export class ApprovePromotionUseCase {
       date: new Date().toISOString().slice(0, 10),
       text: record.text,
     });
-    await this.promotions.appendInstructionBlock(request.orgId, agent.name, block);
-    await this.promotions.setStatus(
+    const decided = await this.promotions.setStatus(
       request.orgId,
       record.id,
       'approved',
       new Date().toISOString(),
       'user',
     );
+    if (!decided) {
+      throw new EntityNotFoundException('Memory promotion not found or already decided', {
+        promotionId: request.promotionId,
+      });
+    }
+    await this.promotions.appendInstructionBlock(request.orgId, agent.name, block);
     return { id: record.id, status: 'approved' };
   }
 

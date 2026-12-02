@@ -569,9 +569,11 @@ interface RouteUnresolvedContext {
   reason: RouteUnresolvedReason;
   minConfidence?: number;
 }
-function autoRouteCoords(models: ProviderConfig[] | ModelsPort): RouteModelCoords | undefined {
+async function autoRouteCoords(
+  models: ProviderConfig[] | ModelsPort,
+): Promise<RouteModelCoords | undefined> {
   if (isPort(models)) {
-    return models.decisionModel?.();
+    return await models.decisionModel?.();
   }
   for (const provider of models) {
     if (provider.enabled === false) {
@@ -584,15 +586,15 @@ function autoRouteCoords(models: ProviderConfig[] | ModelsPort): RouteModelCoord
   }
   return undefined;
 }
-function routeModelTarget(
+async function routeModelTarget(
   models: ProviderConfig[] | ModelsPort,
   ref: string | RouteModelCoords | undefined,
   agent: AgentDefinition,
-): RouteModelTarget {
+): Promise<RouteModelTarget> {
   if (ref !== undefined) {
     return { coords: resolveModelForPort(ref, agent), source: 'node' };
   }
-  const auto = autoRouteCoords(models);
+  const auto = await autoRouteCoords(models);
   if (auto) {
     return { coords: auto, source: 'org-decision' };
   }
@@ -1878,7 +1880,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             };
         minConfidence?: number;
       };
-      const routeModel = routeModelTarget(opts.models, rn.model, agent);
+      const routeModel = await routeModelTarget(opts.models, rn.model, agent);
       const binding = routeModel.coords
         ? await loadRouteBinding(opts.models, routeModel.coords, agent)
         : null;

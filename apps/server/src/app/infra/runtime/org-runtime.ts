@@ -101,7 +101,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     bus: eventBus,
   });
   const instanceId = `relay-${deps.machineConfig.get().id}`;
-  const modelsPort = createOrgRuntimeModelsPort(deps, session.db);
+  const modelsPort = createOrgRuntimeModelsPort(deps);
   const threadSessions = new Map<string, ThreadSessionRef>();
   const sessionRequested = new Map<string, string[]>();
   const sessionRequestedModes = new Map<string, string | undefined>();
@@ -109,7 +109,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     deps.browserEngines !== undefined ? await deps.browserEngines.snapshot() : undefined;
   const plugin = await wireOrgPlugins(deps.plugins, deps.orgId);
   const { registrations: packRegistrations } = wireOrgPacks({
-    ...orgPackInputs(deps, session.db, engineSnapshot, runEvents),
+    ...orgPackInputs(deps, engineSnapshot, runEvents),
     baseRegistry: () => plugin.makeRegistry(),
   });
   const agentsResolve = await createAgentsResolve(deps, plugin);

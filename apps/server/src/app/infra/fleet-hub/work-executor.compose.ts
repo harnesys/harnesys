@@ -27,7 +27,6 @@ import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { toAgentDefinition } from '../runtime/agent-definition.mapper.ts';
 import { composeRunSkills } from '../runtime/compose-run-skills.ts';
@@ -97,7 +96,6 @@ export interface PlaceRunHandle {
 export function placedWireDeps(
   deps: WorkExecutorDeps,
   orgId: string,
-  db: OrgSqliteDb | undefined,
   catalog: ModelCatalog,
 ): WireOrgPacksDeps {
   const dashboards = dashboardsToolsDeps();
@@ -109,7 +107,6 @@ export function placedWireDeps(
     catalog,
     sources: deps.sources,
     persistence: deps.persistence,
-    ...(db === undefined ? {} : { memoryDb: db }),
     ...packToolsDeps(),
     ...(dashboards === undefined ? {} : { dashboards }),
     createAgent: agentCatalogCreate({

@@ -85,7 +85,6 @@ export interface PromotionApplyInput {
 
 export abstract class AgentPromotionStorePort {
   abstract pending(orgId: string, agentName: string): Promise<PromotionFactRow[]>;
-  abstract insertPending(input: PromotionPendingInput): Promise<void>;
   abstract deletePendingByFact(orgId: string, agentName: string, factId: string): Promise<void>;
   abstract appendInstructionBlock(
     orgId: string,
@@ -98,7 +97,7 @@ export abstract class AgentPromotionStorePort {
     status: PromotionDecision,
     decidedAt: string,
     decidedBy: string,
-  ): Promise<void>;
+  ): Promise<boolean>;
   abstract candidates(
     orgId: string,
     agentName: string,
@@ -169,6 +168,7 @@ export interface ReflectionApplyInput {
   agentName: string;
   facts: MemoryFactWrite[];
   reflectedAt: string;
+  expectedLastReflectedAt?: string;
   afterCommit?: (wrote: AppliedMemoryFact[]) => void;
 }
 

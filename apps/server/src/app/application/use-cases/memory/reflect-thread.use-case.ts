@@ -167,6 +167,9 @@ export class ReflectThreadUseCase {
       agentName: agent.name,
       facts: plan.writes,
       reflectedAt: new Date(nowMs).toISOString(),
+      ...(snapshot.lastReflectedAt === undefined
+        ? {}
+        : { expectedLastReflectedAt: snapshot.lastReflectedAt }),
       ...(origin === undefined
         ? {}
         : {

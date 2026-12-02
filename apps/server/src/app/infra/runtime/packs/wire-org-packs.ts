@@ -38,7 +38,6 @@ import { TerminalSessionsPort } from '../../../domain/terminal/terminal-session.
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
-import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
 import type { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import { requireHostToolScope } from '../host-tool-scope.ts';
 import { ModelCatalog } from '../model-catalog.ts';
@@ -81,7 +80,6 @@ export interface WireOrgPacksDeps {
   sourceLocation?: SourceLocationPort;
   machineConfig?: MachineConfigPort;
   planEvents?: PlanEventsPort;
-  memoryDb?: OrgSqliteDb;
   lsp?: LspPort;
   jobs?: ProcessJobRegistry;
   terminalSessions?: TerminalSessionsPort;
@@ -121,7 +119,6 @@ export interface WireOrgPackFilter {
   sources?: SourceRegistryPort;
   secrets?: SecretStorePort;
   sourcesPack?: OrgSourcesDeps;
-  memoryDb?: OrgSqliteDb;
 }
 
 export interface WiredOrgPacks {
@@ -131,7 +128,6 @@ export interface WiredOrgPacks {
 
 export function orgPackInputs(
   deps: OrgRuntimeDeps,
-  db: OrgSqliteDb | undefined,
   engineSnapshot?: HostEngineEntry[],
   events?: RunEventStore,
 ): WireOrgPacksDeps {
@@ -154,7 +150,6 @@ export function orgPackInputs(
     sourceLocation: deps.sourceLocation,
     machineConfig: deps.machineConfig,
     planEvents: deps.planEvents,
-    ...(db === undefined ? {} : { memoryDb: db }),
     ...optionalInputs(deps),
     createAgent: agentCatalogCreate({
       orgId: deps.orgId,

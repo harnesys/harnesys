@@ -21,7 +21,7 @@ import { skillsCapability } from 'harnesys/skills';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
 import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
 import { scopedLspPort } from '../../lsp/scoped-lsp.port.ts';
-import { decisionModelIdOf } from '../../memory/org-memory-settings.store.ts';
+import { OrgMemorySettingsStore } from '../../memory/org-memory-settings.store.ts';
 import { ThreadPlanStoreAdapter } from '../../thread/thread-plan-store.adapter.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
@@ -147,9 +147,10 @@ function decisionRegistration(ctx: WireOrgPackContext) {
   if (!secrets) {
     return undefined;
   }
-  const memoryDb = ctx.deps.memoryDb;
+  const persistence = ctx.deps.persistence;
+  const settings = persistence === undefined ? undefined : new OrgMemorySettingsStore(persistence);
   const decisionModelId =
-    memoryDb === undefined ? undefined : () => decisionModelIdOf(memoryDb, ctx.deps.orgId);
+    settings === undefined ? undefined : () => settings.decisionModelId(ctx.deps.orgId);
   const quota = ctx.deps.modelQuotaFactory?.forOrg(ctx.deps.orgId);
   return registerPack(decisionCapability, {
     ports: {

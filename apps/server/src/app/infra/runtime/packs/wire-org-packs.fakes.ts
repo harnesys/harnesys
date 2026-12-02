@@ -1,10 +1,8 @@
-import { Database } from 'bun:sqlite';
 import type {
   KnowledgeIndexState,
   KnowledgeSettings,
   UpsertKnowledgeSettingsRequest,
 } from '@harnesys/studio-shared';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { KnowledgeSearchPort } from '../../../domain/knowledge/knowledge-search.port.ts';
@@ -24,9 +22,6 @@ import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-prov
 import { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import type { ThreadActiveRun, ThreadPatch, ThreadRecord } from '../../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
-import { CREATE_ORG_MEMORY_SETTINGS_SQL } from '../../org-sqlite/org-sql.ts';
-import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
-import * as schema from '../../org-sqlite/schema/index.ts';
 
 export class MemoryAgents extends AgentRegistryPort {
   rows: AgentRecord[] = [];
@@ -265,12 +260,6 @@ export class FakeKnowledgeStore extends KnowledgeStorePort {
     return Promise.resolve({ id: 'chunk-1', text: '' });
   }
   async deleteForSource(): Promise<void> {}
-}
-
-export function memoryDb(): OrgSqliteDb {
-  const sqlite = new Database(':memory:');
-  sqlite.exec(CREATE_ORG_MEMORY_SETTINGS_SQL);
-  return drizzle(sqlite, { schema });
 }
 
 export { MemoryThreadAgents } from './thread-agent.fakes.ts';

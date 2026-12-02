@@ -1,4 +1,3 @@
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type {
   MemoryRecord,
   MemoryScopeId,
@@ -10,62 +9,70 @@ import type {
   SemanticUpdateInput,
   SemanticUpsertInput,
 } from 'harnesys';
-import { formatFactLine, relevanceScore } from 'harnesys';
+import { formatFactLine } from 'harnesys';
+import type { ExpressionBuilder, Kysely, Selectable, Transaction } from 'kysely';
+import { sql } from 'kysely';
 import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
-import { cosineSimilarity, decodeEmbedding } from '../../knowledge/embedding-vec.ts';
-import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
-import { type MemoryFactRow, memoryFactsTable } from '../../org-sqlite/schema/agent-memory.ts';
-import { storeEmbedding, storeEmbeddingFailure } from './org-semantic-index.ts';
-import {
-  idOrder,
-  threadOf,
-  toMemoryRecord,
-  toMemorySource,
-  visibilityOf,
-} from './org-semantic-rows.ts';
+import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../../persistence/persistence-provider.ts';
+import type { MemoryFactsTable, OrgDB } from '../../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../../persistence/transaction/active-org-transaction.ts';
+import { selectForQuery, writeEmbedding } from './org-semantic-embedding.ts';
+import { toMemoryRecord, toMemorySource } from './org-semantic-rows.ts';
 
 const SCAN_LIMIT = 1000;
 
-interface EmbeddingWriteResult {
-  embeddingModel: string | null;
-  embeddingError: string | null;
-}
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type MemoryFactRow = Selectable<MemoryFactsTable>;
 
 export class OrgSemanticPort implements SemanticMemoryPort {
   constructor(
-    private readonly db: OrgSqliteDb,
+    private readonly provider: PersistenceProvider,
     private readonly embeddings?: EmbeddingsPort,
   ) {}
 
-  list(scopeId: MemoryScopeId, query: SemanticListQuery): Promise<MemoryRecord[]> {
-    const filters = [
-      eq(memoryFactsTable.orgId, scopeId.orgId),
-      eq(memoryFactsTable.agentName, scopeId.agentName),
-    ];
-    if (query.scope !== undefined) {
-      filters.push(eq(memoryFactsTable.scope, query.scope));
-    }
-    const base = this.db
-      .select()
-      .from(memoryFactsTable)
-      .where(and(...filters, visibilityOf(scopeId)))
-      .orderBy(desc(memoryFactsTable.updatedAt), asc(memoryFactsTable.id));
-    const rows = query.limit === undefined ? base.all() : base.limit(query.limit).all();
-    return Promise.resolve(rows.map(toMemoryRecord));
+  async list(scopeId: MemoryScopeId, query: SemanticListQuery): Promise<MemoryRecord[]> {
+    const session = await this.provider.openOrg(scopeId.orgId);
+    const base = this.readerOf(scopeId.orgId, session)
+      .selectFrom('memory_facts')
+      .selectAll()
+      .where('org_id', '=', scopeId.orgId)
+      .where('agent_name', '=', scopeId.agentName)
+      .where((eb) => visibilityOf(eb, scopeId));
+    const filtered = query.scope === undefined ? base : base.where('scope', '=', query.scope);
+    const rows = await (query.limit === undefined ? filtered : filtered.limit(query.limit))
+      .orderBy('updated_at', 'desc')
+      .orderBy('id', 'asc')
+      .execute();
+    return rows.map(toMemoryRecord);
   }
 
   async upsert(scopeId: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord> {
+    const session = await this.provider.openOrg(scopeId.orgId);
+    const executor = this.writerOf(scopeId.orgId, session);
     const now = new Date().toISOString();
     if (input.key !== undefined) {
-      const existing = this.findKeyed(scopeId, input.scope, input.key, input.threadId);
-      if (existing) {
-        const threadId = input.threadId ?? existing.threadId;
-        this.db
-          .update(memoryFactsTable)
-          .set({ text: input.text, source: input.source, threadId, updatedAt: now })
-          .where(eq(memoryFactsTable.id, existing.id))
-          .run();
-        const embedding = await this.writeEmbedding(existing.id, input.text);
+      const existing = await this.findKeyed(
+        executor,
+        scopeId,
+        input.scope,
+        input.key,
+        input.threadId,
+      );
+      if (existing !== null) {
+        const threadId = input.threadId ?? existing.thread_id;
+        await executor
+          .updateTable('memory_facts')
+          .set({
+            text: input.text,
+            source: input.source,
+            thread_id: threadId,
+            updated_at: now,
+          })
+          .where('id', '=', existing.id)
+          .where('org_id', '=', scopeId.orgId)
+          .execute();
+        const embedding = await writeEmbedding(executor, this.embeddings, existing.id, input.text);
         return {
           ...toMemoryRecord(existing),
           text: input.text,
@@ -77,22 +84,27 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       }
     }
     const id = crypto.randomUUID();
-    this.db
-      .insert(memoryFactsTable)
+    await executor
+      .insertInto('memory_facts')
       .values({
         id,
-        orgId: scopeId.orgId,
-        agentName: scopeId.agentName,
+        org_id: scopeId.orgId,
+        agent_name: scopeId.agentName,
         scope: input.scope,
         text: input.text,
         key: input.key ?? null,
-        threadId: input.threadId ?? null,
+        thread_id: input.threadId ?? null,
         source: input.source,
-        createdAt: now,
-        updatedAt: now,
+        created_at: now,
+        updated_at: now,
+        last_accessed_at: null,
+        superseded_by: null,
+        embedding: null,
+        embedding_model: null,
+        embed_error: null,
       })
-      .run();
-    const embedding = await this.writeEmbedding(id, input.text);
+      .execute();
+    const embedding = await writeEmbedding(executor, this.embeddings, id, input.text);
     return {
       id,
       scope: input.scope,
@@ -107,50 +119,45 @@ export class OrgSemanticPort implements SemanticMemoryPort {
   }
 
   async update(scopeId: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord> {
-    const row = this.db
-      .select()
-      .from(memoryFactsTable)
-      .where(
-        and(
-          eq(memoryFactsTable.id, input.id),
-          eq(memoryFactsTable.orgId, scopeId.orgId),
-          eq(memoryFactsTable.agentName, scopeId.agentName),
-        ),
-      )
-      .get();
+    const session = await this.provider.openOrg(scopeId.orgId);
+    const executor = this.writerOf(scopeId.orgId, session);
+    const row = await this.readerOf(scopeId.orgId, session)
+      .selectFrom('memory_facts')
+      .selectAll()
+      .where('id', '=', input.id)
+      .where('org_id', '=', scopeId.orgId)
+      .where('agent_name', '=', scopeId.agentName)
+      .executeTakeFirst();
     if (!row) {
       throw new Error(`memory fact ${input.id} not found for agent ${scopeId.agentName}`);
     }
     const updatedAt = new Date().toISOString();
-    this.db
-      .update(memoryFactsTable)
-      .set({ text: input.text, updatedAt })
-      .where(eq(memoryFactsTable.id, input.id))
-      .run();
-    const embedding = await this.writeEmbedding(input.id, input.text);
+    await executor
+      .updateTable('memory_facts')
+      .set({ text: input.text, updated_at: updatedAt })
+      .where('id', '=', input.id)
+      .where('org_id', '=', scopeId.orgId)
+      .execute();
+    const embedding = await writeEmbedding(executor, this.embeddings, input.id, input.text);
     return { ...toMemoryRecord(row), text: input.text, updatedAt, ...embedding };
   }
 
-  projectForWindow(scopeId: MemoryScopeId, input: SemanticProjectInput): Promise<string> {
-    const rows = this.db
-      .select()
-      .from(memoryFactsTable)
-      .where(
-        and(
-          eq(memoryFactsTable.orgId, scopeId.orgId),
-          eq(memoryFactsTable.agentName, scopeId.agentName),
-          inArray(memoryFactsTable.scope, input.scopes),
-          visibilityOf(scopeId),
-          isNull(memoryFactsTable.supersededBy),
-        ),
-      )
-      .orderBy(
-        desc(memoryFactsTable.updatedAt),
-        desc(memoryFactsTable.importance),
-        asc(memoryFactsTable.id),
-      )
+  async projectForWindow(scopeId: MemoryScopeId, input: SemanticProjectInput): Promise<string> {
+    const session = await this.provider.openOrg(scopeId.orgId);
+    const executor = this.writerOf(scopeId.orgId, session);
+    const rows = await this.readerOf(scopeId.orgId, session)
+      .selectFrom('memory_facts')
+      .selectAll()
+      .where('org_id', '=', scopeId.orgId)
+      .where('agent_name', '=', scopeId.agentName)
+      .where('scope', 'in', input.scopes)
+      .where((eb) => visibilityOf(eb, scopeId))
+      .where('superseded_by', 'is', null)
+      .orderBy('updated_at', 'desc')
+      .orderBy('importance', 'desc')
+      .orderBy('id', 'asc')
       .limit(input.limit)
-      .all();
+      .execute();
     const now = new Date().toISOString();
     const lines: string[] = [];
     let spent = 0;
@@ -161,36 +168,31 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       }
       spent += cost;
       lines.push(row.text);
-      this.db
-        .update(memoryFactsTable)
-        .set({ lastAccessedAt: now, accessCount: row.accessCount + 1 })
-        .where(eq(memoryFactsTable.id, row.id))
-        .run();
+      await this.touch(executor, row.id, scopeId.orgId, now);
     }
-    return Promise.resolve(lines.join('\n'));
+    return lines.join('\n');
   }
 
   async projectForQuery(scopeId: MemoryScopeId, input: SemanticProjectQueryInput): Promise<string> {
-    const rows = this.db
-      .select()
-      .from(memoryFactsTable)
-      .where(
-        and(
-          eq(memoryFactsTable.orgId, scopeId.orgId),
-          eq(memoryFactsTable.agentName, scopeId.agentName),
-          inArray(memoryFactsTable.scope, input.scopes),
-          visibilityOf(scopeId),
-          isNull(memoryFactsTable.supersededBy),
-        ),
-      )
-      .orderBy(desc(memoryFactsTable.updatedAt), asc(memoryFactsTable.id))
+    const session = await this.provider.openOrg(scopeId.orgId);
+    const executor = this.writerOf(scopeId.orgId, session);
+    const rows = await this.readerOf(scopeId.orgId, session)
+      .selectFrom('memory_facts')
+      .selectAll()
+      .where('org_id', '=', scopeId.orgId)
+      .where('agent_name', '=', scopeId.agentName)
+      .where('scope', 'in', input.scopes)
+      .where((eb) => visibilityOf(eb, scopeId))
+      .where('superseded_by', 'is', null)
+      .orderBy('updated_at', 'desc')
+      .orderBy('id', 'asc')
       .limit(SCAN_LIMIT)
-      .all();
+      .execute();
     if (rows.length === 0) {
       return '';
     }
     const nowMs = Date.now();
-    const selected = await this.selectForQuery(rows, input, nowMs);
+    const selected = await selectForQuery(rows, input, nowMs, this.embeddings);
     const now = new Date(nowMs).toISOString();
     const lines: string[] = [];
     let spent = 0;
@@ -205,130 +207,93 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       }
       spent += cost;
       lines.push(line);
-      this.db
-        .update(memoryFactsTable)
-        .set({ lastAccessedAt: now, accessCount: row.accessCount + 1 })
-        .where(eq(memoryFactsTable.id, row.id))
-        .run();
+      await this.touch(executor, row.id, scopeId.orgId, now);
     }
     return lines.join('\n');
   }
 
-  remove(scopeId: MemoryScopeId, id: string): Promise<boolean> {
-    const where = and(
-      eq(memoryFactsTable.id, id),
-      eq(memoryFactsTable.orgId, scopeId.orgId),
-      eq(memoryFactsTable.agentName, scopeId.agentName),
-    );
-    const existing = this.db
-      .select({ id: memoryFactsTable.id })
-      .from(memoryFactsTable)
-      .where(where)
-      .get();
+  async remove(scopeId: MemoryScopeId, id: string): Promise<boolean> {
+    const session = await this.provider.openOrg(scopeId.orgId);
+    const executor = this.writerOf(scopeId.orgId, session);
+    const existing = await this.readerOf(scopeId.orgId, session)
+      .selectFrom('memory_facts')
+      .select('id')
+      .where('id', '=', id)
+      .where('org_id', '=', scopeId.orgId)
+      .where('agent_name', '=', scopeId.agentName)
+      .executeTakeFirst();
     if (!existing) {
-      return Promise.resolve(false);
+      return false;
     }
-    this.db.delete(memoryFactsTable).where(where).run();
-    return Promise.resolve(true);
+    await executor
+      .deleteFrom('memory_facts')
+      .where('id', '=', id)
+      .where('org_id', '=', scopeId.orgId)
+      .where('agent_name', '=', scopeId.agentName)
+      .execute();
+    return true;
   }
 
-  removeThreadFacts(orgId: string, threadId: string): Promise<void> {
-    this.db
-      .delete(memoryFactsTable)
-      .where(and(eq(memoryFactsTable.orgId, orgId), eq(memoryFactsTable.threadId, threadId)))
-      .run();
-    return Promise.resolve();
+  async removeThreadFacts(orgId: string, threadId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writerOf(orgId, session)
+      .deleteFrom('memory_facts')
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .execute();
   }
 
-  private findKeyed(
+  private async findKeyed(
+    executor: OrgExecutor,
     scopeId: MemoryScopeId,
     scope: SemanticScope,
     key: string,
     threadId: string | undefined,
-  ): MemoryFactRow | undefined {
-    return this.db
-      .select()
-      .from(memoryFactsTable)
-      .where(
-        and(
-          eq(memoryFactsTable.orgId, scopeId.orgId),
-          eq(memoryFactsTable.agentName, scopeId.agentName),
-          eq(memoryFactsTable.scope, scope),
-          eq(memoryFactsTable.key, key),
-          scope === 'session' ? threadOf(threadId) : undefined,
-        ),
-      )
-      .get();
+  ): Promise<MemoryFactRow | null> {
+    const query = executor
+      .selectFrom('memory_facts')
+      .selectAll()
+      .where('org_id', '=', scopeId.orgId)
+      .where('agent_name', '=', scopeId.agentName)
+      .where('scope', '=', scope)
+      .where('key', '=', key);
+    const row = await (scope === 'session'
+      ? query.where('thread_id', '=', threadId ?? null)
+      : query
+    ).executeTakeFirst();
+    return row ?? null;
   }
 
-  private async selectForQuery(
-    rows: MemoryFactRow[],
-    input: SemanticProjectQueryInput,
-    nowMs: number,
-  ): Promise<MemoryFactRow[]> {
-    const model = await this.embedModel();
-    const queryVec = model === undefined ? undefined : await this.embedQuery(input.query);
-    const vectorScored: Array<{ row: MemoryFactRow; score: number }> = [];
-    const hot: MemoryFactRow[] = [];
-    for (const row of rows) {
-      const matches = model !== undefined && row.embeddingModel === model;
-      const vec = matches ? decodeEmbedding(row.embedding) : undefined;
-      if (queryVec !== undefined && vec !== undefined) {
-        vectorScored.push({ row, score: cosineSimilarity(queryVec, vec) });
-      } else {
-        hot.push(row);
-      }
-    }
-    vectorScored.sort((a, b) => b.score - a.score || idOrder(a.row.id, b.row.id));
-    const selected = vectorScored.slice(0, input.topK).map((entry) => entry.row);
-    if (selected.length < input.topK) {
-      const hotRanked = hot
-        .map((row) => ({ row, score: relevanceScore(row, nowMs, input.halfLifeDays) }))
-        .sort((a, b) => b.score - a.score || idOrder(a.row.id, b.row.id));
-      for (const entry of hotRanked) {
-        if (selected.length >= input.topK) {
-          break;
-        }
-        selected.push(entry.row);
-      }
-    }
-    return selected;
+  private readerOf(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
   }
 
-  private async embedModel(): Promise<string | undefined> {
-    if (this.embeddings === undefined) {
-      return undefined;
-    }
-    return (await this.embeddings.available())
-      ? (await this.embeddings.resolvedModel?.())?.model
-      : undefined;
+  private writerOf(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 
-  private async embedQuery(query: string): Promise<number[] | undefined> {
-    try {
-      return (await this.embeddings?.embed([query]))?.[0];
-    } catch {
-      return undefined;
-    }
+  private async touch(
+    executor: OrgExecutor,
+    id: string,
+    orgId: string,
+    now: string,
+  ): Promise<void> {
+    await executor
+      .updateTable('memory_facts')
+      .set({ last_accessed_at: now, access_count: sql`access_count + 1` })
+      .where('id', '=', id)
+      .where('org_id', '=', orgId)
+      .execute();
   }
+}
 
-  private async writeEmbedding(id: string, text: string): Promise<EmbeddingWriteResult> {
-    const model = await this.embedModel();
-    if (model === undefined || this.embeddings === undefined) {
-      return { embeddingModel: null, embeddingError: null };
-    }
-    try {
-      const [vec] = await this.embeddings.embed([text]);
-      if (vec === undefined) {
-        return {
-          embeddingModel: null,
-          embeddingError: storeEmbeddingFailure(this.db, id, new Error('no embedding returned')),
-        };
-      }
-      storeEmbedding(this.db, id, vec, model);
-      return { embeddingModel: model, embeddingError: null };
-    } catch (error) {
-      return { embeddingModel: null, embeddingError: storeEmbeddingFailure(this.db, id, error) };
-    }
-  }
+type VisibilityBuilder = ExpressionBuilder<OrgDB, 'memory_facts'>;
+
+function visibilityOf(eb: VisibilityBuilder, scopeId: MemoryScopeId) {
+  return eb.or([
+    eb('scope', '=', 'long'),
+    scopeId.threadId === undefined
+      ? eb('thread_id', 'is', null)
+      : eb('thread_id', '=', scopeId.threadId),
+  ]);
 }

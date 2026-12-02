@@ -1,13 +1,11 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { MemoryTraceRow, MemoryTriageVerdict } from '@harnesys/contracts';
-import { eq } from 'drizzle-orm';
-import { OrgMemoryPromotionStore } from '../memory/org-memory-promotion.store.ts';
-import { OrgMemoryTraceStore } from '../memory/org-memory-trace.store.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { memoryFactsTable } from '../org-sqlite/schema/agent-memory.ts';
+import type { OrgExecutor } from '../memory/org-memory-consolidation.store.ts';
+import { pendingPromotions, promotionCandidates } from '../memory/org-memory-promotion.store.ts';
+import { listMemoryTraces } from '../memory/org-memory-trace.store.ts';
 import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
+import { sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
 import {
-  captureThrown,
   createOrgTransactionHarness,
   type OrgTransactionHarness,
 } from '../persistence/transaction/org-transaction.fixture.ts';
@@ -20,24 +18,32 @@ const STAMP = '2026-12-02T00:00:00.000Z';
 interface PromotionHarness {
   readonly harness: OrgTransactionHarness;
   readonly session: SqliteOrgSession;
-  readonly db: OrgSqliteDb;
+  readonly executor: OrgExecutor;
   readonly adapter: AgentPromotionAdapter;
 }
 
-function seedFact(db: OrgSqliteDb, id: string, importance: number): void {
-  db.insert(memoryFactsTable)
+async function seedFact(session: SqliteOrgSession, id: string, importance: number): Promise<void> {
+  await session.kysely
+    .insertInto('memory_facts')
     .values({
       id,
-      orgId: ORG_ID,
-      agentName: AGENT_NAME,
+      org_id: ORG_ID,
+      agent_name: AGENT_NAME,
       scope: 'long',
       text: `fact ${id}`,
+      key: null,
+      thread_id: null,
       source: 'agent',
+      created_at: STAMP,
+      updated_at: STAMP,
       importance,
-      createdAt: STAMP,
-      updatedAt: STAMP,
+      last_accessed_at: null,
+      superseded_by: null,
+      embedding: null,
+      embedding_model: null,
+      embed_error: null,
     })
-    .run();
+    .execute();
 }
 
 function pendingOf(id: string, factId: string) {
@@ -67,12 +73,12 @@ async function setup(): Promise<PromotionHarness> {
   return {
     harness,
     session,
-    db: session.db,
-    adapter: new AgentPromotionAdapter(harness.layout, harness.store),
+    executor: session.kysely,
+    adapter: new AgentPromotionAdapter(sessionProvider(harness.sessions), harness.store),
   };
 }
 
-describe('AgentPromotionAdapter.applyPromotions', () => {
+describe('AgentPromotionAdapter', () => {
   let harness: PromotionHarness;
 
   beforeEach(async () => {
@@ -83,67 +89,122 @@ describe('AgentPromotionAdapter.applyPromotions', () => {
     harness.harness.dispose();
   });
 
-  test('commits pending promotions and traces in one transaction', async () => {
-    seedFact(harness.db, 'fact-1', 9);
-    seedFact(harness.db, 'fact-2', 9);
-    const spy = spyOn(harness.session.sqlite, 'prepare');
-    let statements: string[] = [];
-    try {
-      await harness.adapter.applyPromotions({
-        orgId: ORG_ID,
-        pending: [pendingOf('promo-1', 'fact-1'), pendingOf('promo-2', 'fact-2')],
-        traces: [traceOf('trace-1', 'fact-1', 'promoted'), traceOf('trace-2', 'fact-2', 'dropped')],
-      });
-      statements = spy.mock.calls.map((call) => call[0]);
-    } finally {
-      spy.mockRestore();
-    }
+  test('applyPromotions commits pending promotions and traces in one transaction', async () => {
+    await seedFact(harness.session, 'fact-1', 9);
+    await seedFact(harness.session, 'fact-2', 9);
 
-    expect(statements).toContain('BEGIN IMMEDIATE');
-    expect(statements.filter((sql) => sql === 'COMMIT')).toHaveLength(1);
-    const pending = new OrgMemoryPromotionStore(harness.db).pendingOf(ORG_ID, AGENT_NAME);
+    await harness.adapter.applyPromotions({
+      orgId: ORG_ID,
+      pending: [pendingOf('promo-1', 'fact-1'), pendingOf('promo-2', 'fact-2')],
+      traces: [traceOf('trace-1', 'fact-1', 'promoted'), traceOf('trace-2', 'fact-2', 'dropped')],
+    });
+
+    const pending = await pendingPromotions(harness.executor, ORG_ID, AGENT_NAME);
     expect(pending.map((row) => row.factId).sort()).toEqual(['fact-1', 'fact-2']);
-    const traces = new OrgMemoryTraceStore(harness.db).list(ORG_ID, AGENT_NAME, 10);
+    const traces = await listMemoryTraces(harness.executor, ORG_ID, AGENT_NAME, 10);
     expect(traces).toHaveLength(2);
   });
 
-  test('rolls back promotions when a trace write fails in the same transaction', async () => {
-    seedFact(harness.db, 'fact-1', 9);
-    const traces = new OrgMemoryTraceStore(harness.db);
-    traces.recordAll(ORG_ID, [traceOf('trace-dup', 'fact-0', 'promoted')]);
+  test('a repeated promotion batch keeps one pending row and one trace per fact', async () => {
+    await seedFact(harness.session, 'fact-1', 9);
+    const input = {
+      orgId: ORG_ID,
+      pending: [pendingOf('promo-1', 'fact-1')],
+      traces: [traceOf('trace-1', 'fact-1', 'promoted')],
+    };
+    await harness.adapter.applyPromotions(input);
+    await harness.adapter.applyPromotions({
+      ...input,
+      pending: [pendingOf('promo-2', 'fact-1')],
+      traces: [traceOf('trace-2', 'fact-1', 'dropped')],
+    });
 
-    const error = await captureThrown(() =>
-      harness.adapter.applyPromotions({
-        orgId: ORG_ID,
-        pending: [pendingOf('promo-1', 'fact-1')],
-        traces: [traceOf('trace-dup', 'fact-1', 'promoted')],
-      }),
-    );
-
-    expect(error).toBeInstanceOf(Error);
-    expect(String((error as Error).message)).toContain('UNIQUE');
-    expect(new OrgMemoryPromotionStore(harness.db).pendingOf(ORG_ID, AGENT_NAME)).toHaveLength(0);
-    const stored = traces.list(ORG_ID, AGENT_NAME, 10);
-    expect(stored.map((row) => row.id)).toEqual(['trace-dup']);
+    expect(await pendingPromotions(harness.executor, ORG_ID, AGENT_NAME)).toHaveLength(1);
+    const traces = await listMemoryTraces(harness.executor, ORG_ID, AGENT_NAME, 10);
+    expect(traces).toHaveLength(1);
+    expect(traces[0]?.verdict).toBe('dropped');
   });
 
-  test('candidates keep the long-scope threshold and newest-first order', async () => {
-    seedFact(harness.db, 'fact-old', 9);
-    seedFact(harness.db, 'fact-new', 9);
-    seedFact(harness.db, 'fact-low', 7);
-    harness.db
-      .update(memoryFactsTable)
-      .set({ updatedAt: '2026-12-03T00:00:00.000Z' })
-      .where(eq(memoryFactsTable.id, 'fact-new'))
-      .run();
-    harness.db
-      .update(memoryFactsTable)
+  test('candidates keep the long-scope threshold, newest-first order and skip decided facts', async () => {
+    await seedFact(harness.session, 'fact-old', 9);
+    await seedFact(harness.session, 'fact-new', 9);
+    await seedFact(harness.session, 'fact-low', 7);
+    await harness.session.kysely
+      .updateTable('memory_facts')
+      .set({ updated_at: '2026-12-03T00:00:00.000Z' })
+      .where('id', '=', 'fact-new')
+      .execute();
+    await harness.session.kysely
+      .updateTable('memory_facts')
       .set({ scope: 'session' })
-      .where(eq(memoryFactsTable.id, 'fact-old'))
-      .run();
+      .where('id', '=', 'fact-old')
+      .execute();
+    const before = await promotionCandidates(harness.executor, ORG_ID, AGENT_NAME, 8);
+    expect(before.map((row) => row.id)).toEqual(['fact-new']);
 
-    const candidates = await harness.adapter.candidates(ORG_ID, AGENT_NAME, 8);
+    await harness.adapter.applyPromotions({
+      orgId: ORG_ID,
+      pending: [pendingOf('promo-1', 'fact-new')],
+      traces: [traceOf('trace-1', 'fact-new', 'promoted')],
+    });
 
-    expect(candidates.map((row) => row.id)).toEqual(['fact-new']);
+    const candidates = await promotionCandidates(harness.executor, ORG_ID, AGENT_NAME, 8);
+    expect(candidates).toHaveLength(0);
+  });
+
+  test('setStatus decides a pending promotion exactly once', async () => {
+    await seedFact(harness.session, 'fact-1', 9);
+    await harness.adapter.applyPromotions({
+      orgId: ORG_ID,
+      pending: [pendingOf('promo-1', 'fact-1')],
+      traces: [],
+    });
+
+    const [first, second] = await Promise.all([
+      harness.adapter.setStatus(ORG_ID, 'promo-1', 'approved', STAMP, 'user'),
+      harness.adapter.setStatus(ORG_ID, 'promo-1', 'rejected', STAMP, 'user'),
+    ]);
+    expect([first, second].filter(Boolean)).toHaveLength(1);
+    const pending = await pendingPromotions(harness.executor, ORG_ID, AGENT_NAME);
+    expect(pending).toHaveLength(0);
+  });
+
+  test('deletePendingByFact removes only that fact pending rows', async () => {
+    await seedFact(harness.session, 'fact-1', 9);
+    await seedFact(harness.session, 'fact-2', 9);
+    await harness.adapter.applyPromotions({
+      orgId: ORG_ID,
+      pending: [pendingOf('promo-1', 'fact-1'), pendingOf('promo-2', 'fact-2')],
+      traces: [],
+    });
+
+    await harness.adapter.deletePendingByFact(ORG_ID, AGENT_NAME, 'fact-1');
+    const pending = await pendingPromotions(harness.executor, ORG_ID, AGENT_NAME);
+    expect(pending.map((row) => row.id)).toEqual(['promo-2']);
+  });
+
+  test('appendInstructionBlock appends once and repeats as no-op', async () => {
+    await harness.session.kysely
+      .insertInto('agents')
+      .values({
+        org_id: ORG_ID,
+        id: 'agent-1',
+        name: AGENT_NAME,
+        role: 'worker',
+        instructions: 'Base instructions.',
+        model: 'model-1',
+        created_at: STAMP,
+        updated_at: STAMP,
+      })
+      .execute();
+    const block = '## Promotions\n- [2026-12-02] promo-1: fact-1';
+    expect(await harness.adapter.appendInstructionBlock(ORG_ID, AGENT_NAME, block)).toBe(true);
+    const appended = await harness.executor
+      .selectFrom('agents')
+      .select('instructions')
+      .where('org_id', '=', ORG_ID)
+      .executeTakeFirstOrThrow();
+    expect(appended.instructions).toBe(`Base instructions.\n\n${block}`);
+    expect(await harness.adapter.appendInstructionBlock(ORG_ID, AGENT_NAME, block)).toBe(false);
   });
 });

@@ -1,120 +1,96 @@
-import { eq } from 'drizzle-orm';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { orgMemorySettingsTable } from '../org-sqlite/schema/agent-memory.ts';
+import type { Kysely, Selectable, Transaction } from 'kysely';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB, OrgMemorySettingsTable } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 export interface MemoryCrawlRecord {
   lastCrawlAt: string | null;
   lastCrawlSummary: string | null;
 }
 
-export function embedModelIdOf(db: OrgSqliteDb, orgId: string): string | undefined {
-  return modelIdOf(db, orgId, (row) => row.embedModelId);
-}
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type SettingsRow = Selectable<OrgMemorySettingsTable>;
 
-export function saveEmbedModelId(
-  db: OrgSqliteDb,
-  orgId: string,
-  modelId: string | undefined,
-): void {
-  saveSettingsPatch(db, orgId, { embedModelId: modelId ?? null });
-}
+export class OrgMemorySettingsStore {
+  constructor(private readonly provider: PersistenceProvider) {}
 
-export function decisionModelIdOf(db: OrgSqliteDb, orgId: string): string | undefined {
-  return modelIdOf(db, orgId, (row) => row.decisionModelId);
-}
-
-export function saveDecisionModelId(
-  db: OrgSqliteDb,
-  orgId: string,
-  modelId: string | undefined,
-): void {
-  saveSettingsPatch(db, orgId, { decisionModelId: modelId ?? null });
-}
-
-export function triageRubricOf(db: OrgSqliteDb, orgId: string): string | undefined {
-  return safeSettingsOf(db, orgId)?.triageRubric ?? undefined;
-}
-
-export function saveTriageRubric(db: OrgSqliteDb, orgId: string, rubric: string | null): void {
-  saveSettingsPatch(db, orgId, { triageRubric: rubric });
-}
-
-export function memoryCrawlRecord(db: OrgSqliteDb, orgId: string): MemoryCrawlRecord | undefined {
-  const row = safeSettingsOf(db, orgId);
-  if (!row) {
-    return undefined;
+  async embedModelId(orgId: string): Promise<string | undefined> {
+    return (await this.rowOf(orgId))?.embed_model_id ?? undefined;
   }
-  return { lastCrawlAt: row.lastCrawlAt, lastCrawlSummary: row.lastCrawlSummary };
-}
 
-export function saveMemoryCrawlRecord(
-  db: OrgSqliteDb,
-  orgId: string,
-  record: MemoryCrawlRecord,
-): void {
-  const next = {
-    orgId,
-    lastCrawlAt: record.lastCrawlAt,
-    lastCrawlSummary: record.lastCrawlSummary,
-    updatedAt: new Date().toISOString(),
-  };
-  db.insert(orgMemorySettingsTable)
-    .values(next)
-    .onConflictDoUpdate({
-      target: orgMemorySettingsTable.orgId,
-      set: {
-        lastCrawlAt: next.lastCrawlAt,
-        lastCrawlSummary: next.lastCrawlSummary,
-        updatedAt: next.updatedAt,
-      },
-    })
-    .run();
-}
+  async setEmbedModelId(orgId: string, modelId: string | null): Promise<void> {
+    await this.patch(orgId, { embed_model_id: modelId });
+  }
 
-function modelIdOf(
-  db: OrgSqliteDb,
-  orgId: string,
-  pick: (row: { embedModelId: string | null; decisionModelId: string | null }) => string | null,
-): string | undefined {
-  return (
-    pick(safeSettingsOf(db, orgId) ?? { embedModelId: null, decisionModelId: null }) ?? undefined
-  );
-}
+  async decisionModelId(orgId: string): Promise<string | undefined> {
+    return (await this.rowOf(orgId))?.decision_model_id ?? undefined;
+  }
 
-function saveSettingsPatch(
-  db: OrgSqliteDb,
-  orgId: string,
-  patch: {
-    embedModelId?: string | null;
-    decisionModelId?: string | null;
-    triageRubric?: string | null;
-  },
-): void {
-  const updatedAt = new Date().toISOString();
-  db.insert(orgMemorySettingsTable)
-    .values({ orgId, ...patch, updatedAt })
-    .onConflictDoUpdate({
-      target: orgMemorySettingsTable.orgId,
-      set: { ...patch, updatedAt },
-    })
-    .run();
-}
+  async setDecisionModelId(orgId: string, modelId: string | null): Promise<void> {
+    await this.patch(orgId, { decision_model_id: modelId });
+  }
 
-function settingsOf(db: OrgSqliteDb, orgId: string) {
-  return db
-    .select()
-    .from(orgMemorySettingsTable)
-    .where(eq(orgMemorySettingsTable.orgId, orgId))
-    .get();
-}
+  async triageRubric(orgId: string): Promise<string | undefined> {
+    return (await this.rowOf(orgId))?.triage_rubric ?? undefined;
+  }
 
-function safeSettingsOf(db: OrgSqliteDb, orgId: string) {
-  try {
-    return settingsOf(db, orgId);
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('no such table')) {
-      return undefined;
-    }
-    throw err;
+  async setTriageRubric(orgId: string, rubric: string | null): Promise<void> {
+    await this.patch(orgId, { triage_rubric: rubric });
+  }
+
+  async crawlInfo(orgId: string): Promise<MemoryCrawlRecord | undefined> {
+    const row = await this.rowOf(orgId);
+    return row === undefined
+      ? undefined
+      : { lastCrawlAt: row.last_crawl_at, lastCrawlSummary: row.last_crawl_summary };
+  }
+
+  async saveCrawlInfo(orgId: string, record: MemoryCrawlRecord): Promise<void> {
+    await this.patch(orgId, {
+      last_crawl_at: record.lastCrawlAt,
+      last_crawl_summary: record.lastCrawlSummary,
+    });
+  }
+
+  private async rowOf(orgId: string): Promise<SettingsRow | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    return this.readerOf(orgId, session)
+      .selectFrom('org_memory_settings')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .executeTakeFirst();
+  }
+
+  private async patch(
+    orgId: string,
+    patch: Partial<
+      Pick<
+        OrgMemorySettingsTable,
+        | 'embed_model_id'
+        | 'decision_model_id'
+        | 'triage_rubric'
+        | 'last_crawl_at'
+        | 'last_crawl_summary'
+      >
+    >,
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const updatedAt = new Date().toISOString();
+    await this.writerOf(orgId, session)
+      .insertInto('org_memory_settings')
+      .values({ org_id: orgId, updated_at: updatedAt, ...patch })
+      .onConflict((conflict) =>
+        conflict.column('org_id').doUpdateSet({ ...patch, updated_at: updatedAt }),
+      )
+      .execute();
+  }
+
+  private readerOf(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writerOf(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }

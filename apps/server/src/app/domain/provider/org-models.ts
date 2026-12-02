@@ -15,7 +15,10 @@ export function createOrgModelsPort(
   providers: LlmProviderPort,
   models: LlmModelPort,
   secrets: SecretStorePort,
-  decisionCoords?: () => { provider: string; model: string } | undefined,
+  decisionCoords?: () =>
+    | { provider: string; model: string }
+    | undefined
+    | Promise<{ provider: string; model: string } | undefined>,
 ): ModelsPort {
   return {
     ...(decisionCoords === undefined ? {} : { decisionModel: decisionCoords }),

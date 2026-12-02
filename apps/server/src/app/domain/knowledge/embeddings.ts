@@ -38,6 +38,7 @@ export interface StudioEmbeddingsDeps {
   models: LlmModelPort;
   orgId: string;
   modelRef?: EmbeddingModelRef;
+  modelRefProvider?: () => Promise<EmbeddingModelRef | undefined>;
   resolveApiKey?: (provider: LlmProvider) => Promise<string | undefined>;
 }
 
@@ -116,12 +117,17 @@ async function findEmbedProvider(
   deps: StudioEmbeddingsDeps,
   modelRef: EmbeddingModelRef | undefined,
 ): Promise<{ provider: LlmProvider; model: LlmModel } | undefined> {
-  if (modelRef) {
-    const provider = await deps.providers.findByName(deps.orgId, modelRef.provider);
+  const resolvedRef = modelRef ?? (await deps.modelRefProvider?.());
+  if (resolvedRef) {
+    const provider = await deps.providers.findByName(deps.orgId, resolvedRef.provider);
     if (!provider?.enabled || !isDriver(provider.driver)) {
       return undefined;
     }
-    const model = await deps.models.findByProviderAndName(deps.orgId, provider.id, modelRef.model);
+    const model = await deps.models.findByProviderAndName(
+      deps.orgId,
+      provider.id,
+      resolvedRef.model,
+    );
     if (model?.kind !== 'embed') {
       return undefined;
     }

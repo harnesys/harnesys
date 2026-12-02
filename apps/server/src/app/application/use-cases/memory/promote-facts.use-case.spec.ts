@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { type ModelsPort, NOOP_LOGGER } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentPromotionAdapter } from '../../../infra/agent-memory/agent-promotion.adapter.ts';
-import { OrgMemoryPromotionStore } from '../../../infra/memory/org-memory-promotion.store.ts';
-import { OrgMemoryTraceStore } from '../../../infra/memory/org-memory-trace.store.ts';
-import type { OrgSqliteDb } from '../../../infra/org-sqlite/org-sqlite-session.ts';
-import { memoryFactsTable } from '../../../infra/org-sqlite/schema/agent-memory.ts';
+import { pendingPromotions } from '../../../infra/memory/org-memory-promotion.store.ts';
+import { listMemoryTraces } from '../../../infra/memory/org-memory-trace.store.ts';
+import type { SqliteOrgSession } from '../../../infra/persistence/persistence-provider.ts';
+import { sessionProvider } from '../../../infra/persistence/sqlite/persistence-session.fixture.ts';
 import {
   createOrgTransactionHarness,
   type OrgTransactionHarness,
@@ -47,32 +47,40 @@ const agent: AgentRecord = {
   updatedAt: STAMP,
 };
 
-function seedFact(db: OrgSqliteDb, id: string): void {
-  db.insert(memoryFactsTable)
+async function seedFact(session: SqliteOrgSession, id: string): Promise<void> {
+  await session.kysely
+    .insertInto('memory_facts')
     .values({
       id,
-      orgId: ORG_ID,
-      agentName: AGENT_NAME,
+      org_id: ORG_ID,
+      agent_name: AGENT_NAME,
       scope: 'long',
       text: `fact ${id}`,
+      key: null,
+      thread_id: null,
       source: 'agent',
+      created_at: STAMP,
+      updated_at: STAMP,
       importance: 9,
-      createdAt: STAMP,
-      updatedAt: STAMP,
+      last_accessed_at: null,
+      superseded_by: null,
+      embedding: null,
+      embedding_model: null,
+      embed_error: null,
     })
-    .run();
+    .execute();
 }
 
 describe('PromoteFactsUseCase', () => {
   let harness: OrgTransactionHarness;
-  let db: OrgSqliteDb;
+  let session: SqliteOrgSession;
   let useCase: PromoteFactsUseCase;
 
   beforeEach(async () => {
     harness = await createOrgTransactionHarness([ORG_ID]);
-    db = harness.sessionOf(ORG_ID).db;
+    session = harness.sessionOf(ORG_ID);
     useCase = new PromoteFactsUseCase({
-      promotions: new AgentPromotionAdapter(harness.layout, harness.store),
+      promotions: new AgentPromotionAdapter(sessionProvider(harness.sessions), harness.store),
       logger: NOOP_LOGGER,
       triageRubric: 'Only durable conventions qualify.',
       models: failingModels,
@@ -85,14 +93,14 @@ describe('PromoteFactsUseCase', () => {
   });
 
   test('triage failure applies fallback verdicts and records traces', async () => {
-    seedFact(db, 'fact-1');
-    seedFact(db, 'fact-2');
+    await seedFact(session, 'fact-1');
+    await seedFact(session, 'fact-2');
 
     await useCase.execute(ORG_ID, agent);
 
-    const pending = new OrgMemoryPromotionStore(db).pendingOf(ORG_ID, AGENT_NAME);
+    const pending = await pendingPromotions(session.kysely, ORG_ID, AGENT_NAME);
     expect(pending.map((row) => row.factId).sort()).toEqual(['fact-1', 'fact-2']);
-    const traces = new OrgMemoryTraceStore(db).list(ORG_ID, AGENT_NAME, 10);
+    const traces = await listMemoryTraces(session.kysely, ORG_ID, AGENT_NAME, 10);
     expect(traces).toHaveLength(2);
     expect(traces.every((row) => row.verdict === 'fallback')).toBe(true);
     expect(traces.every((row) => row.reason === 'triage unavailable')).toBe(true);

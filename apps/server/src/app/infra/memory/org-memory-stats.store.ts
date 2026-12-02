@@ -1,83 +1,76 @@
-import { and, count, eq, sql } from 'drizzle-orm';
+import { sql } from 'kysely';
 import type { MemoryAgentStats } from '../../domain/agent/agent-memory.port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  memoryFactsTable,
-  memoryPromotionsTable,
-  memoryTracesTable,
-} from '../org-sqlite/schema/agent-memory.ts';
+import type { OrgExecutor } from './org-memory-promotion.store.ts';
 
-function emptyStats(agentName: string): MemoryAgentStats {
-  return {
-    agentName,
-    longFacts: 0,
-    sessionFacts: 0,
-    pendingPromotions: 0,
-    lastTriageAt: null,
-  };
+interface FactCountRow {
+  agent_name: string;
+  long_facts: number | string;
+  session_facts: number | string;
 }
 
-export class OrgMemoryStatsStore {
-  constructor(private readonly db: OrgSqliteDb) {}
+interface PendingCountRow {
+  agent_name: string;
+  pending: number | string;
+}
 
-  agentStats(orgId: string): MemoryAgentStats[] {
-    const stats = new Map<string, MemoryAgentStats>();
-    const statsOf = (agentName: string): MemoryAgentStats => {
-      const existing = stats.get(agentName);
-      if (existing !== undefined) {
-        return existing;
-      }
-      const created = emptyStats(agentName);
-      stats.set(agentName, created);
-      return created;
+interface TriageRow {
+  agent_name: string;
+  last_triage_at: string | null;
+}
+
+export async function memoryAgentStats(
+  executor: OrgExecutor,
+  orgId: string,
+): Promise<MemoryAgentStats[]> {
+  const stats = new Map<string, MemoryAgentStats>();
+  const statsOf = (agentName: string): MemoryAgentStats => {
+    const existing = stats.get(agentName);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const created: MemoryAgentStats = {
+      agentName,
+      longFacts: 0,
+      sessionFacts: 0,
+      pendingPromotions: 0,
+      lastTriageAt: null,
     };
-    for (const row of this.factCountsOf(orgId)) {
-      const entry = statsOf(row.agentName);
-      entry.longFacts = row.longFacts;
-      entry.sessionFacts = row.sessionFacts;
-    }
-    for (const row of this.pendingCountsOf(orgId)) {
-      statsOf(row.agentName).pendingPromotions = row.value;
-    }
-    for (const row of this.triageTimesOf(orgId)) {
-      statsOf(row.agentName).lastTriageAt = row.lastTriageAt;
-    }
-    return [...stats.values()];
+    stats.set(agentName, created);
+    return created;
+  };
+  const factCounts = await executor
+    .selectFrom('memory_facts')
+    .select([
+      'agent_name',
+      sql<number | string>`sum(case when scope = 'long' then 1 else 0 end)`.as('long_facts'),
+      sql<number | string>`sum(case when scope = 'session' then 1 else 0 end)`.as('session_facts'),
+    ])
+    .where('org_id', '=', orgId)
+    .groupBy('agent_name')
+    .execute();
+  for (const row of factCounts as FactCountRow[]) {
+    const entry = statsOf(row.agent_name);
+    entry.longFacts = Number(row.long_facts);
+    entry.sessionFacts = Number(row.session_facts);
   }
-
-  private factCountsOf(orgId: string) {
-    return this.db
-      .select({
-        agentName: memoryFactsTable.agentName,
-        longFacts: sql<number>`sum(case when ${memoryFactsTable.scope} = 'long' then 1 else 0 end)`,
-        sessionFacts: sql<number>`sum(case when ${memoryFactsTable.scope} = 'session' then 1 else 0 end)`,
-      })
-      .from(memoryFactsTable)
-      .where(eq(memoryFactsTable.orgId, orgId))
-      .groupBy(memoryFactsTable.agentName)
-      .all();
+  const pendingCounts = await executor
+    .selectFrom('memory_promotions')
+    .select(['agent_name', sql<number | string>`count(*)`.as('pending')])
+    .where('org_id', '=', orgId)
+    .where('status', '=', 'pending')
+    .groupBy('agent_name')
+    .execute();
+  for (const row of pendingCounts as PendingCountRow[]) {
+    statsOf(row.agent_name).pendingPromotions = Number(row.pending);
   }
-
-  private pendingCountsOf(orgId: string) {
-    return this.db
-      .select({ agentName: memoryPromotionsTable.agentName, value: count() })
-      .from(memoryPromotionsTable)
-      .where(
-        and(eq(memoryPromotionsTable.orgId, orgId), eq(memoryPromotionsTable.status, 'pending')),
-      )
-      .groupBy(memoryPromotionsTable.agentName)
-      .all();
+  const triageTimes = await executor
+    .selectFrom('memory_traces')
+    .select(['agent_name', sql<string | null>`max(created_at)`.as('last_triage_at')])
+    .where('org_id', '=', orgId)
+    .groupBy('agent_name')
+    .execute();
+  for (const row of triageTimes as TriageRow[]) {
+    statsOf(row.agent_name).lastTriageAt = row.last_triage_at;
   }
-
-  private triageTimesOf(orgId: string) {
-    return this.db
-      .select({
-        agentName: memoryTracesTable.agentName,
-        lastTriageAt: sql<string | null>`max(${memoryTracesTable.createdAt})`,
-      })
-      .from(memoryTracesTable)
-      .where(eq(memoryTracesTable.orgId, orgId))
-      .groupBy(memoryTracesTable.agentName)
-      .all();
-  }
+  return [...stats.values()];
 }

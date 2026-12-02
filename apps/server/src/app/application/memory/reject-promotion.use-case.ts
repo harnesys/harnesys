@@ -23,13 +23,18 @@ export class RejectPromotionUseCase {
         promotionId: request.promotionId,
       });
     }
-    await this.promotions.setStatus(
+    const decided = await this.promotions.setStatus(
       request.orgId,
       record.id,
       'rejected',
       new Date().toISOString(),
       'user',
     );
+    if (!decided) {
+      throw new EntityNotFoundException('Memory promotion not found or already decided', {
+        promotionId: request.promotionId,
+      });
+    }
     return { id: record.id, status: 'rejected' };
   }
 }

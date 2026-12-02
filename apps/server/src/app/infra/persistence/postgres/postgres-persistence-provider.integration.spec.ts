@@ -98,6 +98,10 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0035_knowledge',
       '0036_knowledge_search',
       '0037_knowledge_vectors',
+      '0038_memory_core',
+      '0039_memory_reflection',
+      '0040_memory_promotions',
+      '0041_memory_settings',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -105,7 +109,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(36);
+    expect(second.rows).toHaveLength(40);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -187,7 +191,14 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'knowledge_index_state',
           'knowledge_roots',
           'knowledge_settings',
-          'knowledge_vectors'
+          'knowledge_vectors',
+          'memory_pins',
+          'memory_facts',
+          'memory_consolidations',
+          'memory_reflects',
+          'memory_promotions',
+          'memory_traces',
+          'org_memory_settings'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -235,6 +246,12 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'knowledge_roots',
       'knowledge_settings',
       'knowledge_vectors',
+      'memory_consolidations',
+      'memory_facts',
+      'memory_pins',
+      'memory_promotions',
+      'memory_reflects',
+      'memory_traces',
       'model_quota_reservations',
       'model_quota_windows',
       'node_commands',
@@ -243,6 +260,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'org_audit',
       'org_config_revisions',
       'org_execution_replica',
+      'org_memory_settings',
       'org_schema_migrations',
       'org_ticket_keys',
       'pending_placements',
@@ -353,11 +371,16 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'knowledge_chunks_org_source',
           'knowledge_chunks_org_source_uri',
           'knowledge_chunks_search_gin',
-          'knowledge_vectors_org_source_model'
+          'knowledge_vectors_org_source_model',
+          'memory_facts_lookup_idx',
+          'memory_facts_thread_idx',
+          'memory_promotions_org_agent_fact_idx',
+          'memory_traces_org_agent_created_idx',
+          'memory_traces_org_agent_fact_idx'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(83);
+    expect(indexes.rows).toHaveLength(88);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {
