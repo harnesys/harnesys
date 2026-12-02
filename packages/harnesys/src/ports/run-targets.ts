@@ -5,6 +5,7 @@ import type { LlmNoteProvider } from '../application/llm-notes.ts';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { HookBinding } from '../domain/hook.ts';
 import type { PackRegistration } from '../domain/pack.ts';
+import type { AgentsResolve } from './create-runtime.ts';
 import type { FileAccessPolicy } from './file-access.ts';
 import type { ContextFileRunEntry } from './llm-plan.ts';
 import type { PathsConfig } from './paths.ts';
@@ -15,6 +16,7 @@ import type { SkillRegistry } from './skills.ts';
 export interface RunTarget {
   state: RuntimeState;
   agent: AgentDefinition;
+  agents?: AgentsResolve;
   permissions?: PermissionMap;
   paths?: PathsConfig;
   notes?: LlmNoteProvider[];

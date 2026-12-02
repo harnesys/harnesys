@@ -67,6 +67,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
   ) {
     const { deps, plugin } = ctx;
     await ctx.agentsResolve.refresh();
+    const agents = ctx.agentsResolve.snapshot();
     const modeOverride = ctx.requestedModes.get(threadId);
     const agentId = await resolveAgentId(ctx, selector);
     if (agentId === undefined) {
@@ -105,7 +106,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
         threadId,
         events: ctx.events,
       }),
-      roster: ctx.agentsResolve.list(agentDef),
+      roster: agents.list(agentDef),
       fsSkills: skills,
       mode: prepared.mode,
       permissions: prepared.permissions,
@@ -135,6 +136,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     const target = {
       state,
       agent: agentDef,
+      agents,
       permissions: prepared.permissions,
       paths: prepared.paths,
       packs: ctx.packRegistrations,

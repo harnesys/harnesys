@@ -197,7 +197,7 @@ export async function prepareExecuteGraphOpts(
       ? { settleCompactionRequest: opts.settleCompactionRequest }
       : {}),
     ...(record?.purpose === 'compact' ? { compactOnly: true } : {}),
-    agents: deps.agents,
+    agents: opts.agents ?? deps.agents,
     outputHint: startNodeId === undefined ? undefined : (snap?.cursor.interrupt?.output ?? null),
     rejected: answer?.rejected === true,
     resumePayload: answer?.payload,
