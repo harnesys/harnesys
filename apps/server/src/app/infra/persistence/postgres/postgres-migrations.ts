@@ -1,5 +1,6 @@
 import type { Kysely } from 'kysely';
 import type { OrgDB } from '../schema/org-db.ts';
+import { ORG_MEMORY_MIGRATIONS } from './postgres-memory-migrations.ts';
 import { type PostgresMigration, runPostgresMigrations } from './postgres-migration-runner.ts';
 import { ORG_SURFACE_MIGRATIONS } from './postgres-surfaces-migrations.ts';
 
@@ -1013,6 +1014,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_MODEL_QUOTA_USAGE_MIGRATION,
   ORG_RUNTIME_AUX_MIGRATION,
   ...ORG_SURFACE_MIGRATIONS,
+  ...ORG_MEMORY_MIGRATIONS,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

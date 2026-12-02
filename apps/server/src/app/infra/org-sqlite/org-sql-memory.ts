@@ -18,7 +18,18 @@ CREATE TABLE IF NOT EXISTS memory_traces (
 );
 CREATE INDEX IF NOT EXISTS memory_traces_org_agent_created_idx
   ON memory_traces(org_id, agent_name, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS memory_traces_org_agent_fact_idx
+  ON memory_traces(org_id, agent_name, fact_id);
 `;
+
+export function migrateMemoryTraceFactIndex(exec: (sql: string) => void): void {
+  exec(`DELETE FROM memory_traces
+    WHERE rowid NOT IN (
+      SELECT MAX(rowid) FROM memory_traces GROUP BY org_id, agent_name, fact_id
+    )`);
+  exec(`CREATE UNIQUE INDEX IF NOT EXISTS memory_traces_org_agent_fact_idx
+    ON memory_traces(org_id, agent_name, fact_id)`);
+}
 
 export function migrateMemoryTracesInstructionsColumn(
   exec: (sql: string) => void,

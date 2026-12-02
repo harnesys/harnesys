@@ -24,6 +24,15 @@ import type {
   IssuesTable,
 } from './org-db.issues.ts';
 import type { NodesTable, OrgsTable, OrgTicketKeysTable } from './org-db.machine.ts';
+import type {
+  MemoryConsolidationsTable,
+  MemoryFactsTable,
+  MemoryPinsTable,
+  MemoryPromotionsTable,
+  MemoryReflectsTable,
+  MemoryTracesTable,
+  OrgMemorySettingsTable,
+} from './org-db.memory.ts';
 import type { ApprovalsTable, ModePresetsTable } from './org-db.plans.ts';
 import type {
   PluginApprovalsTable,
@@ -104,6 +113,12 @@ export type {
   IssuesTable,
   LlmModelsTable,
   LlmProvidersTable,
+  MemoryConsolidationsTable,
+  MemoryFactsTable,
+  MemoryPinsTable,
+  MemoryPromotionsTable,
+  MemoryReflectsTable,
+  MemoryTracesTable,
   ModelQuotaReservationsTable,
   ModelQuotaWindowsTable,
   ModePresetsTable,
@@ -112,6 +127,7 @@ export type {
   OrgAuditTable,
   OrgConfigRevisionsTable,
   OrgExecutionSettingsTable,
+  OrgMemorySettingsTable,
   OrgsTable,
   OrgTicketKeysTable,
   PermissionRulesTable,
@@ -145,6 +161,13 @@ export interface OrgDB {
   event_claims: EventClaimsTable;
   run_snapshots: RunSnapshotsTable;
   org_audit: OrgAuditTable;
+  memory_pins: MemoryPinsTable;
+  memory_facts: MemoryFactsTable;
+  memory_consolidations: MemoryConsolidationsTable;
+  memory_reflects: MemoryReflectsTable;
+  memory_promotions: MemoryPromotionsTable;
+  memory_traces: MemoryTracesTable;
+  org_memory_settings: OrgMemorySettingsTable;
   signals: SignalsTable;
   compaction_requests: CompactionRequestsTable;
   source_operation_grants: SourceOperationGrantsTable;
