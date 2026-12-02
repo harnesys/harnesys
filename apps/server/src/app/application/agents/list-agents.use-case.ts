@@ -11,8 +11,8 @@ export interface ListAgentsRequest {
 export class ListAgentsUseCase {
   constructor(private readonly agents: AgentRegistryPort) {}
 
-  execute(request: ListAgentsRequest): ListAgentsResponse {
-    const items = this.agents.list(request.orgId).map(toAgentPublic);
+  async execute(request: ListAgentsRequest): Promise<ListAgentsResponse> {
+    const items = (await this.agents.list(request.orgId)).map(toAgentPublic);
     return { items };
   }
 }

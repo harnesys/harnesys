@@ -11,7 +11,7 @@ export interface ListDepartmentsRequest {
 export class ListDepartmentsUseCase {
   constructor(private readonly departments: DepartmentRegistryPort) {}
 
-  execute(request: ListDepartmentsRequest): ListDepartmentsResponse {
-    return { items: this.departments.list(request.orgId).map(toDepartmentPublic) };
+  async execute(request: ListDepartmentsRequest): Promise<ListDepartmentsResponse> {
+    return { items: (await this.departments.list(request.orgId)).map(toDepartmentPublic) };
   }
 }

@@ -19,8 +19,8 @@ export class UpsertPinUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: UpsertPinRequest): Promise<PinRecord> {
-    const scope: MemoryScopeId = agentMemoryScope(this.agents, request);
+  async execute(request: UpsertPinRequest): Promise<PinRecord> {
+    const scope: MemoryScopeId = await agentMemoryScope(this.agents, request);
     return this.pins.upsert(scope, {
       key: request.key,
       text: request.text,

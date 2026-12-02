@@ -120,27 +120,27 @@ export class MemoryAgents extends AgentRegistryPort {
     super();
   }
 
-  list(): never {
-    throw new Error('not used');
+  async list(): Promise<AgentRecord[]> {
+    return [this.agent];
   }
 
-  findById(_orgId: string, id: string): AgentRecord | undefined {
+  async findById(_orgId: string, id: string): Promise<AgentRecord | undefined> {
     return this.agent.id === id ? this.agent : undefined;
   }
 
-  findByName(): undefined {
+  async findByName(): Promise<undefined> {
     return undefined;
   }
 
-  insert(): never {
+  async insert(): Promise<never> {
     throw new Error('not used');
   }
 
-  update(): never {
+  async update(): Promise<never> {
     throw new Error('not used');
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 export class MemoryLabels extends IssueLabelRepositoryPort {

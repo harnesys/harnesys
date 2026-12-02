@@ -1,6 +1,5 @@
 import type { Logger } from '@harnesys/brix';
 import type { RuleAction, RuleCondition, RuleTrace } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
@@ -13,17 +12,16 @@ import type { EngineIssue, EngineRefs } from '../../domain/issue/rule-engine.ts'
 export async function engineRefs(input: {
   board: IssueBoardRecord;
   labels: IssueLabelRepositoryPort;
-  agents: AgentRegistryPort;
+  agentIds: ReadonlySet<string>;
   orgId: string;
 }): Promise<EngineRefs> {
   const keys = new Set(input.board.statuses.map((status) => status.key));
   const refs = collectRuleRefs(input.board);
   const labelIds = await knownLabelIds(input.labels, input.orgId, refs.labelIds);
-  const agentIds = knownAgentIds(input.agents, input.orgId, refs.agentIds);
   return {
     statusExists: (statusKey) => keys.has(statusKey),
     labelExists: (labelId) => labelIds.has(labelId),
-    agentExists: (agentId) => agentIds.has(agentId),
+    agentExists: (agentId) => input.agentIds.has(agentId),
   };
 }
 
@@ -72,20 +70,6 @@ async function knownLabelIds(
   for (const labelId of candidates) {
     if ((await labels.findById(orgId, labelId)) !== undefined) {
       known.add(labelId);
-    }
-  }
-  return known;
-}
-
-function knownAgentIds(
-  agents: AgentRegistryPort,
-  orgId: string,
-  candidates: Set<string>,
-): Set<string> {
-  const known = new Set<string>();
-  for (const agentId of candidates) {
-    if (agents.findById(orgId, agentId) !== undefined) {
-      known.add(agentId);
     }
   }
   return known;

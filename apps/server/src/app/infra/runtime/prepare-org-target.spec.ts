@@ -77,7 +77,7 @@ describe('prepareTarget runMode capability fields', () => {
   test('unknown runMode and no default fallback builds no capability fields', async () => {
     const { deps, cache, modes } = build('missing');
     modes.preset = undefined;
-    const agent = deps.agents.findById(deps.orgId, 'agent-1');
+    const agent = await deps.agents.findById(deps.orgId, 'agent-1');
     if (agent) {
       agent.defaultModeId = null;
     }

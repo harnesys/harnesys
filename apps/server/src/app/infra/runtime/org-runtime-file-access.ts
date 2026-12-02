@@ -1,6 +1,6 @@
 import type { AgentSourceLevel } from '@harnesys/contracts';
 import type { FileAccessPolicy, FileRuleInput } from 'harnesys';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { AgentRecord } from '../../domain/agent/agent.ts';
 import {
   derivedFileRules,
   type SharedSourceAccess,
@@ -21,7 +21,7 @@ interface FileAccessRuntimeDeps {
 }
 
 interface FileAccessAgentDeps {
-  agents?: Pick<AgentRegistryPort, 'findById'>;
+  agentRecordOf?: (agentId: string) => AgentRecord | undefined;
 }
 
 interface PreparedTargetRef {
@@ -52,7 +52,7 @@ export function runTargetFileAccessForAgent(
   prepared: PreparedTargetRef,
   agentId: string,
 ): FileAccessPolicy {
-  const record = deps.agents?.findById(deps.orgId, agentId);
+  const record = deps.agentRecordOf?.(agentId);
   if (record === undefined) {
     return runTargetFileAccess(deps, prepared);
   }

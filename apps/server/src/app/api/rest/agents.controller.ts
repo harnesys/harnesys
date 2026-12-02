@@ -33,12 +33,12 @@ export class AgentsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): ListAgentsResponse {
+  list(@Param('orgId') orgId: string): Promise<ListAgentsResponse> {
     return this.listAgents.execute({ orgId });
   }
 
   @Get(':agentId')
-  get(@Param('orgId') orgId: string, @Param('agentId') agentId: string): AgentPublic {
+  get(@Param('orgId') orgId: string, @Param('agentId') agentId: string): Promise<AgentPublic> {
     return this.getAgent.execute({ orgId, agentId });
   }
 

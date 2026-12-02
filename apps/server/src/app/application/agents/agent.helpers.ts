@@ -56,12 +56,12 @@ export function stripHookConfig(config: Record<string, unknown>): Record<string,
   return out;
 }
 
-export function requireAgent(
+export async function requireAgent(
   agents: AgentRegistryPort,
   orgId: string,
   agentId: string,
-): AgentRecord {
-  const found = agents.findById(orgId, agentId);
+): Promise<AgentRecord> {
+  const found = await agents.findById(orgId, agentId);
   if (!found) {
     throw new AgentNotFoundException(agentId);
   }
@@ -107,17 +107,17 @@ export function validateDefaultRunDirectory(defaultRunDirectory: string | null):
   return defaultRunDirectory;
 }
 
-export function uniqueAgentName(
+export async function uniqueAgentName(
   agents: AgentRegistryPort,
   orgId: string,
   baseName: string,
-): string {
+): Promise<string> {
   const base = baseName.trim();
-  if (!agents.findByName(orgId, base)) {
+  if (!(await agents.findByName(orgId, base))) {
     return base;
   }
   let n = 2;
-  while (agents.findByName(orgId, `${base} ${n}`)) {
+  while (await agents.findByName(orgId, `${base} ${n}`)) {
     n += 1;
   }
   return `${base} ${n}`;
@@ -129,4 +129,8 @@ export function assertNonEmptyName(name: string | undefined): string {
     throw new AgentValidationException('agent name is required');
   }
   return trimmed;
+}
+
+export async function agentIdsOf(agents: AgentRegistryPort, orgId: string): Promise<Set<string>> {
+  return new Set((await agents.list(orgId)).map((agent) => agent.id));
 }

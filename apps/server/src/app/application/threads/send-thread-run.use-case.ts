@@ -121,7 +121,7 @@ export class SendThreadRunUseCase {
     if (!agentId) {
       throw new ThreadValidationException('thread has no agent');
     }
-    const agent = this.agents.findById(request.orgId, agentId);
+    const agent = await this.agents.findById(request.orgId, agentId);
     if (!agent) {
       throw new ThreadValidationException('agent not found for thread');
     }

@@ -61,7 +61,7 @@ export class PlacePendingRunUseCase {
       this.pending.remove(input.orgId, input.pending.runId);
       return 'skipped';
     }
-    const agent = this.resolveAgent(input);
+    const agent = await this.resolveAgent(input);
     const runEvents = await this.executor.events(input.orgId);
     await runEvents.appendForThread(input.pending.threadId, input.pending.runId, [
       toPlacementEvent(input.decision),
@@ -69,16 +69,16 @@ export class PlacePendingRunUseCase {
     if (input.decision.nodeId === this.machineConfig.get().id) {
       return this.placeLocally(input);
     }
-    const snapshot = this.buildSnapshot.execute(input.orgId);
-    if (!this.ensureRemoteReady(input, snapshot.revision)) {
+    const snapshot = await this.buildSnapshot.execute(input.orgId);
+    if (!(await this.ensureRemoteReady(input, snapshot.revision))) {
       return 'skipped';
     }
     return this.placeRemotely(input, agent, snapshot.revision);
   }
 
-  private resolveAgent(input: PlacePendingRunInput) {
+  private async resolveAgent(input: PlacePendingRunInput) {
     const agentId = input.pending.payload.agentId;
-    const agent = this.agents.findById(input.orgId, agentId);
+    const agent = await this.agents.findById(input.orgId, agentId);
     if (!agent) {
       throw new ThreadValidationException('agent not found for pending placement');
     }
@@ -92,12 +92,12 @@ export class PlacePendingRunUseCase {
     return 'placed';
   }
 
-  private ensureRemoteReady(input: PlacePendingRunInput, revision: number): boolean {
+  private async ensureRemoteReady(input: PlacePendingRunInput, revision: number): Promise<boolean> {
     if (this.snapshotAcks.isReadyForRevision(input.orgId, input.decision.nodeId, revision)) {
       return true;
     }
     if (this.hub.hasPeer(input.decision.nodeId)) {
-      this.buildSnapshot.pushToNode(input.orgId, input.decision.nodeId);
+      await this.buildSnapshot.pushToNode(input.orgId, input.decision.nodeId);
     }
     return false;
   }

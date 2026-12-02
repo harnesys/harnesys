@@ -39,10 +39,10 @@ function agentRecord(parts: Partial<AgentRecord> = {}): AgentRecord {
 
 function registry(rows: AgentRecord[], updated: AgentRecord[]): AgentRegistryPort {
   const port: Pick<AgentRegistryPort, 'findById' | 'findByName' | 'list' | 'update'> = {
-    findById: (_orgId, id) => rows.find((row) => row.id === id),
-    findByName: (_orgId, name) => rows.find((row) => row.name === name),
-    list: () => rows,
-    update: (_orgId, id, patch) => {
+    findById: async (_orgId, id) => rows.find((row) => row.id === id),
+    findByName: async (_orgId, name) => rows.find((row) => row.name === name),
+    list: async () => rows,
+    update: async (_orgId, id, patch) => {
       const row = rows.find((item) => item.id === id);
       if (!row) {
         throw new Error(`agent ${id} not found`);

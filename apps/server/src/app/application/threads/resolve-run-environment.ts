@@ -39,7 +39,7 @@ export async function resolveRunEnvironment(
   if (!thread) {
     throw new ThreadNotFoundException(input.threadId);
   }
-  const agent = deps.agents.findById(deps.orgId, input.agentId);
+  const agent = await deps.agents.findById(deps.orgId, input.agentId);
   if (!agent) {
     throw new ThreadValidationException(`agent not found for thread ${input.agentId}`);
   }

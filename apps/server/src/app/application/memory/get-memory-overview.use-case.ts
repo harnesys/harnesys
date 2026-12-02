@@ -40,12 +40,11 @@ export class GetMemoryOverviewUseCase {
   ) {}
 
   async execute(orgId: string): Promise<MemoryOverviewAgentRow[]> {
-    const crawled = new Set(this.crawler.crawledAgentIds(orgId));
+    const crawled = new Set(await this.crawler.crawledAgentIds(orgId));
     const statsByAgent = new Map(
       (await this.stats.agentStats(orgId)).map((row) => [row.agentName, row]),
     );
-    return this.agents
-      .list(orgId)
+    return (await this.agents.list(orgId))
       .filter((agent) => agent.level !== 'delegate')
       .map((agent) => overviewRowOf(agent, crawled.has(agent.id), statsByAgent.get(agent.name)));
   }

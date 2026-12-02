@@ -108,7 +108,7 @@ async function runResumed(
   const { identity, envelope, resume } = input;
   const orgId = identity.orgId;
   const runId = envelope.runId;
-  const agent = deps.agents.findById(orgId, envelope.agentId);
+  const agent = await deps.agents.findById(orgId, envelope.agentId);
   if (!agent) {
     throw new Error(`agent ${envelope.agentId} not found on worker`);
   }
@@ -129,7 +129,7 @@ async function runResumed(
   const lifecycle = new InMemoryRunLifecycleStore(events);
   const feed = createRunEventFeed({ events, lifecycle, bus });
   const instanceId = `worker-${identity.nodeId}`;
-  const agentsResolve = placedAgentsResolve(deps, orgId);
+  const agentsResolve = await placedAgentsResolve(deps, orgId);
 
   const orgSession = openOrgSqlite(deps.layout, orgId);
   const state = new SqliteRuntimeState(envelope.threadId, runId, orgSession.db);

@@ -24,7 +24,7 @@ export class DeleteSemanticUseCase {
   ) {}
 
   async execute(request: DeleteSemanticRequest): Promise<void> {
-    const scope: MemoryScopeId = agentMemoryScope(this.agents, request);
+    const scope: MemoryScopeId = await agentMemoryScope(this.agents, request);
     await this.semantic.remove(scope, request.id);
     await this.promotions.deletePendingByFact(request.orgId, scope.agentName, request.id);
     this.events.publish(request.orgId, { agentName: scope.agentName, phase: 'done' });

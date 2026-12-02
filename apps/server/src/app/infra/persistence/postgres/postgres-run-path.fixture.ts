@@ -65,6 +65,20 @@ export class PostgresRuntimeNode {
 
   private async openStores(orgId: string): Promise<RunStores> {
     const session = await this.provider.openOrg(orgId);
+    await session.kysely
+      .insertInto('agents')
+      .values({
+        org_id: orgId,
+        id: 'agent-1',
+        name: 'agent-1',
+        role: 'coder',
+        instructions: '',
+        model: 'test-model',
+        created_at: '2026-01-01T00:00:00.000Z',
+        updated_at: '2026-01-01T00:00:00.000Z',
+      })
+      .onConflict((conflict) => conflict.columns(['org_id', 'id']).doNothing())
+      .execute();
     const events = new SqliteRunEventStore({
       session,
       orgId,

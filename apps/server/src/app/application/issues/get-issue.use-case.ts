@@ -26,6 +26,7 @@ import { pickAssignment } from '../../domain/issue/pick-assignment.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { toPublicWorktree } from '../source/to-public-worktree.ts';
 import {
@@ -186,7 +187,12 @@ export class GetIssueUseCase {
     const picked = pickAssignment({
       rules: board.rules,
       issue: toEngineIssue(issue, openBlockers),
-      refs: await engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: await engineRefs({
+        board,
+        labels: this.labels,
+        agentIds: await agentIdsOf(this.agents, orgId),
+        orgId,
+      }),
     });
     const ruleDriven =
       picked !== null &&
@@ -194,7 +200,7 @@ export class GetIssueUseCase {
         ? picked
         : null;
     const agentId = issue.assigneeAgentId ?? picked?.agentId ?? null;
-    const agent = agentId === null ? undefined : this.agents.findById(orgId, agentId);
+    const agent = agentId === null ? undefined : await this.agents.findById(orgId, agentId);
     const effective = resolveEffectiveProfile({
       issueRuleProfileId: ruleDriven?.executionProfileId ?? null,
       agentProfileId: agent?.executionProfileId ?? null,

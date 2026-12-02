@@ -68,7 +68,7 @@ export class GetMemoryStatusUseCase {
     const agentName =
       agentId === undefined
         ? undefined
-        : agentMemoryScope(this.agents, { orgId, agentId }).agentName;
+        : (await agentMemoryScope(this.agents, { orgId, agentId })).agentName;
     const indexing = await this.semantic.indexStats(orgId, agentName);
     return {
       embeddingsAvailable: embeddings.available(),

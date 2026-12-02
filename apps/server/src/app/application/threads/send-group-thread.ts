@@ -25,10 +25,13 @@ export async function sendGroupThread(
   request: SendThreadRunRequest,
   thread: ThreadRecord,
 ): Promise<AcceptedRunResponse> {
-  const members = (await deps.threadAgents.listByThread(request.orgId, thread.id)).map((row) => ({
-    id: row.agentId,
-    name: deps.agents.findById(request.orgId, row.agentId)?.name ?? row.agentId,
-  }));
+  const memberRows = await deps.threadAgents.listByThread(request.orgId, thread.id);
+  const members = await Promise.all(
+    memberRows.map(async (row) => ({
+      id: row.agentId,
+      name: (await deps.agents.findById(request.orgId, row.agentId))?.name ?? row.agentId,
+    })),
+  );
   const responders = resolveResponders({
     text: request.body.text ?? '',
     explicitAgentId: request.body.agentId ?? null,

@@ -16,8 +16,8 @@ export class ListPromotionsUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: ListPromotionsRequest): Promise<PromotionFactRow[]> {
-    const scope = agentMemoryScope(this.agents, request);
+  async execute(request: ListPromotionsRequest): Promise<PromotionFactRow[]> {
+    const scope = await agentMemoryScope(this.agents, request);
     return this.promotions.pending(scope.orgId, scope.agentName);
   }
 }

@@ -21,7 +21,7 @@ export class AgentsHostService implements HostServiceModule {
     agents: Array<{ id: string; name: string; status?: string }>;
   }> {
     return {
-      agents: this.agents.list(ctx.orgId).map((agent) => ({
+      agents: (await this.agents.list(ctx.orgId)).map((agent) => ({
         id: agent.id,
         name: agent.name,
         status: agent.status,

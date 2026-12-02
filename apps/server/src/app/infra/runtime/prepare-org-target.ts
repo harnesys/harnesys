@@ -102,7 +102,7 @@ export async function prepareTarget(
   if (!thread) {
     return null;
   }
-  const { agent, model, provider } = resolveAgentAndModel(deps, agentId);
+  const { agent, model, provider } = await resolveAgentAndModel(deps, agentId);
 
   const hostId = deps.machineConfig.get().id;
   const primary = resolveRuntimePrimary(

@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { BrowserCredential } from '@harnesys/contracts';
+import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { BrowserCredentialRepositoryPort } from '../../domain/browser/credential-repository.port.ts';
 import {
@@ -103,7 +104,8 @@ export class LocalCredentialResolveAdapter extends CredentialResolvePort {
     if (isLockedOut(record, Date.now())) {
       return 'locked';
     }
-    if (!this.granted(scope.orgId, scope.agentId, scope.credentialId)) {
+    const agent = await this.agents.findById(scope.orgId, scope.agentId);
+    if (!grantedForAgent(agent, scope.credentialId)) {
       return 'not_granted';
     }
     return 'ok';
@@ -111,8 +113,9 @@ export class LocalCredentialResolveAdapter extends CredentialResolvePort {
 
   async listGranted(scope: CredentialListScope): Promise<CredentialSummary[]> {
     const records = await this.credentials.list(scope.orgId);
+    const agent = await this.agents.findById(scope.orgId, scope.agentId);
     return records
-      .filter((record) => this.granted(scope.orgId, scope.agentId, record.id))
+      .filter((record) => grantedForAgent(agent, record.id))
       .map((record) => ({
         id: record.id,
         name: record.name,
@@ -159,27 +162,6 @@ export class LocalCredentialResolveAdapter extends CredentialResolvePort {
     }
   }
 
-  private granted(orgId: string, agentId: string, credentialId: string): boolean {
-    const agent = this.agents.findById(orgId, agentId);
-    if (!agent) {
-      return false;
-    }
-    const packs = packsFromConfig(agent.config);
-    const web = packs.web;
-    if (!web || web === true) {
-      return false;
-    }
-    const spec = (web as Record<string, unknown>).spec;
-    if (!spec || typeof spec !== 'object') {
-      return false;
-    }
-    const refs = (spec as Record<string, unknown>).browserLoginRefs;
-    if (!Array.isArray(refs)) {
-      return false;
-    }
-    return refs.some((ref) => ref === credentialId);
-  }
-
   private async channelOrThrow(orgId: string): Promise<string> {
     this.channel ??= new CredentialSocketChannel(this.layout, (request: CredentialSocketRequest) =>
       this.resolveByToken(request.token, request.item),
@@ -204,4 +186,24 @@ export class LocalCredentialResolveAdapter extends CredentialResolvePort {
       result,
     });
   }
+}
+
+function grantedForAgent(agent: AgentRecord | undefined, credentialId: string): boolean {
+  if (!agent) {
+    return false;
+  }
+  const packs = packsFromConfig(agent.config);
+  const web = packs.web;
+  if (!web || web === true) {
+    return false;
+  }
+  const spec = (web as Record<string, unknown>).spec;
+  if (!spec || typeof spec !== 'object') {
+    return false;
+  }
+  const refs = (spec as Record<string, unknown>).browserLoginRefs;
+  if (!Array.isArray(refs)) {
+    return false;
+  }
+  return refs.some((ref) => ref === credentialId);
 }

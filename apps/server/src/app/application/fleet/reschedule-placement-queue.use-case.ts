@@ -168,7 +168,7 @@ export class ReschedulePlacementQueueUseCase {
   }
 
   private async resolve(orgId: string, row: PendingPlacement): Promise<PlacementResult> {
-    const agent = this.agents.findById(orgId, row.payload.agentId);
+    const agent = await this.agents.findById(orgId, row.payload.agentId);
     if (!agent) {
       return {
         kind: 'unavailable',

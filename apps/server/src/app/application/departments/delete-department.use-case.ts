@@ -15,13 +15,13 @@ export class DeleteDepartmentUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: DeleteDepartmentRequest): void {
-    requireDepartment(this.departments, request.orgId, request.departmentId);
-    for (const agent of this.agents.list(request.orgId)) {
+  async execute(request: DeleteDepartmentRequest): Promise<void> {
+    await requireDepartment(this.departments, request.orgId, request.departmentId);
+    for (const agent of await this.agents.list(request.orgId)) {
       if (agent.departmentId === request.departmentId) {
-        this.agents.update(request.orgId, agent.id, { departmentId: null });
+        await this.agents.update(request.orgId, agent.id, { departmentId: null });
       }
     }
-    this.departments.delete(request.orgId, request.departmentId);
+    await this.departments.delete(request.orgId, request.departmentId);
   }
 }

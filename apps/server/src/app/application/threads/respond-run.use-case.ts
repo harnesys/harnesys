@@ -222,7 +222,7 @@ export class RespondRunUseCase {
     };
     const file = row?.kind === 'file_access' ? row.context.file : undefined;
     if (file) {
-      persistFileDecision(deps, { agentId: runAgentId, file, blockPath, rule, scope });
+      await persistFileDecision(deps, { agentId: runAgentId, file, blockPath, rule, scope });
       return;
     }
     if (payload.approved !== true) {
@@ -238,7 +238,7 @@ export class RespondRunUseCase {
       return;
     }
     if (rule && rule.kind !== 'file-path') {
-      persistShellDecision(deps, { agentId: runAgentId, rule, decidedBy: 'web' });
+      await persistShellDecision(deps, { agentId: runAgentId, rule, decidedBy: 'web' });
     }
   }
 

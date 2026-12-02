@@ -203,14 +203,7 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
     sourceIds: [],
     threadId: '_',
   });
-  const liveScope = (): CapabilityScope => {
-    const scope = requireHostToolScope();
-    const agent = deps.agents.findById(scope.orgId, scope.agentId);
-    return {
-      ...scope,
-      ...(agent?.name ? { agentName: agent.name } : {}),
-    };
-  };
+  const liveScope = (): CapabilityScope => requireHostToolScope();
 
   const createAgent =
     deps.createAgent ??

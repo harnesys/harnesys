@@ -156,6 +156,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0013_orgs_nodes',
       '0015_issues_boards',
       '0016_plans_approvals_mode_presets',
+      '0017_agents_departments',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -163,7 +164,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(14);
+    expect(second.rows).toHaveLength(15);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -195,14 +196,18 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'issue_comments',
           'issue_dependencies',
           'issue_attachments',
-          'issue_executions'
+          'issue_executions',
+          'agents',
+          'departments'
         )
       ORDER BY table_name
     `.execute(session.kysely);
     expect(tables.rows.map((row) => row.table_name)).toEqual([
+      'agents',
       'attachments',
       'board_rules',
       'board_statuses',
+      'departments',
       'event_claims',
       'issue_attachments',
       'issue_boards',
@@ -269,11 +274,13 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'issue_attachments_issue_idx',
           'issue_executions_active_issue_unique',
           'issue_executions_org_correlation_unique',
-          'issue_executions_run_idx'
+          'issue_executions_run_idx',
+          'agents_org_id_name_unique',
+          'departments_org_id_name_unique'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(41);
+    expect(indexes.rows).toHaveLength(43);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

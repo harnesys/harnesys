@@ -30,6 +30,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
+import { knownAssigneeOf } from './issue-assignee.ts';
 import { toIssuePublic } from './issue-mappers.ts';
 import { validateWorkspaceSubpath } from './issue-subpath.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
@@ -133,7 +134,7 @@ export class UpdateIssueUseCase {
     if (agentId === null) {
       return updated;
     }
-    const agent = this.agents.findById(orgId, agentId);
+    const agent = await this.agents.findById(orgId, agentId);
     const issueRuleProfileId = null;
     const effective = resolveEffectiveProfile({
       issueRuleProfileId,
@@ -199,7 +200,7 @@ export class UpdateIssueUseCase {
         body.workspaceSubpath === null ? null : validateWorkspaceSubpath(body.workspaceSubpath);
     }
     this.applyWorktreeFields(request, issue, body, patch);
-    patch.assigneeAgentId = this.validatedAssignee(request, body.assigneeAgentId);
+    patch.assigneeAgentId = await knownAssigneeOf(this.agents, request.orgId, body.assigneeAgentId);
     return patch;
   }
 
@@ -252,18 +253,5 @@ export class UpdateIssueUseCase {
 
   private async validatedLabels(request: UpdateIssueRequest, labels: string[]): Promise<string[]> {
     return resolveIssueLabels(this.labels, request.orgId, labels);
-  }
-
-  private validatedAssignee(
-    request: UpdateIssueRequest,
-    assigneeAgentId: string | null | undefined,
-  ): string | null | undefined {
-    if (assigneeAgentId === undefined) {
-      return undefined;
-    }
-    if (assigneeAgentId !== null && !this.agents.findById(request.orgId, assigneeAgentId)) {
-      throw new IssueValidationException(`unknown assignee agent: ${assigneeAgentId}`);
-    }
-    return assigneeAgentId;
   }
 }

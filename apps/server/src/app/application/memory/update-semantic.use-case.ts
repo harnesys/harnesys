@@ -21,7 +21,7 @@ export class UpdateSemanticUseCase {
   ) {}
 
   async execute(request: UpdateSemanticRequest): Promise<MemoryRecord> {
-    const scope: MemoryScopeId = agentMemoryScope(this.agents, request);
+    const scope: MemoryScopeId = await agentMemoryScope(this.agents, request);
     const record = await this.semantic.update(scope, { id: request.id, text: request.text });
     this.events.publish(request.orgId, { agentName: scope.agentName, phase: 'done' });
     return record;

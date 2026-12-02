@@ -20,22 +20,22 @@ export interface AgentCatalogCreateDeps {
 export function agentCatalogCreate(
   deps: AgentCatalogCreateDeps,
 ): (input: AgentCatalogCreateInput, scope: CapabilityScope) => Promise<AgentRecord> {
-  return (input, scope) => Promise.resolve(createAgentFromCatalog(deps, input, scope));
+  return (input, scope) => createAgentFromCatalog(deps, input, scope);
 }
 
-function createAgentFromCatalog(
+async function createAgentFromCatalog(
   deps: AgentCatalogCreateDeps,
   input: AgentCatalogCreateInput,
   scope: CapabilityScope,
-): AgentRecord {
+): Promise<AgentRecord> {
   const name = input.name.trim();
   if (!name) {
     throw new Error('agent name cannot be empty');
   }
-  if (deps.agents.findByName(deps.orgId, name)) {
+  if (await deps.agents.findByName(deps.orgId, name)) {
     throw new Error(`agent name taken in org: ${name}`);
   }
-  const creator = deps.agents.findById(deps.orgId, scope.agentId);
+  const creator = await deps.agents.findById(deps.orgId, scope.agentId);
   const modelId = resolveModelId(deps, input, creator?.modelId);
   const config: Record<string, unknown> = {
     graphJson: input.graph ?? buildReactGraph(),
@@ -62,7 +62,7 @@ function createAgentFromCatalog(
   const hooks = assertAgentHooks(input.hooks ?? [], {
     agentId: id,
     mcpServers: input.mcpServers ?? [],
-    agentIds: deps.agents.list(deps.orgId).map((row) => row.id),
+    agentIds: (await deps.agents.list(deps.orgId)).map((row) => row.id),
   });
   return deps.agents.insert({
     id,

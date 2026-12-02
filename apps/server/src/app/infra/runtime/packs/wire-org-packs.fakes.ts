@@ -30,27 +30,27 @@ import * as schema from '../../org-sqlite/schema/index.ts';
 
 export class MemoryAgents extends AgentRegistryPort {
   rows: AgentRecord[] = [];
-  list(orgId: string): AgentRecord[] {
+  async list(orgId: string): Promise<AgentRecord[]> {
     return this.rows.filter((row) => row.orgId === orgId);
   }
-  findById(orgId: string, id: string): AgentRecord | undefined {
+  async findById(orgId: string, id: string): Promise<AgentRecord | undefined> {
     return this.rows.find((row) => row.orgId === orgId && row.id === id);
   }
-  findByName(orgId: string, name: string): AgentRecord | undefined {
+  async findByName(orgId: string, name: string): Promise<AgentRecord | undefined> {
     return this.rows.find((row) => row.orgId === orgId && row.name === name);
   }
-  insert(rec: AgentRecord): AgentRecord {
+  async insert(rec: AgentRecord): Promise<AgentRecord> {
     this.rows.push(rec);
     return rec;
   }
-  update(orgId: string, id: string, patch: AgentPatch): AgentRecord {
-    const current = this.findById(orgId, id);
+  async update(orgId: string, id: string, patch: AgentPatch): Promise<AgentRecord> {
+    const current = await this.findById(orgId, id);
     if (!current) {
       throw new Error(`missing agent ${id}`);
     }
     return { ...current, ...patch };
   }
-  delete(orgId: string, id: string): void {
+  async delete(orgId: string, id: string): Promise<void> {
     this.rows = this.rows.filter((row) => !(row.orgId === orgId && row.id === id));
   }
 }
@@ -77,7 +77,7 @@ export class MemoryProviders extends LlmProviderPort {
     }
     return { ...current, ...patch };
   }
-  delete(orgId: string, id: string): void {
+  async delete(orgId: string, id: string): Promise<void> {
     this.rows = this.rows.filter((row) => !(row.orgId === orgId && row.id === id));
   }
 }

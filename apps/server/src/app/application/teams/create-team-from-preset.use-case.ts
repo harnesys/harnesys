@@ -78,7 +78,7 @@ export class CreateTeamFromPresetUseCase {
         }
         const agent = await this.createAgent.execute({
           orgId: request.orgId,
-          body: this.buildBody(request.orgId, planAgent, agentBody),
+          body: await this.buildBody(request.orgId, planAgent, agentBody),
         });
         createdAgents.push(agent);
         agentIdByRoleKey.set(planAgent.roleKey, agent.id);
@@ -170,13 +170,13 @@ export class CreateTeamFromPresetUseCase {
     }
   }
 
-  private buildBody(
+  private async buildBody(
     orgId: string,
     planAgent: TeamPlanAgent,
     preset: AgentPresetBody,
-  ): CreateAgentBody {
+  ): Promise<CreateAgentBody> {
     return {
-      name: uniqueAgentName(this.agents, orgId, planAgent.body.name),
+      name: await uniqueAgentName(this.agents, orgId, planAgent.body.name),
       role: preset.role,
       instructions: preset.instructions,
       modelId: planAgent.body.modelId,
@@ -234,7 +234,7 @@ export class CreateTeamFromPresetUseCase {
       await this.boards.delete(orgId, boardId);
     }
     for (const agent of createdAgents) {
-      this.agents.delete(orgId, agent.id);
+      await this.agents.delete(orgId, agent.id);
     }
   }
 }

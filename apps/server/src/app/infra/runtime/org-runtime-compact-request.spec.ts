@@ -125,7 +125,7 @@ function harness(active: RunRecord | null): Harness {
     },
     threadAgentIds: async () => ['agent-1'],
     findThreadRecord: async (threadId) => (threadId === THREAD_ID ? threadRecord() : undefined),
-    agentNameOf: () => 'Agent One',
+    agentNameOf: async () => 'Agent One',
     kick: () => {
       state.kicks += 1;
       calls.push('kick');

@@ -18,12 +18,12 @@ export function toDepartmentPublic(record: DepartmentRecord): DepartmentPublic {
   };
 }
 
-export function requireDepartment(
+export async function requireDepartment(
   departments: DepartmentRegistryPort,
   orgId: string,
   departmentId: string,
-): DepartmentRecord {
-  const found = departments.findById(orgId, departmentId);
+): Promise<DepartmentRecord> {
+  const found = await departments.findById(orgId, departmentId);
   if (!found) {
     throw new DepartmentNotFoundException(departmentId);
   }

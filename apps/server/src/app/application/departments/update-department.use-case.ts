@@ -23,13 +23,15 @@ export class UpdateDepartmentUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: UpdateDepartmentRequest): DepartmentPublic {
-    requireDepartment(this.departments, request.orgId, request.departmentId);
-    const patch = this.buildPatch(request);
-    return toDepartmentPublic(this.departments.update(request.orgId, request.departmentId, patch));
+  async execute(request: UpdateDepartmentRequest): Promise<DepartmentPublic> {
+    await requireDepartment(this.departments, request.orgId, request.departmentId);
+    const patch = await this.buildPatch(request);
+    return toDepartmentPublic(
+      await this.departments.update(request.orgId, request.departmentId, patch),
+    );
   }
 
-  private buildPatch(request: UpdateDepartmentRequest): DepartmentPatch {
+  private async buildPatch(request: UpdateDepartmentRequest): Promise<DepartmentPatch> {
     const patch: DepartmentPatch = {};
     const { body } = request;
     if (body.name !== undefined) {
@@ -37,7 +39,7 @@ export class UpdateDepartmentUseCase {
       if (!name) {
         throw new DepartmentValidationException('department name cannot be empty');
       }
-      const existing = this.departments.findByName(request.orgId, name);
+      const existing = await this.departments.findByName(request.orgId, name);
       if (existing && existing.id !== request.departmentId) {
         throw new DepartmentConflictException('department name taken in org');
       }
@@ -48,13 +50,13 @@ export class UpdateDepartmentUseCase {
         if (body.parentId === request.departmentId) {
           throw new DepartmentValidationException('department cannot be its own parent');
         }
-        requireDepartment(this.departments, request.orgId, body.parentId);
+        await requireDepartment(this.departments, request.orgId, body.parentId);
       }
       patch.parentId = body.parentId;
     }
     if (body.leadAgentId !== undefined) {
       if (body.leadAgentId !== null) {
-        requireAgent(this.agents, request.orgId, body.leadAgentId);
+        await requireAgent(this.agents, request.orgId, body.leadAgentId);
       }
       patch.leadAgentId = body.leadAgentId;
     }

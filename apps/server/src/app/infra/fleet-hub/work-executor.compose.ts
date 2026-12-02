@@ -123,14 +123,16 @@ export function placedWireDeps(
   };
 }
 
-export function placedAgentsResolve(deps: WorkExecutorDeps, orgId: string) {
+export async function placedAgentsResolve(deps: WorkExecutorDeps, orgId: string) {
+  const rows = await deps.agents.list(orgId);
+  const rowsById = new Map(rows.map((row) => [row.id, row] as const));
   return {
     resolve: (id: string) => {
-      const row = deps.agents.findById(orgId, id);
+      const row = rowsById.get(id);
       return row ? agentDefinitionOf(deps, orgId, row) : undefined;
     },
     list: () =>
-      deps.agents.list(orgId).map((row) => ({
+      rows.map((row) => ({
         id: row.id,
         name: row.name,
         parentId: row.parentId,

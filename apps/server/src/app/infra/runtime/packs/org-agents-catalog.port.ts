@@ -57,7 +57,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     scope: CapabilityScope,
     filter?: { role?: string; name?: string },
   ): Promise<AgentCatalogSummary[]> {
-    const rows = this.deps.agents.list(scope.orgId).filter((row) => {
+    const rows = (await this.deps.agents.list(scope.orgId)).filter((row) => {
       if (row.parentId !== null && row.parentId !== scope.agentId) {
         return false;
       }
@@ -82,7 +82,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
   }
 
   async get(scope: CapabilityScope, id: string): Promise<AgentDefinition | null> {
-    const agent = this.deps.agents.findById(scope.orgId, id);
+    const agent = await this.deps.agents.findById(scope.orgId, id);
     if (agent !== undefined) {
       return definitionOf(this.deps, agent);
     }
@@ -94,9 +94,9 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
   }
 
   async listDefinitions(scope: CapabilityScope): Promise<AgentCatalogDefinition[]> {
-    const visible = this.deps.agents
-      .list(scope.orgId)
-      .filter((row) => row.parentId === null || row.parentId === scope.agentId);
+    const visible = (await this.deps.agents.list(scope.orgId)).filter(
+      (row) => row.parentId === null || row.parentId === scope.agentId,
+    );
     const plugin = await this.enabledPluginAgents(scope);
     return [
       ...visible.map((row) => ({ id: row.id, definition: definitionOf(this.deps, row) })),
@@ -132,18 +132,20 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
   async packInventory(scope?: CapabilityScope): Promise<PackInventoryGroup[]> {
     const orgId = scope?.orgId ?? this.deps.orgId;
     const agent =
-      scope?.agentId !== undefined ? this.deps.agents.findById(orgId, scope.agentId) : undefined;
+      scope?.agentId !== undefined
+        ? await this.deps.agents.findById(orgId, scope.agentId)
+        : undefined;
     const def = agent === undefined ? undefined : definitionOf(this.deps, agent);
     return packInventoryOf(this.deps, def);
   }
 
   async patch(scope: CapabilityScope, id: string, patch: AgentCatalogPatch): Promise<void> {
-    const agent = this.deps.agents.findById(scope.orgId, id);
+    const agent = await this.deps.agents.findById(scope.orgId, id);
     if (!agent) {
       throw new Error(`agent "${id}" not found`);
     }
     const next = await this.buildPatch(agent, patch);
-    this.deps.agents.update(scope.orgId, id, next);
+    await this.deps.agents.update(scope.orgId, id, next);
   }
 
   private async buildPatch(agent: AgentRecord, patch: AgentCatalogPatch): Promise<AgentPatch> {
@@ -153,7 +155,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       if (!name) {
         throw new Error('agent name cannot be empty');
       }
-      const existing = this.deps.agents.findByName(this.deps.orgId, name);
+      const existing = await this.deps.agents.findByName(this.deps.orgId, name);
       if (existing && existing.id !== agent.id) {
         throw new Error('agent name taken in org');
       }
@@ -173,7 +175,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       next.level = patch.parentId === null ? 'top' : 'delegate';
     }
     if (patch.hooks !== undefined) {
-      this.assignHooks(agent.id, agent.mcpServers, patch.hooks, next);
+      await this.assignHooks(agent.id, agent.mcpServers, patch.hooks, next);
     }
     const config = this.buildConfigPatch(agent, patch);
     if (config !== undefined) {
@@ -183,16 +185,16 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     return next;
   }
 
-  private assignHooks(
+  private async assignHooks(
     agentId: string,
     mcpServers: string[],
     hooks: unknown[],
     next: AgentPatch,
-  ): void {
+  ): Promise<void> {
     next.hooks = assertAgentHooks(hooks, {
       agentId,
       mcpServers,
-      agentIds: this.deps.agents.list(this.deps.orgId).map((row) => row.id),
+      agentIds: (await this.deps.agents.list(this.deps.orgId)).map((row) => row.id),
     });
   }
 
@@ -281,23 +283,23 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     return found.id;
   }
 
-  remove(scope: CapabilityScope, id: string): Promise<{ ok: true } | { error: string }> {
-    const agent = this.deps.agents.findById(scope.orgId, id);
+  async remove(scope: CapabilityScope, id: string): Promise<{ ok: true } | { error: string }> {
+    const agent = await this.deps.agents.findById(scope.orgId, id);
     if (!agent) {
       return Promise.resolve({ error: 'agent not found' });
     }
     if (agent.parentId !== scope.agentId) {
       return Promise.resolve({ error: 'not your delegate' });
     }
-    this.deps.agents.delete(scope.orgId, id);
-    return Promise.resolve({ ok: true });
+    await this.deps.agents.delete(scope.orgId, id);
+    return { ok: true };
   }
 
   private async enabledPluginAgents(scope: CapabilityScope): Promise<PluginAgentEntry[]> {
     if (this.deps.plugins === undefined) {
       return [];
     }
-    const enabled = this.deps.agents.findById(scope.orgId, scope.agentId)?.enabledPlugins;
+    const enabled = (await this.deps.agents.findById(scope.orgId, scope.agentId))?.enabledPlugins;
     if (enabled === undefined || Object.keys(enabled).length === 0) {
       return [];
     }

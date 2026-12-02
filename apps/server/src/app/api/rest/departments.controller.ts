@@ -21,7 +21,7 @@ export class DepartmentsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): ListDepartmentsResponse {
+  list(@Param('orgId') orgId: string): Promise<ListDepartmentsResponse> {
     return this.listDepartments.execute({ orgId });
   }
 
@@ -30,7 +30,7 @@ export class DepartmentsController {
   create(
     @Param('orgId') orgId: string,
     @Body(CreateDepartmentBodySchema) body: CreateDepartmentBody,
-  ): DepartmentPublic {
+  ): Promise<DepartmentPublic> {
     return this.createDepartment.execute({ orgId, body });
   }
 
@@ -39,13 +39,16 @@ export class DepartmentsController {
     @Param('orgId') orgId: string,
     @Param('departmentId') departmentId: string,
     @Body(UpdateDepartmentBodySchema) body: UpdateDepartmentBody,
-  ): DepartmentPublic {
+  ): Promise<DepartmentPublic> {
     return this.updateDepartment.execute({ orgId, departmentId, body });
   }
 
   @Delete(':departmentId')
   @HttpCode(204)
-  remove(@Param('orgId') orgId: string, @Param('departmentId') departmentId: string): void {
-    this.deleteDepartment.execute({ orgId, departmentId });
+  remove(
+    @Param('orgId') orgId: string,
+    @Param('departmentId') departmentId: string,
+  ): Promise<void> {
+    return this.deleteDepartment.execute({ orgId, departmentId });
   }
 }

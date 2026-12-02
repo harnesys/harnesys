@@ -110,10 +110,12 @@ export async function agentThreadMembers(
   threadId: string,
 ): Promise<ResponderMember[]> {
   const rows = await deps.threadAgents.listByThread(deps.orgId, threadId);
-  return rows.map((row) => ({
-    id: row.agentId,
-    name: deps.agents.findById(deps.orgId, row.agentId)?.name ?? row.agentId,
-  }));
+  return Promise.all(
+    rows.map(async (row) => ({
+      id: row.agentId,
+      name: (await deps.agents.findById(deps.orgId, row.agentId))?.name ?? row.agentId,
+    })),
+  );
 }
 
 async function runSender(

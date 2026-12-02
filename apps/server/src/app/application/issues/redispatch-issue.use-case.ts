@@ -24,6 +24,7 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
@@ -83,7 +84,7 @@ export class RedispatchIssueUseCase {
     if (active) {
       throw new IssueExecutionActiveException(issue.id, active.id);
     }
-    const agent = this.agents.findById(orgId, target.agentId);
+    const agent = await this.agents.findById(orgId, target.agentId);
     if (!agent) {
       throw new IssueValidationException(`unknown assignee agent: ${target.agentId}`);
     }
@@ -167,7 +168,12 @@ export class RedispatchIssueUseCase {
     const picked = pickAssignment({
       rules: board.rules,
       issue: toEngineIssue(issue, false),
-      refs: await engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: await engineRefs({
+        board,
+        labels: this.labels,
+        agentIds: await agentIdsOf(this.agents, orgId),
+        orgId,
+      }),
     });
     if (picked === null) {
       throw new IssueValidationException('no assignee or rule to resolve redispatch target');

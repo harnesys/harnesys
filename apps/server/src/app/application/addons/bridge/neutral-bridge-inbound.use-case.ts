@@ -107,8 +107,7 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
   }
 
   private async bindAndDispatch(request: BridgeInboundRequest): Promise<BridgeInboundOutcome> {
-    const agent = this.agents
-      .list(request.orgId)
+    const agent = (await this.agents.list(request.orgId))
       .filter((entry) => entry.status === 'active')
       .sort((a, b) => a.id.localeCompare(b.id))[0];
     if (agent === undefined) {

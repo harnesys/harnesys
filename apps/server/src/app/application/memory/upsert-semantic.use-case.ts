@@ -20,7 +20,7 @@ export class UpsertSemanticUseCase {
   ) {}
 
   async execute(request: UpsertSemanticRequest): Promise<MemoryRecord> {
-    const scope: MemoryScopeId = agentMemoryScope(this.agents, {
+    const scope: MemoryScopeId = await agentMemoryScope(this.agents, {
       orgId: request.orgId,
       agentId: request.agentId,
       threadId: request.threadId,

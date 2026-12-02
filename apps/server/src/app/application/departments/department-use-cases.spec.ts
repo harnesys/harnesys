@@ -48,65 +48,65 @@ function agentRecord(id: string, departmentId: string | null): AgentRecord {
 
 class FakeDepartments extends DepartmentRegistryPort {
   rows: DepartmentRecord[] = [];
-  list(orgId: string): DepartmentRecord[] {
+  async list(orgId: string): Promise<DepartmentRecord[]> {
     return this.rows.filter((row) => row.orgId === orgId);
   }
-  findById(orgId: string, id: string): DepartmentRecord | undefined {
+  async findById(orgId: string, id: string): Promise<DepartmentRecord | undefined> {
     return this.rows.find((row) => row.orgId === orgId && row.id === id);
   }
-  findByName(orgId: string, name: string): DepartmentRecord | undefined {
+  async findByName(orgId: string, name: string): Promise<DepartmentRecord | undefined> {
     return this.rows.find((row) => row.orgId === orgId && row.name === name);
   }
-  insert(rec: DepartmentRecord): DepartmentRecord {
+  async insert(rec: DepartmentRecord): Promise<DepartmentRecord> {
     this.rows.push(rec);
     return rec;
   }
-  update(orgId: string, id: string, patch: DepartmentPatch): DepartmentRecord {
-    const found = this.findById(orgId, id);
+  async update(orgId: string, id: string, patch: DepartmentPatch): Promise<DepartmentRecord> {
+    const found = await this.findById(orgId, id);
     if (!found) {
       throw new DepartmentNotFoundException(id);
     }
     return Object.assign(found, patch, { updatedAt: NOW });
   }
-  delete(orgId: string, id: string): void {
+  async delete(orgId: string, id: string): Promise<void> {
     this.rows = this.rows.filter((row) => !(row.orgId === orgId && row.id === id));
   }
 }
 
 class FakeAgents extends AgentRegistryPort {
   rows: AgentRecord[] = [];
-  list(orgId: string): AgentRecord[] {
+  async list(orgId: string): Promise<AgentRecord[]> {
     return this.rows.filter((row) => row.orgId === orgId);
   }
-  findById(orgId: string, id: string): AgentRecord | undefined {
+  async findById(orgId: string, id: string): Promise<AgentRecord | undefined> {
     return this.rows.find((row) => row.orgId === orgId && row.id === id);
   }
-  findByName(orgId: string, name: string): AgentRecord | undefined {
+  async findByName(orgId: string, name: string): Promise<AgentRecord | undefined> {
     return this.rows.find((row) => row.orgId === orgId && row.name === name);
   }
-  insert(rec: AgentRecord): AgentRecord {
+  async insert(rec: AgentRecord): Promise<AgentRecord> {
     this.rows.push(rec);
     return rec;
   }
-  update(orgId: string, id: string, patch: Partial<AgentRecord>): AgentRecord {
-    const found = this.findById(orgId, id);
+  async update(orgId: string, id: string, patch: Partial<AgentRecord>): Promise<AgentRecord> {
+    const found = await this.findById(orgId, id);
     if (!found) {
       throw new Error(`agent ${id} not found`);
     }
     return Object.assign(found, patch, { updatedAt: NOW });
   }
-  delete(orgId: string, id: string): void {
+  async delete(orgId: string, id: string): Promise<void> {
     this.rows = this.rows.filter((row) => !(row.orgId === orgId && row.id === id));
   }
 }
 
 describe('CreateDepartmentUseCase', () => {
-  test('creates a department with lead and unique name', () => {
+  test('creates a department with lead and unique name', async () => {
     const departments = new FakeDepartments();
     const agents = new FakeAgents();
-    agents.insert(agentRecord('agent-1', null));
+    await agents.insert(agentRecord('agent-1', null));
     const useCase = new CreateDepartmentUseCase(departments, agents);
-    const created = useCase.execute({
+    const created = await useCase.execute({
       orgId: ORG_ID,
       body: { name: 'Engineering', leadAgentId: 'agent-1' },
     });
@@ -115,11 +115,11 @@ describe('CreateDepartmentUseCase', () => {
     expect(created.parentId).toBeNull();
   });
 
-  test('rejects duplicate name and unknown lead', () => {
+  test('rejects duplicate name and unknown lead', async () => {
     const departments = new FakeDepartments();
     const agents = new FakeAgents();
     const useCase = new CreateDepartmentUseCase(departments, agents);
-    departments.insert({
+    await departments.insert({
       id: 'dep-1',
       orgId: ORG_ID,
       name: 'Engineering',
@@ -128,21 +128,21 @@ describe('CreateDepartmentUseCase', () => {
       createdAt: NOW,
       updatedAt: NOW,
     });
-    expect(() => useCase.execute({ orgId: ORG_ID, body: { name: 'Engineering' } })).toThrow(
+    await expect(useCase.execute({ orgId: ORG_ID, body: { name: 'Engineering' } })).rejects.toThrow(
       DepartmentConflictException,
     );
-    expect(() =>
+    await expect(
       useCase.execute({ orgId: ORG_ID, body: { name: 'Ops', leadAgentId: 'ghost' } }),
-    ).toThrow(AgentNotFoundException);
+    ).rejects.toThrow(AgentNotFoundException);
   });
 });
 
 describe('UpdateDepartmentUseCase', () => {
-  test('renames and sets lead', () => {
+  test('renames and sets lead', async () => {
     const departments = new FakeDepartments();
     const agents = new FakeAgents();
-    agents.insert(agentRecord('agent-1', null));
-    departments.insert({
+    await agents.insert(agentRecord('agent-1', null));
+    await departments.insert({
       id: 'dep-1',
       orgId: ORG_ID,
       name: 'Engineering',
@@ -152,7 +152,7 @@ describe('UpdateDepartmentUseCase', () => {
       updatedAt: NOW,
     });
     const useCase = new UpdateDepartmentUseCase(departments, agents);
-    const updated = useCase.execute({
+    const updated = await useCase.execute({
       orgId: ORG_ID,
       departmentId: 'dep-1',
       body: { name: 'Platform', leadAgentId: 'agent-1' },
@@ -161,10 +161,10 @@ describe('UpdateDepartmentUseCase', () => {
     expect(updated.leadAgentId).toBe('agent-1');
   });
 
-  test('rejects self parent, unknown lead and unknown department', () => {
+  test('rejects self parent, unknown lead and unknown department', async () => {
     const departments = new FakeDepartments();
     const agents = new FakeAgents();
-    departments.insert({
+    await departments.insert({
       id: 'dep-1',
       orgId: ORG_ID,
       name: 'Engineering',
@@ -174,25 +174,25 @@ describe('UpdateDepartmentUseCase', () => {
       updatedAt: NOW,
     });
     const useCase = new UpdateDepartmentUseCase(departments, agents);
-    expect(() =>
+    await expect(
       useCase.execute({ orgId: ORG_ID, departmentId: 'dep-1', body: { parentId: 'dep-1' } }),
-    ).toThrow(DepartmentValidationException);
-    expect(() =>
+    ).rejects.toThrow(DepartmentValidationException);
+    await expect(
       useCase.execute({ orgId: ORG_ID, departmentId: 'dep-1', body: { leadAgentId: 'ghost' } }),
-    ).toThrow(AgentNotFoundException);
-    expect(() =>
+    ).rejects.toThrow(AgentNotFoundException);
+    await expect(
       useCase.execute({ orgId: ORG_ID, departmentId: 'ghost', body: { name: 'X' } }),
-    ).toThrow(DepartmentNotFoundException);
+    ).rejects.toThrow(DepartmentNotFoundException);
   });
 });
 
 describe('DeleteDepartmentUseCase', () => {
-  test('clears departmentId on member agents', () => {
+  test('clears departmentId on member agents', async () => {
     const departments = new FakeDepartments();
     const agents = new FakeAgents();
-    agents.insert(agentRecord('agent-1', 'dep-1'));
-    agents.insert(agentRecord('agent-2', null));
-    departments.insert({
+    await agents.insert(agentRecord('agent-1', 'dep-1'));
+    await agents.insert(agentRecord('agent-2', null));
+    await departments.insert({
       id: 'dep-1',
       orgId: ORG_ID,
       name: 'Engineering',
@@ -202,9 +202,9 @@ describe('DeleteDepartmentUseCase', () => {
       updatedAt: NOW,
     });
     const useCase = new DeleteDepartmentUseCase(departments, agents);
-    useCase.execute({ orgId: ORG_ID, departmentId: 'dep-1' });
-    expect(departments.findById(ORG_ID, 'dep-1')).toBeUndefined();
-    expect(agents.findById(ORG_ID, 'agent-1')?.departmentId).toBeNull();
-    expect(agents.findById(ORG_ID, 'agent-2')?.departmentId).toBeNull();
+    await useCase.execute({ orgId: ORG_ID, departmentId: 'dep-1' });
+    expect(await departments.findById(ORG_ID, 'dep-1')).toBeUndefined();
+    expect((await agents.findById(ORG_ID, 'agent-1'))?.departmentId).toBeNull();
+    expect((await agents.findById(ORG_ID, 'agent-2'))?.departmentId).toBeNull();
   });
 });

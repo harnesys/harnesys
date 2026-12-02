@@ -47,10 +47,13 @@ export class ThreadsHostService implements HostServiceModule {
     if (thread === undefined) {
       return {};
     }
-    const agents = (await this.threadAgents.listByThread(ctx.orgId, thread.id)).map((row) => ({
-      id: row.agentId,
-      name: this.agents.findById(ctx.orgId, row.agentId)?.name ?? row.agentId,
-    }));
+    const memberRows = await this.threadAgents.listByThread(ctx.orgId, thread.id);
+    const agents = await Promise.all(
+      memberRows.map(async (row) => ({
+        id: row.agentId,
+        name: (await this.agents.findById(ctx.orgId, row.agentId))?.name ?? row.agentId,
+      })),
+    );
     return {
       thread: {
         threadId: thread.id,
