@@ -274,6 +274,7 @@ export function createBackgroundReportFn(
       text: backgroundReportTextOf(input),
       origin: BACKGROUND_AGENT_ORIGIN,
       targetAgentIds: [input.parentAgentId],
+      clientEventId: backgroundReportClientEventId(input.spawnId),
     })
       .then(() => deps.onQueued?.(input.threadId))
       .catch((error: unknown) => {
@@ -287,6 +288,10 @@ export function createBackgroundReportFn(
         );
       });
   };
+}
+
+export function backgroundReportClientEventId(spawnId: string): string {
+  return `bg-report:${spawnId}`;
 }
 
 export function backgroundReportTextOf(input: {
