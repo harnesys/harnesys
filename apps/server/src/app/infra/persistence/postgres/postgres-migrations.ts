@@ -228,6 +228,82 @@ const ORG_THREAD_PARTICIPANTS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_SCOPED_KEYS_MIGRATION: PostgresMigration = {
+  version: '0007_org_scoped_keys',
+  statements: [
+    'ALTER TABLE threads DROP CONSTRAINT IF EXISTS threads_parent_thread_id_fkey',
+    'ALTER TABLE runs DROP CONSTRAINT IF EXISTS runs_thread_id_fkey',
+    'ALTER TABLE run_events DROP CONSTRAINT IF EXISTS run_events_thread_id_fkey',
+    'ALTER TABLE run_events DROP CONSTRAINT IF EXISTS run_events_run_id_fkey',
+    'ALTER TABLE thread_agents DROP CONSTRAINT IF EXISTS thread_agents_thread_id_fkey',
+    'ALTER TABLE thread_log_deletions DROP CONSTRAINT IF EXISTS thread_log_deletions_thread_id_fkey',
+    'ALTER TABLE thread_message_queue DROP CONSTRAINT IF EXISTS thread_message_queue_thread_id_thread_seq_fkey',
+    'ALTER TABLE thread_message_queue DROP CONSTRAINT IF EXISTS thread_message_queue_thread_id_fkey',
+    'ALTER TABLE attachments DROP CONSTRAINT IF EXISTS attachments_thread_id_fkey',
+    'ALTER TABLE thread_participants DROP CONSTRAINT IF EXISTS thread_participants_thread_id_fkey',
+    'ALTER TABLE threads DROP CONSTRAINT IF EXISTS threads_pkey',
+    'ALTER TABLE runs DROP CONSTRAINT IF EXISTS runs_pkey',
+    'ALTER TABLE run_events DROP CONSTRAINT IF EXISTS run_events_pkey',
+    'ALTER TABLE event_claims DROP CONSTRAINT IF EXISTS event_claims_pkey',
+    'ALTER TABLE thread_agents DROP CONSTRAINT IF EXISTS thread_agents_pkey',
+    'ALTER TABLE thread_log_deletions DROP CONSTRAINT IF EXISTS thread_log_deletions_pkey',
+    'ALTER TABLE attachments DROP CONSTRAINT IF EXISTS attachments_pkey',
+    'ALTER TABLE thread_participants DROP CONSTRAINT IF EXISTS thread_participants_pkey',
+    'ALTER TABLE threads ADD CONSTRAINT threads_pkey PRIMARY KEY (org_id, id)',
+    'ALTER TABLE runs ADD CONSTRAINT runs_pkey PRIMARY KEY (org_id, run_id)',
+    `ALTER TABLE run_events ADD CONSTRAINT run_events_pkey
+      PRIMARY KEY (org_id, thread_id, thread_seq)`,
+    'ALTER TABLE event_claims ADD CONSTRAINT event_claims_pkey PRIMARY KEY (org_id, run_id)',
+    `ALTER TABLE thread_agents ADD CONSTRAINT thread_agents_pkey
+      PRIMARY KEY (org_id, thread_id, agent_id)`,
+    `ALTER TABLE thread_log_deletions ADD CONSTRAINT thread_log_deletions_pkey
+      PRIMARY KEY (org_id, thread_id, from_thread_seq)`,
+    'ALTER TABLE attachments ADD CONSTRAINT attachments_pkey PRIMARY KEY (org_id, id)',
+    'ALTER TABLE thread_participants ADD CONSTRAINT thread_participants_pkey PRIMARY KEY (org_id, id)',
+    `ALTER TABLE threads ADD CONSTRAINT threads_parent_thread_id_fkey
+      FOREIGN KEY (org_id, parent_thread_id) REFERENCES threads(org_id, id)
+      ON DELETE SET NULL (parent_thread_id)`,
+    `ALTER TABLE runs ADD CONSTRAINT runs_thread_id_fkey
+      FOREIGN KEY (org_id, thread_id) REFERENCES threads(org_id, id) ON DELETE CASCADE`,
+    `ALTER TABLE run_events ADD CONSTRAINT run_events_thread_id_fkey
+      FOREIGN KEY (org_id, thread_id) REFERENCES threads(org_id, id) ON DELETE CASCADE`,
+    `ALTER TABLE run_events ADD CONSTRAINT run_events_run_id_fkey
+      FOREIGN KEY (org_id, run_id) REFERENCES runs(org_id, run_id) ON DELETE CASCADE`,
+    `ALTER TABLE thread_agents ADD CONSTRAINT thread_agents_thread_id_fkey
+      FOREIGN KEY (org_id, thread_id) REFERENCES threads(org_id, id) ON DELETE CASCADE`,
+    `ALTER TABLE thread_log_deletions ADD CONSTRAINT thread_log_deletions_thread_id_fkey
+      FOREIGN KEY (org_id, thread_id) REFERENCES threads(org_id, id) ON DELETE CASCADE`,
+    `ALTER TABLE thread_message_queue ADD CONSTRAINT thread_message_queue_thread_id_fkey
+      FOREIGN KEY (org_id, thread_id) REFERENCES threads(org_id, id) ON DELETE CASCADE`,
+    `ALTER TABLE thread_message_queue ADD CONSTRAINT thread_message_queue_thread_id_thread_seq_fkey
+      FOREIGN KEY (org_id, thread_id, thread_seq)
+      REFERENCES run_events(org_id, thread_id, thread_seq) ON DELETE CASCADE`,
+    `ALTER TABLE attachments ADD CONSTRAINT attachments_thread_id_fkey
+      FOREIGN KEY (org_id, thread_id) REFERENCES threads(org_id, id) ON DELETE CASCADE`,
+    `ALTER TABLE thread_participants ADD CONSTRAINT thread_participants_thread_id_fkey
+      FOREIGN KEY (org_id, thread_id) REFERENCES threads(org_id, id) ON DELETE CASCADE`,
+    'DROP INDEX IF EXISTS run_events_run_seq_idx',
+    `CREATE UNIQUE INDEX run_events_run_seq_idx ON run_events(org_id, run_id, seq)
+      WHERE run_id IS NOT NULL AND seq IS NOT NULL`,
+    'DROP INDEX IF EXISTS run_events_client_idx',
+    `CREATE UNIQUE INDEX run_events_client_idx ON run_events(org_id, thread_id, client_event_id)
+      WHERE conversational = 1 AND client_event_id IS NOT NULL`,
+    'DROP INDEX IF EXISTS run_events_client_lookup_idx',
+    `CREATE INDEX run_events_client_lookup_idx ON run_events(org_id, thread_id, client_event_id)
+      WHERE client_event_id IS NOT NULL`,
+    'DROP INDEX IF EXISTS run_events_conversation_idx',
+    `CREATE INDEX run_events_conversation_idx ON run_events(org_id, thread_id, thread_seq)
+      WHERE conversational = 1`,
+    'DROP INDEX IF EXISTS run_events_thread_run_idx',
+    `CREATE INDEX run_events_thread_run_idx ON run_events(org_id, thread_id, run_id, thread_seq)`,
+    'DROP INDEX IF EXISTS thread_plans_thread_idx',
+    `CREATE UNIQUE INDEX thread_plans_thread_idx ON thread_plans(org_id, thread_id)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS thread_message_queue_client_idx
+      ON thread_message_queue(org_id, thread_id, client_event_id)
+      WHERE client_event_id IS NOT NULL`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -235,6 +311,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_THREAD_MESSAGE_QUEUE_MIGRATION,
   ORG_THREAD_PERIPHERALS_MIGRATION,
   ORG_THREAD_PARTICIPANTS_MIGRATION,
+  ORG_SCOPED_KEYS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

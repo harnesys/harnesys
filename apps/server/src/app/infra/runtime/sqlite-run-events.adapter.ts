@@ -1,4 +1,5 @@
 import {
+  codedRunError,
   type PendingSessionEvent,
   type RunEventAppendSink,
   type RunEventStore,
@@ -15,14 +16,9 @@ import {
   runEventRowsQuery,
   runEventRowToSessionEvent,
 } from './run-event-rows.ts';
-import {
-  appendOneEvent,
-  applyRunEventPreparer,
-  type RunEventObserver,
-  type RunEventPreparer,
-} from './run-events-append.ts';
-import { stampFinalAnswer } from './run-events-final-answer.ts';
+import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
 import { RunEventGroupCommit } from './run-events-group-commit.ts';
+import { initialRunState, writeRunOp } from './run-events-group-write.ts';
 import {
   removeThreadEventRange,
   removeThreadEventRow,
@@ -69,17 +65,22 @@ export class SqliteRunEventStore implements RunEventStore {
     }
     const sqlite = this.deps.session.sqlite;
     if (sqlite === undefined) {
-      return 0;
+      throw codedRunError(
+        'run_event_seq_unavailable',
+        `run ${runId} seq is not loaded for a postgres session`,
+      );
     }
     const row = sqlite
       .query('SELECT last_seq FROM runs WHERE org_id = ? AND run_id = ?')
       .get(this.deps.orgId, runId) as { last_seq: number } | null;
-    return row?.last_seq ?? 0;
+    const seq = row?.last_seq ?? 0;
+    this.bump(runId, seq);
+    return seq;
   }
 
   private bump(runId: string, seq: number): void {
-    const known = this.seqByRun.get(runId) ?? 0;
-    if (seq > known) {
+    const known = this.seqByRun.get(runId);
+    if (known === undefined || seq > known) {
       this.seqByRun.set(runId, seq);
     }
   }
@@ -100,55 +101,39 @@ export class SqliteRunEventStore implements RunEventStore {
     threadId: string,
     events: PendingSessionEvent[],
   ): Promise<SessionEvent[]> {
-    const now = Date.now();
-    const assigned: SessionEvent[] = [];
     const runRow = await executor
       .selectFrom('runs')
       .select(['agent_id', 'agent_name', 'last_seq'])
       .where('org_id', '=', this.deps.orgId)
       .where('run_id', '=', runId)
       .executeTakeFirst();
-    const agentId = runRow?.agent_id ?? undefined;
-    const agentName = runRow?.agent_name;
-    let counter = this.seqByRun.get(runId) ?? runRow?.last_seq ?? 0;
-    let persistedMax = runRow?.last_seq ?? 0;
-    const prepared = applyRunEventPreparer(
-      this.deps.session.db,
-      this.deps.prepare,
-      runId,
-      threadId,
-      events,
+    if (events.length === 0) {
+      this.bump(runId, runRow?.last_seq ?? 0);
+      return [];
+    }
+    const state = initialRunState(runRow?.last_seq ?? 0, this.seqByRun.get(runId));
+    const meta =
+      runRow === undefined
+        ? undefined
+        : {
+            threadId,
+            ...(runRow.agent_id === null ? {} : { agentId: runRow.agent_id }),
+            agentName: runRow.agent_name,
+          };
+    const result = await writeRunOp(
+      executor,
+      this.deps.orgId,
+      { runId, threadId, events },
+      meta,
+      {
+        ...(this.deps.session.db === undefined ? {} : { db: this.deps.session.db }),
+        ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
+        ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
+      },
+      state,
     );
-    const stamped = await stampFinalAnswer(executor, this.deps.orgId, runId, prepared);
-    for (const pending of stamped) {
-      const result = await appendOneEvent(executor, {
-        orgId: this.deps.orgId,
-        pending,
-        runId,
-        threadId,
-        now,
-        counter,
-        persistedMax,
-        agentId,
-        agentName,
-      });
-      assigned.push(result.event);
-      counter = result.counter;
-      persistedMax = result.persistedMax;
-    }
-    if (stamped.length > 0) {
-      this.bump(runId, counter);
-      await executor
-        .updateTable('runs')
-        .set({ last_seq: persistedMax, updated_at: new Date().toISOString() })
-        .where('org_id', '=', this.deps.orgId)
-        .where('run_id', '=', runId)
-        .execute();
-    }
-    if (assigned.length > 0) {
-      this.deps.observe?.(executor, runId, threadId, assigned);
-    }
-    return assigned;
+    this.bump(runId, result.counter);
+    return result.stored.stored;
   }
 
   append(runId: string, expectedEpoch: number, events: SessionEvent[]): Promise<SessionEvent[]> {
@@ -178,7 +163,9 @@ export class SqliteRunEventStore implements RunEventStore {
       .where('run_events.seq', '>', fromSeq)
       .orderBy('run_events.seq')
       .execute();
-    return rowsToSessionEvents(rows);
+    const events = rowsToSessionEvents(rows);
+    this.remember(runId, events);
+    return events;
   }
 
   async latestSeq(runId: string): Promise<number> {
@@ -188,16 +175,27 @@ export class SqliteRunEventStore implements RunEventStore {
       .where('org_id', '=', this.deps.orgId)
       .where('run_id', '=', runId)
       .executeTakeFirst();
-    return row?.last_seq ?? 0;
+    const seq = row?.last_seq ?? 0;
+    this.bump(runId, seq);
+    return seq;
   }
 
   async listByRun(runId: string): Promise<SessionEvent[]> {
+    const run = await this.executor()
+      .selectFrom('runs')
+      .select('last_seq')
+      .where('org_id', '=', this.deps.orgId)
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    this.bump(runId, run?.last_seq ?? 0);
     const rows = await runEventRowsQuery(this.executor())
       .where('run_events.org_id', '=', this.deps.orgId)
       .where('run_events.run_id', '=', runId)
       .orderBy('run_events.seq')
       .execute();
-    return rowsToSessionEvents(rows);
+    const events = rowsToSessionEvents(rows);
+    this.remember(runId, events);
+    return events;
   }
 
   async listByThread(threadId: string): Promise<SessionEvent[]> {
@@ -206,7 +204,19 @@ export class SqliteRunEventStore implements RunEventStore {
       .where('run_events.thread_id', '=', threadId)
       .orderBy('run_events.thread_seq')
       .execute();
-    return rowsToSessionEvents(rows);
+    const events = rowsToSessionEvents(rows);
+    for (const event of events) {
+      if (event.runId !== undefined) {
+        this.bump(event.runId, event.seq ?? 0);
+      }
+    }
+    return events;
+  }
+
+  private remember(runId: string, events: readonly SessionEvent[]): void {
+    for (const event of events) {
+      this.bump(runId, event.seq ?? 0);
+    }
   }
 
   async eventAt(threadId: string, threadSeq: number): Promise<SessionEvent | null> {

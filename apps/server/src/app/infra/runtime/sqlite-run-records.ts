@@ -1,4 +1,3 @@
-import { SQLiteError } from 'bun:sqlite';
 import {
   codedRunError,
   type PendingSessionEvent,
@@ -11,6 +10,7 @@ import {
   type SessionEvent,
 } from 'harnesys';
 import { type RunAttributionRow, runAttributionOf } from '../org-sqlite/run-attribution.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { RunEventAppendWithinTx, RunWriteExecutor } from './run-append-context.ts';
 
 export interface RunRecordRow extends RunAttributionRow {
@@ -88,17 +88,6 @@ function clientEventIdOf(event: PendingSessionEvent): string | undefined {
 
 function interruptIdOf(event: PendingSessionEvent | SessionEvent): string | undefined {
   return (event as { interruptId?: string }).interruptId;
-}
-
-export function maxSeqOf(events: SessionEvent[], base: number): number {
-  let max = base;
-  for (const event of events) {
-    const seq = (event as { seq?: number }).seq ?? 0;
-    if (seq > max) {
-      max = seq;
-    }
-  }
-  return max;
 }
 
 export function assertTransitionAllowed(
@@ -208,7 +197,7 @@ async function insertQueuedRun(
       })
       .execute();
   } catch (err) {
-    if (err instanceof SQLiteError && err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+    if (isUniqueViolation(err)) {
       throw codedRunError('thread_busy', 'thread already has an active run');
     }
     throw err;
@@ -227,15 +216,7 @@ export async function createRunInTx(
     return existing;
   }
   await insertQueuedRun(executor, orgId, run);
-  if (events.length > 0) {
-    const stored = await appendWithinTx(executor, run.runId, run.threadId, events);
-    await executor
-      .updateTable('runs')
-      .set({ last_seq: maxSeqOf(stored, 0), updated_at: new Date().toISOString() })
-      .where('org_id', '=', orgId)
-      .where('run_id', '=', run.runId)
-      .execute();
-  }
+  await appendWithinTx(executor, run.runId, run.threadId, events);
   const row = await selectRunRecord(executor, orgId, run.runId);
   if (row === undefined) {
     throw codedRunError('unknown_run', `run ${run.runId} not found`);

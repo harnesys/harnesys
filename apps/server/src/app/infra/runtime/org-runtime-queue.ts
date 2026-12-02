@@ -26,6 +26,7 @@ import type { PersistenceProvider } from '../persistence/persistence-provider.ts
 import type { OrgStoreScope } from './org-runtime.types.ts';
 import type { SendThreadMessageInput } from './org-runtime-runs.ts';
 import { sendThreadMessage } from './org-runtime-runs.ts';
+import { isThreadBusyError } from './run-append-context.ts';
 
 export interface ThreadQueueDrainerDeps {
   persistence: PersistenceProvider;
@@ -197,10 +198,6 @@ async function deliverQueuedThreadMessage(
     );
   }
   return accepted.runId;
-}
-
-function isThreadBusyError(error: unknown): boolean {
-  return (error as { code?: string } | null)?.code === 'thread_busy';
 }
 
 export interface SteeringChannel {

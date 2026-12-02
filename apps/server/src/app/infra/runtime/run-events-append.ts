@@ -1,30 +1,7 @@
 import { codedRunError, type PendingSessionEvent, type SessionEvent } from 'harnesys';
-import type { Kysely, Transaction } from 'kysely';
-import { sql } from 'kysely';
-import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { bumpThreadConversationCount } from '../org-sqlite/thread-conversation-count.ts';
-import type { OrgDB } from '../persistence/schema/org-db.ts';
 import type { RunWriteExecutor } from './run-append-context.ts';
 import { runEventRowsQuery, runEventRowToSessionEvent } from './run-event-rows.ts';
-
-export interface AppendOneInput {
-  orgId: string;
-  pending: PendingSessionEvent;
-  runId: string;
-  threadId: string;
-  now: number;
-  counter: number;
-  persistedMax: number;
-  agentId?: string;
-  agentName?: string;
-}
-
-export interface AppendOneResult {
-  event: SessionEvent;
-  counter: number;
-  persistedMax: number;
-}
 
 export interface RunEventRowInput {
   orgId: string;
@@ -110,20 +87,6 @@ function isConversationalType(type: string): boolean {
   return type === 'user' || type === 'run.completed';
 }
 
-async function findByClientEventId(
-  executor: RunWriteExecutor,
-  orgId: string,
-  threadId: string,
-  clientEventId: string,
-): Promise<SessionEvent | null> {
-  const existing = await runEventRowsQuery(executor)
-    .where('run_events.org_id', '=', orgId)
-    .where('run_events.thread_id', '=', threadId)
-    .where('run_events.client_event_id', '=', clientEventId)
-    .executeTakeFirst();
-  return existing === undefined ? null : runEventRowToSessionEvent(existing);
-}
-
 export async function findClientEvents(
   executor: RunWriteExecutor,
   orgId: string,
@@ -180,65 +143,4 @@ export function buildRunEventRow(input: RunEventRowInput): BuiltRunEvent {
       conversational: conversational ? 1 : 0,
     },
   };
-}
-
-export async function nextRunThreadSeq(
-  executor: Kysely<OrgDB> | Transaction<OrgDB>,
-  orgId: string,
-  threadId: string,
-): Promise<number> {
-  const row = await executor
-    .updateTable('threads')
-    .set({ last_thread_seq: sql<number>`last_thread_seq + 1` })
-    .where('org_id', '=', orgId)
-    .where('id', '=', threadId)
-    .returning('last_thread_seq')
-    .executeTakeFirst();
-  if (row === undefined) {
-    throw new ThreadValidationException(`thread not found: ${threadId}`);
-  }
-  return row.last_thread_seq;
-}
-
-export async function appendOneEvent(
-  executor: RunWriteExecutor,
-  input: AppendOneInput,
-): Promise<AppendOneResult> {
-  const clientEventId = clientEventIdOf(input.pending);
-  if (clientEventId !== undefined) {
-    const existing = await findByClientEventId(
-      executor,
-      input.orgId,
-      input.threadId,
-      clientEventId,
-    );
-    if (existing) {
-      return {
-        event: existing,
-        counter: input.counter,
-        persistedMax: input.persistedMax,
-      };
-    }
-  }
-  const pre = seqOf(input.pending);
-  const seq = pre > 0 ? pre : input.counter + 1;
-  const counter = seq > input.counter ? seq : input.counter;
-  const persistedMax = seq > input.persistedMax ? seq : input.persistedMax;
-  const threadSeq = await nextRunThreadSeq(executor, input.orgId, input.threadId);
-  const built = buildRunEventRow({
-    orgId: input.orgId,
-    pending: input.pending,
-    runId: input.runId,
-    threadId: input.threadId,
-    now: input.now,
-    seq,
-    threadSeq,
-    ...(input.agentId ? { agentId: input.agentId } : {}),
-    ...(input.agentName ? { agentName: input.agentName } : {}),
-  });
-  await executor.insertInto('run_events').values(built.row).execute();
-  if (built.row.conversational === 1) {
-    await bumpThreadConversationCount(executor, input.orgId, input.threadId, 1);
-  }
-  return { event: built.event, counter, persistedMax };
 }

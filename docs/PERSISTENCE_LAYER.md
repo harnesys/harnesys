@@ -3,7 +3,7 @@
 Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
 section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1b
 (section 11.8), threads phase 1 (section 11.9), threads phase 2b (section 11.10), threads phase 3a
-(section 11.11), and threads phase 3b (section 11.12) are implemented
+(section 11.11), threads phase 3b (section 11.12), and P3c3a (section 11.13) are implemented
 on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -229,6 +229,16 @@ correct today. Under Postgres they are races. The audit lists each site and the 
 | read snapshot then write (rule engine, escalation fire) | safe by serialization | `SELECT ... FOR UPDATE` or `SERIALIZABLE`, recheck after lock |
 
 Every row gets a spec that runs on both dialects. A race that appears only on Postgres blocks P3.
+
+P3c3a (section 11.13) closed the run, thread, claim, and queue rows of this table on Postgres:
+`nextThreadSeq` and the run counter are single `UPDATE ... RETURNING` statements; run seq is a
+contiguous block reserved by `UPDATE runs SET last_seq = last_seq + n RETURNING last_seq`;
+duplicate `clientEventId` inserts replay inside their savepoint; lease claim/renew/markDone/release
+stay single conditional statements; `transition` guards its final update by `lease_epoch`; and the
+schema is keyed by `org_id` so ids may repeat in two orgs. The integration spec in
+`postgres-run-path.integration.spec.ts` and `postgres-run-concurrency.integration.spec.ts` runs on
+SQLite by default and on Postgres when `DATABASE_URL` is set. Rows outside the converted run path
+(identity, usage, notifications, issues, knowledge) are still audited only in their SQLite shape.
 
 ## 5. Performance work, phase 0
 
@@ -1039,6 +1049,73 @@ thread FK cascade, and org-prefixed identity and thread indexes.
 write stays in scope, the export reader isolates all four payloads, and deleting a thread cascades
 its `thread_agents` and `attachments` rows while `thread_plans` stays as the phase 1
 characterization locked it.
+
+### 11.13 P3c3a: run path on Postgres and the concurrency audit
+
+P3c3a runs the converted run, thread, claim, history, and queue path against the dev Postgres with
+real stores: `SqliteRunEventStore`, `SqliteRunLifecycleStore`, `EventClaimAdapter`,
+`ThreadRepositoryAdapter`, `ThreadHistoryPageAdapter`, and the queue store, each opened through
+`PostgresPersistenceProvider` and `OrgTransactionStore`. No provider is wired into
+`PersistenceModule`; production still opens SQLite.
+
+Integration coverage (`postgres-run-path.integration.spec.ts`,
+`postgres-run-concurrency.integration.spec.ts`; both skip without `DATABASE_URL`):
+
+- create a thread and run, append through the group commit, and verify contiguous `seq` and
+  `thread_seq`, `runs.last_seq`, `threads.last_thread_seq`, `conversation_count`, agent envelope,
+  payload fidelity, client-event replay, and rollback of run, events, claim, and counters.
+- concurrent appends from two providers (two process-shaped nodes) to one run: every append
+  commits, seqs are unique and gapless, and both counters match; the same test fails on the
+  pre-P3c3a fallback with `duplicate key value violates unique constraint "run_events_run_seq_idx"`.
+- concurrent replay of one `clientEventId` converges on the stored row; concurrent idempotent
+  creates converge on one run; a second active root run maps to `thread_busy`.
+- concurrent transitions from one epoch have one winner and only the winner's event is stored.
+- claim grant races produce one owner; renew and markDone succeed only for that owner; an expired
+  claim releases exactly once; the same thread, run, event, and claim ids coexist in two orgs.
+- history `syncSlice` and `listPage` read the Postgres rows and the deletion range; queue
+  enqueue/dedupe works for thread-scoped and plain messages.
+- different orgs run transactions in parallel while the same org stays serialized by
+  `OrgTransactionStore`.
+
+Seq allocation. `RunSeqAllocator.next()` stays synchronous because making it async ripples into
+`packages/harnesys`; it is a hint, not the authority. The persisted allocation is one statement
+inside the ambient transaction: `UPDATE runs SET last_seq = last_seq + n RETURNING last_seq`
+reserves a contiguous block for the inserts planned by the group commit; `runs.updated_at` moves in
+the same statement. Non-advisory batches that carry only pre-assigned seqs keep those seqs and
+extend the high-water mark with `case when last_seq < n then n else last_seq end`, matching the
+SQLite contract (`appendForThread(seqEvent('one', 4))` stores seq 4). The old
+`MAX(last_seq, n)` scalar is gone: Postgres has no two-argument `MAX`. `next()` throws
+`run_event_seq_unavailable` when a Postgres-backed store has no loaded seq instead of returning 0;
+`listByRun`, `tail`, `latestSeq`, and every run append seed the in-memory hint from the persisted
+value, and `create` always primes it even for an empty initial event list. `last_thread_seq` was
+already allocated by `UPDATE threads ... RETURNING`.
+
+Concurrency fixes. Unique violations now map through one guard (`infra/persistence/db-constraint.ts`)
+instead of `instanceof SQLiteError`, so `23505` maps to `thread_busy` on create and to
+`run_event_seq_conflict` on a non-advisory seq race. A client-id conflict inside a savepoint is
+replayed once inside the same transaction after the losing insert rolled back, which makes a
+concurrent duplicate resolve to the stored row. `create` retries once after `thread_busy` when the
+request carries a `clientEventId`, so a concurrent idempotent create returns the winner. Transition
+adds `lease_epoch = expectedEpoch` to its final conditional update and throws `lease_stale` when it
+loses; it no longer writes `last_seq`, which the allocator owns. The lease-scoped append allocation
+also filters `lease_epoch = expectedEpoch AND status = 'running'`, so a transition that lands
+between preflight and the write cannot leave an event from a stale lease committed. The queue
+catches a unique violation outside the transaction and returns the stored duplicate; plain queue
+enqueues dedupe through a new partial unique index `(org_id, thread_id, client_event_id)`.
+
+Org scope. Postgres migration `0007_org_scoped_keys` replaces the global primary keys with
+`(org_id, id)` keys for `threads`, `runs`, `run_events`, `event_claims`, `thread_agents`,
+`thread_log_deletions`, `attachments`, and `thread_participants`, re-creates every thread/run FK
+as a composite `(org_id, ...)` foreign key, and org-prefixes the run-event and plan indexes. Before
+this, the same thread id in two orgs failed with a primary-key violation. `EventClaimAdapter.grant`
+targets `(org_id, run_id)` on Postgres and `run_id` on SQLite, where each org file keeps the old
+key. The history root query no longer compares a nullable parameter with `IS NULL`, which Postgres
+cannot type.
+
+Still open: identity, machine, secrets, presets, usage, notifications, issues, knowledge, and
+addons are not part of the Postgres schema or run-path proofs; provider selection and 503 gates are
+not wired; `usage` has no `org_id`; and `STORAGE=postgres` still opens SQLite until the wiring
+slice.
 
 ## 12. Acceptance
 

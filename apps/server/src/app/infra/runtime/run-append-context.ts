@@ -39,3 +39,7 @@ export function requireRunTransactionExecutor(orgId: string): Transaction<OrgDB>
   }
   return executor;
 }
+
+export function isThreadBusyError(error: unknown): boolean {
+  return (error as { code?: string } | null)?.code === 'thread_busy';
+}

@@ -19,6 +19,7 @@ export interface PlannedEvent {
   pending: PendingSessionEvent;
   now: number;
   seq: number;
+  preassigned: boolean;
 }
 
 export type PlannedEntry =
@@ -101,7 +102,11 @@ async function planEvent(
     }
   }
   const seq = assigned > 0 ? assigned : nextSeq(context);
-  return rememberClientKey(context, clientKey, planInsert(context, threadId, pending, seq));
+  return rememberClientKey(
+    context,
+    clientKey,
+    planInsert(context, threadId, pending, seq, assigned > 0),
+  );
 }
 
 function clientKeyOf(threadId: string, event: PendingSessionEvent): string | undefined {
@@ -171,7 +176,7 @@ function planDisplacedSeq(
       `run ${context.runId} seq ${assigned} is taken by a different event`,
     );
   }
-  return planInsert(context, threadId, pending, nextSeq(context));
+  return planInsert(context, threadId, pending, nextSeq(context), false);
 }
 
 function planInsert(
@@ -179,9 +184,10 @@ function planInsert(
   threadId: string,
   pending: PendingSessionEvent,
   seq: number,
+  preassigned: boolean,
 ): PlannedEntry {
   const entry: PlannedEntry = { kind: 'insert', index: context.plan.length };
-  context.plan.push({ threadId, pending, now: Date.now(), seq });
+  context.plan.push({ threadId, pending, now: Date.now(), seq, preassigned });
   context.seqPlanned.set(seq, entry);
   context.counter = Math.max(seq, context.counter);
   context.persistedMax = Math.max(seq, context.persistedMax);

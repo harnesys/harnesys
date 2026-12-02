@@ -12,17 +12,19 @@ import {
 import { type Kysely, sql, type Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import {
+  isThreadBusyError,
   type RunEventAppendWithinTx,
   type RunStoreSession,
   requireRunTransactionExecutor,
 } from './run-append-context.ts';
+import { clientEventIdOf } from './run-events-append.ts';
 import {
   assertTransitionAllowed,
   createRunInTx,
-  maxSeqOf,
   RUN_RECORD_COLUMNS,
   rowToRecord,
   selectRunRecord,
@@ -71,6 +73,17 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
   }
 
   async create(run: RunCreateInput, events: PendingSessionEvent[] = []): Promise<RunRecord> {
+    try {
+      return await this.createOnce(run, events);
+    } catch (error) {
+      if (!retryableCreateError(error) || !events.some(hasClientEventId)) {
+        throw error;
+      }
+      return this.createOnce(run, events);
+    }
+  }
+
+  private async createOnce(run: RunCreateInput, events: PendingSessionEvent[]): Promise<RunRecord> {
     const captured: SessionEvent[] = [];
     return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
       const executor = requireRunTransactionExecutor(this.deps.orgId);
@@ -146,6 +159,21 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     expectedEpoch: number,
     patch: RunTransitionPatch,
   ): Promise<RunRecord> {
+    try {
+      return await this.transitionOnce(runId, expectedEpoch, patch);
+    } catch (error) {
+      if (!isUniqueViolation(error) || !patch.events?.some(hasClientEventId)) {
+        throw error;
+      }
+      return this.transitionOnce(runId, expectedEpoch, patch);
+    }
+  }
+
+  private async transitionOnce(
+    runId: string,
+    expectedEpoch: number,
+    patch: RunTransitionPatch,
+  ): Promise<RunRecord> {
     const captured: SessionEvent[] = [];
     const append = this.appendCaptured(captured);
     return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
@@ -156,10 +184,9 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
       }
       const record = rowToRecord(current);
       assertTransitionAllowed(record, expectedEpoch, patch);
-      const stored = await append(executor, runId, record.threadId, patch.events ?? [], {
+      await append(executor, runId, record.threadId, patch.events ?? [], {
         park: patch.to === 'needs_input',
       });
-      const lastSeq = maxSeqOf(stored, record.lastSeq);
       const waitFireAt = mergeNullableValue(record.waitFireAt ?? null, patch.waitFireAt);
       const wakeKey = mergeNullableValue(record.wakeKey ?? null, patch.wakeKey);
       const row = await executor
@@ -174,15 +201,15 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
           lease_instance_id: null,
           lease_expires_at: null,
           lease_epoch: record.leaseEpoch + 1,
-          last_seq: lastSeq,
           updated_at: new Date().toISOString(),
         })
         .where('org_id', '=', this.deps.orgId)
         .where('run_id', '=', runId)
+        .where('lease_epoch', '=', expectedEpoch)
         .returning(RUN_RECORD_COLUMNS)
         .executeTakeFirst();
       if (row === undefined) {
-        throw codedRunError('unknown_run', `run ${runId} not found`);
+        throw codedRunError('lease_stale', `run ${runId} epoch ${expectedEpoch} is stale`);
       }
       const updated = rowToRecord(row);
       this.deps.transactions.afterCommit(this.deps.orgId, () =>
@@ -293,4 +320,12 @@ function mergeNullableValue<T>(current: T | null, patchValue: T | null | undefin
     return current;
   }
   return patchValue;
+}
+
+function hasClientEventId(event: PendingSessionEvent): boolean {
+  return clientEventIdOf(event) !== undefined;
+}
+
+function retryableCreateError(error: unknown): boolean {
+  return isThreadBusyError(error) || isUniqueViolation(error);
 }

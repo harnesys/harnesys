@@ -1,4 +1,4 @@
-import { codedRunError, type RunEventAppendSink } from 'harnesys';
+import { codedRunError, type PendingSessionEvent, type RunEventAppendSink } from 'harnesys';
 import type { Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { TransactionScopedWriteRequiredException } from '../../domain/persistence/transaction.error.ts';
@@ -6,10 +6,15 @@ import {
   currentTransactionScope,
   exitTransactionScope,
 } from '../../domain/persistence/transaction-context.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { requireTransactionScope } from '../persistence/transaction/active-org-transaction.ts';
 import { type RunStoreSession, requireRunTransactionExecutor } from './run-append-context.ts';
-import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
+import {
+  clientEventIdOf,
+  type RunEventObserver,
+  type RunEventPreparer,
+} from './run-events-append.ts';
 import { metaOf, preflightRuns, queuedAppendOf } from './run-events-group-preflight.ts';
 import {
   initialRunState,
@@ -222,20 +227,33 @@ export class RunEventGroupCommit {
 
   private async writeOp(trx: Transaction<OrgDB>, write: RunOpWrite): Promise<void> {
     const { op, meta, state, outcomes, savepoint } = write;
-    const outcome = await withRunEventSavepoint(trx, savepoint, () =>
-      writeRunOp(
-        trx,
-        this.deps.orgId,
-        op,
-        meta,
-        {
-          ...(this.deps.session.db === undefined ? {} : { db: this.deps.session.db }),
-          ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
-          ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
-        },
-        state,
-      ),
-    );
+    const attempt = (name: string) =>
+      withRunEventSavepoint(trx, name, () =>
+        writeRunOp(
+          trx,
+          this.deps.orgId,
+          op,
+          meta,
+          {
+            ...(this.deps.session.db === undefined ? {} : { db: this.deps.session.db }),
+            ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
+            ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
+          },
+          state,
+        ),
+      );
+    let outcome = await attempt(savepoint);
+    if (!outcome.ok && isUniqueViolation(outcome.error)) {
+      if (op.events.some(hasClientEventId)) {
+        outcome = await attempt(`${savepoint}_replay`);
+      }
+      if (!outcome.ok && !op.advisorySeq && isUniqueViolation(outcome.error)) {
+        outcome = {
+          ok: false,
+          error: codedRunError('run_event_seq_conflict', `run ${op.runId} seq conflict`),
+        };
+      }
+    }
     if (!outcome.ok) {
       outcomes.set(op, { ok: false, error: outcome.error });
       return;
@@ -245,6 +263,10 @@ export class RunEventGroupCommit {
     }
     outcomes.set(op, { ok: true, value: outcome.value.stored });
   }
+}
+
+function hasClientEventId(event: PendingSessionEvent): boolean {
+  return clientEventIdOf(event) !== undefined;
 }
 
 function runSafely(run: () => void): void {

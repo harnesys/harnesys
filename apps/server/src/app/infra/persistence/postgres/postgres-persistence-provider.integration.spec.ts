@@ -148,6 +148,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0004_thread_message_queue',
       '0005_thread_peripherals',
       '0006_thread_participants',
+      '0007_org_scoped_keys',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -155,7 +156,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(6);
+    expect(second.rows).toHaveLength(7);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -214,6 +215,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'run_events_conversation_idx',
           'run_events_thread_run_idx',
           'thread_log_deletions_thread_idx',
+          'thread_message_queue_client_idx',
           'thread_message_queue_thread_idx',
           'thread_message_queue_target_idx',
           'thread_participants_identity_idx',
@@ -225,7 +227,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(23);
+    expect(indexes.rows).toHaveLength(24);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

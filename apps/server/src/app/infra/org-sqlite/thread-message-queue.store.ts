@@ -2,10 +2,12 @@ import type { MessageQuote } from '@harnesys/contracts';
 import type { Attachment } from 'harnesys';
 import type { Kysely, Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
+import { duplicateThreadMessage } from './thread-message-queue.duplicate.ts';
 import { mapQueueRow, type QueuedThreadMessage } from './thread-message-queue.row.ts';
 import { appendPeopleMessage } from './thread-transcript.store.ts';
 
@@ -118,7 +120,25 @@ export async function enqueueThreadMessage(
   orgId: string,
   input: EnqueueThreadMessageInput,
 ): Promise<EnqueueThreadMessageResult> {
-  return transactions.runInTransaction(orgId, () => enqueueInUnit(persistence, orgId, input));
+  try {
+    return await transactions.runInTransaction(orgId, () =>
+      enqueueInUnit(persistence, orgId, input),
+    );
+  } catch (error) {
+    if (!isUniqueViolation(error) || !input.clientEventId) {
+      throw error;
+    }
+    const existing = await duplicateThreadMessage(persistence, {
+      orgId,
+      threadId: input.threadId,
+      clientEventId: input.clientEventId,
+      threadScoped: input.threadScoped === true,
+    });
+    if (existing === null) {
+      throw error;
+    }
+    return existing;
+  }
 }
 
 async function enqueueInUnit(

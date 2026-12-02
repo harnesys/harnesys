@@ -30,6 +30,7 @@ export function queuedAppendOf(request: RunEventAppendRequest): QueuedAppend {
       resolve: request.resolve,
       reject: request.reject,
       advisorySeq: lease !== null,
+      ...(lease === null ? {} : { expectedEpoch: lease.expectedEpoch }),
       ...(request.threadId === undefined ? {} : { threadId: request.threadId }),
     },
     lease,

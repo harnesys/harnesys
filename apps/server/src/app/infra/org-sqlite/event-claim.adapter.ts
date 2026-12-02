@@ -26,6 +26,8 @@ export class EventClaimAdapter extends EventClaimPort {
   async grant(input: GrantEventClaimInput): Promise<EventClaimRecord | null> {
     const session = await this.provider.openOrg(input.orgId);
     const now = new Date().toISOString();
+    const conflictColumns =
+      session.dialect === 'postgres' ? (['org_id', 'run_id'] as const) : (['run_id'] as const);
     const row = await this.writeExecutor(input.orgId, session)
       .insertInto('event_claims')
       .values({
@@ -39,7 +41,7 @@ export class EventClaimAdapter extends EventClaimPort {
       })
       .onConflict((conflict) =>
         conflict
-          .column('run_id')
+          .columns(conflictColumns)
           .doUpdateSet((eb) => ({
             node_id: eb.ref('excluded.node_id'),
             lease_epoch: eb.ref('excluded.lease_epoch'),

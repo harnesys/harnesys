@@ -24,7 +24,7 @@ export async function rootsBeforeOf(
       SELECT run_id, MIN(thread_seq) AS start_seq FROM run_events
       WHERE org_id = ${orgId}
         AND thread_id = ${threadId}
-        AND (${beforeThreadSeq} IS NULL OR thread_seq < ${beforeThreadSeq})
+        AND ${beforeThreadSeq === null ? sql`TRUE` : sql`thread_seq < ${beforeThreadSeq}`}
       GROUP BY run_id
     )
     SELECT s.run_id AS run_id, s.start_seq AS start_seq

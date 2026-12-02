@@ -1,4 +1,4 @@
-import type { PendingSessionEvent, SessionEvent } from 'harnesys';
+import { codedRunError, type PendingSessionEvent, type SessionEvent } from 'harnesys';
 import { sql } from 'kysely';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
@@ -19,11 +19,15 @@ import { type PlannedEntry, type PlannedEvent, planEvents } from './run-events-g
 
 const RUN_EVENT_INSERT_CHUNK = 100;
 
-export interface RunEventAppendOp {
+export interface RunEventWriteOp {
   runId: string;
   threadId?: string;
   advisorySeq?: boolean;
+  expectedEpoch?: number;
   events: PendingSessionEvent[];
+}
+
+export interface RunEventAppendOp extends RunEventWriteOp {
   resolve: (stored: SessionEvent[]) => void;
   reject: (error: unknown) => void;
 }
@@ -84,7 +88,7 @@ export function initialRunState(lastSeq: number, cachedSeq: number | undefined):
 export async function writeRunOp(
   executor: RunWriteExecutor,
   orgId: string,
-  op: RunEventAppendOp,
+  op: RunEventWriteOp,
   meta: RunGroupMeta | undefined,
   deps: RunGroupWriteDeps,
   state: RunGroupState,
@@ -107,14 +111,38 @@ export async function writeRunOp(
     counter: state.counter,
     persistedMax: state.persistedMax,
   });
+  const authoritative =
+    planned.plan.length > 0 && !op.advisorySeq && planned.plan.every((item) => item.preassigned);
+  let counter = planned.counter;
+  let persistedMax = planned.persistedMax;
+  if (authoritative) {
+    const requested = Math.max(...planned.plan.map((item) => item.seq));
+    const last = await extendRunSeq(executor, orgId, op.runId, requested);
+    counter = Math.max(counter, last);
+    persistedMax = Math.max(persistedMax, last);
+  } else {
+    const allocation = await allocateRunSeq(
+      executor,
+      orgId,
+      op.runId,
+      planned.plan.length,
+      op.expectedEpoch,
+    );
+    if (allocation !== null) {
+      planned.plan.forEach((item, index) => {
+        item.seq = allocation.base + index;
+      });
+      counter = allocation.last;
+      persistedMax = allocation.last;
+    }
+  }
   const built = await buildRows(executor, orgId, op.runId, planned.plan, meta);
   await insertRows(executor, built);
   await bumpThreads(executor, orgId, built);
-  await updateRunSeq(executor, orgId, op.runId, planned.persistedMax, planned.entries.length);
   const stored: StoredOp = { stored: resolveEntries(planned.entries, built), threadId };
   observeOp(executor, op.runId, stored, deps.observe);
-  state.counter = planned.counter;
-  state.persistedMax = planned.persistedMax;
+  state.counter = counter;
+  state.persistedMax = persistedMax;
   for (const item of built) {
     const seq = item.row.seq;
     if (seq !== null && seq !== undefined) {
@@ -123,9 +151,62 @@ export async function writeRunOp(
   }
   return {
     stored,
-    counter: planned.counter,
+    counter,
     processed: planned.entries.length,
   };
+}
+
+async function allocateRunSeq(
+  executor: RunWriteExecutor,
+  orgId: string,
+  runId: string,
+  count: number,
+  expectedEpoch: number | undefined,
+): Promise<{ base: number; last: number } | null> {
+  if (count === 0) {
+    return null;
+  }
+  let query = executor
+    .updateTable('runs')
+    .set({
+      last_seq: sql<number>`last_seq + ${count}`,
+      updated_at: new Date().toISOString(),
+    })
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId);
+  if (expectedEpoch !== undefined) {
+    query = query.where('lease_epoch', '=', expectedEpoch).where('status', '=', 'running');
+  }
+  const row = await query.returning('last_seq').executeTakeFirst();
+  if (row === undefined) {
+    if (expectedEpoch !== undefined) {
+      throw codedRunError('lease_stale', `run ${runId} epoch ${expectedEpoch} is stale`);
+    }
+    throw codedRunError('unknown_run', `run ${runId} not found`);
+  }
+  return { base: row.last_seq - count + 1, last: row.last_seq };
+}
+
+async function extendRunSeq(
+  executor: RunWriteExecutor,
+  orgId: string,
+  runId: string,
+  requested: number,
+): Promise<number> {
+  const row = await executor
+    .updateTable('runs')
+    .set({
+      last_seq: sql<number>`case when last_seq < ${requested} then ${requested} else last_seq end`,
+      updated_at: new Date().toISOString(),
+    })
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .returning('last_seq')
+    .executeTakeFirst();
+  if (row === undefined) {
+    throw codedRunError('unknown_run', `run ${runId} not found`);
+  }
+  return row.last_seq;
 }
 
 async function prepareEvents(
@@ -226,27 +307,6 @@ async function bumpThreads(
   for (const [threadId, delta] of deltas) {
     await bumpThreadConversationCount(executor, orgId, threadId, delta);
   }
-}
-
-async function updateRunSeq(
-  executor: RunWriteExecutor,
-  orgId: string,
-  runId: string,
-  lastSeq: number,
-  processed: number,
-): Promise<void> {
-  if (processed === 0) {
-    return;
-  }
-  await executor
-    .updateTable('runs')
-    .set({
-      last_seq: sql<number>`MAX(last_seq, ${lastSeq})`,
-      updated_at: new Date().toISOString(),
-    })
-    .where('org_id', '=', orgId)
-    .where('run_id', '=', runId)
-    .execute();
 }
 
 function resolveEntries(entries: PlannedEntry[], built: BuiltRunEvent[]): SessionEvent[] {
