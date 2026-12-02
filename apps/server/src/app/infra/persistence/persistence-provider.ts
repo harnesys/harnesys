@@ -20,7 +20,7 @@ export interface SqliteOrgSession extends OrgSession {
 }
 
 export interface IdentitySession {
-  readonly dialect: 'sqlite';
+  readonly dialect: 'sqlite' | 'postgres';
   readonly kysely: Kysely<IdentityDB>;
 }
 

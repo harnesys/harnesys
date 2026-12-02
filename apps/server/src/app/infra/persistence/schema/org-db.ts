@@ -217,6 +217,13 @@ export interface NotificationsTable {
   source_instance_id: string | null;
 }
 
+export interface OrgTicketKeysTable {
+  org_id: string;
+  key: string;
+  created_at: string;
+  rotated_at: string | null;
+}
+
 export interface OrgDB {
   runs: RunsTable;
   run_events: RunEventsTable;
@@ -235,4 +242,5 @@ export interface OrgDB {
   budget_marks: BudgetMarksTable;
   price_overrides: PriceOverridesTable;
   notifications: NotificationsTable;
+  org_ticket_keys: OrgTicketKeysTable;
 }

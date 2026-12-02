@@ -1,12 +1,8 @@
-import { type Kysely, sql } from 'kysely';
+import type { Kysely } from 'kysely';
 import type { OrgDB } from '../schema/org-db.ts';
+import { type PostgresMigration, runPostgresMigrations } from './postgres-migration-runner.ts';
 
 const MIGRATION_LOCK_NAME = 'harnesys_org_schema_migrations';
-
-interface PostgresMigration {
-  readonly version: string;
-  readonly statements: readonly string[];
-}
 
 const ORG_RUN_PATH_MIGRATION: PostgresMigration = {
   version: '0001_org_run_path',
@@ -386,6 +382,18 @@ const ORG_NOTIFICATIONS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_TICKET_KEYS_MIGRATION: PostgresMigration = {
+  version: '0011_org_ticket_keys',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS org_ticket_keys (
+  org_id text PRIMARY KEY,
+  key text NOT NULL,
+  created_at text NOT NULL,
+  rotated_at text
+)`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -397,31 +405,14 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_SECRETS_MIGRATION,
   ORG_USAGE_MIGRATION,
   ORG_NOTIFICATIONS_MIGRATION,
+  ORG_TICKET_KEYS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
-  await database.transaction().execute(async (transaction) => {
-    await sql`SELECT pg_advisory_xact_lock(hashtext(${MIGRATION_LOCK_NAME}))`.execute(transaction);
-    await sql`
-      CREATE TABLE IF NOT EXISTS org_schema_migrations (
-        version text PRIMARY KEY,
-        applied_at timestamptz NOT NULL DEFAULT now()
-      )
-    `.execute(transaction);
-    const applied = await sql<{ version: string }>`
-      SELECT version FROM org_schema_migrations
-    `.execute(transaction);
-    const appliedVersions = new Set(applied.rows.map((row) => row.version));
-    for (const migration of ORG_SCHEMA_MIGRATIONS) {
-      if (appliedVersions.has(migration.version)) {
-        continue;
-      }
-      for (const statement of migration.statements) {
-        await sql.raw(statement).execute(transaction);
-      }
-      await sql`
-        INSERT INTO org_schema_migrations (version) VALUES (${migration.version})
-      `.execute(transaction);
-    }
-  });
+  await runPostgresMigrations(
+    database,
+    'org_schema_migrations',
+    MIGRATION_LOCK_NAME,
+    ORG_SCHEMA_MIGRATIONS,
+  );
 }
