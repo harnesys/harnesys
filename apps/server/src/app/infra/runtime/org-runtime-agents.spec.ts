@@ -133,5 +133,7 @@ describe('createAgentsResolve snapshots and refresh ordering', () => {
     expect(after.list().map((entry) => entry.id)).toContain('web-scout');
     expect(resolve.list().map((entry) => entry.id)).toContain('web-scout');
     expect(after.resolve('web-scout')?.name).toBe('web-scout');
+    expect((await before.refresh()).list().map((entry) => entry.id)).toContain('web-scout');
+    expect((await before.refresh()).list().map((entry) => entry.id)).toContain('web-scout');
   });
 });

@@ -9,6 +9,7 @@ import { applyShellRulePatterns } from './org-runtime-permission-rules.ts';
 
 export interface AgentsSnapshot extends AgentsResolve {
   list: (parent?: AgentDefinition) => AgentRosterEntry[];
+  refresh: () => Promise<AgentsSnapshot>;
 }
 
 export type AgentsResolveDeps = Pick<OrgRuntimeDeps, 'orgId' | 'agents' | 'permissionRules'> & {
@@ -60,28 +61,36 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
       shellPatterns.set(agent.id, await deps.permissionRules.shellPatterns(deps.orgId, agent.id));
     }
   };
-  const refresh = (): Promise<void> => {
-    const next = refreshTail.then(refreshOnce);
-    refreshTail = next.catch(() => {});
+  function snapshot(): AgentsSnapshot {
+    const rows = [...agents];
+    const byId = new Map(agentsById);
+    const patterns = new Map(shellPatterns);
+    const roster = rows.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      parentId: agent.parentId,
+    }));
+    return {
+      resolve: (id, parent) => resolveAgent(byId, patterns, id, parent),
+      list: (parent) => [...roster, ...plugin.view.roster(parent)],
+      refresh: () => refresh(),
+    };
+  }
+  const refresh = (): Promise<AgentsSnapshot> => {
+    const next = refreshTail.then(async () => {
+      await refreshOnce();
+      return snapshot();
+    });
+    refreshTail = next.then(
+      () => undefined,
+      () => undefined,
+    );
     return next;
   };
   return {
     refresh,
-    // Per-run contract: a target resolved now keeps this roster; later mutations apply to later runs.
-    snapshot: (): AgentsSnapshot => {
-      const rows = [...agents];
-      const byId = new Map(agentsById);
-      const patterns = new Map(shellPatterns);
-      const roster = rows.map((agent) => ({
-        id: agent.id,
-        name: agent.name,
-        parentId: agent.parentId,
-      }));
-      return {
-        resolve: (id, parent) => resolveAgent(byId, patterns, id, parent),
-        list: (parent) => [...roster, ...plugin.view.roster(parent)],
-      };
-    },
+    // Per-run contract: run tools keep the target snapshot; spawn target resolution refreshes this roster.
+    snapshot,
     resolve: (id: string, parent?: AgentDefinition) =>
       resolveAgent(agentsById, shellPatterns, id, parent),
     list: (parent?: AgentDefinition) => [...hostRoster(), ...plugin.view.roster(parent)],

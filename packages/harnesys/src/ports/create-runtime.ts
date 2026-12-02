@@ -29,6 +29,7 @@ export interface AgentRosterEntry {
 export interface AgentsResolve {
   resolve: (id: string, parent?: AgentDefinition) => AgentDefinition | undefined;
   list?: (parent?: AgentDefinition) => AgentRosterEntry[];
+  refresh?: () => Promise<AgentsResolve>;
 }
 export interface CreateRuntimeOptions {
   models: ProviderConfig[] | ModelsPort;

@@ -58,8 +58,16 @@ async function collectRun(harness: ChatRuntimeHarness, runId: string): Promise<S
 }
 
 async function waitIdle(harness: ChatRuntimeHarness, threadId: string): Promise<void> {
+  const session = await harness.provider.openOrg(harness.orgId);
   for (let attempt = 0; attempt < 500; attempt += 1) {
-    if ((await harness.runtime.lifecycle.activeByThread(threadId)) === null) {
+    const active = await session.kysely
+      .selectFrom('runs')
+      .select('run_id')
+      .where('org_id', '=', harness.orgId)
+      .where('thread_id', '=', threadId)
+      .where('status', 'in', ['queued', 'running', 'waiting'])
+      .executeTakeFirst();
+    if (active === undefined) {
       return;
     }
     await Bun.sleep(10);
@@ -80,7 +88,7 @@ const createDelegate = (name: string) => ({
 });
 
 describePostgres('spawn roster new-run snapshots on Postgres', () => {
-  test('new runs see delegates created after an earlier target resolved', async () => {
+  test('a delegate created earlier in the same run is spawnable, and later runs see it too', async () => {
     const home = mkdtempSync(join(tmpdir(), 'harnesys-spawn-roster-'));
     const harness = await openChatRuntime({
       databaseUrl: DATABASE_URL,
@@ -174,10 +182,12 @@ describePostgres('spawn roster new-run snapshots on Postgres', () => {
       expect(spawnEvents(smoke).some((event) => event.type === 'agent.spawned')).toBe(true);
 
       const sameRun = await run('create-spawn', [createDelegate('mid-run'), spawnCall('mid-run')]);
-      const sameRunDenied = spawnEvents(sameRun).find(
-        (event) => event.type === 'agent.failed' && event.agentId === 'mid-run',
-      );
-      expect(sameRunDenied?.code).toBe('spawn_target_missing');
+      expect(
+        spawnEvents(sameRun).some(
+          (event) => event.type === 'agent.spawned' && event.agentId === 'mid-run',
+        ),
+      ).toBe(true);
+      expect(spawnEvents(sameRun).filter((event) => event.type === 'agent.failed')).toEqual([]);
 
       const midRun = await run('spawn-mid-run', [spawnCall('mid-run')]);
       expect(
@@ -185,6 +195,16 @@ describePostgres('spawn roster new-run snapshots on Postgres', () => {
           (event) => event.type === 'agent.spawned' && event.agentId === 'mid-run',
         ),
       ).toBe(true);
+
+      const batch = await run('create-spawn-batch', [
+        [createDelegate('batch-agent'), spawnCall('batch-agent')],
+      ]);
+      expect(
+        spawnEvents(batch).some(
+          (event) => event.type === 'agent.spawned' && event.agentId === 'batch-agent',
+        ),
+      ).toBe(true);
+      expect(spawnEvents(batch).filter((event) => event.type === 'agent.failed')).toEqual([]);
 
       await run('create', [createDelegate('web-scout'), createDelegate('file-auditor')]);
 
@@ -206,7 +226,7 @@ describePostgres('spawn roster new-run snapshots on Postgres', () => {
 
       const rows = await harness.agents.list(harness.orgId);
       expect(rows.map((row) => row.name).sort()).toEqual(
-        ['Genie', 'file-auditor', 'mid-run', 'smoke-tester', 'web-scout'].sort(),
+        ['Genie', 'batch-agent', 'file-auditor', 'mid-run', 'smoke-tester', 'web-scout'].sort(),
       );
     } finally {
       restoreFetch();
