@@ -14,7 +14,11 @@ import {
 } from '../org-sqlite/thread-message-queue.store.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
-import { sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
+import {
+  RecordingLogger,
+  sessionProvider,
+} from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import {
   drainThreadMessageQueue,
   drainThreadQueueSoon,
@@ -37,6 +41,7 @@ function setup() {
     ]),
   );
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
+  const transactions = new OrgTransactionStore(persistence, new RecordingLogger());
   const sent: SendThreadMessageInput[] = [];
   const delivered: { itemId: string; runId: string }[] = [];
   const deps: ThreadQueueDrainerDeps = {
@@ -83,6 +88,7 @@ function setup() {
   return {
     db,
     persistence,
+    transactions,
     lifecycle,
     deps,
     sent,
@@ -95,8 +101,8 @@ function setup() {
 
 describe('drainThreadMessageQueue dead-run guard', () => {
   test('clears a steering item whose target run is absent without dispatching', async () => {
-    const { deps, persistence, sent, undelivered } = setup();
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    const { deps, persistence, transactions, sent, undelivered } = setup();
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-1',
       text: 'steer the dead',
       origin: 'agent',
@@ -112,9 +118,9 @@ describe('drainThreadMessageQueue dead-run guard', () => {
   });
 
   test('clears a steering item whose target run is terminal', async () => {
-    const { deps, persistence, sent, seedRun, undelivered } = setup();
+    const { deps, persistence, transactions, sent, seedRun, undelivered } = setup();
     seedRun({ runId: 'run-dead', threadId: 'thread-1', status: 'completed' });
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-1',
       text: 'steer the finished',
       origin: 'agent',
@@ -130,9 +136,9 @@ describe('drainThreadMessageQueue dead-run guard', () => {
   });
 
   test('leaves a steering item for a live run undelivered and reports busy', async () => {
-    const { deps, persistence, sent, seedRun, undelivered } = setup();
+    const { deps, persistence, transactions, sent, seedRun, undelivered } = setup();
     seedRun({ runId: 'run-live', threadId: 'thread-1', status: 'running' });
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-1',
       text: 'steer the live',
       origin: 'agent',
@@ -148,10 +154,18 @@ describe('drainThreadMessageQueue dead-run guard', () => {
   });
 
   test('drops a dead steering head and delivers the thread-scoped item behind it', async () => {
-    const { deps, delivered, markUndeliveredQueuedAt, persistence, seedRun, sent, undelivered } =
-      setup();
+    const {
+      deps,
+      delivered,
+      markUndeliveredQueuedAt,
+      persistence,
+      transactions,
+      seedRun,
+      sent,
+      undelivered,
+    } = setup();
     seedRun({ runId: 'run-dead', threadId: 'thread-1', status: 'cancelled' });
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-1',
       text: 'steer the dead',
       origin: 'agent',
@@ -159,7 +173,7 @@ describe('drainThreadMessageQueue dead-run guard', () => {
       targetRunId: 'run-dead',
     });
     markUndeliveredQueuedAt('2026-01-02T00:00:00.000Z');
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-1',
       text: 'background report',
       origin: 'background-agent',
@@ -177,8 +191,8 @@ describe('drainThreadMessageQueue dead-run guard', () => {
   });
 
   test('delivers a thread-scoped item when no run is active', async () => {
-    const { deps, delivered, persistence, sent } = setup();
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    const { deps, delivered, persistence, transactions, sent } = setup();
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-1',
       text: 'wake report',
       origin: 'background-agent',
@@ -198,21 +212,21 @@ describe('drainThreadMessageQueue dead-run guard', () => {
 
 describe('startup queue sweep', () => {
   test('lists distinct stuck threads and clears dead steering rows at boot', async () => {
-    const { db, deps, markUndeliveredQueuedAt, persistence, sent } = setup();
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    const { db, deps, markUndeliveredQueuedAt, persistence, transactions, sent } = setup();
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-1',
       text: 'report A',
       origin: 'background-agent',
       targetAgentIds: ['agent-1'],
     });
     markUndeliveredQueuedAt('2026-01-02T00:00:00.000Z');
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-1',
       text: 'report B',
       origin: 'background-agent',
       targetAgentIds: ['agent-1'],
     });
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-2',
       text: 'steer dead',
       origin: 'agent',
@@ -243,9 +257,9 @@ describe('startup queue sweep', () => {
   });
 
   test('drainThreadQueueSoon kicks the claimer when the thread is busy', async () => {
-    const { deps, persistence, lifecycle, seedRun } = setup();
+    const { deps, persistence, transactions, lifecycle, seedRun } = setup();
     seedRun({ runId: 'run-live', threadId: 'thread-9', status: 'running' });
-    await enqueueThreadMessage(persistence, ORG_ID, {
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
       threadId: 'thread-9',
       text: 'later report',
       origin: 'background-agent',

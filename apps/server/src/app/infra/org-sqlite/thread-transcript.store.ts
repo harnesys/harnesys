@@ -6,6 +6,7 @@ import { type OrgSession, PersistenceProvider } from '../persistence/persistence
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
+import { bumpThreadConversationCount } from './thread-conversation-count.ts';
 
 export interface ThreadAuthor {
   provider: string;
@@ -50,25 +51,6 @@ async function nextThreadSeq(
     throw new ThreadValidationException(`thread not found: ${threadId}`);
   }
   return row.last_thread_seq;
-}
-
-async function bumpConversationCount(
-  executor: OrgExecutor,
-  orgId: string,
-  threadId: string,
-  delta: number,
-): Promise<void> {
-  if (delta === 0) {
-    return;
-  }
-  await executor
-    .updateTable('threads')
-    .set({
-      conversation_count: sql<number>`case when conversation_count + ${delta} < 0 then 0 else conversation_count + ${delta} end`,
-    })
-    .where('org_id', '=', orgId)
-    .where('id', '=', threadId)
-    .execute();
 }
 
 export async function appendPeopleMessage(
@@ -118,7 +100,7 @@ export async function appendPeopleMessage(
       conversational: 1,
     })
     .execute();
-  await bumpConversationCount(executor, orgId, input.threadId, 1);
+  await bumpThreadConversationCount(executor, orgId, input.threadId, 1);
   return { threadSeq, duplicate: false };
 }
 

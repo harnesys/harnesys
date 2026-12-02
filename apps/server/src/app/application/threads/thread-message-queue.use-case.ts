@@ -53,7 +53,7 @@ export class ThreadMessageQueueUseCase {
     }
     const uploaded = (request.body.attachments ?? []) as Attachment[];
     await this.transactions.runInTransaction(request.orgId, () =>
-      enqueueThreadMessage(this.persistence, request.orgId, {
+      enqueueThreadMessage(this.transactions, this.persistence, request.orgId, {
         threadId: request.threadId,
         text: request.body.text,
         targetAgentIds: [agentId],

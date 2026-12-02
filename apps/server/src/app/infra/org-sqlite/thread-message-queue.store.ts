@@ -1,6 +1,7 @@
 import type { MessageQuote } from '@harnesys/contracts';
 import type { Attachment } from 'harnesys';
 import type { Kysely, Transaction } from 'kysely';
+import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -112,6 +113,15 @@ async function enqueueSingle(
 }
 
 export async function enqueueThreadMessage(
+  transactions: OrgTransactionPort,
+  persistence: PersistenceProvider,
+  orgId: string,
+  input: EnqueueThreadMessageInput,
+): Promise<EnqueueThreadMessageResult> {
+  return transactions.runInTransaction(orgId, () => enqueueInUnit(persistence, orgId, input));
+}
+
+async function enqueueInUnit(
   persistence: PersistenceProvider,
   orgId: string,
   input: EnqueueThreadMessageInput,
@@ -146,6 +156,7 @@ function queuedSelect(executor: OrgExecutor, orgId: string, threadId: string) {
     .selectFrom('thread_message_queue as queue')
     .leftJoin('run_events as event', (join) =>
       join
+        .onRef('event.org_id', '=', 'queue.org_id')
         .onRef('event.thread_id', '=', 'queue.thread_id')
         .onRef('event.thread_seq', '=', 'queue.thread_seq'),
     )

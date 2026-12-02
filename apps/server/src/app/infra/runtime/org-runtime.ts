@@ -18,7 +18,7 @@ import { createBranchSeed } from './branch-state-seed.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
 import { wireOrgPlugins } from './org-plugin-wiring.ts';
 import { createOrgRunStores, openRunStoreSession } from './org-run-stores.ts';
-import type { OrgRuntime, OrgRuntimeDeps } from './org-runtime.types.ts';
+import type { OrgRuntime, OrgRuntimeDeps, OrgStoreScope } from './org-runtime.types.ts';
 import { createAgentsResolve } from './org-runtime-agents.ts';
 import { createOrgRuntimeCloser } from './org-runtime-close.ts';
 import { createOrgCompactGuard } from './org-runtime-compact-guard.ts';
@@ -77,7 +77,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     orgId: deps.orgId,
     lifecycle: runLifecycle,
     enqueueReport: async (input) => {
-      await enqueueThreadMessage(deps.persistence, deps.orgId, input);
+      await enqueueThreadMessage(deps.transactions, deps.persistence, deps.orgId, input);
     },
     logger: deps.logger,
   });
@@ -114,6 +114,11 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     baseRegistry: () => plugin.makeRegistry(),
   });
   const agentsResolve = createAgentsResolve(deps, plugin);
+  const storeScope: OrgStoreScope = {
+    transactions: deps.transactions,
+    persistence: deps.persistence,
+    orgId: deps.orgId,
+  };
 
   let claimer: RunClaimer | undefined;
   const engine: RunEngine = createRunEngine({
@@ -133,8 +138,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     ...(deps.modelQuotaFactory ? { modelQuota: deps.modelQuotaFactory.forOrg(deps.orgId) } : {}),
     logger: CONSOLE_LOGGER,
     backgroundReport: createBackgroundReportFn({
-      persistence: deps.persistence,
-      orgId: deps.orgId,
+      ...storeScope,
       onQueued: (threadId) =>
         drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), threadId),
       onSpawnFailed: (failure) => emitSpawnFailure(deps.threadEvents, deps.orgId, failure),
@@ -142,12 +146,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     }),
   });
 
-  const agentRunControl = createOrgRunControl({
-    engine,
-    events: runEvents,
-    persistence: deps.persistence,
-    orgId: deps.orgId,
-  });
+  const agentRunControl = createOrgRunControl(engine, runEvents, storeScope);
 
   const steering = createSteeringChannel(deps.persistence, deps.orgId);
   const compaction = createCompactionChannel({ db: session.db, lifecycle: runLifecycle, feed });
@@ -282,7 +281,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     logger: deps.logger,
   });
   await sweepQueuedThreads(deps.persistence, deps.orgId, drainMessageQueue, runControl.kick);
-  const queueOps = queueOpsOf(deps.persistence, deps.orgId, drainMessageQueue, runControl.kick);
+  const queueOps = queueOpsOf(storeScope, drainMessageQueue, runControl.kick);
   const compactGuard = createOrgCompactGuard({
     runCompact: (threadId, guardSignal, onRun) =>
       requestThreadCompact(

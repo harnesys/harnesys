@@ -3,10 +3,10 @@ import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import { bumpThreadConversationCount } from '../org-sqlite/thread-conversation-count.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import type { RunWriteExecutor } from './run-append-context.ts';
 import { runEventRowsQuery, runEventRowToSessionEvent } from './run-event-rows.ts';
-import { bumpRunThreadConversationCount } from './thread-conversation-count.ts';
 
 export interface AppendOneInput {
   orgId: string;
@@ -238,7 +238,7 @@ export async function appendOneEvent(
   });
   await executor.insertInto('run_events').values(built.row).execute();
   if (built.row.conversational === 1) {
-    await bumpRunThreadConversationCount(executor, input.orgId, input.threadId, 1);
+    await bumpThreadConversationCount(executor, input.orgId, input.threadId, 1);
   }
   return { event: built.event, counter, persistedMax };
 }

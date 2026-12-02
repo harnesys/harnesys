@@ -145,7 +145,10 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
   itself is rejected with the same error instead of leaking Kysely's masking rollback error.
 - **Executors.** Kysely-based adapters resolve `kyselyExecutorFor(orgId, handle)`: the ambient `trx`
   inside a transaction (read-your-writes), the lazy WAL reader outside it. The root writer Kysely is
-  never used for reads outside a transaction.
+  never used for read-only port methods outside a transaction. A write method may read through the
+  writer executor it writes with — a dedupe lookup before the insert, a read-back after an upsert, or
+  source-root resolution while composing the row — because that read is part of the write path and
+  must see the unit's own writes.
 - **Sync accessors.** `withOrgSqlite` (Drizzle, synchronous) joins the ambient transaction; a
   caller with no scope while another unit of work holds the org throws `ORG_TRANSACTION_IN_PROGRESS`
   rather than reading uncommitted rows through the shared connection. While a
@@ -309,6 +312,10 @@ These hold for every phase; a change that breaks one is a regression even if the
   is the pattern phase 0 removed.
 - Reads do not queue behind an open write transaction: the WAL reader connection is the P2 answer,
   and readers inside a transaction use the transaction handle for read-your-writes.
+- The exception is a read that must be one consistent snapshot: `ListThreadsUseCase` runs inside
+  `runInTransaction`, so its reads use the transaction handle and wait for the org mutex. Appends
+  serialize behind that short read unit. Correctness is preserved; the read-latency tradeoff is
+  accepted, and every read that does not need the snapshot stays on the WAL reader.
 - Bun caches prepared statements per connection; we keep the connection, not a statement-per-call
   design. Nothing builds a database handle, runs one statement, and drops it.
 - Postgres: one pool per process for the one database (section 10), sized from configuration, with
@@ -694,7 +701,7 @@ Debt found while migrating, to close by P4:
 | Five session patterns for identity, machine, plugins, addons | `infra/*-session.ts`, `infra/addons/storage/*` | P4 |
 | Raw `openOrgSqlite` adapters that bypass the handle, reader, and transaction seam | addon repos, model quota, work executor | P4 |
 | `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
-| `org_id` is missing on `usage` (`runs`, `run_events`, and `event_claims` are scoped in P3c1; `thread_log_deletions` in threads phase 2b; `thread_message_queue` in threads phase 3a; `thread_agents`, `attachments`, and `thread_plans` in threads phase 3b) | schema | P4 |
+| `org_id` is missing on `usage` (`runs`, `run_events`, and `event_claims` are scoped in P3c1; `thread_log_deletions` in threads phase 2b; `thread_message_queue` in threads phase 3a; `thread_agents` and `attachments` in threads phase 3b; `thread_plans` already carried it) | schema | P4 |
 | The manager tail reader does not filter by `org_id` yet | `manager-tail.adapter.ts` | P4 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
@@ -703,6 +710,9 @@ Debt found while migrating, to close by P4:
 | The worker-claim guard keeps a Drizzle parity oracle after orphan recovery moved to the Kysely form; the oracle retires with the Drizzle parity suite | `worker-claims.ts`, `kysely-parity.fixture.ts` | P4 |
 | The claim port is synchronous; `EventClaimAdapter` still uses Drizzle/`withOrgSqlite`, and ~25 call sites across claims, fleet, hosts, and placement await nothing today | `domain/fleet/event-claim.port.ts`, `infra/org-sqlite/event-claim.adapter.ts`, claim consumers | dedicated async-port slice after the threads work |
 | Source-materialization roots are read twice: the async thread repository uses the Kysely query, `AgentRegistryAdapter` still reads the same rows through Drizzle because its port is synchronous | `infra/persistence/source-roots.query.ts`, `infra/org-sqlite/source-roots.query.ts`, `infra/agent/agent-registry.adapter.ts` | agent-registry async slice |
+| Plan endpoints still use Drizzle on the SQLite session: `get-thread-plan.use-case.ts` and `delete-thread-plan.use-case.ts` in the application layer, `org-plan.port.ts` in the runtime packs | `application/threads`, `infra/runtime/packs/org-plan.port.ts` | P4 |
+| Agent mention detection still reads `run_events` and `runs` through Drizzle on the SQLite session; the reads now filter `org_id` | `infra/runtime/group-mentions.ts` | P4 |
+| Postgres `thread_log_deletions.org_id` and `thread_message_queue.org_id` have no column default while the SQLite DDL adds `DEFAULT ''`; every adapter supplies the scope, so the difference is accepted instead of changing applied migrations | `postgres-migrations.ts` | accepted |
 | `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources` | `postgres-migrations.ts` | agent-registry async slice |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
@@ -895,11 +905,14 @@ converts in a dedicated async-port slice after the threads work (debt table, sec
 ### 11.9 Threads phase 1: async repository
 
 `ThreadRepositoryPort` is async and every method returns a promise. `ThreadRepositoryAdapter`
-opens the org through `PersistenceProvider`: reads use `kyselyExecutorFor(orgId, session)` (the
-transaction executor inside a unit of work, the WAL reader outside), writes use
-`transactionExecutorOf(orgId) ?? session.kysely`. No `withOrgSqlite`, Drizzle table, or
-`OrgSqliteDb` remains in the adapter or its row/patch mappers. All 109 former call expressions in
-57 files await the port; service and controller return types stay API-shaped.
+opens the org through `PersistenceProvider`: read-only methods use `kyselyExecutorFor(orgId,
+session)` (the transaction executor inside a unit of work, the WAL reader outside), and write
+methods use `transactionExecutorOf(orgId) ?? session.kysely`. A write method's auxiliary reads (such
+as source-root resolution before the insert or the row returned by `markRead`) run on that writer
+executor as part of the write path, so a read after a write sees the unit's own row. No
+`withOrgSqlite`, Drizzle table, or `OrgSqliteDb` remains in the adapter or its row/patch mappers.
+All 109 former call expressions in 57 files await the port; service and controller return types stay
+API-shaped.
 
 Behavior is locked by `thread-repository.adapter.spec.ts`: ordering, database defaults, the legacy
 `workspace_ref`/`run_directory` projection, `max(at, updated_at)` on read, silent touch/delete,
@@ -913,11 +926,15 @@ Concurrency where the old synchronous sequence was atomic:
 - `FireIssueUseCase.ensureThread` finds, inserts, and seeds membership in one unit of work; the
   dispatch stays outside it.
 - `ThreadRepositoryAdapter.markRead` is a single `UPDATE ... CASE WHEN :at > updated_at` statement
-  that returns the row, so the read-modify-write cannot lose a concurrent update.
+  that returns the row, so the read-modify-write cannot lose a concurrent update. The CASE compares
+  `:at` with `updated_at`, not with the previous `last_read_at`, reproducing the pre-migration
+  SQLite statement exactly.
 - `UpdateThreadBindingUseCase` re-reads the thread, checks `threadHasRuns`, and patches inside one
   unit of work.
 - `ListThreadsUseCase` reads threads, active runs, and run participation in one unit of work, so
-  the list is one consistent snapshot instead of three independent reads.
+  the list is one consistent snapshot instead of three independent reads. The snapshot read holds
+  the org mutex, so it serializes with concurrent appends for its short duration; the correctness
+  gain is accepted over the read-latency cost (section 5.2).
 
 The three async hard ports follow: `RunCwdResolverPort.resolve`, `TriggerWorkspacePort.apply`, and
 `OrgTransactionPort.afterCommit` callbacks may return promises. `OrgTransactionStore` runs each
@@ -973,9 +990,11 @@ query filters `org_id`. The queue keeps its `client_event_id` dedupe, `queued_at
 partial target unique index, and the composite FK to `run_events`.
 
 `SendThreadMessageUseCase` and `ThreadMessageQueueUseCase` wrap enqueue in
-`OrgTransactionPort.runInTransaction`. The enqueue store owns the unit: thread seq increment,
-`run_events` insert, conversation count, and queue rows. One transaction owner, no root Kysely
-inside the unit, and thread events are emitted after the transaction returns.
+`OrgTransactionPort.runInTransaction`, and the enqueue store wraps its own call as well. Nested
+calls join the ambient unit, so every caller — the two use cases, fire-trigger, background reports,
+and agent mentions — gets one unit. The enqueue store owns it: thread seq increment, `run_events`
+insert, conversation count, and queue rows either all commit or all roll back. One transaction
+owner, no root Kysely inside the unit, and thread events are emitted after the transaction returns.
 
 SQLite `thread_message_queue` gains `org_id` from the fresh DDL and an idempotent open-time
 migration that backfills the opening org and replaces both indexes with org-prefixed versions.
@@ -1007,7 +1026,9 @@ org-prefixed versions. `thread_plans` already carried `org_id`; the migration on
 org index. Postgres migration `0005_thread_peripherals` adds `attachments` (thread FK cascade) and
 `thread_plans` with matching indexes and narrows `thread_agents_agent_idx` to `(org_id, agent_id)`;
 `thread_agents` itself, including its `(thread_id, agent_id)` primary key, landed in `0002`. The
-foreign key to `agents` still waits for that domain (section 11.7).
+foreign key to `agents` still waits for that domain (section 11.7). Postgres migration
+`0006_thread_participants` adds `thread_participants` with the SQLite columns, the role check, the
+thread FK cascade, and org-prefixed identity and thread indexes.
 
 `thread-peripherals.cross-org.spec.ts` seeds two orgs in one SQLite file and proves every read and
 write stays in scope, the export reader isolates all four payloads, and deleting a thread cascades

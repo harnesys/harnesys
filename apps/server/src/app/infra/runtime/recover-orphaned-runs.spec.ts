@@ -22,7 +22,11 @@ import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.t
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
-import { sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
+import {
+  RecordingLogger,
+  sessionProvider,
+} from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
 import type { SqliteRunStoreSession } from './run-append-context.ts';
 
@@ -62,6 +66,7 @@ function setup() {
     kyselyReader: kysely,
   };
   const persistence = sessionProvider(new Map([[ORG_ID, orgSession]]));
+  const transactions = new OrgTransactionStore(persistence, new RecordingLogger());
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
   const seed = (rec: RunRecord, orgId = ORG_ID): void => {
     lifecycle.runs.set(rec.runId, { ...rec });
@@ -93,7 +98,7 @@ function setup() {
       orgId,
       lifecycle,
       enqueueReport: async (input) => {
-        await enqueueThreadMessage(persistence, orgId, input);
+        await enqueueThreadMessage(transactions, persistence, orgId, input);
       },
     });
   return { db, lifecycle, seed, queuedReports, recover, close: () => sqlite.close() };

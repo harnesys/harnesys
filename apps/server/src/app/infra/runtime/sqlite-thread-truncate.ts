@@ -1,7 +1,7 @@
 import { codedRunError, type SessionEvent, type TruncateThreadResult } from 'harnesys';
 import type { Kysely, Transaction } from 'kysely';
+import { bumpThreadConversationCount } from '../org-sqlite/thread-conversation-count.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { bumpRunThreadConversationCount } from './thread-conversation-count.ts';
 
 type ThreadWriteExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -97,7 +97,7 @@ export async function truncateThreadEvents(
     .where('thread_seq', '>=', threadSeq)
     .execute();
   const conversational = tail.filter((row) => row.conversational === 1).length;
-  await bumpRunThreadConversationCount(executor, orgId, threadId, -conversational);
+  await bumpThreadConversationCount(executor, orgId, threadId, -conversational);
   const lastThreadSeq = tail.reduce((max, row) => Math.max(max, row.thread_seq), threadSeq);
   const tailRunIds = new Set(
     tail.map((row) => row.run_id).filter((runId): runId is string => runId !== null),
@@ -144,7 +144,7 @@ export async function removeThreadEventRow(
     .where('thread_seq', '=', threadSeq)
     .execute();
   if (target.conversational === 1) {
-    await bumpRunThreadConversationCount(executor, orgId, threadId, -1);
+    await bumpThreadConversationCount(executor, orgId, threadId, -1);
   }
   const runIds = target.run_id === null ? new Set<string>() : new Set([target.run_id]);
   const deleted = (await deleteEmptiedRuns(executor, orgId, runIds)).length > 0;
@@ -192,7 +192,7 @@ export async function removeThreadEventRange(
     .where('thread_seq', '<=', toThreadSeq)
     .execute();
   const conversational = rows.filter((row) => row.conversational === 1).length;
-  await bumpRunThreadConversationCount(executor, orgId, threadId, -conversational);
+  await bumpThreadConversationCount(executor, orgId, threadId, -conversational);
   const runIds = new Set(
     rows.map((row) => row.run_id).filter((runId): runId is string => runId !== null),
   );

@@ -204,25 +204,23 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
 
   async deleteByAgent(orgId: string, agentId: string): Promise<void> {
     const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const rows = await executor
-      .selectFrom('thread_agents')
-      .innerJoin('threads', 'threads.id', 'thread_agents.thread_id')
-      .select('thread_agents.thread_id')
-      .where('threads.org_id', '=', orgId)
-      .where('thread_agents.agent_id', '=', agentId)
-      .where('threads.kind', '!=', 'group')
-      .execute();
-    if (rows.length === 0) {
-      return;
-    }
-    await executor
+    await this.writeExecutor(orgId, session)
       .deleteFrom('threads')
       .where('org_id', '=', orgId)
-      .where(
-        'id',
-        'in',
-        rows.map((row) => row.thread_id),
+      .where('kind', '!=', 'group')
+      .where('id', 'in', (eb) =>
+        eb
+          .selectFrom('thread_agents')
+          .innerJoin('threads as memberThread', (join) =>
+            join
+              .onRef('memberThread.id', '=', 'thread_agents.thread_id')
+              .onRef('memberThread.org_id', '=', 'thread_agents.org_id'),
+          )
+          .select('thread_agents.thread_id')
+          .where('thread_agents.org_id', '=', orgId)
+          .where('thread_agents.agent_id', '=', agentId)
+          .where('memberThread.org_id', '=', orgId)
+          .where('memberThread.kind', '!=', 'group'),
       )
       .execute();
   }
@@ -249,10 +247,15 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     const executor = this.readExecutor(orgId, session);
     const row = await executor
       .selectFrom('threads')
-      .innerJoin('thread_agents', 'thread_agents.thread_id', 'threads.id')
+      .innerJoin('thread_agents', (join) =>
+        join
+          .onRef('thread_agents.thread_id', '=', 'threads.id')
+          .onRef('thread_agents.org_id', '=', 'threads.org_id'),
+      )
       .selectAll('threads')
       .where('threads.org_id', '=', orgId)
       .where('threads.issue_id', '=', issueId)
+      .where('thread_agents.org_id', '=', orgId)
       .where('thread_agents.agent_id', '=', agentId)
       .executeTakeFirst();
     if (row === undefined) {
@@ -265,10 +268,13 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     const session = await this.provider.openOrg(orgId);
     const rows = await this.readExecutor(orgId, session)
       .selectFrom('runs')
-      .innerJoin('threads', 'threads.id', 'runs.thread_id')
+      .innerJoin('threads', (join) =>
+        join.onRef('threads.id', '=', 'runs.thread_id').onRef('threads.org_id', '=', 'runs.org_id'),
+      )
       .select('runs.thread_id')
       .distinct()
       .where('threads.org_id', '=', orgId)
+      .where('runs.org_id', '=', orgId)
       .execute();
     return new Set(rows.map((row) => row.thread_id));
   }
@@ -277,9 +283,12 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     const session = await this.provider.openOrg(orgId);
     const row = await this.readExecutor(orgId, session)
       .selectFrom('runs')
-      .innerJoin('threads', 'threads.id', 'runs.thread_id')
+      .innerJoin('threads', (join) =>
+        join.onRef('threads.id', '=', 'runs.thread_id').onRef('threads.org_id', '=', 'runs.org_id'),
+      )
       .select('runs.run_id')
       .where('threads.org_id', '=', orgId)
+      .where('runs.org_id', '=', orgId)
       .where('runs.thread_id', '=', threadId)
       .limit(1)
       .executeTakeFirst();
@@ -290,9 +299,12 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     const session = await this.provider.openOrg(orgId);
     const rows = await this.readExecutor(orgId, session)
       .selectFrom('runs')
-      .innerJoin('threads', 'threads.id', 'runs.thread_id')
+      .innerJoin('threads', (join) =>
+        join.onRef('threads.id', '=', 'runs.thread_id').onRef('threads.org_id', '=', 'runs.org_id'),
+      )
       .selectAll('runs')
       .where('threads.org_id', '=', orgId)
+      .where('runs.org_id', '=', orgId)
       .where('runs.parent_run_id', 'is', null)
       .where('runs.status', 'in', [...ACTIVE_RUN_STATUSES])
       .orderBy('runs.created_at', 'desc')
@@ -307,9 +319,12 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     const session = await this.provider.openOrg(orgId);
     const row = await this.readExecutor(orgId, session)
       .selectFrom('runs')
-      .innerJoin('threads', 'threads.id', 'runs.thread_id')
+      .innerJoin('threads', (join) =>
+        join.onRef('threads.id', '=', 'runs.thread_id').onRef('threads.org_id', '=', 'runs.org_id'),
+      )
       .selectAll('runs')
       .where('threads.org_id', '=', orgId)
+      .where('runs.org_id', '=', orgId)
       .where('runs.thread_id', '=', threadId)
       .where('runs.parent_run_id', 'is', null)
       .where('runs.status', 'in', [...ACTIVE_RUN_STATUSES])

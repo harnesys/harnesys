@@ -147,6 +147,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0003_thread_log_deletions',
       '0004_thread_message_queue',
       '0005_thread_peripherals',
+      '0006_thread_participants',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -154,7 +155,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(5);
+    expect(second.rows).toHaveLength(6);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -173,6 +174,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'source_materializations',
           'thread_log_deletions',
           'thread_message_queue',
+          'thread_participants',
           'attachments',
           'thread_plans'
         )
@@ -188,6 +190,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'thread_agents',
       'thread_log_deletions',
       'thread_message_queue',
+      'thread_participants',
       'thread_plans',
       'threads',
     ]);
@@ -213,6 +216,8 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'thread_log_deletions_thread_idx',
           'thread_message_queue_thread_idx',
           'thread_message_queue_target_idx',
+          'thread_participants_identity_idx',
+          'thread_participants_thread_idx',
           'thread_agents_agent_idx',
           'attachments_thread_idx',
           'thread_plans_thread_idx',
@@ -220,7 +225,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(21);
+    expect(indexes.rows).toHaveLength(23);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

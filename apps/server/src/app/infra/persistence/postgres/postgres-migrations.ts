@@ -204,12 +204,37 @@ const ORG_THREAD_PERIPHERALS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_THREAD_PARTICIPANTS_MIGRATION: PostgresMigration = {
+  version: '0006_thread_participants',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS thread_participants (
+  id text PRIMARY KEY,
+  org_id text NOT NULL,
+  thread_id text NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  provider_user_id text NOT NULL,
+  display_name text NOT NULL,
+  username text,
+  role text NOT NULL DEFAULT 'member',
+  first_seen_at text NOT NULL,
+  last_seen_at text,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  CONSTRAINT thread_participants_role_check CHECK (role IN ('member', 'blocked'))
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS thread_participants_identity_idx
+  ON thread_participants(org_id, thread_id, provider, provider_user_id)`,
+    'CREATE INDEX IF NOT EXISTS thread_participants_thread_idx ON thread_participants(org_id, thread_id)',
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
   ORG_THREAD_LOG_DELETIONS_MIGRATION,
   ORG_THREAD_MESSAGE_QUEUE_MIGRATION,
   ORG_THREAD_PERIPHERALS_MIGRATION,
+  ORG_THREAD_PARTICIPANTS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

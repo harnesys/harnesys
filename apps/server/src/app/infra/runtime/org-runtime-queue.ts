@@ -23,6 +23,7 @@ import {
   type QueuedThreadMessage,
 } from '../org-sqlite/thread-message-queue.store.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgStoreScope } from './org-runtime.types.ts';
 import type { SendThreadMessageInput } from './org-runtime-runs.ts';
 import { sendThreadMessage } from './org-runtime-runs.ts';
 
@@ -247,14 +248,13 @@ export interface RuntimeQueueOps {
 }
 
 export function queueOpsOf(
-  persistence: PersistenceProvider,
-  orgId: string,
+  { transactions, persistence, orgId }: OrgStoreScope,
   drain: (threadId: string) => Promise<ThreadQueueDrainResult>,
   kick: () => void,
 ): RuntimeQueueOps {
   return {
     enqueueMessage: async (input) => {
-      const result = await enqueueThreadMessage(persistence, orgId, input);
+      const result = await enqueueThreadMessage(transactions, persistence, orgId, input);
       drainThreadQueueSoon(drain, kick, input.threadId);
       return result;
     },

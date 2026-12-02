@@ -2,6 +2,7 @@ import type { PendingSessionEvent, SessionEvent } from 'harnesys';
 import { sql } from 'kysely';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import { bumpThreadConversationCount } from '../org-sqlite/thread-conversation-count.ts';
 import type { RunWriteExecutor } from './run-append-context.ts';
 import {
   applyRunEventPreparer,
@@ -15,7 +16,6 @@ import {
 } from './run-events-append.ts';
 import { stampFinalAnswer } from './run-events-final-answer.ts';
 import { type PlannedEntry, type PlannedEvent, planEvents } from './run-events-group-plan.ts';
-import { bumpRunThreadConversationCount } from './thread-conversation-count.ts';
 
 const RUN_EVENT_INSERT_CHUNK = 100;
 
@@ -224,7 +224,7 @@ async function bumpThreads(
     }
   }
   for (const [threadId, delta] of deltas) {
-    await bumpRunThreadConversationCount(executor, orgId, threadId, delta);
+    await bumpThreadConversationCount(executor, orgId, threadId, delta);
   }
 }
 

@@ -1,6 +1,7 @@
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { SessionEvent } from 'harnesys';
 import type { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import {
   type ResponderMember,
   resolveMentionedAgentIds,
@@ -21,6 +22,7 @@ export const AGENT_MENTION_ORIGIN = 'agent-mention';
 export interface AgentMentionDeps {
   orgId: string;
   db: OrgSqliteDb;
+  transactions: OrgTransactionPort;
   persistence: PersistenceProvider;
   threads: ThreadRepositoryPort;
   threadAgents: ThreadAgentRepositoryPort;
@@ -58,7 +60,7 @@ export async function handleAgentMentions(
   run: AgentMentionRun,
   events: readonly SessionEvent[],
 ): Promise<boolean> {
-  const sender = runSender(deps.db, run.runId);
+  const sender = runSender(deps.db, deps.orgId, run.runId);
   if (sender === undefined || sender.agentId === null || sender.parentRunId !== null) {
     return false;
   }
@@ -77,16 +79,16 @@ export async function handleAgentMentions(
   if (mentioned.length === 0) {
     return false;
   }
-  const afterSeq = lastHumanMessageSeq(deps.db, thread.id);
+  const afterSeq = lastHumanMessageSeq(deps.db, deps.orgId, thread.id);
   const pending = await pendingReplyTargets(deps.persistence, deps.orgId, thread.id);
   const target = selectMentionTarget(mentioned, sender.agentId, {
     pending,
-    hasTakenTurn: (agentId) => spokeSince(deps.db, thread.id, agentId, afterSeq),
+    hasTakenTurn: (agentId) => spokeSince(deps.db, deps.orgId, thread.id, agentId, afterSeq),
   });
   if (target === undefined) {
     return false;
   }
-  const enqueued = await enqueueThreadMessage(deps.persistence, deps.orgId, {
+  const enqueued = await enqueueThreadMessage(deps.transactions, deps.persistence, deps.orgId, {
     threadId: thread.id,
     threadSeq: answer.threadSeq,
     text: answer.text,
@@ -109,11 +111,11 @@ export async function agentThreadMembers(
   }));
 }
 
-function runSender(db: OrgSqliteDb, runId: string): RunSender | undefined {
+function runSender(db: OrgSqliteDb, orgId: string, runId: string): RunSender | undefined {
   return db
     .select({ agentId: runsTable.agentId, parentRunId: runsTable.parentRunId })
     .from(runsTable)
-    .where(eq(runsTable.runId, runId))
+    .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, runId)))
     .get();
 }
 
@@ -134,11 +136,17 @@ function lastCompletedAnswer(
   return undefined;
 }
 
-function lastHumanMessageSeq(db: OrgSqliteDb, threadId: string): number {
+function lastHumanMessageSeq(db: OrgSqliteDb, orgId: string, threadId: string): number {
   const row = db
     .select({ value: sql<number | null>`MAX(${runEventsTable.threadSeq})` })
     .from(runEventsTable)
-    .where(and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.type, 'user')))
+    .where(
+      and(
+        eq(runEventsTable.orgId, orgId),
+        eq(runEventsTable.threadId, threadId),
+        eq(runEventsTable.type, 'user'),
+      ),
+    )
     .get();
   return row?.value ?? 0;
 }
@@ -159,6 +167,7 @@ async function pendingReplyTargets(
 
 function spokeSince(
   db: OrgSqliteDb,
+  orgId: string,
   threadId: string,
   agentId: string,
   afterThreadSeq: number,
@@ -169,9 +178,11 @@ function spokeSince(
     .innerJoin(runsTable, eq(runsTable.runId, runEventsTable.runId))
     .where(
       and(
+        eq(runEventsTable.orgId, orgId),
         eq(runEventsTable.threadId, threadId),
         eq(runEventsTable.type, 'run.started'),
         gt(runEventsTable.threadSeq, afterThreadSeq),
+        eq(runsTable.orgId, orgId),
         isNull(runsTable.parentRunId),
         eq(runsTable.agentId, agentId),
       ),

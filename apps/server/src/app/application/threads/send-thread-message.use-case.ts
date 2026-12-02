@@ -55,7 +55,14 @@ export class SendThreadMessageUseCase {
     }
     const attachments = request.attachments ?? [];
     const enqueued = await this.transactions.runInTransaction(request.orgId, () =>
-      enqueueUserMessage(this.persistence, request.orgId, thread.id, request, attachments),
+      enqueueUserMessage(
+        this.transactions,
+        this.persistence,
+        request.orgId,
+        thread.id,
+        request,
+        attachments,
+      ),
     );
     const threadSeq = enqueued.result.threadSeq;
     if (threadSeq === null) {
@@ -92,13 +99,14 @@ export class SendThreadMessageUseCase {
 }
 
 async function enqueueUserMessage(
+  transactions: OrgTransactionPort,
   persistence: PersistenceProvider,
   orgId: string,
   threadId: string,
   request: SendThreadMessageRequest,
   attachments: Attachment[],
 ): Promise<{ result: EnqueueThreadMessageResult; row?: ConversationalEventRow }> {
-  const result = await enqueueThreadMessage(persistence, orgId, {
+  const result = await enqueueThreadMessage(transactions, persistence, orgId, {
     threadId,
     text: request.text,
     ...(attachments.length > 0 ? { attachments } : {}),

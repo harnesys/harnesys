@@ -6,7 +6,11 @@ import type { RunRecord } from 'harnesys';
 import type { OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
-import { sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
+import {
+  RecordingLogger,
+  sessionProvider,
+} from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { createSteeringChannel, drainThreadMessageQueue } from '../runtime/org-runtime-queue.ts';
 import type { SendThreadMessageInput } from '../runtime/org-runtime-runs.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
@@ -25,6 +29,7 @@ interface TestHarness {
   sqlite: Database;
   db: OrgSqliteDb;
   provider: PersistenceProvider;
+  transactions: OrgTransactionStore;
   sends: SendThreadMessageInput[];
   busy: boolean;
   needsInput: boolean;
@@ -43,6 +48,7 @@ function setup(orgIds: readonly string[] = ['org-1']): TestHarness {
     ]),
   );
   const provider = sessionProvider(sessions);
+  const transactions = new OrgTransactionStore(provider, new RecordingLogger());
   const firstOrg = orgIds[0];
   if (firstOrg !== undefined) {
     insertThread(db, 'thread-1', firstOrg);
@@ -51,6 +57,7 @@ function setup(orgIds: readonly string[] = ['org-1']): TestHarness {
     sqlite,
     db,
     provider,
+    transactions,
     sends: [],
     busy: false,
     needsInput: false,
@@ -121,7 +128,7 @@ async function enqueue(
 ): Promise<string> {
   const orgId = options.orgId ?? 'org-1';
   const threadId = options.threadId ?? 'thread-1';
-  const result = await enqueueThreadMessage(harness.provider, orgId, {
+  const result = await enqueueThreadMessage(harness.transactions, harness.provider, orgId, {
     threadId,
     text,
     targetAgentIds: ['agent-1'],
@@ -181,13 +188,13 @@ describe('thread message queue', () => {
 
   test('delete removes undelivered item; duplicate clientEventId is idempotent', async () => {
     const h = setup();
-    const first = await enqueueThreadMessage(h.provider, 'org-1', {
+    const first = await enqueueThreadMessage(h.transactions, h.provider, 'org-1', {
       threadId: 'thread-1',
       text: 'one',
       clientEventId: 'ce-1',
     });
     expect(first.itemIds).toHaveLength(1);
-    const dup = await enqueueThreadMessage(h.provider, 'org-1', {
+    const dup = await enqueueThreadMessage(h.transactions, h.provider, 'org-1', {
       threadId: 'thread-1',
       text: 'one',
       clientEventId: 'ce-1',
@@ -240,19 +247,19 @@ describe('thread message queue', () => {
 
   test('run-targeted messages reach only their run', async () => {
     const h = setup();
-    const thread = await enqueueThreadMessage(h.provider, 'org-1', {
+    const thread = await enqueueThreadMessage(h.transactions, h.provider, 'org-1', {
       threadId: 'thread-1',
       text: 'user hello',
     });
     expect(thread.itemIds.length).toBeGreaterThan(0);
-    const runScoped = await enqueueThreadMessage(h.provider, 'org-1', {
+    const runScoped = await enqueueThreadMessage(h.transactions, h.provider, 'org-1', {
       threadId: 'thread-1',
       text: 'nudge for child',
       targetRunId: 'child-run-1',
       origin: 'agent',
     });
     expect(runScoped.itemIds.length).toBeGreaterThan(0);
-    await enqueueThreadMessage(h.provider, 'org-1', {
+    await enqueueThreadMessage(h.transactions, h.provider, 'org-1', {
       threadId: 'thread-1',
       text: '[background agent X finished] report',
       origin: 'agent',

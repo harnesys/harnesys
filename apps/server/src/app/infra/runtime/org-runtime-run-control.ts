@@ -11,7 +11,7 @@ import type {
 } from 'harnesys';
 import type { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
-import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgStoreScope } from './org-runtime.types.ts';
 import { blockedTextOf, capsTextOf, effectsTextOf } from './spawn-report-format.ts';
 
 const TAIL_EVENTS = 240;
@@ -19,13 +19,6 @@ const TAIL_MAX_CHARS = 600;
 const TAIL_RUN_MAX_CHARS = 200;
 const REPORT_OUTPUT_MAX_CHARS = 4000;
 const NO_RUNNING_AGENT = 'no running background agent with this spawnId in this thread';
-
-interface OrgRunControlInput {
-  engine: RunEngine;
-  events: RunEventStore;
-  persistence: PersistenceProvider;
-  orgId: string;
-}
 
 function recordOf(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -177,12 +170,11 @@ async function statusHandleOf(
   return statusOfHandle(handle, tail);
 }
 
-export function createOrgRunControl({
-  engine,
-  events,
-  persistence,
-  orgId,
-}: OrgRunControlInput): RunToolControl {
+export function createOrgRunControl(
+  engine: RunEngine,
+  events: RunEventStore,
+  { transactions, persistence, orgId }: OrgStoreScope,
+): RunToolControl {
   return {
     status: (threadId, spawnId) => {
       const handles = engine.backgroundListByThread(threadId);
@@ -194,7 +186,7 @@ export function createOrgRunControl({
       if (runningHandleOf(engine, threadId, spawnId) === null) {
         return { ok: false, error: NO_RUNNING_AGENT };
       }
-      const result = await enqueueThreadMessage(persistence, orgId, {
+      const result = await enqueueThreadMessage(transactions, persistence, orgId, {
         threadId,
         text,
         origin: 'agent',
@@ -259,9 +251,7 @@ export function emitSpawnFailure(
   });
 }
 
-export interface BackgroundReportDeps {
-  persistence: PersistenceProvider;
-  orgId: string;
+export interface BackgroundReportDeps extends OrgStoreScope {
   onQueued?: (threadId: string) => void;
   onSpawnFailed?: (failure: BackgroundSpawnFailure) => void;
   logger?: Logger;
@@ -279,7 +269,7 @@ export function createBackgroundReportFn(
         message: input.error.message,
       });
     }
-    void enqueueThreadMessage(deps.persistence, deps.orgId, {
+    void enqueueThreadMessage(deps.transactions, deps.persistence, deps.orgId, {
       threadId: input.threadId,
       text: backgroundReportTextOf(input),
       origin: BACKGROUND_AGENT_ORIGIN,

@@ -8,7 +8,10 @@ import * as schema from '../org-sqlite/schema/index.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
-import { sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
+import {
+  sessionProvider,
+  transactionStoreOf,
+} from '../persistence/sqlite/persistence-session.fixture.ts';
 import {
   backgroundReportTextOf,
   createBackgroundReportFn,
@@ -202,6 +205,7 @@ describe('createBackgroundReportFn spawn failure signal', () => {
     const persistence = sessionProvider(new Map([[orgId, session]]));
     const failures: Failure[] = [];
     const report = createBackgroundReportFn({
+      transactions: transactionStoreOf(session),
       persistence,
       orgId,
       onSpawnFailed: (failure) => failures.push(failure),

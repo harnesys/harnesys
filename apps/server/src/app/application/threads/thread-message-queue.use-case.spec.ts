@@ -19,6 +19,7 @@ import { ThreadMessageQueueUseCase } from './thread-message-queue.use-case.ts';
 interface QueueHarness {
   useCase: ThreadMessageQueueUseCase;
   provider: PersistenceProvider;
+  transactions: OrgTransactionStore;
   threads: MemoryThreads;
   members: MemoryThreadMembers;
 }
@@ -27,14 +28,9 @@ function queueUseCase(layout: TempLayout, executor: LocalExecutorPort): QueueHar
   const provider = new SqlitePersistenceProvider(layout);
   const threads = new MemoryThreads();
   const members = new MemoryThreadMembers();
-  const useCase = new ThreadMessageQueueUseCase(
-    provider,
-    executor,
-    new OrgTransactionStore(provider, new RecordingLogger()),
-    threads,
-    members,
-  );
-  return { useCase, provider, threads, members };
+  const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  const useCase = new ThreadMessageQueueUseCase(provider, executor, transactions, threads, members);
+  return { useCase, provider, transactions, threads, members };
 }
 
 function seedThread(layout: TempLayout, orgId: string, threadId: string): void {
@@ -106,9 +102,12 @@ afterAll(() => {
 describe('thread message queue deliver', () => {
   test('deliver on busy running run keeps the item queued for steering', async () => {
     const stub: ExecutorStub = { drain: { status: 'busy' } };
-    const { useCase, provider } = queueUseCase(layout, new StubExecutor(stub));
+    const { useCase, provider, transactions } = queueUseCase(layout, new StubExecutor(stub));
     seedThread(layout, 'org-1', 'thread-1');
-    await enqueueThreadMessage(provider, 'org-1', { threadId: 'thread-1', text: 'steer me' });
+    await enqueueThreadMessage(transactions, provider, 'org-1', {
+      threadId: 'thread-1',
+      text: 'steer me',
+    });
     const queued = await useCase.list({ orgId: 'org-1', threadId: 'thread-1' });
     await useCase.deliver({
       orgId: 'org-1',
@@ -131,9 +130,12 @@ describe('thread message queue deliver', () => {
 
   test('needs_input run returns 409 pending_ask', async () => {
     const stub: ExecutorStub = { drain: { status: 'busy', reason: 'pending_ask' } };
-    const { useCase, provider } = queueUseCase(layout, new StubExecutor(stub));
+    const { useCase, provider, transactions } = queueUseCase(layout, new StubExecutor(stub));
     seedThread(layout, 'org-1', 'thread-1');
-    await enqueueThreadMessage(provider, 'org-1', { threadId: 'thread-1', text: 'hold' });
+    await enqueueThreadMessage(transactions, provider, 'org-1', {
+      threadId: 'thread-1',
+      text: 'hold',
+    });
     const items = await useCase.list({ orgId: 'org-1', threadId: 'thread-1' });
     const itemId = items.items[0]?.itemId ?? '';
     const error = await useCase

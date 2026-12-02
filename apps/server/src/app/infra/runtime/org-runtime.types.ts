@@ -125,12 +125,15 @@ export interface OrgRuntime {
   closeWhenIdle(): Promise<void>;
 }
 
-export interface OrgRuntimeDeps {
+export interface OrgStoreScope {
   orgId: string;
-  logger?: Logger;
-  layout: HostFsLayoutPort;
   transactions: OrgTransactionPort;
   persistence: PersistenceProvider;
+}
+
+export interface OrgRuntimeDeps extends OrgStoreScope {
+  logger?: Logger;
+  layout: HostFsLayoutPort;
   machineConfig: MachineConfigPort;
   containers: WorkspaceContainerPort;
   nodes?: NodeRepository;
