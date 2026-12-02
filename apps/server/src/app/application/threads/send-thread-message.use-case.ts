@@ -2,7 +2,7 @@ import { Injectable } from '@harnesys/brix';
 import type { AcceptedRunResponse, MessageQuote } from '@harnesys/contracts';
 import type { Attachment, SessionEvent } from 'harnesys';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import {
   ThreadInvariantException,
@@ -10,7 +10,6 @@ import {
 } from '../../domain/thread/thread.error.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
 import {
   type EnqueueThreadMessageResult,
   enqueueThreadMessage,
@@ -20,6 +19,7 @@ import {
   getThreadEventRow,
   type ThreadAuthor,
 } from '../../infra/org-sqlite/thread-transcript.store.ts';
+import { PersistenceProvider } from '../../infra/persistence/persistence-provider.ts';
 import { attributedRun, auditRunStart, type RunStartAttribution } from './run-attribution.ts';
 
 export interface SendThreadMessageRequest {
@@ -40,7 +40,8 @@ export interface SendThreadMessageRequest {
 @Injectable()
 export class SendThreadMessageUseCase {
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly persistence: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
     private readonly threads: ThreadRepositoryPort,
     private readonly executor: LocalExecutorPort,
     private readonly audit: OrgAudit,
@@ -53,11 +54,8 @@ export class SendThreadMessageUseCase {
       throw new ThreadNotFoundException(request.threadId);
     }
     const attachments = request.attachments ?? [];
-    const enqueued = withOrgSqlite(this.layout, request.orgId, (db) =>
-      db.transaction(
-        (tx) => enqueueUserMessage(tx as OrgSqliteDb, thread.id, request, attachments),
-        { behavior: 'immediate' },
-      ),
+    const enqueued = await this.transactions.runInTransaction(request.orgId, () =>
+      enqueueUserMessage(this.persistence, request.orgId, thread.id, request, attachments),
     );
     const threadSeq = enqueued.result.threadSeq;
     if (threadSeq === null) {
@@ -93,13 +91,14 @@ export class SendThreadMessageUseCase {
   }
 }
 
-function enqueueUserMessage(
-  tx: OrgSqliteDb,
+async function enqueueUserMessage(
+  persistence: PersistenceProvider,
+  orgId: string,
   threadId: string,
   request: SendThreadMessageRequest,
   attachments: Attachment[],
-): { result: EnqueueThreadMessageResult; row?: ConversationalEventRow } {
-  const result = enqueueThreadMessage(tx, {
+): Promise<{ result: EnqueueThreadMessageResult; row?: ConversationalEventRow }> {
+  const result = await enqueueThreadMessage(persistence, orgId, {
     threadId,
     text: request.text,
     ...(attachments.length > 0 ? { attachments } : {}),
@@ -114,7 +113,7 @@ function enqueueUserMessage(
   if (result.threadSeq === null) {
     return { result };
   }
-  const row = getThreadEventRow(tx, threadId, result.threadSeq);
+  const row = await getThreadEventRow(persistence, orgId, threadId, result.threadSeq);
   return row === undefined ? { result } : { result, row };
 }
 

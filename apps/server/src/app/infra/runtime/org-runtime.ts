@@ -11,7 +11,7 @@ import {
   type SessionHandle,
 } from 'harnesys';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import * as queueStore from '../org-sqlite/thread-message-queue.store.ts';
+import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
 import { type ApprovalResumeSweep, createApprovalResumeSweep } from './approval-resume-sweep.ts';
 import { createAwaitSignalCheck } from './await-signal-resolvers.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
@@ -30,9 +30,14 @@ import {
   createSteeringChannel,
   createThreadQueueDrainer,
   drainThreadQueueSoon,
+  queueOpsOf,
   sweepQueuedThreads,
 } from './org-runtime-queue.ts';
-import { createBackgroundReportFn, createOrgRunControl } from './org-runtime-run-control.ts';
+import {
+  createBackgroundReportFn,
+  createOrgRunControl,
+  emitSpawnFailure,
+} from './org-runtime-run-control.ts';
 import { createRunTargetResolver } from './org-runtime-run-target.ts';
 import { cancelThreadRun, retryThreadRun, sendThreadMessage } from './org-runtime-runs.ts';
 import { prepareSessionTarget } from './org-runtime-session-target.ts';
@@ -71,7 +76,9 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     session,
     orgId: deps.orgId,
     lifecycle: runLifecycle,
-    enqueueReport: (input) => queueStore.enqueueThreadMessage(session.db, input),
+    enqueueReport: async (input) => {
+      await enqueueThreadMessage(deps.persistence, deps.orgId, input);
+    },
     logger: deps.logger,
   });
   await recoverIssueExecutionsIfPresent({
@@ -125,28 +132,24 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     packRegistrations,
     ...(deps.modelQuotaFactory ? { modelQuota: deps.modelQuotaFactory.forOrg(deps.orgId) } : {}),
     logger: CONSOLE_LOGGER,
-    backgroundReport: createBackgroundReportFn(
-      session.db,
-      (threadId) => drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), threadId),
-      (failure) => {
-        deps.threadEvents?.emit(deps.orgId, {
-          type: 'failed',
-          threadId: failure.threadId,
-          runId: failure.spawnId,
-          message: `${failure.code}: ${failure.message}`,
-          at: new Date().toISOString(),
-        });
-      },
-    ),
+    backgroundReport: createBackgroundReportFn({
+      persistence: deps.persistence,
+      orgId: deps.orgId,
+      onQueued: (threadId) =>
+        drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), threadId),
+      onSpawnFailed: (failure) => emitSpawnFailure(deps.threadEvents, deps.orgId, failure),
+      logger: deps.logger,
+    }),
   });
 
   const agentRunControl = createOrgRunControl({
     engine,
     events: runEvents,
-    db: session.db,
+    persistence: deps.persistence,
+    orgId: deps.orgId,
   });
 
-  const steering = createSteeringChannel(session.db);
+  const steering = createSteeringChannel(deps.persistence, deps.orgId);
   const compaction = createCompactionChannel({ db: session.db, lifecycle: runLifecycle, feed });
   const resolveRunTarget = createRunTargetResolver({
     deps,
@@ -166,7 +169,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
 
   const branchSeed = createBranchSeed({
     orgId: deps.orgId,
-    db: session.db,
+    persistence: deps.persistence,
     sessions: threadSessions,
     threads: deps.threads,
     events: runEvents,
@@ -271,13 +274,15 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   };
 
   const drainMessageQueue = createThreadQueueDrainer({
-    db: session.db,
+    persistence: deps.persistence,
+    orgId: deps.orgId,
     ...runControl,
     onDelivered: (item, runId) =>
       deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
     logger: deps.logger,
   });
-  sweepQueuedThreads(session.db, drainMessageQueue, runControl.kick);
+  await sweepQueuedThreads(deps.persistence, deps.orgId, drainMessageQueue, runControl.kick);
+  const queueOps = queueOpsOf(deps.persistence, deps.orgId, drainMessageQueue, runControl.kick);
   const compactGuard = createOrgCompactGuard({
     runCompact: (threadId, guardSignal, onRun) =>
       requestThreadCompact(
@@ -311,13 +316,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     feed,
     sessionFor,
     send: (input) => sendThreadMessage(runControl, input),
-    enqueueMessage: (input) => {
-      const result = queueStore.enqueueThreadMessage(session.db, input);
-      drainThreadQueueSoon(drainMessageQueue, runControl.kick, input.threadId);
-      return result;
-    },
-    listThreadQueue: (threadId, limit) =>
-      queueStore.listQueuedThreadMessages(session.db, threadId).slice(0, limit),
+    ...queueOps,
     compact: (threadId, signal, onRun) => compactGuard.compact(threadId, signal, onRun),
     cancelCompact: (threadId) => compactGuard.cancelCompact(threadId),
     undoThreadCompact: (threadId) => compactGuard.undoThreadCompact(threadId),

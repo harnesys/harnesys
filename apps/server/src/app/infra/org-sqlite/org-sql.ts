@@ -15,6 +15,7 @@ export {
   CREATE_ISSUES_SQL,
 } from './org-sql-issues.ts';
 export { CREATE_THREAD_LOG_DELETIONS_SQL } from './org-sql-thread-log-deletions.ts';
+export { CREATE_THREAD_MESSAGE_QUEUE_SQL } from './org-sql-thread-message-queue.ts';
 export { migrateUsageTable } from './org-sql-usage.ts';
 
 export const CREATE_ORGS_SQL = `
@@ -657,31 +658,6 @@ CREATE TABLE IF NOT EXISTS run_snapshots (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS run_snapshots_session_idx ON run_snapshots(session_id);
-`;
-
-export const CREATE_THREAD_MESSAGE_QUEUE_SQL = `
-CREATE TABLE IF NOT EXISTS thread_message_queue (
-  item_id TEXT PRIMARY KEY NOT NULL,
-  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-  thread_seq INTEGER,
-  target_agent_id TEXT REFERENCES agents(id) ON DELETE CASCADE,
-  text TEXT,
-  attachments TEXT,
-  origin TEXT,
-  client_event_id TEXT,
-  mode TEXT,
-  quote TEXT,
-  target_run_id TEXT,
-  queued_at TEXT NOT NULL,
-  delivered_at TEXT,
-  FOREIGN KEY (thread_id, thread_seq)
-    REFERENCES run_events(thread_id, thread_seq) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS thread_message_queue_thread_idx
-  ON thread_message_queue(thread_id, queued_at);
-CREATE UNIQUE INDEX IF NOT EXISTS thread_message_queue_target_idx
-  ON thread_message_queue(thread_id, thread_seq, target_agent_id)
-  WHERE thread_seq IS NOT NULL AND target_agent_id IS NOT NULL;
 `;
 
 export const CREATE_COMPACTION_REQUESTS_SQL = `

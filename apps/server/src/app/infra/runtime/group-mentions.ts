@@ -14,12 +14,14 @@ import {
   enqueueThreadMessage,
   listUndeliveredThreadMessages,
 } from '../org-sqlite/thread-message-queue.store.ts';
+import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 
 export const AGENT_MENTION_ORIGIN = 'agent-mention';
 
 export interface AgentMentionDeps {
   orgId: string;
   db: OrgSqliteDb;
+  persistence: PersistenceProvider;
   threads: ThreadRepositoryPort;
   threadAgents: ThreadAgentRepositoryPort;
   agents: AgentRegistryPort;
@@ -76,7 +78,7 @@ export async function handleAgentMentions(
     return false;
   }
   const afterSeq = lastHumanMessageSeq(deps.db, thread.id);
-  const pending = pendingReplyTargets(deps.db, thread.id);
+  const pending = await pendingReplyTargets(deps.persistence, deps.orgId, thread.id);
   const target = selectMentionTarget(mentioned, sender.agentId, {
     pending,
     hasTakenTurn: (agentId) => spokeSince(deps.db, thread.id, agentId, afterSeq),
@@ -84,7 +86,7 @@ export async function handleAgentMentions(
   if (target === undefined) {
     return false;
   }
-  const enqueued = enqueueThreadMessage(deps.db, {
+  const enqueued = await enqueueThreadMessage(deps.persistence, deps.orgId, {
     threadId: thread.id,
     threadSeq: answer.threadSeq,
     text: answer.text,
@@ -140,9 +142,13 @@ function lastHumanMessageSeq(db: OrgSqliteDb, threadId: string): number {
   return row?.value ?? 0;
 }
 
-function pendingReplyTargets(db: OrgSqliteDb, threadId: string): Set<string> {
+async function pendingReplyTargets(
+  persistence: PersistenceProvider,
+  orgId: string,
+  threadId: string,
+): Promise<Set<string>> {
   const targets = new Set<string>();
-  for (const item of listUndeliveredThreadMessages(db, threadId)) {
+  for (const item of await listUndeliveredThreadMessages(persistence, orgId, threadId)) {
     if (item.targetAgentId !== null) {
       targets.add(item.targetAgentId);
     }

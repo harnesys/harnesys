@@ -19,8 +19,10 @@ import {
   threadMessageQueueTable,
 } from '../org-sqlite/schema/index.ts';
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
 import type { SqliteRunStoreSession } from './run-append-context.ts';
 
@@ -51,6 +53,15 @@ function setup() {
   const db = drizzle(sqlite, { schema });
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
   const session: SqliteRunStoreSession = { kysely, kyselyReader: kysely, sqlite, db };
+  const orgSession: OrgSession = {
+    orgId: ORG_ID,
+    dialect: 'sqlite',
+    db,
+    sqlite,
+    kysely,
+    kyselyReader: kysely,
+  };
+  const persistence = sessionProvider(new Map([[ORG_ID, orgSession]]));
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
   const seed = (rec: RunRecord, orgId = ORG_ID): void => {
     lifecycle.runs.set(rec.runId, { ...rec });
@@ -81,8 +92,8 @@ function setup() {
       session,
       orgId,
       lifecycle,
-      enqueueReport: (input) => {
-        enqueueThreadMessage(db, input);
+      enqueueReport: async (input) => {
+        await enqueueThreadMessage(persistence, orgId, input);
       },
     });
   return { db, lifecycle, seed, queuedReports, recover, close: () => sqlite.close() };

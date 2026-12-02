@@ -6,11 +6,15 @@ import {
   type SessionHandle,
   type SteerMessage,
 } from 'harnesys';
-import type { ThreadQueueDrainResult } from '../../domain/thread/local-executor.port.ts';
+import type {
+  EnqueueLocalThreadMessageInput,
+  EnqueueLocalThreadMessageResult,
+  ThreadQueueDrainResult,
+} from '../../domain/thread/local-executor.port.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import {
   clearThreadMessageDelivered,
+  enqueueThreadMessage,
   listQueuedThreadMessages,
   listUndeliveredQueueThreadIds,
   listUndeliveredRunMessages,
@@ -18,11 +22,13 @@ import {
   markThreadMessageDelivered,
   type QueuedThreadMessage,
 } from '../org-sqlite/thread-message-queue.store.ts';
+import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { SendThreadMessageInput } from './org-runtime-runs.ts';
 import { sendThreadMessage } from './org-runtime-runs.ts';
 
 export interface ThreadQueueDrainerDeps {
-  db: OrgSqliteDb;
+  persistence: PersistenceProvider;
+  orgId: string;
   lifecycle: Pick<RunLifecycleStore, 'activeByThread' | 'get'>;
   send: (input: SendThreadMessageInput) => Promise<RunAcceptedResponse>;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
@@ -30,7 +36,8 @@ export interface ThreadQueueDrainerDeps {
 }
 
 export interface ThreadQueueRuntimeDeps {
-  db: OrgSqliteDb;
+  persistence: PersistenceProvider;
+  orgId: string;
   lifecycle: RunLifecycleStore;
   sessionFor: (threadId: string, agentId: string) => Promise<SessionHandle>;
   requestedSkills: Map<string, string[]>;
@@ -51,7 +58,8 @@ export function createThreadQueueDrainer(
     }
     const pending = drainThreadMessageQueue(
       {
-        db: runtime.db,
+        persistence: runtime.persistence,
+        orgId: runtime.orgId,
         lifecycle: runtime.lifecycle,
         onDelivered: runtime.onDelivered,
         ...(runtime.logger === undefined ? {} : { logger: runtime.logger }),
@@ -88,12 +96,13 @@ export function drainThreadQueueSoon(
     .catch(() => {});
 }
 
-export function sweepQueuedThreads(
-  db: OrgSqliteDb,
+export async function sweepQueuedThreads(
+  persistence: PersistenceProvider,
+  orgId: string,
   drain: (threadId: string) => Promise<ThreadQueueDrainResult>,
   kick: () => void,
-): void {
-  for (const threadId of listUndeliveredQueueThreadIds(db)) {
+): Promise<void> {
+  for (const threadId of await listUndeliveredQueueThreadIds(persistence, orgId)) {
     drainThreadQueueSoon(drain, kick, threadId);
   }
 }
@@ -102,13 +111,18 @@ export async function drainThreadMessageQueue(
   deps: ThreadQueueDrainerDeps,
   threadId: string,
 ): Promise<ThreadQueueDrainResult> {
-  const queued = listQueuedThreadMessages(deps.db, threadId);
+  const queued = await listQueuedThreadMessages(deps.persistence, deps.orgId, threadId);
   for (const item of queued) {
     if (item.targetRunId !== null) {
       if (await steeringTargetIsLive(deps, item.targetRunId)) {
         return { status: 'busy' };
       }
-      markThreadMessageDelivered(deps.db, item.itemId, new Date().toISOString());
+      await markThreadMessageDelivered(
+        deps.persistence,
+        deps.orgId,
+        item.itemId,
+        new Date().toISOString(),
+      );
       continue;
     }
     const active = await deps.lifecycle.activeByThread(threadId);
@@ -140,10 +154,15 @@ async function deliverQueuedThreadMessage(
 ): Promise<string | null> {
   const agentId = item.targetAgentId;
   if (agentId === null) {
-    clearThreadMessageDelivered(deps.db, item.itemId);
+    await clearThreadMessageDelivered(deps.persistence, deps.orgId, item.itemId);
     throw new ThreadValidationException(`queued message has no target agent: ${item.itemId}`);
   }
-  markThreadMessageDelivered(deps.db, item.itemId, new Date().toISOString());
+  await markThreadMessageDelivered(
+    deps.persistence,
+    deps.orgId,
+    item.itemId,
+    new Date().toISOString(),
+  );
   let accepted: RunAcceptedResponse;
   try {
     accepted = await deps.send({
@@ -158,7 +177,7 @@ async function deliverQueuedThreadMessage(
       ...(item.threadSeq !== null ? { triggerThreadSeq: item.threadSeq } : {}),
     });
   } catch (error) {
-    clearThreadMessageDelivered(deps.db, item.itemId);
+    await clearThreadMessageDelivered(deps.persistence, deps.orgId, item.itemId);
     if (isThreadBusyError(error)) {
       return null;
     }
@@ -189,22 +208,24 @@ export interface SteeringChannel {
   ack: (itemIds: string[]) => Promise<void>;
 }
 
-export function createSteeringChannel(db: OrgSqliteDb): SteeringChannel {
+export function createSteeringChannel(
+  persistence: PersistenceProvider,
+  orgId: string,
+): SteeringChannel {
   return {
-    steer: (threadId) => {
-      const items = listUndeliveredThreadMessages(db, threadId);
-      return Promise.resolve(items.map(steerMessageOf));
+    steer: async (threadId) => {
+      const items = await listUndeliveredThreadMessages(persistence, orgId, threadId);
+      return items.map(steerMessageOf);
     },
-    steerRun: (threadId, runId) => {
-      const items = listUndeliveredRunMessages(db, threadId, runId);
-      return Promise.resolve(items.map(steerMessageOf));
+    steerRun: async (threadId, runId) => {
+      const items = await listUndeliveredRunMessages(persistence, orgId, threadId, runId);
+      return items.map(steerMessageOf);
     },
-    ack: (itemIds) => {
+    ack: async (itemIds) => {
       const now = new Date().toISOString();
       for (const itemId of itemIds) {
-        markThreadMessageDelivered(db, itemId, now);
+        await markThreadMessageDelivered(persistence, orgId, itemId, now);
       }
-      return Promise.resolve();
     },
   };
 }
@@ -217,5 +238,27 @@ function steerMessageOf(item: QueuedThreadMessage): SteerMessage {
     ...(item.quote ? { quote: item.quote } : {}),
     ...(item.origin ? { origin: item.origin } : {}),
     ...(item.clientEventId ? { clientEventId: item.clientEventId } : {}),
+  };
+}
+
+export interface RuntimeQueueOps {
+  enqueueMessage(input: EnqueueLocalThreadMessageInput): Promise<EnqueueLocalThreadMessageResult>;
+  listThreadQueue(threadId: string, limit?: number): Promise<QueuedThreadMessage[]>;
+}
+
+export function queueOpsOf(
+  persistence: PersistenceProvider,
+  orgId: string,
+  drain: (threadId: string) => Promise<ThreadQueueDrainResult>,
+  kick: () => void,
+): RuntimeQueueOps {
+  return {
+    enqueueMessage: async (input) => {
+      const result = await enqueueThreadMessage(persistence, orgId, input);
+      drainThreadQueueSoon(drain, kick, input.threadId);
+      return result;
+    },
+    listThreadQueue: async (threadId, limit) =>
+      (await listQueuedThreadMessages(persistence, orgId, threadId)).slice(0, limit),
   };
 }

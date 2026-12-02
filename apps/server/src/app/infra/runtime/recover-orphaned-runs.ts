@@ -17,7 +17,7 @@ export interface RecoverOrphanedRunsDeps {
   session: RunStoreSession;
   orgId: string;
   lifecycle: RunLifecycleStore;
-  enqueueReport: (input: RecoveredRunReport) => void;
+  enqueueReport: (input: RecoveredRunReport) => void | Promise<void>;
   logger?: Logger;
 }
 
@@ -134,16 +134,16 @@ async function failChildren(
         ],
       })
       .catch(() => null);
-    reportFailedChild(deps, parent, child, reason);
+    await reportFailedChild(deps, parent, child, reason);
   }
 }
 
-function reportFailedChild(
+async function reportFailedChild(
   deps: RecoverOrphanedRunsDeps,
   parent: RunRecord,
   child: RunRecord,
   reason: string,
-): void {
+): Promise<void> {
   const parentAgentId = parent.agentId;
   if (parentAgentId === undefined || parentAgentId === '') {
     deps.logger?.warn(
@@ -152,7 +152,7 @@ function reportFailedChild(
     );
     return;
   }
-  deps.enqueueReport({
+  await deps.enqueueReport({
     threadId: child.threadId,
     text: backgroundReportTextOf({
       spawnId: child.runId,

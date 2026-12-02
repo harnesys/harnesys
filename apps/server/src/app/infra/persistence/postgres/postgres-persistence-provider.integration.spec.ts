@@ -140,6 +140,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0001_org_run_path',
       '0002_thread_agents_source_materializations',
       '0003_thread_log_deletions',
+      '0004_thread_message_queue',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -147,7 +148,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(3);
+    expect(second.rows).toHaveLength(4);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -164,7 +165,8 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'org_schema_migrations',
           'thread_agents',
           'source_materializations',
-          'thread_log_deletions'
+          'thread_log_deletions',
+          'thread_message_queue'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -176,6 +178,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'source_materializations',
       'thread_agents',
       'thread_log_deletions',
+      'thread_message_queue',
       'threads',
     ]);
 
@@ -197,11 +200,13 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'run_events_client_lookup_idx',
           'run_events_conversation_idx',
           'run_events_thread_run_idx',
-          'thread_log_deletions_thread_idx'
+          'thread_log_deletions_thread_idx',
+          'thread_message_queue_thread_idx',
+          'thread_message_queue_target_idx'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(15);
+    expect(indexes.rows).toHaveLength(17);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

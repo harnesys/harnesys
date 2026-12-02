@@ -693,19 +693,18 @@ Debt found while migrating, to close by P4:
 | Five session patterns for identity, machine, plugins, addons | `infra/*-session.ts`, `infra/addons/storage/*` | P4 |
 | Raw `openOrgSqlite` adapters that bypass the handle, reader, and transaction seam | addon repos, model quota, work executor | P4 |
 | `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
-| `org_id` is missing on `usage` and `thread_message_queue` (`runs`, `run_events`, and `event_claims` are scoped in P3c1; `thread_log_deletions` is scoped in threads phase 2b) | schema | P4 |
+| `org_id` is missing on `usage` (`runs`, `run_events`, and `event_claims` are scoped in P3c1; `thread_log_deletions` in threads phase 2b; `thread_message_queue` in threads phase 3a) | schema | P4 |
 | Run-event readers outside the converted run path (export, manager tail) do not filter by `org_id` yet | `infra/thread/*`, `manager-tail.adapter.ts` | P4 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
 | Run-event prepare hooks (usage pricing, compaction cursor lookup) still run through Drizzle on the SQLite session | `prepare-usage-events.ts`, `prepare-compaction-cursors.ts` | P4 |
-| Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `send-thread-message.use-case.ts:57`, `thread-message-queue.use-case.ts:55`, `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
+| Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
 | The worker-claim guard keeps a Drizzle parity oracle after orphan recovery moved to the Kysely form; the oracle retires with the Drizzle parity suite | `worker-claims.ts`, `kysely-parity.fixture.ts` | P4 |
 | The claim port is synchronous; `EventClaimAdapter` still uses Drizzle/`withOrgSqlite`, and ~25 call sites across claims, fleet, hosts, and placement await nothing today | `domain/fleet/event-claim.port.ts`, `infra/org-sqlite/event-claim.adapter.ts`, claim consumers | dedicated async-port slice after the threads work |
 | Source-materialization roots are read twice: the async thread repository uses the Kysely query, `AgentRegistryAdapter` still reads the same rows through Drizzle because its port is synchronous | `infra/persistence/source-roots.query.ts`, `infra/org-sqlite/source-roots.query.ts`, `infra/agent/agent-registry.adapter.ts` | agent-registry async slice |
 | `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources`, and `ThreadAgentRepositoryAdapter` still writes `thread_agents` through Drizzle without `org_id` | `postgres-migrations.ts`, `thread-agent-repository.adapter.ts` | agent-registry async slice |
 | `ThreadParticipantRepositoryPort`, `ThreadAgentRepositoryPort`, and the attachment repositories remain synchronous Drizzle; the thread repository's atomic units join them through the shared SQLite connection | `infra/thread/*-repository.adapter.ts` | P4 |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
-| Orphan recovery injects the child-report enqueue because the thread message queue is still Drizzle-backed | `recover-orphaned-runs.ts`, `thread-message-queue.store.ts` | P4 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
 
 Three memory debts are closed in P2: consolidation and reflection read their snapshot through
@@ -813,8 +812,9 @@ truncate, and remove; the worker-claim guard; and orphan recovery. Inserts into 
 supply the scope, and the worker-claim guard compares the claim org to the run org. The domain
 `RunRecord` shape is unchanged: `org_id` is the store's scope, not a record field.
 
-This is SQLite-only work. There is no Postgres provider yet, and the
-`usage`, `thread_log_deletions`, and `thread_message_queue` tables still lack `org_id` (P4).
+This is SQLite-only work. There is no Postgres provider yet, and the `usage` table still lacks
+`org_id` (P4); `thread_log_deletions` is scoped in threads phase 2b and `thread_message_queue` in
+threads phase 3a.
 Run-event readers outside the converted run path (thread history, export, manager tail) keep their
 thread/run-keyed queries until P4; their behavior is unchanged in the single-org SQLite file.
 
@@ -963,6 +963,26 @@ the column, backfills the org id of the opening org, and replaces the thread ind
 `(org_id, thread_id)`; the `OrgDB` table type; and Postgres migration
 `0003_thread_log_deletions`. Truncate and remove write the scope in the same transaction as the
 events.
+
+### 11.11 Threads phase 3a: queue and transcript write path
+
+`ThreadMessageQueueStore` and `ThreadTranscriptStore` are async and open the org through
+`PersistenceProvider`. Reads use `kyselyExecutorFor` (the transaction executor inside a unit of
+work, the WAL reader outside); writes use `transactionExecutorOf(orgId) ?? session.kysely`. Every
+query filters `org_id`. The queue keeps its `client_event_id` dedupe, `queued_at` FIFO order, the
+partial target unique index, and the composite FK to `run_events`.
+
+`SendThreadMessageUseCase` and `ThreadMessageQueueUseCase` wrap enqueue in
+`OrgTransactionPort.runInTransaction`. The enqueue store owns the unit: thread seq increment,
+`run_events` insert, conversation count, and queue rows. One transaction owner, no root Kysely
+inside the unit, and thread events are emitted after the transaction returns.
+
+SQLite `thread_message_queue` gains `org_id` from the fresh DDL and an idempotent open-time
+migration that backfills the opening org and replaces both indexes with org-prefixed versions.
+Postgres migration `0004_thread_message_queue` adds the table with the same columns, the composite
+`run_events` FK, and org-prefixed indexes. `target_agent_id` stays a plain text column in Postgres
+because `agents` is not in that schema yet. Orphan recovery awaits the injected enqueue; the
+reported payloads and deterministic `bg-report:<runId>` client event ids are unchanged.
 
 ## 12. Acceptance
 

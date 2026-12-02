@@ -16,6 +16,7 @@ export const threadMessageQueueTable = sqliteTable(
   'thread_message_queue',
   {
     itemId: text('item_id').primaryKey(),
+    orgId: text('org_id').notNull(),
     threadId: text('thread_id')
       .notNull()
       .references((): AnySQLiteColumn => threadsTable.id, { onDelete: 'cascade' }),
@@ -34,14 +35,18 @@ export const threadMessageQueueTable = sqliteTable(
     deliveredAt: text('delivered_at'),
   },
   (table) => ({
-    threadIdx: index('thread_message_queue_thread_idx').on(table.threadId, table.queuedAt),
+    threadIdx: index('thread_message_queue_thread_idx').on(
+      table.orgId,
+      table.threadId,
+      table.queuedAt,
+    ),
     eventRef: foreignKey({
       columns: [table.threadId, table.threadSeq],
       foreignColumns: [runEventsTable.threadId, runEventsTable.threadSeq],
       name: 'thread_message_queue_event_fk',
     }).onDelete('cascade'),
     targetIdx: uniqueIndex('thread_message_queue_target_idx')
-      .on(table.threadId, table.threadSeq, table.targetAgentId)
+      .on(table.orgId, table.threadId, table.threadSeq, table.targetAgentId)
       .where(sql`thread_seq IS NOT NULL AND target_agent_id IS NOT NULL`),
   }),
 );

@@ -3,6 +3,10 @@ import { describe, expect, test } from 'bun:test';
 import type { RunAcceptedResponse } from '@harnesys/contracts';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { RunRecord } from 'harnesys';
+import type { OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { createSteeringChannel, drainThreadMessageQueue } from '../runtime/org-runtime-queue.ts';
 import type { SendThreadMessageInput } from '../runtime/org-runtime-runs.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
@@ -13,35 +17,40 @@ import {
   deleteQueuedThreadMessage,
   enqueueThreadMessage,
   listQueuedThreadMessages,
+  listUndeliveredQueueThreadIds,
   markThreadMessageDelivered,
 } from './thread-message-queue.store.ts';
 
 interface TestHarness {
   sqlite: Database;
   db: OrgSqliteDb;
+  provider: PersistenceProvider;
   sends: SendThreadMessageInput[];
   busy: boolean;
   needsInput: boolean;
   drain: (threadId: string) => ReturnType<typeof drainThreadMessageQueue>;
 }
 
-function setup(): TestHarness {
+function setup(orgIds: readonly string[] = ['org-1']): TestHarness {
   const sqlite = new Database(':memory:');
   ensureOrgSchema((sql) => sqlite.exec(sql));
   const db = drizzle(sqlite, { schema });
-  db.insert(threadsTable)
-    .values({
-      id: 'thread-1',
-      orgId: 'org-1',
-      title: 't',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      lastReadAt: new Date().toISOString(),
-    })
-    .run();
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  const sessions = new Map<string, OrgSession>(
+    orgIds.map((orgId) => [
+      orgId,
+      { orgId, dialect: 'sqlite', db, sqlite, kysely, kyselyReader: kysely },
+    ]),
+  );
+  const provider = sessionProvider(sessions);
+  const firstOrg = orgIds[0];
+  if (firstOrg !== undefined) {
+    insertThread(db, 'thread-1', firstOrg);
+  }
   const harness: TestHarness = {
     sqlite,
     db,
+    provider,
     sends: [],
     busy: false,
     needsInput: false,
@@ -79,35 +88,70 @@ function setup(): TestHarness {
     });
   };
   harness.drain = (threadId) =>
-    drainThreadMessageQueue({ db, lifecycle, send, onDelivered: () => {} }, threadId);
+    drainThreadMessageQueue(
+      {
+        persistence: provider,
+        orgId: 'org-1',
+        lifecycle,
+        send,
+        onDelivered: () => {},
+      },
+      threadId,
+    );
   return harness;
 }
 
-function enqueue(harness: TestHarness, text: string, offsetMs = 0): string {
-  const result = enqueueThreadMessage(harness.db, {
-    threadId: 'thread-1',
+function insertThread(db: OrgSqliteDb, threadId: string, orgId: string): void {
+  db.insert(threadsTable)
+    .values({
+      id: threadId,
+      orgId,
+      title: 't',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      lastReadAt: new Date().toISOString(),
+    })
+    .run();
+}
+
+async function enqueue(
+  harness: TestHarness,
+  text: string,
+  options: { orgId?: string; threadId?: string; offsetMs?: number } = {},
+): Promise<string> {
+  const orgId = options.orgId ?? 'org-1';
+  const threadId = options.threadId ?? 'thread-1';
+  const result = await enqueueThreadMessage(harness.provider, orgId, {
+    threadId,
     text,
     targetAgentIds: ['agent-1'],
   });
   const id = result.itemIds[0] ?? '';
-  if (offsetMs > 0 && id !== '') {
+  if (options.offsetMs !== undefined && options.offsetMs > 0 && id !== '') {
     harness.sqlite
       .query('UPDATE thread_message_queue SET queued_at = ? WHERE item_id = ?')
-      .run(new Date(Date.now() + offsetMs).toISOString(), id);
+      .run(new Date(Date.now() + options.offsetMs).toISOString(), id);
   }
   return id;
+}
+
+function queueRowCount(harness: TestHarness): number {
+  const row = harness.sqlite.query('SELECT COUNT(*) AS count FROM thread_message_queue').get() as {
+    count: number;
+  };
+  return row.count;
 }
 
 describe('thread message queue', () => {
   test('drain delivers head as a run when idle and clears the queue', async () => {
     const h = setup();
-    enqueue(h, 'hello');
+    await enqueue(h, 'hello');
     const result = await h.drain('thread-1');
     expect(result).toEqual({ status: 'delivered', runId: 'run-1' });
     expect(h.sends).toHaveLength(1);
     expect(h.sends[0]?.text).toBe('hello');
     expect(h.sends[0]?.agentId).toBe('agent-1');
-    const items = listQueuedThreadMessages(h.db, 'thread-1');
+    const items = await listQueuedThreadMessages(h.provider, 'org-1', 'thread-1');
     expect(items).toHaveLength(0);
     expect(await h.drain('thread-1')).toEqual({ status: 'empty' });
   });
@@ -115,19 +159,19 @@ describe('thread message queue', () => {
   test('drain keeps the item queued with delivered_at unset while busy', async () => {
     const h = setup();
     h.busy = true;
-    enqueue(h, 'hello');
+    await enqueue(h, 'hello');
     const result = await h.drain('thread-1');
     expect(result).toEqual({ status: 'busy' });
     expect(h.sends).toHaveLength(0);
-    const items = listQueuedThreadMessages(h.db, 'thread-1');
+    const items = await listQueuedThreadMessages(h.provider, 'org-1', 'thread-1');
     expect(items).toHaveLength(1);
     expect(items[0]?.deliveredAt).toBeNull();
   });
 
   test('drain delivers items in FIFO order of queued_at', async () => {
     const h = setup();
-    enqueue(h, 'first');
-    enqueue(h, 'second', 50);
+    await enqueue(h, 'first');
+    await enqueue(h, 'second', { offsetMs: 50 });
     const result = await h.drain('thread-1');
     expect(result.status).toBe('delivered');
     expect(h.sends.map((s) => s.text)).toEqual(['first']);
@@ -137,68 +181,83 @@ describe('thread message queue', () => {
 
   test('delete removes undelivered item; duplicate clientEventId is idempotent', async () => {
     const h = setup();
-    const first = enqueueThreadMessage(h.db, {
+    const first = await enqueueThreadMessage(h.provider, 'org-1', {
       threadId: 'thread-1',
       text: 'one',
       clientEventId: 'ce-1',
     });
     expect(first.itemIds).toHaveLength(1);
-    const dup = enqueueThreadMessage(h.db, {
+    const dup = await enqueueThreadMessage(h.provider, 'org-1', {
       threadId: 'thread-1',
       text: 'one',
       clientEventId: 'ce-1',
     });
     expect(dup.itemIds).toHaveLength(0);
-    expect(listQueuedThreadMessages(h.db, 'thread-1')).toHaveLength(1);
-    const itemId = listQueuedThreadMessages(h.db, 'thread-1')[0]?.itemId ?? '';
-    expect(deleteQueuedThreadMessage(h.db, 'thread-1', itemId)).toHaveLength(1);
-    expect(deleteQueuedThreadMessage(h.db, 'thread-1', itemId)).toHaveLength(0);
-    expect(listQueuedThreadMessages(h.db, 'thread-1')).toHaveLength(0);
+    expect(await listQueuedThreadMessages(h.provider, 'org-1', 'thread-1')).toHaveLength(1);
+    const itemId =
+      (await listQueuedThreadMessages(h.provider, 'org-1', 'thread-1'))[0]?.itemId ?? '';
+    expect(await deleteQueuedThreadMessage(h.provider, 'org-1', 'thread-1', itemId)).toHaveLength(
+      1,
+    );
+    expect(await deleteQueuedThreadMessage(h.provider, 'org-1', 'thread-1', itemId)).toHaveLength(
+      0,
+    );
+    expect(await listQueuedThreadMessages(h.provider, 'org-1', 'thread-1')).toHaveLength(0);
   });
 
   test('steer returns undelivered items FIFO; ack marks them delivered', async () => {
     const h = setup();
-    enqueue(h, 'first');
-    enqueue(h, 'second', 50);
-    enqueue(h, 'delivered-already');
-    const deliveredItem = listQueuedThreadMessages(h.db, 'thread-1').find(
+    await enqueue(h, 'first');
+    await enqueue(h, 'second', { offsetMs: 50 });
+    await enqueue(h, 'delivered-already');
+    const deliveredItem = (await listQueuedThreadMessages(h.provider, 'org-1', 'thread-1')).find(
       (i) => i.text === 'delivered-already',
     );
-    markThreadMessageDelivered(h.db, deliveredItem?.itemId ?? '', new Date().toISOString());
-    const channel = createSteeringChannel(h.db);
+    await markThreadMessageDelivered(
+      h.provider,
+      'org-1',
+      deliveredItem?.itemId ?? '',
+      new Date().toISOString(),
+    );
+    const channel = createSteeringChannel(h.provider, 'org-1');
     const steered = await channel.steer('thread-1');
     expect(steered.map((m) => m.text)).toEqual(['first', 'second']);
     await channel.ack(steered.map((m) => m.itemId ?? ''));
-    const items = listQueuedThreadMessages(h.db, 'thread-1');
+    const items = await listQueuedThreadMessages(h.provider, 'org-1', 'thread-1');
     expect(items).toHaveLength(0);
   });
 
   test('steer with empty queue returns [] and marks nothing', async () => {
     const h = setup();
-    const channel = createSteeringChannel(h.db);
+    const channel = createSteeringChannel(h.provider, 'org-1');
     expect(await channel.steer('thread-1')).toEqual([]);
-    enqueue(h, 'later');
+    await enqueue(h, 'later');
     expect(await channel.steer('thread-2')).toEqual([]);
-    expect(listQueuedThreadMessages(h.db, 'thread-1')[0]?.deliveredAt).toBeNull();
+    expect(
+      (await listQueuedThreadMessages(h.provider, 'org-1', 'thread-1'))[0]?.deliveredAt,
+    ).toBeNull();
   });
 
   test('run-targeted messages reach only their run', async () => {
     const h = setup();
-    const thread = enqueueThreadMessage(h.db, { threadId: 'thread-1', text: 'user hello' });
+    const thread = await enqueueThreadMessage(h.provider, 'org-1', {
+      threadId: 'thread-1',
+      text: 'user hello',
+    });
     expect(thread.itemIds.length).toBeGreaterThan(0);
-    const runScoped = enqueueThreadMessage(h.db, {
+    const runScoped = await enqueueThreadMessage(h.provider, 'org-1', {
       threadId: 'thread-1',
       text: 'nudge for child',
       targetRunId: 'child-run-1',
       origin: 'agent',
     });
     expect(runScoped.itemIds.length).toBeGreaterThan(0);
-    enqueueThreadMessage(h.db, {
+    await enqueueThreadMessage(h.provider, 'org-1', {
       threadId: 'thread-1',
       text: '[background agent X finished] report',
       origin: 'agent',
     });
-    const channel = createSteeringChannel(h.db);
+    const channel = createSteeringChannel(h.provider, 'org-1');
     const rootItems = await channel.steer('thread-1');
     expect(rootItems.map((m) => m.text)).toEqual([
       'user hello',
@@ -214,8 +273,40 @@ describe('thread message queue', () => {
     const h = setup();
     h.busy = true;
     h.needsInput = true;
-    enqueue(h, 'hello');
+    await enqueue(h, 'hello');
     const result = await h.drain('thread-1');
     expect(result).toEqual({ status: 'busy', reason: 'pending_ask' });
+  });
+
+  test('another org cannot see, acknowledge, or delete the queued message', async () => {
+    const h = setup(['org-a', 'org-b']);
+    insertThread(h.db, 'thread-b', 'org-b');
+    await enqueue(h, 'for org a', { orgId: 'org-a' });
+    await enqueue(h, 'for org b', { orgId: 'org-b', threadId: 'thread-b' });
+
+    const orgA = await listQueuedThreadMessages(h.provider, 'org-a', 'thread-1');
+    const orgB = await listQueuedThreadMessages(h.provider, 'org-b', 'thread-b');
+    expect(orgA.map((item) => item.text)).toEqual(['for org a']);
+    expect(orgB.map((item) => item.text)).toEqual(['for org b']);
+    expect(await listQueuedThreadMessages(h.provider, 'org-b', 'thread-1')).toEqual([]);
+    expect(await listUndeliveredQueueThreadIds(h.provider, 'org-a')).toEqual(['thread-1']);
+
+    const itemId = orgA[0]?.itemId ?? '';
+    expect(await deleteQueuedThreadMessage(h.provider, 'org-b', 'thread-1', itemId)).toHaveLength(
+      0,
+    );
+    expect(await listQueuedThreadMessages(h.provider, 'org-a', 'thread-1')).toHaveLength(1);
+  });
+
+  test('deleting the thread cascades queued rows', async () => {
+    const h = setup();
+    await enqueue(h, 'cascade me');
+    h.sqlite.exec('PRAGMA foreign_keys = ON;');
+    expect(queueRowCount(h)).toBe(1);
+
+    h.db.delete(threadsTable).run();
+
+    expect(queueRowCount(h)).toBe(0);
+    expect(await listQueuedThreadMessages(h.provider, 'org-1', 'thread-1')).toEqual([]);
   });
 });

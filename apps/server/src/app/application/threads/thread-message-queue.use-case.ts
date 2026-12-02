@@ -1,7 +1,7 @@
 import { HttpException, Injectable } from '@harnesys/brix';
 import type { Attachment } from 'harnesys';
 import type { ThreadQueueEnqueueBody } from '../../api/rest/thread-message-queue.schema.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import {
   ThreadNotFoundException,
@@ -10,13 +10,13 @@ import {
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
 import type { QueuedThreadMessage } from '../../infra/org-sqlite/thread-message-queue.store.ts';
 import {
   deleteQueuedThreadMessage,
   enqueueThreadMessage,
   listQueuedThreadMessages,
 } from '../../infra/org-sqlite/thread-message-queue.store.ts';
+import { PersistenceProvider } from '../../infra/persistence/persistence-provider.ts';
 
 export interface ThreadMessageQueueResponse {
   items: QueuedThreadMessage[];
@@ -38,8 +38,9 @@ export interface ThreadMessageQueueItemRequest extends ThreadMessageQueueRequest
 @Injectable()
 export class ThreadMessageQueueUseCase {
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly persistence: PersistenceProvider,
     private readonly executor: LocalExecutorPort,
+    private readonly transactions: OrgTransactionPort,
     private readonly threads: ThreadRepositoryPort,
     private readonly threadAgents: ThreadAgentRepositoryPort,
   ) {}
@@ -51,28 +52,26 @@ export class ThreadMessageQueueUseCase {
       throw new ThreadValidationException('thread has no agent');
     }
     const uploaded = (request.body.attachments ?? []) as Attachment[];
-    withOrgSqlite(this.layout, request.orgId, (db) =>
-      db.transaction(
-        (tx) =>
-          enqueueThreadMessage(tx as OrgSqliteDb, {
-            threadId: request.threadId,
-            text: request.body.text,
-            targetAgentIds: [agentId],
-            ...(uploaded.length > 0 ? { attachments: uploaded } : {}),
-            ...(request.body.origin ? { origin: request.body.origin } : {}),
-            ...(request.body.clientEventId ? { clientEventId: request.body.clientEventId } : {}),
-            ...(request.body.quote ? { quote: request.body.quote } : {}),
-          }),
-        { behavior: 'immediate' },
-      ),
+    await this.transactions.runInTransaction(request.orgId, () =>
+      enqueueThreadMessage(this.persistence, request.orgId, {
+        threadId: request.threadId,
+        text: request.body.text,
+        targetAgentIds: [agentId],
+        ...(uploaded.length > 0 ? { attachments: uploaded } : {}),
+        ...(request.body.origin ? { origin: request.body.origin } : {}),
+        ...(request.body.clientEventId ? { clientEventId: request.body.clientEventId } : {}),
+        ...(request.body.quote ? { quote: request.body.quote } : {}),
+      }),
     );
     await this.executor.drainMessageQueue(request.orgId, request.threadId);
     return this.list(request);
   }
 
   async deliver(request: ThreadMessageQueueItemRequest): Promise<ThreadMessageQueueResponse> {
-    const queued = withOrgSqlite(this.layout, request.orgId, (db) =>
-      listQueuedThreadMessages(db, request.threadId),
+    const queued = await listQueuedThreadMessages(
+      this.persistence,
+      request.orgId,
+      request.threadId,
     );
     if (!queued.some((item) => item.itemId === request.itemId)) {
       throw new HttpException(
@@ -88,16 +87,17 @@ export class ThreadMessageQueueUseCase {
     return this.list(request);
   }
 
-  list(request: ThreadMessageQueueRequest): Promise<ThreadMessageQueueResponse> {
-    const items = withOrgSqlite(this.layout, request.orgId, (db) =>
-      listQueuedThreadMessages(db, request.threadId),
-    );
-    return Promise.resolve({ items });
+  async list(request: ThreadMessageQueueRequest): Promise<ThreadMessageQueueResponse> {
+    const items = await listQueuedThreadMessages(this.persistence, request.orgId, request.threadId);
+    return { items };
   }
 
   async remove(request: ThreadMessageQueueItemRequest): Promise<void> {
-    const removed = withOrgSqlite(this.layout, request.orgId, (db) =>
-      deleteQueuedThreadMessage(db, request.threadId, request.itemId),
+    const removed = await deleteQueuedThreadMessage(
+      this.persistence,
+      request.orgId,
+      request.threadId,
+      request.itemId,
     );
     if (removed.length === 0) {
       throw new HttpException(

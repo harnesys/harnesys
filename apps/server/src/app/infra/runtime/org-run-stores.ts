@@ -149,6 +149,7 @@ export function createOrgRunStores(
               {
                 orgId: deps.orgId,
                 db: session.db,
+                persistence: deps.persistence,
                 threads: deps.threads,
                 threadAgents: deps.threadAgents,
                 agents: deps.agents,

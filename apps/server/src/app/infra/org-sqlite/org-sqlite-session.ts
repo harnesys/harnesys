@@ -25,6 +25,7 @@ import { configureSqlite, configureSqliteReader } from '../sqlite/configure-sqli
 import { ensureOrgSchema } from './org-sql-ensure.ts';
 import { migrateRunPathOrgId } from './org-sql-run-org.ts';
 import { migrateThreadLogDeletionsOrgId } from './org-sql-thread-log-deletions.ts';
+import { migrateThreadMessageQueueOrgId } from './org-sql-thread-message-queue.ts';
 import * as knowledgeSchema from './schema/index.ts';
 
 export const orgSqliteKnowledgeSchema = knowledgeSchema;
@@ -67,6 +68,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): voi
   const all = (sql: string): { name: string }[] => sqlite.query(sql).all() as { name: string }[];
   migrateRunPathOrgId(exec, all, orgId);
   migrateThreadLogDeletionsOrgId(exec, all, orgId);
+  migrateThreadMessageQueueOrgId(exec, all, orgId);
   ensureOrgSchema(exec, all);
   ensuredOrgPaths.add(path);
 }

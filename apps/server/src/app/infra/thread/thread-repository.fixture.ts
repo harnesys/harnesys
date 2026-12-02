@@ -275,6 +275,7 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
         .insert(threadMessageQueueTable)
         .values({
           itemId: 'q-1',
+          orgId: ORG_1,
           threadId,
           threadSeq: 1,
           targetAgentId: AGENT_A,

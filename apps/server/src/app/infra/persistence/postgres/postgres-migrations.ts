@@ -146,10 +146,40 @@ const ORG_THREAD_LOG_DELETIONS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_THREAD_MESSAGE_QUEUE_MIGRATION: PostgresMigration = {
+  version: '0004_thread_message_queue',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS thread_message_queue (
+  item_id text PRIMARY KEY,
+  org_id text NOT NULL,
+  thread_id text NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  thread_seq integer,
+  target_agent_id text,
+  text text,
+  attachments text,
+  origin text,
+  client_event_id text,
+  mode text,
+  quote text,
+  target_run_id text,
+  queued_at text NOT NULL,
+  delivered_at text,
+  FOREIGN KEY (thread_id, thread_seq)
+    REFERENCES run_events(thread_id, thread_seq) ON DELETE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS thread_message_queue_thread_idx
+  ON thread_message_queue(org_id, thread_id, queued_at)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS thread_message_queue_target_idx
+  ON thread_message_queue(org_id, thread_id, thread_seq, target_agent_id)
+  WHERE thread_seq IS NOT NULL AND target_agent_id IS NOT NULL`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
   ORG_THREAD_LOG_DELETIONS_MIGRATION,
+  ORG_THREAD_MESSAGE_QUEUE_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

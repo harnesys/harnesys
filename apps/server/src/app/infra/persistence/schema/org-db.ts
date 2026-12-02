@@ -87,6 +87,23 @@ export interface ThreadLogDeletionsTable {
   deleted_at: number;
 }
 
+export interface ThreadMessageQueueTable {
+  item_id: string;
+  org_id: string;
+  thread_id: string;
+  thread_seq: number | null;
+  target_agent_id: string | null;
+  text: string | null;
+  attachments: string | null;
+  origin: string | null;
+  client_event_id: string | null;
+  mode: string | null;
+  quote: string | null;
+  target_run_id: string | null;
+  queued_at: string;
+  delivered_at: string | null;
+}
+
 export interface ThreadAgentsTable {
   org_id: Generated<string>;
   thread_id: string;
@@ -116,5 +133,6 @@ export interface OrgDB {
   threads: ThreadsTable;
   thread_agents: ThreadAgentsTable;
   thread_log_deletions: ThreadLogDeletionsTable;
+  thread_message_queue: ThreadMessageQueueTable;
   source_materializations: SourceMaterializationsTable;
 }

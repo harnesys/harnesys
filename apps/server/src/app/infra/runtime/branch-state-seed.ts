@@ -10,11 +10,11 @@ import { collectInheritedEvents, seedMessagesFromEvents } from '../../domain/thr
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import type { GroupHistoryCoverage } from '../../domain/thread/thread-policy.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import {
   latestDeliveredThreadMessage,
   type QueuedThreadMessage,
 } from '../org-sqlite/thread-message-queue.store.ts';
+import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { sliceThreadHistory, threadSliceOptsOf } from './thread-history-slice.ts';
 import { threadSessionKey } from './thread-session-key.ts';
 import type { ThreadSessionRef } from './wait-ticker.ts';
@@ -27,7 +27,7 @@ export function groupHistoryCoverageOf(state: RuntimeState): GroupHistoryCoverag
 
 export interface BranchSeedDeps {
   orgId: string;
-  db?: OrgSqliteDb;
+  persistence?: PersistenceProvider;
   sessions: Map<string, ThreadSessionRef>;
   threads: ThreadRepositoryPort;
   events: RunEventStore;
@@ -110,10 +110,12 @@ export function createBranchSeed(deps: BranchSeedDeps) {
     runId: string | null,
     agentId?: string,
   ): Promise<void> {
-    if (!deps.db) {
+    if (!deps.persistence) {
       return;
     }
-    const trigger = agentId ? latestDeliveredThreadMessage(deps.db, thread.id, agentId) : null;
+    const trigger = agentId
+      ? await latestDeliveredThreadMessage(deps.persistence, deps.orgId, thread.id, agentId)
+      : null;
     const before = trigger?.threadSeq ?? thread.lastThreadSeq + 1;
     const activeRunId = await activeRunIdOf(thread.id);
     const events = await deps.events.listByThread(thread.id);

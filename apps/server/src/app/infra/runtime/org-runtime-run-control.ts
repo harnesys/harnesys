@@ -1,3 +1,4 @@
+import type { Logger } from '@harnesys/brix';
 import { BACKGROUND_AGENT_ORIGIN, threadEventText } from '@harnesys/studio-shared';
 import type {
   BackgroundSpawnHandle,
@@ -8,8 +9,9 @@ import type {
   SessionEvent,
   SpawnEffectsJournal,
 } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import type { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
+import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { blockedTextOf, capsTextOf, effectsTextOf } from './spawn-report-format.ts';
 
 const TAIL_EVENTS = 240;
@@ -21,7 +23,8 @@ const NO_RUNNING_AGENT = 'no running background agent with this spawnId in this 
 interface OrgRunControlInput {
   engine: RunEngine;
   events: RunEventStore;
-  db: OrgSqliteDb;
+  persistence: PersistenceProvider;
+  orgId: string;
 }
 
 function recordOf(value: unknown): Record<string, unknown> | null {
@@ -174,7 +177,12 @@ async function statusHandleOf(
   return statusOfHandle(handle, tail);
 }
 
-export function createOrgRunControl({ engine, events, db }: OrgRunControlInput): RunToolControl {
+export function createOrgRunControl({
+  engine,
+  events,
+  persistence,
+  orgId,
+}: OrgRunControlInput): RunToolControl {
   return {
     status: (threadId, spawnId) => {
       const handles = engine.backgroundListByThread(threadId);
@@ -186,7 +194,7 @@ export function createOrgRunControl({ engine, events, db }: OrgRunControlInput):
       if (runningHandleOf(engine, threadId, spawnId) === null) {
         return { ok: false, error: NO_RUNNING_AGENT };
       }
-      const result = enqueueThreadMessage(db, {
+      const result = await enqueueThreadMessage(persistence, orgId, {
         threadId,
         text,
         origin: 'agent',
@@ -230,34 +238,64 @@ interface BackgroundReportEnqueueInput {
   caps?: string[];
 }
 
-interface BackgroundSpawnFailure {
+export interface BackgroundSpawnFailure {
   threadId: string;
   spawnId: string;
   code: string;
   message: string;
 }
 
+export function emitSpawnFailure(
+  events: ThreadEventsPort | undefined,
+  orgId: string,
+  failure: BackgroundSpawnFailure,
+): void {
+  events?.emit(orgId, {
+    type: 'failed',
+    threadId: failure.threadId,
+    runId: failure.spawnId,
+    message: `${failure.code}: ${failure.message}`,
+    at: new Date().toISOString(),
+  });
+}
+
+export interface BackgroundReportDeps {
+  persistence: PersistenceProvider;
+  orgId: string;
+  onQueued?: (threadId: string) => void;
+  onSpawnFailed?: (failure: BackgroundSpawnFailure) => void;
+  logger?: Logger;
+}
+
 export function createBackgroundReportFn(
-  db: OrgSqliteDb,
-  onQueued?: (threadId: string) => void,
-  onSpawnFailed?: (failure: BackgroundSpawnFailure) => void,
+  deps: BackgroundReportDeps,
 ): (input: BackgroundReportEnqueueInput) => void {
   return (input) => {
     if (input.error !== undefined && input.error.code !== 'spawn_aborted') {
-      onSpawnFailed?.({
+      deps.onSpawnFailed?.({
         threadId: input.threadId,
         spawnId: input.spawnId,
         code: input.error.code,
         message: input.error.message,
       });
     }
-    enqueueThreadMessage(db, {
+    void enqueueThreadMessage(deps.persistence, deps.orgId, {
       threadId: input.threadId,
       text: backgroundReportTextOf(input),
       origin: BACKGROUND_AGENT_ORIGIN,
       targetAgentIds: [input.parentAgentId],
-    });
-    onQueued?.(input.threadId);
+    })
+      .then(() => deps.onQueued?.(input.threadId))
+      .catch((error: unknown) => {
+        deps.logger?.child('background-report').warn(
+          {
+            threadId: input.threadId,
+            spawnId: input.spawnId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'background report enqueue failed',
+        );
+      });
   };
 }
 

@@ -102,8 +102,8 @@ export interface OrgRuntime {
   feed: RunEventFeed;
   sessionFor(threadId: string, agentId: string): Promise<SessionHandle>;
   send(input: OrgRuntimeSendInput): Promise<RunAcceptedResponse>;
-  enqueueMessage(input: EnqueueLocalThreadMessageInput): EnqueueLocalThreadMessageResult;
-  listThreadQueue(threadId: string, limit?: number): QueuedThreadMessage[];
+  enqueueMessage(input: EnqueueLocalThreadMessageInput): Promise<EnqueueLocalThreadMessageResult>;
+  listThreadQueue(threadId: string, limit?: number): Promise<QueuedThreadMessage[]>;
   compact(
     threadId: string,
     signal?: AbortSignal,

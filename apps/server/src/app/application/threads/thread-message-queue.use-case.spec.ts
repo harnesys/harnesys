@@ -8,17 +8,33 @@ import type { ThreadQueueDrainResult } from '../../domain/thread/local-executor.
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { withOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
 import { enqueueThreadMessage } from '../../infra/org-sqlite/thread-message-queue.store.ts';
+import { PersistenceProvider } from '../../infra/persistence/persistence-provider.ts';
+import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../../infra/persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../../infra/persistence/transaction/org-transaction.store.ts';
 import { StubLayout } from '../../infra/runtime/prepare-org-target.fixtures.ts';
-import { MemoryThreadMembers, MemoryThreads } from './thread.fakes.ts';
+import { MemoryThreadMembers, MemoryThreads, memoryThread } from './thread.fakes.ts';
 import { ThreadMessageQueueUseCase } from './thread-message-queue.use-case.ts';
 
-function queueUseCase(layout: TempLayout, executor: LocalExecutorPort): ThreadMessageQueueUseCase {
-  return new ThreadMessageQueueUseCase(
-    layout,
+interface QueueHarness {
+  useCase: ThreadMessageQueueUseCase;
+  provider: PersistenceProvider;
+  threads: MemoryThreads;
+  members: MemoryThreadMembers;
+}
+
+function queueUseCase(layout: TempLayout, executor: LocalExecutorPort): QueueHarness {
+  const provider = new SqlitePersistenceProvider(layout);
+  const threads = new MemoryThreads();
+  const members = new MemoryThreadMembers();
+  const useCase = new ThreadMessageQueueUseCase(
+    provider,
     executor,
-    new MemoryThreads(),
-    new MemoryThreadMembers(),
+    new OrgTransactionStore(provider, new RecordingLogger()),
+    threads,
+    members,
   );
+  return { useCase, provider, threads, members };
 }
 
 function seedThread(layout: TempLayout, orgId: string, threadId: string): void {
@@ -29,6 +45,10 @@ function seedThread(layout: TempLayout, orgId: string, threadId: string): void {
     raw.exec(
       `INSERT OR IGNORE INTO threads (id, org_id, title, kind, metadata, created_at, updated_at, last_read_at)
        VALUES ('${threadId}', '${orgId}', 't', 'chat', '{}', datetime('now'), datetime('now'), datetime('now'))`,
+    );
+    raw.exec(
+      `INSERT OR IGNORE INTO agents (id, org_id, name, role, instructions, model, created_at, updated_at)
+       VALUES ('agent-1', '${orgId}', 'agent-1', 'agent', '', 'model', datetime('now'), datetime('now'))`,
     );
   } finally {
     raw.close();
@@ -86,11 +106,9 @@ afterAll(() => {
 describe('thread message queue deliver', () => {
   test('deliver on busy running run keeps the item queued for steering', async () => {
     const stub: ExecutorStub = { drain: { status: 'busy' } };
-    const useCase = queueUseCase(layout, new StubExecutor(stub));
+    const { useCase, provider } = queueUseCase(layout, new StubExecutor(stub));
     seedThread(layout, 'org-1', 'thread-1');
-    withOrgSqlite(layout, 'org-1', (db) => {
-      enqueueThreadMessage(db, { threadId: 'thread-1', text: 'steer me' });
-    });
+    await enqueueThreadMessage(provider, 'org-1', { threadId: 'thread-1', text: 'steer me' });
     const queued = await useCase.list({ orgId: 'org-1', threadId: 'thread-1' });
     await useCase.deliver({
       orgId: 'org-1',
@@ -103,7 +121,7 @@ describe('thread message queue deliver', () => {
 
   test('deliver with unknown item returns 404', async () => {
     const stub: ExecutorStub = { drain: { status: 'busy' } };
-    const useCase = queueUseCase(layout, new StubExecutor(stub));
+    const { useCase } = queueUseCase(layout, new StubExecutor(stub));
     const error = await useCase
       .deliver({ orgId: 'org-1', threadId: 'thread-1', itemId: 'missing' })
       .catch((e: unknown) => e);
@@ -113,17 +131,45 @@ describe('thread message queue deliver', () => {
 
   test('needs_input run returns 409 pending_ask', async () => {
     const stub: ExecutorStub = { drain: { status: 'busy', reason: 'pending_ask' } };
-    const useCase = queueUseCase(layout, new StubExecutor(stub));
+    const { useCase, provider } = queueUseCase(layout, new StubExecutor(stub));
     seedThread(layout, 'org-1', 'thread-1');
-    withOrgSqlite(layout, 'org-1', (db) => {
-      enqueueThreadMessage(db, { threadId: 'thread-1', text: 'hold' });
-    });
+    await enqueueThreadMessage(provider, 'org-1', { threadId: 'thread-1', text: 'hold' });
     const items = await useCase.list({ orgId: 'org-1', threadId: 'thread-1' });
     const itemId = items.items[0]?.itemId ?? '';
     const error = await useCase
       .deliver({ orgId: 'org-1', threadId: 'thread-1', itemId })
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HttpException);
-    expect((error as HttpException).errorCode).toBe('pending_ask');
+    expect(error as HttpException).toHaveProperty('errorCode', 'pending_ask');
+  });
+});
+
+describe('thread message queue enqueue', () => {
+  test('stores FIFO, dedupes the client event id, and defers while busy', async () => {
+    const stub: ExecutorStub = { drain: { status: 'busy' } };
+    const { useCase, threads, members } = queueUseCase(layout, new StubExecutor(stub));
+    seedThread(layout, 'org-fifo', 'thread-fifo');
+    threads.seed(memoryThread({ id: 'thread-fifo', orgId: 'org-fifo' }));
+    members.ensure('org-fifo', 'thread-fifo', 'agent-1');
+
+    await useCase.enqueue({
+      orgId: 'org-fifo',
+      threadId: 'thread-fifo',
+      body: { text: 'first', clientEventId: 'ce-1' },
+    });
+    await useCase.enqueue({
+      orgId: 'org-fifo',
+      threadId: 'thread-fifo',
+      body: { text: 'second', clientEventId: 'ce-2' },
+    });
+    await useCase.enqueue({
+      orgId: 'org-fifo',
+      threadId: 'thread-fifo',
+      body: { text: 'first', clientEventId: 'ce-1' },
+    });
+
+    const queued = await useCase.list({ orgId: 'org-fifo', threadId: 'thread-fifo' });
+    expect(queued.items.map((item) => item.text)).toEqual(['first', 'second']);
+    expect(queued.items).toHaveLength(2);
   });
 });

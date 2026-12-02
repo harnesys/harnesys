@@ -4,8 +4,11 @@ import { parseThreadEventText } from '@harnesys/studio-shared';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { SessionEvent } from 'harnesys';
 import { CREATE_THREAD_MESSAGE_QUEUE_SQL } from '../org-sqlite/org-sql.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
 import {
   backgroundReportTextOf,
   createBackgroundReportFn,
@@ -185,9 +188,24 @@ describe('createBackgroundReportFn spawn failure signal', () => {
   function reportFn() {
     const sqlite = new Database(':memory:');
     sqlite.exec(CREATE_THREAD_MESSAGE_QUEUE_SQL);
-    const db = drizzle(sqlite, { schema }) as OrgSqliteDb;
+    const db = drizzle(sqlite, { schema });
+    const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+    const orgId = 'org-1';
+    const session: OrgSession = {
+      orgId,
+      dialect: 'sqlite',
+      db,
+      sqlite,
+      kysely,
+      kyselyReader: kysely,
+    };
+    const persistence = sessionProvider(new Map([[orgId, session]]));
     const failures: Failure[] = [];
-    const report = createBackgroundReportFn(db, undefined, (failure) => failures.push(failure));
+    const report = createBackgroundReportFn({
+      persistence,
+      orgId,
+      onSpawnFailed: (failure) => failures.push(failure),
+    });
     return { report, failures };
   }
 

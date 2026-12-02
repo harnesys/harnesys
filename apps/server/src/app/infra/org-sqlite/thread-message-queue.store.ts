@@ -1,25 +1,14 @@
 import type { MessageQuote } from '@harnesys/contracts';
-import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { Attachment } from 'harnesys';
-import type { OrgSqliteDb } from './org-sqlite-session.ts';
-import { runEventsTable, threadMessageQueueTable } from './schema/index.ts';
+import type { Kysely, Transaction } from 'kysely';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
+import { mapQueueRow, type QueuedThreadMessage } from './thread-message-queue.row.ts';
 import { appendPeopleMessage } from './thread-transcript.store.ts';
 
-export interface QueuedThreadMessage {
-  itemId: string;
-  threadId: string;
-  threadSeq: number | null;
-  targetAgentId: string | null;
-  targetRunId: string | null;
-  text: string;
-  attachments: Attachment[] | null;
-  origin: string | null;
-  clientEventId: string | null;
-  mode: string | null;
-  quote: MessageQuote | null;
-  queuedAt: string;
-  deliveredAt: string | null;
-}
+export type { QueuedThreadMessage } from './thread-message-queue.row.ts';
 
 export interface EnqueueThreadMessageInput {
   threadId: string;
@@ -42,90 +31,98 @@ export interface EnqueueThreadMessageResult {
   duplicate: boolean;
 }
 
-function insertTargets(
-  tx: OrgSqliteDb,
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+function writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+  return transactionExecutorOf(orgId) ?? session.kysely;
+}
+
+async function insertTargets(
+  executor: OrgExecutor,
+  orgId: string,
   input: EnqueueThreadMessageInput,
   targets: string[],
   threadSeq: number,
-): string[] {
+): Promise<string[]> {
   const itemIds: string[] = [];
   for (const targetAgentId of targets) {
-    const inserted = tx
-      .insert(threadMessageQueueTable)
+    const inserted = await executor
+      .insertInto('thread_message_queue')
       .values({
-        itemId: crypto.randomUUID(),
-        threadId: input.threadId,
-        threadSeq,
-        targetAgentId,
-        ...(input.mode ? { mode: input.mode } : {}),
-        queuedAt: new Date().toISOString(),
+        item_id: crypto.randomUUID(),
+        org_id: orgId,
+        thread_id: input.threadId,
+        thread_seq: threadSeq,
+        target_agent_id: targetAgentId,
+        mode: input.mode ? input.mode : null,
+        queued_at: new Date().toISOString(),
       })
-      .onConflictDoNothing()
-      .returning({ itemId: threadMessageQueueTable.itemId })
-      .get();
-    if (inserted) {
-      itemIds.push(inserted.itemId);
+      .onConflict((conflict) => conflict.doNothing())
+      .returning('item_id')
+      .executeTakeFirst();
+    if (inserted !== undefined) {
+      itemIds.push(inserted.item_id);
     }
   }
   return itemIds;
 }
 
-function enqueueSingle(
-  tx: OrgSqliteDb,
+async function enqueueSingle(
+  executor: OrgExecutor,
+  orgId: string,
   input: EnqueueThreadMessageInput,
-): EnqueueThreadMessageResult {
-  const duplicate =
-    input.clientEventId &&
-    tx
-      .select({ itemId: threadMessageQueueTable.itemId })
-      .from(threadMessageQueueTable)
-      .where(
-        and(
-          eq(threadMessageQueueTable.threadId, input.threadId),
-          eq(threadMessageQueueTable.clientEventId, input.clientEventId),
-        ),
-      )
-      .get();
-  if (duplicate) {
+): Promise<EnqueueThreadMessageResult> {
+  const duplicate = input.clientEventId
+    ? await executor
+        .selectFrom('thread_message_queue')
+        .select('item_id')
+        .where('org_id', '=', orgId)
+        .where('thread_id', '=', input.threadId)
+        .where('client_event_id', '=', input.clientEventId)
+        .executeTakeFirst()
+    : undefined;
+  if (duplicate !== undefined) {
     return { threadSeq: null, itemIds: [], duplicate: true };
   }
-  const inserted = tx
-    .insert(threadMessageQueueTable)
+  const inserted = await executor
+    .insertInto('thread_message_queue')
     .values({
-      itemId: crypto.randomUUID(),
-      threadId: input.threadId,
-      ...(input.threadSeq !== undefined && input.threadSeq !== null
-        ? { threadSeq: input.threadSeq }
-        : {}),
+      item_id: crypto.randomUUID(),
+      org_id: orgId,
+      thread_id: input.threadId,
+      thread_seq: input.threadSeq ?? null,
       text: input.text,
-      ...(input.attachments ? { attachments: JSON.stringify(input.attachments) } : {}),
-      ...(input.origin ? { origin: input.origin } : {}),
-      ...(input.clientEventId ? { clientEventId: input.clientEventId } : {}),
-      ...(input.mode ? { mode: input.mode } : {}),
-      ...(input.quote ? { quote: JSON.stringify(input.quote) } : {}),
-      ...(input.targetRunId ? { targetRunId: input.targetRunId } : {}),
-      ...(input.targetAgentIds?.[0] ? { targetAgentId: input.targetAgentIds[0] } : {}),
-      queuedAt: new Date().toISOString(),
+      attachments: input.attachments ? JSON.stringify(input.attachments) : null,
+      origin: input.origin ? input.origin : null,
+      client_event_id: input.clientEventId ? input.clientEventId : null,
+      mode: input.mode ? input.mode : null,
+      quote: input.quote ? JSON.stringify(input.quote) : null,
+      target_run_id: input.targetRunId ? input.targetRunId : null,
+      target_agent_id: input.targetAgentIds?.[0] ? input.targetAgentIds[0] : null,
+      queued_at: new Date().toISOString(),
     })
-    .onConflictDoNothing()
-    .returning({ itemId: threadMessageQueueTable.itemId })
-    .get();
+    .onConflict((conflict) => conflict.doNothing())
+    .returning('item_id')
+    .executeTakeFirst();
   return {
     threadSeq: null,
-    itemIds: inserted ? [inserted.itemId] : [],
-    duplicate: !inserted,
+    itemIds: inserted === undefined ? [] : [inserted.item_id],
+    duplicate: inserted === undefined,
   };
 }
 
-export function enqueueThreadMessage(
-  tx: OrgSqliteDb,
+export async function enqueueThreadMessage(
+  persistence: PersistenceProvider,
+  orgId: string,
   input: EnqueueThreadMessageInput,
-): EnqueueThreadMessageResult {
+): Promise<EnqueueThreadMessageResult> {
+  const session = await persistence.openOrg(orgId);
+  const executor = writeExecutor(orgId, session);
   if (!input.threadScoped) {
-    return enqueueSingle(tx, input);
+    return enqueueSingle(executor, orgId, input);
   }
   const targets = input.targetAgentIds ?? [];
-  const people = appendPeopleMessage(tx, {
+  const people = await appendPeopleMessage(persistence, orgId, {
     threadId: input.threadId,
     text: input.text,
     attachments: input.attachments ?? null,
@@ -139,208 +136,170 @@ export function enqueueThreadMessage(
   }
   return {
     threadSeq: people.threadSeq,
-    itemIds: insertTargets(tx, input, targets, people.threadSeq),
+    itemIds: await insertTargets(executor, orgId, input, targets, people.threadSeq),
     duplicate: false,
   };
 }
 
-function selectQueued(db: OrgSqliteDb, threadId: string) {
-  return db
-    .select({ queue: threadMessageQueueTable, event: runEventsTable })
-    .from(threadMessageQueueTable)
-    .leftJoin(
-      runEventsTable,
-      and(
-        eq(runEventsTable.threadId, threadMessageQueueTable.threadId),
-        eq(runEventsTable.threadSeq, threadMessageQueueTable.threadSeq),
-      ),
+function queuedSelect(executor: OrgExecutor, orgId: string, threadId: string) {
+  return executor
+    .selectFrom('thread_message_queue as queue')
+    .leftJoin('run_events as event', (join) =>
+      join
+        .onRef('event.thread_id', '=', 'queue.thread_id')
+        .onRef('event.thread_seq', '=', 'queue.thread_seq'),
     )
-    .where(
-      and(
-        eq(threadMessageQueueTable.threadId, threadId),
-        isNull(threadMessageQueueTable.deliveredAt),
-      ),
-    )
-    .orderBy(asc(threadMessageQueueTable.queuedAt));
+    .select([
+      'queue.item_id',
+      'queue.thread_id',
+      'queue.thread_seq',
+      'queue.target_agent_id',
+      'queue.target_run_id',
+      'queue.text',
+      'queue.attachments',
+      'queue.origin',
+      'queue.client_event_id',
+      'queue.mode',
+      'queue.quote',
+      'queue.queued_at',
+      'queue.delivered_at',
+      'event.metadata as event_metadata',
+    ])
+    .where('queue.org_id', '=', orgId)
+    .where('queue.thread_id', '=', threadId);
 }
 
-export function listQueuedThreadMessages(
-  db: OrgSqliteDb,
+export async function listQueuedThreadMessages(
+  persistence: PersistenceProvider,
+  orgId: string,
   threadId: string,
   targetAgentId?: string,
-): QueuedThreadMessage[] {
-  return selectQueued(db, threadId)
-    .all()
-    .map(mapRow)
-    .filter((item) => targetAgentId === undefined || item.targetAgentId === targetAgentId);
+): Promise<QueuedThreadMessage[]> {
+  const session = await persistence.openOrg(orgId);
+  const filtered = queuedSelect(kyselyExecutorFor(orgId, session), orgId, threadId).where(
+    'queue.delivered_at',
+    'is',
+    null,
+  );
+  const rows = await (targetAgentId === undefined
+    ? filtered
+    : filtered.where('queue.target_agent_id', '=', targetAgentId)
+  )
+    .orderBy('queue.queued_at', 'asc')
+    .execute();
+  return rows.map(mapQueueRow);
 }
 
-export function listUndeliveredThreadMessages(
-  db: OrgSqliteDb,
+export async function listUndeliveredThreadMessages(
+  persistence: PersistenceProvider,
+  orgId: string,
   threadId: string,
-): QueuedThreadMessage[] {
-  return listQueuedThreadMessages(db, threadId).filter((item) => item.targetRunId === null);
+): Promise<QueuedThreadMessage[]> {
+  return (await listQueuedThreadMessages(persistence, orgId, threadId)).filter(
+    (item) => item.targetRunId === null,
+  );
 }
 
-export function listUndeliveredRunMessages(
-  db: OrgSqliteDb,
+export async function listUndeliveredRunMessages(
+  persistence: PersistenceProvider,
+  orgId: string,
   threadId: string,
   runId: string,
-): QueuedThreadMessage[] {
-  return listQueuedThreadMessages(db, threadId).filter((item) => item.targetRunId === runId);
+): Promise<QueuedThreadMessage[]> {
+  return (await listQueuedThreadMessages(persistence, orgId, threadId)).filter(
+    (item) => item.targetRunId === runId,
+  );
 }
 
-export function getQueuedThreadMessage(
-  db: OrgSqliteDb,
+export async function getQueuedThreadMessage(
+  persistence: PersistenceProvider,
+  orgId: string,
   threadId: string,
   itemId: string,
-): QueuedThreadMessage | null {
-  const rows = selectQueued(db, threadId)
-    .all()
-    .map(mapRow)
-    .filter((item) => item.itemId === itemId);
-  return rows[0] ?? null;
+): Promise<QueuedThreadMessage | null> {
+  const session = await persistence.openOrg(orgId);
+  const row = await queuedSelect(kyselyExecutorFor(orgId, session), orgId, threadId)
+    .where('queue.delivered_at', 'is', null)
+    .where('queue.item_id', '=', itemId)
+    .executeTakeFirst();
+  return row === undefined ? null : mapQueueRow(row);
 }
 
-export function latestDeliveredThreadMessage(
-  db: OrgSqliteDb,
+export async function latestDeliveredThreadMessage(
+  persistence: PersistenceProvider,
+  orgId: string,
   threadId: string,
   targetAgentId: string,
-): QueuedThreadMessage | null {
-  const row = db
-    .select({ queue: threadMessageQueueTable, event: runEventsTable })
-    .from(threadMessageQueueTable)
-    .leftJoin(
-      runEventsTable,
-      and(
-        eq(runEventsTable.threadId, threadMessageQueueTable.threadId),
-        eq(runEventsTable.threadSeq, threadMessageQueueTable.threadSeq),
-      ),
-    )
-    .where(
-      and(
-        eq(threadMessageQueueTable.threadId, threadId),
-        eq(threadMessageQueueTable.targetAgentId, targetAgentId),
-        isNotNull(threadMessageQueueTable.deliveredAt),
-      ),
-    )
-    .orderBy(desc(threadMessageQueueTable.deliveredAt), desc(threadMessageQueueTable.queuedAt))
+): Promise<QueuedThreadMessage | null> {
+  const session = await persistence.openOrg(orgId);
+  const row = await queuedSelect(kyselyExecutorFor(orgId, session), orgId, threadId)
+    .where('queue.target_agent_id', '=', targetAgentId)
+    .where('queue.delivered_at', 'is not', null)
+    .orderBy('queue.delivered_at', 'desc')
+    .orderBy('queue.queued_at', 'desc')
     .limit(1)
-    .get();
-  return row ? mapRow(row) : null;
+    .executeTakeFirst();
+  return row === undefined ? null : mapQueueRow(row);
 }
 
-export function listUndeliveredQueueThreadIds(db: OrgSqliteDb): string[] {
-  return db
-    .selectDistinct({ threadId: threadMessageQueueTable.threadId })
-    .from(threadMessageQueueTable)
-    .where(isNull(threadMessageQueueTable.deliveredAt))
-    .all()
-    .map((row) => row.threadId);
+export async function listUndeliveredQueueThreadIds(
+  persistence: PersistenceProvider,
+  orgId: string,
+): Promise<string[]> {
+  const session = await persistence.openOrg(orgId);
+  const rows = await kyselyExecutorFor(orgId, session)
+    .selectFrom('thread_message_queue')
+    .select('thread_id')
+    .distinct()
+    .where('org_id', '=', orgId)
+    .where('delivered_at', 'is', null)
+    .execute();
+  return rows.map((row) => row.thread_id);
 }
 
-export function markThreadMessageDelivered(db: OrgSqliteDb, itemId: string, deliveredAt: string) {
-  db.update(threadMessageQueueTable)
-    .set({ deliveredAt })
-    .where(eq(threadMessageQueueTable.itemId, itemId))
-    .run();
+export async function markThreadMessageDelivered(
+  persistence: PersistenceProvider,
+  orgId: string,
+  itemId: string,
+  deliveredAt: string,
+): Promise<void> {
+  const session = await persistence.openOrg(orgId);
+  await writeExecutor(orgId, session)
+    .updateTable('thread_message_queue')
+    .set({ delivered_at: deliveredAt })
+    .where('org_id', '=', orgId)
+    .where('item_id', '=', itemId)
+    .execute();
 }
 
-export function clearThreadMessageDelivered(db: OrgSqliteDb, itemId: string): void {
-  db.update(threadMessageQueueTable)
-    .set({ deliveredAt: null })
-    .where(eq(threadMessageQueueTable.itemId, itemId))
-    .run();
+export async function clearThreadMessageDelivered(
+  persistence: PersistenceProvider,
+  orgId: string,
+  itemId: string,
+): Promise<void> {
+  const session = await persistence.openOrg(orgId);
+  await writeExecutor(orgId, session)
+    .updateTable('thread_message_queue')
+    .set({ delivered_at: null })
+    .where('org_id', '=', orgId)
+    .where('item_id', '=', itemId)
+    .execute();
 }
 
-export function deleteQueuedThreadMessage(db: OrgSqliteDb, threadId: string, itemId: string) {
-  return db
-    .delete(threadMessageQueueTable)
-    .where(
-      and(
-        eq(threadMessageQueueTable.threadId, threadId),
-        eq(threadMessageQueueTable.itemId, itemId),
-        isNull(threadMessageQueueTable.deliveredAt),
-      ),
-    )
-    .returning({ itemId: threadMessageQueueTable.itemId })
-    .all();
-}
-
-interface QueueJoinRow {
-  queue: typeof threadMessageQueueTable.$inferSelect;
-  event: typeof runEventsTable.$inferSelect | null;
-}
-
-function mapRow(row: QueueJoinRow): QueuedThreadMessage {
-  const meta = parseMetadata(row.event?.metadata ?? null);
-  const attachments = row.queue.attachments ?? meta.attachments;
-  return {
-    itemId: row.queue.itemId,
-    threadId: row.queue.threadId,
-    threadSeq: row.queue.threadSeq ?? null,
-    targetAgentId: row.queue.targetAgentId ?? null,
-    targetRunId: row.queue.targetRunId ?? null,
-    text: row.queue.text ?? (typeof meta.text === 'string' ? meta.text : ''),
-    attachments: parseAttachments(attachments),
-    origin: row.queue.origin ?? (typeof meta.origin === 'string' ? meta.origin : null),
-    clientEventId:
-      row.queue.clientEventId ??
-      (typeof meta.clientEventId === 'string' ? meta.clientEventId : null),
-    mode: row.queue.mode ?? (typeof meta.mode === 'string' ? meta.mode : null),
-    quote: parseQuote(row.queue.quote) ?? parseQuote(meta.quote),
-    queuedAt: row.queue.queuedAt,
-    deliveredAt: row.queue.deliveredAt ?? null,
-  };
-}
-
-function parseQuote(raw: string | unknown | null): MessageQuote | null {
-  let value: unknown = raw;
-  if (typeof raw === 'string') {
-    try {
-      value = JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return null;
-  }
-  const record = value as Record<string, unknown>;
-  const threadSeq = record.threadSeq;
-  const author = record.author;
-  const text = record.text;
-  if (typeof threadSeq !== 'number' || typeof author !== 'string' || typeof text !== 'string') {
-    return null;
-  }
-  return { threadSeq, author, text };
-}
-
-function parseMetadata(raw: string | null): Record<string, unknown> {
-  if (!raw) {
-    return {};
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function parseAttachments(raw: unknown): Attachment[] | null {
-  if (Array.isArray(raw)) {
-    return raw as Attachment[];
-  }
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Attachment[]) : null;
-  } catch {
-    return null;
-  }
+export async function deleteQueuedThreadMessage(
+  persistence: PersistenceProvider,
+  orgId: string,
+  threadId: string,
+  itemId: string,
+): Promise<string[]> {
+  const session = await persistence.openOrg(orgId);
+  const removed = await writeExecutor(orgId, session)
+    .deleteFrom('thread_message_queue')
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('item_id', '=', itemId)
+    .where('delivered_at', 'is', null)
+    .returning('item_id')
+    .execute();
+  return removed.map((row) => row.item_id);
 }

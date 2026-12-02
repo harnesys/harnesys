@@ -1,9 +1,11 @@
 import type { MessageQuote } from '@harnesys/contracts';
-import { and, eq, sql } from 'drizzle-orm';
 import type { Attachment } from 'harnesys';
+import { type Kysely, sql, type Transaction } from 'kysely';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
-import type { OrgSqliteDb } from './org-sqlite-session.ts';
-import { runEventsTable, threadsTable } from './schema/index.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 export interface ThreadAuthor {
   provider: string;
@@ -26,50 +28,70 @@ export interface AppendPeopleMessageResult {
   duplicate: boolean;
 }
 
-export function nextThreadSeq(tx: OrgSqliteDb, threadId: string): number {
-  const row = tx
-    .update(threadsTable)
-    .set({ lastThreadSeq: sql`${threadsTable.lastThreadSeq} + 1` })
-    .where(eq(threadsTable.id, threadId))
-    .returning({ threadSeq: threadsTable.lastThreadSeq })
-    .get();
-  if (!row) {
-    throw new ThreadValidationException(`thread not found: ${threadId}`);
-  }
-  return row.threadSeq;
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+function writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+  return transactionExecutorOf(orgId) ?? session.kysely;
 }
 
-export function bumpConversationCount(tx: OrgSqliteDb, threadId: string, delta: number): void {
+async function nextThreadSeq(
+  executor: OrgExecutor,
+  orgId: string,
+  threadId: string,
+): Promise<number> {
+  const row = await executor
+    .updateTable('threads')
+    .set({ last_thread_seq: sql<number>`last_thread_seq + 1` })
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .returning('last_thread_seq')
+    .executeTakeFirst();
+  if (row === undefined) {
+    throw new ThreadValidationException(`thread not found: ${threadId}`);
+  }
+  return row.last_thread_seq;
+}
+
+async function bumpConversationCount(
+  executor: OrgExecutor,
+  orgId: string,
+  threadId: string,
+  delta: number,
+): Promise<void> {
   if (delta === 0) {
     return;
   }
-  tx.update(threadsTable)
-    .set({ conversationCount: sql`MAX(0, ${threadsTable.conversationCount} + ${delta})` })
-    .where(eq(threadsTable.id, threadId))
-    .run();
+  await executor
+    .updateTable('threads')
+    .set({
+      conversation_count: sql<number>`case when conversation_count + ${delta} < 0 then 0 else conversation_count + ${delta} end`,
+    })
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .execute();
 }
 
-export function appendPeopleMessage(
-  tx: OrgSqliteDb,
+export async function appendPeopleMessage(
+  persistence: PersistenceProvider,
+  orgId: string,
   input: AppendPeopleMessageInput,
-): AppendPeopleMessageResult {
+): Promise<AppendPeopleMessageResult> {
+  const session = await persistence.openOrg(orgId);
+  const executor = writeExecutor(orgId, session);
   if (input.clientEventId) {
-    const existing = tx
-      .select({ threadSeq: runEventsTable.threadSeq })
-      .from(runEventsTable)
-      .where(
-        and(
-          eq(runEventsTable.threadId, input.threadId),
-          eq(runEventsTable.clientEventId, input.clientEventId),
-          eq(runEventsTable.conversational, 1),
-        ),
-      )
-      .get();
-    if (existing) {
-      return { threadSeq: existing.threadSeq, duplicate: true };
+    const existing = await executor
+      .selectFrom('run_events')
+      .select('thread_seq')
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', input.threadId)
+      .where('client_event_id', '=', input.clientEventId)
+      .where('conversational', '=', 1)
+      .executeTakeFirst();
+    if (existing !== undefined) {
+      return { threadSeq: existing.thread_seq, duplicate: true };
     }
   }
-  const threadSeq = nextThreadSeq(tx, input.threadId);
+  const threadSeq = await nextThreadSeq(executor, orgId, input.threadId);
   const event = {
     type: 'user',
     text: input.text,
@@ -81,21 +103,22 @@ export function appendPeopleMessage(
     ...(input.quote ? { quote: input.quote } : {}),
     ...(input.author ? { author: input.author } : {}),
   };
-  tx.insert(runEventsTable)
+  await executor
+    .insertInto('run_events')
     .values({
-      orgId: sql`(SELECT org_id FROM threads WHERE id = ${input.threadId})`,
-      threadId: input.threadId,
-      threadSeq,
-      runId: null,
+      org_id: orgId,
+      thread_id: input.threadId,
+      thread_seq: threadSeq,
+      run_id: null,
       seq: null,
       type: 'user',
       timestamp: Date.now(),
       metadata: JSON.stringify(event),
-      clientEventId: input.clientEventId ?? null,
+      client_event_id: input.clientEventId ?? null,
       conversational: 1,
     })
-    .run();
-  bumpConversationCount(tx, input.threadId, 1);
+    .execute();
+  await bumpConversationCount(executor, orgId, input.threadId, 1);
   return { threadSeq, duplicate: false };
 }
 
@@ -105,23 +128,23 @@ export interface ConversationalEventRow {
   metadata: Record<string, unknown>;
 }
 
-export function getThreadEventRow(
-  db: OrgSqliteDb,
+export async function getThreadEventRow(
+  persistence: PersistenceProvider,
+  orgId: string,
   threadId: string,
   threadSeq: number,
-): ConversationalEventRow | undefined {
-  const row = db
-    .select({
-      threadSeq: runEventsTable.threadSeq,
-      type: runEventsTable.type,
-      metadata: runEventsTable.metadata,
-    })
-    .from(runEventsTable)
-    .where(and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.threadSeq, threadSeq)))
-    .get();
-  return row
-    ? { threadSeq: row.threadSeq, type: row.type, metadata: parseMetadata(row.metadata) }
-    : undefined;
+): Promise<ConversationalEventRow | undefined> {
+  const session = await persistence.openOrg(orgId);
+  const row = await kyselyExecutorFor(orgId, session)
+    .selectFrom('run_events')
+    .select(['thread_seq', 'type', 'metadata'])
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('thread_seq', '=', threadSeq)
+    .executeTakeFirst();
+  return row === undefined
+    ? undefined
+    : { threadSeq: row.thread_seq, type: row.type, metadata: parseMetadata(row.metadata) };
 }
 
 function parseMetadata(raw: string | null): Record<string, unknown> {
