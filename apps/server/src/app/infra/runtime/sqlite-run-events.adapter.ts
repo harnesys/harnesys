@@ -1,5 +1,5 @@
-import { and, eq } from 'drizzle-orm';
 import {
+  codedRunError,
   type PendingSessionEvent,
   type RunEventAppendSink,
   type RunEventStore,
@@ -8,10 +8,10 @@ import {
 } from 'harnesys';
 import type { Kysely, Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import type { OrgSqliteDb, OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
-import { runsTable } from '../org-sqlite/schema/index.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
+import type { RunStoreSession, RunWriteExecutor } from './run-append-context.ts';
 import {
   rowsToSessionEvents,
   runEventRowsQuery,
@@ -19,6 +19,7 @@ import {
 } from './run-event-rows.ts';
 import {
   appendOneEvent,
+  applyRunEventPreparer,
   type RunEventObserver,
   type RunEventPreparer,
 } from './run-events-append.ts';
@@ -41,7 +42,7 @@ export interface RunEventStoreOptions {
 }
 
 export interface RunEventStoreDeps extends RunEventStoreOptions {
-  session: OrgSqliteHandle;
+  session: RunStoreSession;
   orgId: string;
   transactions: OrgTransactionPort;
 }
@@ -53,7 +54,7 @@ export class SqliteRunEventStore implements RunEventStore {
   constructor(protected readonly deps: RunEventStoreDeps) {
     this.committer = new RunEventGroupCommit({
       orgId: deps.orgId,
-      db: deps.session.db,
+      session: deps.session,
       transactions: deps.transactions,
       cachedSeq: (runId) => this.seqByRun.get(runId),
       bumpSeq: (runId, seq) => this.bump(runId, seq),
@@ -63,17 +64,19 @@ export class SqliteRunEventStore implements RunEventStore {
     });
   }
 
-  private lastSeqOf(runId: string, tx: OrgSqliteDb): number {
+  private lastSeqSync(runId: string): number {
     const known = this.seqByRun.get(runId);
     if (known !== undefined) {
       return known;
     }
-    const row = tx
-      .select()
-      .from(runsTable)
-      .where(and(eq(runsTable.orgId, this.deps.orgId), eq(runsTable.runId, runId)))
-      .get();
-    return row?.lastSeq ?? 0;
+    const sqlite = this.deps.session.sqlite;
+    if (sqlite === undefined) {
+      return 0;
+    }
+    const row = sqlite
+      .query('SELECT last_seq FROM runs WHERE org_id = ? AND run_id = ?')
+      .get(this.deps.orgId, runId) as { last_seq: number } | null;
+    return row?.last_seq ?? 0;
   }
 
   private bump(runId: string, seq: number): void {
@@ -87,33 +90,51 @@ export class SqliteRunEventStore implements RunEventStore {
     return kyselyExecutorFor(this.deps.orgId, this.deps.session);
   }
 
+  private requireDb(): OrgSqliteDb {
+    const db = this.deps.session.db;
+    if (db === undefined) {
+      throw codedRunError(
+        'run_event_store_sqlite_required',
+        'run event store operation requires a sqlite session',
+      );
+    }
+    return db;
+  }
+
   next(runId: string): number {
-    const seq = this.lastSeqOf(runId, this.deps.session.db) + 1;
+    const seq = this.lastSeqSync(runId) + 1;
     this.bump(runId, seq);
     return seq;
   }
 
-  appendWithinTx(
-    tx: OrgSqliteDb,
+  async appendWithinTx(
+    executor: RunWriteExecutor,
     runId: string,
     threadId: string,
     events: PendingSessionEvent[],
-  ): SessionEvent[] {
+  ): Promise<SessionEvent[]> {
     const now = Date.now();
     const assigned: SessionEvent[] = [];
-    const runRow = tx
-      .select()
-      .from(runsTable)
-      .where(and(eq(runsTable.orgId, this.deps.orgId), eq(runsTable.runId, runId)))
-      .get();
-    let counter = this.lastSeqOf(runId, tx);
-    let persistedMax = runRow?.lastSeq ?? 0;
-    const agentId = runRow?.agentId ?? undefined;
-    const agentName = runRow?.agentName;
-    const prepared = this.deps.prepare ? this.deps.prepare(tx, runId, threadId, events) : events;
-    const stamped = stampFinalAnswer(tx, this.deps.orgId, runId, prepared);
+    const runRow = await executor
+      .selectFrom('runs')
+      .select(['agent_id', 'agent_name', 'last_seq'])
+      .where('org_id', '=', this.deps.orgId)
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    const agentId = runRow?.agent_id ?? undefined;
+    const agentName = runRow?.agent_name;
+    let counter = this.seqByRun.get(runId) ?? runRow?.last_seq ?? 0;
+    let persistedMax = runRow?.last_seq ?? 0;
+    const prepared = applyRunEventPreparer(
+      this.deps.session.db,
+      this.deps.prepare,
+      runId,
+      threadId,
+      events,
+    );
+    const stamped = await stampFinalAnswer(executor, this.deps.orgId, runId, prepared);
     for (const pending of stamped) {
-      const result = appendOneEvent(tx, {
+      const result = await appendOneEvent(executor, {
         orgId: this.deps.orgId,
         pending,
         runId,
@@ -130,13 +151,15 @@ export class SqliteRunEventStore implements RunEventStore {
     }
     if (stamped.length > 0) {
       this.bump(runId, counter);
-      tx.update(runsTable)
-        .set({ lastSeq: persistedMax, updatedAt: new Date().toISOString() })
-        .where(and(eq(runsTable.orgId, this.deps.orgId), eq(runsTable.runId, runId)))
-        .run();
+      await executor
+        .updateTable('runs')
+        .set({ last_seq: persistedMax, updated_at: new Date().toISOString() })
+        .where('org_id', '=', this.deps.orgId)
+        .where('run_id', '=', runId)
+        .execute();
     }
     if (assigned.length > 0) {
-      this.deps.observe?.(tx, runId, threadId, assigned);
+      this.deps.observe?.(executor, runId, threadId, assigned);
     }
     return assigned;
   }
@@ -222,12 +245,7 @@ export class SqliteRunEventStore implements RunEventStore {
 
   truncateThreadFrom(threadId: string, threadSeq: number): Promise<TruncateThreadResult> {
     return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-      const result = truncateThreadEvents(
-        this.deps.session.db,
-        this.deps.orgId,
-        threadId,
-        threadSeq,
-      );
+      const result = truncateThreadEvents(this.requireDb(), this.deps.orgId, threadId, threadSeq);
       for (const id of result.removedRunIds) {
         this.seqByRun.delete(id);
       }
@@ -237,12 +255,7 @@ export class SqliteRunEventStore implements RunEventStore {
 
   removeEvent(threadId: string, threadSeq: number): Promise<SessionEvent | null> {
     return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-      const result = removeThreadEventRow(
-        this.deps.session.db,
-        this.deps.orgId,
-        threadId,
-        threadSeq,
-      );
+      const result = removeThreadEventRow(this.requireDb(), this.deps.orgId, threadId, threadSeq);
       if (result.runDeleted && result.removed?.runId) {
         this.seqByRun.delete(result.removed.runId);
       }
@@ -257,7 +270,7 @@ export class SqliteRunEventStore implements RunEventStore {
   ): Promise<SessionEvent | null> {
     return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
       const result = removeThreadEventRange(
-        this.deps.session.db,
+        this.requireDb(),
         this.deps.orgId,
         threadId,
         fromThreadSeq,

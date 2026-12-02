@@ -1,7 +1,5 @@
-import { and, eq, inArray } from 'drizzle-orm';
 import { codedRunError } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runsTable } from '../org-sqlite/schema/index.ts';
+import type { RunWriteExecutor } from './run-append-context.ts';
 import type {
   OpOutcome,
   QueuedAppend,
@@ -38,26 +36,27 @@ export function queuedAppendOf(request: RunEventAppendRequest): QueuedAppend {
   };
 }
 
-export function preflightRuns(
-  tx: OrgSqliteDb,
+export async function preflightRuns(
+  executor: RunWriteExecutor,
   orgId: string,
   batch: QueuedAppend[],
   outcomes: Map<RunEventAppendOp, OpOutcome>,
-): Map<string, RunPreflightRow> {
+): Promise<Map<string, RunPreflightRow>> {
   const runIds = [...new Set(batch.map((entry) => entry.op.runId))];
-  const rows = tx
-    .select({
-      runId: runsTable.runId,
-      threadId: runsTable.threadId,
-      status: runsTable.status,
-      leaseEpoch: runsTable.leaseEpoch,
-      lastSeq: runsTable.lastSeq,
-      agentId: runsTable.agentId,
-      agentName: runsTable.agentName,
-    })
-    .from(runsTable)
-    .where(and(eq(runsTable.orgId, orgId), inArray(runsTable.runId, runIds)))
-    .all();
+  const rows = await executor
+    .selectFrom('runs')
+    .select([
+      'run_id as runId',
+      'thread_id as threadId',
+      'status',
+      'lease_epoch as leaseEpoch',
+      'last_seq as lastSeq',
+      'agent_id as agentId',
+      'agent_name as agentName',
+    ])
+    .where('org_id', '=', orgId)
+    .where('run_id', 'in', runIds)
+    .execute();
   const byRun = new Map(rows.map((row) => [row.runId, row]));
   for (const entry of batch) {
     const lease = entry.lease;

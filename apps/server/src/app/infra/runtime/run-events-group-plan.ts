@@ -1,10 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
-import { and, eq } from 'drizzle-orm';
 import { codedRunError, type PendingSessionEvent, type SessionEvent } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runEventsTable } from '../org-sqlite/schema/index.ts';
-import { clientEventIdOf, clientEventKeyOf, joinedRows, seqOf } from './run-events-append.ts';
-import { rowToEvent } from './sqlite-thread-truncate.ts';
+import type { RunWriteExecutor } from './run-append-context.ts';
+import { runEventRowsQuery, runEventRowToSessionEvent } from './run-event-rows.ts';
+import { clientEventIdOf, clientEventKeyOf, seqOf } from './run-events-append.ts';
 
 const ENVELOPE_KEYS = new Set([
   'seq',
@@ -54,13 +52,13 @@ type SeqOccupant =
   | { kind: 'planned'; entry: PlannedEntry; pending: PendingSessionEvent }
   | { kind: 'stored'; event: SessionEvent };
 
-export function planEvents(
-  tx: OrgSqliteDb,
+export async function planEvents(
+  executor: RunWriteExecutor,
   orgId: string,
   threadId: string,
   events: PendingSessionEvent[],
   input: PlanInput,
-): PlanOutput {
+): Promise<PlanOutput> {
   const context: PlanContext = {
     ...input,
     orgId,
@@ -68,7 +66,10 @@ export function planEvents(
     seqPlanned: new Map(),
     plan: [],
   };
-  const entries = events.map((pending) => planEvent(tx, context, threadId, pending));
+  const entries: PlannedEntry[] = [];
+  for (const pending of events) {
+    entries.push(await planEvent(executor, context, threadId, pending));
+  }
   return {
     entries,
     plan: context.plan,
@@ -77,12 +78,12 @@ export function planEvents(
   };
 }
 
-function planEvent(
-  tx: OrgSqliteDb,
+async function planEvent(
+  executor: RunWriteExecutor,
   context: PlanContext,
   threadId: string,
   pending: PendingSessionEvent,
-): PlannedEntry {
+): Promise<PlannedEntry> {
   const clientKey = clientKeyOf(threadId, pending);
   const known = clientKey === undefined ? undefined : clientEntry(context, clientKey);
   if (known !== undefined) {
@@ -90,7 +91,7 @@ function planEvent(
   }
   const assigned = seqOf(pending);
   if (assigned > 0) {
-    const occupant = seqOccupant(tx, context, assigned);
+    const occupant = await seqOccupant(executor, context, assigned);
     if (occupant !== undefined) {
       return rememberClientKey(
         context,
@@ -117,11 +118,11 @@ function clientEntry(context: PlanContext, clientKey: string): PlannedEntry | un
   return existing === undefined ? undefined : { kind: 'existing', event: existing };
 }
 
-function seqOccupant(
-  tx: OrgSqliteDb,
+async function seqOccupant(
+  executor: RunWriteExecutor,
   context: PlanContext,
   assigned: number,
-): SeqOccupant | undefined {
+): Promise<SeqOccupant | undefined> {
   const planned = context.seqPlanned.get(assigned);
   if (planned !== undefined && planned.kind === 'insert') {
     const pending = context.plan[planned.index]?.pending;
@@ -131,7 +132,13 @@ function seqOccupant(
   }
   const stored =
     context.seqStored.get(assigned) ??
-    storedEventAtSeq(tx, context.orgId, context.runId, assigned, context.persistedMax);
+    (await storedEventAtSeq(
+      executor,
+      context.orgId,
+      context.runId,
+      assigned,
+      context.persistedMax,
+    ));
   return stored === undefined ? undefined : { kind: 'stored', event: stored };
 }
 
@@ -213,24 +220,20 @@ function rememberClientKey(
   return entry;
 }
 
-function storedEventAtSeq(
-  tx: OrgSqliteDb,
+async function storedEventAtSeq(
+  executor: RunWriteExecutor,
   orgId: string,
   runId: string,
   seq: number,
   persistedMax: number,
-): SessionEvent | undefined {
+): Promise<SessionEvent | undefined> {
   if (seq > persistedMax) {
     return undefined;
   }
-  const row = joinedRows(tx)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.runId, runId),
-        eq(runEventsTable.seq, seq),
-      ),
-    )
-    .get();
-  return row ? rowToEvent(row.event, { id: row.agentId, name: row.agentName }) : undefined;
+  const row = await runEventRowsQuery(executor)
+    .where('run_events.org_id', '=', orgId)
+    .where('run_events.run_id', '=', runId)
+    .where('run_events.seq', '=', seq)
+    .executeTakeFirst();
+  return row === undefined ? undefined : runEventRowToSessionEvent(row);
 }

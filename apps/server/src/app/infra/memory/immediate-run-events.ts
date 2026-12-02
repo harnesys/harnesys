@@ -1,6 +1,7 @@
 import type { PendingSessionEvent, SessionEvent } from 'harnesys';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import type { OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
+import { requireRunTransactionExecutor } from '../runtime/run-append-context.ts';
 import { SqliteRunEventStore } from '../runtime/sqlite-run-events.adapter.ts';
 
 export class ImmediateRunEventStore extends SqliteRunEventStore {
@@ -10,7 +11,7 @@ export class ImmediateRunEventStore extends SqliteRunEventStore {
     events: PendingSessionEvent[],
   ): Promise<SessionEvent[]> {
     return this.deps.transactions.runInTransaction(this.deps.orgId, () =>
-      this.appendWithinTx(this.deps.session.db, runId, threadId, events),
+      this.appendWithinTx(requireRunTransactionExecutor(this.deps.orgId), runId, threadId, events),
     );
   }
 }

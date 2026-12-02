@@ -1,12 +1,13 @@
-import { and, eq, sql } from 'drizzle-orm';
 import type { PendingSessionEvent, SessionEvent } from 'harnesys';
+import { sql } from 'kysely';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runEventsTable, runsTable, threadsTable } from '../org-sqlite/schema/index.ts';
-import { bumpConversationCount } from '../org-sqlite/thread-transcript.store.ts';
+import type { RunWriteExecutor } from './run-append-context.ts';
 import {
+  applyRunEventPreparer,
   type BuiltRunEvent,
   buildRunEventRow,
+  bumpRunThreadConversationCount,
   type ClientEventKey,
   clientEventIdOf,
   findClientEvents,
@@ -67,6 +68,7 @@ interface RunOpResult {
 }
 
 interface RunGroupWriteDeps {
+  db?: OrgSqliteDb;
   prepare?: RunEventPreparer;
   observe?: RunEventObserver;
 }
@@ -79,30 +81,38 @@ export function initialRunState(lastSeq: number, cachedSeq: number | undefined):
   };
 }
 
-export function writeRunOp(
-  tx: OrgSqliteDb,
+export async function writeRunOp(
+  executor: RunWriteExecutor,
   orgId: string,
   op: RunEventAppendOp,
   meta: RunGroupMeta | undefined,
   deps: RunGroupWriteDeps,
   state: RunGroupState,
-): RunOpResult {
+): Promise<RunOpResult> {
   const threadId = op.threadId ?? meta?.threadId ?? '';
-  const events = prepareEvents(tx, orgId, op.runId, threadId, op.events, deps.prepare);
-  const planned = planEvents(tx, orgId, threadId, events, {
+  const events = await prepareEvents(
+    executor,
+    deps.db,
+    orgId,
+    op.runId,
+    threadId,
+    op.events,
+    deps.prepare,
+  );
+  const planned = await planEvents(executor, orgId, threadId, events, {
     runId: op.runId,
     advisorySeq: op.advisorySeq === true,
-    existing: findClientEvents(tx, orgId, clientKeysOf(threadId, events)),
+    existing: await findClientEvents(executor, orgId, clientKeysOf(threadId, events)),
     seqStored: state.seqSeen,
     counter: state.counter,
     persistedMax: state.persistedMax,
   });
-  const built = buildRows(tx, orgId, op.runId, planned.plan, meta);
-  insertRows(tx, built);
-  bumpThreads(tx, built);
-  updateRunSeq(tx, orgId, op.runId, planned.persistedMax, planned.entries.length);
+  const built = await buildRows(executor, orgId, op.runId, planned.plan, meta);
+  await insertRows(executor, built);
+  await bumpThreads(executor, orgId, built);
+  await updateRunSeq(executor, orgId, op.runId, planned.persistedMax, planned.entries.length);
   const stored: StoredOp = { stored: resolveEntries(planned.entries, built), threadId };
-  observeOp(tx, op.runId, stored, deps.observe);
+  observeOp(executor, op.runId, stored, deps.observe);
   state.counter = planned.counter;
   state.persistedMax = planned.persistedMax;
   for (const item of built) {
@@ -118,16 +128,17 @@ export function writeRunOp(
   };
 }
 
-function prepareEvents(
-  tx: OrgSqliteDb,
+async function prepareEvents(
+  executor: RunWriteExecutor,
+  db: OrgSqliteDb | undefined,
   orgId: string,
   runId: string,
   threadId: string,
   events: PendingSessionEvent[],
   prepare: RunEventPreparer | undefined,
-): PendingSessionEvent[] {
-  const prepared = prepare ? prepare(tx, runId, threadId, events) : events;
-  return stampFinalAnswer(tx, orgId, runId, prepared);
+): Promise<PendingSessionEvent[]> {
+  const prepared = applyRunEventPreparer(db, prepare, runId, threadId, events);
+  return stampFinalAnswer(executor, orgId, runId, prepared);
 }
 
 function clientKeysOf(threadId: string, events: PendingSessionEvent[]): ClientEventKey[] {
@@ -141,33 +152,39 @@ function clientKeysOf(threadId: string, events: PendingSessionEvent[]): ClientEv
   return keys;
 }
 
-function takeThreadSeq(tx: OrgSqliteDb, threadId: string, count: number): number {
-  const row = tx
-    .update(threadsTable)
-    .set({ lastThreadSeq: sql`${threadsTable.lastThreadSeq} + ${count}` })
-    .where(eq(threadsTable.id, threadId))
-    .returning({ lastThreadSeq: threadsTable.lastThreadSeq })
-    .get();
-  if (!row) {
+async function takeThreadSeq(
+  executor: RunWriteExecutor,
+  orgId: string,
+  threadId: string,
+  count: number,
+): Promise<number> {
+  const row = await executor
+    .updateTable('threads')
+    .set({ last_thread_seq: sql<number>`last_thread_seq + ${count}` })
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .returning('last_thread_seq')
+    .executeTakeFirst();
+  if (row === undefined) {
     throw new ThreadValidationException(`thread not found: ${threadId}`);
   }
-  return row.lastThreadSeq - count + 1;
+  return row.last_thread_seq - count + 1;
 }
 
-function buildRows(
-  tx: OrgSqliteDb,
+async function buildRows(
+  executor: RunWriteExecutor,
   orgId: string,
   runId: string,
   plan: PlannedEvent[],
   meta: RunGroupMeta | undefined,
-): BuiltRunEvent[] {
+): Promise<BuiltRunEvent[]> {
   const counts = new Map<string, number>();
   for (const item of plan) {
     counts.set(item.threadId, (counts.get(item.threadId) ?? 0) + 1);
   }
   const bases = new Map<string, number>();
   for (const [threadId, count] of counts) {
-    bases.set(threadId, takeThreadSeq(tx, threadId, count));
+    bases.set(threadId, await takeThreadSeq(executor, orgId, threadId, count));
   }
   const agentId = meta?.agentId;
   const agentName = meta?.agentName;
@@ -188,42 +205,48 @@ function buildRows(
   });
 }
 
-function insertRows(tx: OrgSqliteDb, built: BuiltRunEvent[]): void {
+async function insertRows(executor: RunWriteExecutor, built: BuiltRunEvent[]): Promise<void> {
   for (let index = 0; index < built.length; index += RUN_EVENT_INSERT_CHUNK) {
     const chunk = built.slice(index, index + RUN_EVENT_INSERT_CHUNK).map((item) => item.row);
-    tx.insert(runEventsTable).values(chunk).run();
+    await executor.insertInto('run_events').values(chunk).execute();
   }
 }
 
-function bumpThreads(tx: OrgSqliteDb, built: BuiltRunEvent[]): void {
+async function bumpThreads(
+  executor: RunWriteExecutor,
+  orgId: string,
+  built: BuiltRunEvent[],
+): Promise<void> {
   const deltas = new Map<string, number>();
   for (const item of built) {
     if (item.row.conversational === 1) {
-      deltas.set(item.row.threadId, (deltas.get(item.row.threadId) ?? 0) + 1);
+      deltas.set(item.row.thread_id, (deltas.get(item.row.thread_id) ?? 0) + 1);
     }
   }
   for (const [threadId, delta] of deltas) {
-    bumpConversationCount(tx, threadId, delta);
+    await bumpRunThreadConversationCount(executor, orgId, threadId, delta);
   }
 }
 
-function updateRunSeq(
-  tx: OrgSqliteDb,
+async function updateRunSeq(
+  executor: RunWriteExecutor,
   orgId: string,
   runId: string,
   lastSeq: number,
   processed: number,
-): void {
+): Promise<void> {
   if (processed === 0) {
     return;
   }
-  tx.update(runsTable)
+  await executor
+    .updateTable('runs')
     .set({
-      lastSeq: sql`MAX(${runsTable.lastSeq}, ${lastSeq})`,
-      updatedAt: new Date().toISOString(),
+      last_seq: sql<number>`MAX(last_seq, ${lastSeq})`,
+      updated_at: new Date().toISOString(),
     })
-    .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, runId)))
-    .run();
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .execute();
 }
 
 function resolveEntries(entries: PlannedEntry[], built: BuiltRunEvent[]): SessionEvent[] {
@@ -239,7 +262,7 @@ function resolveEntries(entries: PlannedEntry[], built: BuiltRunEvent[]): Sessio
 }
 
 function observeOp(
-  tx: OrgSqliteDb,
+  executor: RunWriteExecutor,
   runId: string,
   stored: StoredOp,
   observe: RunEventObserver | undefined,
@@ -247,5 +270,5 @@ function observeOp(
   if (!observe || stored.stored.length === 0) {
     return;
   }
-  observe(tx, runId, stored.threadId, stored.stored);
+  observe(executor, runId, stored.threadId, stored.stored);
 }

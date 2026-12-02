@@ -1,8 +1,8 @@
 import { SQLiteError } from 'bun:sqlite';
-import { and, eq, sql } from 'drizzle-orm';
 import {
   codedRunError,
   type PendingSessionEvent,
+  type RunAttribution,
   type RunCreateInput,
   type RunLifecycleStatus,
   type RunPurpose,
@@ -10,20 +10,10 @@ import {
   type RunTransitionPatch,
   type SessionEvent,
 } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  type RunAttributionRow,
-  runAttributionOf,
-  runAttributionValues,
-} from '../org-sqlite/run-attribution.ts';
-import { runsTable } from '../org-sqlite/schema/index.ts';
-import type { RunEventAppendWithinTx } from './run-append-context.ts';
+import { type RunAttributionRow, runAttributionOf } from '../org-sqlite/run-attribution.ts';
+import type { RunEventAppendWithinTx, RunWriteExecutor } from './run-append-context.ts';
 
-interface RunIdRow {
-  run_id: string;
-}
-
-interface RunRecordRow extends RunAttributionRow {
+export interface RunRecordRow extends RunAttributionRow {
   runId: string;
   threadId: string;
   agentId: string | null;
@@ -43,6 +33,30 @@ interface RunRecordRow extends RunAttributionRow {
   environment: string | null;
   purpose: string | null;
 }
+
+export const RUN_RECORD_COLUMNS = [
+  'run_id as runId',
+  'thread_id as threadId',
+  'agent_id as agentId',
+  'agent_name as agentName',
+  'status',
+  'interrupt_id as interruptId',
+  'wait_fire_at as waitFireAt',
+  'wake_key as wakeKey',
+  'parent_run_id as parentRunId',
+  'attempt',
+  'lease_instance_id as leaseInstanceId',
+  'lease_expires_at as leaseExpiresAt',
+  'lease_epoch as leaseEpoch',
+  'last_seq as lastSeq',
+  'started_by_user_id as startedByUserId',
+  'via',
+  'on_node_id as onNodeId',
+  'environment',
+  'purpose',
+  'created_at as createdAt',
+  'updated_at as updatedAt',
+] as const;
 
 export function rowToRecord(row: RunRecordRow): RunRecord {
   return {
@@ -112,57 +126,87 @@ export function assertTransitionAllowed(
   }
 }
 
-function findIdempotentRun(
-  tx: OrgSqliteDb,
+export async function selectRunRecord(
+  executor: RunWriteExecutor,
+  orgId: string,
+  runId: string,
+): Promise<RunRecordRow | undefined> {
+  return executor
+    .selectFrom('runs')
+    .select(RUN_RECORD_COLUMNS)
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .executeTakeFirst();
+}
+
+async function findIdempotentRun(
+  executor: RunWriteExecutor,
   orgId: string,
   threadId: string,
   events: PendingSessionEvent[],
-): RunRecord | null {
+): Promise<RunRecord | null> {
   for (const event of events) {
     const clientEventId = clientEventIdOf(event);
     if (clientEventId === undefined) {
       continue;
     }
-    const found = tx.get<RunIdRow>(
-      sql`SELECT run_id FROM run_events WHERE org_id = ${orgId} AND thread_id = ${threadId} AND client_event_id = ${clientEventId} LIMIT 1`,
-    );
-    if (!found) {
+    const found = await executor
+      .selectFrom('run_events')
+      .select('run_id')
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .where('client_event_id', '=', clientEventId)
+      .limit(1)
+      .executeTakeFirst();
+    if (found?.run_id === null || found?.run_id === undefined) {
       continue;
     }
-    const existing = tx
-      .select()
-      .from(runsTable)
-      .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, found.run_id)))
-      .get();
-    if (existing) {
+    const existing = await selectRunRecord(executor, orgId, found.run_id);
+    if (existing !== undefined) {
       return rowToRecord(existing);
     }
   }
   return null;
 }
 
-function insertQueuedRun(tx: OrgSqliteDb, orgId: string, run: RunCreateInput): void {
+function attributionValues(attribution: RunAttribution | undefined) {
+  if (attribution === undefined) {
+    return {};
+  }
+  return {
+    started_by_user_id: attribution.startedByUserId ?? null,
+    via: attribution.via,
+    on_node_id: attribution.onNodeId ?? null,
+  };
+}
+
+async function insertQueuedRun(
+  executor: RunWriteExecutor,
+  orgId: string,
+  run: RunCreateInput,
+): Promise<void> {
   const now = new Date().toISOString();
   try {
-    tx.insert(runsTable)
+    await executor
+      .insertInto('runs')
       .values({
-        runId: run.runId,
-        orgId,
-        threadId: run.threadId,
-        agentId: run.agentId === '' ? null : run.agentId,
-        agentName: run.agentName,
+        run_id: run.runId,
+        org_id: orgId,
+        thread_id: run.threadId,
+        agent_id: run.agentId === '' ? null : run.agentId,
+        agent_name: run.agentName,
         status: 'queued',
-        parentRunId: run.parentRunId,
+        parent_run_id: run.parentRunId ?? null,
         attempt: 1,
-        leaseEpoch: 0,
-        lastSeq: 0,
+        lease_epoch: 0,
+        last_seq: 0,
         environment: run.environmentJson ?? null,
         purpose: run.purpose ?? null,
-        ...runAttributionValues(run.attribution),
-        createdAt: now,
-        updatedAt: now,
+        ...attributionValues(run.attribution),
+        created_at: now,
+        updated_at: now,
       })
-      .run();
+      .execute();
   } catch (err) {
     if (err instanceof SQLiteError && err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       throw codedRunError('thread_busy', 'thread already has an active run');
@@ -171,31 +215,29 @@ function insertQueuedRun(tx: OrgSqliteDb, orgId: string, run: RunCreateInput): v
   }
 }
 
-export function createRunInTx(
-  tx: OrgSqliteDb,
+export async function createRunInTx(
+  executor: RunWriteExecutor,
   orgId: string,
   appendWithinTx: RunEventAppendWithinTx,
   run: RunCreateInput,
   events: PendingSessionEvent[],
-): RunRecord {
-  const existing = findIdempotentRun(tx, orgId, run.threadId, events);
+): Promise<RunRecord> {
+  const existing = await findIdempotentRun(executor, orgId, run.threadId, events);
   if (existing) {
     return existing;
   }
-  insertQueuedRun(tx, orgId, run);
+  await insertQueuedRun(executor, orgId, run);
   if (events.length > 0) {
-    const stored = appendWithinTx(tx, run.runId, run.threadId, events);
-    tx.update(runsTable)
-      .set({ lastSeq: maxSeqOf(stored, 0), updatedAt: new Date().toISOString() })
-      .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, run.runId)))
-      .run();
+    const stored = await appendWithinTx(executor, run.runId, run.threadId, events);
+    await executor
+      .updateTable('runs')
+      .set({ last_seq: maxSeqOf(stored, 0), updated_at: new Date().toISOString() })
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', run.runId)
+      .execute();
   }
-  const row = tx
-    .select()
-    .from(runsTable)
-    .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, run.runId)))
-    .get();
-  if (!row) {
+  const row = await selectRunRecord(executor, orgId, run.runId);
+  if (row === undefined) {
     throw codedRunError('unknown_run', `run ${run.runId} not found`);
   }
   return rowToRecord(row);

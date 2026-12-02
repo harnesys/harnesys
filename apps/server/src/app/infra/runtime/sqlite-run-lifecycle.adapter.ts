@@ -1,4 +1,3 @@
-import { and, eq } from 'drizzle-orm';
 import {
   codedRunError,
   type PendingSessionEvent,
@@ -12,49 +11,29 @@ import {
 } from 'harnesys';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import type { OrgSqliteDb, OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
-import { runsTable } from '../org-sqlite/schema/index.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
-import type { RunEventAppendWithinTx } from './run-append-context.ts';
+import {
+  type RunEventAppendWithinTx,
+  type RunStoreSession,
+  requireRunTransactionExecutor,
+} from './run-append-context.ts';
 import {
   assertTransitionAllowed,
   createRunInTx,
   maxSeqOf,
+  RUN_RECORD_COLUMNS,
   rowToRecord,
+  selectRunRecord,
 } from './sqlite-run-records.ts';
 import { notWorkerClaimedRunKysely } from './worker-claims.ts';
 
 export const DEFAULT_LIST_LIMIT = 50;
 export const DEFAULT_STALE_RUN_GRACE_MS = 60_000;
 
-const RUN_RECORD_COLUMNS = [
-  'run_id as runId',
-  'thread_id as threadId',
-  'agent_id as agentId',
-  'agent_name as agentName',
-  'status',
-  'interrupt_id as interruptId',
-  'wait_fire_at as waitFireAt',
-  'wake_key as wakeKey',
-  'parent_run_id as parentRunId',
-  'attempt',
-  'lease_instance_id as leaseInstanceId',
-  'lease_expires_at as leaseExpiresAt',
-  'lease_epoch as leaseEpoch',
-  'last_seq as lastSeq',
-  'started_by_user_id as startedByUserId',
-  'via',
-  'on_node_id as onNodeId',
-  'environment',
-  'purpose',
-  'created_at as createdAt',
-  'updated_at as updatedAt',
-] as const;
-
 export interface RunLifecycleStoreDeps {
-  session: OrgSqliteHandle;
+  session: RunStoreSession;
   orgId: string;
   transactions: OrgTransactionPort;
   appendWithinTx: RunEventAppendWithinTx;
@@ -62,11 +41,7 @@ export interface RunLifecycleStoreDeps {
 }
 
 export class SqliteRunLifecycleStore implements RunLifecycleStore {
-  private readonly db: OrgSqliteDb;
-
-  constructor(private readonly deps: RunLifecycleStoreDeps) {
-    this.db = deps.session.db;
-  }
+  constructor(private readonly deps: RunLifecycleStoreDeps) {}
 
   private readExecutor(): Kysely<OrgDB> | Transaction<OrgDB> {
     return kyselyExecutorFor(this.deps.orgId, this.deps.session);
@@ -77,8 +52,8 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
   }
 
   private appendCaptured(captured: SessionEvent[]): RunEventAppendWithinTx {
-    return (tx, runId, threadId, events, context) => {
-      const stored = this.deps.appendWithinTx(tx, runId, threadId, events, context);
+    return async (executor, runId, threadId, events, context) => {
+      const stored = await this.deps.appendWithinTx(executor, runId, threadId, events, context);
       captured.push(...stored);
       return stored;
     };
@@ -95,11 +70,12 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     }
   }
 
-  create(run: RunCreateInput, events: PendingSessionEvent[] = []): Promise<RunRecord> {
+  async create(run: RunCreateInput, events: PendingSessionEvent[] = []): Promise<RunRecord> {
     const captured: SessionEvent[] = [];
-    return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-      const record = createRunInTx(
-        this.db,
+    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
+      const executor = requireRunTransactionExecutor(this.deps.orgId);
+      const record = await createRunInTx(
+        executor,
         this.deps.orgId,
         this.appendCaptured(captured),
         run,
@@ -165,49 +141,47 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     return row === undefined ? null : rowToRecord(row);
   }
 
-  transition(runId: string, expectedEpoch: number, patch: RunTransitionPatch): Promise<RunRecord> {
+  async transition(
+    runId: string,
+    expectedEpoch: number,
+    patch: RunTransitionPatch,
+  ): Promise<RunRecord> {
     const captured: SessionEvent[] = [];
     const append = this.appendCaptured(captured);
-    return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-      const current = this.db
-        .select()
-        .from(runsTable)
-        .where(and(eq(runsTable.orgId, this.deps.orgId), eq(runsTable.runId, runId)))
-        .get();
-      if (!current) {
+    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
+      const executor = requireRunTransactionExecutor(this.deps.orgId);
+      const current = await selectRunRecord(executor, this.deps.orgId, runId);
+      if (current === undefined) {
         throw codedRunError('unknown_run', `run ${runId} not found`);
       }
       const record = rowToRecord(current);
       assertTransitionAllowed(record, expectedEpoch, patch);
-      const stored = append(this.db, runId, record.threadId, patch.events ?? [], {
+      const stored = await append(executor, runId, record.threadId, patch.events ?? [], {
         park: patch.to === 'needs_input',
       });
       const lastSeq = maxSeqOf(stored, record.lastSeq);
       const waitFireAt = mergeNullableValue(record.waitFireAt ?? null, patch.waitFireAt);
       const wakeKey = mergeNullableValue(record.wakeKey ?? null, patch.wakeKey);
-      this.db
-        .update(runsTable)
+      const row = await executor
+        .updateTable('runs')
         .set({
           status: patch.to,
-          interruptId:
+          interrupt_id:
             patch.interruptId === null ? null : (patch.interruptId ?? record.interruptId ?? null),
-          waitFireAt,
-          wakeKey,
+          wait_fire_at: waitFireAt,
+          wake_key: wakeKey,
           attempt: patch.advanceAttempt ? record.attempt + 1 : record.attempt,
-          leaseInstanceId: null,
-          leaseExpiresAt: null,
-          leaseEpoch: record.leaseEpoch + 1,
-          lastSeq,
-          updatedAt: new Date().toISOString(),
+          lease_instance_id: null,
+          lease_expires_at: null,
+          lease_epoch: record.leaseEpoch + 1,
+          last_seq: lastSeq,
+          updated_at: new Date().toISOString(),
         })
-        .where(and(eq(runsTable.orgId, this.deps.orgId), eq(runsTable.runId, runId)))
-        .run();
-      const row = this.db
-        .select()
-        .from(runsTable)
-        .where(and(eq(runsTable.orgId, this.deps.orgId), eq(runsTable.runId, runId)))
-        .get();
-      if (!row) {
+        .where('org_id', '=', this.deps.orgId)
+        .where('run_id', '=', runId)
+        .returning(RUN_RECORD_COLUMNS)
+        .executeTakeFirst();
+      if (row === undefined) {
         throw codedRunError('unknown_run', `run ${runId} not found`);
       }
       const updated = rowToRecord(row);

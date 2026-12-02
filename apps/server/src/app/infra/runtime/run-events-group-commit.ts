@@ -1,12 +1,14 @@
 import { codedRunError, type RunEventAppendSink } from 'harnesys';
+import type { Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { TransactionScopedWriteRequiredException } from '../../domain/persistence/transaction.error.ts';
 import {
   currentTransactionScope,
   exitTransactionScope,
 } from '../../domain/persistence/transaction-context.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { requireTransactionScope } from '../persistence/transaction/active-org-transaction.ts';
+import { type RunStoreSession, requireRunTransactionExecutor } from './run-append-context.ts';
 import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
 import { metaOf, preflightRuns, queuedAppendOf } from './run-events-group-preflight.ts';
 import {
@@ -20,6 +22,7 @@ import {
   type StoredOp,
   writeRunOp,
 } from './run-events-group-write.ts';
+import { withRunEventSavepoint } from './run-events-savepoint.ts';
 
 const RUN_EVENT_GROUP_COMMIT_MS = 4;
 const MAX_PENDING_OPS = 512;
@@ -27,7 +30,7 @@ const MAX_PENDING_EVENTS = 8192;
 
 interface RunEventGroupCommitDeps {
   orgId: string;
-  db: OrgSqliteDb;
+  session: RunStoreSession;
   transactions: OrgTransactionPort;
   cachedSeq: (runId: string) => number | undefined;
   bumpSeq: (runId: string, seq: number) => void;
@@ -49,6 +52,7 @@ interface RunOpWrite {
   readonly meta: RunGroupMeta | undefined;
   readonly state: RunGroupState;
   readonly outcomes: Map<RunEventAppendOp, OpOutcome>;
+  readonly savepoint: string;
 }
 
 export class RunEventGroupCommit {
@@ -161,7 +165,7 @@ export class RunEventGroupCommit {
   private async writeBatch(batch: QueuedAppend[]): Promise<Map<RunEventAppendOp, OpOutcome>> {
     return exitTransactionScope(() =>
       this.deps.transactions.runInTransaction(this.deps.orgId, () =>
-        this.runBatch(this.deps.db, batch),
+        this.runBatch(requireRunTransactionExecutor(this.deps.orgId), batch),
       ),
     );
   }
@@ -189,11 +193,14 @@ export class RunEventGroupCommit {
     runSafely(() => this.deps.onAppend?.(value.threadId, op.runId, value.stored));
   }
 
-  private runBatch(tx: OrgSqliteDb, batch: QueuedAppend[]): Map<RunEventAppendOp, OpOutcome> {
+  private async runBatch(
+    trx: Transaction<OrgDB>,
+    batch: QueuedAppend[],
+  ): Promise<Map<RunEventAppendOp, OpOutcome>> {
     const outcomes = new Map<RunEventAppendOp, OpOutcome>();
-    const rows = preflightRuns(tx, this.deps.orgId, batch, outcomes);
+    const rows = await preflightRuns(trx, this.deps.orgId, batch, outcomes);
     const states = new Map<string, RunGroupState>();
-    for (const entry of batch) {
+    for (const [index, entry] of batch.entries()) {
       const op = entry.op;
       if (outcomes.has(op)) {
         continue;
@@ -202,45 +209,41 @@ export class RunEventGroupCommit {
       const state =
         states.get(op.runId) ?? initialRunState(row?.lastSeq ?? 0, this.deps.cachedSeq(op.runId));
       states.set(op.runId, state);
-      this.writeOp(tx, { op, meta: metaOf(row), state, outcomes });
+      await this.writeOp(trx, {
+        op,
+        meta: metaOf(row),
+        state,
+        outcomes,
+        savepoint: `run_event_op_${index}`,
+      });
     }
     return outcomes;
   }
 
-  private writeOp(tx: OrgSqliteDb, write: RunOpWrite): void {
-    const { op, meta, state, outcomes } = write;
-    let failed = false;
-    let failure: unknown;
-    try {
-      const result = tx.transaction((inner) => {
-        try {
-          return writeRunOp(
-            inner as OrgSqliteDb,
-            this.deps.orgId,
-            op,
-            meta,
-            {
-              ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
-              ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
-            },
-            state,
-          );
-        } catch (error) {
-          failed = true;
-          failure = error;
-          throw error;
-        }
-      });
-      if (result.processed > 0) {
-        this.deps.bumpSeq(op.runId, result.counter);
-      }
-      outcomes.set(op, { ok: true, value: result.stored });
-    } catch (error) {
-      if (!failed || error !== failure) {
-        throw error;
-      }
-      outcomes.set(op, { ok: false, error: failure });
+  private async writeOp(trx: Transaction<OrgDB>, write: RunOpWrite): Promise<void> {
+    const { op, meta, state, outcomes, savepoint } = write;
+    const outcome = await withRunEventSavepoint(trx, savepoint, () =>
+      writeRunOp(
+        trx,
+        this.deps.orgId,
+        op,
+        meta,
+        {
+          ...(this.deps.session.db === undefined ? {} : { db: this.deps.session.db }),
+          ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
+          ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
+        },
+        state,
+      ),
+    );
+    if (!outcome.ok) {
+      outcomes.set(op, { ok: false, error: outcome.error });
+      return;
     }
+    if (outcome.value.processed > 0) {
+      this.deps.bumpSeq(op.runId, outcome.value.counter);
+    }
+    outcomes.set(op, { ok: true, value: outcome.value.stored });
   }
 }
 

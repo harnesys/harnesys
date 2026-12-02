@@ -1,18 +1,16 @@
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import type { PendingSessionEvent } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runEventsTable } from '../org-sqlite/schema/index.ts';
+import type { RunWriteExecutor } from './run-append-context.ts';
 
-export function stampFinalAnswer(
-  tx: OrgSqliteDb,
+export async function stampFinalAnswer(
+  executor: RunWriteExecutor,
   orgId: string,
   runId: string,
   events: PendingSessionEvent[],
-): PendingSessionEvent[] {
+): Promise<PendingSessionEvent[]> {
   if (!events.some((event) => event.type === 'run.completed')) {
     return events;
   }
-  const fallback = lastUsageText(tx, orgId, runId, events);
+  const fallback = await lastUsageText(executor, orgId, runId, events);
   return events.map((event) => {
     if (event.type !== 'run.completed') {
       return event;
@@ -22,12 +20,12 @@ export function stampFinalAnswer(
   });
 }
 
-function lastUsageText(
-  tx: OrgSqliteDb,
+async function lastUsageText(
+  executor: RunWriteExecutor,
   orgId: string,
   runId: string,
   events: PendingSessionEvent[],
-): string | undefined {
+): Promise<string | undefined> {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index];
     if (event?.type === 'model.usage') {
@@ -37,19 +35,15 @@ function lastUsageText(
       }
     }
   }
-  const rows = tx
-    .select({ metadata: runEventsTable.metadata })
-    .from(runEventsTable)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.runId, runId),
-        isNotNull(runEventsTable.runId),
-      ),
-    )
-    .orderBy(desc(runEventsTable.seq))
+  const rows = await executor
+    .selectFrom('run_events')
+    .select('metadata')
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .where('run_id', 'is not', null)
+    .orderBy('seq', 'desc')
     .limit(20)
-    .all();
+    .execute();
   for (const row of rows) {
     if (!row.metadata) {
       continue;

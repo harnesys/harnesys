@@ -1,8 +1,13 @@
-import { and, eq, inArray } from 'drizzle-orm';
-import type { PendingSessionEvent, SessionEvent } from 'harnesys';
+import { eq } from 'drizzle-orm';
+import { codedRunError, type PendingSessionEvent, type SessionEvent } from 'harnesys';
+import type { Kysely, Transaction } from 'kysely';
+import { sql } from 'kysely';
+import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { runEventsTable, runsTable } from '../org-sqlite/schema/index.ts';
-import { bumpConversationCount, nextThreadSeq } from '../org-sqlite/thread-transcript.store.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import type { RunWriteExecutor } from './run-append-context.ts';
+import { runEventRowsQuery, runEventRowToSessionEvent } from './run-event-rows.ts';
 import { rowToEvent } from './sqlite-thread-truncate.ts';
 
 export interface AppendOneInput {
@@ -37,7 +42,20 @@ export interface RunEventRowInput {
 
 export interface BuiltRunEvent {
   event: SessionEvent;
-  row: typeof runEventsTable.$inferInsert;
+  row: RunEventInsertRow;
+}
+
+export interface RunEventInsertRow {
+  org_id: string;
+  thread_id: string;
+  thread_seq: number;
+  run_id: string;
+  seq: number;
+  type: string;
+  timestamp: number;
+  metadata: string;
+  client_event_id: string | null;
+  conversational: number;
 }
 
 export interface ClientEventKey {
@@ -46,18 +64,37 @@ export interface ClientEventKey {
 }
 
 export type RunEventObserver = (
-  tx: OrgSqliteDb,
+  executor: RunWriteExecutor,
   runId: string,
   threadId: string,
   events: SessionEvent[],
 ) => void;
 
 export type RunEventPreparer = (
-  tx: OrgSqliteDb,
+  db: OrgSqliteDb,
   runId: string,
   threadId: string,
   events: PendingSessionEvent[],
 ) => PendingSessionEvent[];
+
+export function applyRunEventPreparer(
+  db: OrgSqliteDb | undefined,
+  prepare: RunEventPreparer | undefined,
+  runId: string,
+  threadId: string,
+  events: PendingSessionEvent[],
+): PendingSessionEvent[] {
+  if (prepare === undefined) {
+    return events;
+  }
+  if (db === undefined) {
+    throw codedRunError(
+      'run_event_prepare_unavailable',
+      'run-event prepare hook requires a sqlite session',
+    );
+  }
+  return prepare(db, runId, threadId, events);
+}
 
 export function joinedRows(tx: OrgSqliteDb) {
   return tx
@@ -92,52 +129,41 @@ function isConversationalType(type: string): boolean {
   return type === 'user' || type === 'run.completed';
 }
 
-function findByClientEventId(
-  tx: OrgSqliteDb,
+async function findByClientEventId(
+  executor: RunWriteExecutor,
   orgId: string,
   threadId: string,
   clientEventId: string,
-): SessionEvent | null {
-  const existing = joinedRows(tx)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.threadId, threadId),
-        eq(runEventsTable.clientEventId, clientEventId),
-      ),
-    )
-    .get();
-  return existing
-    ? rowToEvent(existing.event, { id: existing.agentId, name: existing.agentName })
-    : null;
+): Promise<SessionEvent | null> {
+  const existing = await runEventRowsQuery(executor)
+    .where('run_events.org_id', '=', orgId)
+    .where('run_events.thread_id', '=', threadId)
+    .where('run_events.client_event_id', '=', clientEventId)
+    .executeTakeFirst();
+  return existing === undefined ? null : runEventRowToSessionEvent(existing);
 }
 
-export function findClientEvents(
-  tx: OrgSqliteDb,
+export async function findClientEvents(
+  executor: RunWriteExecutor,
   orgId: string,
   keys: ClientEventKey[],
-): Map<string, SessionEvent> {
+): Promise<Map<string, SessionEvent>> {
   const found = new Map<string, SessionEvent>();
   if (keys.length === 0) {
     return found;
   }
   const threadIds = [...new Set(keys.map((key) => key.threadId))];
   const clientEventIds = [...new Set(keys.map((key) => key.clientEventId))];
-  const rows = joinedRows(tx)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        inArray(runEventsTable.threadId, threadIds),
-        inArray(runEventsTable.clientEventId, clientEventIds),
-      ),
-    )
-    .all();
+  const rows = await runEventRowsQuery(executor)
+    .where('run_events.org_id', '=', orgId)
+    .where('run_events.thread_id', 'in', threadIds)
+    .where('run_events.client_event_id', 'in', clientEventIds)
+    .execute();
   for (const row of rows) {
-    const clientEventId = row.event.clientEventId;
-    if (clientEventId !== null) {
+    if (row.client_event_id !== null) {
       found.set(
-        clientEventKeyOf(row.event.threadId, clientEventId),
-        rowToEvent(row.event, { id: row.agentId, name: row.agentName }),
+        clientEventKeyOf(row.thread_id, row.client_event_id),
+        runEventRowToSessionEvent(row),
       );
     }
   }
@@ -161,24 +187,69 @@ export function buildRunEventRow(input: RunEventRowInput): BuiltRunEvent {
       conversational,
     } as SessionEvent,
     row: {
-      orgId: input.orgId,
-      threadId: input.threadId,
-      threadSeq: input.threadSeq,
-      runId: input.runId,
+      org_id: input.orgId,
+      thread_id: input.threadId,
+      thread_seq: input.threadSeq,
+      run_id: input.runId,
       seq: input.seq,
       type: input.pending.type,
       timestamp: input.now,
       metadata: JSON.stringify({ ...agent, ...input.pending }),
-      clientEventId: clientEventId ?? null,
+      client_event_id: clientEventId ?? null,
       conversational: conversational ? 1 : 0,
     },
   };
 }
 
-export function appendOneEvent(tx: OrgSqliteDb, input: AppendOneInput): AppendOneResult {
+export async function nextRunThreadSeq(
+  executor: Kysely<OrgDB> | Transaction<OrgDB>,
+  orgId: string,
+  threadId: string,
+): Promise<number> {
+  const row = await executor
+    .updateTable('threads')
+    .set({ last_thread_seq: sql<number>`last_thread_seq + 1` })
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .returning('last_thread_seq')
+    .executeTakeFirst();
+  if (row === undefined) {
+    throw new ThreadValidationException(`thread not found: ${threadId}`);
+  }
+  return row.last_thread_seq;
+}
+
+export async function bumpRunThreadConversationCount(
+  executor: RunWriteExecutor,
+  orgId: string,
+  threadId: string,
+  delta: number,
+): Promise<void> {
+  if (delta === 0) {
+    return;
+  }
+  await executor
+    .updateTable('threads')
+    .set({
+      conversation_count: sql<number>`MAX(0, conversation_count + ${delta})`,
+    })
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .execute();
+}
+
+export async function appendOneEvent(
+  executor: RunWriteExecutor,
+  input: AppendOneInput,
+): Promise<AppendOneResult> {
   const clientEventId = clientEventIdOf(input.pending);
   if (clientEventId !== undefined) {
-    const existing = findByClientEventId(tx, input.orgId, input.threadId, clientEventId);
+    const existing = await findByClientEventId(
+      executor,
+      input.orgId,
+      input.threadId,
+      clientEventId,
+    );
     if (existing) {
       return {
         event: existing,
@@ -191,7 +262,7 @@ export function appendOneEvent(tx: OrgSqliteDb, input: AppendOneInput): AppendOn
   const seq = pre > 0 ? pre : input.counter + 1;
   const counter = seq > input.counter ? seq : input.counter;
   const persistedMax = seq > input.persistedMax ? seq : input.persistedMax;
-  const threadSeq = nextThreadSeq(tx, input.threadId);
+  const threadSeq = await nextRunThreadSeq(executor, input.orgId, input.threadId);
   const built = buildRunEventRow({
     orgId: input.orgId,
     pending: input.pending,
@@ -203,9 +274,9 @@ export function appendOneEvent(tx: OrgSqliteDb, input: AppendOneInput): AppendOn
     ...(input.agentId ? { agentId: input.agentId } : {}),
     ...(input.agentName ? { agentName: input.agentName } : {}),
   });
-  tx.insert(runEventsTable).values(built.row).run();
+  await executor.insertInto('run_events').values(built.row).execute();
   if (built.row.conversational === 1) {
-    bumpConversationCount(tx, input.threadId, 1);
+    await bumpRunThreadConversationCount(executor, input.orgId, input.threadId, 1);
   }
   return { event: built.event, counter, persistedMax };
 }

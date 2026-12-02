@@ -163,8 +163,8 @@ export function createOrgRunStores(
       session,
       orgId: deps.orgId,
       transactions: deps.transactions,
-      appendWithinTx: (tx, runId, threadId, events, context) => {
-        const assigned = runEvents.appendWithinTx(tx, runId, threadId, events);
+      appendWithinTx: async (tx, runId, threadId, events, context) => {
+        const assigned = await runEvents.appendWithinTx(tx, runId, threadId, events);
         const approvals = deps.approvals;
         if (context?.park === true && approvals) {
           requestRunParkApprovals({

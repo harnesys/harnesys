@@ -80,7 +80,7 @@ function harnessOf(options?: HarnessOptions): Harness {
     session: handle,
     orgId: ORG_ID,
     transactions: store,
-    appendWithinTx: (tx, runId, threadId, pending): SessionEvent[] => {
+    appendWithinTx: (tx, runId, threadId, pending) => {
       if (options?.failAppend === true) {
         throw new Error('append failed');
       }

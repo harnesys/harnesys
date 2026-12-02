@@ -630,12 +630,10 @@ open top-level Drizzle transactions, section 11.2), added the WAL reader and the
 accessor, and moved truncate/remove under the store; P2.3 moved lifecycle `create`/`transition` under
 the same owner; P2.4 read the seven lifecycle queries through Kysely and made the memory passes
 atomic; P2.5 adds the read-loop benchmark (section 11.5).
-The run-event batched writes stay on the synchronous transaction-scoped writer. In the run
-lifecycle, `get`, `activeByThread`, `childrenByParent`, `listClaimable`, `listDueTimers`,
-`listWaitingAwait`, and `listStaleRunning` read through Kysely, and `claim`/`renewLease` are
-single-statement Kysely writes that resolve the ambient `trx` inside a unit of work and the root
-writer outside it; `create`/`transition` still read back and write through Drizzle, and
-`appendWithinTx` is Drizzle-only (both P4 debt below).
+The run-event batched writes now go through Kysely inside the store-owned transaction, with one
+explicit savepoint per append for per-op isolation; `create`, `transition`, the idempotent lookup,
+and the queued insert also write through Kysely. The prepare hooks (usage pricing, compaction
+cursor lookup) still run through Drizzle on the SQLite session (P4 debt below).
 
 The memory consolidation and reflection paths
 read through their domain ports and write facts, vectors, and cursors under one `runInTransaction`
@@ -698,8 +696,7 @@ Debt found while migrating, to close by P4:
 | Run-event readers outside the converted run path (thread history, export, manager tail) do not filter by `org_id` yet | `infra/thread/*`, `manager-tail.adapter.ts` | P4 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
-| Run lifecycle `create`/`transition` still read back and write through Drizzle | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P4 |
-| `appendWithinTx` is Drizzle-only, so the run-event write path cannot move to Kysely yet | `sqlite-run-events.adapter.ts`, `run-events-*.ts` | P4 |
+| Run-event prepare hooks (usage pricing, compaction cursor lookup) still run through Drizzle on the SQLite session | `prepare-usage-events.ts`, `prepare-compaction-cursors.ts` | P4 |
 | Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `send-thread-message.use-case.ts:57`, `thread-message-queue.use-case.ts:55`, `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
 | The worker-claim guard has a Kysely and a Drizzle form in one owner; the Drizzle form remains for `recover-orphaned-runs.ts` | `worker-claims.ts` | P4 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
@@ -709,6 +706,11 @@ Three memory debts are closed in P2: consolidation and reflection read their sna
 computed before the write transaction starts (e2); facts, vectors, supersede markers, and cursors
 apply in one transaction per pass, and promotion apply plus approval each run as one unit of work
 (e3). The e1/e2/e3 ledger rows are closed by those changes, not re-slotted.
+
+Two run-path write debts are closed in P4.1a: lifecycle `create`/`transition` (with the idempotent
+lookup and queued insert) and `appendWithinTx`/group-commit writes use Kysely executors resolved from
+the ambient scope; the optional session `sqlite`/`db` remain only for the prepare hooks above,
+truncate/remove, and the synchronous `RunSeqAllocator.next` read.
 
 ### 11.3 Phase performance gate
 
