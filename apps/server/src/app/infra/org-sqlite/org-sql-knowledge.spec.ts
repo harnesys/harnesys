@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import type { ColumnInfo } from './org-sql-usage.ts';
 import { ensureKnowledgeSchema } from './org-sql-knowledge.ts';
+import type { ColumnInfo } from './org-sql-usage.ts';
 
 function oldChunksTable(db: Database): void {
   db.exec(`
