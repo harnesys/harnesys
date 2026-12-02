@@ -266,7 +266,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
     input: SemanticProjectQueryInput,
     nowMs: number,
   ): Promise<MemoryFactRow[]> {
-    const model = this.embedModel();
+    const model = await this.embedModel();
     const queryVec = model === undefined ? undefined : await this.embedQuery(input.query);
     const vectorScored: Array<{ row: MemoryFactRow; score: number }> = [];
     const hot: MemoryFactRow[] = [];
@@ -295,9 +295,12 @@ export class OrgSemanticPort implements SemanticMemoryPort {
     return selected;
   }
 
-  private embedModel(): string | undefined {
-    return this.embeddings?.available() === true
-      ? this.embeddings.resolvedModel?.()?.model
+  private async embedModel(): Promise<string | undefined> {
+    if (this.embeddings === undefined) {
+      return undefined;
+    }
+    return (await this.embeddings.available())
+      ? (await this.embeddings.resolvedModel?.())?.model
       : undefined;
   }
 
@@ -310,7 +313,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
   }
 
   private async writeEmbedding(id: string, text: string): Promise<EmbeddingWriteResult> {
-    const model = this.embedModel();
+    const model = await this.embedModel();
     if (model === undefined || this.embeddings === undefined) {
       return { embeddingModel: null, embeddingError: null };
     }

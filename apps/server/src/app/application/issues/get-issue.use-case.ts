@@ -60,7 +60,7 @@ export class GetIssueUseCase {
     private readonly layout: HostFsLayoutPort,
   ) {}
 
-  execute(request: GetIssueRequest): GetIssueResponse {
+  async execute(request: GetIssueRequest): Promise<GetIssueResponse> {
     const { orgId, issueId } = request;
     const issue = this.issues.findById(orgId, issueId);
     if (!issue) {
@@ -92,7 +92,7 @@ export class GetIssueUseCase {
       placement: this.placementDiagnosis(orgId, execution),
       launchPreview:
         board !== undefined
-          ? this.launchPreview({
+          ? await this.launchPreview({
               orgId,
               board,
               issue,
@@ -157,11 +157,11 @@ export class GetIssueUseCase {
     };
   }
 
-  private launchPreview(input: {
+  private async launchPreview(input: {
     orgId: string;
     board: IssueBoardRecord;
     issue: IssueRecord;
-  }): IssueLaunchPreview {
+  }): Promise<IssueLaunchPreview> {
     const { orgId, board, issue } = input;
     const isClosed = issueClosedChecker({ orgId, issues: this.issues, boards: this.boards });
     const openBlockers = hasOpenBlockers(this.dependencies.listAll(orgId), issue.id, isClosed);
@@ -180,7 +180,7 @@ export class GetIssueUseCase {
     const effective = resolveEffectiveProfile({
       issueRuleProfileId: ruleDriven?.executionProfileId ?? null,
       agentProfileId: agent?.executionProfileId ?? null,
-      orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
+      orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
     return {
       agentId,

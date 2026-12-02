@@ -16,8 +16,8 @@ export class DeleteProviderUseCase {
   ) {}
 
   async execute(request: DeleteProviderRequest): Promise<void> {
-    requireProvider(this.providers, request.orgId, request.id);
-    this.providers.delete(request.orgId, request.id);
+    await requireProvider(this.providers, request.orgId, request.id);
+    await this.providers.delete(request.orgId, request.id);
 
     await this.keys.writeApiKey(request.orgId, request.id, null);
   }

@@ -99,7 +99,7 @@ export async function indexKnowledgeFile(input: {
     });
     let vectors: number[][] | undefined;
     if (wantVector) {
-      if (!embeddings?.available()) {
+      if (embeddings === undefined || !(await embeddings.available())) {
         throw new Error('vector backend needs an embeddings model');
       }
       if (signal?.aborted) {

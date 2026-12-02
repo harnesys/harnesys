@@ -76,7 +76,7 @@ export class NudgeIssueUseCase {
     const effective = resolveEffectiveProfile({
       issueRuleProfileId,
       agentProfileId: agent?.executionProfileId ?? null,
-      orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
+      orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
     this.issues.update(orgId, issue.id, {
       assigneeAgentId: target.agentId,

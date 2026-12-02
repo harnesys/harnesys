@@ -135,7 +135,7 @@ async function probeRelayDocker(deps: WorkspaceTargetDeps): Promise<void> {
     return;
   }
   const dockerAvailable = await deps.containers.probe();
-  deps.nodes.updatePresence(deps.orgId, deps.machineConfig.get().id, {
+  await deps.nodes.updatePresence(deps.orgId, deps.machineConfig.get().id, {
     lastSeenAt: new Date().toISOString(),
     status: 'online',
     dockerAvailable,

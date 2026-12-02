@@ -66,6 +66,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     selector?: RunTargetSelector,
   ) {
     const { deps, plugin } = ctx;
+    await ctx.agentsResolve.refresh();
     const modeOverride = ctx.requestedModes.get(threadId);
     const agentId = await resolveAgentId(ctx, selector);
     if (agentId === undefined) {
@@ -142,7 +143,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       ...(deps.permissionRules !== undefined
         ? { permissionGrants: runTargetPermissionGrants(deps.permissionRules, deps.orgId) }
         : {}),
-      runtime: runRuntimePromptInfo(deps, prepared, environment, container),
+      runtime: await runRuntimePromptInfo(deps, prepared, environment, container),
       steerMessages: () => ctx.steering.steer(threadId),
       steerFor: (spawnId: string) => ctx.steering.steerRun(threadId, spawnId),
       ackSteerMessages: (itemIds: string[]) => ctx.steering.ack(itemIds),

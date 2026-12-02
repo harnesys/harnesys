@@ -68,7 +68,7 @@ export class IssueNodeTicketUseCase {
     }
     const targetNodeId = input.nodeId?.trim() || this.machineConfig.get().id;
     if (targetNodeId !== this.machineConfig.get().id) {
-      const node = this.nodes.findById(input.orgId, targetNodeId);
+      const node = await this.nodes.findById(input.orgId, targetNodeId);
       if (!node) {
         throw new NodeNotFoundException(targetNodeId);
       }

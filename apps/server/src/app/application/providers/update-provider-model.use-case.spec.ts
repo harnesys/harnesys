@@ -28,51 +28,51 @@ const MODEL: LlmModel = {
 };
 
 class FakeProviders extends LlmProviderPort {
-  list(): LlmProvider[] {
+  async list(): Promise<LlmProvider[]> {
     return [PROVIDER];
   }
 
-  findById(): LlmProvider {
+  async findById(): Promise<LlmProvider> {
     return PROVIDER;
   }
 
-  findByName(): LlmProvider {
+  async findByName(): Promise<LlmProvider> {
     return PROVIDER;
   }
 
-  insert(): LlmProvider {
+  async insert(): Promise<LlmProvider> {
     return PROVIDER;
   }
 
-  update(): LlmProvider {
+  async update(): Promise<LlmProvider> {
     return PROVIDER;
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 class FakeModels extends LlmModelPort {
-  listByProvider(): LlmModel[] {
+  async listByProvider(): Promise<LlmModel[]> {
     return [MODEL];
   }
 
-  findById(): LlmModel {
+  async findById(): Promise<LlmModel> {
     return MODEL;
   }
 
-  findByProviderAndName(): LlmModel {
+  async findByProviderAndName(): Promise<LlmModel> {
     return MODEL;
   }
 
-  insert(_orgId: string, rec: LlmModel): LlmModel {
+  async insert(_orgId: string, rec: LlmModel): Promise<LlmModel> {
     return rec;
   }
 
-  update(_orgId: string, _id: string, patch: Partial<LlmModel>): LlmModel {
+  async update(_orgId: string, _id: string, patch: Partial<LlmModel>): Promise<LlmModel> {
     return { ...MODEL, ...patch };
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 describe('UpdateProviderModelUseCase', () => {
@@ -83,9 +83,9 @@ describe('UpdateProviderModelUseCase', () => {
     ).toThrow(ProviderValidationException);
   });
 
-  test('patches kind between supported values', () => {
+  test('patches kind between supported values', async () => {
     const useCase = new UpdateProviderModelUseCase(new FakeProviders(), new FakeModels());
-    const updated = useCase.execute({
+    const updated = await useCase.execute({
       orgId: ORG,
       providerId: PROVIDER.id,
       modelId: MODEL.id,

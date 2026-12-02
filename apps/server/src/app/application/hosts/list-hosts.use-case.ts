@@ -71,7 +71,7 @@ export class ListHostsUseCase {
     }
     const machine = this.machineConfig.get();
     const presence = new Map(
-      this.hub.listPresence(input.orgId).map((node) => [node.id, node] as const),
+      (await this.hub.listPresence(input.orgId)).map((node) => [node.id, node] as const),
     );
     const sources = this.sources.list(input.orgId);
     if (entry.role !== 'relay') {

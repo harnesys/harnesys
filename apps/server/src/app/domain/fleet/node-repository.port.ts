@@ -24,11 +24,11 @@ export interface InsertNodeInput {
 }
 
 export abstract class NodeRepository {
-  abstract insert(orgId: string, node: InsertNodeInput): void;
-  abstract findById(orgId: string, nodeId: string): NodeRecord | null;
-  abstract findByName(orgId: string, name: string): NodeRecord | null;
-  abstract findByTokenHash(orgId: string, tokenHash: string): NodeRecord | null;
-  abstract list(orgId: string): NodeRecord[];
+  abstract insert(orgId: string, node: InsertNodeInput): Promise<void>;
+  abstract findById(orgId: string, nodeId: string): Promise<NodeRecord | null>;
+  abstract findByName(orgId: string, name: string): Promise<NodeRecord | null>;
+  abstract findByTokenHash(orgId: string, tokenHash: string): Promise<NodeRecord | null>;
+  abstract list(orgId: string): Promise<NodeRecord[]>;
   abstract updatePresence(
     orgId: string,
     nodeId: string,
@@ -39,15 +39,15 @@ export abstract class NodeRepository {
       diskTotalBytes?: number | null;
       dockerAvailable?: boolean | null;
     },
-  ): void;
-  abstract setStatus(orgId: string, nodeId: string, status: NodeStatus): void;
+  ): Promise<void>;
+  abstract setStatus(orgId: string, nodeId: string, status: NodeStatus): Promise<void>;
   abstract updateRoleAndToken(
     orgId: string,
     nodeId: string,
     patch: { role: 'relay' | 'worker'; tokenHash: string | null },
-  ): void;
-  abstract remove(orgId: string, nodeId: string): void;
-  abstract readOrgName(orgId: string): string | null;
-  abstract exportDbBytes(orgId: string): Uint8Array;
-  abstract importDbBytes(orgId: string, bytes: Uint8Array): void;
+  ): Promise<void>;
+  abstract remove(orgId: string, nodeId: string): Promise<void>;
+  abstract readOrgName(orgId: string): Promise<string | null>;
+  abstract exportDbBytes(orgId: string): Promise<Uint8Array>;
+  abstract importDbBytes(orgId: string, bytes: Uint8Array): Promise<void>;
 }

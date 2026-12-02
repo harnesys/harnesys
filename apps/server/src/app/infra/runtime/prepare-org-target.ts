@@ -87,12 +87,6 @@ export function runtimeOptionsOf(
   return { environment, mode, groupHistory, groupMembers };
 }
 
-export function definitionOf(deps: PrepareOrgTargetDeps, agent: AgentRecord) {
-  const model = deps.models.findById(deps.orgId, agent.modelId);
-  const provider = model ? deps.providers.findById(deps.orgId, model.providerId) : undefined;
-  return toAgentDefinition(agent, { model, provider });
-}
-
 export function scopeOf(orgId: string, target: RunTarget): CapabilityScope {
   const fromTarget = target.scope;
   if (fromTarget && typeof fromTarget === 'object') {
@@ -117,7 +111,7 @@ export async function prepareTarget(
   if (!thread) {
     return null;
   }
-  const { agent, model, provider } = resolveAgentAndModel(deps, agentId);
+  const { agent, model, provider } = await resolveAgentAndModel(deps, agentId);
 
   const hostId = deps.machineConfig.get().id;
   const primary = resolveRuntimePrimary(

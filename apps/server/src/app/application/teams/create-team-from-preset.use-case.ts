@@ -53,20 +53,20 @@ export class CreateTeamFromPresetUseCase {
     const preset = detail.body;
     this.assertBoard(preset);
     const agentBodies = await this.loadAgentBodies(preset);
-    this.assertModels(request.orgId, preset, request.body.models);
+    await this.assertModels(request.orgId, preset, request.body.models);
     const plan = composeTeamPlan({
       preset,
       name: request.body.name?.trim() || detail.name,
       models: request.body.models,
     });
-    return this.createTeam(request, plan, agentBodies);
+    return await this.createTeam(request, plan, agentBodies);
   }
 
-  private createTeam(
+  private async createTeam(
     request: CreateTeamFromPresetRequest,
     plan: TeamPlan,
     agentBodies: Map<string, AgentPresetBody>,
-  ): CreateTeamResponse {
+  ): Promise<CreateTeamResponse> {
     const createdAgents: AgentPublic[] = [];
     const agentIdByRoleKey = new Map<string, string>();
     let boardId: string | null = null;
@@ -76,14 +76,14 @@ export class CreateTeamFromPresetUseCase {
         if (!agentBody) {
           throw new TeamValidationException(`preset is missing for role ${planAgent.roleKey}`);
         }
-        const agent = this.createAgent.execute({
+        const agent = await this.createAgent.execute({
           orgId: request.orgId,
           body: this.buildBody(request.orgId, planAgent, agentBody),
         });
         createdAgents.push(agent);
         agentIdByRoleKey.set(planAgent.roleKey, agent.id);
       }
-      boardId = this.createBoardWithRules(request, plan, agentIdByRoleKey);
+      boardId = await this.createBoardWithRules(request, plan, agentIdByRoleKey);
       return { agents: createdAgents, boardId };
     } catch (err) {
       this.rollback(request.orgId, boardId, createdAgents);
@@ -91,11 +91,11 @@ export class CreateTeamFromPresetUseCase {
     }
   }
 
-  private createBoardWithRules(
+  private async createBoardWithRules(
     request: CreateTeamFromPresetRequest,
     plan: TeamPlan,
     agentIdByRoleKey: Map<string, string>,
-  ): string {
+  ): Promise<string> {
     const board = this.createBoard.execute({
       orgId: request.orgId,
       body: {
@@ -107,7 +107,7 @@ export class CreateTeamFromPresetUseCase {
       },
     });
     for (const rule of this.ruleInputs(plan, agentIdByRoleKey)) {
-      this.saveBoardRule.execute({
+      await this.saveBoardRule.execute({
         orgId: request.orgId,
         boardId: board.board.id,
         actorUserId: request.actorUserId ?? null,
@@ -146,11 +146,11 @@ export class CreateTeamFromPresetUseCase {
     return byRoleKey;
   }
 
-  private assertModels(
+  private async assertModels(
     orgId: string,
     preset: TeamPresetBody,
     models: Record<string, string>,
-  ): void {
+  ): Promise<void> {
     for (const role of preset.roles) {
       const modelId = models[role.roleKey]?.trim();
       if (!modelId) {
@@ -164,7 +164,7 @@ export class CreateTeamFromPresetUseCase {
           `role ${role.roleKey} requires a real model, got "${STUB_MODEL_ID}"`,
         );
       }
-      if (!this.models.findById(orgId, modelId)) {
+      if (!(await this.models.findById(orgId, modelId))) {
         throw new TeamValidationException(`unknown model for role ${role.roleKey}: ${modelId}`);
       }
     }

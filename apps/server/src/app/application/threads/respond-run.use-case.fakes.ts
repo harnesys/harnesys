@@ -245,13 +245,13 @@ class StubClaims extends EventClaimPort {
   }
 }
 class StubHub extends FleetHubPort {
-  listPresence(): FleetPresenceNode[] {
+  async listPresence(): Promise<FleetPresenceNode[]> {
     return [];
   }
-  notePing(_input: PresencePingInput): NodeStatus | null {
+  async notePing(_input: PresencePingInput): Promise<NodeStatus | null> {
     return null;
   }
-  sweepOffline(): void {}
+  async sweepOffline(): Promise<void> {}
   start(): void {}
   stop(): void {}
   attachPeer(): void {}
@@ -268,7 +268,7 @@ class StubHub extends FleetHubPort {
   sendToPeer(): boolean {
     return false;
   }
-  routeCommand(_nodeId: string, _command: WorkerCommand): void {}
+  async routeCommand(_nodeId: string, _command: WorkerCommand): Promise<void> {}
   requestHttpProxy(): Promise<ProxyHttpResult> {
     return Promise.reject(new Error('not used'));
   }

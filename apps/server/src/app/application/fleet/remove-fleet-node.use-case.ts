@@ -53,27 +53,27 @@ export class RemoveFleetNodeUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(input.orgId);
     }
-    const node = this.nodes.findById(input.orgId, input.nodeId);
+    const node = await this.nodes.findById(input.orgId, input.nodeId);
     if (!node) {
       throw new FleetNodeMissingException(input.nodeId);
     }
     if (node.role === 'relay') {
       throw new CannotRemoveRelayException();
     }
-    this.profiles.removeNodeFromAll(input.orgId, input.nodeId);
+    await this.profiles.removeNodeFromAll(input.orgId, input.nodeId);
     await this.failPendingForNode(input.orgId, input.nodeId);
     if (this.hub.hasPeer(input.nodeId)) {
-      this.hub.routeCommand(input.nodeId, { type: 'NODE_REMOVED', orgId: input.orgId });
+      await this.hub.routeCommand(input.nodeId, { type: 'NODE_REMOVED', orgId: input.orgId });
     }
     this.hub.detachPeer(input.nodeId);
-    this.nodes.updateRoleAndToken(input.orgId, input.nodeId, {
+    await this.nodes.updateRoleAndToken(input.orgId, input.nodeId, {
       role: node.role,
       tokenHash: null,
     });
-    this.nodes.remove(input.orgId, input.nodeId);
+    await this.nodes.remove(input.orgId, input.nodeId);
     await this.keys.rotate(input.orgId);
     this.bumpRevision(input.orgId, input.nodeId);
-    this.buildSnapshot.execute(input.orgId);
+    await this.buildSnapshot.execute(input.orgId);
     this.events.emit(input.orgId);
     this.audit.append(
       input.orgId,

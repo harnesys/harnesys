@@ -81,15 +81,15 @@ export function validateDefaultModeId(
   }
 }
 
-export function validateExecutionProfileId(
+export async function validateExecutionProfileId(
   profiles: ExecutionProfilePort,
   orgId: string,
   executionProfileId: string | null,
-): string | null {
+): Promise<string | null> {
   if (executionProfileId === null) {
     return null;
   }
-  if (!profiles.findById(orgId, executionProfileId)) {
+  if (!(await profiles.findById(orgId, executionProfileId))) {
     throw new AgentValidationException(`unknown executionProfileId: ${executionProfileId}`);
   }
   return executionProfileId;

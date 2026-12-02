@@ -215,24 +215,24 @@ export class MemoryProviders extends LlmProviderPort {
     updatedAt: new Date(0).toISOString(),
   };
 
-  list(): LlmProvider[] {
+  async list(): Promise<LlmProvider[]> {
     return this.provider ? [this.provider] : [];
   }
 
-  findById(): LlmProvider | undefined {
+  async findById(): Promise<LlmProvider | undefined> {
     return this.provider;
   }
 
-  findByName(): LlmProvider | undefined {
+  async findByName(): Promise<LlmProvider | undefined> {
     return this.provider;
   }
 
-  insert(rec: LlmProviderInsert): LlmProvider {
+  async insert(rec: LlmProviderInsert): Promise<LlmProvider> {
     this.provider = rec;
     return rec;
   }
 
-  update(_orgId: string, _id: string, patch: LlmProviderPatch): LlmProvider {
+  async update(_orgId: string, _id: string, patch: LlmProviderPatch): Promise<LlmProvider> {
     if (!this.provider) {
       throw new Error('missing provider');
     }
@@ -240,7 +240,7 @@ export class MemoryProviders extends LlmProviderPort {
     return this.provider;
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     this.provider = undefined;
   }
 }
@@ -256,24 +256,24 @@ export class MemoryModels extends LlmModelPort {
     updatedAt: new Date(0).toISOString(),
   };
 
-  listByProvider(): LlmModel[] {
+  async listByProvider(): Promise<LlmModel[]> {
     return this.model ? [this.model] : [];
   }
 
-  findById(): LlmModel | undefined {
+  async findById(): Promise<LlmModel | undefined> {
     return this.model;
   }
 
-  findByProviderAndName(): LlmModel | undefined {
+  async findByProviderAndName(): Promise<LlmModel | undefined> {
     return this.model;
   }
 
-  insert(_orgId: string, rec: LlmModelInsert): LlmModel {
+  async insert(_orgId: string, rec: LlmModelInsert): Promise<LlmModel> {
     this.model = rec;
     return rec;
   }
 
-  update(_orgId: string, _id: string, patch: LlmModelPatch): LlmModel {
+  async update(_orgId: string, _id: string, patch: LlmModelPatch): Promise<LlmModel> {
     if (!this.model) {
       throw new Error('missing model');
     }
@@ -281,7 +281,7 @@ export class MemoryModels extends LlmModelPort {
     return this.model;
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     this.model = undefined;
   }
 }

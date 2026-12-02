@@ -323,19 +323,19 @@ export class OrgIssuePort implements IssueTrackerPort {
     await this.deps.deleteLabel.execute({ orgId: scope.orgId, labelId });
   }
 
-  saveBoardRule(
+  async saveBoardRule(
     scope: CapabilityScope,
     boardId: string,
     input: BoardRuleInput,
     ruleId?: string,
   ): Promise<IssueBoardRecord> {
-    const res = this.deps.saveBoardRule.execute({
+    const res = await this.deps.saveBoardRule.execute({
       orgId: scope.orgId,
       boardId,
       ...(ruleId !== undefined ? { ruleId } : {}),
       input,
     });
-    return Promise.resolve(res.board);
+    return res.board;
   }
 
   async deleteBoardRule(scope: CapabilityScope, boardId: string, ruleId: string): Promise<void> {

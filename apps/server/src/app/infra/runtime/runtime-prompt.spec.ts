@@ -246,8 +246,8 @@ function sourcePrepared(kind: 'git' | 'folder') {
 }
 
 describe('runRuntimePromptInfo', () => {
-  test('includes shared source only when materialized on the current host', () => {
-    const onHost = runRuntimePromptInfo(
+  test('includes shared source only when materialized on the current host', async () => {
+    const onHost = await runRuntimePromptInfo(
       {
         orgId: ORG,
         machineConfig: new FakeMachineConfig(),
@@ -266,7 +266,7 @@ describe('runRuntimePromptInfo', () => {
       },
     ]);
 
-    const notOnHost = runRuntimePromptInfo(
+    const notOnHost = await runRuntimePromptInfo(
       {
         orgId: ORG,
         machineConfig: new FakeMachineConfig(),
@@ -279,26 +279,26 @@ describe('runRuntimePromptInfo', () => {
     expect(notOnHost.sharedSources).toEqual([]);
   });
 
-  test('container isolation yields container environment, host isolation yields host', () => {
+  test('container isolation yields container environment, host isolation yields host', async () => {
     const deps = {
       orgId: ORG,
       machineConfig: new FakeMachineConfig(),
       sources: new FakeSources(null),
       materializations: new FakeMaterializations(null),
     };
-    const container = runRuntimePromptInfo(deps, prepared(HOST_LOCAL), {
+    const container = await runRuntimePromptInfo(deps, prepared(HOST_LOCAL), {
       anchor: { kind: 'source', sourceId: SRC },
       cwd: 'thread',
       provenance: 'run',
       isolation: { mode: 'container', image: 'workspace:latest' },
     });
     expect(container.environment).toBe('container');
-    const host = runRuntimePromptInfo(deps, prepared(HOST_LOCAL), undefined);
+    const host = await runRuntimePromptInfo(deps, prepared(HOST_LOCAL), undefined);
     expect(host.environment).toBe('host');
   });
 
-  test('active worktree renders worktree block with repository and branch', () => {
-    const info = runRuntimePromptInfo(
+  test('active worktree renders worktree block with repository and branch', async () => {
+    const info = await runRuntimePromptInfo(
       {
         orgId: ORG,
         machineConfig: new FakeMachineConfig(),
@@ -320,23 +320,23 @@ describe('runRuntimePromptInfo', () => {
     });
   });
 
-  test('source primary fills the prompt source with kind and bound branch for git', () => {
+  test('source primary fills the prompt source with kind and bound branch for git', async () => {
     const base = {
       orgId: ORG,
       machineConfig: new FakeMachineConfig(),
       materializations: new FakeMaterializations(null),
     };
     const gitDeps = { ...base, sources: new FakeSources(REMOTE_VCS) };
-    const git = runRuntimePromptInfo(gitDeps, sourcePrepared('git'), {
+    const git = await runRuntimePromptInfo(gitDeps, sourcePrepared('git'), {
       anchor: { kind: 'source', sourceId: SRC },
       cwd: 'anchor',
       branch: 'feat/x',
       provenance: 'run',
     });
     expect(git.primarySource).toEqual({ name: 'harnesys', kind: 'git', branch: 'feat/x' });
-    const unbound = runRuntimePromptInfo(gitDeps, sourcePrepared('git'), undefined);
+    const unbound = await runRuntimePromptInfo(gitDeps, sourcePrepared('git'), undefined);
     expect(unbound.primarySource).toEqual({ name: 'harnesys', kind: 'git' });
-    const folder = runRuntimePromptInfo(
+    const folder = await runRuntimePromptInfo(
       { ...base, sources: new FakeSources(null) },
       sourcePrepared('folder'),
       undefined,

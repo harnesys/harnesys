@@ -57,7 +57,7 @@ function registry(rows: AgentRecord[], updated: AgentRecord[]): AgentRegistryPor
 
 function providers(): LlmProviderPort {
   const port: Pick<LlmProviderPort, 'findByName'> = {
-    findByName: (_orgId, name) =>
+    findByName: async (_orgId, name) =>
       name === 'openai' ? ({ id: 'prov-1', name } as never) : undefined,
   };
   return port as LlmProviderPort;
@@ -65,7 +65,7 @@ function providers(): LlmProviderPort {
 
 function models(): LlmModelPort {
   const port: Pick<LlmModelPort, 'findByProviderAndName'> = {
-    findByProviderAndName: (_orgId, providerId, name) =>
+    findByProviderAndName: async (_orgId, providerId, name) =>
       providerId === 'prov-1' && name === 'gpt-5' ? ({ id: 'model-9', name } as never) : undefined,
   };
   return port as LlmModelPort;

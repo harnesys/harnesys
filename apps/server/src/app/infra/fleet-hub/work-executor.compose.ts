@@ -30,6 +30,7 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { toAgentDefinition } from '../runtime/agent-definition.mapper.ts';
 import { composeRunSkills } from '../runtime/compose-run-skills.ts';
+import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { type OrgPluginRuntimeSource, type OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
 import { agentCatalogCreate } from '../runtime/packs/agent-catalog-create.ts';
 import type { OrgKnowledgeDeps } from '../runtime/packs/org-knowledge.port.ts';
@@ -95,6 +96,7 @@ export function placedWireDeps(
   deps: WorkExecutorDeps,
   orgId: string,
   db: OrgSqliteDb,
+  catalog: ModelCatalog,
 ): WireOrgPacksDeps {
   const dashboards = dashboardsToolsDeps();
   return {
@@ -102,6 +104,7 @@ export function placedWireDeps(
     agents: deps.agents,
     providers: deps.providers,
     models: deps.models,
+    catalog,
     sources: deps.sources,
     planDb: db,
     memoryDb: db,
@@ -121,11 +124,13 @@ export function placedWireDeps(
   };
 }
 
-export function placedAgentsResolve(deps: WorkExecutorDeps, orgId: string) {
+export async function placedAgentsResolve(deps: WorkExecutorDeps, orgId: string) {
+  const catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
   return {
+    refresh: () => catalog.refresh(),
     resolve: (id: string) => {
       const row = deps.agents.findById(orgId, id);
-      return row ? agentDefinitionOf(deps, orgId, row) : undefined;
+      return row ? agentDefinitionOf(catalog, row) : undefined;
     },
     list: () =>
       deps.agents.list(orgId).map((row) => ({
@@ -136,10 +141,9 @@ export function placedAgentsResolve(deps: WorkExecutorDeps, orgId: string) {
   };
 }
 
-export function agentDefinitionOf(deps: WorkExecutorDeps, orgId: string, row: AgentRecord) {
-  const model = row.modelId ? deps.models.findById(orgId, row.modelId) : undefined;
-  const provider = model ? deps.providers.findById(orgId, model.providerId) : undefined;
-  return toAgentDefinition(row, { model, provider });
+export function agentDefinitionOf(catalog: ModelCatalog, row: AgentRecord) {
+  const lookup = catalog.lookup(row.modelId);
+  return toAgentDefinition(row, lookup ?? { model: undefined, provider: undefined });
 }
 
 export function applyEnvelopeShellSpec(

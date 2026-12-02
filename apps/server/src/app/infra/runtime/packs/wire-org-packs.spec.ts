@@ -10,6 +10,7 @@ import { isHostWired, orgPackNames } from '../../../domain/runtime/org-pack-list
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 import { SqlitePersistenceProvider } from '../../persistence/sqlite/sqlite-persistence-provider.ts';
+import { ModelCatalog } from '../model-catalog.ts';
 import type { OrgIssueDeps } from './org-issue.port.ts';
 import type { OrgManagerDeps } from './org-manager.port.ts';
 import type { OrgSkillsDeps } from './org-skills.pack.port.ts';
@@ -41,11 +42,14 @@ class FakeOrgSettings extends OrgSettingsPort {
 
 function fullDeps(): WireOrgPacksDeps {
   const sources = new FakeSources();
+  const providers = new MemoryProviders();
+  const models = new MemoryModels();
   return {
     orgId: 'org-1',
     agents: new MemoryAgents(),
-    providers: new MemoryProviders(),
-    models: new MemoryModels(),
+    providers,
+    models,
+    catalog: new ModelCatalog('org-1', providers, models),
     threads: new MemoryThreads(),
     threadAgents: new MemoryThreadAgents(),
     orgSettings: new FakeOrgSettings(),
@@ -81,11 +85,14 @@ function fullDeps(): WireOrgPacksDeps {
 }
 
 function baseDeps(): WireOrgPacksDeps {
+  const providers = new MemoryProviders();
+  const models = new MemoryModels();
   return {
     orgId: 'org-1',
     agents: new MemoryAgents(),
-    providers: new MemoryProviders(),
-    models: new MemoryModels(),
+    providers,
+    models,
+    catalog: new ModelCatalog('org-1', providers, models),
   };
 }
 

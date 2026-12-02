@@ -18,7 +18,10 @@ export interface AgentModel {
   provider: LlmProvider;
 }
 
-export function resolveAgentAndModel(deps: AgentModelDeps, agentId: string): AgentModel {
+export async function resolveAgentAndModel(
+  deps: AgentModelDeps,
+  agentId: string,
+): Promise<AgentModel> {
   const agent = deps.agents.findById(deps.orgId, agentId);
   if (!agent) {
     throw new ThreadValidationException('agent not found for thread');
@@ -26,11 +29,11 @@ export function resolveAgentAndModel(deps: AgentModelDeps, agentId: string): Age
   if (!agent.modelId) {
     throw new ThreadValidationException('agent has no model');
   }
-  const model = deps.models.findById(deps.orgId, agent.modelId);
+  const model = await deps.models.findById(deps.orgId, agent.modelId);
   if (!model) {
     throw new ThreadValidationException('model not found');
   }
-  const provider = deps.providers.findById(deps.orgId, model.providerId);
+  const provider = await deps.providers.findById(deps.orgId, model.providerId);
   if (!provider) {
     throw new ThreadValidationException('provider not found');
   }

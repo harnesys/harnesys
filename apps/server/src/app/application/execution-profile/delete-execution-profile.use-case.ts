@@ -15,18 +15,18 @@ export interface DeleteExecutionProfileRequest {
 export class DeleteExecutionProfileUseCase {
   constructor(private readonly profiles: ExecutionProfilePort) {}
 
-  execute(request: DeleteExecutionProfileRequest): void {
-    const existing = this.profiles.findById(request.orgId, request.profileId);
+  async execute(request: DeleteExecutionProfileRequest): Promise<void> {
+    const existing = await this.profiles.findById(request.orgId, request.profileId);
     if (!existing) {
       throw new ExecutionProfileNotFoundException(request.profileId);
     }
     if (existing.system) {
       throw new ExecutionProfileSystemException('cannot delete system profile');
     }
-    const usage = this.profiles.countUsage(request.orgId, request.profileId);
+    const usage = await this.profiles.countUsage(request.orgId, request.profileId);
     if (usage.orgDefault || usage.agents > 0 || usage.boardRules > 0) {
       throw new ExecutionProfileInUseException(request.profileId, usage);
     }
-    this.profiles.delete(request.orgId, request.profileId);
+    await this.profiles.delete(request.orgId, request.profileId);
   }
 }

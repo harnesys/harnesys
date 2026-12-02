@@ -57,10 +57,11 @@ export class KnowledgeIndexer {
       return false;
     }
     const embeddings = this.resolveEmbeddings(sourceId, settings);
-    if (!embeddings?.available()) {
+    const embedRef = embedRefOf(embeddings);
+    if (embedRef === null) {
       return false;
     }
-    return this.repo.countStaleChunks(sourceId, embedRefOf(embeddings)) > 0;
+    return this.repo.countStaleChunks(sourceId, embedRef) > 0;
   }
   listStates(): KnowledgeIndexStateRecord[] {
     return this.repo.listStates().map((row) => this.getState(row.sourceId));

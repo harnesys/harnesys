@@ -24,6 +24,7 @@ import {
 } from '../persistence/transaction/active-org-transaction.ts';
 import { configureSqlite, configureSqliteReader } from '../sqlite/configure-sqlite.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
+import { migrateLlmModelsOrgId } from './org-sql-llm.ts';
 import { migrateRunPathOrgId } from './org-sql-run-org.ts';
 import { migrateSecretsOrgId } from './org-sql-secrets.ts';
 import { migrateThreadLogDeletionsOrgId } from './org-sql-thread-log-deletions.ts';
@@ -71,6 +72,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): voi
   };
   const all = (sql: string): { name: string }[] => sqlite.query(sql).all() as { name: string }[];
   migrateRunPathOrgId(exec, all, orgId);
+  migrateLlmModelsOrgId(exec, all, orgId);
   migrateSecretsOrgId(exec, all, orgId);
   migrateThreadLogDeletionsOrgId(exec, all, orgId);
   migrateThreadMessageQueueOrgId(exec, all, orgId);

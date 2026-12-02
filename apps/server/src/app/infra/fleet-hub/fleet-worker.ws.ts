@@ -116,7 +116,9 @@ function handleFrame(input: {
     return;
   }
   if (frame.kind === 'CONNECT') {
-    handleConnect({ frame, ws, link, hub, fleetEvents, nodes, buildSnapshot });
+    void handleConnect({ frame, ws, link, hub, fleetEvents, nodes, buildSnapshot }).catch(() =>
+      ws.close(1011, 'connect failed'),
+    );
     return;
   }
   if (frame.kind === 'SNAPSHOT_ACK') {
@@ -124,7 +126,7 @@ function handleFrame(input: {
     return;
   }
   if (frame.kind === 'PING') {
-    handlePing(ws, link, hub);
+    void handlePing(ws, link, hub).catch(() => ws.close(1011, 'ping failed'));
     return;
   }
   if (frame.kind === 'HTTP_PROXY_RESULT') {
@@ -144,7 +146,7 @@ function handleFrame(input: {
   }
 }
 
-function handleConnect(input: {
+async function handleConnect(input: {
   frame: Record<string, unknown>;
   ws: WSContext;
   link: PeerLink;
@@ -152,7 +154,7 @@ function handleConnect(input: {
   fleetEvents: FleetEventsPort;
   nodes: NodeRepository;
   buildSnapshot: BuildOrgExecutionSnapshotUseCase;
-}): void {
+}): Promise<void> {
   const { frame, ws, link, hub, fleetEvents, nodes, buildSnapshot } = input;
   if (
     typeof frame.orgId !== 'string' ||
@@ -162,7 +164,7 @@ function handleConnect(input: {
     ws.close(1008, 'connect requires orgId, nodeId and token');
     return;
   }
-  const row = nodes.findByTokenHash(frame.orgId, hashNodeToken(frame.token));
+  const row = await nodes.findByTokenHash(frame.orgId, hashNodeToken(frame.token));
   if (!row || row.id !== frame.nodeId) {
     ws.close(1008, 'node unauthorized');
     return;
@@ -173,12 +175,12 @@ function handleConnect(input: {
       ws.send(payload);
     }
   });
-  hub.notePing({
+  await hub.notePing({
     orgId: frame.orgId,
     nodeId: row.id,
     dockerAvailable: readDockerAvailable(frame.dockerAvailable),
   });
-  const snapshot = buildSnapshot.execute(frame.orgId);
+  const snapshot = await buildSnapshot.execute(frame.orgId);
   ws.send(JSON.stringify({ kind: 'CONNECTED', nodeId: row.id, snapshot }));
   fleetEvents.emit(frame.orgId);
 }
@@ -203,13 +205,13 @@ function handleSnapshotAck(
   fleetEvents.emit(current.orgId);
 }
 
-function handlePing(ws: WSContext, link: PeerLink, hub: FleetHubPort): void {
+async function handlePing(ws: WSContext, link: PeerLink, hub: FleetHubPort): Promise<void> {
   const current = link.get();
   if (current === null) {
     ws.close(1008, 'connect first');
     return;
   }
-  hub.notePing({ orgId: current.orgId, nodeId: current.nodeId });
+  await hub.notePing({ orgId: current.orgId, nodeId: current.nodeId });
 }
 
 function handleProxyResult(

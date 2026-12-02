@@ -91,7 +91,7 @@ export class DeleteRepositoryWorktreeUseCase {
       worktreeId: input.worktreeId,
     };
     this.commands.enqueue(input.orgId, row.hostId, command);
-    this.hub.routeCommand(row.hostId, command);
+    await this.hub.routeCommand(row.hostId, command);
     return {
       worktreeId: input.worktreeId,
       operationId: row.operationId,

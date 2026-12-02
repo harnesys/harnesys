@@ -7,7 +7,6 @@ import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { InviteRepository } from '../../domain/fleet/invite-repository.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import { NodeIdentityStore } from '../../domain/fleet/node-identity-store.port.ts';
-import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { NodeSnapshotAckPort } from '../../domain/fleet/node-snapshot-ack.port.ts';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import { OrgConfigRevisionPort } from '../../domain/fleet/org-config-revision.port.ts';
@@ -24,7 +23,6 @@ import { NodeIdentityStoreAdapter } from '../node-identity/node-identity-store.a
 import { EventClaimAdapter } from '../org-sqlite/event-claim.adapter.ts';
 import { InviteRepositoryAdapter } from '../org-sqlite/invite-repository.adapter.ts';
 import { NodeCommandQueueAdapter } from '../org-sqlite/node-command-queue.adapter.ts';
-import { NodeRepositoryAdapter } from '../org-sqlite/node-repository.adapter.ts';
 import { NodeSnapshotAckAdapter } from '../org-sqlite/node-snapshot-ack.adapter.ts';
 import { OrgAuditAdapter } from '../org-sqlite/org-audit.adapter.ts';
 import { OrgConfigRevisionAdapter } from '../org-sqlite/org-config-revision.adapter.ts';
@@ -43,7 +41,6 @@ import { PromoteSessionAdapter } from './promote-session.adapter.ts';
   imports: [MachineHomeModule, SourceModule],
   providers: [
     { provide: InviteRepository, useClass: InviteRepositoryAdapter },
-    { provide: NodeRepository, useClass: NodeRepositoryAdapter },
     { provide: NodeIdentityStore, useClass: NodeIdentityStoreAdapter },
     { provide: ConsumedTicketStore, useClass: ConsumedTicketStoreAdapter },
     { provide: EventClaimPort, useClass: EventClaimAdapter },
@@ -65,7 +62,6 @@ import { PromoteSessionAdapter } from './promote-session.adapter.ts';
   ],
   exports: [
     InviteRepository,
-    NodeRepository,
     NodeIdentityStore,
     ConsumedTicketStore,
     EventClaimPort,

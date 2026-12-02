@@ -16,18 +16,20 @@ export function createSecretResolver(deps: {
   providers: LlmProviderPort;
   models: LlmModelPort;
 }): SecretResolver {
-  const allowed = new Set(deps.agent.secretNames);
-  for (const name of providerApiKeySecretNames(
-    deps.orgId,
-    deps.agent,
-    deps.providers,
-    deps.models,
-  )) {
-    allowed.add(name);
-  }
+  let allowedNames: Promise<Set<string>> | undefined;
+  const allowedOf = (): Promise<Set<string>> => {
+    allowedNames ??= providerApiKeySecretNames(
+      deps.orgId,
+      deps.agent,
+      deps.providers,
+      deps.models,
+    ).then((names) => new Set([...deps.agent.secretNames, ...names]));
+    return allowedNames;
+  };
 
   return {
     async resolve(names: string[], _scope: SecretResolveScope): Promise<Record<string, string>> {
+      const allowed = await allowedOf();
       const out: Record<string, string> = {};
       for (const name of names) {
         if (!allowed.has(name)) {
@@ -46,17 +48,17 @@ export function createSecretResolver(deps: {
   };
 }
 
-export function providerApiKeySecretNames(
+export async function providerApiKeySecretNames(
   orgId: string,
   agent: AgentRecord,
   providers: LlmProviderPort,
   models: LlmModelPort,
-): string[] {
-  const model = models.findById(orgId, agent.modelId);
+): Promise<string[]> {
+  const model = await models.findById(orgId, agent.modelId);
   if (!model) {
     return [];
   }
-  const provider = providers.findById(orgId, model.providerId);
+  const provider = await providers.findById(orgId, model.providerId);
   if (!provider) {
     return [];
   }

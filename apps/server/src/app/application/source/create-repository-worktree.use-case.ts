@@ -69,7 +69,7 @@ export class CreateRepositoryWorktreeUseCase {
     if (existingOp) {
       return toPublicWorktree(existingOp, null);
     }
-    const node = this.nodes.findById(input.orgId, input.hostId);
+    const node = await this.nodes.findById(input.orgId, input.hostId);
     if (!node) {
       throw new SourcePathInvalidException(`unknown host: ${input.hostId}`);
     }
@@ -95,7 +95,7 @@ export class CreateRepositoryWorktreeUseCase {
     if (input.hostId === this.machineConfig.get().id) {
       return this.createLocal(input, creating.id, branch, mat);
     }
-    return this.dispatchRemoteCreate(input, creating, branch);
+    return await this.dispatchRemoteCreate(input, creating, branch);
   }
 
   private reserveCreating(
@@ -131,11 +131,11 @@ export class CreateRepositoryWorktreeUseCase {
     }
   }
 
-  private dispatchRemoteCreate(
+  private async dispatchRemoteCreate(
     input: CreateRepositoryWorktreeInput,
     creating: RepositoryWorktree,
     branch: string,
-  ): PublicWorktree {
+  ): Promise<PublicWorktree> {
     if (!this.hub.hasPeer(input.hostId)) {
       this.worktrees.setState(input.orgId, creating.id, {
         state: 'failed',
@@ -155,7 +155,7 @@ export class CreateRepositoryWorktreeUseCase {
       ...(input.from ? { from: input.from } : {}),
     };
     this.commands.enqueue(input.orgId, input.hostId, command);
-    this.hub.routeCommand(input.hostId, command);
+    await this.hub.routeCommand(input.hostId, command);
     return toPublicWorktree(creating, null);
   }
 

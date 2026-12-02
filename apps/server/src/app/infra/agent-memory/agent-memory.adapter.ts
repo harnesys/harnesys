@@ -93,22 +93,20 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
 
   list(scope: MemoryScopeId, query: SemanticListQuery): Promise<MemoryRecord[]> {
     return Promise.resolve(
-      withOrgSqlite(this.layout, scope.orgId, (db) =>
-        this.semanticOf(scope, db).list(scope, query),
-      ),
+      withOrgSqlite(this.layout, scope.orgId, (db) => new OrgSemanticPort(db).list(scope, query)),
     );
   }
 
   upsert(scope: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord> {
-    return withOrgSqlite(this.layout, scope.orgId, (db) =>
-      this.semanticOf(scope, db).upsert(scope, input),
+    return withOrgSqlite(this.layout, scope.orgId, async (db) =>
+      (await this.portOf(db, scope.orgId)).upsert(scope, input),
     );
   }
 
   update(scope: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord> {
     return withOrgSqlite(this.layout, scope.orgId, async (db) => {
       try {
-        return await this.semanticOf(scope, db).update(scope, input);
+        return await (await this.portOf(db, scope.orgId)).update(scope, input);
       } catch {
         throw new AgentMemoryNotFoundException(input.id);
       }
@@ -117,7 +115,7 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
 
   remove(scope: MemoryScopeId, id: string): Promise<void> {
     return withOrgSqlite(this.layout, scope.orgId, (db) =>
-      this.semanticOf(scope, db).remove(scope, id),
+      new OrgSemanticPort(db).remove(scope, id),
     ).then(() => undefined);
   }
 
@@ -128,10 +126,8 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
   }
 
   indexStats(orgId: string, agentName?: string): Promise<MemoryIndexStats> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) =>
-        indexStatsOf(db, this.embedModelName(db, orgId), orgId, agentName),
-      ),
+    return withOrgSqlite(this.layout, orgId, async (db) =>
+      indexStatsOf(db, await this.embedModelName(db, orgId), orgId, agentName),
     );
   }
 
@@ -141,13 +137,13 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
     onProgress?: (progress: MemoryReindexProgress) => void,
   ): Promise<MemoryReindexResult> {
     return withOrgSqlite(this.layout, orgId, async (db) => {
-      const model = this.embedModelName(db, orgId);
+      const model = await this.embedModelName(db, orgId);
       if (model === undefined) {
         throw new MemorySettingsValidationException(NO_EMBEDDING_MODEL_MESSAGE);
       }
       return reindexAllFacts({
         db,
-        embeddings: this.embeddingsFor(db, orgId),
+        embeddings: await this.embeddingsFor(db, orgId),
         model,
         orgId,
         agentName,
@@ -158,11 +154,17 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
 
   reindex(scope: MemoryScopeId, id: string): Promise<MemoryRecord> {
     return withOrgSqlite(this.layout, scope.orgId, async (db) => {
-      const model = this.embedModelName(db, scope.orgId);
+      const model = await this.embedModelName(db, scope.orgId);
       if (model === undefined) {
         throw new MemorySettingsValidationException(NO_EMBEDDING_MODEL_MESSAGE);
       }
-      const record = await reindexFact(db, this.embeddingsFor(db, scope.orgId), model, scope, id);
+      const record = await reindexFact(
+        db,
+        await this.embeddingsFor(db, scope.orgId),
+        model,
+        scope,
+        id,
+      );
       if (record === null) {
         throw new AgentMemoryNotFoundException(id);
       }
@@ -170,37 +172,36 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
     });
   }
 
-  private embedModelName(db: OrgSqliteDb, orgId: string): string | undefined {
-    const embeddings = this.embeddingsFor(db, orgId);
-    return embeddings.available() ? embeddings.resolvedModel?.()?.model : undefined;
+  private async embedModelName(db: OrgSqliteDb, orgId: string): Promise<string | undefined> {
+    const embeddings = await this.embeddingsFor(db, orgId);
+    return (await embeddings.available()) ? (await embeddings.resolvedModel?.())?.model : undefined;
   }
 
-  private embeddingsFor(db: OrgSqliteDb, orgId: string): StudioEmbeddings {
+  private async embeddingsFor(db: OrgSqliteDb, orgId: string): Promise<StudioEmbeddings> {
     return new StudioEmbeddings({
       providers: this.providers,
       models: this.models,
       orgId,
-      modelRef: this.pinnedEmbeddingRef(db, orgId),
+      modelRef: await this.pinnedEmbeddingRef(db, orgId),
       resolveApiKey: (provider) =>
         resolveProviderApiKey(this.secrets, orgId, provider.id, provider.apiKey),
     });
   }
 
-  private portOf(db: OrgSqliteDb, orgId: string): OrgSemanticPort {
-    return new OrgSemanticPort(db, this.embeddingsFor(db, orgId));
+  private async portOf(db: OrgSqliteDb, orgId: string): Promise<OrgSemanticPort> {
+    return new OrgSemanticPort(db, await this.embeddingsFor(db, orgId));
   }
 
-  private semanticOf(scope: MemoryScopeId, db: OrgSqliteDb): OrgSemanticPort {
-    return this.portOf(db, scope.orgId);
-  }
-
-  private pinnedEmbeddingRef(db: OrgSqliteDb, orgId: string): EmbeddingModelRef | undefined {
+  private async pinnedEmbeddingRef(
+    db: OrgSqliteDb,
+    orgId: string,
+  ): Promise<EmbeddingModelRef | undefined> {
     const modelId = embedModelIdOf(db, orgId);
     if (!modelId) {
       return undefined;
     }
-    const model = this.models.findById(orgId, modelId);
-    const provider = model ? this.providers.findById(orgId, model.providerId) : undefined;
+    const model = await this.models.findById(orgId, modelId);
+    const provider = model ? await this.providers.findById(orgId, model.providerId) : undefined;
     return model && provider ? { provider: provider.name, model: model.name } : undefined;
   }
 }

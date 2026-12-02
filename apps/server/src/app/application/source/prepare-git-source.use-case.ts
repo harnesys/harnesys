@@ -64,7 +64,7 @@ export class PrepareGitSourceUseCase {
     if (!availability.allowed) {
       throw new SourceDriverMismatchException(input.sourceId, 'host', availability.reason);
     }
-    const node = this.nodes.findById(input.orgId, input.hostId);
+    const node = await this.nodes.findById(input.orgId, input.hostId);
     if (!node) {
       throw new SourcePathInvalidException(`unknown host: ${input.hostId}`);
     }
@@ -131,7 +131,7 @@ export class PrepareGitSourceUseCase {
       worktreeId,
     };
     this.commands.enqueue(input.orgId, input.hostId, command);
-    this.hub.routeCommand(input.hostId, command);
+    await this.hub.routeCommand(input.hostId, command);
     return {
       sourceId: input.sourceId,
       hostId: input.hostId,

@@ -119,7 +119,7 @@ export class SourcesController {
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @SurfaceHostIdHeader() surfaceHostId: string | null,
-  ): SourceHostStatusResponse {
+  ): Promise<SourceHostStatusResponse> {
     return this.getSourceHostStatus.execute({ orgId, sourceId, surfaceHostId });
   }
 

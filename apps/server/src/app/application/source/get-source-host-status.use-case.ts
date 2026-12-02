@@ -31,7 +31,7 @@ export class GetSourceHostStatusUseCase {
     private readonly connections: HostConnectionRepositoryPort,
   ) {}
 
-  execute(input: GetSourceHostStatusInput): SourceHostStatusResponse {
+  async execute(input: GetSourceHostStatusInput): Promise<SourceHostStatusResponse> {
     const row = this.sources.findById(input.orgId, input.sourceId);
     if (!row || !isSourceVisibleToSurface(row, input.surfaceHostId)) {
       throw new SourceNotFoundException(input.sourceId);
@@ -40,7 +40,7 @@ export class GetSourceHostStatusUseCase {
       return { statuses: [this.sshHostStatus(input.orgId, row.distribution.connectionId)] };
     }
     const presence = new Map(
-      this.hub.listPresence(input.orgId).map((node) => [node.id, node.status] as const),
+      (await this.hub.listPresence(input.orgId)).map((node) => [node.id, node.status] as const),
     );
     const projections = this.materializations.listProjectionsForSource(input.orgId, input.sourceId);
     const locals = this.materializations.listForSource(input.orgId, input.sourceId);

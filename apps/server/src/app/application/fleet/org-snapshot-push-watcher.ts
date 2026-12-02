@@ -50,14 +50,12 @@ export class OrgSnapshotPushWatcher implements ModuleInitHook, ModuleDestroyHook
         if (this.hub.peerNodeIds(org.orgId).length === 0) {
           continue;
         }
-        try {
-          this.buildSnapshot.execute(org.orgId);
-        } catch (err) {
+        void this.buildSnapshot.execute(org.orgId).catch((err: unknown) => {
           this.log.warn(
             { orgId: org.orgId, err: err instanceof Error ? err.message : String(err) },
             'org snapshot push tick failed',
           );
-        }
+        });
       }
     } finally {
       this.ticking = false;

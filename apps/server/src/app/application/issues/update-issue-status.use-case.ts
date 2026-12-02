@@ -212,7 +212,7 @@ export class UpdateIssueStatusUseCase {
     const effective = resolveEffectiveProfile({
       issueRuleProfileId: resolved.executionProfileId,
       agentProfileId: agent?.executionProfileId ?? null,
-      orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
+      orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
     let updated: IssueRecord | null = null;
     const dispatch = await dispatchIssueExecution({

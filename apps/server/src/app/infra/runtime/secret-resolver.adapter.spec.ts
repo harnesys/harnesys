@@ -27,53 +27,53 @@ class FakeSecrets extends SecretStorePort {
 }
 
 class FakeProviders extends LlmProviderPort {
-  list(): [] {
+  async list(): Promise<[]> {
     return [];
   }
 
-  findById(): undefined {
+  async findById(): Promise<undefined> {
     return undefined;
   }
 
-  findByName(): undefined {
+  async findByName(): Promise<undefined> {
     return undefined;
   }
 
-  insert(): never {
+  async insert(): Promise<never> {
     throw new Error('not used');
   }
 
-  update(): never {
+  async update(): Promise<never> {
     throw new Error('not used');
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     throw new Error('not used');
   }
 }
 
 class FakeModels extends LlmModelPort {
-  listByProvider(): [] {
+  async listByProvider(): Promise<[]> {
     return [];
   }
 
-  findById(): undefined {
+  async findById(): Promise<undefined> {
     return undefined;
   }
 
-  findByProviderAndName(): undefined {
+  async findByProviderAndName(): Promise<undefined> {
     return undefined;
   }
 
-  insert(): never {
+  async insert(): Promise<never> {
     throw new Error('not used');
   }
 
-  update(): never {
+  async update(): Promise<never> {
     throw new Error('not used');
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     throw new Error('not used');
   }
 }

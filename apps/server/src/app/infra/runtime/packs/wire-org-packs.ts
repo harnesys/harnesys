@@ -18,6 +18,7 @@ import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import { DeskEventsPort } from '../../../domain/desk/desk-events.port.ts';
+import { ExecutionProfilePort } from '../../../domain/execution-profile/execution-profile.port.ts';
 import { HostConnectionRepositoryPort } from '../../../domain/host/host-connection-repository.port.ts';
 import { SshMasterPort } from '../../../domain/host/ssh-master.port.ts';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
@@ -37,10 +38,10 @@ import { TerminalSessionsPort } from '../../../domain/terminal/terminal-session.
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
-import { ExecutionProfileAdapter } from '../../execution-profile/execution-profile.adapter.ts';
 import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
 import type { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import { requireHostToolScope } from '../host-tool-scope.ts';
+import { ModelCatalog } from '../model-catalog.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import type { BrowserLoginRuntimeDeps, OrgRuntimeDeps } from '../org-runtime.types.ts';
 import { agentCatalogCreate } from './agent-catalog-create.ts';
@@ -61,6 +62,8 @@ export interface WireOrgPacksDeps {
   agents: AgentRegistryPort;
   providers: LlmProviderPort;
   models: LlmModelPort;
+  catalog: ModelCatalog;
+  profiles?: ExecutionProfilePort;
   secrets?: SecretStorePort;
   threads?: ThreadRepositoryPort;
   threadAgents?: ThreadAgentRepositoryPort;
@@ -146,6 +149,8 @@ export function orgPackInputs(
     ...(events !== undefined ? { events } : {}),
     providers: deps.providers,
     models: deps.models,
+    catalog: deps.catalog,
+    profiles: deps.profiles,
     sources: deps.sources,
     sourceLocation: deps.sourceLocation,
     machineConfig: deps.machineConfig,
@@ -229,7 +234,7 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
     createAgent,
     ...(deps.plugins !== undefined ? { plugins: deps.plugins } : {}),
     ...(deps.modes !== undefined ? { modes: deps.modes } : {}),
-    ...(deps.layout !== undefined ? { profiles: new ExecutionProfileAdapter(deps.layout) } : {}),
+    ...(deps.profiles !== undefined ? { profiles: deps.profiles } : {}),
     packRegistrations: () => packRegistryBox.registrations,
     ...(deps.baseRegistry !== undefined ? { baseRegistry: deps.baseRegistry } : {}),
   });

@@ -28,7 +28,7 @@ export function prepareUsageEvents(
     const usage = normalizeUsage(event.usage);
     const model = event.usage.model ?? '';
     const modelId = event.usage.modelId ?? null;
-    const cost = costOf(tx, { model, modelId, usage });
+    const cost = costOf(tx, { orgId: run.orgId, model, modelId, usage });
     recordUsage(tx, {
       runId,
       orgId: run.orgId,
@@ -44,10 +44,13 @@ export function prepareUsageEvents(
 
 function costOf(
   tx: OrgSqliteDb,
-  input: { model: string; modelId: string | null; usage: NormalizedUsage },
+  input: { orgId: string; model: string; modelId: string | null; usage: NormalizedUsage },
 ): UsageCost {
   try {
-    const sources = usagePriceSources(tx, { model: input.model, modelId: input.modelId });
+    const sources = usagePriceSources(tx, input.orgId, {
+      model: input.model,
+      modelId: input.modelId,
+    });
     return priceUsage({
       usage: input.usage,
       catalogPricing: sources.catalogPricing,

@@ -111,18 +111,18 @@ export function createSnapshotAgentRegistry(snapshot: OrgExecutionSnapshot): Age
 export function createSnapshotProviderPort(snapshot: OrgExecutionSnapshot): LlmProviderPort {
   const providers = snapshot.providers.map(providerFromSnapshot);
   return {
-    list: (orgId) => providers.filter((provider) => provider.orgId === orgId),
-    findById: (orgId, id) =>
+    list: async (orgId) => providers.filter((provider) => provider.orgId === orgId),
+    findById: async (orgId, id) =>
       providers.find((provider) => provider.orgId === orgId && provider.id === id),
-    findByName: (orgId, name) =>
+    findByName: async (orgId, name) =>
       providers.find((provider) => provider.orgId === orgId && provider.name === name),
-    insert: () => {
+    insert: async () => {
       throw new Error('org execution replica is read-only');
     },
-    update: () => {
+    update: async () => {
       throw new Error('org execution replica is read-only');
     },
-    delete: () => {
+    delete: async () => {
       throw new Error('org execution replica is read-only');
     },
   } as LlmProviderPort;
@@ -139,18 +139,18 @@ export function createSnapshotModelPort(snapshot: OrgExecutionSnapshot): LlmMode
     updatedAt: model.updatedAt,
   }));
   return {
-    listByProvider: (_orgId, providerId) =>
+    listByProvider: async (_orgId, providerId) =>
       models.filter((model) => model.providerId === providerId),
-    findById: (_orgId, id) => models.find((model) => model.id === id),
-    findByProviderAndName: (_orgId, providerId, name) =>
+    findById: async (_orgId, id) => models.find((model) => model.id === id),
+    findByProviderAndName: async (_orgId, providerId, name) =>
       models.find((model) => model.providerId === providerId && model.name === name),
-    insert: () => {
+    insert: async () => {
       throw new Error('org execution replica is read-only');
     },
-    update: () => {
+    update: async () => {
       throw new Error('org execution replica is read-only');
     },
-    delete: () => {
+    delete: async () => {
       throw new Error('org execution replica is read-only');
     },
   } as LlmModelPort;

@@ -44,20 +44,21 @@ export interface ResolveRunPlacementInput {
 export async function resolveRunPlacement(
   input: ResolveRunPlacementInput,
 ): Promise<PlacementResult> {
-  const orgDefaultProfileId = input.profiles.getDefault(input.orgId) ?? LOCAL_EXECUTION_PROFILE_ID;
+  const orgDefaultProfileId =
+    (await input.profiles.getDefault(input.orgId)) ?? LOCAL_EXECUTION_PROFILE_ID;
   const effective = resolveEffectiveProfile({
     threadProfileId: input.threadProfileId,
     issueRuleProfileId: input.issueRuleProfileId,
     agentProfileId: input.agentProfileId,
     orgDefaultProfileId,
   });
-  const profile = input.profiles.findById(input.orgId, effective.profileId);
+  const profile = await input.profiles.findById(input.orgId, effective.profileId);
   if (!profile) {
     throw new ThreadValidationException(`execution profile not found: ${effective.profileId}`);
   }
   const isolation = isolationOf(profile);
   const nowIso = new Date().toISOString();
-  const presence = input.hub.listPresence(input.orgId);
+  const presence = await input.hub.listPresence(input.orgId);
   const presenceById = new Map(presence.map((node) => [node.id, node]));
   const profileNodeIds = new Set(profile.nodeIds);
   const nodeIds = new Set<string>([...profile.nodeIds, ...presence.map((node) => node.id)]);

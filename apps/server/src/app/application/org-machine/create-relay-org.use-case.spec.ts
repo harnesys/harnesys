@@ -3,9 +3,11 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppConfig } from '../../../config.schema.ts';
+import { ExecutionProfileAdapter } from '../../infra/execution-profile/execution-profile.adapter.ts';
 import { HostFsLayoutAdapter } from '../../infra/fs-layout/host-fs-layout.adapter.ts';
 import { MachineConfigAdapter } from '../../infra/machine-json/machine-config.adapter.ts';
 import { OrgMachineStoreAdapter } from '../../infra/machine-json/org-machine-store.adapter.ts';
+import { NodeRepositoryAdapter } from '../../infra/org-sqlite/node-repository.adapter.ts';
 import { OrgDbAdapter } from '../../infra/org-sqlite/org-db.adapter.ts';
 import { openOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
 import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
@@ -48,12 +50,19 @@ describe('CreateRelayOrgUseCase', () => {
     const provider = new SqlitePersistenceProvider(layout);
     const transactions = new OrgTransactionStore(provider, new RecordingLogger());
     const store = new OrgMachineStoreAdapter(layout);
-    const orgDb = new OrgDbAdapter(layout, machineConfig, provider, transactions);
+    const orgDb = new OrgDbAdapter(
+      layout,
+      machineConfig,
+      provider,
+      transactions,
+      new NodeRepositoryAdapter(layout, provider),
+    );
+    const profiles = new ExecutionProfileAdapter(provider, transactions);
     const useCase = new CreateRelayOrgUseCase(
       store,
       orgDb,
       { execute: () => undefined } as never,
-      { ensureLocalDefault: () => undefined } as never,
+      profiles,
       machineConfig,
       { upsert: async () => undefined } as never,
     );
@@ -80,6 +89,11 @@ describe('CreateRelayOrgUseCase', () => {
       role: 'relay',
       status: 'online',
     });
+    const seededProfiles = await profiles.list(entry.orgId);
+    expect(seededProfiles).toHaveLength(1);
+    expect(seededProfiles[0]?.id).toBe('local');
+    expect(seededProfiles[0]?.nodeIds).toEqual([machineConfig.get().id]);
+    expect(await profiles.getDefault(entry.orgId)).toBe('local');
 
     const remove = new DeleteOrgUseCase(
       store,

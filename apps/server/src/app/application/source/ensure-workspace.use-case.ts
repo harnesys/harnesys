@@ -34,7 +34,7 @@ export class EnsureWorkspaceUseCase {
     if (!this.storage.sqliteAvailable()) {
       this.log.info(
         { orgId, storageMode: this.storage.mode() },
-        'skipped default workspace: sources, workspaces and execution profiles still use the per-org SQLite database, which this deployment does not create; use STORAGE=sqlite for those domains or wait for their Postgres conversion',
+        'skipped default workspace: sources and workspaces still use the per-org SQLite database, which this deployment does not create; use STORAGE=sqlite for those domains or wait for their Postgres conversion',
       );
       return false;
     }

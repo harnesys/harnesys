@@ -113,7 +113,7 @@ export class IssuesController {
   }
 
   @Get(':issueId')
-  get(@Param('orgId') orgId: string, @Param('issueId') issueId: string): GetIssueResponse {
+  get(@Param('orgId') orgId: string, @Param('issueId') issueId: string): Promise<GetIssueResponse> {
     return this.getIssue.execute({ orgId, issueId });
   }
 
@@ -215,11 +215,11 @@ export class IssuesController {
   }
 
   @Get(':issueId/attachments')
-  listAttachments(
+  async listAttachments(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
-  ): { items: IssueAttachmentPublic[] } {
-    return { items: this.getIssue.execute({ orgId, issueId }).attachments };
+  ): Promise<{ items: IssueAttachmentPublic[] }> {
+    return { items: (await this.getIssue.execute({ orgId, issueId })).attachments };
   }
 
   @Post(':issueId/attachments')

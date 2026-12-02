@@ -39,7 +39,7 @@ export class CreateProviderUseCase {
       secretName: request.apiKeySecretName,
       providerName: name,
     });
-    const inserted = this.providers.insert({
+    const inserted = await this.providers.insert({
       id,
       orgId: request.orgId,
       name,
@@ -51,7 +51,7 @@ export class CreateProviderUseCase {
       createdAt: now,
       updatedAt: now,
     });
-    const models = this.models.listByProvider(request.orgId, inserted.id);
+    const models = await this.models.listByProvider(request.orgId, inserted.id);
     return toProviderPublic(
       inserted,
       models,

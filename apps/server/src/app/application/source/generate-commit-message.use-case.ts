@@ -107,8 +107,8 @@ export class GenerateCommitMessageUseCase {
   }
 
   private async resolveBinding(orgId: string, commitModelId: string) {
-    const ref = this.resolveModel(orgId, commitModelId);
-    const provider = this.providers.findById(orgId, ref.providerId);
+    const ref = await this.resolveModel(orgId, commitModelId);
+    const provider = await this.providers.findById(orgId, ref.providerId);
     if (!provider) {
       throw new GitOperationException('commit message model provider not found');
     }
@@ -118,30 +118,30 @@ export class GenerateCommitMessageUseCase {
     );
   }
 
-  private resolveModel(orgId: string, commitModelId: string): LlmModel {
+  private async resolveModel(orgId: string, commitModelId: string): Promise<LlmModel> {
     const pinned = commitModelId.trim();
     if (pinned) {
-      const model = this.models.findById(orgId, pinned);
+      const model = await this.models.findById(orgId, pinned);
       if (!model) {
         throw new GitOperationException('commit message model not found, pick another in settings');
       }
       return this.assertChatModel(model);
     }
-    const fallback = this.firstChatModel(orgId);
+    const fallback = await this.firstChatModel(orgId);
     if (!fallback) {
       throw new GitOperationException('attach a chat model to generate commit messages');
     }
     return fallback;
   }
 
-  private firstChatModel(orgId: string): LlmModel | undefined {
-    const providers: LlmProvider[] = this.providers
-      .list(orgId)
-      .filter((provider) => provider.enabled);
+  private async firstChatModel(orgId: string): Promise<LlmModel | undefined> {
+    const providers: LlmProvider[] = (await this.providers.list(orgId)).filter(
+      (provider) => provider.enabled,
+    );
     for (const provider of providers) {
-      const model = this.models
-        .listByProvider(orgId, provider.id)
-        .find((entry) => entry.kind === 'chat');
+      const model = (await this.models.listByProvider(orgId, provider.id)).find(
+        (entry) => entry.kind === 'chat',
+      );
       if (model) {
         return model;
       }

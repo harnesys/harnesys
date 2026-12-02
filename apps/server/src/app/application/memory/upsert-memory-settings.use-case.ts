@@ -50,7 +50,7 @@ export class UpsertMemorySettingsUseCase {
     if (modelId === '') {
       return undefined;
     }
-    const record = this.models.findById(orgId, modelId);
+    const record = await this.models.findById(orgId, modelId);
     if (!record) {
       throw new MemorySettingsValidationException(`model not found: ${modelId}`);
     }

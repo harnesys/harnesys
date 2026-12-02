@@ -131,7 +131,7 @@ export class BoardsController {
     @Param('boardId') boardId: string,
     @SessionPrincipal() principal: Principal,
     @Body(BoardRuleInputSchema) input: BoardRuleInput,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.saveBoardRule.execute({
       orgId,
       boardId,
@@ -165,7 +165,7 @@ export class BoardsController {
     @Param('ruleId') ruleId: string,
     @SessionPrincipal() principal: Principal,
     @Body(BoardRuleInputSchema) input: BoardRuleInput,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.saveBoardRule.execute({
       orgId,
       boardId,

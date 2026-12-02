@@ -16,6 +16,7 @@ import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provide
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { orgSqliteHandle, withOrgSqliteAsync } from '../org-sqlite/org-sqlite-session.ts';
 import { packsFromConfig } from '../runtime/agent-definition.mapper.ts';
+import { ModelCatalog } from '../runtime/model-catalog.ts';
 import {
   countFacts,
   countPromotions,
@@ -173,13 +174,21 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     );
     const nowMs = Date.now();
     const quota = this.modelQuotaFactory?.forOrg(orgId);
-    const reflect = reflectUseCaseOf(this.useCases, orgId, session, quota);
-    const promote = promoteUseCaseOf(this.useCases, orgId, session.db, quota);
-    const consolidate = consolidateUseCaseOf(this.useCases, orgId, session, {
-      reflect,
-      promote,
-      quota,
-    });
+    const catalog = new ModelCatalog(orgId, this.useCases.providers, this.useCases.models);
+    await catalog.refresh();
+    const reflect = reflectUseCaseOf(this.useCases, orgId, session, quota, catalog);
+    const promote = promoteUseCaseOf(this.useCases, orgId, session.db, quota, catalog);
+    const consolidate = consolidateUseCaseOf(
+      this.useCases,
+      orgId,
+      session,
+      {
+        reflect,
+        promote,
+        quota,
+      },
+      catalog,
+    );
     const totals = { agents: 0, threads: 0, facts: 0, reflections: 0, promotions: 0 };
     const agents = this.crawlAgentsOf(orgId);
     onPassStart?.(agents.length);

@@ -118,7 +118,7 @@ export class FleetController {
   profile(
     @OrgIdHeader() orgId: string,
     @Param('profileId') profileId: string,
-  ): ExecutionProfileDetail {
+  ): Promise<ExecutionProfileDetail> {
     return this.getProfile.execute({ orgId, profileId });
   }
 
@@ -127,7 +127,7 @@ export class FleetController {
   createProfile(
     @OrgIdHeader() orgId: string,
     @Body(CreateExecutionProfileBodySchema) body: CreateExecutionProfileBody,
-  ): ExecutionProfile {
+  ): Promise<ExecutionProfile> {
     return this.createProfileUseCase.execute({ orgId, body });
   }
 
@@ -136,7 +136,7 @@ export class FleetController {
     @OrgIdHeader() orgId: string,
     @Param('profileId') profileId: string,
     @Body(UpdateExecutionProfileBodySchema) body: UpdateExecutionProfileBody,
-  ): ExecutionProfile {
+  ): Promise<ExecutionProfile> {
     return this.updateProfileUseCase.execute({ orgId, profileId, body });
   }
 
@@ -145,7 +145,7 @@ export class FleetController {
     @OrgIdHeader() orgId: string,
     @Param('profileId') profileId: string,
     @Body(SetExecutionProfileNodesBodySchema) body: SetExecutionProfileNodesBody,
-  ): ExecutionProfile {
+  ): Promise<ExecutionProfile> {
     return this.setProfileNodesUseCase.execute({ orgId, profileId, body });
   }
 
@@ -153,14 +153,17 @@ export class FleetController {
   setDefaultProfile(
     @OrgIdHeader() orgId: string,
     @Body(SetDefaultExecutionProfileBodySchema) body: SetDefaultExecutionProfileBody,
-  ): void {
-    this.setDefaultProfileUseCase.execute({ orgId, body });
+  ): Promise<void> {
+    return this.setDefaultProfileUseCase.execute({ orgId, body });
   }
 
   @Delete('profiles/:profileId')
   @HttpCode(204)
-  removeProfile(@OrgIdHeader() orgId: string, @Param('profileId') profileId: string): void {
-    this.deleteProfileUseCase.execute({ orgId, profileId });
+  removeProfile(
+    @OrgIdHeader() orgId: string,
+    @Param('profileId') profileId: string,
+  ): Promise<void> {
+    return this.deleteProfileUseCase.execute({ orgId, profileId });
   }
 
   @Get('connect-info')
@@ -208,7 +211,7 @@ export class FleetController {
     @OrgIdHeader() orgId: string,
     @BearerToken() token: string,
     @Body(HeartbeatBodySchema) body: HeartbeatBody,
-  ): HeartbeatResponse {
+  ): Promise<HeartbeatResponse> {
     return this.heartbeat.execute({
       orgId,
       bearerToken: token,
@@ -222,7 +225,7 @@ export class FleetController {
   startPromote(
     @OrgIdHeader() orgId: string,
     @Body(PromoteStartBodySchema) body: PromoteStartBody,
-  ): PromoteStartResponse {
+  ): Promise<PromoteStartResponse> {
     return this.promote.start({
       orgId,
       targetNodeId: body.targetNodeId,
@@ -232,8 +235,8 @@ export class FleetController {
 
   @Public()
   @Get('promote/:token/org.db')
-  exportOrgDb(@Param('token') token: string): Response {
-    const { bytes } = this.promote.exportDb(token);
+  async exportOrgDb(@Param('token') token: string): Promise<Response> {
+    const { bytes } = await this.promote.exportDb(token);
     return new Response(bytes, {
       status: 200,
       headers: {

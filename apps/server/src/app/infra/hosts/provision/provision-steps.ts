@@ -37,7 +37,7 @@ export async function prepareProvisionRun(
     state.nodeId = context.connection.nodeId;
     return;
   }
-  state.nodeId = resolveNodeId(context);
+  state.nodeId = await resolveNodeId(context);
 }
 
 export async function runProvisionStep(

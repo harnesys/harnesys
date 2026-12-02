@@ -53,25 +53,25 @@ export class GetMemoryStatusUseCase {
     const decisionId = await this.settings.decisionModelId(orgId);
     const rubricOverride = await this.settings.triageRubric(orgId);
     const crawl = await this.settings.crawlInfo(orgId);
-    const embedPin = this.coordsOf(orgId, embedId);
+    const embedPin = await this.coordsOf(orgId, embedId);
     const embeddings = new StudioEmbeddings({
       providers: this.providers,
       models: this.models,
       orgId,
       ...(embedPin === undefined ? {} : { modelRef: embedPin }),
     });
-    const resolved = embeddings.resolvedModel();
-    const pinnedDecision = this.coordsOf(orgId, decisionId, 'decision');
+    const resolved = await embeddings.resolvedModel?.();
+    const pinnedDecision = await this.coordsOf(orgId, decisionId, 'decision');
     const decision =
       pinnedDecision ??
-      findDecisionModelCoords({ orgId, providers: this.providers, models: this.models });
+      (await findDecisionModelCoords({ orgId, providers: this.providers, models: this.models }));
     const agentName =
       agentId === undefined
         ? undefined
         : agentMemoryScope(this.agents, { orgId, agentId }).agentName;
     const indexing = await this.semantic.indexStats(orgId, agentName);
     return {
-      embeddingsAvailable: embeddings.available(),
+      embeddingsAvailable: await embeddings.available(),
       embedding: resolved ? toStatus(resolved) : null,
       embedPinned: embedPin !== undefined,
       indexing,
@@ -87,19 +87,19 @@ export class GetMemoryStatusUseCase {
     };
   }
 
-  private coordsOf(
+  private async coordsOf(
     orgId: string,
     modelId: string | undefined,
     kind?: string,
-  ): MemoryEmbeddingPin | undefined {
+  ): Promise<MemoryEmbeddingPin | undefined> {
     if (!modelId) {
       return undefined;
     }
-    const model = this.models.findById(orgId, modelId);
+    const model = await this.models.findById(orgId, modelId);
     if (!model || (kind !== undefined && model.kind !== kind)) {
       return undefined;
     }
-    const provider = this.providers.findById(orgId, model.providerId);
+    const provider = await this.providers.findById(orgId, model.providerId);
     return provider ? { provider: provider.name, model: model.name } : undefined;
   }
 }

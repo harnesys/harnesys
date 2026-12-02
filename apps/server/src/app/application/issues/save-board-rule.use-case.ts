@@ -39,11 +39,11 @@ export class SaveBoardRuleUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: SaveBoardRuleRequest): GetIssueBoardResponse {
+  async execute(request: SaveBoardRuleRequest): Promise<GetIssueBoardResponse> {
     const { orgId } = request;
     const input = this.parseInput(request.input);
     const board = loadEditableBoard(this.boards, orgId, request.boardId);
-    this.validateReferences(orgId, board, input);
+    await this.validateReferences(orgId, board, input);
     const write: BoardRuleWrite = {
       ...(request.ruleId !== undefined ? { id: request.ruleId } : {}),
       ...(input.name !== undefined ? { name: input.name } : {}),
@@ -60,12 +60,16 @@ export class SaveBoardRuleUseCase {
     return { board: toBoardPublic(updated) };
   }
 
-  private validateReferences(orgId: string, board: IssueBoardRecord, input: BoardRuleInput): void {
+  private async validateReferences(
+    orgId: string,
+    board: IssueBoardRecord,
+    input: BoardRuleInput,
+  ): Promise<void> {
     const statusKeys = new Set(board.statuses.map((status) => status.key));
     this.validateTrigger(statusKeys, input.trigger);
     this.validateRunSettledActions(input.trigger, input.actions);
     this.validateConditions(orgId, input.conditions);
-    this.validateActions(orgId, statusKeys, input.actions);
+    await this.validateActions(orgId, statusKeys, input.actions);
   }
 
   private validateTrigger(statusKeys: Set<string>, trigger: RuleTrigger): void {
@@ -94,15 +98,23 @@ export class SaveBoardRuleUseCase {
     }
   }
 
-  private validateActions(orgId: string, statusKeys: Set<string>, actions: RuleAction[]): void {
+  private async validateActions(
+    orgId: string,
+    statusKeys: Set<string>,
+    actions: RuleAction[],
+  ): Promise<void> {
     for (const action of actions) {
-      this.validateAction(orgId, statusKeys, action);
+      await this.validateAction(orgId, statusKeys, action);
     }
   }
 
-  private validateAction(orgId: string, statusKeys: Set<string>, action: RuleAction): void {
+  private async validateAction(
+    orgId: string,
+    statusKeys: Set<string>,
+    action: RuleAction,
+  ): Promise<void> {
     if (action.type === 'assign_agent') {
-      this.validateAgentAction(orgId, action);
+      await this.validateAgentAction(orgId, action);
       return;
     }
     if (action.type === 'wake_agent') {
@@ -122,7 +134,7 @@ export class SaveBoardRuleUseCase {
     }
   }
 
-  private validateAgentAction(orgId: string, action: AssignAgentAction): void {
+  private async validateAgentAction(orgId: string, action: AssignAgentAction): Promise<void> {
     if (!this.agents.findById(orgId, action.agentId)) {
       throw new RuleValidationException(`unknown rule agent: ${action.agentId}`);
     }
@@ -130,7 +142,7 @@ export class SaveBoardRuleUseCase {
     if (profileId === undefined || profileId === LOCAL_EXECUTION_PROFILE_ID) {
       return;
     }
-    if (!this.profiles.findById(orgId, profileId)) {
+    if (!(await this.profiles.findById(orgId, profileId))) {
       throw new RuleValidationException(`unknown execution profile: ${profileId}`);
     }
   }

@@ -80,7 +80,7 @@ export class BrowseHostDirsUseCase {
     hostId: string,
     path: string | undefined,
   ): Promise<HostDirectoryListing> {
-    const node = this.nodes.findById(orgId, hostId);
+    const node = await this.nodes.findById(orgId, hostId);
     if (node?.role !== 'worker') {
       throw new SourcePathInvalidException(`unknown worker host: ${hostId}`);
     }

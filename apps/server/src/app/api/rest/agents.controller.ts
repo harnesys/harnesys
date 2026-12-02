@@ -55,7 +55,7 @@ export class AgentsController {
   create(
     @Param('orgId') orgId: string,
     @Body(CreateAgentBodySchema) body: CreateAgentBody,
-  ): AgentPublic {
+  ): Promise<AgentPublic> {
     return this.createAgent.execute({ orgId, body });
   }
 
@@ -73,7 +73,7 @@ export class AgentsController {
     @Param('orgId') orgId: string,
     @Param('agentId') agentId: string,
     @Body(UpdateAgentBodySchema) body: UpdateAgentBody,
-  ): AgentPublic {
+  ): Promise<AgentPublic> {
     return this.updateAgent.execute({ orgId, agentId, body });
   }
 

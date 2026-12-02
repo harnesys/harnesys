@@ -76,51 +76,51 @@ function materialization(hostId: string, state: MaterializationState): Materiali
 }
 
 class FakeProfiles extends ExecutionProfilePort {
-  list(): [] {
+  async list(): Promise<[]> {
     return [];
   }
 
-  findById(_orgId: string, profileId: string): ExecutionProfileRecord | undefined {
+  async findById(_orgId: string, profileId: string): Promise<ExecutionProfileRecord | undefined> {
     return profileId === PROFILE.id ? PROFILE : undefined;
   }
 
-  findByName(): undefined {
+  async findByName(): Promise<undefined> {
     return undefined;
   }
 
-  insert(): never {
+  async insert(): Promise<never> {
     throw new Error('not used');
   }
 
-  update(): never {
+  async update(): Promise<never> {
     throw new Error('not used');
   }
 
-  setNodes(): never {
+  async setNodes(): Promise<never> {
     throw new Error('not used');
   }
 
-  removeNodeFromAll(): void {}
+  async removeNodeFromAll(): Promise<void> {}
 
-  getDefault(): string | undefined {
+  async getDefault(): Promise<string | undefined> {
     return PROFILE.id;
   }
 
-  setDefault(): void {}
+  async setDefault(): Promise<void> {}
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 
-  ensureLocalDefault(): never {
+  async ensureLocalDefault(): Promise<never> {
     throw new Error('not used');
   }
 
-  countUsage(): never {
+  async countUsage(): Promise<never> {
     throw new Error('not used');
   }
 }
 
 function fakeHub(nodes: FleetPresenceNode[]): FleetHubPort {
-  const port: Pick<FleetHubPort, 'listPresence'> = { listPresence: () => nodes };
+  const port: Pick<FleetHubPort, 'listPresence'> = { listPresence: async () => nodes };
   return port as FleetHubPort;
 }
 

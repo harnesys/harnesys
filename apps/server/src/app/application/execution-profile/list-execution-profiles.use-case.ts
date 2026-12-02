@@ -24,8 +24,8 @@ export class ListExecutionProfilesUseCase {
 
   async execute(request: ListExecutionProfilesRequest): Promise<ExecutionProfilesResponse> {
     await this.ensureOrgRuntime(request.orgId);
-    const items = this.profiles.list(request.orgId);
-    const defaultProfileId = this.profiles.getDefault(request.orgId) ?? null;
+    const items = await this.profiles.list(request.orgId);
+    const defaultProfileId = (await this.profiles.getDefault(request.orgId)) ?? null;
     return {
       items: items.map((item) => toListItem(item, defaultProfileId)),
       defaultProfileId,
@@ -38,7 +38,7 @@ export class ListExecutionProfilesUseCase {
       return;
     }
     await this.orgDb.bootstrap(orgId, entry.name);
-    this.profiles.ensureLocalDefault(orgId, this.machineConfig.get().id);
+    await this.profiles.ensureLocalDefault(orgId, this.machineConfig.get().id);
   }
 }
 

@@ -16,7 +16,7 @@ export class ExportProvidersUseCase {
   ) {}
 
   async execute(request: ExportProvidersRequest): Promise<ProviderExportBundle> {
-    const providers = this.providers.list(request.orgId);
+    const providers = await this.providers.list(request.orgId);
     const entries = [];
     for (const provider of providers) {
       const migratedRef = await this.keys.migrateLegacyIfNeeded(
@@ -26,14 +26,16 @@ export class ExportProvidersUseCase {
         provider.apiKey,
       );
       if (migratedRef !== provider.apiKey) {
-        this.providers.update(request.orgId, provider.id, { apiKey: migratedRef });
+        await this.providers.update(request.orgId, provider.id, { apiKey: migratedRef });
       }
       const secretName = this.keys.apiKeySecretName(migratedRef);
-      const models = this.models.listByProvider(request.orgId, provider.id).map((model) => ({
-        name: model.name,
-        kind: model.kind,
-        metadata: model.metadata,
-      }));
+      const models = (await this.models.listByProvider(request.orgId, provider.id)).map(
+        (model) => ({
+          name: model.name,
+          kind: model.kind,
+          metadata: model.metadata,
+        }),
+      );
       entries.push({
         name: provider.name,
         driver: provider.driver as Driver,

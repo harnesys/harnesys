@@ -106,7 +106,7 @@ export class ConsolidateThreadUseCase {
         consolidation_backlog: { total: pending.length, consumed: window.consumed.length },
       });
     }
-    const resolved = resolveCoords(
+    const resolved = await resolveCoords(
       agent,
       policy?.consolidateModelId,
       this.deps.agentModelCoords,

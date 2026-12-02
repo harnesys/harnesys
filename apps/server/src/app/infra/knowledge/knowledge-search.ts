@@ -53,7 +53,7 @@ export async function knowledgeQueryVectorOf(
   embeddings: EmbeddingsPort | undefined,
   query: string,
 ): Promise<KnowledgeQueryVector | undefined> {
-  if (!embeddings?.available()) {
+  if (embeddings === undefined || !(await embeddings.available())) {
     throw new KnowledgeValidationException(
       'knowledge vector search needs an embeddings model; use backend "fts" or configure embed model',
     );

@@ -30,7 +30,7 @@ export class ClaimWorkUseCase {
     if (!token) {
       throw new UnauthorizedException('node token required');
     }
-    const row = this.nodes.findByTokenHash(input.orgId, hashNodeToken(token));
+    const row = await this.nodes.findByTokenHash(input.orgId, hashNodeToken(token));
     if (!row || row.id !== input.body.nodeId) {
       throw new UnauthorizedException('node unauthorized');
     }

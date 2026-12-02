@@ -71,7 +71,7 @@ export class PromoteRelayUseCase {
     private readonly orgDb: OrgDbPort,
   ) {}
 
-  start(input: PromoteStartInput): PromoteStartResponse {
+  async start(input: PromoteStartInput): Promise<PromoteStartResponse> {
     const entry = this.store.get(input.orgId);
     if (!entry) {
       throw new OrgNotFoundException(input.orgId);
@@ -83,16 +83,16 @@ export class PromoteRelayUseCase {
     if (!/^https?:\/\//.test(newRelayUrl)) {
       throw new ValidationException('newRelayUrl must start with http:// or https://');
     }
-    const target = this.nodes.findById(input.orgId, input.targetNodeId);
+    const target = await this.nodes.findById(input.orgId, input.targetNodeId);
     if (target?.role !== 'worker') {
       throw new NodeNotFoundException(input.targetNodeId);
     }
     const host = this.machineConfig.get();
     const sourceToken = randomBytes(32).toString('base64url');
     const sourceNodeId = host.id;
-    const existing = this.nodes.findById(input.orgId, sourceNodeId);
+    const existing = await this.nodes.findById(input.orgId, sourceNodeId);
     if (!existing) {
-      this.nodes.insert(input.orgId, {
+      await this.nodes.insert(input.orgId, {
         id: sourceNodeId,
         name: host.name,
         role: 'worker',
@@ -101,12 +101,12 @@ export class PromoteRelayUseCase {
         status: 'offline',
       });
     } else {
-      this.nodes.updateRoleAndToken(input.orgId, sourceNodeId, {
+      await this.nodes.updateRoleAndToken(input.orgId, sourceNodeId, {
         role: 'worker',
         tokenHash: hashNodeToken(sourceToken),
       });
     }
-    this.nodes.updateRoleAndToken(input.orgId, input.targetNodeId, {
+    await this.nodes.updateRoleAndToken(input.orgId, input.targetNodeId, {
       role: 'relay',
       tokenHash: null,
     });
@@ -130,12 +130,12 @@ export class PromoteRelayUseCase {
     };
   }
 
-  exportDb(promoteToken: string): { orgId: string; bytes: Uint8Array } {
+  async exportDb(promoteToken: string): Promise<{ orgId: string; bytes: Uint8Array }> {
     const session = this.sessions.get(promoteToken);
     if (!session) {
       throw new PromoteInvalidException();
     }
-    return { orgId: session.orgId, bytes: this.nodes.exportDbBytes(session.orgId) };
+    return { orgId: session.orgId, bytes: await this.nodes.exportDbBytes(session.orgId) };
   }
 
   async exportData(promoteToken: string): Promise<{ orgId: string; archivePath: string } | null> {
@@ -257,13 +257,13 @@ export class PromoteRelayUseCase {
       throw new PromoteInvalidException();
     }
     const bytes = new Uint8Array(await dbResponse.arrayBuffer());
-    await this.orgDb.teardown(input.orgId, () => {
-      this.nodes.importDbBytes(input.orgId, bytes);
+    await this.orgDb.teardown(input.orgId, async () => {
+      await this.nodes.importDbBytes(input.orgId, bytes);
     });
     await this.importIdentitySliceTransfer(sourceRelayUrl, input.promoteToken);
     await this.importDataArchive(input.orgId, sourceRelayUrl, input.promoteToken);
     const ticketKey = await this.keys.rotate(input.orgId);
-    const orgName = this.nodes.readOrgName(input.orgId) ?? entry.name;
+    const orgName = (await this.nodes.readOrgName(input.orgId)) ?? entry.name;
     this.identities.remove(input.orgId);
     this.store.upsert({
       orgId: input.orgId,

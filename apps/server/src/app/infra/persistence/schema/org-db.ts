@@ -217,6 +217,55 @@ export interface NotificationsTable {
   source_instance_id: string | null;
 }
 
+export interface LlmProvidersTable {
+  org_id: string;
+  id: string;
+  name: string;
+  driver: string;
+  api_url: string | null;
+  api_key: string | null;
+  headers: Generated<string>;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LlmModelsTable {
+  org_id: string;
+  id: string;
+  provider_id: string;
+  name: string;
+  kind: string;
+  metadata: Generated<string>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExecutionProfilesTable {
+  org_id: string;
+  id: string;
+  name: string;
+  system: Generated<boolean>;
+  normalized_name: string;
+  isolation: Generated<string>;
+  docker_image: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExecutionProfileNodesTable {
+  org_id: string;
+  profile_id: string;
+  node_id: string;
+  created_at: string;
+}
+
+export interface OrgExecutionSettingsTable {
+  org_id: string;
+  default_profile_id: string | null;
+  updated_at: string;
+}
+
 export interface OrgTicketKeysTable {
   org_id: string;
   key: string;
@@ -264,6 +313,11 @@ export interface OrgDB {
   price_overrides: PriceOverridesTable;
   notifications: NotificationsTable;
   org_ticket_keys: OrgTicketKeysTable;
+  llm_providers: LlmProvidersTable;
+  llm_models: LlmModelsTable;
+  execution_profiles: ExecutionProfilesTable;
+  execution_profile_nodes: ExecutionProfileNodesTable;
+  org_execution_settings: OrgExecutionSettingsTable;
   orgs: OrgsTable;
   nodes: NodesTable;
 }

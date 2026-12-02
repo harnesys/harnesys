@@ -20,12 +20,12 @@ export class HeartbeatUseCase {
     private readonly hub: FleetHubPort,
   ) {}
 
-  execute(input: HeartbeatInput): HeartbeatResponse {
+  async execute(input: HeartbeatInput): Promise<HeartbeatResponse> {
     const token = input.bearerToken.trim();
     if (!token) {
       throw new UnauthorizedException('node token required');
     }
-    const row = this.nodes.findByTokenHash(input.orgId, hashNodeToken(token));
+    const row = await this.nodes.findByTokenHash(input.orgId, hashNodeToken(token));
     if (!row) {
       throw new UnauthorizedException('node unauthorized');
     }
@@ -33,7 +33,7 @@ export class HeartbeatUseCase {
     if (!authorize(principal, 'heartbeat')) {
       throw new ForbiddenException('heartbeat action is required for nodes');
     }
-    const status = this.hub.notePing({
+    const status = await this.hub.notePing({
       orgId: input.orgId,
       nodeId: row.id,
       diskFreeBytes: input.diskFreeBytes,

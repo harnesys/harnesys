@@ -21,7 +21,7 @@ export class OllamaModelInfoUseCase {
   ) {}
 
   async execute(request: OllamaModelInfoRequest): Promise<DiscoveredModel> {
-    const provider = requireProvider(this.providers, request.orgId, request.providerId);
+    const provider = await requireProvider(this.providers, request.orgId, request.providerId);
     if (!OLLAMA_DRIVERS.has(provider.driver)) {
       throw new ProviderValidationException(
         'autofill from Ollama is only available for ollama providers',

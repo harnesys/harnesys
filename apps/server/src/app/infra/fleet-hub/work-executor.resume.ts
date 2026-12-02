@@ -12,6 +12,7 @@ import {
   type SkillRegistry,
 } from 'harnesys';
 import { type OrgSqliteDb, openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { ModelCatalog } from '../runtime/model-catalog.ts';
 import type { OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPlugins } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPacks } from '../runtime/packs/wire-org-packs.ts';
@@ -112,7 +113,8 @@ async function runResumed(
   if (!agent) {
     throw new Error(`agent ${envelope.agentId} not found on worker`);
   }
-  const agentDef = agentDefinitionOf(deps, orgId, agent);
+  const catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
+  const agentDef = agentDefinitionOf(catalog, agent);
   applyEnvelopeShellSpec(agentDef, agent, envelope);
   const { resolved, secretValues, modelsPort } = await resolvePlacedSecrets({
     deps,
@@ -129,7 +131,7 @@ async function runResumed(
   const lifecycle = new InMemoryRunLifecycleStore(events);
   const feed = createRunEventFeed({ events, lifecycle, bus });
   const instanceId = `worker-${identity.nodeId}`;
-  const agentsResolve = placedAgentsResolve(deps, orgId);
+  const agentsResolve = await placedAgentsResolve(deps, orgId);
 
   const orgSession = openOrgSqlite(deps.layout, orgId);
   const state = new SqliteRuntimeState(envelope.threadId, runId, orgSession.db);
@@ -222,9 +224,10 @@ async function prepareResumedTarget(
   agent: { sharedSourceIds: string[]; config: Record<string, unknown> },
   db: OrgSqliteDb,
 ): Promise<ResumedTargetEnv> {
+  const catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
   const plugin = deps.plugins === undefined ? undefined : await wireOrgPlugins(deps.plugins, orgId);
   const { registrations: packRegistrations } = wireOrgPacks({
-    ...placedWireDeps(deps, orgId, db),
+    ...placedWireDeps(deps, orgId, db, catalog),
     ...(plugin !== undefined ? { baseRegistry: () => plugin.makeRegistry() } : {}),
   });
   const prepared = prepareWorkerTargetOf(deps, orgId, envelope, agent);
