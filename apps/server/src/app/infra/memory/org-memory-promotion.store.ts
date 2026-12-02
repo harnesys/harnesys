@@ -1,136 +1,158 @@
-import { SQLiteError } from 'bun:sqlite';
-import { and, asc, desc, eq, gte, isNull } from 'drizzle-orm';
 import { MEMORY_PROMOTE_CANDIDATES_LIMIT, PROMOTION_MARKER } from 'harnesys';
-import { MemoryConflictException } from '../../domain/agent/agent-memory.error.ts';
+import type { Kysely, Transaction } from 'kysely';
 import type {
   PromotionCandidate,
   PromotionDecision,
   PromotionFactRow,
   PromotionPendingInput,
 } from '../../domain/agent/agent-memory.port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { memoryFactsTable, memoryPromotionsTable } from '../org-sqlite/schema/agent-memory.ts';
-import { agentsTable } from '../org-sqlite/schema/agents.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
 
-export type PromotionStatus = 'pending' | PromotionDecision;
+export type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
-export class OrgMemoryPromotionStore {
-  constructor(private readonly db: OrgSqliteDb) {}
+export function insertPromotionPending(
+  executor: OrgExecutor,
+  input: PromotionPendingInput,
+): Promise<void> {
+  return executor
+    .insertInto('memory_promotions')
+    .values({
+      id: input.id,
+      org_id: input.orgId,
+      agent_name: input.agentName,
+      fact_id: input.factId,
+      status: 'pending',
+      instruction_block: null,
+      created_at: input.createdAt,
+      decided_at: null,
+      decided_by: null,
+    })
+    .onConflict((conflict) => conflict.columns(['org_id', 'agent_name', 'fact_id']).doNothing())
+    .execute()
+    .then(() => undefined);
+}
 
-  insertPending(input: PromotionPendingInput): void {
-    this.db
-      .insert(memoryPromotionsTable)
-      .values({
-        id: input.id,
-        orgId: input.orgId,
-        agentName: input.agentName,
-        factId: input.factId,
-        status: 'pending',
-        createdAt: input.createdAt,
-      })
-      .onConflictDoNothing()
-      .run();
+export async function deletePendingPromotionByFact(
+  executor: OrgExecutor,
+  orgId: string,
+  agentName: string,
+  factId: string,
+): Promise<void> {
+  await executor
+    .deleteFrom('memory_promotions')
+    .where('org_id', '=', orgId)
+    .where('agent_name', '=', agentName)
+    .where('fact_id', '=', factId)
+    .where('status', '=', 'pending')
+    .execute();
+}
+
+export async function pendingPromotions(
+  executor: OrgExecutor,
+  orgId: string,
+  agentName: string,
+): Promise<PromotionFactRow[]> {
+  const rows = await executor
+    .selectFrom('memory_promotions')
+    .innerJoin('memory_facts', (join) =>
+      join
+        .onRef('memory_facts.id', '=', 'memory_promotions.fact_id')
+        .onRef('memory_facts.org_id', '=', 'memory_promotions.org_id')
+        .onRef('memory_facts.agent_name', '=', 'memory_promotions.agent_name'),
+    )
+    .select([
+      'memory_promotions.id',
+      'memory_promotions.fact_id',
+      'memory_facts.text',
+      'memory_promotions.created_at',
+    ])
+    .where('memory_promotions.org_id', '=', orgId)
+    .where('memory_promotions.agent_name', '=', agentName)
+    .where('memory_promotions.status', '=', 'pending')
+    .orderBy('memory_promotions.created_at', 'asc')
+    .orderBy('memory_promotions.id', 'asc')
+    .execute();
+  return rows.map((row) => ({
+    id: row.id,
+    factId: row.fact_id,
+    text: row.text,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function promotionCandidates(
+  executor: OrgExecutor,
+  orgId: string,
+  agentName: string,
+  threshold: number,
+): Promise<PromotionCandidate[]> {
+  const rows = await executor
+    .selectFrom('memory_facts as fact')
+    .leftJoin('memory_promotions as promotion', (join) =>
+      join
+        .onRef('promotion.fact_id', '=', 'fact.id')
+        .onRef('promotion.org_id', '=', 'fact.org_id')
+        .onRef('promotion.agent_name', '=', 'fact.agent_name'),
+    )
+    .select(['fact.id', 'fact.text', 'fact.importance'])
+    .where('fact.org_id', '=', orgId)
+    .where('fact.agent_name', '=', agentName)
+    .where('fact.scope', '=', 'long')
+    .where('fact.superseded_by', 'is', null)
+    .where('fact.importance', '>=', threshold)
+    .where('promotion.id', 'is', null)
+    .orderBy('fact.updated_at', 'desc')
+    .orderBy('fact.id', 'asc')
+    .limit(MEMORY_PROMOTE_CANDIDATES_LIMIT)
+    .execute();
+  return rows.map((row) => ({ id: row.id, text: row.text, importance: row.importance }));
+}
+
+export interface PromotionDecisionInput {
+  orgId: string;
+  id: string;
+  status: PromotionDecision;
+  decidedAt: string;
+  decidedBy: string;
+}
+
+export async function decidePromotion(
+  executor: OrgExecutor,
+  input: PromotionDecisionInput,
+): Promise<boolean> {
+  const result = await executor
+    .updateTable('memory_promotions')
+    .set({ status: input.status, decided_at: input.decidedAt, decided_by: input.decidedBy })
+    .where('org_id', '=', input.orgId)
+    .where('id', '=', input.id)
+    .where('status', '=', 'pending')
+    .executeTakeFirst();
+  return Number(result.numUpdatedRows) > 0;
+}
+
+export async function appendPromotionInstructionBlock(
+  executor: OrgExecutor,
+  orgId: string,
+  agentName: string,
+  block: string,
+): Promise<boolean> {
+  const row = await executor
+    .selectFrom('agents')
+    .select('instructions')
+    .where('org_id', '=', orgId)
+    .where('name', '=', agentName)
+    .executeTakeFirst();
+  if (row === undefined || instructionBlockPresent(row.instructions, block)) {
+    return false;
   }
-
-  deletePendingByFact(orgId: string, agentName: string, factId: string): void {
-    this.db
-      .delete(memoryPromotionsTable)
-      .where(
-        and(
-          eq(memoryPromotionsTable.orgId, orgId),
-          eq(memoryPromotionsTable.agentName, agentName),
-          eq(memoryPromotionsTable.factId, factId),
-          eq(memoryPromotionsTable.status, 'pending'),
-        ),
-      )
-      .run();
-  }
-
-  pendingOf(orgId: string, agentName: string): PromotionFactRow[] {
-    return this.db
-      .select({
-        id: memoryPromotionsTable.id,
-        factId: memoryPromotionsTable.factId,
-        text: memoryFactsTable.text,
-        createdAt: memoryPromotionsTable.createdAt,
-      })
-      .from(memoryPromotionsTable)
-      .innerJoin(memoryFactsTable, eq(memoryFactsTable.id, memoryPromotionsTable.factId))
-      .where(
-        and(
-          eq(memoryPromotionsTable.orgId, orgId),
-          eq(memoryPromotionsTable.agentName, agentName),
-          eq(memoryPromotionsTable.status, 'pending'),
-        ),
-      )
-      .orderBy(asc(memoryPromotionsTable.createdAt), asc(memoryPromotionsTable.id))
-      .all();
-  }
-
-  candidatesOf(orgId: string, agentName: string, threshold: number): PromotionCandidate[] {
-    return this.db
-      .select({
-        id: memoryFactsTable.id,
-        text: memoryFactsTable.text,
-        importance: memoryFactsTable.importance,
-      })
-      .from(memoryFactsTable)
-      .where(
-        and(
-          eq(memoryFactsTable.orgId, orgId),
-          eq(memoryFactsTable.agentName, agentName),
-          eq(memoryFactsTable.scope, 'long'),
-          isNull(memoryFactsTable.supersededBy),
-          gte(memoryFactsTable.importance, threshold),
-        ),
-      )
-      .orderBy(desc(memoryFactsTable.updatedAt), asc(memoryFactsTable.id))
-      .limit(MEMORY_PROMOTE_CANDIDATES_LIMIT)
-      .all();
-  }
-
-  setStatus(
-    orgId: string,
-    id: string,
-    status: PromotionDecision,
-    decidedAt: string,
-    decidedBy: string,
-  ): void {
-    this.db
-      .update(memoryPromotionsTable)
-      .set({ status, decidedAt, decidedBy })
-      .where(and(eq(memoryPromotionsTable.id, id), eq(memoryPromotionsTable.orgId, orgId)))
-      .run();
-  }
-
-  appendInstructionBlock(orgId: string, agentName: string, block: string): boolean {
-    try {
-      const row = this.db
-        .select({ instructions: agentsTable.instructions })
-        .from(agentsTable)
-        .where(and(eq(agentsTable.orgId, orgId), eq(agentsTable.name, agentName)))
-        .get();
-      if (row === undefined || instructionBlockPresent(row.instructions, block)) {
-        return false;
-      }
-      const next = row.instructions.length === 0 ? block : `${row.instructions}\n\n${block}`;
-      this.db
-        .update(agentsTable)
-        .set({ instructions: next, updatedAt: new Date().toISOString() })
-        .where(and(eq(agentsTable.orgId, orgId), eq(agentsTable.name, agentName)))
-        .run();
-      return true;
-    } catch (err) {
-      if (
-        err instanceof SQLiteError &&
-        typeof err.code === 'string' &&
-        err.code.startsWith('SQLITE_BUSY')
-      ) {
-        throw new MemoryConflictException('database busy, retry promotion approval');
-      }
-      throw err;
-    }
-  }
+  const next = row.instructions.length === 0 ? block : `${row.instructions}\n\n${block}`;
+  await executor
+    .updateTable('agents')
+    .set({ instructions: next, updated_at: new Date().toISOString() })
+    .where('org_id', '=', orgId)
+    .where('name', '=', agentName)
+    .execute();
+  return true;
 }
 
 function instructionBlockPresent(instructions: string, block: string): boolean {

@@ -24,24 +24,16 @@ import {
   MemoryTraceStorePort,
   OrgMemorySettingsPort,
 } from '../../domain/agent/agent-memory.port.ts';
-import { type EmbeddingModelRef, StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
-import {
-  decisionModelIdOf,
-  embedModelIdOf,
-  memoryCrawlRecord,
-  saveDecisionModelId,
-  saveEmbedModelId,
-  saveMemoryCrawlRecord,
-  saveTriageRubric,
-  triageRubricOf,
-} from '../memory/org-memory-settings.store.ts';
-import { OrgMemoryStatsStore } from '../memory/org-memory-stats.store.ts';
-import { OrgMemoryTraceStore } from '../memory/org-memory-trace.store.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { OrgMemorySettingsStore } from '../memory/org-memory-settings.store.ts';
+import { memoryAgentStats } from '../memory/org-memory-stats.store.ts';
+import { listMemoryTraces } from '../memory/org-memory-trace.store.ts';
+import { pinnedEmbeddingRefOf } from '../memory/pinned-embedding-ref.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { OrgPinPort } from '../runtime/packs/org-pin.port.ts';
 import { OrgSemanticPort } from '../runtime/packs/org-semantic.port.ts';
 import { indexStatsOf, reindexAllFacts, reindexFact } from '../runtime/packs/org-semantic-index.ts';
@@ -57,33 +49,27 @@ const NO_EMBEDDING_MODEL_MESSAGE =
 
 @Injectable()
 export class AgentMemoryAdapter extends AgentPinStorePort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
   list(scope: MemoryScopeId): Promise<PinRecord[]> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, scope.orgId, (db) => new OrgPinPort(db).list(scope)),
-    );
+    return new OrgPinPort(this.provider).list(scope);
   }
 
   upsert(scope: MemoryScopeId, input: PinUpsertInput): Promise<PinRecord> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, scope.orgId, (db) => new OrgPinPort(db).upsert(scope, input)),
-    );
+    return new OrgPinPort(this.provider).upsert(scope, input);
   }
 
-  remove(scope: MemoryScopeId, key: string): Promise<void> {
-    return withOrgSqlite(this.layout, scope.orgId, (db) =>
-      new OrgPinPort(db).remove(scope, key),
-    ).then(() => undefined);
+  async remove(scope: MemoryScopeId, key: string): Promise<void> {
+    await new OrgPinPort(this.provider).remove(scope, key);
   }
 }
 
 @Injectable()
 export class AgentSemanticAdapter extends AgentSemanticStorePort {
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly provider: PersistenceProvider,
     private readonly providers: LlmProviderPort,
     private readonly models: LlmModelPort,
     private readonly secrets: SecretStorePort,
@@ -92,193 +78,160 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
   }
 
   list(scope: MemoryScopeId, query: SemanticListQuery): Promise<MemoryRecord[]> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, scope.orgId, (db) => new OrgSemanticPort(db).list(scope, query)),
+    return new OrgSemanticPort(this.provider).list(scope, query);
+  }
+
+  async upsert(scope: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord> {
+    const port = new OrgSemanticPort(this.provider, await this.embeddingsFor(scope.orgId));
+    return port.upsert(scope, input);
+  }
+
+  async update(scope: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord> {
+    const port = new OrgSemanticPort(this.provider, await this.embeddingsFor(scope.orgId));
+    try {
+      return await port.update(scope, input);
+    } catch {
+      throw new AgentMemoryNotFoundException(input.id);
+    }
+  }
+
+  async remove(scope: MemoryScopeId, id: string): Promise<void> {
+    await new OrgSemanticPort(this.provider).remove(scope, id);
+  }
+
+  async removeThreadFacts(orgId: string, threadId: string): Promise<void> {
+    await new OrgSemanticPort(this.provider).removeThreadFacts(orgId, threadId);
+  }
+
+  async indexStats(orgId: string, agentName?: string): Promise<MemoryIndexStats> {
+    const session = await this.provider.openOrg(orgId);
+    return indexStatsOf(
+      kyselyExecutorFor(orgId, session),
+      await this.embedModelName(orgId),
+      orgId,
+      agentName,
     );
   }
 
-  upsert(scope: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord> {
-    return withOrgSqlite(this.layout, scope.orgId, async (db) =>
-      (await this.portOf(db, scope.orgId)).upsert(scope, input),
-    );
-  }
-
-  update(scope: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord> {
-    return withOrgSqlite(this.layout, scope.orgId, async (db) => {
-      try {
-        return await (await this.portOf(db, scope.orgId)).update(scope, input);
-      } catch {
-        throw new AgentMemoryNotFoundException(input.id);
-      }
-    });
-  }
-
-  remove(scope: MemoryScopeId, id: string): Promise<void> {
-    return withOrgSqlite(this.layout, scope.orgId, (db) =>
-      new OrgSemanticPort(db).remove(scope, id),
-    ).then(() => undefined);
-  }
-
-  removeThreadFacts(orgId: string, threadId: string): Promise<void> {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      new OrgSemanticPort(db).removeThreadFacts(orgId, threadId),
-    ).then(() => undefined);
-  }
-
-  indexStats(orgId: string, agentName?: string): Promise<MemoryIndexStats> {
-    return withOrgSqlite(this.layout, orgId, async (db) =>
-      indexStatsOf(db, await this.embedModelName(db, orgId), orgId, agentName),
-    );
-  }
-
-  reindexAll(
+  async reindexAll(
     orgId: string,
     agentName: string,
     onProgress?: (progress: MemoryReindexProgress) => void,
   ): Promise<MemoryReindexResult> {
-    return withOrgSqlite(this.layout, orgId, async (db) => {
-      const model = await this.embedModelName(db, orgId);
-      if (model === undefined) {
-        throw new MemorySettingsValidationException(NO_EMBEDDING_MODEL_MESSAGE);
-      }
-      return reindexAllFacts({
-        db,
-        embeddings: await this.embeddingsFor(db, orgId),
-        model,
-        orgId,
-        agentName,
-        onProgress,
-      });
+    const session = await this.provider.openOrg(orgId);
+    const model = await this.embedModelName(orgId);
+    if (model === undefined) {
+      throw new MemorySettingsValidationException(NO_EMBEDDING_MODEL_MESSAGE);
+    }
+    return reindexAllFacts({
+      session,
+      embeddings: await this.embeddingsFor(orgId),
+      model,
+      orgId,
+      agentName,
+      ...(onProgress === undefined ? {} : { onProgress }),
     });
   }
 
-  reindex(scope: MemoryScopeId, id: string): Promise<MemoryRecord> {
-    return withOrgSqlite(this.layout, scope.orgId, async (db) => {
-      const model = await this.embedModelName(db, scope.orgId);
-      if (model === undefined) {
-        throw new MemorySettingsValidationException(NO_EMBEDDING_MODEL_MESSAGE);
-      }
-      const record = await reindexFact(
-        db,
-        await this.embeddingsFor(db, scope.orgId),
-        model,
-        scope,
-        id,
-      );
-      if (record === null) {
-        throw new AgentMemoryNotFoundException(id);
-      }
-      return record;
+  async reindex(scope: MemoryScopeId, id: string): Promise<MemoryRecord> {
+    const session = await this.provider.openOrg(scope.orgId);
+    const model = await this.embedModelName(scope.orgId);
+    if (model === undefined) {
+      throw new MemorySettingsValidationException(NO_EMBEDDING_MODEL_MESSAGE);
+    }
+    const record = await reindexFact({
+      session,
+      embeddings: await this.embeddingsFor(scope.orgId),
+      model,
+      scopeId: scope,
+      id,
     });
+    if (record === null) {
+      throw new AgentMemoryNotFoundException(id);
+    }
+    return record;
   }
 
-  private async embedModelName(db: OrgSqliteDb, orgId: string): Promise<string | undefined> {
-    const embeddings = await this.embeddingsFor(db, orgId);
+  private async embedModelName(orgId: string): Promise<string | undefined> {
+    const embeddings = await this.embeddingsFor(orgId);
     return (await embeddings.available()) ? (await embeddings.resolvedModel?.())?.model : undefined;
   }
 
-  private async embeddingsFor(db: OrgSqliteDb, orgId: string): Promise<StudioEmbeddings> {
+  private async embeddingsFor(orgId: string): Promise<StudioEmbeddings> {
     return new StudioEmbeddings({
       providers: this.providers,
       models: this.models,
       orgId,
-      modelRef: await this.pinnedEmbeddingRef(db, orgId),
+      modelRefProvider: () =>
+        pinnedEmbeddingRefOf(this.provider, orgId, this.providers, this.models),
       resolveApiKey: (provider) =>
         resolveProviderApiKey(this.secrets, orgId, provider.id, provider.apiKey),
     });
-  }
-
-  private async portOf(db: OrgSqliteDb, orgId: string): Promise<OrgSemanticPort> {
-    return new OrgSemanticPort(db, await this.embeddingsFor(db, orgId));
-  }
-
-  private async pinnedEmbeddingRef(
-    db: OrgSqliteDb,
-    orgId: string,
-  ): Promise<EmbeddingModelRef | undefined> {
-    const modelId = embedModelIdOf(db, orgId);
-    if (!modelId) {
-      return undefined;
-    }
-    const model = await this.models.findById(orgId, modelId);
-    const provider = model ? await this.providers.findById(orgId, model.providerId) : undefined;
-    return model && provider ? { provider: provider.name, model: model.name } : undefined;
   }
 }
 
 @Injectable()
 export class OrgMemorySettingsAdapter extends OrgMemorySettingsPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  private readonly store: OrgMemorySettingsStore;
+
+  constructor(provider: PersistenceProvider) {
     super();
+    this.store = new OrgMemorySettingsStore(provider);
   }
 
   embedModelId(orgId: string): Promise<string | undefined> {
-    return Promise.resolve(withOrgSqlite(this.layout, orgId, (db) => embedModelIdOf(db, orgId)));
+    return this.store.embedModelId(orgId);
   }
 
   setEmbedModelId(orgId: string, modelId: string | null): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) => saveEmbedModelId(db, orgId, modelId ?? undefined)),
-    );
+    return this.store.setEmbedModelId(orgId, modelId);
   }
 
   decisionModelId(orgId: string): Promise<string | undefined> {
-    return Promise.resolve(withOrgSqlite(this.layout, orgId, (db) => decisionModelIdOf(db, orgId)));
+    return this.store.decisionModelId(orgId);
   }
 
   setDecisionModelId(orgId: string, modelId: string | null): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) =>
-        saveDecisionModelId(db, orgId, modelId ?? undefined),
-      ),
-    );
+    return this.store.setDecisionModelId(orgId, modelId);
   }
 
   triageRubric(orgId: string): Promise<string | undefined> {
-    return Promise.resolve(withOrgSqlite(this.layout, orgId, (db) => triageRubricOf(db, orgId)));
+    return this.store.triageRubric(orgId);
   }
 
   setTriageRubric(orgId: string, rubric: string | null): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) => saveTriageRubric(db, orgId, rubric)),
-    );
+    return this.store.setTriageRubric(orgId, rubric);
   }
 
   crawlInfo(orgId: string): Promise<MemoryCrawlInfo | undefined> {
-    return Promise.resolve(withOrgSqlite(this.layout, orgId, (db) => memoryCrawlRecord(db, orgId)));
+    return this.store.crawlInfo(orgId);
   }
 
   saveCrawlInfo(orgId: string, info: MemoryCrawlInfo): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) => saveMemoryCrawlRecord(db, orgId, info)),
-    );
+    return this.store.saveCrawlInfo(orgId, info);
   }
 }
 
 @Injectable()
 export class MemoryTraceAdapter extends MemoryTraceStorePort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  list(orgId: string, agentName: string, limit: number): Promise<MemoryTraceRow[]> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) =>
-        new OrgMemoryTraceStore(db).list(orgId, agentName, limit),
-      ),
-    );
+  async list(orgId: string, agentName: string, limit: number): Promise<MemoryTraceRow[]> {
+    const session = await this.provider.openOrg(orgId);
+    return listMemoryTraces(kyselyExecutorFor(orgId, session), orgId, agentName, limit);
   }
 }
 
 @Injectable()
 export class MemoryStatsAdapter extends MemoryStatsStorePort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  agentStats(orgId: string): Promise<MemoryAgentStats[]> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, orgId, (db) => new OrgMemoryStatsStore(db).agentStats(orgId)),
-    );
+  async agentStats(orgId: string): Promise<MemoryAgentStats[]> {
+    const session = await this.provider.openOrg(orgId);
+    return memoryAgentStats(kyselyExecutorFor(orgId, session), orgId);
   }
 }

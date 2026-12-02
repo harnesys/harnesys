@@ -44,7 +44,7 @@ function hasDbDeps(packName: string, deps: WireOrgPackFilter): boolean {
     return deps.persistence !== undefined;
   }
   if (MEMORY_PACK_NAMES.has(packName)) {
-    return deps.memoryDb !== undefined;
+    return deps.persistence !== undefined;
   }
   return true;
 }

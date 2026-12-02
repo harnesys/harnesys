@@ -1,29 +1,55 @@
-import { and, eq } from 'drizzle-orm';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { memoryReflectsTable } from '../org-sqlite/schema/agent-memory.ts';
+import type { Kysely, Transaction } from 'kysely';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
 
-export class OrgMemoryReflectStore {
-  constructor(private readonly db: OrgSqliteDb) {}
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
-  find(orgId: string, agentName: string): string | undefined {
-    const row = this.db
-      .select()
-      .from(memoryReflectsTable)
-      .where(
-        and(eq(memoryReflectsTable.orgId, orgId), eq(memoryReflectsTable.agentName, agentName)),
-      )
-      .get();
-    return row?.lastReflectedAt;
-  }
+export async function findReflectedAt(
+  executor: OrgExecutor,
+  orgId: string,
+  agentName: string,
+): Promise<string | undefined> {
+  const row = await executor
+    .selectFrom('memory_reflects')
+    .select('last_reflected_at')
+    .where('org_id', '=', orgId)
+    .where('agent_name', '=', agentName)
+    .executeTakeFirst();
+  return row?.last_reflected_at;
+}
 
-  save(orgId: string, agentName: string, at: string): void {
-    this.db
-      .insert(memoryReflectsTable)
-      .values({ orgId, agentName, lastReflectedAt: at })
-      .onConflictDoUpdate({
-        target: [memoryReflectsTable.orgId, memoryReflectsTable.agentName],
-        set: { lastReflectedAt: at },
+export async function claimReflection(
+  executor: OrgExecutor,
+  input: {
+    orgId: string;
+    agentName: string;
+    expectedLastReflectedAt?: string;
+    reflectedAt: string;
+  },
+): Promise<boolean> {
+  if (input.expectedLastReflectedAt === undefined) {
+    await executor
+      .insertInto('memory_reflects')
+      .values({
+        org_id: input.orgId,
+        agent_name: input.agentName,
+        last_reflected_at: input.reflectedAt,
       })
-      .run();
+      .onConflict((conflict) => conflict.columns(['org_id', 'agent_name']).doNothing())
+      .execute();
+    const row = await executor
+      .selectFrom('memory_reflects')
+      .select('last_reflected_at')
+      .where('org_id', '=', input.orgId)
+      .where('agent_name', '=', input.agentName)
+      .executeTakeFirstOrThrow();
+    return row.last_reflected_at === input.reflectedAt;
   }
+  const result = await executor
+    .updateTable('memory_reflects')
+    .set({ last_reflected_at: input.reflectedAt })
+    .where('org_id', '=', input.orgId)
+    .where('agent_name', '=', input.agentName)
+    .where('last_reflected_at', '=', input.expectedLastReflectedAt)
+    .executeTakeFirst();
+  return Number(result.numUpdatedRows) > 0;
 }

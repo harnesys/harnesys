@@ -8,13 +8,13 @@ import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { MemoryCrawlerPort } from '../../domain/agent/memory-crawler.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
-import { orgSqliteHandle, withOrgSqliteAsync } from '../org-sqlite/org-sqlite-session.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { packsFromConfig } from '../runtime/agent-definition.mapper.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import {
@@ -24,7 +24,7 @@ import {
   cursorMoved,
   latestRunIdOf,
   MEMORY_CRAWL_INTERVAL_MS,
-  recentThreadsOf,
+  recentThreadIdsOf,
   summaryOf,
 } from './memory-crawl-queries.ts';
 import {
@@ -33,9 +33,9 @@ import {
   promoteUseCaseOf,
   reflectUseCaseOf,
 } from './memory-crawl-use-cases.ts';
-import { OrgMemoryConsolidationStore } from './org-memory-consolidation.store.ts';
-import { OrgMemoryReflectStore } from './org-memory-reflect.store.ts';
-import { memoryCrawlRecord, saveMemoryCrawlRecord } from './org-memory-settings.store.ts';
+import { findConsolidationCursor } from './org-memory-consolidation.store.ts';
+import { findReflectedAt } from './org-memory-reflect.store.ts';
+import { OrgMemorySettingsStore } from './org-memory-settings.store.ts';
 
 const MEMORY_CRAWL_FIRST_DELAY_MS = 60_000;
 
@@ -50,13 +50,14 @@ interface AgentCrawlDelta {
 export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, ModuleDestroyHook {
   private readonly log: Logger;
   private readonly useCases: MemoryUseCaseDeps;
+  private readonly settings: OrgMemorySettingsStore;
   private firstTimer: ReturnType<typeof setTimeout> | null = null;
   private intervalTimer: ReturnType<typeof setInterval> | null = null;
   private pass: Promise<void> | undefined;
 
   constructor(
     private readonly orgs: OrgMachineStore,
-    private readonly layout: HostFsLayoutPort,
+    private readonly provider: PersistenceProvider,
     private readonly agents: AgentRegistryPort,
     providers: LlmProviderPort,
     models: LlmModelPort,
@@ -74,8 +75,9 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       agents: this.agents,
       transactions,
       promotions: this.promotions,
-      layout: this.layout,
+      persistence: this.provider,
     };
+    this.settings = new OrgMemorySettingsStore(provider);
     this.log = logger.child('memory-crawler');
   }
 
@@ -144,19 +146,17 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     return (await this.crawlAgentsOf(orgId)).map((agent) => agent.id);
   }
 
-  private lastPassResultOf(orgId: string): Promise<MemoryPassResult> {
-    return withOrgSqliteAsync(this.layout, orgId, (db) => {
-      const info = memoryCrawlRecord(db, orgId);
-      return {
-        at: info?.lastCrawlAt ?? new Date().toISOString(),
-        summary: info?.lastCrawlSummary ?? '',
-        agents: [],
-      };
-    });
+  private async lastPassResultOf(orgId: string): Promise<MemoryPassResult> {
+    const info = await this.settings.crawlInfo(orgId);
+    return {
+      at: info?.lastCrawlAt ?? new Date().toISOString(),
+      summary: info?.lastCrawlSummary ?? '',
+      agents: [],
+    };
   }
 
   private async crawlOrg(orgId: string): Promise<void> {
-    if (!crawlDue(orgId, this.layout, Date.now())) {
+    if (!(await crawlDue(this.settings, orgId, Date.now()))) {
       return;
     }
     this.log.info({ orgId }, 'memory crawl pass started');
@@ -169,16 +169,14 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     onAgentDone?: (row: MemoryPassAgentRow) => void,
     onPassStart?: (total: number) => void,
   ): Promise<MemoryPassResult> {
-    const session = await withOrgSqliteAsync(this.layout, orgId, () =>
-      orgSqliteHandle(this.layout, orgId),
-    );
+    const session = await this.provider.openOrg(orgId);
     const nowMs = Date.now();
     const quota = this.modelQuotaFactory?.forOrg(orgId);
     const catalog = new ModelCatalog(orgId, this.useCases.providers, this.useCases.models);
     await catalog.refresh();
-    const reflect = reflectUseCaseOf(this.useCases, orgId, session, quota, catalog);
-    const promote = promoteUseCaseOf(this.useCases, orgId, session.db, quota, catalog);
-    const consolidate = consolidateUseCaseOf(
+    const reflect = await reflectUseCaseOf(this.useCases, orgId, session, quota, catalog);
+    const promote = await promoteUseCaseOf(this.useCases, orgId, quota, catalog);
+    const consolidate = await consolidateUseCaseOf(
       this.useCases,
       orgId,
       session,
@@ -231,9 +229,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     }
     const summary = summaryOf(totals);
     const at = new Date(nowMs).toISOString();
-    await withOrgSqliteAsync(this.layout, orgId, (db) =>
-      saveMemoryCrawlRecord(db, orgId, { lastCrawlAt: at, lastCrawlSummary: summary }),
-    );
+    await this.settings.saveCrawlInfo(orgId, { lastCrawlAt: at, lastCrawlSummary: summary });
     return { at, summary, agents: rows };
   }
 
@@ -248,47 +244,74 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     },
   ): Promise<AgentCrawlDelta> {
     const agentName = input.agent.name;
-    const before = await withOrgSqliteAsync(this.layout, orgId, (db) => {
-      const cursors = new OrgMemoryConsolidationStore(db);
-      return {
-        facts: countFacts(db, orgId, agentName),
-        promotions: countPromotions(db, orgId, agentName),
-        reflected: new OrgMemoryReflectStore(db).find(orgId, agentName),
-        threads: recentThreadsOf(db, orgId, input.agent.id).map((thread) => ({
-          threadId: thread.id,
-          runId: latestRunIdOf(db, thread.id),
-          cursor: cursors.find(orgId, agentName, thread.id),
-        })),
-      };
-    });
+    const before = await this.beforeOf(orgId, input.agent);
     let threads = 0;
     for (const thread of before.threads) {
       if (thread.runId === undefined) {
         continue;
       }
       await input.consolidate.execute(orgId, thread.threadId, thread.runId);
-      const moved = await withOrgSqliteAsync(this.layout, orgId, (db) =>
-        cursorMoved(
-          thread.cursor,
-          new OrgMemoryConsolidationStore(db).find(orgId, agentName, thread.threadId),
-        ),
+      const session = await this.provider.openOrg(orgId);
+      const after = await findConsolidationCursor(
+        kyselyExecutorFor(orgId, session),
+        orgId,
+        agentName,
+        thread.threadId,
       );
-      if (moved) {
+      if (
+        cursorMoved(
+          thread.cursor === undefined
+            ? undefined
+            : { lastRunId: thread.cursor.lastRunId, lastSeq: thread.cursor.lastSeq },
+          after === undefined ? undefined : { lastRunId: after.lastRunId, lastSeq: after.lastSeq },
+        )
+      ) {
         threads += 1;
       }
     }
     await input.reflect.execute(orgId, input.agent, input.nowMs);
     await input.promote.execute(orgId, input.agent);
-    const after = await withOrgSqliteAsync(this.layout, orgId, (db) => ({
-      facts: countFacts(db, orgId, agentName),
-      promotions: countPromotions(db, orgId, agentName),
-      reflected: new OrgMemoryReflectStore(db).find(orgId, agentName),
-    }));
+    const session = await this.provider.openOrg(orgId);
+    const executor = kyselyExecutorFor(orgId, session);
+    const after = {
+      facts: await countFacts(executor, orgId, agentName),
+      promotions: await countPromotions(executor, orgId, agentName),
+      reflected: await findReflectedAt(executor, orgId, agentName),
+    };
     return {
       threads,
       facts: Math.max(0, after.facts - before.facts),
       reflections: after.reflected !== before.reflected ? 1 : 0,
       promotions: Math.max(0, after.promotions - before.promotions),
+    };
+  }
+
+  private async beforeOf(orgId: string, agent: AgentRecord) {
+    const session = await this.provider.openOrg(orgId);
+    const executor = kyselyExecutorFor(orgId, session);
+    const agentName = agent.name;
+    const threadIds = await recentThreadIdsOf(executor, orgId, agent.id);
+    const threads: Array<{
+      threadId: string;
+      runId: string | undefined;
+      cursor: { lastRunId: string; lastSeq: number } | undefined;
+    }> = [];
+    for (const threadId of threadIds) {
+      const cursor = await findConsolidationCursor(executor, orgId, agentName, threadId);
+      threads.push({
+        threadId,
+        runId: await latestRunIdOf(executor, orgId, threadId),
+        cursor:
+          cursor === undefined
+            ? undefined
+            : { lastRunId: cursor.lastRunId, lastSeq: cursor.lastSeq },
+      });
+    }
+    return {
+      facts: await countFacts(executor, orgId, agentName),
+      promotions: await countPromotions(executor, orgId, agentName),
+      reflected: await findReflectedAt(executor, orgId, agentName),
+      threads,
     };
   }
 
