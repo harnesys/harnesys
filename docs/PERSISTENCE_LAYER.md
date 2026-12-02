@@ -3,7 +3,8 @@
 Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
 section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1b
 (section 11.8), threads phase 1 (section 11.9), threads phase 2b (section 11.10), threads phase 3a
-(section 11.11), threads phase 3b (section 11.12), and P3c3a (section 11.13) are implemented
+(section 11.11), threads phase 3b (section 11.12), P3c3a (section 11.13), and P4 secrets
+(section 11.14) are implemented
 on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -722,6 +723,7 @@ Debt found while migrating, to close by P4:
 | Plan endpoints still use Drizzle on the SQLite session: `get-thread-plan.use-case.ts` and `delete-thread-plan.use-case.ts` in the application layer, `org-plan.port.ts` in the runtime packs | `application/threads`, `infra/runtime/packs/org-plan.port.ts` | P4 |
 | Agent mention detection still reads `run_events` and `runs` through Drizzle on the SQLite session; the reads now filter `org_id` | `infra/runtime/group-mentions.ts` | P4 |
 | Postgres `thread_log_deletions.org_id` and `thread_message_queue.org_id` have no column default while the SQLite DDL adds `DEFAULT ''`; every adapter supplies the scope, so the difference is accepted instead of changing applied migrations | `postgres-migrations.ts` | accepted |
+| SQLite `secrets` keeps the `key` primary key after the org_id migration while Postgres uses `(org_id, key)`; each SQLite file is single-org and every adapter statement filters `org_id` | `org-sql-secrets.ts`, `postgres-migrations.ts` | accepted |
 | `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources` | `postgres-migrations.ts` | agent-registry async slice |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
@@ -1112,7 +1114,33 @@ targets `(org_id, run_id)` on Postgres and `run_id` on SQLite, where each org fi
 key. The history root query no longer compares a nullable parameter with `IS NULL`, which Postgres
 cannot type.
 
-Still open: identity, machine, secrets, presets, usage, notifications, issues, knowledge, and
+### 11.14 P4 secrets: the vault on Kysely and Postgres
+
+`SecretStoreAdapter` opens the org through `PersistenceProvider`. Reads (`get`, `listKeys`) use
+`kyselyExecutorFor` (the transaction executor inside a unit of work, the WAL reader outside);
+writes (`set`, `delete`) use `transactionExecutorOf(orgId) ?? session.kysely`. Every statement
+filters or supplies `org_id`. `set` is one upsert: `ON CONFLICT (org_id, key)` on Postgres and
+`ON CONFLICT (key)` on SQLite, where each org file keeps the key primary key. The former
+select-then-update/insert sequence was atomic only because the synchronous accessor held the
+thread; the single statement keeps the overwrite result without that timing dependency.
+
+Encryption and failure behavior are unchanged: master-key resolution, the 12-byte IV, 128-bit
+tag, key as additional data, the 64 KiB value cap, `SecretLockedException` on decrypt failure or an
+invalid key, and `SecretValueTooLargeException` before any storage access are the same.
+
+SQLite `secrets` gains `org_id` from the fresh DDL and an idempotent open-time migration
+(`infra/org-sqlite/org-sql-secrets.ts`) that adds the column and backfills the opening org.
+Postgres migration `0008_secrets` adds the table with `PRIMARY KEY (org_id, key)`. The Drizzle
+`secrets.schema.ts` file is deleted; `OrgDB.secrets` is the only table type.
+
+`secret-store.adapter.spec.ts` keeps the roundtrip, missing-key, wrong-master-key, and list/delete
+cases and adds a two-org SQLite case. `secrets-org-id-migration.spec.ts` proves the legacy column
+and backfill and the reopen no-op. `secret-store.postgres.integration.spec.ts` reruns the vault
+against the dev Postgres and proves the same key in two orgs returns each value and cannot
+overwrite, list, or delete the other. No provider is wired into `PersistenceModule`; there is no
+feature gate or 503 path.
+
+Still open: identity, machine, presets, usage, notifications, issues, knowledge, and
 addons are not part of the Postgres schema or run-path proofs; provider selection and 503 gates are
 not wired; `usage` has no `org_id`; and `STORAGE=postgres` still opens SQLite until the wiring
 slice.

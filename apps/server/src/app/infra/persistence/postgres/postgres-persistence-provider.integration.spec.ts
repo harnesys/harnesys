@@ -149,6 +149,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0005_thread_peripherals',
       '0006_thread_participants',
       '0007_org_scoped_keys',
+      '0008_secrets',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -156,7 +157,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(7);
+    expect(second.rows).toHaveLength(8);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -177,7 +178,8 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'thread_message_queue',
           'thread_participants',
           'attachments',
-          'thread_plans'
+          'thread_plans',
+          'secrets'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -187,6 +189,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'org_schema_migrations',
       'run_events',
       'runs',
+      'secrets',
       'source_materializations',
       'thread_agents',
       'thread_log_deletions',

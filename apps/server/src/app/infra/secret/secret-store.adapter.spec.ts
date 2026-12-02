@@ -7,6 +7,7 @@ import type { AppConfig, HarnesysPathsConfig } from '../../../config.schema.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { SecretLockedException } from '../../domain/secret/secret.error.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { loadOrCreateMasterKey } from './master-key.ts';
 import { SecretStoreAdapter } from './secret-store.adapter.ts';
 
@@ -87,6 +88,16 @@ function createLayout(home: string): HostFsLayoutPort {
   } as HostFsLayoutPort;
 }
 
+function nextOrgId(): string {
+  testOrgSeq += 1;
+  return `11111111-1111-4111-8111-${String(testOrgSeq).padStart(12, '0')}`;
+}
+
+function createStore(home: string): SecretStoreAdapter {
+  const layout = createLayout(home);
+  return new SecretStoreAdapter(layout, new SqlitePersistenceProvider(layout), testAppConfig());
+}
+
 describe('SecretStoreAdapter', () => {
   const home = mkdtempSync(join(tmpdir(), 'harnesys-secret-'));
   let orgId = '';
@@ -97,34 +108,36 @@ describe('SecretStoreAdapter', () => {
 
   beforeEach(() => {
     loadOrCreateMasterKey(home);
-    testOrgSeq += 1;
-    orgId = `11111111-1111-4111-8111-${String(testOrgSeq).padStart(12, '0')}`;
+    orgId = nextOrgId();
     createLayout(home).ensureOrgDir(orgId);
   });
 
   test('roundtrip set then get', async () => {
-    const store = new SecretStoreAdapter(createLayout(home), testAppConfig());
+    const store = createStore(home);
     await store.set(orgId, 'cloud:google:tokens', '{"refresh":"abc"}');
     expect(await store.get(orgId, 'cloud:google:tokens')).toBe('{"refresh":"abc"}');
   });
 
   test('missing key returns null', async () => {
-    const store = new SecretStoreAdapter(createLayout(home), testAppConfig());
+    const store = createStore(home);
     expect(await store.get(orgId, 'missing')).toBeNull();
   });
 
   test('wrong master key fails closed', async () => {
-    const store = new SecretStoreAdapter(createLayout(home), testAppConfig());
+    const layout = createLayout(home);
+    const provider = new SqlitePersistenceProvider(layout);
+    const store = new SecretStoreAdapter(layout, provider, testAppConfig());
     await store.set(orgId, 'k', 'v');
     const otherHome = mkdtempSync(join(tmpdir(), 'harnesys-secret-other-'));
     try {
       loadOrCreateMasterKey(otherHome);
       const other = new SecretStoreAdapter(
         {
-          ...createLayout(home),
+          ...layout,
           home: () => otherHome,
           ensureHome: () => undefined,
         } as HostFsLayoutPort,
+        provider,
         testAppConfig(),
       );
       await expect(other.get(orgId, 'k')).rejects.toBeInstanceOf(SecretLockedException);
@@ -134,7 +147,7 @@ describe('SecretStoreAdapter', () => {
   });
 
   test('listKeys and delete', async () => {
-    const store = new SecretStoreAdapter(createLayout(home), testAppConfig());
+    const store = createStore(home);
     await store.set(orgId, 'a', '1');
     await store.set(orgId, 'b', '2');
     const keys = await store.listKeys(orgId);
@@ -142,5 +155,24 @@ describe('SecretStoreAdapter', () => {
     await store.delete(orgId, 'a');
     expect(await store.get(orgId, 'a')).toBeNull();
     expect(await store.listKeys(orgId)).toEqual(['b']);
+  });
+
+  test('same key in two orgs stays isolated', async () => {
+    const otherOrgId = nextOrgId();
+    const store = createStore(home);
+    await store.set(orgId, 'shared', 'first');
+    await store.set(otherOrgId, 'shared', 'second');
+    expect(await store.get(orgId, 'shared')).toBe('first');
+    expect(await store.get(otherOrgId, 'shared')).toBe('second');
+    expect((await store.listKeys(orgId)).sort()).toEqual(['shared']);
+    expect((await store.listKeys(otherOrgId)).sort()).toEqual(['shared']);
+    await store.set(orgId, 'shared', 'updated');
+    expect(await store.get(orgId, 'shared')).toBe('updated');
+    expect(await store.get(otherOrgId, 'shared')).toBe('second');
+    await store.delete(orgId, 'shared');
+    expect(await store.get(orgId, 'shared')).toBeNull();
+    expect(await store.get(otherOrgId, 'shared')).toBe('second');
+    expect(await store.listKeys(orgId)).toEqual([]);
+    expect(await store.listKeys(otherOrgId)).toEqual(['shared']);
   });
 });

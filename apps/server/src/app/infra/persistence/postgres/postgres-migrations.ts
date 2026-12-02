@@ -304,6 +304,23 @@ const ORG_SCOPED_KEYS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_SECRETS_MIGRATION: PostgresMigration = {
+  version: '0008_secrets',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS secrets (
+  org_id text NOT NULL,
+  key text NOT NULL,
+  ciphertext bytea NOT NULL,
+  iv bytea NOT NULL,
+  tag bytea NOT NULL,
+  key_version integer NOT NULL DEFAULT 1,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, key)
+)`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -312,6 +329,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_THREAD_PERIPHERALS_MIGRATION,
   ORG_THREAD_PARTICIPANTS_MIGRATION,
   ORG_SCOPED_KEYS_MIGRATION,
+  ORG_SECRETS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

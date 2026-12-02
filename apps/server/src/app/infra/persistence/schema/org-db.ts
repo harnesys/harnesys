@@ -160,6 +160,17 @@ export interface SourceMaterializationsTable {
   refresh_required: Generated<number>;
 }
 
+export interface SecretsTable {
+  org_id: string;
+  key: string;
+  ciphertext: Uint8Array;
+  iv: Uint8Array;
+  tag: Uint8Array;
+  key_version: Generated<number>;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface OrgDB {
   runs: RunsTable;
   run_events: RunEventsTable;
@@ -173,4 +184,5 @@ export interface OrgDB {
   thread_log_deletions: ThreadLogDeletionsTable;
   thread_message_queue: ThreadMessageQueueTable;
   source_materializations: SourceMaterializationsTable;
+  secrets: SecretsTable;
 }

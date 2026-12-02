@@ -1,5 +1,5 @@
 import { Configuration, Injectable } from '@harnesys/brix';
-import { eq } from 'drizzle-orm';
+import type { Kysely, Transaction } from 'kysely';
 import type { AppConfig } from '../../../config.schema.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
@@ -7,11 +7,15 @@ import {
   SecretValueTooLargeException,
 } from '../../domain/secret/secret.error.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { secrets } from '../org-sqlite/secrets.schema.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { loadOrCreateMasterKey, type SecretKeyMaterial } from './master-key.ts';
 
 const MAX_SECRET_VALUE_BYTES = 64 * 1024;
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class SecretStoreAdapter extends SecretStorePort {
@@ -20,6 +24,7 @@ export class SecretStoreAdapter extends SecretStorePort {
 
   constructor(
     private readonly layout: HostFsLayoutPort,
+    private readonly provider: PersistenceProvider,
     @Configuration() config: AppConfig,
   ) {
     super();
@@ -28,10 +33,14 @@ export class SecretStoreAdapter extends SecretStorePort {
 
   async get(orgId: string, key: string): Promise<string | null> {
     const raw = this.requireKey();
-    const row = withOrgSqlite(this.layout, orgId, (db) =>
-      db.select().from(secrets).where(eq(secrets.key, key)).get(),
-    );
-    if (!row) {
+    const session = await this.provider.openOrg(orgId);
+    const row = await kyselyExecutorFor(orgId, session)
+      .selectFrom('secrets')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('key', '=', key)
+      .executeTakeFirst();
+    if (row === undefined) {
       return null;
     }
     const cryptoKey = await importKey(raw);
@@ -63,54 +72,66 @@ export class SecretStoreAdapter extends SecretStorePort {
     const ciphertext = bytes.slice(0, bytes.length - 16);
     const tag = bytes.slice(bytes.length - 16);
     const now = new Date().toISOString();
-    withOrgSqlite(this.layout, orgId, (db) => {
-      const existing = db
-        .select({ key: secrets.key })
-        .from(secrets)
-        .where(eq(secrets.key, key))
-        .get();
-      if (existing) {
-        db.update(secrets)
-          .set({
-            ciphertext: Buffer.from(ciphertext),
-            iv: Buffer.from(iv),
-            tag: Buffer.from(tag),
-            updatedAt: now,
-          })
-          .where(eq(secrets.key, key))
-          .run();
-        return;
-      }
-      db.insert(secrets)
-        .values({
-          key,
-          ciphertext: Buffer.from(ciphertext),
-          iv: Buffer.from(iv),
-          tag: Buffer.from(tag),
-          keyVersion: 1,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-    });
+    const session = await this.provider.openOrg(orgId);
+    const values = {
+      org_id: orgId,
+      key,
+      ciphertext: Buffer.from(ciphertext),
+      iv: Buffer.from(iv),
+      tag: Buffer.from(tag),
+      key_version: 1,
+      created_at: now,
+      updated_at: now,
+    };
+    const insert = this.writeExecutor(orgId, session).insertInto('secrets').values(values);
+    if (session.dialect === 'postgres') {
+      await insert
+        .onConflict((conflict) =>
+          conflict.columns(['org_id', 'key']).doUpdateSet({
+            ciphertext: values.ciphertext,
+            iv: values.iv,
+            tag: values.tag,
+            updated_at: now,
+          }),
+        )
+        .execute();
+      return;
+    }
+    await insert
+      .onConflict((conflict) =>
+        conflict.column('key').doUpdateSet({
+          ciphertext: values.ciphertext,
+          iv: values.iv,
+          tag: values.tag,
+          updated_at: now,
+        }),
+      )
+      .execute();
   }
 
   async delete(orgId: string, key: string): Promise<void> {
     this.requireKey();
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(secrets).where(eq(secrets.key, key)).run();
-    });
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .deleteFrom('secrets')
+      .where('org_id', '=', orgId)
+      .where('key', '=', key)
+      .execute();
   }
 
   async listKeys(orgId: string): Promise<string[]> {
     this.requireKey();
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select({ key: secrets.key })
-        .from(secrets)
-        .all()
-        .map((row) => row.key),
-    );
+    const session = await this.provider.openOrg(orgId);
+    const rows = await kyselyExecutorFor(orgId, session)
+      .selectFrom('secrets')
+      .select('key')
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map((row) => row.key);
+  }
+
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 
   private requireKey(): SecretKeyMaterial {
@@ -128,7 +149,7 @@ function importKey(raw: SecretKeyMaterial): Promise<CryptoKey> {
   return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
-function asBuffer(value: Buffer): Uint8Array<ArrayBuffer> {
+function asBuffer(value: Uint8Array): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(new ArrayBuffer(value.length));
   out.set(value);
   return out;

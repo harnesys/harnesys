@@ -14,6 +14,7 @@ export {
   CREATE_ISSUE_LABELS_SQL,
   CREATE_ISSUES_SQL,
 } from './org-sql-issues.ts';
+export { CREATE_SECRETS_SQL } from './org-sql-secrets.ts';
 export { CREATE_THREAD_LOG_DELETIONS_SQL } from './org-sql-thread-log-deletions.ts';
 export { CREATE_THREAD_MESSAGE_QUEUE_SQL } from './org-sql-thread-message-queue.ts';
 export { migrateUsageTable } from './org-sql-usage.ts';
@@ -55,18 +56,6 @@ export function migrateNodesDockerColumn(
     exec(`ALTER TABLE nodes ADD COLUMN docker_available INTEGER`);
   }
 }
-
-export const CREATE_SECRETS_SQL = `
-CREATE TABLE IF NOT EXISTS secrets (
-  key TEXT PRIMARY KEY NOT NULL,
-  ciphertext BLOB NOT NULL,
-  iv BLOB NOT NULL,
-  tag BLOB NOT NULL,
-  key_version INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-`;
 
 const DROPPED_AGENT_COLUMNS = ['autonomy', 'ask_ops', 'deny_ops'] as const;
 
