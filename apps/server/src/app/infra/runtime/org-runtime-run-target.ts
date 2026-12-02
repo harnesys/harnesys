@@ -16,7 +16,7 @@ import {
   type ToolDefinition,
 } from 'harnesys';
 import { DEFAULT_WORKSPACE_IMAGE, type RunIsolation } from '../../domain/fleet/placement.ts';
-import { createSelfAwaitGuard } from './await-signal-resolvers.ts';
+import { type AwaitGuard, createSelfAwaitGuard } from './await-signal-resolvers.ts';
 import { groupHistoryCoverageOf } from './branch-state-seed.ts';
 import { composeRunSkills } from './compose-run-skills.ts';
 import { groupMembersOf } from './group-members.ts';
@@ -176,7 +176,7 @@ async function containerPromptOf(
 function awaitGuardTarget(
   deps: OrgRuntimeDeps,
   selector: RunTargetSelector | undefined,
-): { awaitGuard?: (wakeKey: string) => string | null } {
+): { awaitGuard?: AwaitGuard } {
   if (selector?.runId === undefined || deps.issueExecutions === undefined) {
     return {};
   }

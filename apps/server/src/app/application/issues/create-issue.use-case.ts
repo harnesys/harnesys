@@ -76,7 +76,7 @@ export class CreateIssueUseCase {
 
   async execute(request: CreateIssueRequest): Promise<CreateIssueResponse> {
     const { orgId, body } = request;
-    const { board, labels } = this.validateCreate(request);
+    const { board, labels } = await this.validateCreate(request);
     const statusKey = this.initialStatusKey(board, body);
     const now = new Date().toISOString();
     const category = board.statuses.find((status) => status.key === statusKey)?.category;
@@ -107,8 +107,8 @@ export class CreateIssueUseCase {
       createdAt: now,
       updatedAt: now,
     };
-    const issue = this.issues.insert(record);
-    this.insertDependencies(request, issue);
+    const issue = await this.issues.insert(record);
+    await this.insertDependencies(request, issue);
     if (body.deferRules === true) {
       return this.publicIssue(issue);
     }
@@ -123,26 +123,26 @@ export class CreateIssueUseCase {
     statusKey?: string;
   }): Promise<CreateIssueResponse> {
     const { orgId, issueId } = request;
-    const found = this.issues.findById(orgId, issueId);
+    const found = await this.issues.findById(orgId, issueId);
     if (!found) {
       throw new IssueNotFoundException(issueId);
     }
-    const board = this.boards.findById(orgId, found.boardId);
+    const board = await this.boards.findById(orgId, found.boardId);
     if (!board) {
       throw new IssueBoardNotFoundException(found.boardId);
     }
-    const issue = this.applyCommitStatus(orgId, found, board, request.statusKey);
+    const issue = await this.applyCommitStatus(orgId, found, board, request.statusKey);
     const fired = await this.fireRules(orgId, issue, board, issue.assigneeAgentId);
     this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
     return this.publicIssue(fired.issue, fired.fireSuppressed);
   }
 
-  private applyCommitStatus(
+  private async applyCommitStatus(
     orgId: string,
     issue: IssueRecord,
     board: IssueBoardRecord,
     statusKey: string | undefined,
-  ): IssueRecord {
+  ): Promise<IssueRecord> {
     if (statusKey === undefined || statusKey === issue.statusKey) {
       return issue;
     }
@@ -152,7 +152,7 @@ export class CreateIssueUseCase {
     }
     const category = board.statuses.find((status) => status.key === statusKey)?.category;
     const closed = category === 'finished' || category === 'cancelled';
-    return this.issues.update(orgId, issue.id, {
+    return await this.issues.update(orgId, issue.id, {
       statusKey,
       closedAt: closed ? (issue.closedAt ?? new Date().toISOString()) : null,
       updatedAt: new Date().toISOString(),
@@ -184,9 +184,9 @@ export class CreateIssueUseCase {
     return board.statuses.find((status) => status.isEntry)?.key ?? board.statuses[0]?.key ?? 'todo';
   }
 
-  private validateCreate(request: CreateIssueRequest): ValidatedIssueCreate {
+  private async validateCreate(request: CreateIssueRequest): Promise<ValidatedIssueCreate> {
     const { orgId, body } = request;
-    const board = this.boards.findById(orgId, body.boardId);
+    const board = await this.boards.findById(orgId, body.boardId);
     if (!board) {
       throw new IssueBoardNotFoundException(body.boardId);
     }
@@ -194,7 +194,7 @@ export class CreateIssueUseCase {
       throw new IssueBoardArchivedException(board.id);
     }
     if (body.parentIssueId !== undefined) {
-      const parent = this.issues.findById(orgId, body.parentIssueId);
+      const parent = await this.issues.findById(orgId, body.parentIssueId);
       if (!parent) {
         throw new IssueNotFoundException(body.parentIssueId);
       }
@@ -205,7 +205,7 @@ export class CreateIssueUseCase {
     if (body.assigneeAgentId && !this.agents.findById(orgId, body.assigneeAgentId)) {
       throw new IssueValidationException(`unknown assignee agent: ${body.assigneeAgentId}`);
     }
-    const labels = resolveIssueLabels(this.labels, orgId, body.labels ?? []);
+    const labels = await resolveIssueLabels(this.labels, orgId, body.labels ?? []);
     if (body.sourceId !== undefined && !this.sources.findById(orgId, body.sourceId)) {
       throw new IssueValidationException(`unknown source: ${body.sourceId}`);
     }
@@ -242,23 +242,23 @@ export class CreateIssueUseCase {
     );
   }
 
-  private insertDependencies(request: CreateIssueRequest, issue: IssueRecord): void {
+  private async insertDependencies(request: CreateIssueRequest, issue: IssueRecord): Promise<void> {
     for (const dep of request.body.dependencies ?? []) {
       if (dep.dependsOnIssueId === issue.id) {
         throw new IssueValidationException('issue cannot depend on itself');
       }
-      const target = this.issues.findById(request.orgId, dep.dependsOnIssueId);
+      const target = await this.issues.findById(request.orgId, dep.dependsOnIssueId);
       if (!target) {
         throw new IssueNotFoundException(dep.dependsOnIssueId);
       }
       const type = dep.type ?? 'blocks';
       if (
         type === 'blocks' &&
-        createsBlocksCycle(this.dependencies.listAll(request.orgId), issue.id, target.id)
+        createsBlocksCycle(await this.dependencies.listAll(request.orgId), issue.id, target.id)
       ) {
         throw new IssueDependencyCycleException();
       }
-      this.dependencies.insert({
+      await this.dependencies.insert({
         orgId: request.orgId,
         issueId: issue.id,
         dependsOnIssueId: target.id,

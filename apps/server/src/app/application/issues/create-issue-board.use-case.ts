@@ -18,7 +18,7 @@ export class CreateIssueBoardUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: CreateIssueBoardRequest): CreateIssueBoardResponse {
+  async execute(request: CreateIssueBoardRequest): Promise<CreateIssueBoardResponse> {
     const now = new Date().toISOString();
     const template = request.body.template ? BOARD_TEMPLATES[request.body.template] : undefined;
     const statuses = request.body.statuses
@@ -37,7 +37,7 @@ export class CreateIssueBoardUseCase {
       updatedAt: now,
       statuses,
     };
-    const board = this.boards.insert(record);
+    const board = await this.boards.insert(record);
     this.events.emit(request.orgId, { type: 'board', board });
     return { board: toBoardPublic(board) };
   }

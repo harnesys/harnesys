@@ -19,10 +19,10 @@ export class ReorderBoardRulesUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: ReorderBoardRulesRequest): GetIssueBoardResponse {
-    const board = loadEditableBoard(this.boards, request.orgId, request.boardId);
-    this.boards.reorderRules(request.orgId, board.id, request.order);
-    const updated = reloadBoardAndEmit(this.boards, this.events, request.orgId, board.id);
+  async execute(request: ReorderBoardRulesRequest): Promise<GetIssueBoardResponse> {
+    const board = await loadEditableBoard(this.boards, request.orgId, request.boardId);
+    await this.boards.reorderRules(request.orgId, board.id, request.order);
+    const updated = await reloadBoardAndEmit(this.boards, this.events, request.orgId, board.id);
     return { board: toBoardPublic(updated) };
   }
 }

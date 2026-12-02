@@ -5,7 +5,7 @@ import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execu
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { hasOpenBlockers } from '../../domain/issue/dependency-cycle.ts';
+
 import { type DispatchDecision, decideDispatch } from '../../domain/issue/dispatch-decision.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
@@ -25,7 +25,12 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveGuardFailures } from './issue-guards.ts';
-import { engineRefs, issueClosedChecker, toEngineIssue } from './issue-rule-support.ts';
+import {
+  engineRefs,
+  hasOpenBlockersAsync,
+  issueClosedChecker,
+  toEngineIssue,
+} from './issue-rule-support.ts';
 import {
   clearReconcileBlock,
   clearReconcileState,
@@ -76,26 +81,26 @@ export class ReconcileIssueUseCase {
   async execute(request: ReconcileIssueRequest): Promise<void> {
     const { orgId, issueId } = request;
     const state: ReconcileStatePorts = { issues: this.issues, events: this.events };
-    const issue = this.issues.findById(orgId, issueId);
+    const issue = await this.issues.findById(orgId, issueId);
     if (!issue) {
       return;
     }
-    const board = this.boards.findById(orgId, issue.boardId);
+    const board = await this.boards.findById(orgId, issue.boardId);
     if (!board || board.status === 'archived') {
       return;
     }
     const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
     const started = category === 'started';
-    const desired = started ? this.resolveDesired(orgId, board, issue) : null;
+    const desired = started ? await this.resolveDesired(orgId, board, issue) : null;
     const now = new Date().toISOString();
     if (!started) {
-      clearReconcileState(state, orgId, issue, now);
+      await clearReconcileState(state, orgId, issue, now);
       return;
     }
     const guards =
       desired === null
         ? []
-        : resolveGuardFailures({
+        : await resolveGuardFailures({
             orgId,
             issue,
             board,
@@ -112,8 +117,8 @@ export class ReconcileIssueUseCase {
       statusKey: issue.statusKey,
       desiredAgentId: desired?.agentId ?? null,
       guards,
-      activeExecution: this.executions.findActiveByIssue(orgId, issueId),
-      latestExecution: this.executions.findLatestByIssue(orgId, issueId),
+      activeExecution: await this.executions.findActiveByIssue(orgId, issueId),
+      latestExecution: await this.executions.findLatestByIssue(orgId, issueId),
       lastOutcome: issue.fireTrail.at(-1)?.outcome ?? null,
       retryAt: issue.retryAt,
       now,
@@ -132,14 +137,14 @@ export class ReconcileIssueUseCase {
       return;
     }
     if (decision.kind === 'blocked' && desired !== null) {
-      recordGuardBlock(
+      await recordGuardBlock(
         { ports: state, orgId, issue, agentId: desired.agentId, ruleId: desired.ruleId, now },
         decision.reason,
       );
       return;
     }
     if (decision.kind === 'suppressed' && desired !== null) {
-      recordGuardSkip({
+      await recordGuardSkip({
         ports: state,
         orgId,
         issue,
@@ -150,30 +155,34 @@ export class ReconcileIssueUseCase {
       return;
     }
     if (decision.kind === 'wait') {
-      clearReconcileBlock(state, orgId, issue, now);
+      await clearReconcileBlock(state, orgId, issue, now);
       return;
     }
     if (decision.kind === 'running' || decision.kind === 'idle' || decision.kind === 'done') {
-      clearReconcileState(state, orgId, issue, now);
+      await clearReconcileState(state, orgId, issue, now);
     }
   }
 
-  private resolveDesired(
+  private async resolveDesired(
     orgId: string,
     board: IssueBoardRecord,
     issue: IssueRecord,
-  ): DesiredDispatch | null {
+  ): Promise<DesiredDispatch | null> {
     const isClosed = issueClosedChecker({
       orgId,
       issues: this.issues,
       boards: this.boards,
     });
-    const blocked = hasOpenBlockers(this.dependencies.listAll(orgId), issue.id, isClosed);
+    const blocked = await hasOpenBlockersAsync(
+      await this.dependencies.listAll(orgId),
+      issue.id,
+      isClosed,
+    );
     const resolved = resolveFire({
       rules: board.rules,
       event: { type: 'status_entered', statusKey: issue.statusKey },
       issue: toEngineIssue(issue, blocked),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: await engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
       explicitAssignee: null,
       hasOpenBlockers: blocked,
     });
@@ -240,7 +249,7 @@ export class ReconcileIssueUseCase {
       orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
     const now = new Date().toISOString();
-    const current = this.currentDispatchable(orgId, issue, target);
+    const current = await this.currentDispatchable(orgId, issue, target);
     if (current === null) {
       return;
     }
@@ -257,8 +266,8 @@ export class ReconcileIssueUseCase {
         ruleId: target.ruleId,
         issueRuleProfileId: target.executionProfileId,
         profileId: effective.profileId,
-        onReserved: () => {
-          const reserved = this.issues.update(orgId, issue.id, {
+        onReserved: async () => {
+          const reserved = await this.issues.update(orgId, issue.id, {
             assigneeAgentId: target.agentId,
             blockedReason: null,
             retryAt: null,
@@ -279,7 +288,7 @@ export class ReconcileIssueUseCase {
         contentProxy: this.contentProxy,
       });
       if (result.kind === 'blocked') {
-        recordBlockedAttempt({
+        await recordBlockedAttempt({
           ports: state,
           orgId,
           issue: current.issue,
@@ -290,8 +299,8 @@ export class ReconcileIssueUseCase {
         });
       }
       if (result.kind === 'idempotent') {
-        const settled = this.issues.findById(orgId, current.issue.id) ?? current.issue;
-        clearReconcileState(state, orgId, settled, now);
+        const settled = (await this.issues.findById(orgId, current.issue.id)) ?? current.issue;
+        await clearReconcileState(state, orgId, settled, now);
       }
     } catch (error) {
       this.log.warn(
@@ -306,19 +315,19 @@ export class ReconcileIssueUseCase {
     }
   }
 
-  private currentDispatchable(
+  private async currentDispatchable(
     orgId: string,
     issue: IssueRecord,
     target: DesiredDispatch,
-  ): { issue: IssueRecord; board: IssueBoardRecord } | null {
-    const fresh = this.issues.findById(orgId, issue.id);
+  ): Promise<{ issue: IssueRecord; board: IssueBoardRecord } | null> {
+    const fresh = await this.issues.findById(orgId, issue.id);
     if (!fresh || fresh.statusKey !== issue.statusKey || fresh.boardId !== issue.boardId) {
       return null;
     }
     if (fresh.assigneeAgentId !== null && fresh.assigneeAgentId !== target.agentId) {
       return null;
     }
-    const board = this.boards.findById(orgId, fresh.boardId);
+    const board = await this.boards.findById(orgId, fresh.boardId);
     if (!board || board.status === 'archived') {
       return null;
     }

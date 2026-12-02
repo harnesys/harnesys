@@ -29,11 +29,11 @@ export class GetIssueAttachmentUseCase {
   ) {}
 
   async execute(request: GetIssueAttachmentRequest): Promise<IssueAttachmentContent> {
-    const issue = this.issues.findById(request.orgId, request.issueId);
+    const issue = await this.issues.findById(request.orgId, request.issueId);
     if (!issue) {
       throw new IssueAttachmentNotFoundException(request.attachmentId);
     }
-    const record = this.attachments.findById(request.orgId, issue.id, request.attachmentId);
+    const record = await this.attachments.findById(request.orgId, issue.id, request.attachmentId);
     if (record?.kind !== 'file' || !record.path) {
       throw new IssueAttachmentNotFoundException(request.attachmentId);
     }

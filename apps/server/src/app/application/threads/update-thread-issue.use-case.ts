@@ -61,7 +61,7 @@ export class UpdateThreadIssueUseCase {
     issueId: string,
     kind: ThreadKind,
   ): Promise<ThreadRecord> {
-    if (!this.issues.findById(orgId, issueId)) {
+    if (!(await this.issues.findById(orgId, issueId))) {
       throw new IssueNotFoundException(issueId);
     }
     if (kind !== 'issue' && kind !== 'chat') {

@@ -2,7 +2,7 @@ import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from 
 import { SignalWakePort } from 'harnesys';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { hasOpenBlockers } from '../../domain/issue/dependency-cycle.ts';
+
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
@@ -10,7 +10,12 @@ import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
-import { engineRefs, issueClosedChecker, toEngineIssue } from './issue-rule-support.ts';
+import {
+  engineRefs,
+  hasOpenBlockersAsync,
+  issueClosedChecker,
+  toEngineIssue,
+} from './issue-rule-support.ts';
 import { persistRuleOutcome } from './persist-rule-outcome.ts';
 
 type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
@@ -50,28 +55,36 @@ export class RunSettledRulesUseCase implements ModuleInitHook, ModuleDestroyHook
   }
 
   private async handle(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
-    const issue = this.issues.findById(orgId, event.issueId);
+    const issue = await this.issues.findById(orgId, event.issueId);
     if (!issue) {
       return;
     }
-    const board = this.boards.findById(orgId, issue.boardId);
+    const board = await this.boards.findById(orgId, issue.boardId);
     if (!board) {
       return;
     }
-    const isClosed = issueClosedChecker({ orgId, issues: this.issues, boards: this.boards });
-    const openBlockers = hasOpenBlockers(this.dependencies.listAll(orgId), issue.id, isClosed);
+    const isClosed = issueClosedChecker({
+      orgId,
+      issues: this.issues,
+      boards: this.boards,
+    });
+    const openBlockers = await hasOpenBlockersAsync(
+      await this.dependencies.listAll(orgId),
+      issue.id,
+      isClosed,
+    );
     const resolved = resolveFire({
       rules: board.rules,
       event: { type: 'run_settled' },
       issue: toEngineIssue(issue, openBlockers),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: await engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
       explicitAssignee: null,
       hasOpenBlockers: openBlockers,
     });
     if (resolved.matchedRuleIds.length === 0) {
       return;
     }
-    const finalIssue = persistRuleOutcome(
+    const finalIssue = await persistRuleOutcome(
       { issues: this.issues, boards: this.boards },
       {
         orgId,

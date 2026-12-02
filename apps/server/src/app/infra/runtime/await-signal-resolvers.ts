@@ -4,7 +4,7 @@ import { isActiveIssueExecutionState } from '../../domain/issue/issue-execution.
 
 export interface AwaitSignalResolver {
   prefix: string;
-  isSettled(orgId: string, wakeKey: string): boolean;
+  isSettled(orgId: string, wakeKey: string): boolean | Promise<boolean>;
 }
 
 export interface AwaitSignalDeps {
@@ -12,9 +12,9 @@ export interface AwaitSignalDeps {
   signals?: SignalStorePort;
 }
 
-export type AwaitSignalCheck = (wakeKey: string) => boolean;
+export type AwaitSignalCheck = (wakeKey: string) => boolean | Promise<boolean>;
 
-export type AwaitGuard = (wakeKey: string) => string | null;
+export type AwaitGuard = (wakeKey: string) => string | null | Promise<string | null>;
 
 /**
  * Extension point for state-derived signal kinds. A new trigger type registers
@@ -23,7 +23,7 @@ export type AwaitGuard = (wakeKey: string) => string | null;
  */
 export function createAwaitSignalCheck(orgId: string, deps: AwaitSignalDeps): AwaitSignalCheck {
   const resolvers = buildResolvers(deps);
-  return (wakeKey: string): boolean => {
+  return async (wakeKey: string): Promise<boolean> => {
     for (const resolver of resolvers) {
       if (wakeKey.startsWith(resolver.prefix)) {
         return resolver.isSettled(orgId, wakeKey);
@@ -44,12 +44,12 @@ function buildResolvers(deps: AwaitSignalDeps): AwaitSignalResolver[] {
 function createIssueAwaitResolver(executions: IssueExecutionPort): AwaitSignalResolver {
   return {
     prefix: ISSUE_WAKE_PREFIX,
-    isSettled(orgId: string, wakeKey: string): boolean {
+    async isSettled(orgId: string, wakeKey: string): Promise<boolean> {
       const issueId = parseIssueWakeKey(wakeKey);
       if (issueId === null) {
         return false;
       }
-      const latest = executions.findLatestByIssue(orgId, issueId);
+      const latest = await executions.findLatestByIssue(orgId, issueId);
       return latest !== null && !isActiveIssueExecutionState(latest.state);
     },
   };
@@ -60,12 +60,12 @@ export function createSelfAwaitGuard(
   executions: IssueExecutionPort,
   runId: string,
 ): AwaitGuard {
-  return (wakeKey: string): string | null => {
+  return async (wakeKey: string): Promise<string | null> => {
     const issueId = parseIssueWakeKey(wakeKey);
     if (issueId === null) {
       return null;
     }
-    const own = executions.findByRunId(orgId, runId);
+    const own = await executions.findByRunId(orgId, runId);
     if (own === null || own.issueId !== issueId || !isActiveIssueExecutionState(own.state)) {
       return null;
     }

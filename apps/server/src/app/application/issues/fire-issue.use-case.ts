@@ -65,15 +65,15 @@ export class FireIssueUseCase {
   }
 
   async execute(request: IssueFireRequest): Promise<IssueFireResult> {
-    const issue = this.issues.findById(request.orgId, request.issueId);
+    const issue = await this.issues.findById(request.orgId, request.issueId);
     if (!issue) {
       return { outcome: 'failed', error: `issue not found: ${request.issueId}` };
     }
     try {
-      const board = this.boards.findById(request.orgId, issue.boardId);
+      const board = await this.boards.findById(request.orgId, issue.boardId);
       const thread = await this.ensureThread(request.orgId, issue.id, request.agentId, issue.title);
-      const sourceRefs = this.sourceRefs(request.orgId, issue.id);
-      const labels = this.labelTitles(request.orgId, issue.labels);
+      const sourceRefs = await this.sourceRefs(request.orgId, issue.id);
+      const labels = await this.labelTitles(request.orgId, issue.labels);
       const fields: ThreadEventField[] = [
         { label: 'priority', value: String(issue.priority) },
         { label: 'type', value: issue.type },
@@ -114,7 +114,7 @@ export class FireIssueUseCase {
       );
       await this.threads.touch(request.orgId, thread.id);
       await this.clearThreadLaunchError(request.orgId, thread.id, accepted.runId);
-      this.recordTrail(request.orgId, issue, request, 'fired');
+      await this.recordTrail(request.orgId, issue, request, 'fired');
       if (request.matchedLabelId) {
         this.log.info(
           {
@@ -133,7 +133,7 @@ export class FireIssueUseCase {
           { orgId: request.orgId, issueId: issue.id, agentId: request.agentId },
           'issue thread busy, run skipped',
         );
-        this.recordTrail(request.orgId, issue, request, 'thread-busy');
+        await this.recordTrail(request.orgId, issue, request, 'thread-busy');
         return { outcome: 'thread-busy' };
       }
       this.log.warn(
@@ -147,17 +147,17 @@ export class FireIssueUseCase {
       );
       const message = error instanceof Error ? error.message : String(error);
       await this.recordThreadLaunchError(request.orgId, issue.id, request.agentId, message);
-      this.recordTrail(request.orgId, issue, request, 'failed', message);
+      await this.recordTrail(request.orgId, issue, request, 'failed', message);
       return { outcome: 'failed', error: message };
     }
   }
 
-  private sourceRefs(
+  private async sourceRefs(
     orgId: string,
     issueId: string,
-  ): Array<{ sourceId: string; relativePath: string }> {
+  ): Promise<Array<{ sourceId: string; relativePath: string }>> {
     const refs: Array<{ sourceId: string; relativePath: string }> = [];
-    for (const row of this.attachments.listByIssue(orgId, issueId)) {
+    for (const row of await this.attachments.listByIssue(orgId, issueId)) {
       if (row.kind !== 'source' || !row.sourceId || !row.sourcePath) {
         continue;
       }
@@ -178,13 +178,13 @@ export class FireIssueUseCase {
     return description.trim() ? `${description.trim()}\n\n${block}` : block;
   }
 
-  private recordTrail(
+  private async recordTrail(
     orgId: string,
     issue: IssueRecord,
     request: IssueFireRequest,
     outcome: IssueFireOutcome,
     error?: string,
-  ): void {
+  ): Promise<void> {
     const now = new Date().toISOString();
     const delay = retryDelayForOutcome(outcome);
     const retryAt = delay === null ? null : new Date(Date.now() + delay).toISOString();
@@ -199,7 +199,10 @@ export class FireIssueUseCase {
       at: now,
     };
     const patch: IssuePatch = {
-      fireTrail: appendFireTrail(this.issues.findById(orgId, issue.id)?.fireTrail ?? [], entry),
+      fireTrail: appendFireTrail(
+        (await this.issues.findById(orgId, issue.id))?.fireTrail ?? [],
+        entry,
+      ),
       updatedAt: now,
     };
     if (outcome === 'fired') {
@@ -209,7 +212,7 @@ export class FireIssueUseCase {
     if (retryAt !== null) {
       patch.retryAt = retryAt;
     }
-    const updated = this.issues.update(orgId, issue.id, patch);
+    const updated = await this.issues.update(orgId, issue.id, patch);
     this.events.emit(orgId, { type: 'issue', issue: updated });
   }
 
@@ -246,8 +249,13 @@ export class FireIssueUseCase {
     this.threadEvents.emit(orgId, { type: 'cleared', threadId, runId });
   }
 
-  private labelTitles(orgId: string, labelIds: string[]): string[] {
-    return labelIds.map((labelId) => this.labels.findById(orgId, labelId)?.title ?? labelId);
+  private async labelTitles(orgId: string, labelIds: string[]): Promise<string[]> {
+    const titles: string[] = [];
+    for (const labelId of labelIds) {
+      const label = await this.labels.findById(orgId, labelId);
+      titles.push(label?.title ?? labelId);
+    }
+    return titles;
   }
 
   private ensureThread(orgId: string, issueId: string, agentId: string, title: string) {

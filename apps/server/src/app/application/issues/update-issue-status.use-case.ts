@@ -89,7 +89,7 @@ export class UpdateIssueStatusUseCase {
 
   async execute(request: UpdateIssueStatusRequest): Promise<UpdateIssueStatusResponse> {
     const { orgId, body } = request;
-    const { issue, board } = loadActiveIssueAndBoard(
+    const { issue, board } = await loadActiveIssueAndBoard(
       this.issues,
       this.boards,
       orgId,
@@ -97,7 +97,7 @@ export class UpdateIssueStatusUseCase {
     );
     this.assertStatusOnBoard(board, body.statusKey);
     const explicit = this.explicitAssignee(orgId, body);
-    const blockers = openBlockerRefs({
+    const blockers = await openBlockerRefs({
       orgId,
       issueId: issue.id,
       ports: { issues: this.issues, dependencies: this.dependencies, boards: this.boards },
@@ -112,7 +112,7 @@ export class UpdateIssueStatusUseCase {
         type: issue.type,
         hasOpenBlockers: blockers.length > 0,
       },
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: await engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
       explicitAssignee: explicit ?? null,
       hasOpenBlockers: blockers.length > 0,
     });
@@ -183,7 +183,7 @@ export class UpdateIssueStatusUseCase {
         now,
       });
     }
-    const suppression = resolveGuardSuppression({
+    const suppression = await resolveGuardSuppression({
       orgId,
       issue,
       board,
@@ -196,7 +196,7 @@ export class UpdateIssueStatusUseCase {
       },
     });
     if (suppression !== null) {
-      return persistSuppressedGuardTransition(this.issues, {
+      return await persistSuppressedGuardTransition(this.issues, {
         orgId,
         issue,
         board,
@@ -228,8 +228,8 @@ export class UpdateIssueStatusUseCase {
       ruleId: resolved.ruleId,
       issueRuleProfileId: resolved.executionProfileId,
       profileId: effective.profileId,
-      onReserved: () => {
-        updated = this.persistStatus({
+      onReserved: async () => {
+        updated = await this.persistStatus({
           orgId,
           issue,
           finalStatusKey: resolved.finalStatusKey,
@@ -253,7 +253,7 @@ export class UpdateIssueStatusUseCase {
       contentProxy: this.contentProxy,
     });
     if (dispatch.kind !== 'dispatched') {
-      updated = this.persistStatus({
+      updated = await this.persistStatus({
         orgId,
         issue,
         finalStatusKey: resolved.finalStatusKey,
@@ -264,7 +264,7 @@ export class UpdateIssueStatusUseCase {
         now,
       });
     }
-    return this.issues.findById(orgId, issue.id) ?? updated ?? issue;
+    return (await this.issues.findById(orgId, issue.id)) ?? updated ?? issue;
   }
 
   private autoCreateWorktree(orgId: string, issue: IssueRecord): void {
@@ -300,7 +300,7 @@ export class UpdateIssueStatusUseCase {
       });
   }
 
-  private persistStatus(input: {
+  private async persistStatus(input: {
     orgId: string;
     issue: IssueRecord;
     finalStatusKey: string;
@@ -309,9 +309,9 @@ export class UpdateIssueStatusUseCase {
     unassign: boolean;
     labelIds: string[];
     now: string;
-  }): IssueRecord {
+  }): Promise<IssueRecord> {
     const { orgId, issue, finalStatusKey, explicit, firedAgentId, unassign, labelIds, now } = input;
-    const category = this.statusCategory(orgId, issue.boardId, finalStatusKey);
+    const category = await this.statusCategory(orgId, issue.boardId, finalStatusKey);
     const patch: IssuePatch = {
       statusKey: finalStatusKey,
       labels: labelIds,
@@ -321,11 +321,11 @@ export class UpdateIssueStatusUseCase {
       blockedReason: null,
       updatedAt: now,
     };
-    return this.issues.update(orgId, issue.id, patch);
+    return await this.issues.update(orgId, issue.id, patch);
   }
 
-  private statusCategory(orgId: string, boardId: string, statusKey: string) {
-    const board = this.boards.findById(orgId, boardId);
+  private async statusCategory(orgId: string, boardId: string, statusKey: string) {
+    const board = await this.boards.findById(orgId, boardId);
     return board?.statuses.find((status) => status.key === statusKey)?.category;
   }
 

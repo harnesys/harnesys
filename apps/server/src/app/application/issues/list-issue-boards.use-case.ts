@@ -7,9 +7,9 @@ import { toBoardPublic } from './issue-mappers.ts';
 export class ListIssueBoardsUseCase {
   constructor(private readonly boards: IssueBoardRepositoryPort) {}
 
-  execute(orgId: string): ListIssueBoardsResponse {
+  async execute(orgId: string): Promise<ListIssueBoardsResponse> {
     return {
-      items: this.boards.listByOrg(orgId).map(toBoardPublic),
+      items: (await this.boards.listByOrg(orgId)).map(toBoardPublic),
     };
   }
 }

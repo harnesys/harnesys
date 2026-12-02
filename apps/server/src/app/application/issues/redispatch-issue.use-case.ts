@@ -71,15 +71,15 @@ export class RedispatchIssueUseCase {
 
   async execute(request: RedispatchIssueRequest): Promise<IssuePublic> {
     const { orgId } = request;
-    const { issue, board } = loadActiveIssueAndBoard(
+    const { issue, board } = await loadActiveIssueAndBoard(
       this.issues,
       this.boards,
       orgId,
       request.issueId,
     );
     this.assertStartedStatus(board, issue);
-    const target = this.resolveTarget(orgId, board, issue, request.body.agentId);
-    const active = this.executions.findActiveByIssue(orgId, issue.id);
+    const target = await this.resolveTarget(orgId, board, issue, request.body.agentId);
+    const active = await this.executions.findActiveByIssue(orgId, issue.id);
     if (active) {
       throw new IssueExecutionActiveException(issue.id, active.id);
     }
@@ -92,7 +92,7 @@ export class RedispatchIssueUseCase {
       agentProfileId: agent.executionProfileId ?? null,
       orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
-    const cleared = this.issues.update(orgId, issue.id, {
+    const cleared = await this.issues.update(orgId, issue.id, {
       assigneeAgentId: target.agentId,
       retryAt: null,
       blockedReason: null,
@@ -124,7 +124,7 @@ export class RedispatchIssueUseCase {
       contentProxy: this.contentProxy,
     });
     await this.reconciler.reconcileIssue(orgId, issue.id);
-    const final = this.issues.findById(orgId, issue.id) ?? cleared;
+    const final = (await this.issues.findById(orgId, issue.id)) ?? cleared;
     this.events.emit(orgId, { type: 'issue', issue: final });
     return toIssuePublic(final, {
       worktrees: this.worktrees,
@@ -142,12 +142,12 @@ export class RedispatchIssueUseCase {
     }
   }
 
-  private resolveTarget(
+  private async resolveTarget(
     orgId: string,
     board: IssueBoardRecord,
     issue: IssueRecord,
     requested: string | undefined,
-  ): RedispatchTarget {
+  ): Promise<RedispatchTarget> {
     if (requested !== undefined) {
       return {
         agentId: requested,
@@ -167,7 +167,7 @@ export class RedispatchIssueUseCase {
     const picked = pickAssignment({
       rules: board.rules,
       issue: toEngineIssue(issue, false),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: await engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
     });
     if (picked === null) {
       throw new IssueValidationException('no assignee or rule to resolve redispatch target');

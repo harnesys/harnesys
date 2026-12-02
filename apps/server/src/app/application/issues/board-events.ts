@@ -3,13 +3,13 @@ import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.po
 import { IssueBoardNotFoundException } from '../../domain/issue/issue.error.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 
-export function reloadBoardAndEmit(
+export async function reloadBoardAndEmit(
   boards: IssueBoardRepositoryPort,
   events: IssueEventsPort,
   orgId: string,
   boardId: string,
-): IssueBoardRecord {
-  const board = boards.findById(orgId, boardId);
+): Promise<IssueBoardRecord> {
+  const board = await boards.findById(orgId, boardId);
   if (!board) {
     throw new IssueBoardNotFoundException(boardId);
   }

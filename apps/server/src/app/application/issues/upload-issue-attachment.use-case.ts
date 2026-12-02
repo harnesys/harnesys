@@ -30,7 +30,7 @@ export class UploadIssueAttachmentUseCase {
   ) {}
 
   async execute(request: UploadIssueAttachmentRequest): Promise<IssueAttachmentPublic> {
-    const issue = loadActiveIssue(this.issues, this.boards, request.orgId, request.issueId);
+    const issue = await loadActiveIssue(this.issues, this.boards, request.orgId, request.issueId);
     if (request.bytes.byteLength === 0) {
       throw new IssueValidationException('attachment is empty');
     }
@@ -45,7 +45,7 @@ export class UploadIssueAttachmentUseCase {
       fileName,
       request.bytes,
     );
-    const record = this.attachments.insert({
+    const record = await this.attachments.insert({
       id,
       orgId: request.orgId,
       issueId: issue.id,

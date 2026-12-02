@@ -19,8 +19,8 @@ export class SetIssueBoardArchiveUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: SetIssueBoardArchiveRequest): GetIssueBoardResponse {
-    const board = this.boards.findById(request.orgId, request.boardId);
+  async execute(request: SetIssueBoardArchiveRequest): Promise<GetIssueBoardResponse> {
+    const board = await this.boards.findById(request.orgId, request.boardId);
     if (!board) {
       throw new IssueBoardNotFoundException(request.boardId);
     }
@@ -30,7 +30,7 @@ export class SetIssueBoardArchiveUseCase {
       archivedAt: request.archived ? (board.archivedAt ?? now) : null,
       updatedAt: now,
     };
-    const updated = this.boards.update(request.orgId, board.id, patch);
+    const updated = await this.boards.update(request.orgId, board.id, patch);
     this.events.emit(request.orgId, { type: 'board', board: updated });
     return { board: toBoardPublic(updated) };
   }

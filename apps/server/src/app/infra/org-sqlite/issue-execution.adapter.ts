@@ -1,298 +1,271 @@
 import { Injectable } from '@harnesys/brix';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import type { Kysely, Transaction } from 'kysely';
 import {
   IssueExecutionPort,
   type ReserveIssueExecutionInput,
 } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution, IssueExecutionState } from '../../domain/issue/issue-execution.ts';
 import { ISSUE_EXECUTION_ACTIVE_STATES } from '../../domain/issue/issue-execution.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { type OrgSqliteDb, withOrgSqlite } from './org-sqlite-session.ts';
-import { issueExecutionsTable } from './schema/index.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { IssueExecutionsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type ExecutionRow = IssueExecutionsTable;
+
+const ACTIVE_STATES = [...ISSUE_EXECUTION_ACTIVE_STATES];
 
 @Injectable()
 export class IssueExecutionAdapter extends IssueExecutionPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  findById(orgId: string, id: string): IssueExecution | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.id, id)))
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  async findById(orgId: string, id: string): Promise<IssueExecution | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('issue_executions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row === undefined ? null : mapRow(row);
   }
 
-  findActiveByIssue(orgId: string, issueId: string): IssueExecution | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(
-          and(
-            eq(issueExecutionsTable.orgId, orgId),
-            eq(issueExecutionsTable.issueId, issueId),
-            inArray(issueExecutionsTable.state, [...ISSUE_EXECUTION_ACTIVE_STATES]),
-          ),
-        )
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  async findActiveByIssue(orgId: string, issueId: string): Promise<IssueExecution | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('issue_executions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('issue_id', '=', issueId)
+      .where('state', 'in', ACTIVE_STATES)
+      .executeTakeFirst();
+    return row === undefined ? null : mapRow(row);
   }
 
-  findByCorrelationId(orgId: string, correlationId: string): IssueExecution | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(
-          and(
-            eq(issueExecutionsTable.orgId, orgId),
-            eq(issueExecutionsTable.correlationId, correlationId),
-          ),
-        )
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  async findByCorrelationId(orgId: string, correlationId: string): Promise<IssueExecution | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('issue_executions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('correlation_id', '=', correlationId)
+      .executeTakeFirst();
+    return row === undefined ? null : mapRow(row);
   }
 
-  findByRunId(orgId: string, runId: string): IssueExecution | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.runId, runId)))
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  async findByRunId(orgId: string, runId: string): Promise<IssueExecution | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('issue_executions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    return row === undefined ? null : mapRow(row);
   }
 
-  findLatestByIssue(orgId: string, issueId: string): IssueExecution | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(
-          and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.issueId, issueId)),
-        )
-        .orderBy(desc(issueExecutionsTable.createdAt), desc(issueExecutionsTable.id))
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  async findLatestByIssue(orgId: string, issueId: string): Promise<IssueExecution | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('issue_executions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('issue_id', '=', issueId)
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+      .executeTakeFirst();
+    return row === undefined ? null : mapRow(row);
   }
 
-  listActive(orgId: string): IssueExecution[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(issueExecutionsTable)
-        .where(
-          and(
-            eq(issueExecutionsTable.orgId, orgId),
-            inArray(issueExecutionsTable.state, [...ISSUE_EXECUTION_ACTIVE_STATES]),
-          ),
-        )
-        .all()
-        .map(mapRow),
+  async listActive(orgId: string): Promise<IssueExecution[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('issue_executions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('state', 'in', ACTIVE_STATES)
+      .execute();
+    return rows.map(mapRow);
+  }
+
+  async reserve(input: ReserveIssueExecutionInput): Promise<IssueExecution> {
+    const session = await this.provider.openOrg(input.orgId);
+    const executor = this.writeExecutor(input.orgId, session);
+    const inserted = await executor
+      .insertInto('issue_executions')
+      .values({
+        id: input.id,
+        org_id: input.orgId,
+        issue_id: input.issueId,
+        run_id: null,
+        agent_id: input.agentId,
+        worktree_id: input.worktreeId ?? null,
+        correlation_id: input.correlationId,
+        lease_epoch: 1,
+        state: 'reserved',
+        requested_status: input.requestedStatus,
+        rule_id: input.ruleId ?? null,
+        profile_id: input.profileId ?? null,
+        created_at: input.createdAt,
+        updated_at: input.updatedAt,
+      })
+      .onConflict((conflict) => conflict.doNothing())
+      .returningAll()
+      .executeTakeFirst();
+    if (inserted !== undefined) {
+      return mapRow(inserted);
+    }
+    const recovered = await findActiveReservation(
+      executor,
+      input.orgId,
+      input.issueId,
+      input.correlationId,
     );
+    if (recovered !== null) {
+      return recovered;
+    }
+    throw new Error('issue execution reserve conflicted without an active execution');
   }
 
-  reserve(input: ReserveIssueExecutionInput): IssueExecution {
-    return withOrgSqlite(this.layout, input.orgId, (db) => {
-      try {
-        db.insert(issueExecutionsTable)
-          .values({
-            id: input.id,
-            orgId: input.orgId,
-            issueId: input.issueId,
-            runId: null,
-            agentId: input.agentId,
-            worktreeId: input.worktreeId ?? null,
-            correlationId: input.correlationId,
-            leaseEpoch: 1,
-            state: 'reserved',
-            requestedStatus: input.requestedStatus,
-            ruleId: input.ruleId ?? null,
-            profileId: input.profileId ?? null,
-            createdAt: input.createdAt,
-            updatedAt: input.updatedAt,
-          })
-          .run();
-      } catch (err) {
-        if (!isUniqueViolation(err)) {
-          throw err;
-        }
-        const recovered = findActiveReservation(
-          db,
-          input.orgId,
-          input.issueId,
-          input.correlationId,
-        );
-        if (recovered) {
-          return recovered;
-        }
-        throw err;
-      }
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(
-          and(eq(issueExecutionsTable.orgId, input.orgId), eq(issueExecutionsTable.id, input.id)),
-        )
-        .get();
-      if (!row) {
-        throw new Error('issue execution missing after reserve');
-      }
-      return mapRow(row);
-    });
-  }
-
-  setWorktree(
+  async setWorktree(
     orgId: string,
     id: string,
     worktreeId: string,
     updatedAt: string,
-  ): IssueExecution | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(issueExecutionsTable)
-        .set({ worktreeId, updatedAt })
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.id, id)))
-        .run();
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.id, id)))
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  ): Promise<IssueExecution | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writeExecutor(orgId, session)
+      .updateTable('issue_executions')
+      .set({ worktree_id: worktreeId, updated_at: updatedAt })
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .where('state', 'in', ACTIVE_STATES)
+      .returningAll()
+      .executeTakeFirst();
+    return row === undefined ? null : mapRow(row);
   }
 
-  activate(orgId: string, id: string, runId: string, updatedAt: string): IssueExecution | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(issueExecutionsTable)
-        .set({ runId, state: 'active', updatedAt })
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.id, id)))
-        .run();
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.id, id)))
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  async activate(
+    orgId: string,
+    id: string,
+    runId: string,
+    updatedAt: string,
+  ): Promise<IssueExecution | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writeExecutor(orgId, session)
+      .updateTable('issue_executions')
+      .set({ run_id: runId, state: 'active', updated_at: updatedAt })
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .where('state', '=', 'reserved')
+      .returningAll()
+      .executeTakeFirst();
+    return row === undefined ? null : mapRow(row);
   }
 
-  setState(
+  async setState(
     orgId: string,
     id: string,
     state: IssueExecutionState,
     updatedAt: string,
-  ): IssueExecution | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(issueExecutionsTable)
-        .set({ state, updatedAt })
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.id, id)))
-        .run();
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.id, id)))
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  ): Promise<IssueExecution | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writeExecutor(orgId, session)
+      .updateTable('issue_executions')
+      .set({ state, updated_at: updatedAt })
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .where('state', '!=', 'released')
+      .returningAll()
+      .executeTakeFirst();
+    return row === undefined ? null : mapRow(row);
   }
 
-  release(orgId: string, id: string, updatedAt: string): IssueExecution | null {
+  async release(orgId: string, id: string, updatedAt: string): Promise<IssueExecution | null> {
     return this.setState(orgId, id, 'released', updatedAt);
   }
 
-  releaseByRunId(orgId: string, runId: string, updatedAt: string): IssueExecution | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const existing = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.runId, runId)))
-        .get();
-      if (!existing || existing.state === 'released') {
-        return null;
-      }
-      db.update(issueExecutionsTable)
-        .set({ state: 'released', updatedAt })
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.id, existing.id)))
-        .run();
-      const row = db
-        .select()
-        .from(issueExecutionsTable)
-        .where(and(eq(issueExecutionsTable.orgId, orgId), eq(issueExecutionsTable.id, existing.id)))
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  async releaseByRunId(
+    orgId: string,
+    runId: string,
+    updatedAt: string,
+  ): Promise<IssueExecution | null> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const existing = await executor
+      .selectFrom('issue_executions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    if (existing === undefined || existing.state === 'released') {
+      return null;
+    }
+    const row = await executor
+      .updateTable('issue_executions')
+      .set({ state: 'released', updated_at: updatedAt })
+      .where('org_id', '=', orgId)
+      .where('id', '=', existing.id)
+      .where('state', '!=', 'released')
+      .returningAll()
+      .executeTakeFirst();
+    return row === undefined ? null : mapRow(row);
+  }
+
+  private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
-function findActiveReservation(
-  db: OrgSqliteDb,
+async function findActiveReservation(
+  executor: OrgExecutor,
   orgId: string,
   issueId: string,
   correlationId: string,
-): IssueExecution | null {
-  const byCorrelation = db
-    .select()
-    .from(issueExecutionsTable)
-    .where(
-      and(
-        eq(issueExecutionsTable.orgId, orgId),
-        eq(issueExecutionsTable.correlationId, correlationId),
-        inArray(issueExecutionsTable.state, [...ISSUE_EXECUTION_ACTIVE_STATES]),
-      ),
-    )
-    .get();
-  if (byCorrelation) {
+): Promise<IssueExecution | null> {
+  const byCorrelation = await executor
+    .selectFrom('issue_executions')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('correlation_id', '=', correlationId)
+    .where('state', 'in', ACTIVE_STATES)
+    .executeTakeFirst();
+  if (byCorrelation !== undefined) {
     return mapRow(byCorrelation);
   }
-  const byIssue = db
-    .select()
-    .from(issueExecutionsTable)
-    .where(
-      and(
-        eq(issueExecutionsTable.orgId, orgId),
-        eq(issueExecutionsTable.issueId, issueId),
-        inArray(issueExecutionsTable.state, [...ISSUE_EXECUTION_ACTIVE_STATES]),
-      ),
-    )
-    .get();
-  return byIssue ? mapRow(byIssue) : null;
+  const byIssue = await executor
+    .selectFrom('issue_executions')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('issue_id', '=', issueId)
+    .where('state', 'in', ACTIVE_STATES)
+    .executeTakeFirst();
+  return byIssue === undefined ? null : mapRow(byIssue);
 }
 
-function mapRow(row: typeof issueExecutionsTable.$inferSelect): IssueExecution {
+function mapRow(row: ExecutionRow): IssueExecution {
   return {
     id: row.id,
-    orgId: row.orgId,
-    issueId: row.issueId,
-    runId: row.runId,
-    agentId: row.agentId,
-    worktreeId: row.worktreeId,
-    correlationId: row.correlationId,
-    leaseEpoch: row.leaseEpoch,
+    orgId: row.org_id,
+    issueId: row.issue_id,
+    runId: row.run_id,
+    agentId: row.agent_id,
+    worktreeId: row.worktree_id,
+    correlationId: row.correlation_id,
+    leaseEpoch: row.lease_epoch,
     state: row.state as IssueExecutionState,
-    requestedStatus: row.requestedStatus,
-    ruleId: row.ruleId,
-    profileId: row.profileId,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    requestedStatus: row.requested_status,
+    ruleId: row.rule_id,
+    profileId: row.profile_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
-}
-
-function isUniqueViolation(err: unknown): boolean {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'code' in err &&
-    typeof (err as { code: unknown }).code === 'string' &&
-    (err as { code: string }).code.includes('CONSTRAINT')
-  );
 }

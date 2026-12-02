@@ -6,8 +6,8 @@ export interface IssueCommentCount {
 }
 
 export abstract class IssueCommentRepositoryPort {
-  abstract listByIssue(orgId: string, issueId: string): IssueCommentRecord[];
-  abstract countsByIssue(orgId: string): IssueCommentCount[];
-  abstract insert(rec: IssueCommentInsert): IssueCommentRecord;
-  abstract deleteByIssue(orgId: string, issueId: string): void;
+  abstract listByIssue(orgId: string, issueId: string): Promise<IssueCommentRecord[]>;
+  abstract countsByIssue(orgId: string): Promise<IssueCommentCount[]>;
+  abstract insert(rec: IssueCommentInsert): Promise<IssueCommentRecord>;
+  abstract deleteByIssue(orgId: string, issueId: string): Promise<void>;
 }

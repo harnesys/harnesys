@@ -39,11 +39,11 @@ export class SaveBoardRuleUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: SaveBoardRuleRequest): GetIssueBoardResponse {
+  async execute(request: SaveBoardRuleRequest): Promise<GetIssueBoardResponse> {
     const { orgId } = request;
     const input = this.parseInput(request.input);
-    const board = loadEditableBoard(this.boards, orgId, request.boardId);
-    this.validateReferences(orgId, board, input);
+    const board = await loadEditableBoard(this.boards, orgId, request.boardId);
+    await this.validateReferences(orgId, board, input);
     const write: BoardRuleWrite = {
       ...(request.ruleId !== undefined ? { id: request.ruleId } : {}),
       ...(input.name !== undefined ? { name: input.name } : {}),
@@ -55,17 +55,21 @@ export class SaveBoardRuleUseCase {
       position: input.position,
       enabled: input.enabled,
     };
-    this.boards.saveRule(orgId, board.id, write);
-    const updated = reloadBoardAndEmit(this.boards, this.events, orgId, board.id);
+    await this.boards.saveRule(orgId, board.id, write);
+    const updated = await reloadBoardAndEmit(this.boards, this.events, orgId, board.id);
     return { board: toBoardPublic(updated) };
   }
 
-  private validateReferences(orgId: string, board: IssueBoardRecord, input: BoardRuleInput): void {
+  private async validateReferences(
+    orgId: string,
+    board: IssueBoardRecord,
+    input: BoardRuleInput,
+  ): Promise<void> {
     const statusKeys = new Set(board.statuses.map((status) => status.key));
     this.validateTrigger(statusKeys, input.trigger);
     this.validateRunSettledActions(input.trigger, input.actions);
-    this.validateConditions(orgId, input.conditions);
-    this.validateActions(orgId, statusKeys, input.actions);
+    await this.validateConditions(orgId, input.conditions);
+    await this.validateActions(orgId, statusKeys, input.actions);
   }
 
   private validateTrigger(statusKeys: Set<string>, trigger: RuleTrigger): void {
@@ -83,24 +87,32 @@ export class SaveBoardRuleUseCase {
     }
   }
 
-  private validateConditions(orgId: string, conditions: RuleCondition[]): void {
+  private async validateConditions(orgId: string, conditions: RuleCondition[]): Promise<void> {
     for (const condition of conditions) {
       if (
         (condition.type === 'has_label' || condition.type === 'has_not_label') &&
-        !this.labels.findById(orgId, condition.labelId)
+        !(await this.labels.findById(orgId, condition.labelId))
       ) {
         throw new RuleValidationException(`unknown rule label: ${condition.labelId}`);
       }
     }
   }
 
-  private validateActions(orgId: string, statusKeys: Set<string>, actions: RuleAction[]): void {
+  private async validateActions(
+    orgId: string,
+    statusKeys: Set<string>,
+    actions: RuleAction[],
+  ): Promise<void> {
     for (const action of actions) {
-      this.validateAction(orgId, statusKeys, action);
+      await this.validateAction(orgId, statusKeys, action);
     }
   }
 
-  private validateAction(orgId: string, statusKeys: Set<string>, action: RuleAction): void {
+  private async validateAction(
+    orgId: string,
+    statusKeys: Set<string>,
+    action: RuleAction,
+  ): Promise<void> {
     if (action.type === 'assign_agent') {
       this.validateAgentAction(orgId, action);
       return;
@@ -116,7 +128,7 @@ export class SaveBoardRuleUseCase {
     }
     if (
       (action.type === 'add_label' || action.type === 'remove_label') &&
-      !this.labels.findById(orgId, action.labelId)
+      !(await this.labels.findById(orgId, action.labelId))
     ) {
       throw new RuleValidationException(`unknown rule label: ${action.labelId}`);
     }

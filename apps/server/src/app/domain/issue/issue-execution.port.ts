@@ -15,31 +15,38 @@ export interface ReserveIssueExecutionInput {
 }
 
 export abstract class IssueExecutionPort {
-  abstract findById(orgId: string, id: string): IssueExecution | null;
-  abstract findActiveByIssue(orgId: string, issueId: string): IssueExecution | null;
-  abstract findByCorrelationId(orgId: string, correlationId: string): IssueExecution | null;
-  abstract findByRunId(orgId: string, runId: string): IssueExecution | null;
-  abstract findLatestByIssue(orgId: string, issueId: string): IssueExecution | null;
-  abstract listActive(orgId: string): IssueExecution[];
-  abstract reserve(input: ReserveIssueExecutionInput): IssueExecution;
+  abstract findById(orgId: string, id: string): Promise<IssueExecution | null>;
+  abstract findActiveByIssue(orgId: string, issueId: string): Promise<IssueExecution | null>;
+  abstract findByCorrelationId(
+    orgId: string,
+    correlationId: string,
+  ): Promise<IssueExecution | null>;
+  abstract findByRunId(orgId: string, runId: string): Promise<IssueExecution | null>;
+  abstract findLatestByIssue(orgId: string, issueId: string): Promise<IssueExecution | null>;
+  abstract listActive(orgId: string): Promise<IssueExecution[]>;
+  abstract reserve(input: ReserveIssueExecutionInput): Promise<IssueExecution>;
   abstract setWorktree(
     orgId: string,
     id: string,
     worktreeId: string,
     updatedAt: string,
-  ): IssueExecution | null;
+  ): Promise<IssueExecution | null>;
   abstract activate(
     orgId: string,
     id: string,
     runId: string,
     updatedAt: string,
-  ): IssueExecution | null;
+  ): Promise<IssueExecution | null>;
   abstract setState(
     orgId: string,
     id: string,
     state: IssueExecutionState,
     updatedAt: string,
-  ): IssueExecution | null;
-  abstract release(orgId: string, id: string, updatedAt: string): IssueExecution | null;
-  abstract releaseByRunId(orgId: string, runId: string, updatedAt: string): IssueExecution | null;
+  ): Promise<IssueExecution | null>;
+  abstract release(orgId: string, id: string, updatedAt: string): Promise<IssueExecution | null>;
+  abstract releaseByRunId(
+    orgId: string,
+    runId: string,
+    updatedAt: string,
+  ): Promise<IssueExecution | null>;
 }

@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { BoardStatus, BoardStatusInput } from '@harnesys/contracts';
-import { and, asc, eq } from 'drizzle-orm';
+import { type Kysely, sql, type Transaction } from 'kysely';
 import {
   BoardValidationException,
   RuleValidationException,
@@ -15,18 +15,22 @@ import type {
 } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { validateStatuses } from '../../domain/issue/board-validation.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  type BoardRuleRow,
-  boardRulesTable,
-  boardStatusesTable,
-  type IssueBoardRow,
-  issueBoardsTable,
-  issuesTable,
-} from '../org-sqlite/schema/index.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { assertExactOrder } from './board-order.ts';
-import { assertRuleStatusRefs, toRuleRecord, triggerPayload } from './board-rule-mapper.ts';
+import {
+  hydrateBoard,
+  hydrateBoardRows,
+  loadStatuses,
+  persistEntrySwaps,
+  toBoardRow,
+} from './board-repository.rows.ts';
+import { assertRuleStatusRefs } from './board-rule-mapper.ts';
+import { boardPatchUpdates, insertRule, updateRule } from './board-rule-write.ts';
 import {
   applyEntryExclusive,
   assertImmutableKey,
@@ -34,303 +38,275 @@ import {
   entryKeyOf,
   mergeStatus,
   requireStatus,
-  toStatus,
   toStatusPatch,
   toStatusRow,
 } from './board-status-mapper.ts';
 
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
 @Injectable()
 export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(
+    private readonly provider: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
+  ) {
     super();
   }
 
-  listByOrg(orgId: string): IssueBoardRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(issueBoardsTable)
-        .where(eq(issueBoardsTable.orgId, orgId))
-        .orderBy(asc(issueBoardsTable.createdAt))
-        .all()
-        .map((row) => hydrate(db, row)),
-    );
+  async listByOrg(orgId: string): Promise<IssueBoardRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    const rows = await executor
+      .selectFrom('issue_boards')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .orderBy('created_at', 'asc')
+      .execute();
+    return hydrateBoardRows(executor, orgId, rows);
   }
 
-  findById(orgId: string, id: string): IssueBoardRecord | undefined {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(issueBoardsTable)
-        .where(and(eq(issueBoardsTable.orgId, orgId), eq(issueBoardsTable.id, id)))
-        .get();
-      return row ? hydrate(db, row) : undefined;
-    });
+  async findById(orgId: string, id: string): Promise<IssueBoardRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    const row = await executor
+      .selectFrom('issue_boards')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    if (row === undefined) {
+      return undefined;
+    }
+    return hydrateBoard(executor, orgId, row);
   }
 
-  insert(rec: IssueBoardInsert): IssueBoardRecord {
-    return withOrgSqlite(this.layout, rec.orgId, (db) =>
-      db.transaction((tx) => {
-        const row = tx.insert(issueBoardsTable).values(toBoardRow(rec)).returning().get();
-        if (!row) {
-          throw new BoardValidationException([{ field: 'statuses', code: 'too-few' }]);
-        }
-        for (const status of rec.statuses) {
-          tx.insert(boardStatusesTable).values(toStatusRow(rec.id, status)).run();
-        }
-        return hydrate(tx, row);
-      }),
-    );
-  }
-
-  update(orgId: string, id: string, patch: IssueBoardPatch): IssueBoardRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .update(issueBoardsTable)
-        .set(patch)
-        .where(and(eq(issueBoardsTable.orgId, orgId), eq(issueBoardsTable.id, id)))
-        .returning()
-        .get();
-      if (!row) {
+  async insert(rec: IssueBoardInsert): Promise<IssueBoardRecord> {
+    return this.transactions.runInTransaction(rec.orgId, async () => {
+      const session = await this.provider.openOrg(rec.orgId);
+      const executor = this.transactionExecutor(rec.orgId, session);
+      const row = await executor
+        .insertInto('issue_boards')
+        .values(toBoardRow(rec))
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) {
         throw new BoardValidationException([{ field: 'statuses', code: 'too-few' }]);
       }
-      return hydrate(db, row);
-    });
-  }
-
-  delete(orgId: string, id: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(issueBoardsTable)
-        .where(and(eq(issueBoardsTable.orgId, orgId), eq(issueBoardsTable.id, id)))
-        .run();
-    });
-  }
-
-  addStatus(orgId: string, boardId: string, input: BoardStatusInput): BoardStatus {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db.transaction((tx) => {
-        const current = loadStatuses(tx, boardId);
-        const status = buildStatus(current, input);
-        const next = applyEntryExclusive([...current, status], entryKeyOf(status));
-        assertValid(next);
-        tx.insert(boardStatusesTable).values(toStatusRow(boardId, status)).run();
-        persistEntrySwaps(tx, boardId, next);
-        return status;
-      }),
-    );
-  }
-
-  updateStatus(orgId: string, boardId: string, key: string, input: BoardStatusInput): BoardStatus {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db.transaction((tx) => {
-        const current = loadStatuses(tx, boardId);
-        const existing = requireStatus(current, key);
-        assertImmutableKey(input, key);
-        const merged = mergeStatus(existing, input);
-        const next = applyEntryExclusive(
-          current.map((status) => (status.key === key ? merged : status)),
-          entryKeyOf(merged),
-        );
-        assertValid(next);
-        tx.update(boardStatusesTable)
-          .set(toStatusPatch(merged))
-          .where(and(eq(boardStatusesTable.boardId, boardId), eq(boardStatusesTable.key, key)))
-          .run();
-        persistEntrySwaps(tx, boardId, next);
-        return merged;
-      }),
-    );
-  }
-
-  removeStatus(orgId: string, boardId: string, key: string): void {
-    withOrgSqlite(this.layout, orgId, (db) =>
-      db.transaction((tx) => {
-        const current = loadStatuses(tx, boardId);
-        requireStatus(current, key);
-        const remaining = current.filter((status) => status.key !== key);
-        const issueCount = tx
-          .select({ id: issuesTable.id })
-          .from(issuesTable)
-          .where(
-            and(
-              eq(issuesTable.orgId, orgId),
-              eq(issuesTable.boardId, boardId),
-              eq(issuesTable.statusKey, key),
-            ),
-          )
-          .all().length;
-        if (issueCount > 0) {
-          throw new StatusNotEmptyException(key, issueCount);
-        }
-        assertValid(remaining);
-        tx.delete(boardStatusesTable)
-          .where(and(eq(boardStatusesTable.boardId, boardId), eq(boardStatusesTable.key, key)))
-          .run();
-      }),
-    );
-  }
-
-  reorderStatuses(orgId: string, boardId: string, order: string[]): void {
-    withOrgSqlite(this.layout, orgId, (db) =>
-      db.transaction((tx) => {
-        const current = loadStatuses(tx, boardId).map((status) => status.key);
-        assertExactOrder(current, order, 'statuses');
-        order.forEach((key, index) => {
-          tx.update(boardStatusesTable)
-            .set({ order: index })
-            .where(and(eq(boardStatusesTable.boardId, boardId), eq(boardStatusesTable.key, key)))
-            .run();
-        });
-      }),
-    );
-  }
-
-  saveRule(orgId: string, boardId: string, input: BoardRuleWrite): BoardRuleRecord {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db.transaction((tx) => {
-        const statuses = loadStatuses(tx, boardId);
-        assertRuleStatusRefs(statuses, input);
-        const now = new Date().toISOString();
-        if (input.id !== undefined) {
-          const existing = tx
-            .select()
-            .from(boardRulesTable)
-            .where(and(eq(boardRulesTable.orgId, orgId), eq(boardRulesTable.id, input.id)))
-            .get();
-          if (!existing || existing.boardId !== boardId) {
-            throw new RuleValidationException(`unknown rule: ${input.id}`);
-          }
-          const patch = {
-            name: input.name ?? null,
-            triggerType: input.trigger.type,
-            triggerPayload: JSON.stringify(triggerPayload(input.trigger)),
-            conditions: JSON.stringify(input.conditions),
-            guards: JSON.stringify(input.guards),
-            actions: JSON.stringify(input.actions),
-            position: input.position,
-            enabled: input.enabled,
-            createdByUserId: input.createdByUserId ?? existing.createdByUserId,
-            updatedAt: now,
-          };
-          tx.update(boardRulesTable).set(patch).where(eq(boardRulesTable.id, input.id)).run();
-          return toRuleRecord({ ...existing, ...patch });
-        }
-        const row: BoardRuleRow = {
-          id: crypto.randomUUID(),
-          orgId,
-          boardId,
-          name: input.name ?? null,
-          triggerType: input.trigger.type,
-          triggerPayload: JSON.stringify(triggerPayload(input.trigger)),
-          conditions: JSON.stringify(input.conditions),
-          guards: JSON.stringify(input.guards),
-          actions: JSON.stringify(input.actions),
-          position: input.position,
-          enabled: input.enabled,
-          createdByUserId: input.createdByUserId ?? null,
-          createdAt: now,
-          updatedAt: now,
-        };
-        tx.insert(boardRulesTable).values(row).run();
-        return toRuleRecord(row);
-      }),
-    );
-  }
-
-  removeRule(orgId: string, boardId: string, ruleId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      const existing = db
-        .select()
-        .from(boardRulesTable)
-        .where(and(eq(boardRulesTable.orgId, orgId), eq(boardRulesTable.id, ruleId)))
-        .get();
-      if (!existing || existing.boardId !== boardId) {
-        throw new RuleValidationException(`unknown rule: ${ruleId}`);
+      for (const status of rec.statuses) {
+        await executor
+          .insertInto('board_statuses')
+          .values(toStatusRow(rec.orgId, rec.id, status))
+          .execute();
       }
-      db.delete(boardRulesTable).where(eq(boardRulesTable.id, ruleId)).run();
+      return hydrateBoard(executor, rec.orgId, row);
     });
   }
 
-  reorderRules(orgId: string, boardId: string, order: string[]): void {
-    withOrgSqlite(this.layout, orgId, (db) =>
-      db.transaction((tx) => {
-        const current = tx
-          .select({ id: boardRulesTable.id })
-          .from(boardRulesTable)
-          .where(eq(boardRulesTable.boardId, boardId))
-          .all()
-          .map((row) => row.id);
-        assertExactOrder(current, order, 'rules');
-        order.forEach((id, index) => {
-          tx.update(boardRulesTable)
-            .set({ position: index })
-            .where(and(eq(boardRulesTable.orgId, orgId), eq(boardRulesTable.id, id)))
-            .run();
-        });
-      }),
-    );
+  async update(orgId: string, id: string, patch: IssueBoardPatch): Promise<IssueBoardRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const row = await executor
+      .updateTable('issue_boards')
+      .set(boardPatchUpdates(patch))
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new BoardValidationException([{ field: 'statuses', code: 'too-few' }]);
+    }
+    return hydrateBoard(executor, orgId, row);
+  }
+
+  async delete(orgId: string, id: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .deleteFrom('issue_boards')
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .execute();
+  }
+
+  async addStatus(orgId: string, boardId: string, input: BoardStatusInput): Promise<BoardStatus> {
+    return this.mutateBoard(orgId, boardId, async (executor) => {
+      const current = await loadStatuses(executor, orgId, boardId);
+      const status = buildStatus(current, input);
+      const next = applyEntryExclusive([...current, status], entryKeyOf(status));
+      assertValid(next);
+      await executor
+        .insertInto('board_statuses')
+        .values(toStatusRow(orgId, boardId, status))
+        .execute();
+      await persistEntrySwaps(executor, orgId, boardId, next);
+      return status;
+    });
+  }
+
+  async updateStatus(
+    orgId: string,
+    boardId: string,
+    key: string,
+    input: BoardStatusInput,
+  ): Promise<BoardStatus> {
+    return this.mutateBoard(orgId, boardId, async (executor) => {
+      const current = await loadStatuses(executor, orgId, boardId);
+      const existing = requireStatus(current, key);
+      assertImmutableKey(input, key);
+      const merged = mergeStatus(existing, input);
+      const next = applyEntryExclusive(
+        current.map((status) => (status.key === key ? merged : status)),
+        entryKeyOf(merged),
+      );
+      assertValid(next);
+      await executor
+        .updateTable('board_statuses')
+        .set(toStatusPatch(merged))
+        .where('org_id', '=', orgId)
+        .where('board_id', '=', boardId)
+        .where('key', '=', key)
+        .execute();
+      await persistEntrySwaps(executor, orgId, boardId, next);
+      return merged;
+    });
+  }
+
+  async removeStatus(orgId: string, boardId: string, key: string): Promise<void> {
+    await this.mutateBoard(orgId, boardId, async (executor) => {
+      const current = await loadStatuses(executor, orgId, boardId);
+      requireStatus(current, key);
+      const remaining = current.filter((status) => status.key !== key);
+      const counted = await executor
+        .selectFrom('issues')
+        .select(sql<number | string>`count(*)`.as('count'))
+        .where('org_id', '=', orgId)
+        .where('board_id', '=', boardId)
+        .where('status_key', '=', key)
+        .executeTakeFirst();
+      const issueCount = Number(counted?.count ?? 0);
+      if (issueCount > 0) {
+        throw new StatusNotEmptyException(key, issueCount);
+      }
+      assertValid(remaining);
+      await executor
+        .deleteFrom('board_statuses')
+        .where('org_id', '=', orgId)
+        .where('board_id', '=', boardId)
+        .where('key', '=', key)
+        .execute();
+    });
+  }
+
+  async reorderStatuses(orgId: string, boardId: string, order: string[]): Promise<void> {
+    await this.mutateBoard(orgId, boardId, async (executor) => {
+      const current = (await loadStatuses(executor, orgId, boardId)).map((status) => status.key);
+      assertExactOrder(current, order, 'statuses');
+      for (const [index, key] of order.entries()) {
+        await executor
+          .updateTable('board_statuses')
+          .set({ order: index })
+          .where('org_id', '=', orgId)
+          .where('board_id', '=', boardId)
+          .where('key', '=', key)
+          .execute();
+      }
+    });
+  }
+
+  async saveRule(orgId: string, boardId: string, input: BoardRuleWrite): Promise<BoardRuleRecord> {
+    return this.mutateBoard(orgId, boardId, async (executor) => {
+      const statuses = await loadStatuses(executor, orgId, boardId);
+      assertRuleStatusRefs(statuses, input);
+      return input.id === undefined
+        ? insertRule(executor, orgId, boardId, input)
+        : updateRule(executor, orgId, boardId, input);
+    });
+  }
+
+  async removeRule(orgId: string, boardId: string, ruleId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const existing = await executor
+      .selectFrom('board_rules')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', ruleId)
+      .executeTakeFirst();
+    if (existing === undefined || existing.board_id !== boardId) {
+      throw new RuleValidationException(`unknown rule: ${ruleId}`);
+    }
+    await executor
+      .deleteFrom('board_rules')
+      .where('org_id', '=', orgId)
+      .where('id', '=', ruleId)
+      .execute();
+  }
+
+  async reorderRules(orgId: string, boardId: string, order: string[]): Promise<void> {
+    await this.mutateBoard(orgId, boardId, async (executor) => {
+      const rows = await executor
+        .selectFrom('board_rules')
+        .select('id')
+        .where('org_id', '=', orgId)
+        .where('board_id', '=', boardId)
+        .execute();
+      assertExactOrder(
+        rows.map((row) => row.id),
+        order,
+        'rules',
+      );
+      for (const [index, id] of order.entries()) {
+        await executor
+          .updateTable('board_rules')
+          .set({ position: index })
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .execute();
+      }
+    });
+  }
+
+  private async mutateBoard<T>(
+    orgId: string,
+    boardId: string,
+    work: (executor: OrgExecutor) => Promise<T>,
+  ): Promise<T> {
+    return this.transactions.runInTransaction(orgId, async () => {
+      const session = await this.provider.openOrg(orgId);
+      const executor = this.transactionExecutor(orgId, session);
+      await lockBoard(session, executor, orgId, boardId);
+      return work(executor);
+    });
+  }
+
+  private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
+  }
+
+  private transactionExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
-function hydrate(db: OrgSqliteDb, row: IssueBoardRow): IssueBoardRecord {
-  return {
-    id: row.id,
-    orgId: row.orgId,
-    name: row.name,
-    description: row.description,
-    color: row.color,
-    icon: row.icon,
-    status: row.status,
-    archivedAt: row.archivedAt,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    statuses: loadStatuses(db, row.id),
-    rules: db
-      .select()
-      .from(boardRulesTable)
-      .where(eq(boardRulesTable.boardId, row.id))
-      .orderBy(
-        asc(boardRulesTable.position),
-        asc(boardRulesTable.createdAt),
-        asc(boardRulesTable.id),
-      )
-      .all()
-      .map(toRuleRecord),
-  };
-}
-
-function loadStatuses(db: OrgSqliteDb, boardId: string): BoardStatus[] {
-  return db
-    .select()
-    .from(boardStatusesTable)
-    .where(eq(boardStatusesTable.boardId, boardId))
-    .orderBy(asc(boardStatusesTable.order), asc(boardStatusesTable.key))
-    .all()
-    .map(toStatus);
-}
-
-function toBoardRow(rec: IssueBoardInsert) {
-  return {
-    id: rec.id,
-    orgId: rec.orgId,
-    name: rec.name,
-    description: rec.description,
-    color: rec.color,
-    icon: rec.icon,
-    status: rec.status,
-    archivedAt: rec.archivedAt,
-    createdAt: rec.createdAt,
-    updatedAt: rec.updatedAt,
-  };
-}
-
-function persistEntrySwaps(db: OrgSqliteDb, boardId: string, statuses: BoardStatus[]): void {
-  for (const status of statuses) {
-    db.update(boardStatusesTable)
-      .set({ isEntry: status.isEntry })
-      .where(and(eq(boardStatusesTable.boardId, boardId), eq(boardStatusesTable.key, status.key)))
-      .run();
+async function lockBoard(
+  session: OrgSession,
+  executor: OrgExecutor,
+  orgId: string,
+  boardId: string,
+): Promise<void> {
+  if (session.dialect !== 'postgres') {
+    return;
   }
+  await executor
+    .selectFrom('issue_boards')
+    .select('id')
+    .where('org_id', '=', orgId)
+    .where('id', '=', boardId)
+    .forUpdate()
+    .executeTakeFirst();
 }
 
 function assertValid(statuses: BoardStatus[]): void {

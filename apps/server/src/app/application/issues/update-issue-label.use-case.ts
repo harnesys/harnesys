@@ -23,20 +23,19 @@ export class UpdateIssueLabelUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: UpdateIssueLabelRequest): ListIssueLabelsResponse {
-    const existing = this.labels.findById(request.orgId, request.labelId);
+  async execute(request: UpdateIssueLabelRequest): Promise<ListIssueLabelsResponse> {
+    const existing = await this.labels.findById(request.orgId, request.labelId);
     if (!existing) {
       throw new IssueLabelNotFoundException(request.labelId);
     }
     const patch: IssueLabelPatch = { updatedAt: new Date().toISOString() };
     if (request.body.title !== undefined) {
-      const duplicate = this.labels
-        .listByOrg(request.orgId)
-        .some(
-          (other) =>
-            other.id !== request.labelId &&
-            other.title.toLowerCase() === request.body.title?.toLowerCase(),
-        );
+      const labels = await this.labels.listByOrg(request.orgId);
+      const duplicate = labels.some(
+        (other) =>
+          other.id !== request.labelId &&
+          other.title.toLowerCase() === request.body.title?.toLowerCase(),
+      );
       if (duplicate) {
         throw new IssueValidationException(`label already exists: ${request.body.title}`);
       }
@@ -45,8 +44,10 @@ export class UpdateIssueLabelUseCase {
     if (request.body.color !== undefined) {
       patch.color = resolveLabelColor(request.body.color);
     }
-    const label = this.labels.update(request.orgId, request.labelId, patch);
+    const label = await this.labels.update(request.orgId, request.labelId, patch);
     this.events.emit(request.orgId, { type: 'label', label });
-    return { items: this.labels.listByOrg(request.orgId).map(toLabelPublic) };
+    return {
+      items: (await this.labels.listByOrg(request.orgId)).map(toLabelPublic),
+    };
   }
 }

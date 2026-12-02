@@ -1,6 +1,5 @@
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { hasOpenBlockers } from '../../domain/issue/dependency-cycle.ts';
 import { evaluateGuards, type GuardFailure } from '../../domain/issue/guard.ts';
 import {
   IssueArchivedException,
@@ -12,7 +11,7 @@ import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import type { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import { issueClosedChecker } from './issue-rule-support.ts';
+import { hasOpenBlockersAsync, issueClosedChecker } from './issue-rule-support.ts';
 
 export interface ActiveIssueContext {
   issue: IssueRecord;
@@ -34,7 +33,9 @@ export interface ResolveGuardFailuresInput {
   ports: GuardEvaluationPorts;
 }
 
-export function resolveGuardFailures(input: ResolveGuardFailuresInput): GuardFailure[] {
+export async function resolveGuardFailures(
+  input: ResolveGuardFailuresInput,
+): Promise<GuardFailure[]> {
   if (input.ruleId === null) {
     return [];
   }
@@ -47,30 +48,30 @@ export function resolveGuardFailures(input: ResolveGuardFailuresInput): GuardFai
     issues: input.ports.issues,
     boards: input.ports.boards,
   });
+  const labelIds = new Set(
+    (await input.ports.labels.listByOrg(input.orgId)).map((label) => label.id),
+  );
+  const dependencies = await input.ports.dependencies.listAll(input.orgId);
   return evaluateGuards(rule.guards, {
     sourceId: input.issue.sourceId,
     branch: input.issue.branch,
     labels: input.issue.labels,
-    hasOpenBlockers: hasOpenBlockers(
-      input.ports.dependencies.listAll(input.orgId),
-      input.issue.id,
-      isClosed,
-    ),
-    labelExists: (labelId) => input.ports.labels.findById(input.orgId, labelId) !== undefined,
+    hasOpenBlockers: await hasOpenBlockersAsync(dependencies, input.issue.id, isClosed),
+    labelExists: (labelId) => labelIds.has(labelId),
   });
 }
 
-export function loadActiveIssueAndBoard(
+export async function loadActiveIssueAndBoard(
   issues: IssueRepositoryPort,
   boards: IssueBoardRepositoryPort,
   orgId: string,
   issueId: string,
-): ActiveIssueContext {
-  const issue = issues.findById(orgId, issueId);
+): Promise<ActiveIssueContext> {
+  const issue = await issues.findById(orgId, issueId);
   if (!issue) {
     throw new IssueNotFoundException(issueId);
   }
-  const board: IssueBoardRecord | undefined = boards.findById(orgId, issue.boardId);
+  const board: IssueBoardRecord | undefined = await boards.findById(orgId, issue.boardId);
   if (!board) {
     throw new IssueBoardNotFoundException(issue.boardId);
   }
@@ -83,11 +84,11 @@ export function loadActiveIssueAndBoard(
   return { issue, board };
 }
 
-export function loadActiveIssue(
+export async function loadActiveIssue(
   issues: IssueRepositoryPort,
   boards: IssueBoardRepositoryPort,
   orgId: string,
   issueId: string,
-): IssueRecord {
-  return loadActiveIssueAndBoard(issues, boards, orgId, issueId).issue;
+): Promise<IssueRecord> {
+  return (await loadActiveIssueAndBoard(issues, boards, orgId, issueId)).issue;
 }

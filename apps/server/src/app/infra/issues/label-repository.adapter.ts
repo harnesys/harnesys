@@ -1,93 +1,122 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq } from 'drizzle-orm';
+import type { Kysely, Transaction, UpdateObject } from 'kysely';
 import type {
   IssueLabelInsert,
   IssueLabelPatch,
   IssueLabelRecord,
 } from '../../domain/issue/label.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import type { IssueLabelRow } from '../org-sqlite/schema/index.ts';
-import {
-  issueLabelsTable,
-  type IssueLabelInsert as LabelInsertRow,
-} from '../org-sqlite/schema/index.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { IssueLabelsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type LabelRow = IssueLabelsTable;
+type LabelUpdate = UpdateObject<OrgDB, 'issue_labels'>;
 
 @Injectable()
 export class IssueLabelRepositoryAdapter extends IssueLabelRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  listByOrg(orgId: string): IssueLabelRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(issueLabelsTable)
-        .where(eq(issueLabelsTable.orgId, orgId))
-        .all()
-        .map(toLabel),
-    );
+  async listByOrg(orgId: string): Promise<IssueLabelRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('issue_labels')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map(toLabel);
   }
 
-  findById(orgId: string, id: string): IssueLabelRecord | undefined {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(issueLabelsTable)
-        .where(and(eq(issueLabelsTable.orgId, orgId), eq(issueLabelsTable.id, id)))
-        .get();
-      return row ? toLabel(row) : undefined;
-    });
+  async findById(orgId: string, id: string): Promise<IssueLabelRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('issue_labels')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toLabel(row);
   }
 
-  insert(rec: IssueLabelInsert): IssueLabelRecord {
-    return withOrgSqlite(this.layout, rec.orgId, (db) => {
-      const row = db.insert(issueLabelsTable).values(toLabelRow(rec)).returning().get();
-      return toLabel(row);
-    });
+  async insert(rec: IssueLabelInsert): Promise<IssueLabelRecord> {
+    const session = await this.provider.openOrg(rec.orgId);
+    const row = await this.writeExecutor(rec.orgId, session)
+      .insertInto('issue_labels')
+      .values(toLabelRow(rec))
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new Error(`issue label ${rec.id} was not stored`);
+    }
+    return toLabel(row);
   }
 
-  update(orgId: string, id: string, patch: IssueLabelPatch): IssueLabelRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .update(issueLabelsTable)
-        .set(patch)
-        .where(and(eq(issueLabelsTable.orgId, orgId), eq(issueLabelsTable.id, id)))
-        .returning()
-        .get();
-      return toLabel(row);
-    });
+  async update(orgId: string, id: string, patch: IssueLabelPatch): Promise<IssueLabelRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const updates: LabelUpdate = {};
+    if (patch.title !== undefined) {
+      updates.title = patch.title;
+    }
+    if (patch.color !== undefined) {
+      updates.color = patch.color;
+    }
+    if (patch.updatedAt !== undefined) {
+      updates.updated_at = patch.updatedAt;
+    }
+    const row = await this.writeExecutor(orgId, session)
+      .updateTable('issue_labels')
+      .set(updates)
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new Error(`issue label ${id} was not found`);
+    }
+    return toLabel(row);
   }
 
-  delete(orgId: string, id: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(issueLabelsTable)
-        .where(and(eq(issueLabelsTable.orgId, orgId), eq(issueLabelsTable.id, id)))
-        .run();
-    });
+  async delete(orgId: string, id: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .deleteFrom('issue_labels')
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .execute();
+  }
+
+  private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
-function toLabel(row: IssueLabelRow): IssueLabelRecord {
+function toLabel(row: LabelRow): IssueLabelRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
+    orgId: row.org_id,
     title: row.title,
     color: row.color,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
-function toLabelRow(rec: IssueLabelInsert): LabelInsertRow {
+function toLabelRow(rec: IssueLabelInsert): LabelRow {
   return {
     id: rec.id,
-    orgId: rec.orgId,
+    org_id: rec.orgId,
     title: rec.title,
     color: rec.color,
-    createdAt: rec.createdAt,
-    updatedAt: rec.updatedAt,
+    created_at: rec.createdAt,
+    updated_at: rec.updatedAt,
   };
 }

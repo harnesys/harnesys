@@ -59,7 +59,7 @@ export class BoardsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): ListIssueBoardsResponse {
+  list(@Param('orgId') orgId: string): Promise<ListIssueBoardsResponse> {
     return this.listBoards.execute(orgId);
   }
 
@@ -68,12 +68,15 @@ export class BoardsController {
   create(
     @Param('orgId') orgId: string,
     @Body(CreateIssueBoardBodySchema) body: CreateIssueBoardBody,
-  ): CreateIssueBoardResponse {
+  ): Promise<CreateIssueBoardResponse> {
     return this.createBoard.execute({ orgId, body });
   }
 
   @Get(':boardId')
-  get(@Param('orgId') orgId: string, @Param('boardId') boardId: string): GetIssueBoardResponse {
+  get(
+    @Param('orgId') orgId: string,
+    @Param('boardId') boardId: string,
+  ): Promise<GetIssueBoardResponse> {
     return this.getBoard.execute({ orgId, boardId });
   }
 
@@ -82,7 +85,7 @@ export class BoardsController {
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
     @Body(UpdateIssueBoardBodySchema) body: UpdateIssueBoardBody,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.updateBoard.execute({ orgId, boardId, body });
   }
 
@@ -92,7 +95,7 @@ export class BoardsController {
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
     @Body(BoardStatusInputSchema) input: BoardStatusInput,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.addBoardStatus.execute({ orgId, boardId, input });
   }
 
@@ -101,7 +104,7 @@ export class BoardsController {
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
     @Body(ReorderBoardStatusesBodySchema) body: ReorderBoardStatusesBody,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.reorderBoardStatuses.execute({ orgId, boardId, order: body.order });
   }
 
@@ -111,7 +114,7 @@ export class BoardsController {
     @Param('boardId') boardId: string,
     @Param('statusKey') statusKey: string,
     @Body(BoardStatusInputSchema) input: BoardStatusInput,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.updateBoardStatus.execute({ orgId, boardId, statusKey, input });
   }
 
@@ -120,7 +123,7 @@ export class BoardsController {
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
     @Param('statusKey') statusKey: string,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.removeBoardStatus.execute({ orgId, boardId, statusKey });
   }
 
@@ -131,7 +134,7 @@ export class BoardsController {
     @Param('boardId') boardId: string,
     @SessionPrincipal() principal: Principal,
     @Body(BoardRuleInputSchema) input: BoardRuleInput,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.saveBoardRule.execute({
       orgId,
       boardId,
@@ -145,7 +148,7 @@ export class BoardsController {
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
     @Body(ReorderBoardRulesBodySchema) body: ReorderBoardRulesBody,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.reorderBoardRules.execute({ orgId, boardId, order: body.order });
   }
 
@@ -154,7 +157,7 @@ export class BoardsController {
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
     @Body(PreviewBoardRulesBodySchema) body: PreviewBoardRulesBody,
-  ): PreviewBoardRulesResponse {
+  ): Promise<PreviewBoardRulesResponse> {
     return this.previewBoardRules.execute({ orgId, boardId, issueId: body.issueId });
   }
 
@@ -165,7 +168,7 @@ export class BoardsController {
     @Param('ruleId') ruleId: string,
     @SessionPrincipal() principal: Principal,
     @Body(BoardRuleInputSchema) input: BoardRuleInput,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.saveBoardRule.execute({
       orgId,
       boardId,
@@ -180,12 +183,15 @@ export class BoardsController {
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
     @Param('ruleId') ruleId: string,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.removeBoardRule.execute({ orgId, boardId, ruleId });
   }
 
   @Patch(':boardId/archive')
-  archive(@Param('orgId') orgId: string, @Param('boardId') boardId: string): GetIssueBoardResponse {
+  archive(
+    @Param('orgId') orgId: string,
+    @Param('boardId') boardId: string,
+  ): Promise<GetIssueBoardResponse> {
     return this.setArchive.execute({ orgId, boardId, archived: true });
   }
 
@@ -193,7 +199,7 @@ export class BoardsController {
   unarchive(
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
-  ): GetIssueBoardResponse {
+  ): Promise<GetIssueBoardResponse> {
     return this.setArchive.execute({ orgId, boardId, archived: false });
   }
 

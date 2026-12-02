@@ -24,7 +24,7 @@ export async function recoverIssueExecutionsIfPresent(input: {
 }
 
 export async function recoverIssueExecutions(deps: RecoverIssueExecutionsDeps): Promise<number> {
-  const active = deps.executions.listActive(deps.orgId);
+  const active = await deps.executions.listActive(deps.orgId);
   const now = new Date().toISOString();
   let released = 0;
   for (const execution of active) {
@@ -41,7 +41,7 @@ export async function recoverIssueExecutions(deps: RecoverIssueExecutionsDeps): 
     if (action.kind !== 'release') {
       continue;
     }
-    deps.executions.release(deps.orgId, execution.id, now);
+    await deps.executions.release(deps.orgId, execution.id, now);
     released += 1;
   }
   return released;

@@ -1,16 +1,21 @@
 import { IssueValidationException } from '../../domain/issue/issue.error.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 
-export function resolveIssueLabels(
+export async function resolveIssueLabels(
   labels: IssueLabelRepositoryPort,
   orgId: string,
   entries: string[],
-): string[] {
+): Promise<string[]> {
+  if (entries.length === 0) {
+    return [];
+  }
+  const all = await labels.listByOrg(orgId);
+  const byId = new Map(all.map((label) => [label.id, label]));
   return entries.map((entry) => {
-    if (labels.findById(orgId, entry) !== undefined) {
+    if (byId.has(entry)) {
       return entry;
     }
-    const byTitle = labels.listByOrg(orgId).find((label) => label.title === entry);
+    const byTitle = all.find((label) => label.title === entry);
     if (byTitle !== undefined) {
       return byTitle.id;
     }

@@ -11,17 +11,17 @@ export interface GuardSuppression {
   blockedReason: string | null;
 }
 
-export function resolveGuardSuppression(input: {
+export async function resolveGuardSuppression(input: {
   orgId: string;
   issue: IssueRecord;
   board: IssueBoardRecord;
   ruleId: string | null;
   ports: GuardEvaluationPorts;
-}): GuardSuppression | null {
+}): Promise<GuardSuppression | null> {
   if (input.ruleId === null) {
     return null;
   }
-  const failures = resolveGuardFailures(input);
+  const failures = await resolveGuardFailures(input);
   const blocking = blockingFailures(failures);
   if (blocking.length > 0) {
     return { blockedReason: joinGuardReasons(blocking) };
@@ -29,7 +29,7 @@ export function resolveGuardSuppression(input: {
   return skipFailures(failures).length > 0 ? { blockedReason: null } : null;
 }
 
-export function persistSuppressedGuardFire(
+export async function persistSuppressedGuardFire(
   issues: IssueRepositoryPort,
   input: {
     orgId: string;
@@ -42,7 +42,7 @@ export function persistSuppressedGuardFire(
     blockedReason: string | null;
     patch?: IssuePatch;
   },
-): IssueRecord {
+): Promise<IssueRecord> {
   const { orgId, issue, agentId, statusKey, reason, ruleId, now, blockedReason, patch } = input;
   return issues.update(orgId, issue.id, {
     ...patch,
@@ -59,7 +59,7 @@ export function persistSuppressedGuardFire(
   });
 }
 
-export function persistSuppressedGuardTransition(
+export async function persistSuppressedGuardTransition(
   issues: IssueRepositoryPort,
   input: {
     orgId: string;
@@ -72,7 +72,7 @@ export function persistSuppressedGuardTransition(
     blockedReason: string | null;
     agentId: string;
   },
-): IssueRecord {
+): Promise<IssueRecord> {
   const { orgId, issue, board, resolved, explicit, labelIds, now, blockedReason, agentId } = input;
   const category = board.statuses.find(
     (status) => status.key === resolved.finalStatusKey,

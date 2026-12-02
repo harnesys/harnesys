@@ -78,9 +78,11 @@ export class OrgManagerPort extends ManagerObservationPort {
       ),
     );
     const pendingApprovals = this.deps.approvals.list(scope.orgId, { status: 'pending' }).length;
-    const closedKeysByBoard = closedStatusKeysByBoard(this.deps.boards.listByOrg(scope.orgId));
-    const openIssues = this.deps.issues
-      .listByOrg(scope.orgId)
+    const closedKeysByBoard = closedStatusKeysByBoard(
+      await this.deps.boards.listByOrg(scope.orgId),
+    );
+    const issues = await this.deps.issues.listByOrg(scope.orgId);
+    const openIssues = issues
       .filter((issue) => issue.archivedAt === null)
       .filter((issue) => !closedKeysByBoard.get(issue.boardId)?.has(issue.statusKey)).length;
     return buildPulse({

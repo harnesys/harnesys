@@ -20,10 +20,10 @@ export class UpdateBoardStatusUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: UpdateBoardStatusRequest): GetIssueBoardResponse {
-    const board = loadEditableBoard(this.boards, request.orgId, request.boardId);
-    this.boards.updateStatus(request.orgId, board.id, request.statusKey, request.input);
-    const updated = reloadBoardAndEmit(this.boards, this.events, request.orgId, board.id);
+  async execute(request: UpdateBoardStatusRequest): Promise<GetIssueBoardResponse> {
+    const board = await loadEditableBoard(this.boards, request.orgId, request.boardId);
+    await this.boards.updateStatus(request.orgId, board.id, request.statusKey, request.input);
+    const updated = await reloadBoardAndEmit(this.boards, this.events, request.orgId, board.id);
     return { board: toBoardPublic(updated) };
   }
 }

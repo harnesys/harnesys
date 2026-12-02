@@ -17,11 +17,11 @@ export interface ObserveRunTerminalDeps {
   logger?: Logger;
 }
 
-export function observeRunTerminal(
+export async function observeRunTerminal(
   deps: ObserveRunTerminalDeps,
   runId: string,
   events: SessionEvent[],
-): void {
+): Promise<void> {
   if (!deps.issueExecutions && !deps.worktrees) {
     return;
   }
@@ -30,7 +30,7 @@ export function observeRunTerminal(
   }
   const at = new Date().toISOString();
   try {
-    releaseIssueExecution(deps, runId, at, budgetDeathOf(events));
+    await releaseIssueExecution(deps, runId, at, budgetDeathOf(events));
   } catch (error) {
     deps.logger?.warn('terminal release of issue execution failed', {
       orgId: deps.orgId,

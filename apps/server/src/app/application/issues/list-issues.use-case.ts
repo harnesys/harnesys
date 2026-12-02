@@ -25,26 +25,26 @@ export class ListIssuesUseCase {
     private readonly layout: HostFsLayoutPort,
   ) {}
 
-  execute(request: ListIssuesRequest): ListIssuesResponse {
-    const counts = new Map(
-      this.attachments.countsByIssue(request.orgId).map((row) => [row.issueId, row.count]),
-    );
-    const commentCounts = new Map(
-      this.comments.countsByIssue(request.orgId).map((row) => [row.issueId, row.count]),
-    );
+  async execute(request: ListIssuesRequest): Promise<ListIssuesResponse> {
+    const [attachmentCounts, commentCounts, issues] = await Promise.all([
+      this.attachments.countsByIssue(request.orgId),
+      this.comments.countsByIssue(request.orgId),
+      this.issues.listByOrg(request.orgId),
+    ]);
+    const counts = new Map(attachmentCounts.map((row) => [row.issueId, row.count]));
+    const commentsByIssue = new Map(commentCounts.map((row) => [row.issueId, row.count]));
     const publicDeps = {
       worktrees: this.worktrees,
       layout: this.layout,
       hostId: this.machineConfig.get().id,
     };
-    const items = this.issues
-      .listByOrg(request.orgId)
+    const items = issues
       .filter((issue) => (request.includeArchived ? true : issue.archivedAt === null))
       .filter((issue) => (request.boardId ? issue.boardId === request.boardId : true))
       .map((issue) => ({
         ...toIssuePublic(issue, publicDeps),
         attachmentCount: counts.get(issue.id) ?? 0,
-        commentCount: commentCounts.get(issue.id) ?? 0,
+        commentCount: commentsByIssue.get(issue.id) ?? 0,
       }));
     return { items };
   }
