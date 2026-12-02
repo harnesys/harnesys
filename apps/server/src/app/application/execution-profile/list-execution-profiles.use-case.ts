@@ -22,8 +22,8 @@ export class ListExecutionProfilesUseCase {
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
-  execute(request: ListExecutionProfilesRequest): ExecutionProfilesResponse {
-    this.ensureOrgRuntime(request.orgId);
+  async execute(request: ListExecutionProfilesRequest): Promise<ExecutionProfilesResponse> {
+    await this.ensureOrgRuntime(request.orgId);
     const items = this.profiles.list(request.orgId);
     const defaultProfileId = this.profiles.getDefault(request.orgId) ?? null;
     return {
@@ -32,12 +32,12 @@ export class ListExecutionProfilesUseCase {
     };
   }
 
-  private ensureOrgRuntime(orgId: string): void {
+  private async ensureOrgRuntime(orgId: string): Promise<void> {
     const entry = this.store.get(orgId);
     if (entry?.role !== 'relay') {
       return;
     }
-    this.orgDb.bootstrap(orgId, entry.name);
+    await this.orgDb.bootstrap(orgId, entry.name);
     this.profiles.ensureLocalDefault(orgId, this.machineConfig.get().id);
   }
 }

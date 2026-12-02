@@ -62,8 +62,11 @@ export class OrgsController {
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body(UpdateOrgBodySchema) body: UpdateOrgBody): MachineOrgEntry {
-    return this.updateOrg.execute({
+  async update(
+    @Param('id') id: string,
+    @Body(UpdateOrgBodySchema) body: UpdateOrgBody,
+  ): Promise<MachineOrgEntry> {
+    return await this.updateOrg.execute({
       orgId: id,
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.description !== undefined ? { description: body.description } : {}),

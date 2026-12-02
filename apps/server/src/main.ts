@@ -7,9 +7,12 @@ import { InitOwnerUseCase } from './app/application/identity/init-owner.use-case
 import { RefreshAllSourceVcsUseCase } from './app/application/source/refresh-all-source-vcs.use-case.ts';
 import { OwnerAlreadyInitializedException } from './app/domain/identity/identity.error.ts';
 import { HostFsLayoutPort } from './app/domain/machine/host-fs-layout.port.ts';
+import { MachineConfigPort } from './app/domain/machine/machine-config.port.ts';
+import { OrgMachineStore } from './app/domain/machine/org-machine-store.port.ts';
 import { PresetLibraryPort } from './app/domain/presets/preset-library.port.ts';
 import { runCredentialPluginMode } from './app/infra/browser/credential-plugin-mode.ts';
 import { fleetWorkerWebsocket, registerFleetWorkerWs } from './app/infra/fleet-hub/fleet-worker.ws';
+import { reconcileOrgRegistry } from './app/infra/org-sqlite/org-registry.reconciler.ts';
 import { MachinePersistenceProvider } from './app/infra/persistence/persistence-provider.ts';
 import { importLegacyUserPresets } from './app/infra/presets/legacy-user-presets.ts';
 import { systemPresetsSeed } from './app/infra/presets/system-presets-seed.ts';
@@ -76,6 +79,18 @@ try {
   presetSeedLogger.info({ ...legacy }, 'legacy user presets import complete');
 } catch (error) {
   presetSeedLogger.warn({ error }, 'presets seed failed');
+}
+
+const orgRegistryLogger = app.container.resolve<Logger>(Logger).child('org-registry');
+try {
+  await reconcileOrgRegistry({
+    machine: app.container.resolve<MachinePersistenceProvider>(MachinePersistenceProvider),
+    machineConfig: app.container.resolve<MachineConfigPort>(MachineConfigPort),
+    store: app.container.resolve<OrgMachineStore>(OrgMachineStore),
+    logger: orgRegistryLogger,
+  });
+} catch (error) {
+  orgRegistryLogger.warn({ error }, 'org registry reconcile failed');
 }
 
 registerFleetWorkerWs(app.hono, app.container);

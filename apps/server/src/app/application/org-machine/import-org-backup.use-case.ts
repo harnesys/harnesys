@@ -123,7 +123,7 @@ export class ImportOrgBackupUseCase {
   }
 
   private async registerOrg(orgId: string, name: string, userId: string): Promise<MachineOrgEntry> {
-    this.orgDb.bootstrap(orgId, name);
+    await this.orgDb.bootstrap(orgId, name);
     this.ensureWorkspace.execute(orgId);
     const host = this.machineConfig.get();
     this.profiles.ensureLocalDefault(orgId, host.id);

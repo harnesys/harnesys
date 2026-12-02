@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AppConfig } from '../../../config.schema.ts';
+import { HostFsLayoutAdapter } from '../../infra/fs-layout/host-fs-layout.adapter.ts';
+import { MachineConfigAdapter } from '../../infra/machine-json/machine-config.adapter.ts';
+import { OrgMachineStoreAdapter } from '../../infra/machine-json/org-machine-store.adapter.ts';
+import { OrgDbAdapter } from '../../infra/org-sqlite/org-db.adapter.ts';
+import { openOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
+import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../../infra/persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../../infra/persistence/transaction/org-transaction.store.ts';
+import { CreateRelayOrgUseCase } from './create-relay-org.use-case.ts';
+import { DeleteOrgUseCase } from './delete-org.use-case.ts';
+
+function testConfig(home: string): AppConfig {
+  return {
+    environment: 'test',
+    server: { host: '127.0.0.1', port: 47474, api: { prefix: 'api', version: undefined } },
+    app: { name: 'test', version: '0.0.0' },
+    harnesys: { home, masterKey: '', publicUrl: '' },
+    githubApp: {
+      appId: '',
+      privateKey: '',
+      clientId: '',
+      clientSecret: '',
+      webhookSecret: '',
+      appSlug: '',
+    },
+  };
+}
+
+describe('CreateRelayOrgUseCase', () => {
+  let home = '';
+
+  afterEach(() => {
+    if (home) {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('create writes the org and self node rows plus the machine cache; delete removes both', async () => {
+    home = mkdtempSync(join(tmpdir(), 'harnesys-create-org-'));
+    const config = testConfig(home);
+    const layout = new HostFsLayoutAdapter(config);
+    const machineConfig = new MachineConfigAdapter(layout, config);
+    const provider = new SqlitePersistenceProvider(layout);
+    const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+    const store = new OrgMachineStoreAdapter(layout);
+    const orgDb = new OrgDbAdapter(layout, machineConfig, provider, transactions);
+    const useCase = new CreateRelayOrgUseCase(
+      store,
+      orgDb,
+      { execute: () => undefined } as never,
+      { ensureLocalDefault: () => undefined } as never,
+      machineConfig,
+      { upsert: async () => undefined } as never,
+    );
+
+    const entry = await useCase.execute({ name: 'Acme', userId: 'user-1' });
+
+    expect(store.get(entry.orgId)).toMatchObject({ name: 'Acme', role: 'relay' });
+    expect(store.getActive()).toBe(entry.orgId);
+    const handle = openOrgSqlite(layout, entry.orgId);
+    const org = handle.sqlite.query('SELECT id, name FROM orgs').get() as {
+      id: string;
+      name: string;
+    };
+    expect(org).toEqual({ id: entry.orgId, name: 'Acme' });
+    const node = handle.sqlite.query('SELECT id, name, role, status FROM nodes').get() as {
+      id: string;
+      name: string;
+      role: string;
+      status: string;
+    };
+    expect(node).toEqual({
+      id: machineConfig.get().id,
+      name: machineConfig.get().name,
+      role: 'relay',
+      status: 'online',
+    });
+
+    const remove = new DeleteOrgUseCase(
+      store,
+      layout,
+      { peerNodeIds: () => [], routeCommand: () => undefined } as never,
+      orgDb,
+      new RecordingLogger(),
+    );
+    await remove.execute({ orgId: entry.orgId });
+
+    expect(store.get(entry.orgId)).toBeUndefined();
+    expect(existsSync(layout.orgDir(entry.orgId))).toBe(false);
+  });
+});

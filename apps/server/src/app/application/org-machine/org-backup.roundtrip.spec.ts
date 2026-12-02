@@ -162,10 +162,11 @@ function createOrgDb(orgId: string, name: string): void {
 
 function specOrgDb(): OrgDbPortLike {
   return {
-    bootstrap: (orgId: string, name: string) => {
+    bootstrap: async (orgId: string, name: string) => {
       createOrgDb(orgId, name);
     },
-    rename: () => undefined,
+    rename: async () => undefined,
+    remove: async () => undefined,
     snapshot: (orgId: string, outPath: string) => {
       const sqlite = new Database(layout.orgDbPath(orgId), { readonly: true });
       sqlite.exec(`VACUUM INTO '${outPath}'`);
@@ -178,8 +179,9 @@ function specOrgDb(): OrgDbPortLike {
 }
 
 interface OrgDbPortLike {
-  bootstrap(orgId: string, name: string): void;
-  rename(orgId: string, name: string): void;
+  bootstrap(orgId: string, name: string): Promise<void>;
+  rename(orgId: string, name: string): Promise<void>;
+  remove(orgId: string): Promise<void>;
   snapshot(orgId: string, outPath: string): void;
   teardown<T>(orgId: string, work: () => T | Promise<T>): Promise<T>;
 }

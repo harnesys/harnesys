@@ -31,10 +31,11 @@ class FakeStore extends OrgMachineStore {
 
 class FakeOrgDb extends OrgDbPort {
   renamed: Array<{ orgId: string; name: string }> = [];
-  bootstrap(): void {}
-  rename(orgId: string, name: string): void {
+  async bootstrap(): Promise<void> {}
+  async rename(orgId: string, name: string): Promise<void> {
     this.renamed.push({ orgId, name });
   }
+  async remove(): Promise<void> {}
   snapshot(): void {}
   teardown<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
     return Promise.resolve(work());
@@ -42,11 +43,11 @@ class FakeOrgDb extends OrgDbPort {
 }
 
 describe('UpdateOrgUseCase', () => {
-  test('description persists on store', () => {
+  test('description persists on store', async () => {
     const store = new FakeStore([{ orgId: 'org-1', name: 'Org', description: '', role: 'relay' }]);
     const orgDb = new FakeOrgDb();
     const useCase = new UpdateOrgUseCase(store, orgDb);
-    const updated = useCase.execute({ orgId: 'org-1', description: 'Fleet studio' });
+    const updated = await useCase.execute({ orgId: 'org-1', description: 'Fleet studio' });
     expect(updated.description).toBe('Fleet studio');
     expect(store.get('org-1')?.description).toBe('Fleet studio');
     expect(orgDb.renamed).toEqual([]);

@@ -110,8 +110,8 @@ export class FleetController {
   }
 
   @Get('profiles')
-  profiles(@OrgIdHeader() orgId: string): ExecutionProfilesResponse {
-    return this.listProfiles.execute({ orgId });
+  async profiles(@OrgIdHeader() orgId: string): Promise<ExecutionProfilesResponse> {
+    return await this.listProfiles.execute({ orgId });
   }
 
   @Get('profiles/:profileId')

@@ -32,7 +32,7 @@ export class CreateRelayOrgUseCase {
       throw new OrgNameRequiredException();
     }
     const orgId = crypto.randomUUID();
-    this.orgDb.bootstrap(orgId, name);
+    await this.orgDb.bootstrap(orgId, name);
     this.ensureWorkspace.execute(orgId, { localPath: input.workspacePath });
     const host = this.machineConfig.get();
     this.profiles.ensureLocalDefault(orgId, host.id);

@@ -394,6 +394,33 @@ const ORG_TICKET_KEYS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_REGISTRY_MIGRATION: PostgresMigration = {
+  version: '0013_orgs_nodes',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS orgs (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  created_at text NOT NULL,
+  updated_at text NOT NULL
+)`,
+    `CREATE TABLE IF NOT EXISTS nodes (
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  id text NOT NULL,
+  name text NOT NULL,
+  role text NOT NULL,
+  token_hash text,
+  last_seen_at text,
+  status text NOT NULL DEFAULT 'offline',
+  enrolled_at text NOT NULL,
+  disk_free_bytes integer,
+  disk_total_bytes integer,
+  docker_available boolean,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS nodes_org_name_unique ON nodes(org_id, name)`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -406,6 +433,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_USAGE_MIGRATION,
   ORG_NOTIFICATIONS_MIGRATION,
   ORG_TICKET_KEYS_MIGRATION,
+  ORG_REGISTRY_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

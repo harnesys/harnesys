@@ -17,7 +17,7 @@ export class UpdateOrgUseCase {
     private readonly orgDb: OrgDbPort,
   ) {}
 
-  execute(input: UpdateOrgInput): MachineOrgEntry {
+  async execute(input: UpdateOrgInput): Promise<MachineOrgEntry> {
     const existing = this.store.get(input.orgId);
     if (!existing) {
       throw new OrgNotFoundException(input.orgId);
@@ -33,7 +33,7 @@ export class UpdateOrgUseCase {
       input.description !== undefined ? input.description.slice(0, 500) : existing.description;
     const entry: MachineOrgEntry = { ...existing, name, description };
     if (existing.role === 'relay' && name !== existing.name) {
-      this.orgDb.rename(input.orgId, name);
+      await this.orgDb.rename(input.orgId, name);
     }
     this.store.upsert(entry);
     return entry;

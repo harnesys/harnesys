@@ -361,7 +361,7 @@ the org runtime.
 | Path | Caller | Drain |
 |---|---|---|
 | `POST /discovery/promote/accept` | `promote-relay.use-case.ts` → `OrgDbPort.teardown` before `node-repository.adapter.ts#importDbBytes` | hard runtime close, worker `cancelOrg`, knowledge indexers stopped |
-| `DELETE /orgs/:id` | `delete-org.use-case.ts` → `OrgDbPort.teardown` before `removeOrgDir` | same |
+| `DELETE /orgs/:id` | `delete-org.use-case.ts` → `OrgDbPort.remove` then `OrgDbPort.teardown` before `removeOrgDir` | same |
 | worker `ORG_DELETED` | `worker-dialer.commands.ts` → `teardownOrgSqlite` before the local removal | `WorkerWorkExecutor.cancelOrg` stops placed runs and awaits their settlement |
 
 The seam marks the org as tearing down so `orgSqliteHandle` rejects new opens, runs registered hooks
@@ -727,7 +727,7 @@ Debt found while migrating, to close by P4:
 | ~~`org_id` is missing on `usage`~~ closed in section 11.15 | schema | done |
 | The manager tail reader does not filter by `org_id` yet | `manager-tail.adapter.ts` | P4 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
-| `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
+| `org.db` import and promotion are file copies, not logical imports; Postgres org export/import still needs the logical path | `node-repository.adapter.ts`, `org-db.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
 | Run-event prepare hooks (usage pricing, compaction cursor lookup) still run through Drizzle on the SQLite session | `prepare-usage-events.ts`, `prepare-compaction-cursors.ts` | P4 |
 | Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
 | The worker-claim guard keeps a Drizzle parity oracle after orphan recovery moved to the Kysely form; the oracle retires with the Drizzle parity suite | `worker-claims.ts`, `kysely-parity.fixture.ts` | P4 |
@@ -1342,8 +1342,9 @@ proving the rows are global rather than org-scoped.
 
 D1 is not wired: `PersistenceModule` still binds the SQLite provider under
 `MachinePersistenceProvider`, `STORAGE=postgres` still opens SQLite, and there is no provider switch
-or 503 gate. D2 leaves the orgs/nodes registry and `machine.json`/`config.json` node-local by the
-user decision; E remains the provider-selection wiring and deployment gates.
+or 503 gate. D2 moves the orgs/nodes registry to Postgres (section 11.20) while `config.json`,
+`machine.json`, and the org/data directories stay on the volume; E remains the provider-selection
+wiring and deployment gates.
 
 The D1 bench (`scripts/p2-bench.ts --minutes 1 --agents 10`, 2026-12-02) passes: `append` p95
 10.79 ms (< 11.4 ms), event-loop delay p99 5.12 ms (< 10 ms), zero rejected appends, 23,106 events
@@ -1351,6 +1352,38 @@ sent = returned = rows, integrity ok. The read loop flags Kysely p95 0.739 ms ag
 (+67%), which is the existing read-overhead flag and not a D1 path.
 
 Provider selection and the boot-time switch remain for the wiring slice.
+
+### 11.20 P5 org registry: orgs and nodes on Postgres
+
+D2 moves the node org registry to Postgres while `config.json`, `machine.json`, and the org/data
+directories stay on the volume. `orgs` is global (`id` primary key) and `nodes` is org-scoped
+(`(org_id, id)` primary key, unique `(org_id, name)`, `org_id` cascading from `orgs`) in Postgres
+migration `0013_orgs_nodes` on the org ledger. `OrgDB` types both tables.
+
+`OrgDbPort.bootstrap`, `rename`, and `remove` are async and `OrgDbAdapter` runs them through
+`OrgTransactionPort` and `PersistenceProvider.openOrg`: statements resolve through
+`transactionExecutorOf` or the org Kysely, and Postgres statements filter or supply `org_id`.
+`bootstrap` is idempotent per org and self node; `remove` deletes the org's nodes and the org row in
+one unit. SQLite keeps the per-org `orgs`/`nodes` tables and inserts the self node without an
+`org_id` column. `snapshot` and `teardown` stay the SQLite file seams.
+
+`machine.json` remains the node-local routing cache (org list, name, role, relay, active org).
+`reconcileOrgRegistry` runs at boot: in Postgres mode it reads every self-node row joined to its
+org, adds missing cache entries, refreshes names from `orgs`, drops cache entries with no Postgres
+owner, and restores an active org when the previous one disappeared. It is a no-op on SQLite.
+`CreateRelayOrgUseCase` writes the org and self node through `bootstrap` before caching the entry;
+`DeleteOrgUseCase` removes the registry rows, then the cache entry and directories through
+`teardown`, logging a partial failure with the org id. `UpdateOrgUseCase` renames the registry row
+before the cache update. Import bootstraps the registry after restoring the file.
+
+The registry integration spec runs on the dev Postgres with `DATABASE_URL` and a disposable schema:
+create writes `orgs`, the self `nodes` row, and machine.json; a second bootstrap is a no-op;
+reconcile repairs a stale cache name, re-adds a deleted cache entry, and list returns it; delete
+removes both rows, the cache entry, and the org directories. `create-relay-org.use-case.spec.ts`
+locks the SQLite create/delete path. The specified `orgs` schema has no `description` column, so the
+description stays cache-local while the name is Postgres-owned. `PersistenceModule` is still
+SQLite-only; the provider switch, node/fleet repositories, logical org import, and the 503 gates
+remain for E/P4.
 
 ## 12. Acceptance
 

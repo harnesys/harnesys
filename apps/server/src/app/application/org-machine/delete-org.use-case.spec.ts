@@ -9,6 +9,9 @@ import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { HostFsLayoutAdapter } from '../../infra/fs-layout/host-fs-layout.adapter.ts';
 import { OrgDbAdapter } from '../../infra/org-sqlite/org-db.adapter.ts';
 import { openOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
+import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../../infra/persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../../infra/persistence/transaction/org-transaction.store.ts';
 import { DeleteOrgUseCase } from './delete-org.use-case.ts';
 
 const ORG_ID = 'org-delete';
@@ -62,8 +65,9 @@ class MemoryStore extends OrgMachineStore {
 }
 
 class FailingTeardown extends OrgDbPort {
-  bootstrap(): void {}
-  rename(): void {}
+  async bootstrap(): Promise<void> {}
+  async rename(): Promise<void> {}
+  async remove(): Promise<void> {}
   snapshot(): void {}
   teardown<T>(): Promise<T> {
     return Promise.reject(new Error('teardown failed'));
@@ -83,8 +87,16 @@ describe('DeleteOrgUseCase', () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-delete-org-'));
     const layout = new HostFsLayoutAdapter(testConfig(home));
     const store = new MemoryStore({ orgId: ORG_ID, name: 'Org', description: '', role: 'worker' });
-    const orgDb = new OrgDbAdapter(layout, null as never);
-    const useCase = new DeleteOrgUseCase(store, layout, null as never, orgDb);
+    const provider = new SqlitePersistenceProvider(layout);
+    const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+    const orgDb = new OrgDbAdapter(layout, null as never, provider, transactions);
+    const useCase = new DeleteOrgUseCase(
+      store,
+      layout,
+      null as never,
+      orgDb,
+      new RecordingLogger(),
+    );
     const opened = openOrgSqlite(layout, ORG_ID);
 
     await useCase.execute({ orgId: ORG_ID });
@@ -99,7 +111,13 @@ describe('DeleteOrgUseCase', () => {
     const layout = new HostFsLayoutAdapter(testConfig(home));
     layout.ensureOrgDir(ORG_ID);
     const store = new MemoryStore({ orgId: ORG_ID, name: 'Org', description: '', role: 'worker' });
-    const useCase = new DeleteOrgUseCase(store, layout, null as never, new FailingTeardown());
+    const useCase = new DeleteOrgUseCase(
+      store,
+      layout,
+      null as never,
+      new FailingTeardown(),
+      new RecordingLogger(),
+    );
 
     await expect(useCase.execute({ orgId: ORG_ID })).rejects.toThrow('teardown failed');
 

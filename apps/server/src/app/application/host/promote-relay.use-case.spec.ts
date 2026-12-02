@@ -206,8 +206,9 @@ class FakeDataPack extends OrgDataPackPort {
 }
 
 class FakeOrgDb extends OrgDbPort {
-  bootstrap(): void {}
-  rename(): void {}
+  async bootstrap(): Promise<void> {}
+  async rename(): Promise<void> {}
+  async remove(): Promise<void> {}
   snapshot(): void {}
   teardown<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
     return Promise.resolve(work());
