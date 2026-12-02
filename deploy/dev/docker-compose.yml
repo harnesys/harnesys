@@ -8,12 +8,31 @@
 # Web UI: http://localhost:5173   API: http://localhost:47473
 # Full guide (ports, volumes, debugging, troubleshooting): deploy/dev/README.md
 #
-# This stack needs no database, cache or object storage: host state is SQLite
-# under /data. SearXNG is opt-in through the `search` profile.
+# Host state is SQLite under /data by default. A bundled Postgres (pgvector) is
+# always started but stays unused until DEV_DATABASE_URL is set. SearXNG is
+# opt-in through the `search` profile.
 
 name: ${COMPOSE_PROJECT_NAME:-harnesys-dev}
 
 services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: harnesys
+      POSTGRES_USER: harnesys
+      POSTGRES_PASSWORD: "${DEV_POSTGRES_PASSWORD:-harnesys-dev}"
+    volumes:
+      - dev-postgres-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${DEV_POSTGRES_PORT:-55432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harnesys -d harnesys"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   dev:
     build:
       context: ../..
@@ -30,6 +49,8 @@ services:
       DEV_UI_HOST: 0.0.0.0
       DEV_HARNEYSYS_HOME: /data
       HARNESYS_HOME: /data
+      DATABASE_URL: "${DEV_DATABASE_URL:-}"
+      STORAGE: ${STORAGE:-}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:47473}
       OWNER_PASSWORD: ${OWNER_PASSWORD:-}
       OWNER_LOGIN: ${OWNER_LOGIN:-}
@@ -41,6 +62,9 @@ services:
       - ${HARNESYS_REPO:-../..}:/app
       - dev-node-modules:/app/node_modules
       - dev-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   searxng:
@@ -64,3 +88,4 @@ services:
 volumes:
   dev-node-modules:
   dev-data:
+  dev-postgres-data:
