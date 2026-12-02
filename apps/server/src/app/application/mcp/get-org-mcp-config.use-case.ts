@@ -32,7 +32,7 @@ export class GetOrgMcpConfigUseCase {
   async execute(request: GetOrgMcpConfigRequest): Promise<ListOrgMcpConfigResponse> {
     const org = this.mcp.listConfig(request.orgId);
     const bundle = await this.pluginRuntime.bundle(request.orgId);
-    const disabled = pluginServerKeys(this.plugins.listDisabledServers(request.orgId));
+    const disabled = pluginServerKeys(await this.plugins.listDisabledServers(request.orgId));
     const live = new Map(
       (await this.executor.listMcpServers(request.orgId)).map((server) => [
         server.serverId,

@@ -21,7 +21,7 @@ export class AgentHooksController {
     @Param('orgId') orgId: string,
     @Param('agentId') agentId: string,
     @Query(HookRunListQuerySchema) query: HookRunListQuery,
-  ): HookRunListResponse {
+  ): Promise<HookRunListResponse> {
     return this.listHookRuns.execute({ orgId, agentId, limit: query.limit });
   }
 

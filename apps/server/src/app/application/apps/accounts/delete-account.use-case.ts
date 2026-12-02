@@ -39,7 +39,7 @@ export class DeleteAccountUseCase {
   }
 
   async execute(request: DeleteAccountRequest): Promise<void> {
-    const account = this.accounts.findById(request.orgId, request.accountId);
+    const account = await this.accounts.findById(request.orgId, request.accountId);
     if (!account) {
       throw new AccountNotFoundException(request.accountId);
     }
@@ -60,7 +60,7 @@ export class DeleteAccountUseCase {
       request.orgId,
       account,
     );
-    this.accounts.remove(request.orgId, account.id);
+    await this.accounts.remove(request.orgId, account.id);
     await this.secrets.remove(
       request.orgId,
       { type: 'account', id: account.id },

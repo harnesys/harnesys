@@ -25,8 +25,12 @@ export class UpdateWidgetUseCase {
     private readonly notifier: DashboardsNotifierPort,
   ) {}
 
-  execute(request: UpdateWidgetRequest): DashboardWidget {
-    const existing = this.store.findWidget(request.orgId, request.dashboardId, request.widgetId);
+  async execute(request: UpdateWidgetRequest): Promise<DashboardWidget> {
+    const existing = await this.store.findWidget(
+      request.orgId,
+      request.dashboardId,
+      request.widgetId,
+    );
     if (!existing) {
       throw new DashboardWidgetNotFoundException(request.widgetId);
     }
@@ -47,7 +51,7 @@ export class UpdateWidgetUseCase {
         patch.status = 'draft';
       }
     }
-    const record = this.store.updateWidget(
+    const record = await this.store.updateWidget(
       request.orgId,
       request.dashboardId,
       request.widgetId,

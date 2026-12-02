@@ -249,12 +249,16 @@ export class RoutingContentAdapter extends OrgContentPort {
       case 'fleet':
         return fleetContentPort(this.proxy, target.hostId);
       case 'ssh':
-        return this.ssh(orgId, target.connectionId, target.remotePath);
+        return await this.ssh(orgId, target.connectionId, target.remotePath);
     }
   }
 
-  private ssh(orgId: string, connectionId: string, remotePath: string): OrgContentPort {
-    const connection = this.hostConnections.findById(orgId, connectionId);
+  private async ssh(
+    orgId: string,
+    connectionId: string,
+    remotePath: string,
+  ): Promise<OrgContentPort> {
+    const connection = await this.hostConnections.findById(orgId, connectionId);
     if (connection === null) {
       throw new HostNotFoundException(connectionId);
     }

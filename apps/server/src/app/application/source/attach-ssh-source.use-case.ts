@@ -52,7 +52,7 @@ export class AttachSshSourceUseCase {
         'SSH sources are visible to the organization. Host visibility requires a fleet node.',
       );
     }
-    const connection = this.connections.findById(input.orgId, input.connectionId);
+    const connection = await this.connections.findById(input.orgId, input.connectionId);
     if (!connection) {
       throw new HostNotFoundException(input.connectionId);
     }

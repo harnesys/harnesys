@@ -79,7 +79,7 @@ export class DashboardsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): DashboardListResponse {
+  list(@Param('orgId') orgId: string): Promise<DashboardListResponse> {
     return this.listDashboards.execute({ orgId });
   }
 
@@ -88,7 +88,7 @@ export class DashboardsController {
   create(
     @Param('orgId') orgId: string,
     @Body(CreateDashboardBodySchema) body: CreateDashboardBody,
-  ): { id: string } {
+  ): Promise<{ id: string }> {
     return this.createDashboard.execute({ orgId, body });
   }
 
@@ -109,7 +109,7 @@ export class DashboardsController {
   detail(
     @Param('orgId') orgId: string,
     @Param('dashboardId') dashboardId: string,
-  ): DashboardDetail {
+  ): Promise<DashboardDetail> {
     return this.getDashboard.execute({ orgId, dashboardId });
   }
 
@@ -118,13 +118,16 @@ export class DashboardsController {
     @Param('orgId') orgId: string,
     @Param('dashboardId') dashboardId: string,
     @Body(UpdateDashboardBodySchema) body: UpdateDashboardBody,
-  ): DashboardDetail {
+  ): Promise<DashboardDetail> {
     return this.updateDashboard.execute({ orgId, dashboardId, body });
   }
 
   @Delete(':dashboardId')
-  remove(@Param('orgId') orgId: string, @Param('dashboardId') dashboardId: string): { ok: true } {
-    this.deleteDashboard.execute({ orgId, dashboardId });
+  async remove(
+    @Param('orgId') orgId: string,
+    @Param('dashboardId') dashboardId: string,
+  ): Promise<{ ok: true }> {
+    await this.deleteDashboard.execute({ orgId, dashboardId });
     return { ok: true };
   }
 
@@ -135,7 +138,7 @@ export class DashboardsController {
     @Param('dashboardId') dashboardId: string,
     @Query(DashboardDraftQuerySchema) query: DashboardDraftQuery,
     @Body(UpsertWidgetControllerBodySchema) body: UpsertWidgetControllerBody,
-  ): { widgetId: string } {
+  ): Promise<{ widgetId: string }> {
     return this.createWidget.execute({
       orgId,
       dashboardId,
@@ -151,7 +154,7 @@ export class DashboardsController {
     @Param('dashboardId') dashboardId: string,
     @Param('widgetId') widgetId: string,
     @Body(UpdateWidgetControllerBodySchema) body: UpdateWidgetControllerBody,
-  ): DashboardWidget {
+  ): Promise<DashboardWidget> {
     const { baseUpdatedAt, ...patch } = body;
     return this.updateWidget.execute({
       orgId,
@@ -167,7 +170,7 @@ export class DashboardsController {
     @Param('orgId') orgId: string,
     @Param('dashboardId') dashboardId: string,
     @Param('widgetId') widgetId: string,
-  ): WidgetStateSnapshot {
+  ): Promise<WidgetStateSnapshot> {
     return this.getWidgetState.execute({ orgId, dashboardId, widgetId });
   }
 
@@ -177,17 +180,22 @@ export class DashboardsController {
     @Param('dashboardId') dashboardId: string,
     @Param('widgetId') widgetId: string,
     @Body(PutWidgetStateBodySchema) body: PutWidgetStateBody,
-  ): WidgetStateSnapshot {
-    return this.putWidgetState.execute({ orgId, dashboardId, widgetId, state: body.state });
+  ): Promise<WidgetStateSnapshot> {
+    return this.putWidgetState.execute({
+      orgId,
+      dashboardId,
+      widgetId,
+      state: body.state,
+    });
   }
 
   @Delete(':dashboardId/widgets/:widgetId')
-  removeWidget(
+  async removeWidget(
     @Param('orgId') orgId: string,
     @Param('dashboardId') dashboardId: string,
     @Param('widgetId') widgetId: string,
-  ): { ok: true } {
-    this.deleteWidget.execute({ orgId, dashboardId, widgetId });
+  ): Promise<{ ok: true }> {
+    await this.deleteWidget.execute({ orgId, dashboardId, widgetId });
     return { ok: true };
   }
 
@@ -196,7 +204,7 @@ export class DashboardsController {
     @Param('orgId') orgId: string,
     @Param('dashboardId') dashboardId: string,
     @Body(UpdateLayoutBodySchema) body: UpdateLayoutBody,
-  ): { ok: true } {
+  ): Promise<{ ok: true }> {
     return this.updateLayout.execute({ orgId, dashboardId, items: body.items });
   }
 
@@ -205,7 +213,7 @@ export class DashboardsController {
     @Param('orgId') orgId: string,
     @Param('dashboardId') dashboardId: string,
     @Param('widgetId') widgetId: string,
-  ): DashboardWidget {
+  ): Promise<DashboardWidget> {
     return this.activateWidget.execute({ orgId, dashboardId, widgetId });
   }
 

@@ -32,7 +32,7 @@ export async function revokeAccountBestEffort(
   if (!module?.revoke) {
     return;
   }
-  const app = account.appId ? deps.apps.findById(orgId, account.appId) : null;
+  const app = account.appId ? await deps.apps.findById(orgId, account.appId) : null;
   const appModule = app ? deps.registry.appKind(app.kind) : null;
   try {
     await withTimeout(

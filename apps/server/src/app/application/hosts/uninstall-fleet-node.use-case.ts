@@ -37,7 +37,7 @@ export class UninstallFleetNodeUseCase {
     private readonly audit: OrgAudit,
   ) {}
 
-  execute(input: UninstallFleetNodeInput): HostJob {
+  async execute(input: UninstallFleetNodeInput): Promise<HostJob> {
     if (!authorize(input.principal, 'fleet.manage', { orgId: input.orgId })) {
       throw new ForbiddenException('fleet.manage capability is required');
     }
@@ -48,14 +48,14 @@ export class UninstallFleetNodeUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(input.orgId);
     }
-    const connection = this.connections.findById(input.orgId, input.hostId);
+    const connection = await this.connections.findById(input.orgId, input.hostId);
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
     if (connection.fleet === null && connection.nodeId === null) {
       throw new HostNotFleetNodeException(input.hostId);
     }
-    const job = this.runner.start({
+    const job = await this.runner.start({
       orgId: input.orgId,
       hostId: input.hostId,
       kind: 'uninstall',
@@ -74,7 +74,7 @@ export class UninstallFleetNodeUseCase {
     input: UninstallFleetNodeInput,
     control: HostJobRunControl,
   ): Promise<void> {
-    const connection = this.connections.findById(input.orgId, input.hostId);
+    const connection = await this.connections.findById(input.orgId, input.hostId);
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
@@ -89,10 +89,10 @@ export class UninstallFleetNodeUseCase {
     });
   }
 
-  private settle(input: UninstallFleetNodeInput, job: HostJob): void {
+  private async settle(input: UninstallFleetNodeInput, job: HostJob): Promise<void> {
     if (job.state === 'succeeded' && input.body.deleteConnection) {
-      this.connections.remove(input.orgId, input.hostId);
-      this.jobs.removeForHost(input.orgId, input.hostId);
+      await this.connections.remove(input.orgId, input.hostId);
+      await this.jobs.removeForHost(input.orgId, input.hostId);
     }
     this.events.emitHostsChanged(input.orgId);
     void this.audit

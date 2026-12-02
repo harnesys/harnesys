@@ -65,7 +65,7 @@ export class CreateAppUseCase {
       createdAt: isoNow(now),
       updatedAt: isoNow(now),
     };
-    this.apps.insert(record);
+    await this.apps.insert(record);
     this.events.publish({
       type: 'app.created',
       orgId: record.orgId,

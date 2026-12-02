@@ -40,19 +40,31 @@ export interface UpdateHostConnectionPatch {
 }
 
 export abstract class HostConnectionRepositoryPort {
-  abstract list(orgId: string): HostConnectionRecord[];
-  abstract findById(orgId: string, connectionId: string): HostConnectionRecord | null;
-  abstract findByName(orgId: string, name: string): HostConnectionRecord | null;
-  abstract insert(orgId: string, input: InsertHostConnectionInput): HostConnectionRecord;
+  abstract list(orgId: string): Promise<HostConnectionRecord[]>;
+  abstract findById(orgId: string, connectionId: string): Promise<HostConnectionRecord | null>;
+  abstract findByName(orgId: string, name: string): Promise<HostConnectionRecord | null>;
+  abstract insert(orgId: string, input: InsertHostConnectionInput): Promise<HostConnectionRecord>;
   abstract update(
     orgId: string,
     connectionId: string,
     patch: UpdateHostConnectionPatch,
-  ): HostConnectionRecord;
-  abstract remove(orgId: string, connectionId: string): void;
-  abstract setNodeId(orgId: string, connectionId: string, nodeId: string | null): void;
-  abstract setStatus(orgId: string, connectionId: string, status: HostConnectionStatus): void;
-  abstract setFacts(orgId: string, connectionId: string, facts: HostFacts | null): void;
-  abstract setFleet(orgId: string, connectionId: string, fleet: HostFleetConfig | null): void;
-  abstract setHostKeys(orgId: string, connectionId: string, hostKeys: HostKeyEntry[]): void;
+  ): Promise<HostConnectionRecord>;
+  abstract remove(orgId: string, connectionId: string): Promise<void>;
+  abstract setNodeId(orgId: string, connectionId: string, nodeId: string | null): Promise<void>;
+  abstract setStatus(
+    orgId: string,
+    connectionId: string,
+    status: HostConnectionStatus,
+  ): Promise<void>;
+  abstract setFacts(orgId: string, connectionId: string, facts: HostFacts | null): Promise<void>;
+  abstract setFleet(
+    orgId: string,
+    connectionId: string,
+    fleet: HostFleetConfig | null,
+  ): Promise<void>;
+  abstract setHostKeys(
+    orgId: string,
+    connectionId: string,
+    hostKeys: HostKeyEntry[],
+  ): Promise<void>;
 }

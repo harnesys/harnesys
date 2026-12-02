@@ -12,7 +12,7 @@ export class ListPluginsUseCase {
   constructor(private readonly plugins: PluginRegistryPort) {}
 
   async execute(request: ListPluginsRequest): Promise<PluginListItem[]> {
-    const records = this.plugins.list(request.orgId);
+    const records = await this.plugins.list(request.orgId);
     return Promise.all(records.map((record) => toListItem(record)));
   }
 }

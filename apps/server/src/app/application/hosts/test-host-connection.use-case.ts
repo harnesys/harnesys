@@ -79,7 +79,7 @@ export class TestHostConnectionUseCase {
   }
 
   private async testSaved(orgId: string, connectionId: string): Promise<HostTestResult> {
-    const connection = this.connections.findById(orgId, connectionId);
+    const connection = await this.connections.findById(orgId, connectionId);
     if (connection === null) {
       throw new HostNotFoundException(connectionId);
     }
@@ -93,12 +93,12 @@ export class TestHostConnectionUseCase {
     try {
       facts = this.readFacts(transport, result.code, result.stderr, result.stdout);
     } catch (error) {
-      this.fail(orgId, connectionId, error, transport);
+      await this.fail(orgId, connectionId, error, transport);
       throw error;
     }
     const status = { state: 'connected' as const, checkedAt: facts.collectedAt };
-    this.connections.setFacts(orgId, connectionId, facts);
-    this.connections.setStatus(orgId, connectionId, status);
+    await this.connections.setFacts(orgId, connectionId, facts);
+    await this.connections.setStatus(orgId, connectionId, status);
     this.events.emitHostsChanged(orgId);
     return { status, facts };
   }
@@ -128,7 +128,12 @@ export class TestHostConnectionUseCase {
     return facts;
   }
 
-  private fail(orgId: string, connectionId: string, error: unknown, transport: SshTransport): void {
+  private async fail(
+    orgId: string,
+    connectionId: string,
+    error: unknown,
+    transport: SshTransport,
+  ): Promise<void> {
     const failure =
       error instanceof HostConnectionException
         ? error
@@ -136,7 +141,7 @@ export class TestHostConnectionUseCase {
             'UNKNOWN',
             `The host information command failed on ${transport.host}.`,
           );
-    this.connections.setStatus(orgId, connectionId, {
+    await this.connections.setStatus(orgId, connectionId, {
       state: 'error',
       code: failure.code,
       message: failure.message,

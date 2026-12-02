@@ -80,27 +80,17 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
 
   invalidate(orgId: string): void {
     this.bundles.delete(orgId);
-    for (const record of this.plugins.list(orgId)) {
-      this.evictIrFor(`${record.name}@`);
-    }
-  }
-
-  private evictIrFor(prefix: string): void {
-    for (const key of [...this.irCache.keys()]) {
-      if (key.startsWith(prefix)) {
-        this.irCache.delete(key);
-      }
-    }
+    this.irCache.clear();
   }
 
   private async createBundle(orgId: string): Promise<PluginRuntimeBundle> {
     const entries: LoadedOrgPlugin[] = [];
-    for (const record of this.plugins.list(orgId)) {
+    for (const record of await this.plugins.list(orgId)) {
       const raw = await this.loadIr(record);
       if (raw === undefined) {
         continue;
       }
-      const approved = new Set(this.plugins.approvals(orgId, record.name));
+      const approved = new Set(await this.plugins.approvals(orgId, record.name));
       const ir = applyGrantGating(raw, record.grants, approved);
       const baseConfig = pluginUserConfig(ir, record.options);
       entries.push({
@@ -109,7 +99,7 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
         userConfig: await withStoredSecrets(this.secrets, orgId, ir, baseConfig),
       });
     }
-    const disabled = disabledServerKeys(this.plugins, orgId);
+    const disabled = await disabledServerKeys(this.plugins, orgId);
     const merged = mergePluginMcpFragments(
       readBaseMcpJson(this.layout.mcpConfigPath(orgId)),
       entries.map((entry) => toMcpBinding(entry, disabled)),
@@ -183,11 +173,14 @@ async function composeSkills(
   ]);
 }
 
-function disabledServerKeys(plugins: PluginRegistryPort, orgId: string): Set<string> {
+async function disabledServerKeys(
+  plugins: PluginRegistryPort,
+  orgId: string,
+): Promise<Set<string>> {
   return new Set(
-    plugins
-      .listDisabledServers(orgId)
-      .map((entry) => `plugin:${entry.pluginName}:${entry.serverId}`),
+    (await plugins.listDisabledServers(orgId)).map(
+      (entry) => `plugin:${entry.pluginName}:${entry.serverId}`,
+    ),
   );
 }
 

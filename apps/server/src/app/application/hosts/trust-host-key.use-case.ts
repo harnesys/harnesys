@@ -43,7 +43,7 @@ export class TrustHostKeyUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(input.orgId);
     }
-    const connection = this.connections.findById(input.orgId, input.connectionId);
+    const connection = await this.connections.findById(input.orgId, input.connectionId);
     if (connection === null) {
       throw new HostNotFoundException(input.connectionId);
     }
@@ -72,7 +72,7 @@ export class TrustHostKeyUseCase {
         `The host key for ${transport.host} has changed. Verify the new SHA256 fingerprint and confirm the change.`,
       );
     }
-    this.connections.setHostKeys(input.orgId, input.connectionId, selected);
+    await this.connections.setHostKeys(input.orgId, input.connectionId, selected);
     await this.master.close(input.orgId, input.connectionId);
     this.events.emitHostsChanged(input.orgId);
     await this.audit.append(

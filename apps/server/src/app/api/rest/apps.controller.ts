@@ -42,7 +42,7 @@ export class AppsController {
   list(
     @Param('orgId') orgId: string,
     @Query(AppsListQuerySchema) query: AppsListQuery,
-  ): AppsListResponse {
+  ): Promise<AppsListResponse> {
     return this.listApps.execute({ orgId, kind: query.kind });
   }
 

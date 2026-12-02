@@ -56,9 +56,13 @@ export async function resolveNodeId(context: ProvisionStepContext): Promise<stri
   );
 }
 
-export function failStep(context: ProvisionStepContext, stepId: string, message: string): never {
-  context.control.setStep(stepId, 'failed', message);
-  context.control.log(message);
+export async function failStep(
+  context: ProvisionStepContext,
+  stepId: string,
+  message: string,
+): Promise<never> {
+  await context.control.setStep(stepId, 'failed', message);
+  await context.control.log(message);
   throw new HostStepError(stepId, message);
 }
 
@@ -67,7 +71,7 @@ export async function ensureMaster(context: ProvisionStepContext, stepId: string
     await context.master.close(context.orgId, context.hostId);
     await context.master.ensure(context.orgId, context.hostId);
   } catch (error) {
-    failStep(
+    await failStep(
       context,
       stepId,
       error instanceof Error && error.message.trim() !== ''

@@ -76,11 +76,11 @@ export class ConnectContextFactory extends ConnectContextPort {
     };
   }
 
-  override appFor(session: ConnectSession): AppRecord | null {
+  override async appFor(session: ConnectSession): Promise<AppRecord | null> {
     return session.appId ? this.apps.findById(session.orgId, session.appId) : null;
   }
 
-  override existingFor(session: ConnectSession): AccountRecord | null {
+  override async existingFor(session: ConnectSession): Promise<AccountRecord | null> {
     return session.accountId ? this.accounts.findById(session.orgId, session.accountId) : null;
   }
 

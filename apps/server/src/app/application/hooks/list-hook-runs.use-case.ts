@@ -12,9 +12,13 @@ export interface ListHookRunsRequest {
 export class ListHookRunsUseCase {
   constructor(private readonly hookRuns: HookRunStorePort) {}
 
-  execute(request: ListHookRunsRequest): HookRunListResponse {
+  async execute(request: ListHookRunsRequest): Promise<HookRunListResponse> {
     return {
-      items: this.hookRuns.list(request.orgId, request.agentId, hookRunLimitOf(request.limit)),
+      items: await this.hookRuns.list(
+        request.orgId,
+        request.agentId,
+        hookRunLimitOf(request.limit),
+      ),
     };
   }
 }

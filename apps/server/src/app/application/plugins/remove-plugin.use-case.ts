@@ -18,11 +18,11 @@ export class RemovePluginUseCase {
   ) {}
 
   async execute(request: RemovePluginRequest): Promise<void> {
-    const current = this.plugins.findByName(request.orgId, request.name);
+    const current = await this.plugins.findByName(request.orgId, request.name);
     if (!current) {
       throw new PluginNotFoundException(request.name);
     }
-    this.plugins.delete(request.orgId, request.name);
+    await this.plugins.delete(request.orgId, request.name);
     rmSync(current.path, { recursive: true, force: true });
     if (request.deleteData === true) {
       rmSync(current.dataPath, { recursive: true, force: true });

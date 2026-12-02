@@ -19,11 +19,11 @@ export class ApprovePluginServerUseCase {
   ) {}
 
   async execute(request: ApprovePluginServerRequest): Promise<PluginRecordResponse> {
-    const current = this.plugins.findByName(request.orgId, request.name);
+    const current = await this.plugins.findByName(request.orgId, request.name);
     if (!current) {
       throw new PluginNotFoundException(request.name);
     }
-    this.plugins.approveServer(request.orgId, request.name, request.body.serverId);
+    await this.plugins.approveServer(request.orgId, request.name, request.body.serverId);
     await this.invalidate.execute({ orgId: request.orgId });
     const item = await toListItem(current);
     return { plugin: item.plugin };

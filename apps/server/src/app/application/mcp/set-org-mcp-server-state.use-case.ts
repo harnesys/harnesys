@@ -27,7 +27,7 @@ export class SetOrgMcpServerStateUseCase {
     if (scoped === undefined) {
       this.mcp.setEnabled(request.orgId, request.serverId, request.enabled);
     } else {
-      this.plugins.setServerDisabled(
+      await this.plugins.setServerDisabled(
         scoped.pluginName,
         scoped.serverId,
         request.orgId,

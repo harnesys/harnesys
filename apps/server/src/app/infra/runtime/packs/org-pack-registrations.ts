@@ -178,8 +178,8 @@ function shellRegistration(ctx: WireOrgPackContext) {
   const listRemoteHosts =
     hostConnections === undefined
       ? undefined
-      : () =>
-          hostConnections.list(ctx.deps.orgId).map((connection) => ({
+      : async () =>
+          (await hostConnections.list(ctx.deps.orgId)).map((connection) => ({
             name: connection.name,
             host: connection.transport.host,
             port: connection.transport.port,

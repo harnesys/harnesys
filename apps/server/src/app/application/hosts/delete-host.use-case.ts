@@ -47,7 +47,7 @@ export class DeleteHostUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(input.orgId);
     }
-    const connection = this.connections.findById(input.orgId, input.hostId);
+    const connection = await this.connections.findById(input.orgId, input.hostId);
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
@@ -62,8 +62,8 @@ export class DeleteHostUseCase {
       throw new HostUninstallRequiredException(connection.id);
     }
     await this.master.close(input.orgId, input.hostId);
-    this.connections.remove(input.orgId, input.hostId);
-    this.jobs.removeForHost(input.orgId, input.hostId);
+    await this.connections.remove(input.orgId, input.hostId);
+    await this.jobs.removeForHost(input.orgId, input.hostId);
     this.events.emitHostsChanged(input.orgId);
     await this.audit.append(
       input.orgId,

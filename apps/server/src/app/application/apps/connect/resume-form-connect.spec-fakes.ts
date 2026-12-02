@@ -264,8 +264,8 @@ class StubContext extends ConnectContextPort {
   poll = (): never => {
     throw new Error('not used');
   };
-  appFor = (): AppRecord | null => null;
-  existingFor = (): AccountRecord | null => null;
+  appFor = async (): Promise<AppRecord | null> => null;
+  existingFor = async (): Promise<AccountRecord | null> => null;
 }
 
 class StubFinalizer extends ConnectFinalizePort {

@@ -17,9 +17,9 @@ export class CreateDashboardUseCase {
     private readonly notifier: DashboardsNotifierPort,
   ) {}
 
-  execute(request: CreateDashboardRequest): { id: string } {
+  async execute(request: CreateDashboardRequest): Promise<{ id: string }> {
     const now = new Date().toISOString();
-    const record: DashboardRecord = this.store.insertDashboard({
+    const record: DashboardRecord = await this.store.insertDashboard({
       orgId: request.orgId,
       id: randomUUID(),
       name: request.body.name,

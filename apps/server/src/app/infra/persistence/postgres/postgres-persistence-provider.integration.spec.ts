@@ -1,99 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { Kysely, sql } from 'kysely';
-import type { AppConfig } from '../../../../config.schema.ts';
-import { AppConfigSchema } from '../../../../config.schema.ts';
+import { sql } from 'kysely';
 import type { OrgSession } from '../persistence-provider.ts';
-import type { OrgDB } from '../schema/org-db.ts';
-import { PostgresPersistenceProvider } from './postgres-persistence-provider.ts';
+import {
+  captureThrown,
+  insertEvent,
+  insertRun,
+  insertThread,
+  providerAt,
+  uniqueId,
+} from './postgres-persistence-provider.fixture.ts';
+import type { PostgresPersistenceProvider } from './postgres-persistence-provider.ts';
 
 const DATABASE_URL = process.env.DATABASE_URL?.trim() ?? '';
 const RUN_POSTGRES = /^postgres(ql)?:\/\//.test(DATABASE_URL);
 const describePostgres = RUN_POSTGRES ? describe : describe.skip;
-
-function configWith(databaseUrl: string): AppConfig {
-  return AppConfigSchema.parse({
-    server: {},
-    app: { name: 'Harnesys', version: 'test' },
-    storage: { mode: '', databaseUrl },
-  });
-}
-
-function providerAt(databaseUrl: string): PostgresPersistenceProvider {
-  return new PostgresPersistenceProvider(configWith(databaseUrl));
-}
-
-function now(): string {
-  return new Date().toISOString();
-}
-
-function uniqueId(label: string): string {
-  return `p3c2-${label}-${crypto.randomUUID()}`;
-}
-
-async function captureThrown(work: () => unknown): Promise<unknown> {
-  try {
-    await work();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
-
-async function insertThread(kysely: Kysely<OrgDB>, orgId: string, threadId: string): Promise<void> {
-  await kysely
-    .insertInto('threads')
-    .values({
-      id: threadId,
-      org_id: orgId,
-      title: 'P3c2 thread',
-      created_at: now(),
-      updated_at: now(),
-      last_read_at: now(),
-    })
-    .execute();
-}
-
-async function insertRun(
-  kysely: Kysely<OrgDB>,
-  orgId: string,
-  threadId: string,
-  runId: string,
-): Promise<void> {
-  await kysely
-    .insertInto('runs')
-    .values({
-      run_id: runId,
-      org_id: orgId,
-      thread_id: threadId,
-      agent_name: 'P3c2 agent',
-      status: 'queued',
-      wait_fire_at: 1_700_000_000_123,
-      created_at: now(),
-      updated_at: now(),
-    })
-    .execute();
-}
-
-async function insertEvent(
-  kysely: Kysely<OrgDB>,
-  orgId: string,
-  threadId: string,
-  runId: string,
-  timestamp: number,
-): Promise<void> {
-  await kysely
-    .insertInto('run_events')
-    .values({
-      org_id: orgId,
-      thread_id: threadId,
-      thread_seq: 1,
-      run_id: runId,
-      seq: 1,
-      type: 'message',
-      timestamp,
-    })
-    .execute();
-}
 
 describePostgres('PostgresPersistenceProvider against Postgres', () => {
   const createdOrgIds: string[] = [];
@@ -163,6 +83,10 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0020_run_snapshots_org_audit',
       '0021_model_quota_usage',
       '0022_runtime_aux',
+      '0023_hosts',
+      '0024_apps_browser',
+      '0025_plugins',
+      '0026_dashboards_hooks',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -170,7 +94,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(21);
+    expect(second.rows).toHaveLength(25);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -213,18 +137,41 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'source_write_leases',
           'org_config_revisions',
           'model_quota_windows',
-          'model_quota_reservations'
+          'model_quota_reservations',
+          'host_connections',
+          'host_jobs',
+          'apps',
+          'app_accounts',
+          'browser_credentials',
+          'browser_login_attempts',
+          'plugins',
+          'plugin_approvals',
+          'plugin_server_state',
+          'dashboards',
+          'dashboard_widgets',
+          'dashboard_widget_state',
+          'hook_runs'
         )
       ORDER BY table_name
     `.execute(session.kysely);
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       'agents',
+      'app_accounts',
+      'apps',
       'attachments',
       'board_rules',
       'board_statuses',
+      'browser_credentials',
+      'browser_login_attempts',
       'compaction_requests',
+      'dashboard_widget_state',
+      'dashboard_widgets',
+      'dashboards',
       'departments',
       'event_claims',
+      'hook_runs',
+      'host_connections',
+      'host_jobs',
       'issue_attachments',
       'issue_boards',
       'issue_comments',
@@ -238,6 +185,9 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'org_config_revisions',
       'org_schema_migrations',
       'org_ticket_keys',
+      'plugin_approvals',
+      'plugin_server_state',
+      'plugins',
       'run_events',
       'run_snapshots',
       'runs',
@@ -300,11 +250,31 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'issue_executions_org_correlation_unique',
           'issue_executions_run_idx',
           'agents_org_id_name_unique',
-          'departments_org_id_name_unique'
+          'departments_org_id_name_unique',
+          'run_snapshots_org_session_idx',
+          'org_audit_org_at_idx',
+          'org_audit_at_idx',
+          'model_quota_reservations_org_key_idx',
+          'compaction_requests_org_thread_idx',
+          'compaction_requests_org_run_idx',
+          'source_operation_grants_org_node',
+          'host_connections_org_name',
+          'host_jobs_org_idx',
+          'host_jobs_host_idx',
+          'host_jobs_org_host_running',
+          'apps_org_kind',
+          'app_accounts_org_kind',
+          'app_accounts_org_app',
+          'app_accounts_identity_unique',
+          'browser_credentials_org_name',
+          'browser_login_attempts_active_idx',
+          'plugins_org_id_name_unique',
+          'dashboard_widgets_org_dashboard_idx',
+          'hook_runs_agent_created_idx'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(43);
+    expect(indexes.rows).toHaveLength(63);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

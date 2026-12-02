@@ -17,9 +17,9 @@ interface SshTargetResolverDeps {
 export function sshTargetResolverOf(deps: SshTargetResolverDeps): SshTargetResolver {
   return async (name: string): Promise<ResolvedSshTarget | undefined> => {
     const requested = name.trim();
-    const connection = deps.connections
-      .list(deps.orgId)
-      .find((candidate) => candidate.name === requested);
+    const connection = (await deps.connections.list(deps.orgId)).find(
+      (candidate) => candidate.name === requested,
+    );
     if (connection === undefined) {
       return undefined;
     }

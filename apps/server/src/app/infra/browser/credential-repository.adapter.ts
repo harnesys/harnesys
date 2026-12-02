@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { BrowserCredentialStatus } from '@harnesys/contracts';
-import { and, eq, ne } from 'drizzle-orm';
+import type { Kysely, Selectable, Transaction } from 'kysely';
 import { BrowserCredentialValidationException } from '../../domain/browser/browser-credential.error.ts';
 import {
   type BrowserCredentialRecord,
@@ -8,44 +8,47 @@ import {
   type BrowserCredentialUpsert,
 } from '../../domain/browser/credential-repository.port.ts';
 import { isLockedOut, nextLockoutState } from '../../domain/browser/lockout.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { BROWSER_LOGIN_PREFIX } from '../../domain/secret/vault-keys.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  type BrowserCredentialRow,
-  browserCredentialsTable,
-} from '../org-sqlite/schema/browser-credentials.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { rowLocked } from '../persistence/row-lock.query.ts';
+import type { BrowserCredentialsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class BrowserCredentialRepositoryAdapter extends BrowserCredentialRepositoryPort {
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly provider: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
     private readonly secrets: SecretStorePort,
   ) {
     super();
   }
 
   async list(orgId: string): Promise<BrowserCredentialRecord[]> {
-    return this.withDb(orgId, (db) =>
-      db
-        .select()
-        .from(browserCredentialsTable)
-        .where(eq(browserCredentialsTable.orgId, orgId))
-        .all()
-        .map((row) => toRecord(row)),
-    );
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('browser_credentials')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map((row) => toRecord(row));
   }
 
   async get(orgId: string, id: string): Promise<BrowserCredentialRecord | null> {
-    return this.withDb(orgId, (db) => {
-      const row = db
-        .select()
-        .from(browserCredentialsTable)
-        .where(and(eq(browserCredentialsTable.orgId, orgId), eq(browserCredentialsTable.id, id)))
-        .get();
-      return row ? toRecord(row) : null;
-    });
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('browser_credentials')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row === undefined ? null : toRecord(row);
   }
 
   async put(
@@ -53,147 +56,195 @@ export class BrowserCredentialRepositoryAdapter extends BrowserCredentialReposit
     id: string,
     data: BrowserCredentialUpsert,
   ): Promise<BrowserCredentialRecord> {
-    return this.withDb(orgId, (db) => {
-      const existing = db
-        .select()
-        .from(browserCredentialsTable)
-        .where(and(eq(browserCredentialsTable.orgId, orgId), eq(browserCredentialsTable.id, id)))
-        .get();
-      const clash = db
-        .select({ id: browserCredentialsTable.id })
-        .from(browserCredentialsTable)
-        .where(
-          and(
-            eq(browserCredentialsTable.orgId, orgId),
-            eq(browserCredentialsTable.name, data.name),
-            ne(browserCredentialsTable.id, id),
-          ),
-        )
-        .get();
-      if (clash) {
+    const session = await this.provider.openOrg(orgId);
+    const writer = this.writer(orgId, session);
+    const existing = await writer
+      .selectFrom('browser_credentials')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    const clash = await writer
+      .selectFrom('browser_credentials')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .where('name', '=', data.name)
+      .where('id', '!=', id)
+      .executeTakeFirst();
+    if (clash !== undefined) {
+      throw new BrowserCredentialValidationException(
+        `name "${data.name}" is already used by another website login`,
+      );
+    }
+    const now = new Date().toISOString();
+    try {
+      if (existing !== undefined) {
+        const row = await writer
+          .updateTable('browser_credentials')
+          .set({ ...toUpdate(data), updated_at: now })
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw missingRow(id);
+        }
+        return toRecord(row);
+      }
+      const row = await writer
+        .insertInto('browser_credentials')
+        .values({
+          id,
+          org_id: orgId,
+          ...toUpdate(data),
+          status: 'unverified',
+          failure_count: 0,
+          locked_until: null,
+          last_login_at: null,
+          created_at: now,
+          updated_at: now,
+        })
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) {
+        throw missingRow(id);
+      }
+      return toRecord(row);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
         throw new BrowserCredentialValidationException(
           `name "${data.name}" is already used by another website login`,
         );
       }
-      const now = new Date().toISOString();
-      if (existing) {
-        db.update(browserCredentialsTable)
-          .set({ ...data, egressHosts: JSON.stringify(data.egressHosts), updatedAt: now })
-          .where(and(eq(browserCredentialsTable.orgId, orgId), eq(browserCredentialsTable.id, id)))
-          .run();
-        return readRow(db, id);
-      }
-      db.insert(browserCredentialsTable)
-        .values({
-          id,
-          orgId,
-          name: data.name,
-          loginUrl: data.loginUrl,
-          username: data.username,
-          usernameSelector: data.usernameSelector,
-          passwordSelector: data.passwordSelector,
-          submitSelector: data.submitSelector,
-          preLoginSelector: data.preLoginSelector,
-          successUrlPathPrefix: data.successUrlPathPrefix,
-          successCookieName: data.successCookieName,
-          successSelector: data.successSelector,
-          challengeCodeSelector: data.challengeCodeSelector,
-          challengeSubmitSelector: data.challengeSubmitSelector,
-          egressHosts: JSON.stringify(data.egressHosts),
-          status: 'unverified',
-          failureCount: 0,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-      return readRow(db, id);
-    });
+      throw error;
+    }
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    await this.withDb(orgId, (db) => {
-      db.delete(browserCredentialsTable)
-        .where(and(eq(browserCredentialsTable.orgId, orgId), eq(browserCredentialsTable.id, id)))
-        .run();
-      return null;
-    });
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .deleteFrom('browser_credentials')
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .execute();
     await this.secrets.delete(orgId, `${BROWSER_LOGIN_PREFIX}${id}`);
   }
 
   async recordResult(orgId: string, id: string, ok: boolean): Promise<BrowserCredentialRecord> {
-    const record = await this.get(orgId, id);
-    if (!record) {
-      return Promise.reject(new Error(`browser credential not found: ${id}`));
-    }
-    const now = new Date().toISOString();
-    return this.withDb(orgId, (db) => {
-      if (ok) {
-        db.update(browserCredentialsTable)
-          .set({
-            status: 'ok',
-            failureCount: 0,
-            lockedUntil: null,
-            lastLoginAt: now,
-            updatedAt: now,
-          })
-          .where(eq(browserCredentialsTable.id, id))
-          .run();
-      } else {
-        const next = nextLockoutState(record.failureCount, Date.now());
-        const stillLocked = isLockedOut({ lockedUntil: next.lockedUntil }, Date.now());
-        db.update(browserCredentialsTable)
-          .set({
-            status: stillLocked ? 'locked' : 'failing',
-            failureCount: next.failureCount,
-            lockedUntil: next.lockedUntil,
-            updatedAt: now,
-          })
-          .where(eq(browserCredentialsTable.id, id))
-          .run();
+    const session = await this.provider.openOrg(orgId);
+    return this.transactions.runInTransaction(orgId, async () => {
+      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const current = await rowLocked(
+        executor
+          .selectFrom('browser_credentials')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('id', '=', id),
+        session.dialect,
+      ).executeTakeFirst();
+      if (current === undefined) {
+        throw missingRow(id);
       }
-      const row = db
-        .select()
-        .from(browserCredentialsTable)
-        .where(eq(browserCredentialsTable.id, id))
-        .get();
-      return row === undefined
-        ? Promise.reject(new Error(`browser credential not found: ${id}`))
-        : toRecord(row);
+      const now = new Date().toISOString();
+      const next = ok
+        ? {
+            status: 'ok',
+            failure_count: 0,
+            locked_until: null,
+            last_login_at: now,
+            updated_at: now,
+          }
+        : (() => {
+            const lockout = nextLockoutState(current.failure_count, Date.now());
+            const stillLocked = isLockedOut({ lockedUntil: lockout.lockedUntil }, Date.now());
+            return {
+              status: stillLocked ? 'locked' : 'failing',
+              failure_count: lockout.failureCount,
+              locked_until: lockout.lockedUntil,
+              updated_at: now,
+            };
+          })();
+      const row = await executor
+        .updateTable('browser_credentials')
+        .set(next)
+        .where('org_id', '=', orgId)
+        .where('id', '=', id)
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) {
+        throw missingRow(id);
+      }
+      return toRecord(row);
     });
   }
 
   async resetStatus(orgId: string, id: string): Promise<BrowserCredentialRecord> {
-    return this.withDb(orgId, (db) => {
-      const now = new Date().toISOString();
-      db.update(browserCredentialsTable)
-        .set({ status: 'unverified', failureCount: 0, lockedUntil: null, updatedAt: now })
-        .where(and(eq(browserCredentialsTable.orgId, orgId), eq(browserCredentialsTable.id, id)))
-        .run();
-      return readRow(db, id);
-    });
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writer(orgId, session)
+      .updateTable('browser_credentials')
+      .set({
+        status: 'unverified',
+        failure_count: 0,
+        locked_until: null,
+        updated_at: new Date().toISOString(),
+      })
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw missingRow(id);
+    }
+    return toRecord(row);
   }
 
-  private withDb<T>(orgId: string, fn: (db: OrgSqliteDb) => T): T {
-    return withOrgSqlite(this.layout, orgId, fn);
+  private reader(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writer(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
-function readRow(db: OrgSqliteDb, id: string): BrowserCredentialRecord {
-  const row = db
-    .select()
-    .from(browserCredentialsTable)
-    .where(eq(browserCredentialsTable.id, id))
-    .get();
-  if (row === undefined) {
-    throw new BrowserCredentialValidationException(`browser credential row missing: ${id}`);
-  }
-  return toRecord(row);
+function toUpdate(
+  data: BrowserCredentialUpsert,
+): Omit<
+  BrowserCredentialsTable,
+  | 'id'
+  | 'org_id'
+  | 'status'
+  | 'failure_count'
+  | 'locked_until'
+  | 'last_login_at'
+  | 'created_at'
+  | 'updated_at'
+> {
+  return {
+    name: data.name,
+    login_url: data.loginUrl,
+    username: data.username,
+    username_selector: data.usernameSelector,
+    password_selector: data.passwordSelector,
+    submit_selector: data.submitSelector,
+    pre_login_selector: data.preLoginSelector,
+    success_url_path_prefix: data.successUrlPathPrefix,
+    success_cookie_name: data.successCookieName,
+    success_selector: data.successSelector,
+    challenge_code_selector: data.challengeCodeSelector,
+    challenge_submit_selector: data.challengeSubmitSelector,
+    egress_hosts: JSON.stringify(data.egressHosts),
+  };
 }
 
-function toRecord(row: BrowserCredentialRow): BrowserCredentialRecord {
+function missingRow(id: string): BrowserCredentialValidationException {
+  return new BrowserCredentialValidationException(`browser credential row missing: ${id}`);
+}
+
+function toRecord(row: Selectable<BrowserCredentialsTable>): BrowserCredentialRecord {
   let hosts: string[] = [];
   try {
-    const parsed: unknown = JSON.parse(row.egressHosts);
+    const parsed: unknown = JSON.parse(row.egress_hosts);
     if (Array.isArray(parsed)) {
       hosts = parsed.filter((entry): entry is string => typeof entry === 'string');
     }
@@ -202,25 +253,25 @@ function toRecord(row: BrowserCredentialRow): BrowserCredentialRecord {
   }
   return {
     id: row.id,
-    orgId: row.orgId,
+    orgId: row.org_id,
     name: row.name,
-    loginUrl: row.loginUrl,
+    loginUrl: row.login_url,
     username: row.username,
-    usernameSelector: row.usernameSelector,
-    passwordSelector: row.passwordSelector,
-    submitSelector: row.submitSelector,
-    preLoginSelector: row.preLoginSelector,
-    successUrlPathPrefix: row.successUrlPathPrefix,
-    successCookieName: row.successCookieName,
-    successSelector: row.successSelector,
-    challengeCodeSelector: row.challengeCodeSelector,
-    challengeSubmitSelector: row.challengeSubmitSelector,
+    usernameSelector: row.username_selector,
+    passwordSelector: row.password_selector,
+    submitSelector: row.submit_selector,
+    preLoginSelector: row.pre_login_selector,
+    successUrlPathPrefix: row.success_url_path_prefix,
+    successCookieName: row.success_cookie_name,
+    successSelector: row.success_selector,
+    challengeCodeSelector: row.challenge_code_selector,
+    challengeSubmitSelector: row.challenge_submit_selector,
     egressHosts: hosts,
     status: row.status as BrowserCredentialStatus,
-    failureCount: row.failureCount,
-    lockedUntil: row.lockedUntil,
-    lastLoginAt: row.lastLoginAt,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    failureCount: row.failure_count,
+    lockedUntil: row.locked_until,
+    lastLoginAt: row.last_login_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }

@@ -50,18 +50,18 @@ export class ProvisionFleetNodeUseCase {
     private readonly audit: OrgAudit,
   ) {}
 
-  execute(input: ProvisionFleetNodeInput): HostJob {
+  async execute(input: ProvisionFleetNodeInput): Promise<HostJob> {
     if (!authorize(input.principal, 'fleet.manage', { orgId: input.orgId })) {
       throw new ForbiddenException('fleet.manage capability is required');
     }
     this.assertRelay(input.orgId);
-    const connection = this.connections.findById(input.orgId, input.hostId);
+    const connection = await this.connections.findById(input.orgId, input.hostId);
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
     const choices = this.choicesOf(input, connection.name);
     const steps = provisionalSteps(choices, connection.facts);
-    const job = this.runner.start({
+    const job = await this.runner.start({
       orgId: input.orgId,
       hostId: input.hostId,
       kind: 'provision',
@@ -91,7 +91,7 @@ export class ProvisionFleetNodeUseCase {
     input: ProvisionFleetNodeInput,
     control: HostJobRunControl,
   ): Promise<void> {
-    const connection = this.connections.findById(input.orgId, input.hostId);
+    const connection = await this.connections.findById(input.orgId, input.hostId);
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
@@ -131,7 +131,7 @@ export class ProvisionFleetNodeUseCase {
     }
   }
 
-  private settle(input: ProvisionFleetNodeInput, job: HostJob): void {
+  private async settle(input: ProvisionFleetNodeInput, job: HostJob): Promise<void> {
     this.events.emitHostsChanged(input.orgId);
     void this.audit
       .append(

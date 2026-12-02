@@ -28,8 +28,8 @@ export class UpdateAccountUseCase {
     private readonly events: AccountEventPort,
   ) {}
 
-  execute(request: UpdateAccountRequest): { account: AccountView } {
-    const record = this.accounts.findById(request.orgId, request.accountId);
+  async execute(request: UpdateAccountRequest): Promise<{ account: AccountView }> {
+    const record = await this.accounts.findById(request.orgId, request.accountId);
     if (!record) {
       throw new AccountNotFoundException(request.accountId);
     }
@@ -40,7 +40,7 @@ export class UpdateAccountUseCase {
     const patch = request.config
       ? resolveEditablePatch(module.descriptor.inputs, request.config).values
       : {};
-    const updated = this.accounts.update(request.orgId, record.id, {
+    const updated = await this.accounts.update(request.orgId, record.id, {
       label: request.label?.trim() || record.label,
       config: { ...record.config, ...patch },
       updatedAt: isoNow(this.clock.now()),

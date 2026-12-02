@@ -194,21 +194,26 @@ export class LspAdapter extends LspPort {
   private async resolveServers(orgId: string): Promise<ResolvedLspServer[]> {
     const file = readOrgLspFile(this.layout.lspConfigPath(orgId));
     const disabled = new Set(
-      this.plugins
-        .listDisabledServers(orgId)
-        .map((entry) => `plugin:${entry.pluginName}:${entry.serverId}`),
+      (await this.plugins.listDisabledServers(orgId)).map(
+        (entry) => `plugin:${entry.pluginName}:${entry.serverId}`,
+      ),
     );
     const bundle = await this.runtime.bundle(orgId);
-    return resolveLspServers(
-      file.servers,
-      bundle.lspServers.filter((entry) => this.isApproved(orgId, entry)),
-      disabled,
-    );
+    const approved = [];
+    for (const entry of bundle.lspServers) {
+      if (await this.isApproved(orgId, entry)) {
+        approved.push(entry);
+      }
+    }
+    return resolveLspServers(file.servers, approved, disabled);
   }
 
-  private isApproved(orgId: string, entry: { plugin: string; serverId: string }): boolean {
+  private async isApproved(
+    orgId: string,
+    entry: { plugin: string; serverId: string },
+  ): Promise<boolean> {
     const rawId = entry.serverId.split(':').slice(2).join(':');
-    return this.plugins.approvals(orgId, entry.plugin).includes(rawId);
+    return (await this.plugins.approvals(orgId, entry.plugin)).includes(rawId);
   }
 }
 

@@ -61,7 +61,7 @@ export class SshMasterAdapter extends SshMasterPort {
     if (existing?.inflight) {
       return existing.inflight;
     }
-    const connection = this.connections.findById(orgId, connectionId);
+    const connection = await this.connections.findById(orgId, connectionId);
     if (connection === null) {
       throw new HostNotFoundException(connectionId);
     }
@@ -91,12 +91,12 @@ export class SshMasterAdapter extends SshMasterPort {
     );
   }
 
-  status(orgId: string, connectionId: string): HostConnectionStatus {
+  async status(orgId: string, connectionId: string): Promise<HostConnectionStatus> {
     const entry = this.masters.get(`${orgId}:${connectionId}`);
     if (entry !== undefined) {
       return entry.status;
     }
-    return this.connections.findById(orgId, connectionId)?.status ?? { state: 'idle' };
+    return (await this.connections.findById(orgId, connectionId))?.status ?? { state: 'idle' };
   }
 
   async close(orgId: string, connectionId: string): Promise<void> {
@@ -112,8 +112,8 @@ export class SshMasterAdapter extends SshMasterPort {
       await entry.inflight.catch(() => undefined);
     }
     await this.exitMaster(entry.info.controlPath, entry.destination);
-    if (this.connections.findById(orgId, connectionId) !== null) {
-      this.setStatus(entry, { state: 'idle', checkedAt: new Date().toISOString() });
+    if ((await this.connections.findById(orgId, connectionId)) !== null) {
+      await this.setStatus(entry, { state: 'idle', checkedAt: new Date().toISOString() });
     }
   }
 
@@ -156,7 +156,7 @@ export class SshMasterAdapter extends SshMasterPort {
       tunnel = masterTunnelFor(connection, masterRelayPort(this.machine.get().listen));
     } catch (error) {
       const failure = toFailure(error, transport);
-      this.fail(entry, failure);
+      await this.fail(entry, failure);
       throw failure;
     }
     const wantsTunnel = tunnel !== undefined;
@@ -165,7 +165,7 @@ export class SshMasterAdapter extends SshMasterPort {
       return reused;
     }
     rmSync(entry.info.controlPath, { force: true });
-    this.setStatus(entry, { state: 'connecting' });
+    await this.setStatus(entry, { state: 'connecting' });
     try {
       await runMasterHandshake(
         { layout: this.layout, secrets: this.secrets, trust: this.trust },
@@ -181,7 +181,7 @@ export class SshMasterAdapter extends SshMasterPort {
         throw error;
       }
       const failure = toFailure(error, transport);
-      this.fail(entry, failure);
+      await this.fail(entry, failure);
       throw failure;
     }
     if (!this.isCurrent(entry)) {
@@ -189,7 +189,7 @@ export class SshMasterAdapter extends SshMasterPort {
       throw this.closedConnection();
     }
     entry.tunnel = wantsTunnel;
-    this.setStatus(entry, connectedStatus());
+    await this.setStatus(entry, connectedStatus());
     this.startSupervisor(entry, connection, transport);
     return entry.info;
   }
@@ -211,7 +211,7 @@ export class SshMasterAdapter extends SshMasterPort {
       return null;
     }
     if (entry.status.state !== 'connected') {
-      this.setStatus(entry, connectedStatus());
+      await this.setStatus(entry, connectedStatus());
     }
     this.startSupervisor(entry, connection, transport);
     return entry.info;
@@ -293,7 +293,7 @@ export class SshMasterAdapter extends SshMasterPort {
     });
   }
 
-  private fail(entry: MasterEntry, failure: HostConnectionException): void {
+  private async fail(entry: MasterEntry, failure: HostConnectionException): Promise<void> {
     this.logger.warn(
       {
         orgId: entry.orgId,
@@ -303,7 +303,7 @@ export class SshMasterAdapter extends SshMasterPort {
       },
       'ssh master connection failed',
     );
-    this.setStatus(entry, {
+    await this.setStatus(entry, {
       state: 'error',
       code: failure.code,
       message: failure.message,
@@ -311,9 +311,9 @@ export class SshMasterAdapter extends SshMasterPort {
     });
   }
 
-  private setStatus(entry: MasterEntry, status: HostConnectionStatus): void {
+  private async setStatus(entry: MasterEntry, status: HostConnectionStatus): Promise<void> {
     entry.status = status;
-    this.connections.setStatus(entry.orgId, entry.connectionId, status);
+    await this.connections.setStatus(entry.orgId, entry.connectionId, status);
     for (const listener of [...this.listeners]) {
       try {
         listener(entry.orgId, entry.connectionId, status);

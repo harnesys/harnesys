@@ -22,7 +22,7 @@ export class UpdatePluginUseCase {
   ) {}
 
   async execute(request: UpdatePluginRequest): Promise<PluginMutationResponse> {
-    const current = this.plugins.findByName(request.orgId, request.name);
+    const current = await this.plugins.findByName(request.orgId, request.name);
     if (!current) {
       throw new PluginNotFoundException(request.name);
     }
@@ -35,7 +35,7 @@ export class UpdatePluginUseCase {
             ...(ref !== undefined && ref.length > 0 ? { ref } : {}),
           })
         ).revision;
-    const updated = this.plugins.upsert({
+    const updated = await this.plugins.upsert({
       ...current,
       revision,
       updatedAt: new Date().toISOString(),

@@ -59,7 +59,7 @@ export class HostKeyTrustAdapter extends HostKeyTrustPort {
   }
 
   async knownHostsPath(orgId: string, connectionId: string): Promise<string> {
-    const connection = this.connections.findById(orgId, connectionId);
+    const connection = await this.connections.findById(orgId, connectionId);
     if (connection === null) {
       throw new HostNotFoundException(connectionId);
     }

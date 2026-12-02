@@ -10,6 +10,9 @@ import { RemovePluginUseCase } from '../../application/plugins/remove-plugin.use
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PluginRegistriesPort } from '../../domain/plugin/plugin-registries.port.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { PluginRegistryAdapter } from './plugin-registry.adapter.ts';
 
 describe('plugins install/list/remove', () => {
@@ -28,7 +31,11 @@ describe('plugins install/list/remove', () => {
     const layout = createLayout(home);
     layout.ensureOrgDir(orgId);
 
-    const registry = new PluginRegistryAdapter(layout);
+    const provider = new SqlitePersistenceProvider(layout);
+    const registry = new PluginRegistryAdapter(
+      provider,
+      new OrgTransactionStore(provider, new RecordingLogger()),
+    );
     const list = new ListPluginsUseCase(registry);
     const install = new InstallPluginUseCase(registry, fakeRegistries(), layout, fakeInvalidate());
     const remove = new RemovePluginUseCase(registry, fakeInvalidate());

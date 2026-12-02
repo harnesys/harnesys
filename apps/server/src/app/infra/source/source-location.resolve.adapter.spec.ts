@@ -26,7 +26,7 @@ const HOME = tempHome('source-location');
 const BASE = mkdtempSync(join(tmpdir(), 'harnesys-source-location-data-'));
 
 function connectionPort(): HostConnectionRepositoryPort {
-  const port: Pick<HostConnectionRepositoryPort, 'findById'> = { findById: () => null };
+  const port: Pick<HostConnectionRepositoryPort, 'findById'> = { findById: async () => null };
   return port as HostConnectionRepositoryPort;
 }
 

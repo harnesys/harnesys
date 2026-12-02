@@ -30,9 +30,9 @@ export interface HostJobRunControl {
   readonly hostId: string;
   readonly jobId: string;
   steps(): HostJobStep[];
-  setStep(id: string, state: HostJobStepState, detail?: string): void;
-  replaceSteps(steps: HostJobStep[]): void;
-  log(text: string): void;
+  setStep(id: string, state: HostJobStepState, detail?: string): Promise<void>;
+  replaceSteps(steps: HostJobStep[]): Promise<void>;
+  log(text: string): Promise<void>;
 }
 
 export interface ProvisionEngineInput {
@@ -87,7 +87,7 @@ export interface StartHostJobInput {
   resumeStepId: string;
   resumeAllowed?(job: HostJob): boolean;
   execute(control: HostJobRunControl): Promise<void>;
-  onSettled?(job: HostJob): void;
+  onSettled?(job: HostJob): void | Promise<void>;
 }
 
 export interface GetHostJobInput {
@@ -114,31 +114,21 @@ export class HostJobRunner {
     private readonly events: HostEventsPort,
   ) {}
 
-  start(input: StartHostJobInput): HostJob {
-    const latest = this.jobs.latestForHost(input.orgId, input.hostId);
-    if (latest?.state === 'running') {
-      throw new HostJobActiveException(input.hostId, latest.id);
+  async start(input: StartHostJobInput): Promise<HostJob> {
+    const claimed = await this.jobs.claim({
+      id: randomUUID(),
+      orgId: input.orgId,
+      hostId: input.hostId,
+      kind: input.kind,
+      steps: input.steps,
+      startedAt: new Date().toISOString(),
+      resumeStepId: input.resumeStepId,
+      ...(input.resumeAllowed === undefined ? {} : { resumeAllowed: input.resumeAllowed }),
+    });
+    if (claimed.active) {
+      throw new HostJobActiveException(input.hostId, claimed.job.id);
     }
-    const resume =
-      latest !== null &&
-      latest.state === 'failed' &&
-      latest.kind === input.kind &&
-      latest.steps.some((step) => step.id === input.resumeStepId) &&
-      (input.resumeAllowed?.(latest) ?? true);
-    const job = resume
-      ? this.jobs.update(input.orgId, latest.id, {
-          state: 'running',
-          error: null,
-          startedAt: new Date().toISOString(),
-          finishedAt: null,
-        })
-      : this.jobs.create(input.orgId, {
-          id: randomUUID(),
-          hostId: input.hostId,
-          kind: input.kind,
-          steps: input.steps,
-          startedAt: new Date().toISOString(),
-        });
+    const job = claimed.job;
     this.events.emitJobChanged(input.orgId, input.hostId, job.id, job.seq);
     const control = new JobControl(
       this.jobs,
@@ -153,11 +143,11 @@ export class HostJobRunner {
     return job;
   }
 
-  getJob(input: GetHostJobInput): HostJob {
+  async getJob(input: GetHostJobInput): Promise<HostJob> {
     if (!authorize(input.principal, 'fleet.read', { orgId: input.orgId })) {
       throw new ForbiddenException('fleet.read capability is required');
     }
-    const job = this.jobs.get(input.orgId, input.jobId);
+    const job = await this.jobs.get(input.orgId, input.jobId);
     if (job === null || job.hostId !== input.hostId) {
       throw new HostJobNotFoundException(input.jobId);
     }
@@ -170,31 +160,31 @@ export class HostJobRunner {
   private async run(input: StartHostJobInput, control: JobControl): Promise<void> {
     try {
       await input.execute(control);
-      const job = this.jobs.update(input.orgId, control.jobId, {
+      const job = await this.jobs.update(input.orgId, control.jobId, {
         state: 'succeeded',
         finishedAt: new Date().toISOString(),
         error: null,
       });
       this.events.emitJobChanged(input.orgId, input.hostId, job.id, job.seq);
-      this.settle(input, job);
+      await this.settle(input, job);
     } catch (error) {
       const message = sanitizeSshText(errorMessage(error)).slice(0, HOST_JOB_ERROR_LIMIT);
-      control.log(`Job failed: ${message}`);
-      const job = this.jobs.update(input.orgId, control.jobId, {
+      await control.log(`Job failed: ${message}`);
+      const job = await this.jobs.update(input.orgId, control.jobId, {
         state: 'failed',
         steps: control.failRunning(),
         error: message,
         finishedAt: new Date().toISOString(),
       });
       this.events.emitJobChanged(input.orgId, input.hostId, job.id, job.seq);
-      this.settle(input, job);
+      await this.settle(input, job);
     }
   }
 
-  private settle(input: StartHostJobInput, job: HostJob): void {
+  private async settle(input: StartHostJobInput, job: HostJob): Promise<void> {
     this.batches.delete(job.id);
     try {
-      input.onSettled?.(job);
+      await input.onSettled?.(job);
     } catch {}
   }
 
@@ -242,7 +232,7 @@ class JobControl implements HostJobRunControl {
     return [...this.stepsValue];
   }
 
-  setStep(id: string, state: HostJobStepState, detail?: string): void {
+  async setStep(id: string, state: HostJobStepState, detail?: string): Promise<void> {
     const next = this.stepsValue.map((step) =>
       step.id === id
         ? {
@@ -252,21 +242,21 @@ class JobControl implements HostJobRunControl {
           }
         : step,
     );
-    this.replaceSteps(next);
+    await this.replaceSteps(next);
   }
 
-  replaceSteps(steps: HostJobStep[]): void {
+  async replaceSteps(steps: HostJobStep[]): Promise<void> {
     this.stepsValue = steps;
-    const job = this.jobs.update(this.orgId, this.jobId, { steps });
+    const job = await this.jobs.update(this.orgId, this.jobId, { steps });
     this.events.emitJobChanged(this.orgId, this.hostId, job.id, job.seq);
   }
 
-  log(text: string): void {
+  async log(text: string): Promise<void> {
     const chunk = normalizeLogChunk(text);
     if (chunk === '') {
       return;
     }
-    const job = this.jobs.appendLog(this.orgId, this.jobId, chunk);
+    const job = await this.jobs.appendLog(this.orgId, this.jobId, chunk);
     this.record(job.seq, chunk);
     this.events.emitJobChanged(this.orgId, this.hostId, job.id, job.seq);
   }

@@ -69,7 +69,7 @@ export async function runUpdateJob(
   }
   const home = facts.home;
   if (!stepIsDone(input.control, 'install')) {
-    beginStep(input.control, 'install', 'Install the relay version');
+    await beginStep(input.control, 'install', 'Install the relay version');
     const env: Record<string, string> = {
       ...fleetEnv(home),
       HARNESYS_VERSION: APP_VERSION,
@@ -86,11 +86,13 @@ export async function runUpdateJob(
           version: APP_VERSION,
           facts,
           localDir,
-          log: (line) => input.control.log(line),
+          log: async (line) => {
+            await input.control.log(line);
+          },
         });
-        input.control.log(`Uploaded ${files.length} release files to ${localDir}.`);
+        await input.control.log(`Uploaded ${files.length} release files to ${localDir}.`);
       } catch (error) {
-        failStep(
+        await failStep(
           input.control,
           'install',
           error instanceof Error && error.message.trim() !== ''
@@ -109,13 +111,13 @@ export async function runUpdateJob(
       exec: deps.exec,
       command: { argv: command.argv, stdin: command.stdin, timeoutMs: INSTALL_TIMEOUT_MS },
     });
-    finishStep(input.control, 'install', `Installed ${APP_VERSION}.`);
+    await finishStep(input.control, 'install', `Installed ${APP_VERSION}.`);
   }
   if (!stepIsDone(input.control, 'service')) {
     await restartService(input, deps, 'service', 'Restart the worker service');
   }
   if (!stepIsDone(input.control, 'await-node')) {
-    beginStep(input.control, 'await-node', 'Wait for the node to come online');
+    await beginStep(input.control, 'await-node', 'Wait for the node to come online');
     const nodeId = await waitForPeer({
       orgId: input.orgId,
       nodeId: input.connection.nodeId,
@@ -123,16 +125,16 @@ export async function runUpdateJob(
       hub: deps.hub,
       events: deps.fleetEvents,
       timeoutMs: AWAIT_NODE_TIMEOUT_MS,
-    }).catch((error: unknown) => {
-      failStep(
+    }).catch(async (error: unknown) => {
+      await failStep(
         input.control,
         'await-node',
         error instanceof Error ? error.message : 'The node did not reconnect.',
       );
     });
-    finishStep(input.control, 'await-node', `Node ${nodeId} is online.`);
+    await finishStep(input.control, 'await-node', `Node ${nodeId} is online.`);
   }
-  deps.connections.setFleet(input.orgId, input.hostId, {
+  await deps.connections.setFleet(input.orgId, input.hostId, {
     ...fleet,
     installedVersion: APP_VERSION,
   });
@@ -181,11 +183,11 @@ async function removeServiceStep(
   }
   const unit = unitFor(input.connection, home);
   if (unit === null || unit.manager === 'manual' || unit.removeScript === undefined) {
-    input.control.setStep('service', 'skipped', 'No installed service unit was recorded.');
-    input.control.log('No installed service unit was recorded.');
+    await input.control.setStep('service', 'skipped', 'No installed service unit was recorded.');
+    await input.control.log('No installed service unit was recorded.');
     return;
   }
-  beginStep(input.control, 'service', 'Stop and remove the worker service');
+  await beginStep(input.control, 'service', 'Stop and remove the worker service');
   await runServiceScript({
     orgId: input.orgId,
     hostId: input.hostId,
@@ -196,7 +198,7 @@ async function removeServiceStep(
     script: unit.removeScript,
     allowSudoRetry: unit.manager === 'systemd-system',
   });
-  finishStep(input.control, 'service', 'The worker service is removed.');
+  await finishStep(input.control, 'service', 'The worker service is removed.');
 }
 
 async function removeBinariesStep(
@@ -207,13 +209,13 @@ async function removeBinariesStep(
   if (stepIsDone(input.control, 'binaries')) {
     return;
   }
-  beginStep(input.control, 'binaries', 'Remove the worker binaries');
+  await beginStep(input.control, 'binaries', 'Remove the worker binaries');
   const prefix = prefixFor(input.connection, home);
   let script = '';
   try {
     script = binariesScript(prefix);
   } catch (error) {
-    failStep(
+    await failStep(
       input.control,
       'binaries',
       error instanceof Error && error.message.trim() !== ''
@@ -230,7 +232,7 @@ async function removeBinariesStep(
     exec: deps.exec,
     command: { script, timeoutMs: 60_000 },
   });
-  finishStep(input.control, 'binaries', `Removed the binaries from ${prefix}.`);
+  await finishStep(input.control, 'binaries', `Removed the binaries from ${prefix}.`);
 }
 
 async function removeDataStep(
@@ -245,7 +247,7 @@ async function removeDataStep(
   ) {
     return;
   }
-  beginStep(input.control, 'data', 'Remove the worker data home');
+  await beginStep(input.control, 'data', 'Remove the worker data home');
   await runStepCommand({
     orgId: input.orgId,
     hostId: input.hostId,
@@ -255,7 +257,7 @@ async function removeDataStep(
     exec: deps.exec,
     command: { script: dataHomeScript(home), timeoutMs: 60_000 },
   });
-  finishStep(input.control, 'data', `Removed ${hostDataHome(home)}.`);
+  await finishStep(input.control, 'data', `Removed ${hostDataHome(home)}.`);
 }
 
 async function dropTunnelStep(
@@ -265,11 +267,11 @@ async function dropTunnelStep(
   if (stepIsDone(input.control, 'tunnel')) {
     return;
   }
-  beginStep(input.control, 'tunnel', 'Drop the relay tunnel');
-  deps.connections.setFleet(input.orgId, input.hostId, null);
+  await beginStep(input.control, 'tunnel', 'Drop the relay tunnel');
+  await deps.connections.setFleet(input.orgId, input.hostId, null);
   deps.events.emitHostsChanged(input.orgId);
   await deps.master.close(input.orgId, input.hostId).catch(() => undefined);
-  finishStep(input.control, 'tunnel', 'The tunnel is closed.');
+  await finishStep(input.control, 'tunnel', 'The tunnel is closed.');
 }
 
 async function restartService(
@@ -287,11 +289,11 @@ async function restartService(
     throw new HostNotFleetNodeException(input.connection.id);
   }
   if (unit.manager === 'manual') {
-    input.control.setStep(stepId, 'done', 'Manual service mode.');
-    input.control.log(`Restart the worker manually:\n${unit.content}`);
+    await input.control.setStep(stepId, 'done', 'Manual service mode.');
+    await input.control.log(`Restart the worker manually:\n${unit.content}`);
     return;
   }
-  beginStep(input.control, stepId, label);
+  await beginStep(input.control, stepId, label);
   await runServiceScript({
     orgId: input.orgId,
     hostId: input.hostId,
@@ -302,7 +304,7 @@ async function restartService(
     script: unit.restartScript,
     allowSudoRetry: unit.manager === 'systemd-system',
   });
-  finishStep(input.control, stepId, 'The worker service is running.');
+  await finishStep(input.control, stepId, 'The worker service is running.');
 }
 
 async function removeLinkedNode(
@@ -314,10 +316,10 @@ async function removeLinkedNode(
   }
   const nodeId = input.connection.nodeId;
   if (nodeId === null) {
-    skipStep(input.control, 'node', 'The host has no linked fleet node.');
+    await skipStep(input.control, 'node', 'The host has no linked fleet node.');
     return;
   }
-  beginStep(input.control, 'node', 'Remove the fleet node');
+  await beginStep(input.control, 'node', 'Remove the fleet node');
   const node = await deps.nodes.findById(input.orgId, nodeId);
   if (node !== null) {
     await deps.removeNode.execute({
@@ -326,16 +328,20 @@ async function removeLinkedNode(
       nodeId,
     });
   }
-  deps.connections.setNodeId(input.orgId, input.hostId, null);
-  finishStep(
+  await deps.connections.setNodeId(input.orgId, input.hostId, null);
+  await finishStep(
     input.control,
     'node',
     node === null ? 'The fleet node was already removed.' : `Removed node ${nodeId}.`,
   );
 }
 
-function failStep(control: HostJobRunControl, stepId: string, message: string): never {
-  control.setStep(stepId, 'failed', message);
-  control.log(message);
+async function failStep(
+  control: HostJobRunControl,
+  stepId: string,
+  message: string,
+): Promise<never> {
+  await control.setStep(stepId, 'failed', message);
+  await control.log(message);
   throw new HostStepError(stepId, message);
 }

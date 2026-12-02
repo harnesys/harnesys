@@ -23,14 +23,18 @@ const INVITE_TTL_MIN = 15;
 export async function runTunnel(step: TunnelStep, context: ProvisionStepContext): Promise<void> {
   const link = context.plan.find((candidate): candidate is LinkStep => candidate.kind === 'link');
   if (link === undefined) {
-    failStep(context, step.id, 'The plan has no link step to carry the fleet configuration.');
+    return await failStep(
+      context,
+      step.id,
+      'The plan has no link step to carry the fleet configuration.',
+    );
   }
-  beginStep(context.control, step.id, step.label);
+  await beginStep(context.control, step.id, step.label);
   const fleet = { ...link.fleet, connectivity: 'tunnel' as const, tunnelPort: step.tunnelPort };
-  context.connections.setFleet(context.orgId, context.hostId, fleet);
+  await context.connections.setFleet(context.orgId, context.hostId, fleet);
   context.events.emitHostsChanged(context.orgId);
   await ensureMaster(context, step.id);
-  finishStep(
+  await finishStep(
     context.control,
     step.id,
     `The relay opened a reverse tunnel on port ${step.tunnelPort}.`,
@@ -42,7 +46,7 @@ export async function runPair(
   context: ProvisionStepContext,
   state: ProvisionRunState,
 ): Promise<void> {
-  beginStep(context.control, step.id, step.label);
+  await beginStep(context.control, step.id, step.label);
   const invite = context.invite.execute({
     orgId: context.orgId,
     nodeName: context.connection.name,
@@ -79,7 +83,7 @@ export async function runPair(
     logStdout: false,
   });
   state.nodeId = nodeIdOf(result.stdout) ?? state.nodeId;
-  finishStep(context.control, step.id, 'The worker accepted the one-time invite.');
+  await finishStep(context.control, step.id, 'The worker accepted the one-time invite.');
 }
 
 export async function runAwaitNode(
@@ -87,7 +91,7 @@ export async function runAwaitNode(
   context: ProvisionStepContext,
   state: ProvisionRunState,
 ): Promise<void> {
-  beginStep(context.control, step.id, step.label);
+  await beginStep(context.control, step.id, step.label);
   try {
     state.nodeId = await waitForPeer({
       orgId: context.orgId,
@@ -98,13 +102,13 @@ export async function runAwaitNode(
       timeoutMs: step.timeoutMs,
     });
   } catch (error) {
-    failStep(
+    await failStep(
       context,
       step.id,
       error instanceof Error ? error.message : 'The node did not connect.',
     );
   }
-  finishStep(context.control, step.id, `Node ${state.nodeId} is online.`);
+  await finishStep(context.control, step.id, `Node ${state.nodeId} is online.`);
 }
 
 export async function runLink(
@@ -112,14 +116,19 @@ export async function runLink(
   context: ProvisionStepContext,
   state: ProvisionRunState,
 ): Promise<void> {
-  beginStep(context.control, step.id, step.label);
-  if (state.nodeId === null) {
-    failStep(context, step.id, 'The fleet node id is unknown; the pair step did not resolve it.');
+  await beginStep(context.control, step.id, step.label);
+  const nodeId = state.nodeId;
+  if (nodeId === null) {
+    return await failStep(
+      context,
+      step.id,
+      'The fleet node id is unknown; the pair step did not resolve it.',
+    );
   }
-  context.connections.setNodeId(context.orgId, context.hostId, state.nodeId);
-  context.connections.setFleet(context.orgId, context.hostId, step.fleet);
+  await context.connections.setNodeId(context.orgId, context.hostId, nodeId);
+  await context.connections.setFleet(context.orgId, context.hostId, step.fleet);
   context.events.emitHostsChanged(context.orgId);
-  finishStep(context.control, step.id, `Linked the host to node ${state.nodeId}.`);
+  await finishStep(context.control, step.id, `Linked the host to node ${nodeId}.`);
 }
 
 export async function runMigrateSources(
@@ -127,19 +136,23 @@ export async function runMigrateSources(
   context: ProvisionStepContext,
   state: ProvisionRunState,
 ): Promise<void> {
-  if (state.nodeId === null) {
-    failStep(context, step.id, 'The fleet node id is unknown; sources cannot be migrated.');
-  }
   const nodeId = state.nodeId;
+  if (nodeId === null) {
+    return await failStep(
+      context,
+      step.id,
+      'The fleet node id is unknown; sources cannot be migrated.',
+    );
+  }
   const sources = (await context.sources.list(context.orgId)).filter(
     (source) =>
       source.distribution.kind === 'ssh' && source.distribution.connectionId === context.hostId,
   );
   if (sources.length === 0) {
-    skipStep(context.control, step.id, 'No SSH sources are attached to this host.');
+    await skipStep(context.control, step.id, 'No SSH sources are attached to this host.');
     return;
   }
-  beginStep(context.control, step.id, step.label);
+  await beginStep(context.control, step.id, step.label);
   for (const source of sources) {
     if (source.distribution.kind !== 'ssh') {
       continue;
@@ -184,7 +197,7 @@ export async function runMigrateSources(
     }
     context.registryEvents.emit({ orgId: context.orgId, sourceId: source.id });
   }
-  finishStep(
+  await finishStep(
     context.control,
     step.id,
     `Moved ${sources.length} SSH source${sources.length === 1 ? '' : 's'} to node ${nodeId}.`,

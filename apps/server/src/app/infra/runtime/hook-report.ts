@@ -8,7 +8,7 @@ export function createHookReport(input: {
 }): (report: HookRunReport) => void {
   return (report: HookRunReport): void => {
     try {
-      input.hookRuns.record(input.orgId, {
+      const recorded = input.hookRuns.record(input.orgId, {
         agentId: report.agentId ?? '',
         hookId: report.hookId,
         event: report.event,
@@ -21,6 +21,7 @@ export function createHookReport(input: {
         ...(report.runId !== undefined ? { runId: report.runId } : {}),
         ...(report.threadId !== undefined ? { threadId: report.threadId } : {}),
       });
+      void recorded.catch(() => undefined);
     } catch {
       // запись в hook_runs не должна ронять прогон
     }

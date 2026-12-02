@@ -46,7 +46,7 @@ export class PollConnectUseCase {
       return 'terminal';
     }
     try {
-      const app = this.context.appFor(session);
+      const app = await this.context.appFor(session);
       const appModule = app ? this.registry.appKind(app.kind) : null;
       const step = await module.connect.poll(
         this.context.poll({
@@ -54,7 +54,7 @@ export class PollConnectUseCase {
           module,
           app,
           appModule,
-          existing: this.context.existingFor(session),
+          existing: await this.context.existingFor(session),
           providerState: session.providerState,
         }),
       );
@@ -91,7 +91,7 @@ export class PollConnectUseCase {
       module,
       app,
       result,
-      existing: this.context.existingFor(session),
+      existing: await this.context.existingFor(session),
       inputs: session.inputs,
     });
     session.status = 'completed';

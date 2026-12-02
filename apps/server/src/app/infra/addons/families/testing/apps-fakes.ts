@@ -7,26 +7,26 @@ import { OWNER } from './fakes.ts';
 
 export class FakeAccountRepository extends AccountRepositoryPort {
   records: AccountRecord[] = [];
-  override list(): AccountRecord[] {
+  override async list(): Promise<AccountRecord[]> {
     return this.records;
   }
-  override listByKind(orgId: string, kind: string): AccountRecord[] {
+  override async listByKind(orgId: string, kind: string): Promise<AccountRecord[]> {
     return this.records.filter((record) => record.orgId === orgId && record.kind === kind);
   }
-  override listByApp(orgId: string, appId: string): AccountRecord[] {
+  override async listByApp(orgId: string, appId: string): Promise<AccountRecord[]> {
     return this.records.filter((record) => record.orgId === orgId && record.appId === appId);
   }
-  override findById(orgId: string, accountId: string): AccountRecord | null {
+  override async findById(orgId: string, accountId: string): Promise<AccountRecord | null> {
     return this.records.find((record) => record.orgId === orgId && record.id === accountId) ?? null;
   }
-  override findByIdentity(): AccountRecord | null {
+  override async findByIdentity(): Promise<AccountRecord | null> {
     return null;
   }
-  override insert(): void {}
-  override update(): AccountRecord {
+  override async insert(): Promise<void> {}
+  override async update(): Promise<AccountRecord> {
     throw new Error('not needed');
   }
-  override remove(): void {}
+  override async remove(): Promise<void> {}
 }
 
 interface HolderRegistration {

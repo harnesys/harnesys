@@ -1,145 +1,150 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq } from 'drizzle-orm';
+import type { Kysely, Transaction } from 'kysely';
 import { AccountNotFoundException } from '../../domain/apps/errors.ts';
 import {
   type AccountIdentity,
   AccountRepositoryPort,
 } from '../../domain/apps/ports/account-repository.port.ts';
 import type { AccountRecord, AccountUpdatePatch } from '../../domain/apps/records.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { type AppAccountInsertRow, appAccountsTable } from '../org-sqlite/schema/index.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { AppAccountsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { toAccount } from './apps.mappers.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class AccountRepositoryAdapter extends AccountRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  list(orgId: string): AccountRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(appAccountsTable)
-        .where(eq(appAccountsTable.orgId, orgId))
-        .all()
-        .map(toAccount),
-    );
+  async list(orgId: string): Promise<AccountRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('app_accounts')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map(toAccount);
   }
 
-  listByKind(orgId: string, kind: string): AccountRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(appAccountsTable)
-        .where(and(eq(appAccountsTable.orgId, orgId), eq(appAccountsTable.kind, kind)))
-        .all()
-        .map(toAccount),
-    );
+  async listByKind(orgId: string, kind: string): Promise<AccountRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('app_accounts')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('kind', '=', kind)
+      .execute();
+    return rows.map(toAccount);
   }
 
-  listByApp(orgId: string, appId: string): AccountRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(appAccountsTable)
-        .where(and(eq(appAccountsTable.orgId, orgId), eq(appAccountsTable.appId, appId)))
-        .all()
-        .map(toAccount),
-    );
+  async listByApp(orgId: string, appId: string): Promise<AccountRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('app_accounts')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('app_id', '=', appId)
+      .execute();
+    return rows.map(toAccount);
   }
 
-  findById(orgId: string, accountId: string): AccountRecord | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(appAccountsTable)
-        .where(and(eq(appAccountsTable.orgId, orgId), eq(appAccountsTable.id, accountId)))
-        .get();
-      return row ? toAccount(row) : null;
-    });
+  async findById(orgId: string, accountId: string): Promise<AccountRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('app_accounts')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', accountId)
+      .executeTakeFirst();
+    return row === undefined ? null : toAccount(row);
   }
 
-  findByIdentity(orgId: string, identity: AccountIdentity): AccountRecord | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(appAccountsTable)
-        .where(
-          and(
-            eq(appAccountsTable.orgId, orgId),
-            eq(appAccountsTable.kind, identity.kind),
-            eq(appAccountsTable.externalAccountId, identity.externalAccountId),
-            eq(appAccountsTable.partition, identity.partition),
-          ),
-        )
-        .get();
-      return row ? toAccount(row) : null;
-    });
+  async findByIdentity(orgId: string, identity: AccountIdentity): Promise<AccountRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('app_accounts')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('kind', '=', identity.kind)
+      .where('external_account_id', '=', identity.externalAccountId)
+      .where('partition', '=', identity.partition)
+      .executeTakeFirst();
+    return row === undefined ? null : toAccount(row);
   }
 
-  insert(record: AccountRecord): void {
-    withOrgSqlite(this.layout, record.orgId, (db) => {
-      db.insert(appAccountsTable).values(toInsertRow(record)).run();
-    });
+  async insert(record: AccountRecord): Promise<void> {
+    const session = await this.provider.openOrg(record.orgId);
+    await this.writer(record.orgId, session)
+      .insertInto('app_accounts')
+      .values({
+        id: record.id,
+        org_id: record.orgId,
+        app_id: record.appId,
+        kind: record.kind,
+        external_account_id: record.externalAccountId,
+        partition: record.partition,
+        label: record.label,
+        status: record.status,
+        last_error: record.lastError,
+        scopes_json: JSON.stringify(record.scopes),
+        expires_at: record.expiresAt,
+        config_json: JSON.stringify(record.config),
+        secret_fields_json: JSON.stringify(record.secretFields),
+        metadata_json: JSON.stringify(record.metadata),
+        verified_at: record.verifiedAt,
+        created_at: record.createdAt,
+        updated_at: record.updatedAt,
+      })
+      .execute();
   }
 
-  update(orgId: string, accountId: string, patch: AccountUpdatePatch): AccountRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(appAccountsTable)
-        .set(updateRow(patch))
-        .where(and(eq(appAccountsTable.orgId, orgId), eq(appAccountsTable.id, accountId)))
-        .run();
-      const found = db
-        .select()
-        .from(appAccountsTable)
-        .where(and(eq(appAccountsTable.orgId, orgId), eq(appAccountsTable.id, accountId)))
-        .get();
-      if (!found) {
-        throw new AccountNotFoundException(accountId);
-      }
-      return toAccount(found);
-    });
+  async update(
+    orgId: string,
+    accountId: string,
+    patch: AccountUpdatePatch,
+  ): Promise<AccountRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writer(orgId, session)
+      .updateTable('app_accounts')
+      .set(updateRow(patch))
+      .where('org_id', '=', orgId)
+      .where('id', '=', accountId)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new AccountNotFoundException(accountId);
+    }
+    return toAccount(row);
   }
 
-  remove(orgId: string, accountId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(appAccountsTable)
-        .where(and(eq(appAccountsTable.orgId, orgId), eq(appAccountsTable.id, accountId)))
-        .run();
-    });
+  async remove(orgId: string, accountId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .deleteFrom('app_accounts')
+      .where('org_id', '=', orgId)
+      .where('id', '=', accountId)
+      .execute();
+  }
+
+  private reader(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writer(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
-function toInsertRow(record: AccountRecord): AppAccountInsertRow {
-  return {
-    id: record.id,
-    orgId: record.orgId,
-    appId: record.appId,
-    kind: record.kind,
-    externalAccountId: record.externalAccountId,
-    partition: record.partition,
-    label: record.label,
-    status: record.status,
-    lastError: record.lastError,
-    scopesJson: JSON.stringify(record.scopes),
-    expiresAt: record.expiresAt,
-    configJson: JSON.stringify(record.config),
-    secretFieldsJson: JSON.stringify(record.secretFields),
-    metadataJson: JSON.stringify(record.metadata),
-    verifiedAt: record.verifiedAt,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-  };
-}
-
-function updateRow(patch: AccountUpdatePatch): Partial<AppAccountInsertRow> {
-  const row: Partial<AppAccountInsertRow> = {
-    updatedAt: patch.updatedAt ?? new Date().toISOString(),
+function updateRow(patch: AccountUpdatePatch): Partial<AppAccountsTable> {
+  const row: Partial<AppAccountsTable> = {
+    updated_at: patch.updatedAt ?? new Date().toISOString(),
   };
   if (patch.appId !== undefined) {
-    row.appId = patch.appId;
+    row.app_id = patch.appId;
   }
   if (patch.label !== undefined) {
     row.label = patch.label;
@@ -148,25 +153,25 @@ function updateRow(patch: AccountUpdatePatch): Partial<AppAccountInsertRow> {
     row.status = patch.status;
   }
   if (patch.lastError !== undefined) {
-    row.lastError = patch.lastError;
+    row.last_error = patch.lastError;
   }
   if (patch.scopes !== undefined) {
-    row.scopesJson = JSON.stringify(patch.scopes);
+    row.scopes_json = JSON.stringify(patch.scopes);
   }
   if (patch.expiresAt !== undefined) {
-    row.expiresAt = patch.expiresAt;
+    row.expires_at = patch.expiresAt;
   }
   if (patch.config !== undefined) {
-    row.configJson = JSON.stringify(patch.config);
+    row.config_json = JSON.stringify(patch.config);
   }
   if (patch.secretFields !== undefined) {
-    row.secretFieldsJson = JSON.stringify(patch.secretFields);
+    row.secret_fields_json = JSON.stringify(patch.secretFields);
   }
   if (patch.metadata !== undefined) {
-    row.metadataJson = JSON.stringify(patch.metadata);
+    row.metadata_json = JSON.stringify(patch.metadata);
   }
   if (patch.verifiedAt !== undefined) {
-    row.verifiedAt = patch.verifiedAt;
+    row.verified_at = patch.verifiedAt;
   }
   return row;
 }

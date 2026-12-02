@@ -74,10 +74,10 @@ export async function runProvisionStep(
 
 async function runDeps(step: DepsStep, context: ProvisionStepContext): Promise<void> {
   if (step.script.trim() === '') {
-    skipStep(context.control, step.id, 'All required packages are present.');
+    await skipStep(context.control, step.id, 'All required packages are present.');
     return;
   }
-  beginStep(context.control, step.id, step.label);
+  await beginStep(context.control, step.id, step.label);
   await runStepCommand({
     orgId: context.orgId,
     hostId: context.hostId,
@@ -87,20 +87,24 @@ async function runDeps(step: DepsStep, context: ProvisionStepContext): Promise<v
     exec: context.exec,
     command: { script: step.script, timeoutMs: DEPS_TIMEOUT_MS },
   });
-  finishStep(context.control, step.id, 'System dependencies are installed.');
+  await finishStep(context.control, step.id, 'System dependencies are installed.');
 }
 
 async function runInstall(step: InstallerStep, context: ProvisionStepContext): Promise<void> {
   if (step.skipWhen?.includes('installed-version-matches')) {
-    skipStep(context.control, step.id, 'The relay version is already installed.');
+    await skipStep(context.control, step.id, 'The relay version is already installed.');
     return;
   }
-  beginStep(context.control, step.id, step.label);
+  await beginStep(context.control, step.id, step.label);
   const localDir = step.env.HARNESYS_LOCAL_DIR;
   const version = step.env.HARNESYS_VERSION;
   if (localDir !== undefined && localDir !== '') {
     if (version === undefined || version === '') {
-      failStep(context, step.id, 'The installer has no release version for the upload.');
+      return await failStep(
+        context,
+        step.id,
+        'The installer has no release version for the upload.',
+      );
     }
     try {
       const files = await uploadReleaseAssets({
@@ -110,11 +114,13 @@ async function runInstall(step: InstallerStep, context: ProvisionStepContext): P
         version,
         facts: context.facts,
         localDir,
-        log: (line) => context.control.log(line),
+        log: async (line) => {
+          await context.control.log(line);
+        },
       });
-      context.control.log(`Uploaded ${files.length} release files to ${localDir}.`);
+      await context.control.log(`Uploaded ${files.length} release files to ${localDir}.`);
     } catch (error) {
-      failStep(
+      await failStep(
         context,
         step.id,
         error instanceof Error && error.message.trim() !== ''
@@ -137,11 +143,11 @@ async function runInstall(step: InstallerStep, context: ProvisionStepContext): P
       timeoutMs: INSTALL_TIMEOUT_MS,
     },
   });
-  finishStep(context.control, step.id, 'The Harnesys binaries are installed.');
+  await finishStep(context.control, step.id, 'The Harnesys binaries are installed.');
 }
 
 async function runConfigure(step: ConfigureStep, context: ProvisionStepContext): Promise<void> {
-  beginStep(context.control, step.id, step.label);
+  await beginStep(context.control, step.id, step.label);
   await runStepCommand({
     orgId: context.orgId,
     hostId: context.hostId,
@@ -154,16 +160,16 @@ async function runConfigure(step: ConfigureStep, context: ProvisionStepContext):
       timeoutMs: CONFIGURE_TIMEOUT_MS,
     },
   });
-  finishStep(context.control, step.id, `Wrote ${step.envFile} with mode 0600.`);
+  await finishStep(context.control, step.id, `Wrote ${step.envFile} with mode 0600.`);
 }
 
 async function runService(step: ServiceStep, context: ProvisionStepContext): Promise<void> {
   if (step.unit.manager === 'manual') {
-    context.control.setStep(step.id, 'done', 'Manual service mode.');
-    context.control.log(`Start the worker manually:\n${step.unit.content}`);
+    await context.control.setStep(step.id, 'done', 'Manual service mode.');
+    await context.control.log(`Start the worker manually:\n${step.unit.content}`);
     return;
   }
-  beginStep(context.control, step.id, step.label);
+  await beginStep(context.control, step.id, step.label);
   await runStepCommand({
     orgId: context.orgId,
     hostId: context.hostId,
@@ -173,5 +179,5 @@ async function runService(step: ServiceStep, context: ProvisionStepContext): Pro
     exec: context.exec,
     command: { script: step.unit.installScript, timeoutMs: SERVICE_TIMEOUT_MS },
   });
-  finishStep(context.control, step.id, `The ${step.unit.manager} unit is installed.`);
+  await finishStep(context.control, step.id, `The ${step.unit.manager} unit is installed.`);
 }

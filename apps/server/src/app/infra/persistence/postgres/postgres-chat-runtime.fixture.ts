@@ -4,7 +4,10 @@ import { CreateRelayOrgUseCase } from '../../../application/org-machine/create-r
 import { EnsureWorkspaceUseCase } from '../../../application/source/ensure-workspace.use-case.ts';
 import { SendThreadMessageUseCase } from '../../../application/threads/send-thread-message.use-case.ts';
 import { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
-import { HostConnectionRepositoryPort } from '../../../domain/host/host-connection-repository.port.ts';
+import {
+  type HostConnectionRecord,
+  HostConnectionRepositoryPort,
+} from '../../../domain/host/host-connection-repository.port.ts';
 import {
   type MembershipRecord,
   MembershipRepository,
@@ -131,27 +134,27 @@ class FakeMemberships extends MembershipRepository {
 }
 
 class FakeHostConnections extends HostConnectionRepositoryPort {
-  list(): [] {
+  async list(): Promise<HostConnectionRecord[]> {
     return [];
   }
-  findById(): null {
+  async findById(): Promise<HostConnectionRecord | null> {
     return null;
   }
-  findByName(): null {
+  async findByName(): Promise<HostConnectionRecord | null> {
     return null;
   }
-  insert(): never {
+  async insert(): Promise<never> {
     throw new Error('host connections are not used by the chat e2e');
   }
-  update(): never {
+  async update(): Promise<never> {
     throw new Error('host connections are not used by the chat e2e');
   }
-  remove(): void {}
-  setNodeId(): void {}
-  setStatus(): void {}
-  setFacts(): void {}
-  setFleet(): void {}
-  setHostKeys(): void {}
+  async remove(): Promise<void> {}
+  async setNodeId(): Promise<void> {}
+  async setStatus(): Promise<void> {}
+  async setFacts(): Promise<void> {}
+  async setFleet(): Promise<void> {}
+  async setHostKeys(): Promise<void> {}
 }
 
 class RuntimeExecutor {

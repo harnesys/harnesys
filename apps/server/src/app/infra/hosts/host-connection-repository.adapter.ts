@@ -1,18 +1,16 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
-import type {
-  HostConnectionStatus,
-  HostFacts,
-  HostFleetConfig,
-  HostKeyEntry,
-} from '@harnesys/contracts';
 import {
+  type HostConnectionStatus,
   HostConnectionStatusSchema,
+  type HostFacts,
   HostFactsSchema,
+  type HostFleetConfig,
   HostFleetConfigSchema,
+  type HostKeyEntry,
   HostKeyEntrySchema,
   HostTransportSchema,
 } from '@harnesys/contracts';
-import { and, eq, ne } from 'drizzle-orm';
+import type { Kysely, Transaction } from 'kysely';
 import { z } from 'zod';
 import {
   HostConnectionException,
@@ -25,244 +23,278 @@ import {
   type InsertHostConnectionInput,
   type UpdateHostConnectionPatch,
 } from '../../domain/host/host-connection-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { type HostConnectionRow, hostConnectionsTable } from '../org-sqlite/schema/hosts.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { HostConnectionsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 const DEFAULT_STATUS: HostConnectionStatus = { state: 'idle' };
 
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
 @Injectable()
 export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPort {
+  private readonly logger: Logger;
+
   constructor(
-    private readonly layout: HostFsLayoutPort,
-    @Inject(Logger) private readonly logger: Logger,
+    private readonly provider: PersistenceProvider,
+    @Inject(Logger) logger: Logger,
   ) {
     super();
+    this.logger = logger.child('host-connections');
   }
 
-  list(orgId: string): HostConnectionRecord[] {
-    return this.withDb(orgId, (db) => {
-      const records: HostConnectionRecord[] = [];
-      for (const row of db
-        .select()
-        .from(hostConnectionsTable)
-        .where(eq(hostConnectionsTable.orgId, orgId))
-        .all()) {
-        try {
-          records.push(this.toRecord(row));
-        } catch (err) {
-          this.logger.error(
-            { connectionId: row.id, orgId, err: err instanceof Error ? err.message : String(err) },
-            'host connection row is unreadable and was skipped',
-          );
-        }
+  async list(orgId: string): Promise<HostConnectionRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('host_connections')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    const records: HostConnectionRecord[] = [];
+    for (const row of rows) {
+      try {
+        records.push(this.toRecord(row));
+      } catch (err) {
+        this.logger.error(
+          { connectionId: row.id, orgId, err: err instanceof Error ? err.message : String(err) },
+          'host connection row is unreadable and was skipped',
+        );
       }
-      return records;
-    });
+    }
+    return records;
   }
 
-  findById(orgId: string, connectionId: string): HostConnectionRecord | null {
-    return this.withDb(orgId, (db) => {
-      const row = db
-        .select()
-        .from(hostConnectionsTable)
-        .where(
-          and(eq(hostConnectionsTable.orgId, orgId), eq(hostConnectionsTable.id, connectionId)),
-        )
-        .get();
-      return row === undefined ? null : this.toRecord(row);
-    });
+  async findById(orgId: string, connectionId: string): Promise<HostConnectionRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('host_connections')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', connectionId)
+      .executeTakeFirst();
+    return row === undefined ? null : this.toRecord(row);
   }
 
-  findByName(orgId: string, name: string): HostConnectionRecord | null {
-    return this.withDb(orgId, (db) => {
-      const row = db
-        .select()
-        .from(hostConnectionsTable)
-        .where(and(eq(hostConnectionsTable.orgId, orgId), eq(hostConnectionsTable.name, name)))
-        .get();
-      return row === undefined ? null : this.toRecord(row);
-    });
+  async findByName(orgId: string, name: string): Promise<HostConnectionRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('host_connections')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('name', '=', name)
+      .executeTakeFirst();
+    return row === undefined ? null : this.toRecord(row);
   }
 
-  insert(orgId: string, input: InsertHostConnectionInput): HostConnectionRecord {
-    return this.withDb(orgId, (db) => {
-      const clash = db
-        .select({ id: hostConnectionsTable.id })
-        .from(hostConnectionsTable)
-        .where(
-          and(eq(hostConnectionsTable.orgId, orgId), eq(hostConnectionsTable.name, input.name)),
-        )
-        .get();
-      if (clash !== undefined) {
-        throw new HostNameTakenException(input.name);
-      }
-      db.insert(hostConnectionsTable)
+  async insert(orgId: string, input: InsertHostConnectionInput): Promise<HostConnectionRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const writer = this.writer(orgId, session);
+    const clash = await writer
+      .selectFrom('host_connections')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .where('name', '=', input.name)
+      .executeTakeFirst();
+    if (clash !== undefined) {
+      throw new HostNameTakenException(input.name);
+    }
+    try {
+      await writer
+        .insertInto('host_connections')
         .values({
           id: input.id,
-          orgId,
+          org_id: orgId,
           name: input.name,
           description: input.description,
           transport: input.transport.kind,
-          configJson: JSON.stringify(input.transport),
-          hostKeysJson: JSON.stringify(input.hostKeys),
-          nodeId: input.nodeId,
-          fleetJson: null,
-          factsJson: null,
-          statusJson: JSON.stringify(DEFAULT_STATUS),
-          createdAt: input.createdAt,
-          updatedAt: input.updatedAt,
+          config_json: JSON.stringify(input.transport),
+          host_keys_json: JSON.stringify(input.hostKeys),
+          node_id: input.nodeId,
+          fleet_json: null,
+          facts_json: null,
+          status_json: JSON.stringify(DEFAULT_STATUS),
+          created_at: input.createdAt,
+          updated_at: input.updatedAt,
         })
-        .run();
-      return this.readRequired(db, orgId, input.id);
-    });
+        .execute();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new HostNameTakenException(input.name);
+      }
+      throw error;
+    }
+    return this.readRequired(writer, orgId, input.id);
   }
 
-  update(
+  async update(
     orgId: string,
     connectionId: string,
     patch: UpdateHostConnectionPatch,
-  ): HostConnectionRecord {
-    return this.withDb(orgId, (db) => {
-      const existing = this.readRequired(db, orgId, connectionId);
-      if (patch.name !== undefined && patch.name !== existing.name) {
-        const clash = db
-          .select({ id: hostConnectionsTable.id })
-          .from(hostConnectionsTable)
-          .where(
-            and(
-              eq(hostConnectionsTable.orgId, orgId),
-              eq(hostConnectionsTable.name, patch.name),
-              ne(hostConnectionsTable.id, connectionId),
-            ),
-          )
-          .get();
-        if (clash !== undefined) {
-          throw new HostNameTakenException(patch.name);
-        }
+  ): Promise<HostConnectionRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const writer = this.writer(orgId, session);
+    const existing = await this.readRequired(writer, orgId, connectionId);
+    if (patch.name !== undefined && patch.name !== existing.name) {
+      const clash = await writer
+        .selectFrom('host_connections')
+        .select('id')
+        .where('org_id', '=', orgId)
+        .where('name', '=', patch.name)
+        .where('id', '!=', connectionId)
+        .executeTakeFirst();
+      if (clash !== undefined) {
+        throw new HostNameTakenException(patch.name);
       }
-      const updates: Partial<HostConnectionRow> = { updatedAt: patch.updatedAt };
-      if (patch.name !== undefined) {
-        updates.name = patch.name;
-      }
-      if (patch.description !== undefined) {
-        updates.description = patch.description;
-      }
-      if (patch.transport !== undefined) {
-        updates.transport = patch.transport.kind;
-        updates.configJson = JSON.stringify(patch.transport);
-      }
-      db.update(hostConnectionsTable)
+    }
+    const updates: Partial<HostConnectionsTable> = { updated_at: patch.updatedAt };
+    if (patch.name !== undefined) {
+      updates.name = patch.name;
+    }
+    if (patch.description !== undefined) {
+      updates.description = patch.description;
+    }
+    if (patch.transport !== undefined) {
+      updates.transport = patch.transport.kind;
+      updates.config_json = JSON.stringify(patch.transport);
+    }
+    try {
+      const row = await writer
+        .updateTable('host_connections')
         .set(updates)
-        .where(
-          and(eq(hostConnectionsTable.orgId, orgId), eq(hostConnectionsTable.id, connectionId)),
-        )
-        .run();
-      return this.readRequired(db, orgId, connectionId);
-    });
+        .where('org_id', '=', orgId)
+        .where('id', '=', connectionId)
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) {
+        throw new HostNotFoundException(connectionId);
+      }
+      return this.toRecord(row);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new HostNameTakenException(patch.name ?? existing.name);
+      }
+      throw error;
+    }
   }
 
-  remove(orgId: string, connectionId: string): void {
-    this.withDb(orgId, (db) => {
-      db.delete(hostConnectionsTable)
-        .where(
-          and(eq(hostConnectionsTable.orgId, orgId), eq(hostConnectionsTable.id, connectionId)),
-        )
-        .run();
-      return null;
-    });
+  async remove(orgId: string, connectionId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .deleteFrom('host_connections')
+      .where('org_id', '=', orgId)
+      .where('id', '=', connectionId)
+      .execute();
   }
 
-  setNodeId(orgId: string, connectionId: string, nodeId: string | null): void {
-    this.setColumns(orgId, connectionId, { nodeId });
+  async setNodeId(orgId: string, connectionId: string, nodeId: string | null): Promise<void> {
+    await this.setColumns(orgId, connectionId, { node_id: nodeId });
   }
 
-  setStatus(orgId: string, connectionId: string, status: HostConnectionStatus): void {
-    this.setColumns(orgId, connectionId, { statusJson: JSON.stringify(status) });
-  }
-
-  setFacts(orgId: string, connectionId: string, facts: HostFacts | null): void {
-    this.setColumns(orgId, connectionId, {
-      factsJson: facts === null ? null : JSON.stringify(facts),
-    });
-  }
-
-  setFleet(orgId: string, connectionId: string, fleet: HostFleetConfig | null): void {
-    this.setColumns(orgId, connectionId, {
-      fleetJson: fleet === null ? null : JSON.stringify(fleet),
-    });
-  }
-
-  setHostKeys(orgId: string, connectionId: string, hostKeys: HostKeyEntry[]): void {
-    this.setColumns(orgId, connectionId, { hostKeysJson: JSON.stringify(hostKeys) });
-  }
-
-  private setColumns(
+  async setStatus(
     orgId: string,
     connectionId: string,
-    columns: Partial<HostConnectionRow>,
-  ): void {
-    this.withDb(orgId, (db) => {
-      this.readRequired(db, orgId, connectionId);
-      const updatedAt = new Date().toISOString();
-      db.update(hostConnectionsTable)
-        .set({ ...columns, updatedAt })
-        .where(
-          and(eq(hostConnectionsTable.orgId, orgId), eq(hostConnectionsTable.id, connectionId)),
-        )
-        .run();
-      return null;
+    status: HostConnectionStatus,
+  ): Promise<void> {
+    await this.setColumns(orgId, connectionId, { status_json: JSON.stringify(status) });
+  }
+
+  async setFacts(orgId: string, connectionId: string, facts: HostFacts | null): Promise<void> {
+    await this.setColumns(orgId, connectionId, {
+      facts_json: facts === null ? null : JSON.stringify(facts),
     });
   }
 
-  private readRequired(db: OrgSqliteDb, orgId: string, connectionId: string): HostConnectionRecord {
-    const row = db
-      .select()
-      .from(hostConnectionsTable)
-      .where(and(eq(hostConnectionsTable.orgId, orgId), eq(hostConnectionsTable.id, connectionId)))
-      .get();
+  async setFleet(
+    orgId: string,
+    connectionId: string,
+    fleet: HostFleetConfig | null,
+  ): Promise<void> {
+    await this.setColumns(orgId, connectionId, {
+      fleet_json: fleet === null ? null : JSON.stringify(fleet),
+    });
+  }
+
+  async setHostKeys(orgId: string, connectionId: string, hostKeys: HostKeyEntry[]): Promise<void> {
+    await this.setColumns(orgId, connectionId, { host_keys_json: JSON.stringify(hostKeys) });
+  }
+
+  private async setColumns(
+    orgId: string,
+    connectionId: string,
+    columns: Partial<HostConnectionsTable>,
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writer(orgId, session)
+      .updateTable('host_connections')
+      .set({ ...columns, updated_at: new Date().toISOString() })
+      .where('org_id', '=', orgId)
+      .where('id', '=', connectionId)
+      .returning('id')
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new HostNotFoundException(connectionId);
+    }
+  }
+
+  private async readRequired(
+    db: OrgExecutor,
+    orgId: string,
+    connectionId: string,
+  ): Promise<HostConnectionRecord> {
+    const row = await db
+      .selectFrom('host_connections')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', connectionId)
+      .executeTakeFirst();
     if (row === undefined) {
       throw new HostNotFoundException(connectionId);
     }
     return this.toRecord(row);
   }
 
-  private toRecord(row: HostConnectionRow): HostConnectionRecord {
-    const transport = HostTransportSchema.safeParse(parseJson(row.configJson));
+  private reader(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writer(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
+  }
+
+  private toRecord(row: HostConnectionsTable): HostConnectionRecord {
+    const transport = HostTransportSchema.safeParse(parseJson(row.config_json));
     if (!transport.success) {
       throw new HostConnectionException(
         'UNKNOWN',
         'Host connection data is unreadable. Delete and re-add this host.',
       );
     }
-    const hostKeys = HostKeyEntrySchema.array().safeParse(parseJson(row.hostKeysJson));
+    const hostKeys = HostKeyEntrySchema.array().safeParse(parseJson(row.host_keys_json));
     if (!hostKeys.success) {
       throw new HostConnectionException(
         'UNKNOWN',
         'Trusted host keys are unreadable. Delete and re-add this host.',
       );
     }
-    const fleet = parseNullable(HostFleetConfigSchema, row.fleetJson);
-    const facts = parseNullable(HostFactsSchema, row.factsJson);
-    const status = HostConnectionStatusSchema.safeParse(parseJson(row.statusJson));
+    const fleet = parseNullable(HostFleetConfigSchema, row.fleet_json);
+    const facts = parseNullable(HostFactsSchema, row.facts_json);
+    const status = HostConnectionStatusSchema.safeParse(parseJson(row.status_json));
     return {
       id: row.id,
-      orgId: row.orgId,
+      orgId: row.org_id,
       name: row.name,
       description: row.description,
       transport: transport.data,
       hostKeys: hostKeys.data,
-      nodeId: row.nodeId,
+      nodeId: row.node_id,
       fleet,
       facts,
       status: status.success ? status.data : DEFAULT_STATUS,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
     };
-  }
-
-  private withDb<T>(orgId: string, fn: (db: OrgSqliteDb) => T): T {
-    return withOrgSqlite(this.layout, orgId, fn);
   }
 }
 

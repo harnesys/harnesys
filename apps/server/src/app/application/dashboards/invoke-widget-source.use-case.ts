@@ -22,7 +22,11 @@ export class InvokeWidgetSourceUseCase {
   ) {}
 
   async execute(request: InvokeWidgetSourceRequest): Promise<SourceRunResult> {
-    const widget = this.store.findWidget(request.orgId, request.dashboardId, request.widgetId);
+    const widget = await this.store.findWidget(
+      request.orgId,
+      request.dashboardId,
+      request.widgetId,
+    );
     if (!widget) {
       throw new DashboardWidgetNotFoundException(request.widgetId);
     }

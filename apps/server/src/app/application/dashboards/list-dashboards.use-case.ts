@@ -11,10 +11,9 @@ export interface ListDashboardsRequest {
 export class ListDashboardsUseCase {
   constructor(private readonly store: DashboardStorePort) {}
 
-  execute(request: ListDashboardsRequest): DashboardListResponse {
+  async execute(request: ListDashboardsRequest): Promise<DashboardListResponse> {
     return {
-      items: this.store
-        .list(request.orgId)
+      items: (await this.store.list(request.orgId))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
         .map((record) => toDashboardSummary(record, record.widgetCount)),
     };

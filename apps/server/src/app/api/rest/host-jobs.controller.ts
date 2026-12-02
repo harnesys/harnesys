@@ -33,7 +33,7 @@ export class HostJobsController {
     @Param('hostId') hostId: string,
     @SessionPrincipal() principal: Principal,
     @Body(ProvisionHostBodySchema) body: ProvisionHostBody,
-  ): HostJob {
+  ): Promise<HostJob> {
     return this.provision.execute({ principal, orgId, hostId, body });
   }
 
@@ -43,7 +43,7 @@ export class HostJobsController {
     @Param('orgId') orgId: string,
     @Param('hostId') hostId: string,
     @SessionPrincipal() principal: Principal,
-  ): HostJob {
+  ): Promise<HostJob> {
     return this.update.execute({ principal, orgId, hostId });
   }
 
@@ -53,7 +53,7 @@ export class HostJobsController {
     @Param('orgId') orgId: string,
     @Param('hostId') hostId: string,
     @SessionPrincipal() principal: Principal,
-  ): HostJob {
+  ): Promise<HostJob> {
     return this.restart.execute({ principal, orgId, hostId });
   }
 
@@ -64,7 +64,7 @@ export class HostJobsController {
     @Param('hostId') hostId: string,
     @SessionPrincipal() principal: Principal,
     @Body(UninstallHostBodySchema) body: UninstallHostBody,
-  ): HostJob {
+  ): Promise<HostJob> {
     return this.uninstall.execute({ principal, orgId, hostId, body });
   }
 
@@ -75,7 +75,7 @@ export class HostJobsController {
     @Param('jobId') jobId: string,
     @SessionPrincipal() principal: Principal,
     @Query(HostJobQuerySchema) query: HostJobQuery,
-  ): HostJob {
+  ): Promise<HostJob> {
     return this.runner.getJob({ principal, orgId, hostId, jobId, since: query.since });
   }
 }

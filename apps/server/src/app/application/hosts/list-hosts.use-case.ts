@@ -88,7 +88,7 @@ export class ListHostsUseCase {
     }
     const fleet = (await this.listNodes.execute(input.orgId)).nodes;
     const fleetById = new Map(fleet.map((node) => [node.id, node] as const));
-    const records = this.withoutStaleNodes(input.orgId, fleetById);
+    const records = await this.withoutStaleNodes(input.orgId, fleetById);
     const context: HostsContext = { orgId: input.orgId, fleetById, presence, sources };
     const linked = new Set(
       records.map((record) => record.nodeId).filter((nodeId): nodeId is string => nodeId !== null),
@@ -102,31 +102,34 @@ export class ListHostsUseCase {
       sources,
       node: localNode === undefined ? null : toNodeView(localNode, presence.get(localNode.id)),
     });
-    const connectionViews = records.map((record) => this.connectionView(context, record));
+    const connectionViews = await Promise.all(
+      records.map((record) => this.connectionView(context, record)),
+    );
     const nodeViews = fleet
       .filter((node) => node.id !== machine.id && node.role === 'worker' && !linked.has(node.id))
       .map((node) => fleetNodeView(node, context));
     return [local, ...connectionViews, ...nodeViews];
   }
 
-  private withoutStaleNodes(
+  private async withoutStaleNodes(
     orgId: string,
     fleetById: ReadonlyMap<string, FleetNode>,
-  ): HostConnectionRecord[] {
-    return this.connections
-      .list(orgId)
-      .map((record) =>
-        record.nodeId !== null && !fleetById.has(record.nodeId)
-          ? { ...record, nodeId: null }
-          : record,
-      );
+  ): Promise<HostConnectionRecord[]> {
+    return (await this.connections.list(orgId)).map((record) =>
+      record.nodeId !== null && !fleetById.has(record.nodeId)
+        ? { ...record, nodeId: null }
+        : record,
+    );
   }
 
-  private connectionView(context: HostsContext, record: HostConnectionRecord): HostView {
+  private async connectionView(
+    context: HostsContext,
+    record: HostConnectionRecord,
+  ): Promise<HostView> {
     const node = record.nodeId === null ? undefined : context.fleetById.get(record.nodeId);
-    const status = this.master.status(context.orgId, record.id);
+    const status = await this.master.status(context.orgId, record.id);
     const tunnel = tunnelOf(record, status);
-    const job = this.jobs.latestForHost(context.orgId, record.id);
+    const job = await this.jobs.latestForHost(context.orgId, record.id);
     return {
       id: record.id,
       kind: 'ssh',

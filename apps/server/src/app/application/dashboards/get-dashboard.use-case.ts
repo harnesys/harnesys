@@ -13,11 +13,14 @@ export interface GetDashboardRequest {
 export class GetDashboardUseCase {
   constructor(private readonly store: DashboardStorePort) {}
 
-  execute(request: GetDashboardRequest): DashboardDetail {
-    const record = this.store.findDashboard(request.orgId, request.dashboardId);
+  async execute(request: GetDashboardRequest): Promise<DashboardDetail> {
+    const record = await this.store.findDashboard(request.orgId, request.dashboardId);
     if (!record) {
       throw new DashboardNotFoundException(request.dashboardId);
     }
-    return toDashboardDetail(record, this.store.listWidgets(request.orgId, request.dashboardId));
+    return toDashboardDetail(
+      record,
+      await this.store.listWidgets(request.orgId, request.dashboardId),
+    );
   }
 }

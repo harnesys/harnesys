@@ -77,7 +77,7 @@ export class UpdateAppUseCase {
   ) {}
 
   async execute(request: UpdateAppRequest): Promise<{ app: AppView }> {
-    const record = this.requireApp(request.orgId, request.appId);
+    const record = await this.requireApp(request.orgId, request.appId);
     const module = this.registry.requireAppKind(record.kind);
     const values = request.values
       ? {
@@ -97,7 +97,7 @@ export class UpdateAppUseCase {
     if (secretPatch.remove.length > 0) {
       await this.secrets.remove(request.orgId, { type: 'app', id: record.id }, secretPatch.remove);
     }
-    const updated = this.apps.update(request.orgId, record.id, {
+    const updated = await this.apps.update(request.orgId, record.id, {
       label: request.label?.trim() || record.label,
       values,
       secretFields: secretPatch.secretFields,
@@ -134,8 +134,8 @@ export class UpdateAppUseCase {
     };
   }
 
-  private requireApp(orgId: string, appId: string): AppRecord {
-    const record = this.apps.findById(orgId, appId);
+  private async requireApp(orgId: string, appId: string): Promise<AppRecord> {
+    const record = await this.apps.findById(orgId, appId);
     if (!record) {
       throw new AppNotFoundException(appId);
     }
