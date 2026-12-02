@@ -1,8 +1,11 @@
 # harnesys — paste-ready compose for Dokploy (Compose service, Raw mode).
-# One prebuilt image: host API + SPA + /api proxy in a single container.
+# One prebuilt image: host API + SPA + /api proxy in a single container,
+# plus a bundled Postgres (pgvector).
 #
 #   1. Dokploy → Create Service → Compose → Raw, paste this file.
-#   2. Environment tab: PUBLIC_URL=https://your-domain, OWNER_PASSWORD=change-me
+#   2. Environment tab: PUBLIC_URL=https://your-domain, OWNER_PASSWORD=change-me,
+#      POSTGRES_PASSWORD=<openssl rand -hex 24>. The password must be URL-safe:
+#      use hex, not base64.
 #   3. Domains tab: hostname → service `app`, port 8080, HTTPS on.
 #   4. Deploy — the first owner is created from OWNER_PASSWORD at boot
 #      (only while no users exist, then the variable is ignored).
@@ -10,8 +13,27 @@
 # Host-only mode (no UI, worker/relay without the web): set
 # HARNESYS_WEB_ENABLED=false in the environment — the same image then
 # serves the API on 47474 only.
+#
+# SQLite override on the same stack: set STORAGE=sqlite in the environment
+# (the bundled Postgres still starts; it is ignored by the app).
 
 services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: harnesys
+      POSTGRES_USER: harnesys
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?generate POSTGRES_PASSWORD with openssl rand -hex 24}"
+    volumes:
+      - harnesys-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harnesys -d harnesys"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   app:
     image: ghcr.io/harnesys/harnesys:latest
     pull_policy: always
@@ -23,13 +45,21 @@ services:
       OWNER_PASSWORD: ${OWNER_PASSWORD:-}
       OWNER_LOGIN: ${OWNER_LOGIN:-}
       OWNER_NAME: ${OWNER_NAME:-}
+      STORAGE: ${STORAGE:-}
+      DATABASE_URL: "postgres://harnesys:${POSTGRES_PASSWORD:?generate POSTGRES_PASSWORD with openssl rand -hex 24}@postgres:5432/harnesys"
     expose:
       - "8080"
       - "47474"
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
       # Data home on the host, same dir the desktop app uses (~/.harnesys).
       # Override with the HARNESYS_DATA_DIR env var (set it in the Dokploy
       # Environment tab or your shell before running compose).
       - ${HARNESYS_DATA_DIR:-~/.harnesys}:/data
     restart: unless-stopped
+
+volumes:
+  harnesys-postgres:
 

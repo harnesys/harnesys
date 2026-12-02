@@ -2,6 +2,14 @@
 #
 #   docker compose -f deploy/docker-compose.host.yml up -d --build
 #
+# Storage: SQLite by default. External Postgres:
+#
+#   DATABASE_URL=postgres://harnesys:password@db.example.com:5432/harnesys \
+#     docker compose -f deploy/docker-compose.host.yml up -d --build
+#
+# STORAGE=sqlite always wins over DATABASE_URL; STORAGE=postgres without
+# DATABASE_URL is a boot error.
+#
 # Dokploy: Compose file path deploy/docker-compose.host.yml, domain → host:47474.
 
 name: harnesys-host
@@ -21,6 +29,8 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-}
       HARNESYS_HOME: /data
       HARNESYS_MASTER_KEY: ${HARNESYS_MASTER_KEY:-}
+      STORAGE: ${STORAGE:-}
+      DATABASE_URL: ${DATABASE_URL:-}
       HARNESYS_GOOGLE_CLIENT_ID: ${HARNESYS_GOOGLE_CLIENT_ID:-}
       HARNESYS_GOOGLE_DEVICE_CLIENT_ID: ${HARNESYS_GOOGLE_DEVICE_CLIENT_ID:-}
       HARNESYS_GOOGLE_DEVICE_CLIENT_SECRET: ${HARNESYS_GOOGLE_DEVICE_CLIENT_SECRET:-}

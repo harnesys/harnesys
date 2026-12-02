@@ -1,11 +1,11 @@
 # Persistence layer: SQLite and Postgres
 
-Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), and P2 (P2.0-P2.5,
-section 11.5) are implemented on this branch. P3, P4, P5, and P6 and later are proposals. Decided:
-delivery shape is `docker compose` with a bundled Postgres (section 9), all persistence lives in
-one Postgres database scoped by `org_id` (sections 7 and 10), the query layer is Kysely
-(section 3), and production moves to Postgres by a clean deploy plus an import of the exported
-org database, with no in-place migration (section 10.1).
+Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
+section 11.5), and P3a (section 9.1) are implemented on this branch. P3b, P4, P5, and P6 and
+later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
+(section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
+10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
+plus an import of the exported org database, with no in-place migration (section 10.1).
 
 The layer has to do two jobs at once: run on SQLite for the desktop build and on Postgres for the
 enterprise Docker build, and stop the stall that appears with more than ten concurrent agents.
@@ -113,9 +113,10 @@ api/rest → application (ports) → OrgStore (Kysely<OrgDB>) → PersistencePro
   on either dialect.
 - A session registry keeps one writer session per org, created on first use and reused; the
   filesystem checks move into session creation.
-- Composition root picks the provider from configuration: the desktop build always SQLite, the
-  server build takes `DATABASE_URL` when present and `STORAGE=sqlite` otherwise (section 9).
-  Nothing below the provider branches on the dialect.
+- Composition root picks the provider from configuration: `STORAGE=sqlite` always wins, a
+  non-empty `DATABASE_URL` selects Postgres, `STORAGE=postgres` without a URL refuses to boot,
+  and an empty configuration is SQLite for a bare host (section 9.1). Nothing below the provider
+  branches on the dialect.
 
 ### 4.1 Transactions and the writer lease
 
@@ -430,11 +431,11 @@ Rules:
 ## 9. Delivery shapes
 
 Decision: `docker compose up` with a bundled Postgres sidecar is the default self-host install.
-The user answers no database questions.
+The user answers no database questions; the operator supplies one URL-safe password.
 
 | Shape | How it runs | Data | Intended use |
 |---|---|---|---|
-| Compose bundle (default) | `app` and `postgres` services, `DATABASE_URL` wired by the compose file, random password generated on first start | named volume per service | self-host, enterprise trial |
+| Compose bundle (default) | `app` and `postgres` services, `DATABASE_URL` wired by the compose file, `POSTGRES_PASSWORD` supplied at deploy | named volume per service | self-host, enterprise trial |
 | External Postgres | app image plus `DATABASE_URL` | customer database | managed or shared Postgres |
 | SQLite | app image plus `STORAGE=sqlite` | app volume | small installs, demos |
 | Bare host | the same binary, SQLite by default or `DATABASE_URL` | home directory or Postgres | servers without Docker |
@@ -460,6 +461,51 @@ Rules:
 - A wrong password returns `db.auth_failed` with host and database name, never the password. A
   failed migration quarantines that org: its API returns `503` naming the migration id, other orgs
   keep serving. One bad database never takes the server down.
+- The compose files carry no default database password. `POSTGRES_PASSWORD` is operator-supplied
+  and must be URL-safe because it is embedded in `DATABASE_URL`; hex from
+  `openssl rand -hex 24` is the documented value.
+
+### 9.1 Storage mode configuration (P3a)
+
+Storage is configuration, not a UI choice. `AppConfigSchema.storage` carries the substituted
+`STORAGE` and `DATABASE_URL` values, and `resolveStorageConfig`
+(`apps/server/src/config/storage-config.ts`) is the only owner of the precedence rule; the config
+schema runs it at parse time, so a bad combination fails the boot instead of falling back.
+
+| `STORAGE` | `DATABASE_URL` | Result |
+|---|---|---|
+| `sqlite` (any case) | any | SQLite, URL ignored |
+| `postgres` | non-empty | Postgres, URL kept |
+| `postgres` | empty | boot error `STORAGE_CONFIGURATION_INVALID` |
+| empty | non-empty | Postgres, URL kept |
+| empty | empty | SQLite (bare host default) |
+| anything else | any | boot error `STORAGE_CONFIGURATION_INVALID` |
+
+The resolver returns `{ mode: 'sqlite' | 'postgres', databaseUrl }`; SQLite always reports an
+empty URL. Values are trimmed and `STORAGE` is case-insensitive. The URL is a libpq URL
+(`postgres://` or `postgresql://`). `DATABASE_URL` and `POSTGRES_PASSWORD` are added to the boot
+scrub list and are never logged; error messages name the mode, not the URL.
+
+Deployment matrix:
+
+| Shape | How it runs | Resolved mode | Data |
+|---|---|---|---|
+| Bare host | binary, no DB env | SQLite | `HARNESYS_HOME` |
+| Bare host, external | binary plus `DATABASE_URL` | Postgres | customer database |
+| Bundled compose | `deploy/docker-compose.yml` plus `POSTGRES_PASSWORD` | Postgres | `harnesys-postgres` volume |
+| Dokploy unified | `deploy/docker-compose.unified.yml` plus the same env | Postgres | `harnesys-postgres` volume |
+| Compose on SQLite | any compose plus `STORAGE=sqlite` | SQLite | app volume or bind mount |
+| Host-only / image | `deploy/docker-compose.host.yml` or `.image.yml` plus optional `DATABASE_URL` | SQLite or external Postgres | `/data` or customer database |
+
+The bundled service pins `pgvector/pgvector:pg18`, sets `POSTGRES_DB=harnesys` and
+`POSTGRES_USER=harnesys`, mounts a named volume at `/var/lib/postgresql` (the pg18 data layout)
+and gates the app on a `pg_isready` healthcheck. It publishes no host port, creates no extra
+database or role, and passes no initdb or superuser flags.
+
+P3a ships selection and compose only. The Postgres provider and the boot-time provider switch are
+P3b, so an image built from this branch still opens SQLite when `DATABASE_URL` is set; this is an
+intermediate commit, not a deployable Postgres build. A `STORAGE=postgres` value without a URL
+already refuses to boot.
 
 Tenancy:
 
@@ -527,8 +573,9 @@ is accepted.
 ### 10.1 Dokploy: an existing SQLite instance on a host that already runs Postgres
 
 Prerequisite: the image must ship the Postgres provider and every domain must be migrated (phase
-P4). After P3 only Tier 1 and 2 domains run on Postgres, and everything else returns `503`, so a
-cutover at P3 would move rows into a server that cannot serve them.
+P4). P3a only adds the storage selection and the compose file; P3b adds the provider. After P3b
+only Tier 1 and 2 domains run on Postgres, and everything else returns `503`, so a cutover at P3
+would move rows into a server that cannot serve them.
 
 Two placements are possible on a host whose compose file already runs Postgres for another project.
 
@@ -566,7 +613,8 @@ to carry over that the org import does not already contain.
 | P0 | Pragmas, session registry, group commit, query audit | Ten-agent benchmark meets the section 12 latency, loop, BUSY, and RSS targets |
 | P1 | Async session seam, `PersistenceProvider` interface, SQLite provider, `OrgTransactionStore` + `@Transactional`, sync transaction bodies and the three guards | Boot, types, full test suite, transaction specs |
 | P2 | Kysely for hot domains: runs, run events, threads, transcript, notifications, usage | Same benchmark, same tests, Drizzle still covers the rest |
-| P3 | Postgres provider for Tier 1 and 2; dialect switch in config | Server boots against Postgres; parity fixtures pass |
+| P3a | Storage mode config, resolver, bundled Postgres compose | Resolver and config specs pass; compose parses; bare host still boots SQLite |
+| P3b | Postgres provider for Tier 1 and 2; boot-time provider switch | Server boots against Postgres; parity fixtures pass |
 | P4 | Remaining domains on Kysely; delete Drizzle and `OrgSqliteDb` | `rg` gate in section 12 is clean |
 | P5 | Benchmark report; the collaboration plan resumes on the new layer | Section 12 targets met |
 | P6 | Tier 3 stores become tables: addon data, per-source databases, knowledge FTS and vectors, memory | No file-backed store left in the Postgres deployment |

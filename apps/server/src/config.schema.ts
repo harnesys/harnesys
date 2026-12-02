@@ -1,5 +1,7 @@
 import { ServerBindingSchema } from '@harnesys/brix';
 import { z } from 'zod';
+import type { ResolvedStorageConfig } from './config/storage-config.ts';
+import { StorageConfigSchema } from './config/storage-config.ts';
 
 const EmptyableString = z.preprocess((value) => value ?? '', z.string());
 
@@ -45,6 +47,11 @@ export const AppConfigSchema = z.object({
     webhookSecret: '',
     appSlug: '',
   }),
+  storage: StorageConfigSchema,
 });
 
-export type AppConfig = z.infer<typeof AppConfigSchema>;
+type ParsedAppConfig = z.infer<typeof AppConfigSchema>;
+
+export type AppConfig = Omit<ParsedAppConfig, 'storage'> & {
+  storage?: ResolvedStorageConfig;
+};

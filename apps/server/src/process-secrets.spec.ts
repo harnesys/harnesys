@@ -9,8 +9,10 @@ describe('platform secret env', () => {
       'HARNESYS_GITHUB_APP_WEBHOOK_SECRET',
       'HARNESYS_GOOGLE_API_KEY',
       'HARNESYS_GOOGLE_CLIENT_SECRET',
+      'DATABASE_URL',
       'NPM_TOKEN',
       'OWNER_PASSWORD',
+      'POSTGRES_PASSWORD',
       'TAURI_SIGNING_PRIVATE_KEY',
       'TELEGRAM_API_HASH',
     ]) {
@@ -31,8 +33,15 @@ describe('platform secret env', () => {
       PATH: '/bin',
       HARNESYS_GOOGLE_API_KEY: 'secret-value',
       NPM_TOKEN: 'npm-secret',
+      DATABASE_URL: 'postgres://harnesys:secret@postgres:5432/harnesys',
+      POSTGRES_PASSWORD: 'postgres-secret',
     };
-    expect(scrubSecretEnv(env)).toEqual(['HARNESYS_GOOGLE_API_KEY', 'NPM_TOKEN']);
+    expect(scrubSecretEnv(env)).toEqual([
+      'HARNESYS_GOOGLE_API_KEY',
+      'NPM_TOKEN',
+      'DATABASE_URL',
+      'POSTGRES_PASSWORD',
+    ]);
     expect(env).toEqual({ PATH: '/bin' });
   });
 });

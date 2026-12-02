@@ -7,6 +7,9 @@
 #   4. Deploy. First owner: Containers → `host` → Open Terminal →
 #      run the owner-init one-liner from deploy/DOKPLOY.md.
 #
+# Storage: SQLite by default. External Postgres: set DATABASE_URL in the
+# Environment tab. STORAGE=sqlite always wins over DATABASE_URL.
+#
 # Pin to a release instead of latest (e.g. :0.10.4) to control upgrades.
 
 services:
@@ -19,6 +22,8 @@ services:
       SERVER_PORT: 47474
       PUBLIC_URL: ${PUBLIC_URL:-}
       HARNESYS_HOME: /data
+      STORAGE: ${STORAGE:-}
+      DATABASE_URL: ${DATABASE_URL:-}
     expose:
       - "47474"
     volumes:

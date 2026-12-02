@@ -1,6 +1,15 @@
-# harnesys — host API + web UI.
+# harnesys — host API + web UI with a bundled Postgres (pgvector).
 #
-#   docker compose -f deploy/docker-compose.yml up -d --build
+#   POSTGRES_PASSWORD=$(openssl rand -hex 24) \
+#     docker compose -f deploy/docker-compose.yml up -d --build
+#
+# POSTGRES_PASSWORD must be set on every compose invocation (export it or put
+# it in deploy/.env). It must be URL-safe: use hex, not base64.
+#
+# SQLite override on the same stack:
+#
+#   STORAGE=sqlite POSTGRES_PASSWORD=$(openssl rand -hex 24) \
+#     docker compose -f deploy/docker-compose.yml up -d --build
 #
 # Host only (no UI): deploy/docker-compose.host.yml
 #
@@ -16,6 +25,8 @@ x-host-environment: &host-environment
   PUBLIC_URL: ${PUBLIC_URL:-}
   HARNESYS_HOME: /data
   HARNESYS_MASTER_KEY: ${HARNESYS_MASTER_KEY:-}
+  STORAGE: ${STORAGE:-}
+  DATABASE_URL: "postgres://harnesys:${POSTGRES_PASSWORD:?generate POSTGRES_PASSWORD with openssl rand -hex 24}@postgres:5432/harnesys"
   HARNESYS_GOOGLE_CLIENT_ID: ${HARNESYS_GOOGLE_CLIENT_ID:-}
   HARNESYS_GOOGLE_DEVICE_CLIENT_ID: ${HARNESYS_GOOGLE_DEVICE_CLIENT_ID:-}
   HARNESYS_GOOGLE_DEVICE_CLIENT_SECRET: ${HARNESYS_GOOGLE_DEVICE_CLIENT_SECRET:-}
@@ -23,6 +34,22 @@ x-host-environment: &host-environment
   HARNESYS_GOOGLE_APP_ID: ${HARNESYS_GOOGLE_APP_ID:-}
 
 services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: harnesys
+      POSTGRES_USER: harnesys
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?generate POSTGRES_PASSWORD with openssl rand -hex 24}"
+    volumes:
+      - harnesys-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harnesys -d harnesys"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   host:
     build:
       context: ..
@@ -34,6 +61,9 @@ services:
       - "47474"
     volumes:
       - harnesys-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:47474/health/live'); process.exit(r.ok ? 0 : 1)"]
       interval: 10s
@@ -88,3 +118,4 @@ services:
 
 volumes:
   harnesys-data:
+  harnesys-postgres:

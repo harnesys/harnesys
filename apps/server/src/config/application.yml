@@ -12,6 +12,13 @@ harnesys:
   masterKey: "${HARNESYS_MASTER_KEY:-}"
   publicUrl: "${PUBLIC_URL:-}"
 
+# STORAGE=sqlite wins; STORAGE=postgres requires DATABASE_URL; DATABASE_URL
+# alone selects Postgres; both empty selects SQLite (bare host default).
+# Quoted so empty defaults stay "" (bare empty YAML values become null).
+storage:
+  mode: "${STORAGE:-}"
+  databaseUrl: "${DATABASE_URL:-}"
+
 githubApp:
   appId: "${HARNESYS_GITHUB_APP_APP_ID:-}"
   privateKey: "${HARNESYS_GITHUB_APP_PRIVATE_KEY:-}"
