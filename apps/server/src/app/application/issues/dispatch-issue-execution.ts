@@ -95,8 +95,9 @@ export async function dispatchIssueExecution(
   }
 
   const now = new Date().toISOString();
+  const reservationId = randomUUID();
   const reserved = await input.executions.reserve({
-    id: randomUUID(),
+    id: reservationId,
     orgId: input.orgId,
     issueId: input.issue.id,
     agentId: input.agentId,
@@ -108,6 +109,9 @@ export async function dispatchIssueExecution(
     createdAt: now,
     updatedAt: now,
   });
+  if (reserved.id !== reservationId) {
+    return { kind: 'idempotent' };
+  }
   await input.onReserved?.();
   try {
     return await fireReservedExecution({
