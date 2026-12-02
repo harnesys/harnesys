@@ -90,12 +90,30 @@ async function resumeOrphan(
         ],
       });
       await failChildren(deps, rec, 'superseded by newer run');
+      deps.logger?.info(
+        { orgId: deps.orgId, runId, threadId, activeRunId: active.runId },
+        'orphaned run failed: superseded by newer run',
+      );
       return 0;
     }
     await requeue(deps, rec);
     await failChildren(deps, rec, 'superseded by respawn');
+    deps.logger?.info(
+      { orgId: deps.orgId, runId, threadId, attempt: rec.attempt + 1 },
+      'orphaned run requeued',
+    );
     return 1;
-  } catch {
+  } catch (error) {
+    deps.logger?.warn(
+      {
+        orgId: deps.orgId,
+        runId,
+        threadId,
+        reason: error instanceof Error ? error.message : String(error),
+        code: (error as { code?: unknown }).code,
+      },
+      'orphaned run recovery failed',
+    );
     return 0;
   }
 }
