@@ -4,6 +4,7 @@ import { MembershipRepository } from '../../domain/identity/membership-repositor
 import type { UpsertMembershipInput } from '../../domain/identity/user-repository.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { MembershipsTable } from '../persistence/schema/identity-db.ts';
+import { runIdentityTransaction, withIdentityExecutor } from './identity-transaction.store.ts';
 
 @Injectable()
 export class MembershipRepositoryAdapter extends MembershipRepository {
@@ -12,77 +13,83 @@ export class MembershipRepositoryAdapter extends MembershipRepository {
   }
 
   async upsert(membership: UpsertMembershipInput): Promise<void> {
-    const { kysely } = await this.identity.openIdentity();
-    const capabilities = JSON.stringify(membership.capabilities);
-    await kysely
-      .insertInto('memberships')
-      .values({
-        user_id: membership.userId,
-        org_id: membership.orgId,
-        capabilities_json: capabilities,
-        updated_at: membership.updatedAt,
-      })
-      .onConflict((conflict) =>
-        conflict.columns(['user_id', 'org_id']).doUpdateSet({
+    await withIdentityExecutor(this.identity, async (executor) => {
+      const capabilities = JSON.stringify(membership.capabilities);
+      await executor
+        .insertInto('memberships')
+        .values({
+          user_id: membership.userId,
+          org_id: membership.orgId,
           capabilities_json: capabilities,
           updated_at: membership.updatedAt,
-        }),
-      )
-      .execute();
+        })
+        .onConflict((conflict) =>
+          conflict.columns(['user_id', 'org_id']).doUpdateSet({
+            capabilities_json: capabilities,
+            updated_at: membership.updatedAt,
+          }),
+        )
+        .execute();
+    });
   }
 
   async findByUserAndOrg(userId: string, orgId: string): Promise<MembershipRecord | null> {
-    const { kysely } = await this.identity.openIdentity();
-    const row = await kysely
-      .selectFrom('memberships')
-      .selectAll()
-      .where('user_id', '=', userId)
-      .where('org_id', '=', orgId)
-      .executeTakeFirst();
-    return row ? mapMembership(row) : null;
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const row = await executor
+        .selectFrom('memberships')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('org_id', '=', orgId)
+        .executeTakeFirst();
+      return row ? mapMembership(row) : null;
+    });
   }
 
   async listByUser(userId: string): Promise<MembershipRecord[]> {
-    const { kysely } = await this.identity.openIdentity();
-    const rows = await kysely
-      .selectFrom('memberships')
-      .selectAll()
-      .where('user_id', '=', userId)
-      .execute();
-    return rows.map(mapMembership);
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const rows = await executor
+        .selectFrom('memberships')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .execute();
+      return rows.map(mapMembership);
+    });
   }
 
   async listByOrg(orgId: string): Promise<MembershipRecord[]> {
-    const { kysely } = await this.identity.openIdentity();
-    const rows = await kysely
-      .selectFrom('memberships')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .execute();
-    return rows.map(mapMembership);
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const rows = await executor
+        .selectFrom('memberships')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .execute();
+      return rows.map(mapMembership);
+    });
   }
 
   async remove(userId: string, orgId: string): Promise<void> {
-    const { kysely } = await this.identity.openIdentity();
-    await kysely
-      .deleteFrom('memberships')
-      .where('user_id', '=', userId)
-      .where('org_id', '=', orgId)
-      .execute();
+    await withIdentityExecutor(this.identity, async (executor) => {
+      await executor
+        .deleteFrom('memberships')
+        .where('user_id', '=', userId)
+        .where('org_id', '=', orgId)
+        .execute();
+    });
   }
 
   async upsertSync(membership: MembershipRecord): Promise<void> {
-    const { kysely } = await this.identity.openIdentity();
-    const existing = await kysely
-      .selectFrom('memberships')
-      .selectAll()
-      .where('user_id', '=', membership.userId)
-      .where('org_id', '=', membership.orgId)
-      .executeTakeFirst();
-    if (existing && existing.updated_at >= membership.updatedAt) {
-      return;
-    }
-    await this.upsert(membership);
+    await runIdentityTransaction(this.identity, async (trx) => {
+      const existing = await trx
+        .selectFrom('memberships')
+        .selectAll()
+        .where('user_id', '=', membership.userId)
+        .where('org_id', '=', membership.orgId)
+        .executeTakeFirst();
+      if (existing && existing.updated_at >= membership.updatedAt) {
+        return;
+      }
+      await this.upsert(membership);
+    });
   }
 }
 

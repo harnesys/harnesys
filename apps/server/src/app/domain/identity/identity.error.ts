@@ -1,4 +1,20 @@
-import { ConflictException, EntityNotFoundException, HttpException } from '@harnesys/brix';
+import {
+  ConflictException,
+  DomainException,
+  EntityNotFoundException,
+  HttpException,
+} from '@harnesys/brix';
+
+export class SessionRotationLostException extends DomainException {
+  constructor() {
+    super(
+      'SESSION_ROTATION_LOST',
+      'The refresh token was consumed or revoked by a concurrent request',
+      undefined,
+      409,
+    );
+  }
+}
 
 export class InvalidCredentialsException extends HttpException {
   constructor() {

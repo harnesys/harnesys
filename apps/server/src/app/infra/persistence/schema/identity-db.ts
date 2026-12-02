@@ -70,6 +70,11 @@ export interface IdentityLinkCodesTable {
   created_at: string;
 }
 
+export interface IdentitySingletonTable {
+  name: string;
+  value: string;
+}
+
 export interface UserInvitesTable {
   id: string;
   org_id: string;
@@ -91,5 +96,6 @@ export interface IdentityDB {
   identity_audit: IdentityAuditTable;
   identity_links: IdentityLinksTable;
   identity_link_codes: IdentityLinkCodesTable;
+  identity_singleton: IdentitySingletonTable;
   user_invites: UserInvitesTable;
 }

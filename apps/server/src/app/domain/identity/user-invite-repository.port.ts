@@ -25,6 +25,6 @@ export abstract class UserInviteStore {
   abstract insert(invite: InsertUserInviteInput): Promise<void>;
   abstract findByCodeHash(codeHash: string): Promise<UserInviteRecord | null>;
   abstract listByOrg(orgId: string): Promise<UserInviteRecord[]>;
-  abstract markUsed(id: string, usedAt: string): Promise<void>;
+  abstract markUsed(id: string, usedAt: string): Promise<boolean>;
   abstract remove(orgId: string, inviteId: string): Promise<boolean>;
 }

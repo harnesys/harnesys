@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import { IdentityAudit, type IdentityAuditRow } from '../../domain/identity/identity-audit.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
+import { withIdentityExecutor } from './identity-transaction.store.ts';
 
 @Injectable()
 export class IdentityAuditAdapter extends IdentityAudit {
@@ -9,18 +10,19 @@ export class IdentityAuditAdapter extends IdentityAudit {
   }
 
   async append(row: IdentityAuditRow): Promise<void> {
-    const { kysely } = await this.identity.openIdentity();
-    await kysely
-      .insertInto('identity_audit')
-      .values({
-        id: row.id,
-        at: row.at,
-        actor_kind: row.actorKind,
-        actor_id: row.actorId,
-        action: row.action,
-        result: row.result,
-        reason: row.reason,
-      })
-      .execute();
+    await withIdentityExecutor(this.identity, async (executor) => {
+      await executor
+        .insertInto('identity_audit')
+        .values({
+          id: row.id,
+          at: row.at,
+          actor_kind: row.actorKind,
+          actor_id: row.actorId,
+          action: row.action,
+          result: row.result,
+          reason: row.reason,
+        })
+        .execute();
+    });
   }
 }

@@ -4,7 +4,9 @@ import { PostgresPersistenceProvider } from '../persistence/postgres/postgres-pe
 import { postgresConfig, uniqueId } from '../persistence/postgres/postgres-run-path.fixture.ts';
 import { IdentityAuditAdapter } from './identity-audit.adapter.ts';
 import { IdentityLinkAdapter } from './identity-link.adapter.ts';
+import { IdentityTransactionStore } from './identity-transaction.store.ts';
 import { MembershipRepositoryAdapter } from './membership-repository.adapter.ts';
+import { OwnerInitStoreAdapter } from './owner-init-store.adapter.ts';
 import { PasswordHasherAdapter } from './password-hasher.adapter.ts';
 import { SessionStoreAdapter } from './session-repository.adapter.ts';
 import { UserInviteRepositoryAdapter } from './user-invite-repository.adapter.ts';
@@ -23,6 +25,8 @@ export interface PostgresIdentityFixture {
   readonly audit: IdentityAuditAdapter;
   readonly hasher: PasswordHasherAdapter;
   readonly tickets: TicketKeyStoreAdapter;
+  readonly transactions: IdentityTransactionStore;
+  readonly ownerInit: OwnerInitStoreAdapter;
   orgId: (label: string) => string;
   seedUser: (label: string) => Promise<string>;
   trackUser: (login: string, userId?: string) => void;
@@ -47,6 +51,8 @@ export function createPostgresIdentityFixture(databaseUrl: string): PostgresIden
     audit: new IdentityAuditAdapter(provider),
     hasher: new PasswordHasherAdapter(),
     tickets: new TicketKeyStoreAdapter(provider),
+    transactions: new IdentityTransactionStore(provider),
+    ownerInit: new OwnerInitStoreAdapter(provider),
     orgId: (label) => {
       const id = uniqueId(`p4-identity-${label}`);
       orgIds.add(id);
@@ -114,6 +120,7 @@ async function dispose(
       .where('actor_id', 'in', [...ids, ...signIns])
       .execute();
     await identity.kysely.deleteFrom('login_attempts').where('login', 'in', signIns).execute();
+    await identity.kysely.deleteFrom('identity_singleton').where('value', 'in', ids).execute();
     await identity.kysely.deleteFrom('users').where('id', 'in', ids).execute();
   }
   const firstOrg = orgs[0];

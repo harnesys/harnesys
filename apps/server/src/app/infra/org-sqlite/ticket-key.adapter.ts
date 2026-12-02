@@ -28,17 +28,8 @@ export class TicketKeyStoreAdapter extends TicketKeyStore {
 
   async ensure(orgId: string): Promise<string> {
     const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const existing = await executor
-      .selectFrom('org_ticket_keys')
-      .select('key')
-      .where('org_id', '=', orgId)
-      .executeTakeFirst();
-    if (existing) {
-      return existing.key;
-    }
     const key = mintOpaqueToken();
-    await executor
+    const row = await this.writeExecutor(orgId, session)
       .insertInto('org_ticket_keys')
       .values({
         org_id: orgId,
@@ -46,8 +37,14 @@ export class TicketKeyStoreAdapter extends TicketKeyStore {
         created_at: new Date().toISOString(),
         rotated_at: null,
       })
-      .execute();
-    return key;
+      .onConflict((conflict) =>
+        conflict.column('org_id').doUpdateSet((eb) => ({
+          key: eb.ref('org_ticket_keys.key'),
+        })),
+      )
+      .returning('key')
+      .executeTakeFirstOrThrow();
+    return row.key;
   }
 
   async rotate(orgId: string): Promise<string> {

@@ -99,7 +99,20 @@ const IDENTITY_SCHEMA_MIGRATION: PostgresMigration = {
   ],
 };
 
-const IDENTITY_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [IDENTITY_SCHEMA_MIGRATION];
+const IDENTITY_SINGLETON_MIGRATION: PostgresMigration = {
+  version: '0002_identity_singleton',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS identity_singleton (
+  name text PRIMARY KEY,
+  value text NOT NULL
+)`,
+  ],
+};
+
+const IDENTITY_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
+  IDENTITY_SCHEMA_MIGRATION,
+  IDENTITY_SINGLETON_MIGRATION,
+];
 
 export async function migrateIdentitySchema(database: Kysely<IdentityDB>): Promise<void> {
   await runPostgresMigrations(

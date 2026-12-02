@@ -76,6 +76,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS user_invites_code_hash_unique ON user_invites(
 CREATE INDEX IF NOT EXISTS user_invites_org_idx ON user_invites(org_id);
 `;
 
+export const CREATE_IDENTITY_SINGLETON_SQL = `
+CREATE TABLE IF NOT EXISTS identity_singleton (
+  name TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
+);
+`;
+
 export const CREATE_IDENTITY_AUDIT_SQL = `
 CREATE TABLE IF NOT EXISTS identity_audit (
   id TEXT PRIMARY KEY NOT NULL,
@@ -163,6 +170,7 @@ export function ensureIdentitySchema(
   exec(CREATE_CONSUMED_REFRESHES_SQL);
   exec(CREATE_LOGIN_ATTEMPTS_SQL);
   exec(CREATE_USER_INVITES_SQL);
+  exec(CREATE_IDENTITY_SINGLETON_SQL);
   exec(CREATE_IDENTITY_AUDIT_SQL);
   exec(CREATE_IDENTITY_LINKS_SQL);
   if (all) {

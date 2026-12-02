@@ -1,10 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
-import { hashToken } from '../../application/identity/hash-token.ts';
-import { InitOwnerUseCase } from '../../application/identity/init-owner.use-case.ts';
-import { LoginUseCase } from '../../application/identity/login.use-case.ts';
-import { RefreshSessionUseCase } from '../../application/identity/refresh-session.use-case.ts';
 import { PostgresPersistenceProvider } from '../persistence/postgres/postgres-persistence-provider.ts';
 import {
   DATABASE_URL,
@@ -23,35 +19,28 @@ const T3 = '2026-01-01T00:03:00.000Z';
 
 describePostgres('identity store on Postgres', () => {
   const fixture = createPostgresIdentityFixture(DATABASE_URL);
-  const {
-    provider,
-    users,
-    attempts,
-    memberships,
-    sessions,
-    invites,
-    links,
-    audit,
-    hasher,
-    tickets,
-  } = fixture;
+  const { provider, memberships, invites, links, audit, tickets } = fixture;
 
   afterAll(() => fixture.dispose());
 
-  test('runs the identity migration once and creates the nine tables', async () => {
+  test('runs the identity migrations once and creates the ten tables', async () => {
     const session = await provider.openIdentity();
     expect(session.dialect).toBe('postgres');
     const ledger = await sql<{ version: string }>`
       SELECT version FROM identity_schema_migrations ORDER BY version
     `.execute(session.kysely);
-    expect(ledger.rows.map((row) => row.version)).toEqual(['0001_identity']);
+    expect(ledger.rows.map((row) => row.version)).toEqual([
+      '0001_identity',
+      '0002_identity_singleton',
+    ]);
 
     const tables = await sql<{ table_name: string }>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public'
         AND table_name IN (
           'users', 'memberships', 'sessions', 'consumed_refreshes', 'login_attempts',
-          'identity_audit', 'identity_links', 'identity_link_codes', 'user_invites'
+          'identity_audit', 'identity_links', 'identity_link_codes', 'user_invites',
+          'identity_singleton'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -60,6 +49,7 @@ describePostgres('identity store on Postgres', () => {
       'identity_audit',
       'identity_link_codes',
       'identity_links',
+      'identity_singleton',
       'login_attempts',
       'memberships',
       'sessions',
@@ -97,38 +87,10 @@ describePostgres('identity store on Postgres', () => {
       const applied = await sql<{ version: string }>`
         SELECT version FROM identity_schema_migrations
       `.execute(session.kysely);
-      expect(applied.rows).toHaveLength(1);
+      expect(applied.rows).toHaveLength(2);
     } finally {
       await second.onModuleDestroy();
     }
-  });
-
-  test('owner init, login, refresh, and session listing run on Postgres', async () => {
-    const login = uniqueId('p4-identity-owner');
-    const password = 'owner-password-1';
-    const init = new InitOwnerUseCase(users, hasher, audit);
-    const { userId } = await init.execute({ login, name: 'Owner', password });
-    fixture.trackUser(login, userId);
-    expect(await users.findByLogin(login)).toMatchObject({ id: userId, name: 'Owner' });
-
-    const signIn = new LoginUseCase(users, attempts, sessions, hasher, audit);
-    const tokens = await signIn.execute({ login, password });
-    const created = await sessions.findByAccessHash(await hashToken(tokens.accessToken));
-    expect(created).toMatchObject({ userId, orgId: '' });
-    expect(await sessions.findByRefreshHash(await hashToken(tokens.refreshToken))).not.toBeNull();
-
-    const refreshed = await new RefreshSessionUseCase(sessions, audit).execute({
-      refreshToken: tokens.refreshToken,
-    });
-    const rotated = await sessions.findByAccessHash(await hashToken(refreshed.accessToken));
-    expect(rotated).toMatchObject({ userId, familyId: created?.familyId });
-    expect(await sessions.findByRefreshHash(await hashToken(tokens.refreshToken))).toBeNull();
-    expect(await sessions.findConsumedRefresh(await hashToken(tokens.refreshToken))).toMatchObject({
-      familyId: created?.familyId,
-    });
-    const active = await sessions.listActiveByUser(userId);
-    expect(active).toHaveLength(1);
-    expect(active[0]).toMatchObject({ familyId: created?.familyId, userId });
   });
 
   test('memberships stay scoped to their user and org', async () => {

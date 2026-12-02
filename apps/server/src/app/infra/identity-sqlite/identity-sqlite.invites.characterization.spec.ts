@@ -86,7 +86,7 @@ describe('user invites', () => {
   test('markUsed sets usedAt and leaves the rest of the row untouched', async () => {
     await insertInvite({ id: 'invite-1', code: 'code-1', capabilities: ['a', 'b'], createdAt: T0 });
 
-    await invites.markUsed('invite-1', T1);
+    expect(await invites.markUsed('invite-1', T1)).toBe(true);
     expect(await invites.findByCodeHash('hash-code-1')).toEqual({
       id: 'invite-1',
       orgId: ORG_1,
@@ -99,8 +99,8 @@ describe('user invites', () => {
       createdBy: USER_A,
     });
 
-    await invites.markUsed('invite-1', T2);
-    expect((await invites.findByCodeHash('hash-code-1'))?.usedAt).toBe(T2);
+    expect(await invites.markUsed('invite-1', T2)).toBe(false);
+    expect((await invites.findByCodeHash('hash-code-1'))?.usedAt).toBe(T1);
   });
 
   test('remove deletes only unused invites of the matching org', async () => {

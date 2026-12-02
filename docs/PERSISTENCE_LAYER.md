@@ -240,7 +240,18 @@ stay single conditional statements; `transition` guards its final update by `lea
 schema is keyed by `org_id` so ids may repeat in two orgs. The integration spec in
 `postgres-run-path.integration.spec.ts` and `postgres-run-concurrency.integration.spec.ts` runs on
 SQLite by default and on Postgres when `DATABASE_URL` is set. Rows outside the converted run path
-(identity, usage, notifications, issues, knowledge) are still audited only in their SQLite shape.
+(usage, notifications, issues, knowledge) are still audited only in their SQLite shape.
+
+I2b2 closed the identity rows in the same shape: `identity-transaction.store.ts` is the one
+transaction owner. On SQLite it serializes every identity statement and transaction on a mutex
+keyed by the identity Kysely handle; on Postgres it opens a Kysely transaction without a mutex.
+Adapters join the ambient transaction through `AsyncLocalStorage` and never run the root Kysely
+inside it. Session rotation claims the live refresh row with `DELETE ... RETURNING` and writes the
+consumed marker plus the new row in one unit; invite `markUsed` is a conditional
+`UPDATE ... RETURNING` claim; ticket key `ensure` is a no-op `ON CONFLICT DO UPDATE ... RETURNING`
+upsert; owner init claims `identity_singleton('owner', userId)` with a conditional insert before
+inserting the user. The concurrent cases run in
+`identity-sqlite.postgres.concurrency.integration.spec.ts`.
 
 ## 5. Performance work, phase 0
 
@@ -727,7 +738,7 @@ Debt found while migrating, to close by P4:
 | SQLite `secrets` keeps the `key` primary key after the org_id migration while Postgres uses `(org_id, key)`; each SQLite file is single-org and every adapter statement filters `org_id` | `org-sql-secrets.ts`, `postgres-migrations.ts` | accepted |
 | `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources` | `postgres-migrations.ts` | agent-registry async slice |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
-| Identity rotate, owner-init, and invite accept remain separate statements; atomic concurrency is I2b2 | `infra/identity-sqlite` | I2b2 |
+| ~~Identity rotate, owner-init, and invite accept remain separate statements~~ closed in section 11.18 (I2b2) | `infra/identity-sqlite` | done |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
 
 Three memory debts are closed in P2: consolidation and reflection read their snapshot through
@@ -1143,7 +1154,7 @@ overwrite, list, or delete the other. No provider is wired into `PersistenceModu
 feature gate or 503 path.
 
 Still open: machine, presets, issues, knowledge, and addons are not part of the Postgres schema or
-run-path proofs; identity now has its nine tables and `openIdentity` on Postgres (section 11.18);
+run-path proofs; identity now has its ten tables and `openIdentity` on Postgres (section 11.18);
 provider selection and 503 gates are not wired; and
 `STORAGE=postgres` still opens SQLite until the wiring slice. The identity store runs on one
 Kysely implementation per dialect (section 11.18).
@@ -1207,15 +1218,15 @@ file-backed consumed-ticket store, not the ticket-key store.
 
 The invite and link characterization specs keep their assertions and add only `await`; the
 ticket-key adapter gains a characterization spec for `ensure`/`get`/`rotate` and the persisted row
-fields. Invite accept and ticket ensure still read and write in separate statements; making them
-atomic is I2b2.
+fields. I2b2 made invite accept and ticket ensure atomic (section 11.18).
 
 ### 11.18 P4 identity store: one Kysely implementation on SQLite and Postgres
 
 `IdentityDB` in `infra/persistence/schema/identity-db.ts` types the global tables `users`,
 `memberships`, `sessions`, `consumed_refreshes`, `login_attempts`, `identity_audit`,
-`identity_links`, `identity_link_codes`, and `user_invites`. `memberships` and `user_invites` carry
-`org_id` as tenant scope; `sessions` carries the session's own `org_id`, as the SQLite schema does.
+`identity_links`, `identity_link_codes`, `user_invites`, and `identity_singleton`. `memberships`
+and `user_invites` carry `org_id` as tenant scope; `sessions` carries the session's own `org_id`,
+as the SQLite schema does.
 Ticket keys stay in the per-org database. `persistence-provider.ts` adds
 `IdentitySession` (`dialect: 'sqlite' | 'postgres'`, `kysely: Kysely<IdentityDB>`) and the narrow
 `IdentityPersistenceProvider` with `openIdentity()`. `SqlitePersistenceProvider` and
@@ -1241,18 +1252,40 @@ Postgres unchanged: every statement was already dialect-neutral Kysely, includin
 `ON CONFLICT` upserts, `RETURNING` deletes, and the two link-code transactions, so no adapter
 branches on dialect.
 
+`identity-transaction.store.ts` is the single identity transaction owner.
+`runIdentityTransaction` opens one Kysely transaction on Postgres; on SQLite it takes a mutex
+keyed by the identity Kysely handle and opens the transaction through the existing
+`BEGIN IMMEDIATE` driver. `withIdentityExecutor` takes the same mutex for single statements on
+SQLite and returns the root Kysely on Postgres. Both expose the ambient transaction through
+`AsyncLocalStorage`, and every identity adapter resolves its executor there, so no root Kysely
+runs inside a transaction and no second `BEGIN` is issued. `IdentityTransactionPort` exposes the
+seam to the use cases.
+
+Session rotation is one unit: it deletes the live row by refresh hash with `RETURNING`, writes the
+consumed marker and the new row, and throws `SessionRotationLostException` when the claim is lost.
+`RefreshSessionUseCase` then reports `SESSION_REUSE`, or expiry when nothing was consumed, after
+committing the family revocation and audit. Invite acceptance claims with
+`UPDATE user_invites SET used_at = ? WHERE id = ? AND used_at IS NULL RETURNING id` before creating
+the account or membership. Ticket key `ensure` is one
+`INSERT ... ON CONFLICT (org_id) DO UPDATE SET key = org_ticket_keys.key RETURNING key`, a no-op
+update that returns the existing key. Owner init stays behind the empty-users check and claims the
+DB-level singleton row `identity_singleton('owner', userId)` with `ON CONFLICT DO NOTHING RETURNING
+name` in the same transaction as the user insert and audit; a concurrent loser gets
+`OwnerAlreadyInitialized`.
+
 `postgres-identity-migrations.ts` owns the Postgres identity schema and its own
 `identity_schema_migrations` ledger, serialized by
 `pg_advisory_xact_lock(hashtext('harnesys_identity_schema_migrations'))`. The provider's lazy
 initialization runs the org and identity migrations once per pool; a second provider sees the
-ledger and is a no-op. The nine tables mirror `identity-sql.ts` primary keys, uniques, and indexes
+ledger and is a no-op. The ten tables mirror `identity-sql.ts` primary keys, uniques, and indexes
 (`users_login_unique`, `sessions_refresh_hash_unique`, `sessions_access_hash_unique`,
 `sessions_family_idx`, `sessions_user_idx`, `memberships_org_idx`, `login_attempts_login_idx`,
 `user_invites_code_hash_unique`, `user_invites_org_idx`, `identity_links_identity_unique`,
-`identity_link_codes_expiry_idx`). All timestamps and JSON stay `text`, so ordering and comparisons
-keep the SQLite behavior; `users` cascades to `memberships`, `identity_links`, and
-`identity_link_codes`. `postgres-migration-runner.ts` is the single ledger runner for
-`org_schema_migrations` and `identity_schema_migrations`.
+`identity_link_codes_expiry_idx`). `identity_singleton` has `name` as the primary key and a
+`value`; migration `0002_identity_singleton` adds it after `0001_identity`. All timestamps and JSON
+stay `text`, so ordering and comparisons keep the SQLite behavior; `users` cascades to
+`memberships`, `identity_links`, and `identity_link_codes`. `postgres-migration-runner.ts` is the
+single ledger runner for `org_schema_migrations` and `identity_schema_migrations`.
 
 Ticket keys run on the same per-org Kysely session as the rest of `org.db`.
 `TicketKeyStoreAdapter` opens the org through `PersistenceProvider`, reads through
@@ -1262,17 +1295,20 @@ SQLite keeps its per-org table from `CREATE_ORG_TICKET_KEYS_SQL`. `get`, `ensure
 keep the minted opaque key, the first `created_at`, the rotate behavior that keeps `created_at`
 and sets `rotated_at`, and per-org scoping.
 
-The 32 identity characterization tests keep their assertions; the fixture now builds every adapter
-from `SqlitePersistenceProvider`, and the audit inspection reads through `openIdentity`. The two
-adapter specs add nine more cases on the same fixture, and the ticket-key characterization spec
-runs through the provider. `identity-sqlite.postgres.integration.spec.ts` runs on the dev Postgres
-when `DATABASE_URL` is set: migration and ledger idempotence, owner init, login, refresh and
-session listing, memberships, invites, identity links and link codes, audit, and ticket
-ensure/rotate, with two users and two orgs proving scope isolation and row cleanup in `afterAll`.
-No provider is wired into `PersistenceModule`; there is no feature gate or 503 path.
+The 32 identity characterization tests keep their normal-path assertions; the fixture still builds
+every adapter from `SqlitePersistenceProvider`, and the audit inspection reads through
+`openIdentity`. The invite `markUsed` case now asserts the conditional claim, so a second call
+leaves the first `used_at`. The two adapter specs add nine more cases on the same fixture, and the
+ticket-key characterization spec runs through the provider. `identity-sqlite.postgres.integration.spec.ts` runs on the dev Postgres
+when `DATABASE_URL` is set: migration and ledger idempotence, memberships, invites, identity links
+and link codes, audit, and ticket ensure/rotate, with two users and two orgs proving scope
+isolation and row cleanup in `afterAll`. `identity-sqlite.postgres.concurrency.integration.spec.ts`
+adds the lifecycle flow and the races: concurrent owner init (one row and one
+`OwnerAlreadyInitialized`), concurrent refresh of one token (one session row and `SESSION_REUSE`
+for the loser), concurrent invite acceptance (one membership, one `used_at`, and `INVITE_INVALID`
+for the loser), and concurrent ticket ensure (one key). No provider is wired into
+`PersistenceModule`; there is no feature gate or 503 path.
 
-Still open for I2b2: rotate, owner-init, and invite accept remain multi-statement sequences, so a
-concurrent reader can still observe the gap. The two link-code transactions are unchanged.
 Provider selection and the boot-time switch remain for the wiring slice.
 
 ## 12. Acceptance

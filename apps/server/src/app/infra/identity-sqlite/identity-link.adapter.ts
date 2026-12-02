@@ -10,6 +10,7 @@ import {
 } from '../../domain/identity/identity-link.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IdentityLinksTable } from '../persistence/schema/identity-db.ts';
+import { runIdentityTransaction, withIdentityExecutor } from './identity-transaction.store.ts';
 
 @Injectable()
 export class IdentityLinkAdapter extends IdentityLinkRepository {
@@ -18,9 +19,8 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
   }
 
   async link(input: LinkIdentityInput): Promise<IdentityLinkRecord> {
-    const { kysely } = await this.identity.openIdentity();
-    return kysely.transaction().execute(async (transaction) => {
-      const byIdentity = await transaction
+    return runIdentityTransaction(this.identity, async (trx) => {
+      const byIdentity = await trx
         .selectFrom('identity_links')
         .selectAll()
         .where('provider', '=', input.provider)
@@ -29,14 +29,14 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
       if (byIdentity && byIdentity.user_id !== input.userId) {
         throw new IdentityLinkConflictException(input.provider);
       }
-      const existing = await transaction
+      const existing = await trx
         .selectFrom('identity_links')
         .selectAll()
         .where('user_id', '=', input.userId)
         .where('provider', '=', input.provider)
         .executeTakeFirst();
       if (existing) {
-        await transaction
+        await trx
           .updateTable('identity_links')
           .set({
             provider_user_id: input.providerUserId,
@@ -57,7 +57,7 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
           updatedAt: input.at,
         };
       }
-      await transaction
+      await trx
         .insertInto('identity_links')
         .values({
           user_id: input.userId,
@@ -85,59 +85,59 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
     provider: string,
     providerUserId: string,
   ): Promise<IdentityLinkRecord | null> {
-    const { kysely } = await this.identity.openIdentity();
-    const row = await kysely
-      .selectFrom('identity_links')
-      .selectAll()
-      .where('provider', '=', provider)
-      .where('provider_user_id', '=', providerUserId)
-      .executeTakeFirst();
-    return row ? mapIdentityLink(row) : null;
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const row = await executor
+        .selectFrom('identity_links')
+        .selectAll()
+        .where('provider', '=', provider)
+        .where('provider_user_id', '=', providerUserId)
+        .executeTakeFirst();
+      return row ? mapIdentityLink(row) : null;
+    });
   }
 
   async findForUser(userId: string, provider: string): Promise<IdentityLinkRecord | null> {
-    const { kysely } = await this.identity.openIdentity();
-    const row = await kysely
-      .selectFrom('identity_links')
-      .selectAll()
-      .where('user_id', '=', userId)
-      .where('provider', '=', provider)
-      .executeTakeFirst();
-    return row ? mapIdentityLink(row) : null;
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const row = await executor
+        .selectFrom('identity_links')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('provider', '=', provider)
+        .executeTakeFirst();
+      return row ? mapIdentityLink(row) : null;
+    });
   }
 
   async listByUser(userId: string): Promise<IdentityLinkRecord[]> {
-    const { kysely } = await this.identity.openIdentity();
-    const rows = await kysely
-      .selectFrom('identity_links')
-      .selectAll()
-      .where('user_id', '=', userId)
-      .execute();
-    return rows.map(mapIdentityLink);
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const rows = await executor
+        .selectFrom('identity_links')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .execute();
+      return rows.map(mapIdentityLink);
+    });
   }
 
   async unlink(userId: string, provider: string): Promise<void> {
-    const { kysely } = await this.identity.openIdentity();
-    await kysely
-      .deleteFrom('identity_links')
-      .where('user_id', '=', userId)
-      .where('provider', '=', provider)
-      .execute();
+    await withIdentityExecutor(this.identity, async (executor) => {
+      await executor
+        .deleteFrom('identity_links')
+        .where('user_id', '=', userId)
+        .where('provider', '=', provider)
+        .execute();
+    });
   }
 
   async issueCode(input: IssueIdentityLinkCodeInput): Promise<void> {
-    const { kysely } = await this.identity.openIdentity();
-    await kysely.transaction().execute(async (transaction) => {
-      await transaction
-        .deleteFrom('identity_link_codes')
-        .where('expires_at', '<=', input.at)
-        .execute();
-      await transaction
+    await runIdentityTransaction(this.identity, async (trx) => {
+      await trx.deleteFrom('identity_link_codes').where('expires_at', '<=', input.at).execute();
+      await trx
         .deleteFrom('identity_link_codes')
         .where('user_id', '=', input.userId)
         .where('provider', '=', input.provider)
         .execute();
-      await transaction
+      await trx
         .insertInto('identity_link_codes')
         .values({
           code_hash: input.codeHash,
@@ -151,15 +151,16 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
   }
 
   async consumeCode(input: ConsumeIdentityLinkCodeInput): Promise<ConsumedIdentityLinkCode | null> {
-    const { kysely } = await this.identity.openIdentity();
-    const row = await kysely
-      .deleteFrom('identity_link_codes')
-      .where('provider', '=', input.provider)
-      .where('code_hash', '=', input.codeHash)
-      .where('expires_at', '>', input.at)
-      .returning('user_id')
-      .executeTakeFirst();
-    return row ? { userId: row.user_id } : null;
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const row = await executor
+        .deleteFrom('identity_link_codes')
+        .where('provider', '=', input.provider)
+        .where('code_hash', '=', input.codeHash)
+        .where('expires_at', '>', input.at)
+        .returning('user_id')
+        .executeTakeFirst();
+      return row ? { userId: row.user_id } : null;
+    });
   }
 }
 

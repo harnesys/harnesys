@@ -6,6 +6,7 @@ import {
 } from '../../domain/identity/user-invite-repository.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { UserInvitesTable } from '../persistence/schema/identity-db.ts';
+import { withIdentityExecutor } from './identity-transaction.store.ts';
 
 @Injectable()
 export class UserInviteRepositoryAdapter extends UserInviteStore {
@@ -14,63 +15,71 @@ export class UserInviteRepositoryAdapter extends UserInviteStore {
   }
 
   async insert(invite: InsertUserInviteInput): Promise<void> {
-    const { kysely } = await this.identity.openIdentity();
-    await kysely
-      .insertInto('user_invites')
-      .values({
-        id: invite.id,
-        org_id: invite.orgId,
-        code: invite.code,
-        code_hash: invite.codeHash,
-        capabilities_json: JSON.stringify(invite.capabilities),
-        created_at: invite.createdAt,
-        expires_at: invite.expiresAt,
-        used_at: null,
-        created_by: invite.createdBy,
-      })
-      .execute();
+    await withIdentityExecutor(this.identity, async (executor) => {
+      await executor
+        .insertInto('user_invites')
+        .values({
+          id: invite.id,
+          org_id: invite.orgId,
+          code: invite.code,
+          code_hash: invite.codeHash,
+          capabilities_json: JSON.stringify(invite.capabilities),
+          created_at: invite.createdAt,
+          expires_at: invite.expiresAt,
+          used_at: null,
+          created_by: invite.createdBy,
+        })
+        .execute();
+    });
   }
 
   async findByCodeHash(codeHash: string): Promise<UserInviteRecord | null> {
-    const { kysely } = await this.identity.openIdentity();
-    const row = await kysely
-      .selectFrom('user_invites')
-      .selectAll()
-      .where('code_hash', '=', codeHash)
-      .executeTakeFirst();
-    return row ? mapInvite(row) : null;
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const row = await executor
+        .selectFrom('user_invites')
+        .selectAll()
+        .where('code_hash', '=', codeHash)
+        .executeTakeFirst();
+      return row ? mapInvite(row) : null;
+    });
   }
 
-  async markUsed(id: string, usedAt: string): Promise<void> {
-    const { kysely } = await this.identity.openIdentity();
-    await kysely
-      .updateTable('user_invites')
-      .set({ used_at: usedAt })
-      .where('id', '=', id)
-      .execute();
+  async markUsed(id: string, usedAt: string): Promise<boolean> {
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const claimed = await executor
+        .updateTable('user_invites')
+        .set({ used_at: usedAt })
+        .where('id', '=', id)
+        .where('used_at', 'is', null)
+        .returning('id')
+        .executeTakeFirst();
+      return claimed !== undefined;
+    });
   }
 
   async listByOrg(orgId: string): Promise<UserInviteRecord[]> {
-    const { kysely } = await this.identity.openIdentity();
-    const rows = await kysely
-      .selectFrom('user_invites')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .orderBy('created_at', 'desc')
-      .execute();
-    return rows.map(mapInvite);
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const rows = await executor
+        .selectFrom('user_invites')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .orderBy('created_at', 'desc')
+        .execute();
+      return rows.map(mapInvite);
+    });
   }
 
   async remove(orgId: string, inviteId: string): Promise<boolean> {
-    const { kysely } = await this.identity.openIdentity();
-    const removed = await kysely
-      .deleteFrom('user_invites')
-      .where('id', '=', inviteId)
-      .where('org_id', '=', orgId)
-      .where('used_at', 'is', null)
-      .returning('id')
-      .execute();
-    return removed.length > 0;
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const removed = await executor
+        .deleteFrom('user_invites')
+        .where('id', '=', inviteId)
+        .where('org_id', '=', orgId)
+        .where('used_at', 'is', null)
+        .returning('id')
+        .execute();
+      return removed.length > 0;
+    });
   }
 }
 
