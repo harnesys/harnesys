@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Injectable, ValidationException } from '@harnesys/brix';
@@ -30,13 +30,20 @@ import { OrgDataPackPort } from '../../domain/machine/org-data-pack.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgNotFoundException } from '../../domain/org/org.error.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
+import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { hashNodeToken } from '../fleet/hash-node-token.ts';
+import {
+  acceptPostgresPromotion,
+  importPromoteDataArchive,
+  notifyPromoteComplete,
+  type PromoteTransferDeps,
+  shouldImportDataArchive,
+} from './promote-relay.transfer.ts';
 
 const PROMOTE_TTL_MS = 15 * 60_000;
 
-export function shouldImportDataArchive(status: number): boolean {
-  return status === 200;
-}
+export { shouldImportDataArchive };
 
 export interface PromoteStartInput {
   orgId: string;
@@ -69,6 +76,8 @@ export class PromoteRelayUseCase {
     private readonly identitySessions: SessionStore,
     private readonly keys: TicketKeyStore,
     private readonly orgDb: OrgDbPort,
+    private readonly storage: DeploymentStoragePort,
+    private readonly transactions: OrgTransactionPort,
   ) {}
 
   async start(input: PromoteStartInput): Promise<PromoteStartResponse> {
@@ -90,25 +99,27 @@ export class PromoteRelayUseCase {
     const host = this.machineConfig.get();
     const sourceToken = randomBytes(32).toString('base64url');
     const sourceNodeId = host.id;
-    const existing = await this.nodes.findById(input.orgId, sourceNodeId);
-    if (!existing) {
-      await this.nodes.insert(input.orgId, {
-        id: sourceNodeId,
-        name: host.name,
-        role: 'worker',
-        tokenHash: hashNodeToken(sourceToken),
-        enrolledAt: new Date().toISOString(),
-        status: 'offline',
+    await this.transactions.runInTransaction(input.orgId, async () => {
+      const existing = await this.nodes.findById(input.orgId, sourceNodeId);
+      if (!existing) {
+        await this.nodes.insert(input.orgId, {
+          id: sourceNodeId,
+          name: host.name,
+          role: 'worker',
+          tokenHash: hashNodeToken(sourceToken),
+          enrolledAt: new Date().toISOString(),
+          status: 'offline',
+        });
+      } else {
+        await this.nodes.updateRoleAndToken(input.orgId, sourceNodeId, {
+          role: 'worker',
+          tokenHash: hashNodeToken(sourceToken),
+        });
+      }
+      await this.nodes.updateRoleAndToken(input.orgId, input.targetNodeId, {
+        role: 'relay',
+        tokenHash: null,
       });
-    } else {
-      await this.nodes.updateRoleAndToken(input.orgId, sourceNodeId, {
-        role: 'worker',
-        tokenHash: hashNodeToken(sourceToken),
-      });
-    }
-    await this.nodes.updateRoleAndToken(input.orgId, input.targetNodeId, {
-      role: 'relay',
-      tokenHash: null,
     });
     const token = randomUUID();
     const expiresAt = new Date(Date.now() + PROMOTE_TTL_MS).toISOString();
@@ -207,34 +218,6 @@ export class PromoteRelayUseCase {
     await this.importIdentitySlice(slice);
   }
 
-  private async importDataArchive(
-    orgId: string,
-    sourceRelayUrl: string,
-    promoteToken: string,
-  ): Promise<void> {
-    let response: Response;
-    try {
-      response = await fetch(
-        `${sourceRelayUrl}/api/fleet/promote/${encodeURIComponent(promoteToken)}/org-data.tgz`,
-        { method: 'GET', signal: AbortSignal.timeout(300_000) },
-      );
-    } catch {
-      return;
-    }
-    if (!shouldImportDataArchive(response.status)) {
-      return;
-    }
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const dir = mkdtempSync(join(tmpdir(), 'harnesys-promote-'));
-    const archivePath = join(dir, 'org-data.tgz');
-    try {
-      writeFileSync(archivePath, bytes);
-      await this.dataPack.unpack(orgId, archivePath);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-
   async accept(input: PromoteAcceptInput): Promise<PromoteAcceptResponse> {
     const sourceRelayUrl = input.sourceRelayUrl.trim().replace(/\/+$/, '');
     const entry = this.store.get(input.orgId);
@@ -243,6 +226,9 @@ export class PromoteRelayUseCase {
     }
     if (entry.role !== 'worker') {
       throw new NotWorkerOrgException(input.orgId);
+    }
+    if (this.storage.mode() === 'postgres') {
+      return await acceptPostgresPromotion(this.transferDeps(), input, entry);
     }
     let dbResponse: Response;
     try {
@@ -261,7 +247,12 @@ export class PromoteRelayUseCase {
       await this.nodes.importDbBytes(input.orgId, bytes);
     });
     await this.importIdentitySliceTransfer(sourceRelayUrl, input.promoteToken);
-    await this.importDataArchive(input.orgId, sourceRelayUrl, input.promoteToken);
+    await importPromoteDataArchive(
+      this.transferDeps(),
+      input.orgId,
+      sourceRelayUrl,
+      input.promoteToken,
+    );
     const ticketKey = await this.keys.rotate(input.orgId);
     const orgName = (await this.nodes.readOrgName(input.orgId)) ?? entry.name;
     this.identities.remove(input.orgId);
@@ -272,21 +263,19 @@ export class PromoteRelayUseCase {
       role: 'relay',
       relayUrl: null,
     });
-    let completeResponse: Response;
-    try {
-      completeResponse = await fetch(`${sourceRelayUrl}/api/fleet/promote/complete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ promoteToken: input.promoteToken, ticketKey }),
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch {
-      throw new ValidationException('promote complete callback failed');
-    }
-    if (!completeResponse.ok) {
-      throw new ValidationException(`promote complete failed: HTTP ${completeResponse.status}`);
-    }
+    await notifyPromoteComplete(sourceRelayUrl, input.promoteToken, ticketKey);
     return { ok: true, orgId: input.orgId, role: 'relay' };
+  }
+
+  private transferDeps(): PromoteTransferDeps {
+    return {
+      nodes: this.nodes,
+      identities: this.identities,
+      store: this.store,
+      machineConfig: this.machineConfig,
+      dataPack: this.dataPack,
+      keys: this.keys,
+    };
   }
 
   async complete(body: PromoteCompleteBody): Promise<PromoteCompleteResponse> {

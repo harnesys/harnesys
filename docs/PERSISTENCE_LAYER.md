@@ -8,9 +8,9 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 (section 11.18), P4 plans, approvals and mode presets (section 11.25), E1 provider selection (section 11.21), E2 SQLite domain gates
 (section 11.22), E3 the Postgres scale bench (section 11.23), P3b dialect-aware transaction
 ownership (section 11.23), P4.2b agents and departments (section 11.24), P4.2c providers,
-execution profiles and node presence (section 11.24a), and P4.2d the Postgres runtime path
-(section 11.26) are implemented on this branch, including the Postgres identity schema and
-`openIdentity`. P4, P5, P6, and later are proposals.
+execution profiles and node presence (section 11.24a), P4.2d the Postgres runtime path
+(section 11.26), and P4.2e fleet and relay persistence (section 11.27) are implemented on this
+branch, including the Postgres identity schema and `openIdentity`. P4, P5, P6, and later are proposals.
 Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -2073,9 +2073,10 @@ settings. The managed-source partial unique index makes the insert race-safe; th
 mapped to `SourceAlreadyExistsException` and the use case re-reads the winner. The SQLite flow is
 unchanged.
 
-Runtime gating is explicit in `LocalExecutorAdapter`: on Postgres the manager tail, knowledge, add-on
+Runtime gating is explicit in `LocalExecutorAdapter`: on Postgres the knowledge, add-on
 automations/trigger instances, and the memory database are not wired, so those packs are not
-registered and the post-run memory consolidation hook is skipped. Converted signal, issue, source,
+registered and the post-run memory consolidation hook is skipped. The manager tail is wired on
+both dialects. Converted signal, issue, source,
 worktree, provider, profile, agent, thread, usage, and approval domains stay wired. Unconverted
 domains keep the E2 `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` gate; deployment capabilities were not
 flipped.
@@ -2091,3 +2092,56 @@ counts. `runtime-state.adapter.spec.ts`, `prepare-usage-events.spec.ts`, and the
 specs cover the SQLite path. `p3-bench` currently stops in its seed step because `runs_agent_fk` is
 enforced for new rows and the bench seed inserts runs without agents; that is a pre-existing bench
 gap, not a runtime-path change.
+
+### 11.27 P4.2e: fleet and relay persistence on Postgres
+
+The eight fleet stores are Kysely adapters scoped by `org_id`, and their ports are async:
+`NodeCommandQueueAdapter` (`node_commands`), `NodeSnapshotAckAdapter` (`node_snapshot_acks`),
+`WorkerOrgOperationReceiptAdapter` (`worker_org_operation_receipts`), `PendingPlacementAdapter`
+(`pending_placements`), `OrgExecutionReplicaAdapter` (`org_execution_replica`),
+`PendingRunEventAdapter` (`pending_run_events`), `InviteRepositoryAdapter` (`invites`), and
+`ManagerTailAdapter` (`run_events`). SQLite keeps its per-org file and derives org scope from the
+file; Postgres filters on `org_id` for every read and write. Tables that SQLite already keyed by org
+keep `(org_id, ...)` primary keys; `node_commands`, `pending_placements`, `pending_run_events`, and
+`invites` gain `org_id` in Postgres and composite keys so equal ids in two orgs cannot collide.
+
+Migrations `0030_node_commands_acks`, `0031_pending_placement_run_events`,
+`0032_execution_replica_invites`, `0033_manager_tail`, and `0034_worker_operation_receipts` add the
+tables and indexes; each table cascades from `orgs(id)`. SQLite open-time migration
+`migrateFleetRaceGuardColumns` adds `status`/`claimed_at`/`claimed_by` to `node_commands`,
+`claimed_by`/`claimed_at`/`claim_expires_at` to `pending_placements`, and
+`delivery_owner`/`delivery_expires_at` to `pending_run_events`, backfilling `status = 'pending'`.
+
+Race guards are conditional SQL, not read-then-write in JavaScript. A command claim is one
+`pending -> claimed` update returning the row; completion is `claimed -> done`, release returns it
+to pending, and the relay drain claims before delivery. Snapshot acks upsert on
+`(org_id, node_id)`. Worker operation receipts insert with `ON CONFLICT DO NOTHING` and return the
+winning row, so concurrent executions share one result. Placement claims use
+`claimed_by`/`claim_expires_at` with an expiry takeover and an owner-checked removal. Pending run
+events insert idempotently, delivery claims are one update that another replay cannot duplicate, and
+`ackThrough` is one delete returning the removed rows. Invite consume/redeem is an
+`used_at IS NULL AND expires_at > now` update returning the row; enrollment runs invite consume,
+name check, and node insert in one `OrgTransactionStore` transaction. Manager tail reads journal rows
+and never writes.
+
+Fleet worker runs no longer open SQLite. `work-executor.ts` and `work-executor.resume.ts` open the
+org through `PersistenceProvider`, pass the Kysely session to `RuntimeStateStore`, and pass
+`memoryDb` only when the session dialect is SQLite. On Postgres the placed runtime starts without an
+`org.db` handle; pack wiring receives no memory database.
+
+Relay promotion keeps the SQLite byte-transfer path: `accept` fetches `org.db`, imports the identity
+slice, then imports the node-local data archive. On Postgres `accept` skips `org.db` and the identity
+slice, verifies the shared database still shows the local node as `relay`, imports only the
+node-local `org-data.tgz` archive, rotates the ticket key, updates the machine entry, and calls the
+source relay's `complete`. `start` writes both node role/token changes in one org transaction. No new
+byte format was invented, and the E2 gate for the fleet HTTP routes is unchanged.
+
+Tests: `fleet-node-runtime.characterization.spec.ts`,
+`fleet-placement-events.characterization.spec.ts`, and
+`fleet-replica-invites-tail.characterization.spec.ts` run every store on SQLite and Postgres
+(skipped without `DATABASE_URL`), including equal ids in two orgs, concurrent command claims,
+snapshot-ack idempotency, receipt dedupe, placement claim races, pending-event delivery claims,
+concurrent invite consume, and manager-tail isolation. `fleet-race-guard-migration.spec.ts` covers
+the SQLite upgrade path. `promote-relay.use-case.spec.ts` covers the Postgres control-plane path
+(no `org.db`/identity-slice request) and the SQLite byte path. The full suite runs with and without
+`DATABASE_URL`, and the manager pack is now registered in the Postgres runtime.

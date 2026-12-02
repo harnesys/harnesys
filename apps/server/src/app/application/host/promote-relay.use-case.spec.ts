@@ -1,21 +1,21 @@
 import { describe, expect, test } from 'bun:test';
-import { NodeIdentityStore } from '../../domain/fleet/node-identity-store.port.ts';
-import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
-import { PromoteSessionStore } from '../../domain/fleet/promote-session.port.ts';
-import type { MembershipRecord } from '../../domain/identity/membership-repository.port.ts';
-import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
-import type {
-  ActiveUserSessionRow,
-  SessionRecord,
-} from '../../domain/identity/session-store.port.ts';
-import { SessionStore } from '../../domain/identity/session-store.port.ts';
-import { TicketKeyStore } from '../../domain/identity/ticket-key-store.port.ts';
-import type { UserRecord } from '../../domain/identity/user-repository.port.ts';
-import { UserRepository } from '../../domain/identity/user-repository.port.ts';
-import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
-import { OrgDataPackPort } from '../../domain/machine/org-data-pack.port.ts';
-import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
-import { OrgDbPort } from '../../domain/org/org-db.port.ts';
+import {
+  FakeDataPack,
+  FakeIdentities,
+  FakeIdentitySessions,
+  FakeMachineConfig,
+  FakeMemberships,
+  FakeNodes,
+  FakeOrgDb,
+  FakePromoteSessions,
+  FakeStorage,
+  FakeStore,
+  FakeTicketKeys,
+  FakeTransactions,
+  FakeUsers,
+  sessionRecord,
+  userRecord,
+} from './promote-relay.fixtures.ts';
 import { PromoteRelayUseCase, shouldImportDataArchive } from './promote-relay.use-case.ts';
 
 describe('shouldImportDataArchive', () => {
@@ -25,225 +25,6 @@ describe('shouldImportDataArchive', () => {
     expect(shouldImportDataArchive(500)).toBe(false);
   });
 });
-
-class FakeUsers extends UserRepository {
-  readonly rows: UserRecord[] = [];
-
-  async insert(): Promise<void> {}
-  async findByLogin(): Promise<UserRecord | null> {
-    return null;
-  }
-  async findById(id: string): Promise<UserRecord | null> {
-    return this.rows.find((row) => row.id === id) ?? null;
-  }
-  async updatePasswordHash(): Promise<void> {}
-  async updateProfile(): Promise<void> {}
-  async count(): Promise<number> {
-    return this.rows.length;
-  }
-  async upsertSync(user: UserRecord): Promise<void> {
-    const existing = this.rows.find((row) => row.id === user.id);
-    if (existing && existing.updatedAt >= user.updatedAt) {
-      return;
-    }
-    if (existing) {
-      Object.assign(existing, user);
-      return;
-    }
-    this.rows.push({ ...user });
-  }
-}
-
-class FakeMemberships extends MembershipRepository {
-  readonly rows: MembershipRecord[] = [];
-
-  async upsert(membership: MembershipRecord): Promise<void> {
-    await this.upsertSync(membership);
-  }
-  async upsertSync(membership: MembershipRecord): Promise<void> {
-    const existing = this.rows.find(
-      (row) => row.userId === membership.userId && row.orgId === membership.orgId,
-    );
-    if (existing && existing.updatedAt >= membership.updatedAt) {
-      return;
-    }
-    if (existing) {
-      Object.assign(existing, membership);
-      return;
-    }
-    this.rows.push({ ...membership });
-  }
-  async findByUserAndOrg(): Promise<MembershipRecord | null> {
-    return null;
-  }
-  async listByUser(): Promise<MembershipRecord[]> {
-    return [];
-  }
-  async listByOrg(orgId: string): Promise<MembershipRecord[]> {
-    return this.rows.filter((row) => row.orgId === orgId);
-  }
-  async remove(): Promise<void> {}
-}
-
-class FakeIdentitySessions extends SessionStore {
-  readonly rows: SessionRecord[] = [];
-
-  async createFamily(): Promise<void> {}
-  async rotate(): Promise<void> {}
-  async consumeRefresh(): Promise<void> {}
-  async revokeFamily(): Promise<void> {}
-  async revokeUserFamilies(userId: string, revokedAt: string, reason: string): Promise<void> {
-    for (const row of this.rows) {
-      if (row.userId === userId && row.revokedAt === null) {
-        row.revokedAt = revokedAt;
-        row.revokedReason = reason;
-      }
-    }
-  }
-  async revokeUserFamiliesExcept(): Promise<void> {}
-  async listActiveByUser(): Promise<ActiveUserSessionRow[]> {
-    return [];
-  }
-  async findByAccessHash(): Promise<SessionRecord | null> {
-    return null;
-  }
-  async findByRefreshHash(): Promise<SessionRecord | null> {
-    return null;
-  }
-  async findConsumedRefresh(): Promise<null> {
-    return null;
-  }
-  async replaceAccessHash(): Promise<void> {}
-}
-
-class FakeTicketKeys extends TicketKeyStore {
-  async get(): Promise<string | null> {
-    return null;
-  }
-  async ensure(orgId: string): Promise<string> {
-    return `key:${orgId}`;
-  }
-  async rotate(orgId: string): Promise<string> {
-    return `rotated:${orgId}`;
-  }
-}
-
-class FakePromoteSessions extends PromoteSessionStore {
-  create(): void {}
-  get(): null {
-    return null;
-  }
-  consume(): null {
-    return null;
-  }
-}
-
-class FakeNodes extends NodeRepository {
-  async insert(): Promise<void> {}
-  async findById(): Promise<null> {
-    return null;
-  }
-  async findByName(): Promise<null> {
-    return null;
-  }
-  async findByTokenHash(): Promise<null> {
-    return null;
-  }
-  async list(): Promise<never[]> {
-    return [];
-  }
-  async updatePresence(): Promise<void> {}
-  async setStatus(): Promise<void> {}
-  async updateRoleAndToken(): Promise<void> {}
-  async remove(): Promise<void> {}
-  async readOrgName(): Promise<null> {
-    return null;
-  }
-  async exportDbBytes(): Promise<Uint8Array> {
-    return new Uint8Array();
-  }
-  async importDbBytes(_orgId: string, _bytes: Uint8Array): Promise<void> {}
-}
-
-class FakeIdentities extends NodeIdentityStore {
-  read(): null {
-    return null;
-  }
-  write(): void {}
-  async remove(): Promise<void> {}
-  list(): never[] {
-    return [];
-  }
-}
-
-class FakeStore extends OrgMachineStore {
-  list(): never[] {
-    return [];
-  }
-  upsert(): void {}
-  async remove(): Promise<void> {}
-  getActive(): null {
-    return null;
-  }
-  setActive(): void {}
-  get(): undefined {
-    return undefined;
-  }
-}
-
-class FakeMachineConfig extends MachineConfigPort {
-  get(): { id: string; name: string; listen: string; token: string } {
-    throw new Error('unused');
-  }
-  set(): void {}
-}
-
-class FakeDataPack extends OrgDataPackPort {
-  async pack(_orgId: string, _outPath: string): Promise<boolean> {
-    return false;
-  }
-  async unpack(_orgId: string, _archivePath: string): Promise<void> {}
-}
-
-class FakeOrgDb extends OrgDbPort {
-  async bootstrap(): Promise<void> {}
-  async rename(): Promise<void> {}
-  async remove(): Promise<void> {}
-  snapshot(): void {}
-  teardown<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
-    return Promise.resolve(work());
-  }
-}
-
-function userRecord(id: string, updatedAt: string): UserRecord {
-  return {
-    id,
-    login: `${id}@login`,
-    name: id,
-    avatar: null,
-    color: null,
-    passwordHash: `hash-${id}`,
-    createdAt: '2026-10-01T00:00:00.000Z',
-    updatedAt,
-  };
-}
-
-function sessionRecord(id: string, familyId: string, userId: string): SessionRecord {
-  return {
-    id,
-    familyId,
-    userId,
-    orgId: 'org-1',
-    refreshHash: `refresh-${id}`,
-    accessHash: `access-${id}`,
-    createdAt: '2026-10-14T00:00:00.000Z',
-    lastUsedAt: '2026-10-14T00:00:00.000Z',
-    expiresAt: '2026-10-15T00:00:00.000Z',
-    absoluteExpiresAt: '2026-11-14T00:00:00.000Z',
-    revokedAt: null,
-    revokedReason: null,
-  };
-}
 
 describe('PromoteRelayUseCase identity slice', () => {
   test('export keeps org memberships + referenced users, import upserts and revokes their sessions', async () => {
@@ -285,6 +66,8 @@ describe('PromoteRelayUseCase identity slice', () => {
       sessions,
       new FakeTicketKeys(),
       new FakeOrgDb(),
+      new FakeStorage(),
+      new FakeTransactions(),
     );
 
     const slice = await useCase.exportIdentitySlice('org-1');
@@ -308,3 +91,173 @@ describe('PromoteRelayUseCase identity slice', () => {
     expect(sessions.rows.find((row) => row.id === 's-2')?.revokedReason).toBeNull();
   });
 });
+
+describe('PromoteRelayUseCase storage paths', () => {
+  test('postgres promotion transfers node data only and never requests org.db bytes', async () => {
+    const harness = promotionHarness('postgres');
+    const network = await captureFetch((url) => {
+      if (url.endsWith('/org.db') || url.endsWith('/identity-slice')) {
+        throw new Error(`unexpected transfer: ${url}`);
+      }
+      if (url.endsWith('/org-data.tgz')) {
+        return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+    try {
+      const result = await harness.useCase.accept({
+        orgId: 'org-1',
+        sourceRelayUrl: 'https://old-relay',
+        promoteToken: 'promote-token',
+      });
+      expect(result).toEqual({ ok: true, orgId: 'org-1', role: 'relay' });
+      expect(network.urls.some((url) => url.endsWith('/org.db'))).toBe(false);
+      expect(network.urls.some((url) => url.endsWith('/identity-slice'))).toBe(false);
+      expect(network.urls.some((url) => url.endsWith('/org-data.tgz'))).toBe(true);
+      expect(network.urls.some((url) => url.endsWith('/promote/complete'))).toBe(true);
+      expect(network.completeBody()).toEqual({
+        promoteToken: 'promote-token',
+        ticketKey: 'rotated:org-1',
+      });
+      expect(harness.nodes.importedDbBytes).toEqual([]);
+      expect(harness.dataPack.unpacked).toEqual(['org-1']);
+      expect(harness.identities.removed).toEqual(['org-1']);
+      expect(harness.store.entry?.role).toBe('relay');
+      expect(harness.store.entry?.relayUrl).toBeNull();
+    } finally {
+      network.restore();
+    }
+  });
+
+  test('postgres promotion refuses when the shared database does not show this node as relay', async () => {
+    const harness = promotionHarness('postgres');
+    const target = harness.nodes.rows[0];
+    if (target) {
+      target.role = 'worker';
+    }
+    const network = await captureFetch(() => new Response('{}', { status: 200 }));
+    try {
+      await expect(
+        harness.useCase.accept({
+          orgId: 'org-1',
+          sourceRelayUrl: 'https://old-relay',
+          promoteToken: 'promote-token',
+        }),
+      ).rejects.toMatchObject({ errorCode: 'UNAUTHORIZED' });
+      expect(network.urls).toEqual([]);
+    } finally {
+      network.restore();
+    }
+  });
+
+  test('sqlite promotion still transfers org.db bytes and the identity slice', async () => {
+    const harness = promotionHarness('sqlite');
+    const network = await captureFetch((url) => {
+      if (url.endsWith('/org.db')) {
+        return new Response(new Uint8Array([7, 8, 9]), { status: 200 });
+      }
+      if (url.endsWith('/identity-slice')) {
+        return new Response(JSON.stringify({ users: [], memberships: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/promote/complete')) {
+        return new Response('{}', { status: 200 });
+      }
+      return new Response(null, { status: 404 });
+    });
+    try {
+      await harness.useCase.accept({
+        orgId: 'org-1',
+        sourceRelayUrl: 'https://old-relay',
+        promoteToken: 'promote-token',
+      });
+      expect(network.urls.some((url) => url.endsWith('/org.db'))).toBe(true);
+      expect(network.urls.some((url) => url.endsWith('/identity-slice'))).toBe(true);
+      expect(harness.nodes.importedDbBytes).toHaveLength(1);
+      expect(Array.from(harness.nodes.importedDbBytes[0] ?? [])).toEqual([7, 8, 9]);
+    } finally {
+      network.restore();
+    }
+  });
+});
+
+export interface PromotionHarness {
+  nodes: FakeNodes;
+  store: FakeStore;
+  identities: FakeIdentities;
+  dataPack: FakeDataPack;
+  orgDb: FakeOrgDb;
+  sessions: FakePromoteSessions;
+  useCase: PromoteRelayUseCase;
+}
+
+export function promotionHarness(mode: 'sqlite' | 'postgres'): PromotionHarness {
+  const nodes = new FakeNodes();
+  nodes.rows.push({
+    id: 'relay-node',
+    name: 'relay-node',
+    role: 'relay',
+    tokenHash: null,
+    lastSeenAt: null,
+    status: 'online',
+    enrolledAt: '2026-12-02T00:00:00.000Z',
+    diskFreeBytes: null,
+    diskTotalBytes: null,
+    dockerAvailable: null,
+  });
+  const store = new FakeStore();
+  store.entry = {
+    orgId: 'org-1',
+    name: 'Org One',
+    description: '',
+    role: 'worker',
+    relayUrl: 'https://old-relay',
+  };
+  const identities = new FakeIdentities();
+  const dataPack = new FakeDataPack();
+  const orgDb = new FakeOrgDb();
+  const sessions = new FakePromoteSessions();
+  const useCase = new PromoteRelayUseCase(
+    sessions,
+    nodes,
+    identities,
+    store,
+    new FakeMachineConfig('relay-node'),
+    dataPack,
+    new FakeUsers(),
+    new FakeMemberships(),
+    new FakeIdentitySessions(),
+    new FakeTicketKeys(),
+    orgDb,
+    new FakeStorage(mode),
+    new FakeTransactions(),
+  );
+  return { nodes, store, identities, dataPack, orgDb, sessions, useCase };
+}
+
+export async function captureFetch(handler: (url: string) => Response): Promise<{
+  urls: string[];
+  completeBody: () => unknown;
+  restore: () => void;
+}> {
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  let completeBody: unknown = null;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    urls.push(url);
+    if (url.endsWith('/promote/complete')) {
+      completeBody = JSON.parse(String(init?.body ?? '{}')) as unknown;
+    }
+    return handler(url);
+  }) as typeof fetch;
+  return {
+    urls,
+    completeBody: () => completeBody,
+    restore: () => {
+      globalThis.fetch = original;
+    },
+  };
+}
