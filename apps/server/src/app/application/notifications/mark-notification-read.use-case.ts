@@ -11,8 +11,8 @@ export interface MarkNotificationReadInput {
 export class MarkNotificationReadUseCase {
   constructor(private readonly store: NotificationStorePort) {}
 
-  execute(input: MarkNotificationReadInput): NotificationRecord {
-    const record = this.store.markRead(input.orgId, input.id);
+  async execute(input: MarkNotificationReadInput): Promise<NotificationRecord> {
+    const record = await this.store.markRead(input.orgId, input.id);
     if (record === null) {
       throw new NotFoundException(`Notification not found: ${input.id}`);
     }

@@ -6,8 +6,8 @@ import { clampRunsLimit, UsagePort } from '../../domain/usage/usage-port.ts';
 export class UsageRunsReportUseCase {
   constructor(private readonly port: UsagePort) {}
 
-  execute(request: UsageRunsReportRequest): UsageRunsReport {
-    return this.port.runsReport(request.orgId, {
+  async execute(request: UsageRunsReportRequest): Promise<UsageRunsReport> {
+    return await this.port.runsReport(request.orgId, {
       orgId: request.orgId,
       ...(request.from ? { from: request.from } : {}),
       ...(request.to ? { to: request.to } : {}),

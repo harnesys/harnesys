@@ -64,8 +64,8 @@ export class NotificationDispatchAdapter extends NotificationDispatchPort {
     return await this.deliverViaAddon(input, entry.owner.addonId);
   }
 
-  private deliverInbox(input: NotificationDispatchInput): 'notified' {
-    const record = this.store.append(input.orgId, {
+  private async deliverInbox(input: NotificationDispatchInput): Promise<'notified'> {
+    const record = await this.store.append(input.orgId, {
       channel: input.channel,
       title: input.title,
       text: input.text,

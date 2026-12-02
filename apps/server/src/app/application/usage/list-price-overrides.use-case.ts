@@ -6,7 +6,7 @@ import { UsagePort } from '../../domain/usage/usage-port.ts';
 export class ListPriceOverridesUseCase {
   constructor(private readonly usage: UsagePort) {}
 
-  execute(input: { orgId: string }): PriceOverride[] {
-    return this.usage.listPriceOverrides(input.orgId);
+  async execute(input: { orgId: string }): Promise<PriceOverride[]> {
+    return await this.usage.listPriceOverrides(input.orgId);
   }
 }

@@ -8,14 +8,14 @@ import {
 } from '../../domain/usage/daily-budget.ts';
 import { UsagePort } from '../../domain/usage/usage-port.ts';
 
-export function assertDailyBudget(input: {
+export async function assertDailyBudget(input: {
   usage: UsagePort;
   orgId: string;
   agent: AgentRecord;
   timezone: string;
-}): void {
+}): Promise<void> {
   const range = localDayRange(input.timezone, new Date());
-  const spent = input.usage.sumAgentDayCostUsd(
+  const spent = await input.usage.sumAgentDayCostUsd(
     input.orgId,
     input.agent.id,
     range.startIso,
@@ -25,7 +25,7 @@ export function assertDailyBudget(input: {
   if (limitUsd === null || !dailyBudgetExceeded(limitUsd, spent)) {
     return;
   }
-  input.usage.markBudgetMark(
+  await input.usage.markBudgetMark(
     input.orgId,
     `${input.agent.id}:${range.day}`,
     DAILY_BUDGET_SCOPE,

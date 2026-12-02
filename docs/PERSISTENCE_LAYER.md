@@ -3,8 +3,8 @@
 Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
 section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1b
 (section 11.8), threads phase 1 (section 11.9), threads phase 2b (section 11.10), threads phase 3a
-(section 11.11), threads phase 3b (section 11.12), P3c3a (section 11.13), and P4 secrets
-(section 11.14) are implemented
+(section 11.11), threads phase 3b (section 11.12), P3c3a (section 11.13), P4 secrets
+(section 11.14), and P4 usage and notifications (section 11.15) are implemented
 on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -712,7 +712,7 @@ Debt found while migrating, to close by P4:
 | Five session patterns for identity, machine, plugins, addons | `infra/*-session.ts`, `infra/addons/storage/*` | P4 |
 | Raw `openOrgSqlite` adapters that bypass the handle, reader, and transaction seam | addon repos, model quota, work executor | P4 |
 | `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
-| `org_id` is missing on `usage` (`runs`, `run_events`, and `event_claims` are scoped in P3c1; `thread_log_deletions` in threads phase 2b; `thread_message_queue` in threads phase 3a; `thread_agents` and `attachments` in threads phase 3b; `thread_plans` already carried it) | schema | P4 |
+| ~~`org_id` is missing on `usage`~~ closed in section 11.15 | schema | done |
 | The manager tail reader does not filter by `org_id` yet | `manager-tail.adapter.ts` | P4 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
@@ -1140,10 +1140,40 @@ against the dev Postgres and proves the same key in two orgs returns each value 
 overwrite, list, or delete the other. No provider is wired into `PersistenceModule`; there is no
 feature gate or 503 path.
 
-Still open: identity, machine, presets, usage, notifications, issues, knowledge, and
-addons are not part of the Postgres schema or run-path proofs; provider selection and 503 gates are
-not wired; `usage` has no `org_id`; and `STORAGE=postgres` still opens SQLite until the wiring
-slice.
+Still open: identity, machine, presets, issues, knowledge, and addons are not part of the
+Postgres schema or run-path proofs; provider selection and 503 gates are not wired; and
+`STORAGE=postgres` still opens SQLite until the wiring slice.
+
+### 11.15 P4 usage and notifications: async side stores
+
+`UsagePort` and `NotificationStorePort` are async. `UsageAdapter` and `NotificationStore` open the
+org through `PersistenceProvider`; reads use `kyselyExecutorFor` (the transaction executor inside a
+unit of work, the WAL reader outside), writes use `transactionExecutorOf(orgId) ?? session.kysely`.
+Every statement filters or supplies `org_id`. The usage report keeps the timezone offset computed
+from the range start: SQLite groups with `strftime`, Postgres shifts the `timestamptz` to UTC and
+formats with `to_char`. `sum`/`count` results pass through `Number()` at the adapter boundary, so
+the Postgres `numeric`/`bigint` text shapes never reach a use case. The runs report keeps bare
+dimension columns on SQLite and uses `min()` for `agent_id`, `model_id`, and `pricing_source` on
+Postgres, where a bare column outside `GROUP BY` is invalid.
+
+SQLite `usage` gains `org_id` from the fresh DDL and the idempotent open-time migration
+(`infra/org-sqlite/org-sql-usage.ts`), which also scopes `budget_marks` and `price_overrides` and
+backfills the opening org. The migration runs after `ensureOrgSchema`, so the legacy `usage` and
+`price_overrides` rebuilds finish before the column is added. Postgres migrations `0009_usage`
+(`usage`, `budget_marks`, `price_overrides` with report indexes) and `0010_notifications` carry the
+same scope. `OrgDB` owns `usage`, `budget_marks`, `price_overrides`, and `notifications`; the
+Drizzle `usage` schema now carries `org_id` for the run-event prepare hook, which writes the run's
+`org_id` into each usage row.
+
+The inbox dispatch awaits `append` and then emits `created`; the event payload is unchanged. List
+ordering, the limit cap, `fields_json` parsing, mark-read idempotence, and `unreadCount` are the
+same. `usage.adapter.spec.ts` and `notification.store.spec.ts` keep the existing cases and add a
+two-org SQLite case with the same usage and notification ids. The Postgres integration specs prove
+the same ids in two orgs do not leak for usage sums, reports, price overrides, notification lists,
+mark-read, and unread counts.
+
+`UsagePort.issuesReport` still joins `issue_executions` and `issues`; those tables are not in the
+Postgres schema, so the issues report remains SQLite-only until the issues domain migrates.
 
 ## 12. Acceptance
 

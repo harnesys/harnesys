@@ -321,6 +321,71 @@ const ORG_SECRETS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_USAGE_MIGRATION: PostgresMigration = {
+  version: '0009_usage',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS usage (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  ts text NOT NULL,
+  project_id text,
+  agent_id text,
+  run_id text NOT NULL,
+  model text NOT NULL,
+  model_id text,
+  input_tokens integer NOT NULL,
+  output_tokens integer NOT NULL,
+  cache_read_tokens integer,
+  cache_write_tokens integer,
+  reasoning_tokens integer,
+  images integer,
+  cost_usd double precision NOT NULL DEFAULT 0,
+  pricing_source text NOT NULL DEFAULT 'none',
+  PRIMARY KEY (org_id, id)
+)`,
+    'CREATE INDEX IF NOT EXISTS usage_org_ts_idx ON usage(org_id, ts)',
+    'CREATE INDEX IF NOT EXISTS usage_org_agent_ts_idx ON usage(org_id, agent_id, ts)',
+    'CREATE INDEX IF NOT EXISTS usage_org_project_idx ON usage(org_id, project_id)',
+    'CREATE INDEX IF NOT EXISTS usage_org_run_idx ON usage(org_id, run_id)',
+    `CREATE TABLE IF NOT EXISTS budget_marks (
+  org_id text NOT NULL,
+  entity_id text NOT NULL,
+  scope text NOT NULL,
+  percent integer NOT NULL,
+  marked_at text NOT NULL
+)`,
+    `CREATE INDEX IF NOT EXISTS budget_marks_org_entity_idx
+  ON budget_marks(org_id, entity_id, scope, percent)`,
+    `CREATE TABLE IF NOT EXISTS price_overrides (
+  org_id text NOT NULL,
+  model_id text NOT NULL,
+  input_per_1m double precision NOT NULL,
+  output_per_1m double precision NOT NULL,
+  PRIMARY KEY (org_id, model_id)
+)`,
+  ],
+};
+
+const ORG_NOTIFICATIONS_MIGRATION: PostgresMigration = {
+  version: '0010_notifications',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS notifications (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  channel text NOT NULL,
+  title text NOT NULL,
+  text text NOT NULL,
+  fields_json text NOT NULL DEFAULT '[]',
+  read_at text,
+  created_at text NOT NULL,
+  source_instance_id text,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE INDEX IF NOT EXISTS notifications_org_idx
+  ON notifications(org_id, created_at)`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -330,6 +395,8 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_THREAD_PARTICIPANTS_MIGRATION,
   ORG_SCOPED_KEYS_MIGRATION,
   ORG_SECRETS_MIGRATION,
+  ORG_USAGE_MIGRATION,
+  ORG_NOTIFICATIONS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

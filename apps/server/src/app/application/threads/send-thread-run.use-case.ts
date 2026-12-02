@@ -128,7 +128,7 @@ export class SendThreadRunUseCase {
     if (!agent.modelId) {
       throw new ThreadValidationException('agent has no model');
     }
-    assertDailyBudget({
+    await assertDailyBudget({
       usage: this.usage,
       orgId: request.orgId,
       agent,

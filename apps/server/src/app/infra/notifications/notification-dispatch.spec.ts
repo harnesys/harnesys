@@ -21,7 +21,10 @@ import { NotificationDispatchAdapter } from './notification-dispatch.adapter.ts'
 class RecordingStore extends NotificationStorePort {
   readonly appended: Array<{ orgId: string; input: NotificationAppendInput }> = [];
 
-  override append(orgId: string, input: NotificationAppendInput): NotificationRecord {
+  override async append(
+    orgId: string,
+    input: NotificationAppendInput,
+  ): Promise<NotificationRecord> {
     this.appended.push({ orgId, input });
     return {
       id: 'n-1',
@@ -35,13 +38,13 @@ class RecordingStore extends NotificationStorePort {
       instanceId: input.instanceId,
     };
   }
-  override list(): NotificationRecord[] {
+  override async list(): Promise<NotificationRecord[]> {
     return [];
   }
-  override markRead(): NotificationRecord | null {
+  override async markRead(): Promise<NotificationRecord | null> {
     return null;
   }
-  override unreadCount(): number {
+  override async unreadCount(): Promise<number> {
     return 0;
   }
 }

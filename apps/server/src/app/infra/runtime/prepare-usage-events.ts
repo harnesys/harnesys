@@ -20,7 +20,7 @@ export function prepareUsageEvents(
   if (!events.some((event) => event.type === 'model.usage')) {
     return events;
   }
-  const runAgentId = runAgentIdOf(tx, runId);
+  const run = runOf(tx, runId);
   return events.map((event) => {
     if (event.type !== 'model.usage') {
       return event;
@@ -31,7 +31,8 @@ export function prepareUsageEvents(
     const cost = costOf(tx, { model, modelId, usage });
     recordUsage(tx, {
       runId,
-      agentId: event.agentId ?? runAgentId,
+      orgId: run.orgId,
+      agentId: event.agentId ?? run.agentId,
       model,
       modelId,
       usage,
@@ -61,6 +62,7 @@ function recordUsage(
   tx: OrgSqliteDb,
   input: {
     runId: string;
+    orgId: string;
     agentId: string | null;
     model: string;
     modelId: string | null;
@@ -72,6 +74,7 @@ function recordUsage(
     tx.insert(usageTable)
       .values({
         id: crypto.randomUUID(),
+        orgId: input.orgId,
         ts: new Date().toISOString(),
         projectId: null,
         agentId: input.agentId,
@@ -93,11 +96,11 @@ function recordUsage(
   }
 }
 
-function runAgentIdOf(tx: OrgSqliteDb, runId: string): string | null {
+function runOf(tx: OrgSqliteDb, runId: string): { agentId: string | null; orgId: string } {
   const run = tx
-    .select({ agentId: runsTable.agentId })
+    .select({ agentId: runsTable.agentId, orgId: runsTable.orgId })
     .from(runsTable)
     .where(eq(runsTable.runId, runId))
     .get();
-  return run?.agentId ?? null;
+  return { agentId: run?.agentId ?? null, orgId: run?.orgId ?? '' };
 }

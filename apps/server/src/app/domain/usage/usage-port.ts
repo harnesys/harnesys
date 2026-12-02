@@ -167,28 +167,31 @@ export interface UsageSummary {
 }
 
 export abstract class UsagePort {
-  abstract report(orgId: string, request: UsageReportRequest): UsageReport;
-  abstract summary(orgId: string, request: UsageSummaryRequest): UsageSummary;
-  abstract record(orgId: string, record: NewUsageRecord): void;
-  abstract sumRunTokens(orgId: string, runId: string): number;
-  abstract sumCostUsdByRunIds(orgId: string, runIds: string[]): number;
+  abstract report(orgId: string, request: UsageReportRequest): Promise<UsageReport>;
+  abstract summary(orgId: string, request: UsageSummaryRequest): Promise<UsageSummary>;
+  abstract record(orgId: string, record: NewUsageRecord): Promise<void>;
+  abstract sumRunTokens(orgId: string, runId: string): Promise<number>;
+  abstract sumCostUsdByRunIds(orgId: string, runIds: string[]): Promise<number>;
   abstract sumAgentDayCostUsd(
     orgId: string,
     agentId: string,
     fromIso: string,
     toIso: string,
-  ): number;
-  abstract runsReport(orgId: string, request: UsageRunsReportRequest): UsageRunsReport;
-  abstract issuesReport(orgId: string, request: UsageIssuesReportRequest): UsageIssuesReport;
-  abstract getPriceOverride(orgId: string, modelId: string): PriceOverride | null;
-  abstract listPriceOverrides(orgId: string): PriceOverride[];
-  abstract setPriceOverride(orgId: string, modelId: string, price: ManualPrice): void;
-  abstract deletePriceOverride(orgId: string, modelId: string): boolean;
+  ): Promise<number>;
+  abstract runsReport(orgId: string, request: UsageRunsReportRequest): Promise<UsageRunsReport>;
+  abstract issuesReport(
+    orgId: string,
+    request: UsageIssuesReportRequest,
+  ): Promise<UsageIssuesReport>;
+  abstract getPriceOverride(orgId: string, modelId: string): Promise<PriceOverride | null>;
+  abstract listPriceOverrides(orgId: string): Promise<PriceOverride[]>;
+  abstract setPriceOverride(orgId: string, modelId: string, price: ManualPrice): Promise<void>;
+  abstract deletePriceOverride(orgId: string, modelId: string): Promise<boolean>;
   abstract markBudgetMark(
     orgId: string,
     entityId: string,
     scope: string,
     percent: number,
     markedAt: string,
-  ): boolean;
+  ): Promise<boolean>;
 }

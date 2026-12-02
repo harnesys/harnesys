@@ -11,11 +11,11 @@ export interface RunUsage {
 export class RunUsageUseCase {
   constructor(private readonly usage: UsagePort) {}
 
-  execute(orgId: string, runId: string): RunUsage {
+  async execute(orgId: string, runId: string): Promise<RunUsage> {
     return {
       runId,
-      tokens: this.usage.sumRunTokens(orgId, runId),
-      costUsd: this.usage.sumCostUsdByRunIds(orgId, [runId]),
+      tokens: await this.usage.sumRunTokens(orgId, runId),
+      costUsd: await this.usage.sumCostUsdByRunIds(orgId, [runId]),
     };
   }
 }

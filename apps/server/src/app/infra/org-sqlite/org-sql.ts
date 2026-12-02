@@ -773,6 +773,7 @@ CREATE TABLE IF NOT EXISTS browser_login_attempts (
 export const CREATE_USAGE_SQL = `
 CREATE TABLE IF NOT EXISTS usage (
   id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL DEFAULT '',
   ts TEXT NOT NULL,
   project_id TEXT,
   agent_id TEXT,
@@ -793,6 +794,7 @@ CREATE INDEX IF NOT EXISTS usage_agent_idx ON usage(agent_id);
 CREATE INDEX IF NOT EXISTS usage_project_idx ON usage(project_id);
 
 CREATE TABLE IF NOT EXISTS budget_marks (
+  org_id TEXT NOT NULL DEFAULT '',
   entity_id TEXT NOT NULL,
   scope TEXT NOT NULL,
   percent INTEGER NOT NULL,
@@ -800,6 +802,7 @@ CREATE TABLE IF NOT EXISTS budget_marks (
 );
 
 CREATE TABLE IF NOT EXISTS price_overrides (
+  org_id TEXT NOT NULL DEFAULT '',
   model_id TEXT PRIMARY KEY,
   input_per_1m REAL NOT NULL,
   output_per_1m REAL NOT NULL

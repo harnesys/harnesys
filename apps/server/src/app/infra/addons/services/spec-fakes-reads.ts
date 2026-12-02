@@ -47,7 +47,7 @@ export function stubUsage(
   const requests: Array<Record<string, unknown>> = [];
   const stub = {
     requests,
-    summary: (orgId: string, request: { threadId?: string; since?: string }) => {
+    summary: async (orgId: string, request: { threadId?: string; since?: string }) => {
       requests.push({ orgId, ...request });
       return result;
     },

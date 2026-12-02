@@ -1,31 +1,57 @@
-import { sql } from 'drizzle-orm';
+import type { RawBuilder } from 'kysely';
+import { sql } from 'kysely';
 import { offsetModifierOf, zoneOffsetMinutes } from '../../domain/usage/daily-budget.ts';
 import type { UsagePricingSource } from '../../domain/usage/usage-port.ts';
-import { usageTable } from '../org-sqlite/schema/usage.ts';
 
 export type UsageGroupBy = 'day' | 'hour' | 'minute' | 'agent';
 
-export function reportRangeOffsetModifier(timezone: string | undefined, from: string): string {
+export interface ReportRangeOffset {
+  modifier: string;
+  minutes: number;
+}
+
+export function reportRangeOffset(timezone: string | undefined, from: string): ReportRangeOffset {
   const parsed = new Date(from);
   const instant = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
-  return offsetModifierOf(zoneOffsetMinutes(timezone ?? 'UTC', instant));
+  const minutes = zoneOffsetMinutes(timezone ?? 'UTC', instant);
+  return { modifier: offsetModifierOf(minutes), minutes };
 }
 
 export function keyExpressionOf(
   groupBy: UsageGroupBy,
-  agentId: typeof usageTable.agentId,
-  modifier: string,
-) {
-  if (groupBy === 'day') {
-    return sql<string>`strftime('%Y-%m-%d', ${usageTable.ts}, ${modifier})`;
+  dialect: 'sqlite' | 'postgres',
+  offset: ReportRangeOffset,
+): RawBuilder<string | null> {
+  if (groupBy === 'agent') {
+    return sql<string | null>`usage.agent_id`;
   }
+  if (dialect === 'postgres') {
+    const shifted = sql`(usage.ts::timestamptz AT TIME ZONE 'UTC') + make_interval(mins => ${sql.lit(offset.minutes)})`;
+    const format = postgresFormatOf(groupBy);
+    return sql<string>`to_char(${shifted}, ${sql.lit(format)})`;
+  }
+  const format = sqliteFormatOf(groupBy);
+  return sql<string>`strftime(${sql.lit(format)}, usage.ts, ${sql.lit(offset.modifier)})`;
+}
+
+function sqliteFormatOf(groupBy: UsageGroupBy): string {
   if (groupBy === 'hour') {
-    return sql<string>`strftime('%Y-%m-%d %H:00', ${usageTable.ts}, ${modifier})`;
+    return '%Y-%m-%d %H:00';
   }
   if (groupBy === 'minute') {
-    return sql<string>`strftime('%Y-%m-%d %H:%M', ${usageTable.ts}, ${modifier})`;
+    return '%Y-%m-%d %H:%M';
   }
-  return agentId;
+  return '%Y-%m-%d';
+}
+
+function postgresFormatOf(groupBy: UsageGroupBy): string {
+  if (groupBy === 'hour') {
+    return 'YYYY-MM-DD HH24:00';
+  }
+  if (groupBy === 'minute') {
+    return 'YYYY-MM-DD HH24:MI';
+  }
+  return 'YYYY-MM-DD';
 }
 
 export function pricingSourceOf(value: string): UsagePricingSource {

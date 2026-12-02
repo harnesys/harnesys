@@ -1,8 +1,8 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
+import type { Kysely, Transaction } from 'kysely';
+import { sql } from 'kysely';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { UsageValidationError } from '../../domain/usage/usage.errors.ts';
 import type {
   ManualPrice,
@@ -10,7 +10,6 @@ import type {
   PriceOverride,
   UsageIssuesReport,
   UsageIssuesReportRequest,
-  UsageMemberAggregateRow,
   UsageMemberNameRow,
   UsagePort,
   UsageReport,
@@ -21,18 +20,22 @@ import type {
   UsageSummaryRequest,
 } from '../../domain/usage/usage-port.ts';
 import { byMemberOf, clampRunsLimit } from '../../domain/usage/usage-port.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { runsTable } from '../org-sqlite/schema/runs.ts';
-import { budgetMarksTable, priceOverridesTable, usageTable } from '../org-sqlite/schema/usage.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { selectIssuesReport } from './usage-issues.report.ts';
-import { keyExpressionOf, reportRangeOffsetModifier } from './usage-report.helpers.ts';
+import { keyExpressionOf, reportRangeOffset, type UsageGroupBy } from './usage-report.helpers.ts';
+import { selectMemberAggregate, selectUsageReportRows } from './usage-report.query.ts';
 import { selectRunsReport } from './usage-runs.report.ts';
 import { selectUsageSummary } from './usage-summary.report.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class UsageAdapter implements UsagePort {
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly provider: PersistenceProvider,
     private readonly users: UserRepository,
     private readonly memberships: MembershipRepository,
   ) {}
@@ -48,231 +51,250 @@ export class UsageAdapter implements UsagePort {
     return rows;
   }
 
-  report(orgId: string, request: UsageReportRequest): UsageReport {
+  async report(orgId: string, request: UsageReportRequest): Promise<UsageReport> {
     const groupBy = this.groupByOf(request.groupBy);
     const from = request.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const to = request.to ?? new Date().toISOString();
-    const modifier = reportRangeOffsetModifier(request.timezone, from);
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const keyExpr = keyExpressionOf(groupBy, usageTable.agentId, modifier);
-      const rows = db
-        .select({
-          key: keyExpr,
-          inputTokens: sql<number>`sum(${usageTable.inputTokens})`,
-          outputTokens: sql<number>`sum(${usageTable.outputTokens})`,
-          cacheReadTokens: sql<number>`sum(coalesce(${usageTable.cacheReadTokens}, 0))`,
-          cacheWriteTokens: sql<number>`sum(coalesce(${usageTable.cacheWriteTokens}, 0))`,
-          reasoningTokens: sql<number>`sum(coalesce(${usageTable.reasoningTokens}, 0))`,
-          costUsd: sql<number>`sum(${usageTable.costUsd})`,
-          unpriced: sql<number>`sum(case when ${usageTable.pricingSource} = 'none' then 1 else 0 end)`,
-          zeroPriced: sql<number>`sum(case when ${usageTable.costUsd} = 0 and ${usageTable.pricingSource} != 'none' then 1 else 0 end)`,
-          runs: sql<number>`count(*)`,
-        })
-        .from(usageTable)
-        .where(
-          and(
-            gte(usageTable.ts, from),
-            lte(usageTable.ts, to),
-            request.agents && request.agents.length > 0
-              ? inArray(usageTable.agentId, request.agents)
-              : undefined,
-          ),
-        )
-        .groupBy(keyExpr)
-        .orderBy(sql`sum(${usageTable.costUsd}) desc`)
-        .all();
-      const totals = rows.reduce(
-        (acc, row) => ({
-          inputTokens: acc.inputTokens + row.inputTokens,
-          outputTokens: acc.outputTokens + row.outputTokens,
-          cacheReadTokens: acc.cacheReadTokens + row.cacheReadTokens,
-          cacheWriteTokens: acc.cacheWriteTokens + row.cacheWriteTokens,
-          reasoningTokens: acc.reasoningTokens + row.reasoningTokens,
-          costUsd: acc.costUsd + row.costUsd,
-        }),
-        {
-          inputTokens: 0,
-          outputTokens: 0,
-          cacheReadTokens: 0,
-          cacheWriteTokens: 0,
-          reasoningTokens: 0,
-          costUsd: 0,
-        },
-      );
-      const memberRows = this.memberAggregate(db, from, to, request.agents);
-      const byMember = byMemberOf(memberRows, this.memberNames(orgId));
-      return { rows, totals, byMember };
+    const offset = reportRangeOffset(request.timezone, from);
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readerOf(orgId, session);
+    const keyExpr = keyExpressionOf(groupBy, session.dialect, offset);
+    const rows = await selectUsageReportRows({
+      orgId,
+      executor,
+      keyExpr,
+      from,
+      to,
+      ...(request.agents === undefined ? {} : { agents: request.agents }),
     });
+    const totals = rows.reduce(
+      (acc, row) => ({
+        inputTokens: acc.inputTokens + row.inputTokens,
+        outputTokens: acc.outputTokens + row.outputTokens,
+        cacheReadTokens: acc.cacheReadTokens + row.cacheReadTokens,
+        cacheWriteTokens: acc.cacheWriteTokens + row.cacheWriteTokens,
+        reasoningTokens: acc.reasoningTokens + row.reasoningTokens,
+        costUsd: acc.costUsd + row.costUsd,
+      }),
+      {
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        reasoningTokens: 0,
+        costUsd: 0,
+      },
+    );
+    const memberRows = await selectMemberAggregate({
+      orgId,
+      executor,
+      from,
+      to,
+      ...(request.agents === undefined ? {} : { agents: request.agents }),
+    });
+    const byMember = byMemberOf(memberRows, this.memberNames(orgId));
+    return { rows, totals, byMember };
   }
 
-  private memberAggregate(
-    db: OrgSqliteDb,
-    from: string,
-    to: string,
-    agents?: string[],
-  ): UsageMemberAggregateRow[] {
-    const keyExpr = runsTable.startedByUserId;
-    return db
-      .select({
-        startedByUserId: keyExpr,
-        inputTokens: sql<number>`sum(${usageTable.inputTokens})`,
-        outputTokens: sql<number>`sum(${usageTable.outputTokens})`,
-        cacheReadTokens: sql<number>`sum(coalesce(${usageTable.cacheReadTokens}, 0))`,
-        cacheWriteTokens: sql<number>`sum(coalesce(${usageTable.cacheWriteTokens}, 0))`,
-        reasoningTokens: sql<number>`sum(coalesce(${usageTable.reasoningTokens}, 0))`,
-        costUsd: sql<number>`sum(${usageTable.costUsd})`,
-        runs: sql<number>`count(distinct ${usageTable.runId})`,
+  async record(orgId: string, record: NewUsageRecord): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .insertInto('usage')
+      .values({
+        id: record.id,
+        org_id: orgId,
+        ts: record.ts,
+        project_id: record.projectId ?? null,
+        agent_id: record.agentId ?? null,
+        run_id: record.runId,
+        model: record.model,
+        model_id: record.modelId ?? null,
+        input_tokens: record.inputTokens,
+        output_tokens: record.outputTokens,
+        cache_read_tokens: record.cacheReadTokens ?? null,
+        cache_write_tokens: record.cacheWriteTokens ?? null,
+        reasoning_tokens: record.reasoningTokens ?? null,
+        images: record.images ?? null,
+        cost_usd: record.costUsd ?? 0,
+        pricing_source: record.pricingSource ?? 'none',
       })
-      .from(usageTable)
-      .leftJoin(runsTable, eq(usageTable.runId, runsTable.runId))
-      .where(
-        and(
-          gte(usageTable.ts, from),
-          lte(usageTable.ts, to),
-          agents && agents.length > 0 ? inArray(usageTable.agentId, agents) : undefined,
-        ),
+      .execute();
+  }
+
+  async sumRunTokens(orgId: string, runId: string): Promise<number> {
+    const session = await this.provider.openOrg(orgId);
+    const result = await this.readerOf(orgId, session)
+      .selectFrom('usage')
+      .select(
+        sql<number | string | null>`sum(usage.input_tokens + usage.output_tokens)`.as('total'),
       )
-      .groupBy(keyExpr)
-      .all();
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    return Number(result?.total ?? 0);
   }
 
-  record(orgId: string, record: NewUsageRecord): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.insert(usageTable).values(record).run();
-    });
-  }
-
-  sumRunTokens(orgId: string, runId: string): number {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const result = db
-        .select({ total: sql<number>`sum(${usageTable.inputTokens} + ${usageTable.outputTokens})` })
-        .from(usageTable)
-        .where(eq(usageTable.runId, runId))
-        .get();
-      return result?.total ?? 0;
-    });
-  }
-
-  sumCostUsdByRunIds(orgId: string, runIds: string[]): number {
+  async sumCostUsdByRunIds(orgId: string, runIds: string[]): Promise<number> {
     if (runIds.length === 0) {
       return 0;
     }
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const result = db
-        .select({ total: sql<number>`sum(${usageTable.costUsd})` })
-        .from(usageTable)
-        .where(inArray(usageTable.runId, runIds))
-        .get();
-      return result?.total ?? 0;
+    const session = await this.provider.openOrg(orgId);
+    const result = await this.readerOf(orgId, session)
+      .selectFrom('usage')
+      .select(sql<number | string | null>`sum(usage.cost_usd)`.as('total'))
+      .where('org_id', '=', orgId)
+      .where('run_id', 'in', runIds)
+      .executeTakeFirst();
+    return Number(result?.total ?? 0);
+  }
+
+  async sumAgentDayCostUsd(
+    orgId: string,
+    agentId: string,
+    fromIso: string,
+    toIso: string,
+  ): Promise<number> {
+    const session = await this.provider.openOrg(orgId);
+    const result = await this.readerOf(orgId, session)
+      .selectFrom('usage')
+      .select(sql<number | string | null>`sum(usage.cost_usd)`.as('total'))
+      .where('org_id', '=', orgId)
+      .where('agent_id', '=', agentId)
+      .where('ts', '>=', fromIso)
+      .where('ts', '<', toIso)
+      .executeTakeFirst();
+    return Number(result?.total ?? 0);
+  }
+
+  async runsReport(orgId: string, request: UsageRunsReportRequest): Promise<UsageRunsReport> {
+    const from = request.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const to = request.to ?? new Date().toISOString();
+    const limit = clampRunsLimit(request.limit);
+    const session = await this.provider.openOrg(orgId);
+    return await selectRunsReport({
+      executor: this.readerOf(orgId, session),
+      orgId,
+      dialect: session.dialect,
+      from,
+      to,
+      limit,
     });
   }
 
-  sumAgentDayCostUsd(orgId: string, agentId: string, fromIso: string, toIso: string): number {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const result = db
-        .select({ total: sql<number>`sum(${usageTable.costUsd})` })
-        .from(usageTable)
-        .where(
-          and(
-            eq(usageTable.agentId, agentId),
-            gte(usageTable.ts, fromIso),
-            lt(usageTable.ts, toIso),
-          ),
+  async issuesReport(orgId: string, request: UsageIssuesReportRequest): Promise<UsageIssuesReport> {
+    const from = request.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const to = request.to ?? new Date().toISOString();
+    const limit = clampRunsLimit(request.limit);
+    const session = await this.provider.openOrg(orgId);
+    return await selectIssuesReport(this.readerOf(orgId, session), orgId, from, to, limit);
+  }
+
+  async getPriceOverride(orgId: string, modelId: string): Promise<PriceOverride | null> {
+    const session = await this.provider.openOrg(orgId);
+    const result = await this.readerOf(orgId, session)
+      .selectFrom('price_overrides')
+      .select(['model_id', 'input_per_1m', 'output_per_1m'])
+      .where('org_id', '=', orgId)
+      .where('model_id', '=', modelId)
+      .executeTakeFirst();
+    return result === undefined ? null : toPriceOverride(result);
+  }
+
+  async listPriceOverrides(orgId: string): Promise<PriceOverride[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readerOf(orgId, session)
+      .selectFrom('price_overrides')
+      .select(['model_id', 'input_per_1m', 'output_per_1m'])
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map((row) => toPriceOverride(row));
+  }
+
+  async setPriceOverride(orgId: string, modelId: string, price: ManualPrice): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const values = {
+      org_id: orgId,
+      model_id: modelId,
+      input_per_1m: price.inputPer1M,
+      output_per_1m: price.outputPer1M,
+    };
+    const insert = this.writeExecutor(orgId, session).insertInto('price_overrides').values(values);
+    if (session.dialect === 'postgres') {
+      await insert
+        .onConflict((conflict) =>
+          conflict.columns(['org_id', 'model_id']).doUpdateSet({
+            input_per_1m: values.input_per_1m,
+            output_per_1m: values.output_per_1m,
+          }),
         )
-        .get();
-      return result?.total ?? 0;
-    });
+        .execute();
+      return;
+    }
+    await insert
+      .onConflict((conflict) =>
+        conflict.column('model_id').doUpdateSet({
+          input_per_1m: values.input_per_1m,
+          output_per_1m: values.output_per_1m,
+        }),
+      )
+      .execute();
   }
 
-  runsReport(orgId: string, request: UsageRunsReportRequest): UsageRunsReport {
-    const from = request.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const to = request.to ?? new Date().toISOString();
-    const limit = clampRunsLimit(request.limit);
-    return withOrgSqlite(this.layout, orgId, (db) => selectRunsReport(db, from, to, limit));
+  async deletePriceOverride(orgId: string, modelId: string): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    const removed = await this.writeExecutor(orgId, session)
+      .deleteFrom('price_overrides')
+      .where('org_id', '=', orgId)
+      .where('model_id', '=', modelId)
+      .returning('model_id')
+      .executeTakeFirst();
+    return removed !== undefined;
   }
 
-  issuesReport(orgId: string, request: UsageIssuesReportRequest): UsageIssuesReport {
-    const from = request.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const to = request.to ?? new Date().toISOString();
-    const limit = clampRunsLimit(request.limit);
-    return withOrgSqlite(this.layout, orgId, (db) => selectIssuesReport(db, from, to, limit));
-  }
-
-  getPriceOverride(orgId: string, modelId: string): PriceOverride | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const result = db
-        .select()
-        .from(priceOverridesTable)
-        .where(eq(priceOverridesTable.modelId, modelId))
-        .limit(1)
-        .get();
-      return result ?? null;
-    });
-  }
-
-  listPriceOverrides(orgId: string): PriceOverride[] {
-    return withOrgSqlite(this.layout, orgId, (db) => db.select().from(priceOverridesTable).all());
-  }
-
-  setPriceOverride(orgId: string, modelId: string, price: ManualPrice): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.insert(priceOverridesTable)
-        .values({ modelId, inputPer1M: price.inputPer1M, outputPer1M: price.outputPer1M })
-        .onConflictDoUpdate({
-          target: priceOverridesTable.modelId,
-          set: { inputPer1M: price.inputPer1M, outputPer1M: price.outputPer1M },
-        })
-        .run();
-    });
-  }
-
-  deletePriceOverride(orgId: string, modelId: string): boolean {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const removed = db
-        .delete(priceOverridesTable)
-        .where(eq(priceOverridesTable.modelId, modelId))
-        .returning({ modelId: priceOverridesTable.modelId })
-        .get();
-      return removed !== undefined;
-    });
-  }
-
-  markBudgetMark(
+  async markBudgetMark(
     orgId: string,
     entityId: string,
     scope: string,
     percent: number,
     markedAt: string,
-  ): boolean {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const existing = db
-        .select()
-        .from(budgetMarksTable)
-        .where(
-          and(
-            eq(budgetMarksTable.entityId, entityId),
-            eq(budgetMarksTable.scope, scope),
-            eq(budgetMarksTable.percent, percent),
-          ),
-        )
-        .limit(1)
-        .get();
-      if (existing) {
-        return false;
-      }
-      db.insert(budgetMarksTable).values({ entityId, scope, percent, markedAt }).run();
-      return true;
-    });
+  ): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const existing = await executor
+      .selectFrom('budget_marks')
+      .select('entity_id')
+      .where('org_id', '=', orgId)
+      .where('entity_id', '=', entityId)
+      .where('scope', '=', scope)
+      .where('percent', '=', percent)
+      .executeTakeFirst();
+    if (existing !== undefined) {
+      return false;
+    }
+    await executor
+      .insertInto('budget_marks')
+      .values({ org_id: orgId, entity_id: entityId, scope, percent, marked_at: markedAt })
+      .execute();
+    return true;
   }
 
-  summary(orgId: string, request: UsageSummaryRequest): UsageSummary {
+  async summary(orgId: string, request: UsageSummaryRequest): Promise<UsageSummary> {
     if (request.since !== undefined && Number.isNaN(Date.parse(request.since))) {
       throw new UsageValidationError(`since is not a valid ISO date: ${request.since}`);
     }
-    return withOrgSqlite(this.layout, orgId, (db) => selectUsageSummary(db, request));
+    const session = await this.provider.openOrg(orgId);
+    return await selectUsageSummary(this.readerOf(orgId, session), orgId, request);
   }
 
-  private groupByOf(value: string | undefined): 'day' | 'hour' | 'minute' | 'agent' {
+  private readerOf(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
+  }
+
+  private groupByOf(value: string | undefined): UsageGroupBy {
     if (value === undefined || value === 'day') {
       return 'day';
     }
@@ -281,4 +303,16 @@ export class UsageAdapter implements UsagePort {
     }
     throw new UsageValidationError('groupBy must be one of day, hour, minute, agent');
   }
+}
+
+function toPriceOverride(row: {
+  model_id: string;
+  input_per_1m: number;
+  output_per_1m: number;
+}): PriceOverride {
+  return {
+    modelId: row.model_id,
+    inputPer1M: row.input_per_1m,
+    outputPer1M: row.output_per_1m,
+  };
 }

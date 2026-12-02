@@ -24,11 +24,11 @@ export class NotificationsController {
   ) {}
 
   @Get()
-  list(
+  async list(
     @Param('orgId') orgId: string,
     @Query(NotificationListQuerySchema) query: NotificationListQuery,
-  ): NotificationListResponse {
-    return this.listNotifications.execute({
+  ): Promise<NotificationListResponse> {
+    return await this.listNotifications.execute({
       orgId,
       filter: {
         ...(query.unread === undefined ? {} : { unread: query.unread === 'true' }),
@@ -39,8 +39,11 @@ export class NotificationsController {
 
   @Post(':id/read')
   @HttpCode(204)
-  markNotificationRead(@Param('orgId') orgId: string, @Param('id') id: string): void {
-    this.markRead.execute({ orgId, id });
+  async markNotificationRead(
+    @Param('orgId') orgId: string,
+    @Param('id') id: string,
+  ): Promise<void> {
+    await this.markRead.execute({ orgId, id });
   }
 }
 

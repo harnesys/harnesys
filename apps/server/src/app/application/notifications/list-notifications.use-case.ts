@@ -12,10 +12,10 @@ export interface ListNotificationsInput {
 export class ListNotificationsUseCase {
   constructor(private readonly store: NotificationStorePort) {}
 
-  execute(input: ListNotificationsInput): NotificationListResponse {
+  async execute(input: ListNotificationsInput): Promise<NotificationListResponse> {
     return {
-      items: this.store.list(input.orgId, input.filter),
-      unread: this.store.unreadCount(input.orgId),
+      items: await this.store.list(input.orgId, input.filter),
+      unread: await this.store.unreadCount(input.orgId),
     };
   }
 }

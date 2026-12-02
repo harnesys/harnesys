@@ -2,6 +2,7 @@ import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 export const usageTable = sqliteTable('usage', {
   id: text('id').primaryKey(),
+  orgId: text('org_id').notNull().default(''),
   ts: text('ts').notNull(),
   projectId: text('project_id'),
   agentId: text('agent_id'),
@@ -19,6 +20,7 @@ export const usageTable = sqliteTable('usage', {
 });
 
 export const budgetMarksTable = sqliteTable('budget_marks', {
+  orgId: text('org_id').notNull().default(''),
   entityId: text('entity_id').notNull(),
   scope: text('scope').notNull(),
   percent: integer('percent').notNull(),
@@ -26,6 +28,7 @@ export const budgetMarksTable = sqliteTable('budget_marks', {
 });
 
 export const priceOverridesTable = sqliteTable('price_overrides', {
+  orgId: text('org_id').notNull().default(''),
   modelId: text('model_id').primaryKey(),
   inputPer1M: real('input_per_1m').notNull(),
   outputPer1M: real('output_per_1m').notNull(),

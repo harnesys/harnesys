@@ -5,7 +5,7 @@ import { UsagePort } from '../../domain/usage/usage-port.ts';
 export class DeletePriceOverrideUseCase {
   constructor(private readonly usage: UsagePort) {}
 
-  execute(input: { orgId: string; modelId: string }): boolean {
-    return this.usage.deletePriceOverride(input.orgId, input.modelId);
+  async execute(input: { orgId: string; modelId: string }): Promise<boolean> {
+    return await this.usage.deletePriceOverride(input.orgId, input.modelId);
   }
 }

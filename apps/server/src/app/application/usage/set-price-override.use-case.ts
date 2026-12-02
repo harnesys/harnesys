@@ -13,12 +13,12 @@ export interface SetPriceOverrideRequest {
 export class SetPriceOverrideUseCase {
   constructor(private readonly usage: UsagePort) {}
 
-  execute(request: SetPriceOverrideRequest): ManualPrice {
+  async execute(request: SetPriceOverrideRequest): Promise<ManualPrice> {
     const price: ManualPrice = {
       inputPer1M: request.inputPer1M,
       outputPer1M: request.outputPer1M,
     };
-    this.usage.setPriceOverride(request.orgId, request.modelId, price);
+    await this.usage.setPriceOverride(request.orgId, request.modelId, price);
     return price;
   }
 }

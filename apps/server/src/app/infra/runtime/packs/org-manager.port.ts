@@ -65,10 +65,17 @@ export class OrgManagerPort extends ManagerObservationPort {
     }
     const range = localDayRange(this.deps.orgSettings.get(scope.orgId).timezone, new Date());
     const spentByAgent = new Map(
-      agents.map((agent) => [
-        agent.id,
-        this.deps.usage.sumAgentDayCostUsd(scope.orgId, agent.id, range.startIso, range.endIso),
-      ]),
+      await Promise.all(
+        agents.map(async (agent) => {
+          const spent = await this.deps.usage.sumAgentDayCostUsd(
+            scope.orgId,
+            agent.id,
+            range.startIso,
+            range.endIso,
+          );
+          return [agent.id, spent] as const;
+        }),
+      ),
     );
     const pendingApprovals = this.deps.approvals.list(scope.orgId, { status: 'pending' }).length;
     const closedKeysByBoard = closedStatusKeysByBoard(this.deps.boards.listByOrg(scope.orgId));
@@ -87,8 +94,8 @@ export class OrgManagerPort extends ManagerObservationPort {
     });
   }
 
-  usage(scope: CapabilityScope, query: ManagerUsageQuery): Promise<ManagerUsageReport> {
-    const report = this.deps.usage.report(scope.orgId, {
+  async usage(scope: CapabilityScope, query: ManagerUsageQuery): Promise<ManagerUsageReport> {
+    const report = await this.deps.usage.report(scope.orgId, {
       orgId: scope.orgId,
       timezone: this.deps.orgSettings.get(scope.orgId).timezone,
       ...(query.groupBy ? { groupBy: query.groupBy } : {}),
@@ -122,10 +129,10 @@ export class OrgManagerPort extends ManagerObservationPort {
     for (const row of rows) {
       totalRuns += row.runs;
     }
-    return Promise.resolve({
+    return {
       rows,
       totalCostUsd: report.totals.costUsd,
       totalRuns,
-    });
+    };
   }
 }

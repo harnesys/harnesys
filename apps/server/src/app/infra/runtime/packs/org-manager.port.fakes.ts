@@ -29,40 +29,45 @@ export class FakeUsage extends UsagePort {
   reportResult: UsageReport = emptyReport();
   dayRanges: Array<{ agentId: string; fromIso: string; toIso: string }> = [];
 
-  report(_orgId: string, _request: { groupBy?: string }): UsageReport {
+  async report(_orgId: string, _request: { groupBy?: string }): Promise<UsageReport> {
     return this.reportResult;
   }
-  summary(): UsageSummary {
+  async summary(): Promise<UsageSummary> {
     return { inputTokens: 0, outputTokens: 0, costUsd: 0, byModel: [] };
   }
-  record(_orgId: string, _record: NewUsageRecord): void {}
-  sumRunTokens(_orgId: string, _runId: string): number {
+  async record(_orgId: string, _record: NewUsageRecord): Promise<void> {}
+  async sumRunTokens(_orgId: string, _runId: string): Promise<number> {
     return 0;
   }
-  sumCostUsdByRunIds(_orgId: string, _runIds: string[]): number {
+  async sumCostUsdByRunIds(_orgId: string, _runIds: string[]): Promise<number> {
     return 0;
   }
-  sumAgentDayCostUsd(_orgId: string, agentId: string, fromIso: string, toIso: string): number {
+  async sumAgentDayCostUsd(
+    _orgId: string,
+    agentId: string,
+    fromIso: string,
+    toIso: string,
+  ): Promise<number> {
     this.dayRanges.push({ agentId, fromIso, toIso });
     return this.spendByAgent.get(agentId) ?? 0;
   }
-  runsReport(): UsageRunsReport {
+  async runsReport(): Promise<UsageRunsReport> {
     return { rows: [], totals: { inputTokens: 0, outputTokens: 0, costUsd: 0, runs: 0 } };
   }
-  issuesReport(): UsageIssuesReport {
+  async issuesReport(): Promise<UsageIssuesReport> {
     return { rows: [], totals: { inputTokens: 0, outputTokens: 0, costUsd: 0, runs: 0 } };
   }
-  getPriceOverride(): null {
+  async getPriceOverride(): Promise<null> {
     return null;
   }
-  listPriceOverrides(): [] {
+  async listPriceOverrides(): Promise<[]> {
     return [];
   }
-  setPriceOverride(): void {}
-  deletePriceOverride(): boolean {
+  async setPriceOverride(): Promise<void> {}
+  async deletePriceOverride(): Promise<boolean> {
     return false;
   }
-  markBudgetMark(): boolean {
+  async markBudgetMark(): Promise<boolean> {
     return false;
   }
 }

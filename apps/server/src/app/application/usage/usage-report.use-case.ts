@@ -10,8 +10,8 @@ export class UsageReportUseCase {
     private readonly orgSettings: OrgSettingsPort,
   ) {}
 
-  execute(request: UsageReportRequest): UsageReport {
-    return this.port.report(request.orgId, {
+  async execute(request: UsageReportRequest): Promise<UsageReport> {
+    return await this.port.report(request.orgId, {
       ...request,
       timezone: request.timezone ?? this.orgSettings.get(request.orgId).timezone,
     });

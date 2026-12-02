@@ -31,8 +31,11 @@ export class UsageController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string, @Query(UsageQuerySchema) query: UsageQuery): UsageReport {
-    return this.report.execute({
+  async list(
+    @Param('orgId') orgId: string,
+    @Query(UsageQuerySchema) query: UsageQuery,
+  ): Promise<UsageReport> {
+    return await this.report.execute({
       orgId,
       groupBy: query.groupBy,
       from: query.from,
@@ -45,8 +48,11 @@ export class UsageController {
   }
 
   @Get('runs')
-  listRuns(@Param('orgId') orgId: string, @Query(UsageRunsQuerySchema) query: UsageRunsQuery) {
-    return this.runs.execute({
+  async listRuns(
+    @Param('orgId') orgId: string,
+    @Query(UsageRunsQuerySchema) query: UsageRunsQuery,
+  ) {
+    return await this.runs.execute({
       orgId,
       ...(query.from ? { from: query.from } : {}),
       ...(query.to ? { to: query.to } : {}),
@@ -55,11 +61,11 @@ export class UsageController {
   }
 
   @Get('issues')
-  listIssues(
+  async listIssues(
     @Param('orgId') orgId: string,
     @Query(UsageIssuesQuerySchema) query: UsageIssuesQuery,
-  ): UsageIssuesReport {
-    return this.issues.execute({
+  ): Promise<UsageIssuesReport> {
+    return await this.issues.execute({
       orgId,
       ...(query.from ? { from: query.from } : {}),
       ...(query.to ? { to: query.to } : {}),
@@ -68,16 +74,16 @@ export class UsageController {
   }
 
   @Get('runs/:runId')
-  runUsage(@Param('orgId') orgId: string, @Param('runId') runId: string) {
-    return this.runUsageUseCase.execute(orgId, runId);
+  async runUsage(@Param('orgId') orgId: string, @Param('runId') runId: string) {
+    return await this.runUsageUseCase.execute(orgId, runId);
   }
 
   @Put('price-overrides')
-  setPrice(
+  async setPrice(
     @Param('orgId') orgId: string,
     @Body(PriceOverrideBodySchema) body: PriceOverrideBody,
-  ): { modelId: string; inputPer1M: number; outputPer1M: number } {
-    const price = this.setPriceOverride.execute({
+  ): Promise<{ modelId: string; inputPer1M: number; outputPer1M: number }> {
+    const price = await this.setPriceOverride.execute({
       orgId,
       modelId: body.modelId,
       inputPer1M: body.inputPer1M,
@@ -87,10 +93,10 @@ export class UsageController {
   }
 
   @Get('price-overrides')
-  listPrices(@Param('orgId') orgId: string): {
+  async listPrices(@Param('orgId') orgId: string): Promise<{
     overrides: { modelId: string; inputPer1M: number; outputPer1M: number }[];
-  } {
-    const overrides = this.listPriceOverrides.execute({ orgId });
+  }> {
+    const overrides = await this.listPriceOverrides.execute({ orgId });
     return {
       overrides: overrides.map((override) => ({
         modelId: override.modelId,
@@ -101,10 +107,10 @@ export class UsageController {
   }
 
   @Delete('price-overrides/:modelId')
-  removePrice(
+  async removePrice(
     @Param('orgId') orgId: string,
     @Param('modelId') modelId: string,
-  ): { removed: boolean } {
-    return { removed: this.deletePriceOverride.execute({ orgId, modelId }) };
+  ): Promise<{ removed: boolean }> {
+    return { removed: await this.deletePriceOverride.execute({ orgId, modelId }) };
   }
 }

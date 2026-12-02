@@ -25,7 +25,10 @@ export class UsageHostService implements HostServiceModule {
 
   private async summary(ctx: HostCallContext, params: UsageSummaryRequest): Promise<UsageSummary> {
     try {
-      return this.usage.summary(ctx.orgId, { threadId: params.threadId, since: params.since });
+      return await this.usage.summary(ctx.orgId, {
+        threadId: params.threadId,
+        since: params.since,
+      });
     } catch (error) {
       if (error instanceof UsageValidationError) {
         throw new AddonError('invalid_params', { detail: error.message });
