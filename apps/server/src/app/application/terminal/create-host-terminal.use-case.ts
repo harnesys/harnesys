@@ -35,7 +35,7 @@ export class CreateHostTerminalUseCase {
     if (!authorize(input.principal, 'terminal.open', { orgId: input.orgId })) {
       throw new ForbiddenException('terminal.open capability is required');
     }
-    const connection = this.connections.findById(input.orgId, input.connectionId);
+    const connection = await this.connections.findById(input.orgId, input.connectionId);
     if (connection === null) {
       throw new HostNotFoundException(input.connectionId);
     }

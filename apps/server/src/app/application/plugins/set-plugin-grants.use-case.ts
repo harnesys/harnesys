@@ -19,8 +19,8 @@ export class SetPluginGrantsUseCase {
   ) {}
 
   async execute(request: SetPluginGrantsRequest): Promise<PluginRecordResponse> {
-    this.plugins.setGrants(request.orgId, request.name, request.body.classes);
-    const record = this.plugins.findByName(request.orgId, request.name);
+    await this.plugins.setGrants(request.orgId, request.name, request.body.classes);
+    const record = await this.plugins.findByName(request.orgId, request.name);
     if (!record) {
       throw new PluginNotFoundException(request.name);
     }

@@ -90,7 +90,7 @@ export class StartConnectUseCase {
   }
 
   async execute(request: StartConnectRequest): Promise<ConnectStartResponse> {
-    const resolved = this.resolve(request);
+    const resolved = await this.resolve(request);
     const inputs = this.resolveInputs(resolved, request);
     const scopes = this.resolveScopes(resolved, request);
     const session = this.buildSession(request, resolved, inputs, scopes);
@@ -126,7 +126,7 @@ export class StartConnectUseCase {
     );
   }
 
-  private startAccount(
+  private async startAccount(
     module: AccountKindModule,
     appModule: AppKindModule | null,
     session: ConnectSession,
@@ -136,9 +136,9 @@ export class StartConnectUseCase {
         {
           session,
           module,
-          app: this.context.appFor(session),
+          app: await this.context.appFor(session),
           appModule,
-          existing: this.context.existingFor(session),
+          existing: await this.context.existingFor(session),
           providerState: {},
         },
         session.state,
@@ -207,7 +207,7 @@ export class StartConnectUseCase {
     return { status: 'completed', target: 'account', id: record.id };
   }
 
-  private resolve(request: StartConnectRequest): ResolvedStart {
+  private async resolve(request: StartConnectRequest): Promise<ResolvedStart> {
     if (request.target === 'app') {
       const module = this.registry.appKind(request.kind);
       if (!module?.setup) {
@@ -217,9 +217,9 @@ export class StartConnectUseCase {
     }
     const module = this.registry.requireAccountKind(request.kind);
     const existing = request.accountId
-      ? requireExistingAccount(this._accounts, request.orgId, request.accountId, request.kind)
+      ? await requireExistingAccount(this._accounts, request.orgId, request.accountId, request.kind)
       : null;
-    const app = this.resolveApp(request, module, existing);
+    const app = await this.resolveApp(request, module, existing);
     return {
       target: 'account',
       module,
@@ -229,11 +229,11 @@ export class StartConnectUseCase {
     };
   }
 
-  private resolveApp(
+  private async resolveApp(
     request: StartConnectRequest,
     module: AccountKindModule,
     existing: AccountRecord | null,
-  ) {
+  ): Promise<AppRecord | null> {
     if (module.descriptor.requiresApp.length === 0) {
       return null;
     }
@@ -241,7 +241,7 @@ export class StartConnectUseCase {
     if (!appId) {
       throw new AppRequiredException();
     }
-    const app = this.apps.findById(request.orgId, appId);
+    const app = await this.apps.findById(request.orgId, appId);
     if (!app || !module.descriptor.requiresApp.includes(app.kind)) {
       throw new AppRequiredException();
     }

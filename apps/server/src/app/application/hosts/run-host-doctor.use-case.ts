@@ -61,7 +61,7 @@ export class RunHostDoctorUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(input.orgId);
     }
-    const connection = this.connections.findById(input.orgId, input.hostId);
+    const connection = await this.connections.findById(input.orgId, input.hostId);
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
@@ -99,7 +99,7 @@ export class RunHostDoctorUseCase {
       checks: [...checks.map((check) => (check.id === 'sftp' ? sftp : check)), release],
       facts,
     };
-    this.connections.setFacts(input.orgId, input.hostId, facts);
+    await this.connections.setFacts(input.orgId, input.hostId, facts);
     this.events.emitHostsChanged(input.orgId);
     this.audit.append(
       input.orgId,

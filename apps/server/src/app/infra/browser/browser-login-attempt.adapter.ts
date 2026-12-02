@@ -1,5 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import { and, desc, eq } from 'drizzle-orm';
+import type { Kysely, Selectable, Transaction } from 'kysely';
 import {
   AttemptExpiredException,
   AttemptTopologyException,
@@ -11,11 +11,14 @@ import {
   type BrowserLoginAttemptStart,
   type BrowserLoginAttemptSubmit,
 } from '../../domain/browser/login-attempt.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { browserLoginAttemptsTable } from '../org-sqlite/schema/browser-login-attempts.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { BrowserLoginAttemptsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 const ATTEMPT_TTL_MS = 10 * 60_000;
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class BrowserLoginAttemptAdapter extends BrowserLoginAttemptPort {
@@ -25,7 +28,7 @@ export class BrowserLoginAttemptAdapter extends BrowserLoginAttemptPort {
   >();
   private readonly kinds = new Map<string, 'challenge' | 'manual'>();
 
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
@@ -34,19 +37,20 @@ export class BrowserLoginAttemptAdapter extends BrowserLoginAttemptPort {
     const attemptId = crypto.randomUUID();
     const expiresAt = new Date(now.getTime() + ATTEMPT_TTL_MS);
     this.kinds.set(attemptId, input.kind);
-    withOrgSqlite(this.layout, input.orgId, (db) => {
-      db.insert(browserLoginAttemptsTable)
-        .values({
-          id: attemptId,
-          credentialId: input.credentialId,
-          runId: input.runId,
-          threadId: input.threadId,
-          status: 'waiting',
-          expiresAt: expiresAt.toISOString(),
-          createdAt: now.toISOString(),
-        })
-        .run();
-    });
+    const session = await this.provider.openOrg(input.orgId);
+    await this.writer(input.orgId, session)
+      .insertInto('browser_login_attempts')
+      .values({
+        id: attemptId,
+        org_id: input.orgId,
+        credential_id: input.credentialId,
+        run_id: input.runId,
+        thread_id: input.threadId,
+        status: 'waiting',
+        expires_at: expiresAt.toISOString(),
+        created_at: now.toISOString(),
+      })
+      .execute();
     return { attemptId, kind: input.kind, expiresAt: expiresAt.toISOString() };
   }
 
@@ -55,48 +59,43 @@ export class BrowserLoginAttemptAdapter extends BrowserLoginAttemptPort {
     credentialId: string,
     threadId?: string | null,
   ): Promise<BrowserLoginAttemptRef | null> {
-    const filters = [
-      eq(browserLoginAttemptsTable.credentialId, credentialId),
-      eq(browserLoginAttemptsTable.status, 'waiting'),
-    ];
+    const session = await this.provider.openOrg(orgId);
+    let query = this.reader(orgId, session)
+      .selectFrom('browser_login_attempts')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('credential_id', '=', credentialId)
+      .where('status', '=', 'waiting');
     if (threadId !== undefined && threadId !== null && threadId !== '') {
-      filters.push(eq(browserLoginAttemptsTable.threadId, threadId));
+      query = query.where('thread_id', '=', threadId);
     }
-    const row = withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(browserLoginAttemptsTable)
-        .where(and(...filters))
-        .orderBy(desc(browserLoginAttemptsTable.createdAt))
-        .limit(1)
-        .get(),
-    );
-    if (!row || Date.parse(row.expiresAt) <= Date.now()) {
+    const row = await query.orderBy('created_at', 'desc').limit(1).executeTakeFirst();
+    if (row === undefined || Date.parse(row.expires_at) <= Date.now()) {
       return null;
     }
     return {
       attemptId: row.id,
       kind: this.kinds.get(row.id) ?? 'challenge',
-      expiresAt: row.expiresAt,
+      expiresAt: row.expires_at,
     };
   }
 
   async takeInput(orgId: string, attemptId: string): Promise<BrowserLoginAttemptInput | null> {
     const buffer = this.buffers.get(attemptId);
     if (!buffer) {
-      const row = this.rowOf(orgId, attemptId);
-      if (!row) {
+      const row = await this.rowOf(orgId, attemptId);
+      if (row === null) {
         return null;
       }
-      if (Date.parse(row.expiresAt) <= Date.now()) {
-        this.markExpired(orgId, attemptId);
+      if (Date.parse(row.expires_at) <= Date.now()) {
+        await this.markExpired(orgId, attemptId);
         return null;
       }
       throw new AttemptTopologyException();
     }
     if (buffer.expiresAt <= Date.now()) {
       this.buffers.delete(attemptId);
-      this.markExpired(orgId, attemptId);
+      await this.markExpired(orgId, attemptId);
       return null;
     }
     return buffer.input;
@@ -105,45 +104,75 @@ export class BrowserLoginAttemptAdapter extends BrowserLoginAttemptPort {
   async complete(orgId: string, attemptId: string): Promise<void> {
     this.buffers.delete(attemptId);
     this.kinds.delete(attemptId);
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(browserLoginAttemptsTable)
-        .set({ status: 'completed' })
-        .where(eq(browserLoginAttemptsTable.id, attemptId))
-        .run();
-    });
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .updateTable('browser_login_attempts')
+      .set({ status: 'completed' })
+      .where('org_id', '=', orgId)
+      .where('id', '=', attemptId)
+      .execute();
   }
 
   async submit(input: BrowserLoginAttemptSubmit): Promise<{ accepted: boolean }> {
-    const row = this.rowOf(input.orgId, input.attemptId);
-    if (!row || row.credentialId !== input.credentialId) {
-      return { accepted: false };
-    }
-    if (Date.parse(row.expiresAt) <= Date.now() || row.status !== 'waiting') {
+    const now = new Date().toISOString();
+    const session = await this.provider.openOrg(input.orgId);
+    const claimed = await this.writer(input.orgId, session)
+      .updateTable('browser_login_attempts')
+      .set({ status: 'completed' })
+      .where('org_id', '=', input.orgId)
+      .where('id', '=', input.attemptId)
+      .where('credential_id', '=', input.credentialId)
+      .where('status', '=', 'waiting')
+      .where('expires_at', '>', now)
+      .returning('expires_at')
+      .executeTakeFirst();
+    if (claimed === undefined) {
+      const row = await this.rowOf(input.orgId, input.attemptId);
+      if (row === null || row.credential_id !== input.credentialId) {
+        return { accepted: false };
+      }
+      if (Date.parse(row.expires_at) <= Date.now()) {
+        await this.markExpired(input.orgId, input.attemptId);
+      }
       throw new AttemptExpiredException(input.attemptId);
     }
     this.buffers.set(input.attemptId, {
       input: input.input,
-      expiresAt: Date.parse(row.expiresAt),
+      expiresAt: Date.parse(claimed.expires_at),
     });
     return { accepted: true };
   }
 
-  private rowOf(orgId: string, attemptId: string) {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(browserLoginAttemptsTable)
-        .where(eq(browserLoginAttemptsTable.id, attemptId))
-        .get(),
-    );
+  private async rowOf(
+    orgId: string,
+    attemptId: string,
+  ): Promise<Selectable<BrowserLoginAttemptsTable> | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('browser_login_attempts')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', attemptId)
+      .executeTakeFirst();
+    return row === undefined ? null : row;
   }
 
-  private markExpired(orgId: string, attemptId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(browserLoginAttemptsTable)
-        .set({ status: 'expired' })
-        .where(eq(browserLoginAttemptsTable.id, attemptId))
-        .run();
-    });
+  private async markExpired(orgId: string, attemptId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .updateTable('browser_login_attempts')
+      .set({ status: 'expired' })
+      .where('org_id', '=', orgId)
+      .where('id', '=', attemptId)
+      .where('status', '=', 'waiting')
+      .execute();
+  }
+
+  private reader(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writer(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }

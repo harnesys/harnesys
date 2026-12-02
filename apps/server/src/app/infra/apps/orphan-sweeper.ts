@@ -61,10 +61,10 @@ export class AppsOrphanSweeper {
   }
 
   async sweepOrg(orgId: string): Promise<void> {
-    const apps = this.apps.list(orgId);
-    const accounts = this.accounts.list(orgId);
+    const apps = await this.apps.list(orgId);
+    const accounts = await this.accounts.list(orgId);
     await this.sweepOrphanSecrets(orgId, collectOwners(apps, accounts));
-    this.markMissingSecrets(orgId, accounts);
+    await this.markMissingSecrets(orgId, accounts);
   }
 
   private async sweepOrphanSecrets(orgId: string, owners: Set<string>): Promise<void> {
@@ -79,7 +79,10 @@ export class AppsOrphanSweeper {
     }
   }
 
-  private markMissingSecrets(orgId: string, accounts: readonly AccountRecord[]): void {
+  private async markMissingSecrets(
+    orgId: string,
+    accounts: readonly AccountRecord[],
+  ): Promise<void> {
     for (const account of accounts) {
       const module = this.registry.accountKind(account.kind);
       if (!module) {
@@ -96,7 +99,7 @@ export class AppsOrphanSweeper {
       if (missing.length === 0 || account.status !== 'connected') {
         continue;
       }
-      this.accounts.update(orgId, account.id, {
+      await this.accounts.update(orgId, account.id, {
         status: 'expired',
         lastError: 'invalid_credentials',
         updatedAt: isoNow(this.clock.now()),

@@ -23,8 +23,8 @@ export class ListAccountsUseCase {
     private readonly urls: PublicUrlsPort,
   ) {}
 
-  execute(request: ListAccountsRequest): { accounts: AccountView[] } {
-    const records = this.accounts.list(request.orgId);
+  async execute(request: ListAccountsRequest): Promise<{ accounts: AccountView[] }> {
+    const records = await this.accounts.list(request.orgId);
     return {
       accounts: records
         .filter((account) => this.registry.accountKind(account.kind) !== null)
@@ -50,8 +50,8 @@ export class GetAccountUseCase {
     private readonly urls: PublicUrlsPort,
   ) {}
 
-  execute(request: GetAccountRequest): { account: AccountView } {
-    const record = this.accounts.findById(request.orgId, request.accountId);
+  async execute(request: GetAccountRequest): Promise<{ account: AccountView }> {
+    const record = await this.accounts.findById(request.orgId, request.accountId);
     if (!record || !this.registry.accountKind(record.kind)) {
       throw new AccountNotFoundException(request.accountId);
     }

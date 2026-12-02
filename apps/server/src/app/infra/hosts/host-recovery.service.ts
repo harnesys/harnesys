@@ -14,14 +14,14 @@ export class HostRecoveryService implements ModuleInitHook {
     private readonly jobs: HostJobStorePort,
   ) {}
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
     for (const entry of this.orgs.list()) {
-      for (const connection of this.connections.list(entry.orgId)) {
+      for (const connection of await this.connections.list(entry.orgId)) {
         if (connection.status.state !== 'idle') {
-          this.connections.setStatus(entry.orgId, connection.id, { state: 'idle' });
+          await this.connections.setStatus(entry.orgId, connection.id, { state: 'idle' });
         }
       }
-      this.jobs.interruptRunning(entry.orgId, INTERRUPTED_MESSAGE);
+      await this.jobs.interruptRunning(entry.orgId, INTERRUPTED_MESSAGE);
     }
   }
 }

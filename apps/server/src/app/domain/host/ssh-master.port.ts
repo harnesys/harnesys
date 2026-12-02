@@ -27,7 +27,7 @@ export abstract class SshMasterPort {
     script: string,
     timeoutMs: number,
   ): Promise<HostExecResult>;
-  abstract status(orgId: string, connectionId: string): HostConnectionStatus;
+  abstract status(orgId: string, connectionId: string): Promise<HostConnectionStatus>;
   abstract close(orgId: string, connectionId: string): Promise<void>;
   abstract subscribe(listener: HostMasterListener): () => void;
 }

@@ -76,7 +76,7 @@ export class SetOrgLspServerStateUseCase {
     if (pluginEntry === undefined) {
       throw new EntityNotFoundException('lsp server not found', { serverId: request.serverId });
     }
-    this.plugins.setServerDisabled(
+    await this.plugins.setServerDisabled(
       request.orgId,
       pluginEntry.plugin,
       request.serverId,

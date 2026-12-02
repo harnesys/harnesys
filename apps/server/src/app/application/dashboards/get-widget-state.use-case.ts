@@ -17,13 +17,17 @@ export interface WidgetStateSnapshot {
 export class GetWidgetStateUseCase {
   constructor(private readonly store: DashboardStorePort) {}
 
-  execute(request: GetWidgetStateRequest): WidgetStateSnapshot {
-    const widget = this.store.findWidget(request.orgId, request.dashboardId, request.widgetId);
+  async execute(request: GetWidgetStateRequest): Promise<WidgetStateSnapshot> {
+    const widget = await this.store.findWidget(
+      request.orgId,
+      request.dashboardId,
+      request.widgetId,
+    );
     if (!widget) {
       throw new DashboardWidgetNotFoundException(request.widgetId);
     }
     const persisted = new Set(widget.doc.persistedState ?? []);
-    const stored = this.store.readWidgetState(request.orgId, request.widgetId);
+    const stored = await this.store.readWidgetState(request.orgId, request.widgetId);
     const state: Record<string, JsonValue> = {};
     for (const [key, value] of Object.entries(stored)) {
       if (persisted.has(key)) {

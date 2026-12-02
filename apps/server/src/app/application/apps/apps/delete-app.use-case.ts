@@ -8,6 +8,7 @@ import { ClockPort } from '../../../domain/apps/ports/clock.port.ts';
 import { ProviderHttpFactoryPort } from '../../../domain/apps/ports/provider-http.port.ts';
 import { ProviderRegistryPort } from '../../../domain/apps/ports/provider-registry.port.ts';
 import { SecretScopePort } from '../../../domain/apps/ports/secret-scope.port.ts';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { AccountAccessService } from '../access/account-access.service.ts';
 import { revokeAccountBestEffort } from '../shared/revoke.ts';
 
@@ -30,17 +31,18 @@ export class DeleteAppUseCase {
     private readonly clock: ClockPort,
     private readonly events: AccountEventPort,
     private readonly access: AccountAccessService,
+    private readonly transactions: OrgTransactionPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('apps-delete');
   }
 
   async execute(request: DeleteAppRequest): Promise<void> {
-    const app = this.apps.findById(request.orgId, request.appId);
+    const app = await this.apps.findById(request.orgId, request.appId);
     if (!app) {
       throw new AppNotFoundException(request.appId);
     }
-    const accounts = this.accounts.listByApp(request.orgId, app.id);
+    const accounts = await this.accounts.listByApp(request.orgId, app.id);
     const holders = await this.collectHolders(
       request.orgId,
       accounts.map((entry) => entry.id),
@@ -59,7 +61,14 @@ export class DeleteAppUseCase {
     };
     for (const account of accounts) {
       await revokeAccountBestEffort(deps, request.orgId, account);
-      this.accounts.remove(request.orgId, account.id);
+    }
+    await this.transactions.runInTransaction(request.orgId, async () => {
+      for (const account of accounts) {
+        await this.accounts.remove(request.orgId, account.id);
+      }
+      await this.apps.remove(request.orgId, app.id);
+    });
+    for (const account of accounts) {
       await this.secrets.remove(
         request.orgId,
         { type: 'account', id: account.id },
@@ -75,7 +84,6 @@ export class DeleteAppUseCase {
         status: null,
       });
     }
-    this.apps.remove(request.orgId, app.id);
     await this.secrets.remove(request.orgId, { type: 'app', id: app.id }, app.secretFields);
     this.events.publish({
       type: 'app.deleted',

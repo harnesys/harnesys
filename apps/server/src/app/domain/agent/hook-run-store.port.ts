@@ -25,7 +25,7 @@ export function hookRunLimitOf(value: number | undefined): number {
 }
 
 export abstract class HookRunStorePort {
-  abstract record(orgId: string, input: HookRunInput): void;
+  abstract record(orgId: string, input: HookRunInput): Promise<void>;
 
-  abstract list(orgId: string, agentId: string, limit: number): HookRun[];
+  abstract list(orgId: string, agentId: string, limit: number): Promise<HookRun[]>;
 }

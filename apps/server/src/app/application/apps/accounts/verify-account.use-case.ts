@@ -49,13 +49,13 @@ export class VerifyAccountUseCase {
   }
 
   async execute(request: VerifyAccountRequest): Promise<{ account: AccountView }> {
-    const account = this.requireAccount(request.orgId, request.accountId);
+    const account = await this.requireAccount(request.orgId, request.accountId);
     const module = this.registry.accountKind(account.kind);
     if (!module) {
       throw new AccountNotFoundException(request.accountId);
     }
     const granted = await this.access.access(request.orgId, account.id);
-    const app = account.appId ? this.apps.findById(request.orgId, account.appId) : null;
+    const app = account.appId ? await this.apps.findById(request.orgId, account.appId) : null;
     const appModule = app ? this.registry.appKind(app.kind) : null;
     try {
       const result = await this.semaphore.run(() =>
@@ -70,13 +70,13 @@ export class VerifyAccountUseCase {
           VERIFY_TIMEOUT_MS,
         ),
       );
-      return { account: this.applyResult(request.orgId, account, module, result) };
+      return { account: await this.applyResult(request.orgId, account, module, result) };
     } catch (error) {
       const code = error instanceof ProviderError ? error.code : 'unknown';
       const status = statusForError(code);
       this.logger.warn({ accountId: account.id, outcome: code }, 'account verification failed');
       if (status && code !== 'identity_mismatch') {
-        this.accounts.update(request.orgId, account.id, {
+        await this.accounts.update(request.orgId, account.id, {
           status,
           lastError: code,
           updatedAt: isoNow(this.clock.now()),
@@ -86,18 +86,18 @@ export class VerifyAccountUseCase {
     }
   }
 
-  private applyResult(
+  private async applyResult(
     orgId: string,
     account: AccountRecord,
     module: AccountKindModule,
     result: VerifyResult,
-  ): AccountView {
+  ): Promise<AccountView> {
     if (result.identity.externalAccountId !== account.externalAccountId) {
       throw new ProviderError('identity_mismatch');
     }
     const metadata = result.metadata ? module.validateMetadata(result.metadata) : account.metadata;
     const scopes = result.scopes ? this.knownScopes(module, result.scopes) : account.scopes;
-    const updated = this.accounts.update(orgId, account.id, {
+    const updated = await this.accounts.update(orgId, account.id, {
       status: 'connected',
       lastError: null,
       verifiedAt: this.clock.now(),
@@ -149,8 +149,8 @@ export class VerifyAccountUseCase {
     return scopes;
   }
 
-  private requireAccount(orgId: string, accountId: string): AccountRecord {
-    const account = this.accounts.findById(orgId, accountId);
+  private async requireAccount(orgId: string, accountId: string): Promise<AccountRecord> {
+    const account = await this.accounts.findById(orgId, accountId);
     if (!account) {
       throw new AccountNotFoundException(accountId);
     }

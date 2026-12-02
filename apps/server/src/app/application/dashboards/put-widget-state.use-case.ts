@@ -19,8 +19,12 @@ export class PutWidgetStateUseCase {
     private readonly notifier: DashboardsNotifierPort,
   ) {}
 
-  execute(request: PutWidgetStateRequest): WidgetStateSnapshot {
-    const widget = this.store.findWidget(request.orgId, request.dashboardId, request.widgetId);
+  async execute(request: PutWidgetStateRequest): Promise<WidgetStateSnapshot> {
+    const widget = await this.store.findWidget(
+      request.orgId,
+      request.dashboardId,
+      request.widgetId,
+    );
     if (!widget) {
       throw new DashboardWidgetNotFoundException(request.widgetId);
     }
@@ -31,7 +35,12 @@ export class PutWidgetStateUseCase {
         state[key] = value;
       }
     }
-    this.store.writeWidgetState(request.orgId, request.widgetId, state, new Date().toISOString());
+    await this.store.writeWidgetState(
+      request.orgId,
+      request.widgetId,
+      state,
+      new Date().toISOString(),
+    );
     this.notifier.changed(request.orgId, request.dashboardId, 'widget.state', {
       widgetId: request.widgetId,
       state,

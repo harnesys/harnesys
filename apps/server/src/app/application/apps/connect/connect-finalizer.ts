@@ -69,7 +69,7 @@ export class ConnectFinalizer extends ConnectFinalizePort {
       createdAt: isoNow(now),
       updatedAt: isoNow(now),
     };
-    this.apps.insert(record);
+    await this.apps.insert(record);
     this.events.publish({
       type: 'app.created',
       orgId: input.orgId,
@@ -104,7 +104,7 @@ export class ConnectFinalizer extends ConnectFinalizePort {
     const metadata = input.module.validateMetadata(input.result.metadata);
     const partition = input.result.partition ?? '';
     const scopes = this.resultScopes(input.module, input.result.scopes);
-    const byIdentity = this.accounts.findByIdentity(input.orgId, {
+    const byIdentity = await this.accounts.findByIdentity(input.orgId, {
       kind: input.module.descriptor.kind,
       externalAccountId: input.result.externalAccountId,
       partition,
@@ -126,7 +126,7 @@ export class ConnectFinalizer extends ConnectFinalizePort {
       ...new Set([...(target?.secretFields ?? []), ...Object.keys(input.result.secrets)]),
     ].sort();
     if (target) {
-      const updated = this.accounts.update(input.orgId, target.id, {
+      const updated = await this.accounts.update(input.orgId, target.id, {
         appId: input.app?.id ?? target.appId,
         label: input.result.label,
         status: 'connected',
@@ -161,7 +161,7 @@ export class ConnectFinalizer extends ConnectFinalizePort {
       createdAt: isoNow(now),
       updatedAt: isoNow(now),
     };
-    this.accounts.insert(record);
+    await this.accounts.insert(record);
     this.complete(record);
     return record;
   }

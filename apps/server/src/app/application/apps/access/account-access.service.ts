@@ -63,7 +63,7 @@ export class AccountAccessService {
     accountId: string,
     opts?: { scopes?: string[] },
   ): Promise<AccessResult> {
-    const account = this.requireAccount(orgId, accountId);
+    const account = await this.requireAccount(orgId, accountId);
     const module = this.requireModule(account);
     const requested = opts?.scopes ?? [];
     if (!coversScopes(account.scopes, requested)) {
@@ -72,7 +72,7 @@ export class AccountAccessService {
     if (account.status === 'expired') {
       throw new AccountAccessException(account.lastError ?? 'expired');
     }
-    const app = account.appId ? this.apps.findById(orgId, account.appId) : null;
+    const app = account.appId ? await this.apps.findById(orgId, account.appId) : null;
     const appModule = app ? this.registry.appKind(app.kind) : null;
     const appSecrets =
       app && appModule
@@ -109,7 +109,7 @@ export class AccountAccessService {
       return { ...resolved, app: appCredentials };
     } catch (error) {
       const code = error instanceof ProviderError ? error.code : 'unknown';
-      this.applyStatus(orgId, account, code);
+      await this.applyStatus(orgId, account, code);
       this.logger.info({ accountId: account.id, outcome: code }, 'account access failed');
       if (error instanceof ProviderError) {
         throw new AccountAccessException(code);
@@ -123,12 +123,12 @@ export class AccountAccessService {
   }
 
   async report(orgId: string, accountId: string, code: AccountErrorCode): Promise<void> {
-    const account = this.accounts.findById(orgId, accountId);
+    const account = await this.accounts.findById(orgId, accountId);
     this.invalidate(accountId);
     if (!account) {
       return;
     }
-    this.applyStatus(orgId, account, code);
+    await this.applyStatus(orgId, account, code);
   }
 
   private async resolveAccess(input: {
@@ -215,7 +215,7 @@ export class AccountAccessService {
         grant.persist.secrets,
       );
       const secretFields = unionScopes(account.secretFields, Object.keys(grant.persist.secrets));
-      this.accounts.update(input.orgId, account.id, {
+      await this.accounts.update(input.orgId, account.id, {
         expiresAt,
         scopes,
         secretFields,
@@ -247,8 +247,8 @@ export class AccountAccessService {
     return account.expiresAt !== null && account.expiresAt - RENEW_WINDOW_MS <= this.clock.now();
   }
 
-  private requireAccount(orgId: string, accountId: string): AccountRecord {
-    const account = this.accounts.findById(orgId, accountId);
+  private async requireAccount(orgId: string, accountId: string): Promise<AccountRecord> {
+    const account = await this.accounts.findById(orgId, accountId);
     if (!account) {
       throw new AccountNotFoundException(accountId);
     }
@@ -263,12 +263,16 @@ export class AccountAccessService {
     return module;
   }
 
-  private applyStatus(orgId: string, account: AccountRecord, code: AccountErrorCode): void {
+  private async applyStatus(
+    orgId: string,
+    account: AccountRecord,
+    code: AccountErrorCode,
+  ): Promise<void> {
     const status = statusForError(code);
     if (!status || status === account.status) {
       return;
     }
-    this.accounts.update(orgId, account.id, {
+    await this.accounts.update(orgId, account.id, {
       status,
       lastError: code,
       updatedAt: isoNow(this.clock.now()),

@@ -40,7 +40,7 @@ export class UpdateFleetNodeUseCase {
     private readonly audit: OrgAudit,
   ) {}
 
-  execute(input: UpdateFleetNodeInput): HostJob {
+  async execute(input: UpdateFleetNodeInput): Promise<HostJob> {
     if (!authorize(input.principal, 'fleet.manage', { orgId: input.orgId })) {
       throw new ForbiddenException('fleet.manage capability is required');
     }
@@ -51,14 +51,14 @@ export class UpdateFleetNodeUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(input.orgId);
     }
-    const connection = this.connections.findById(input.orgId, input.hostId);
+    const connection = await this.connections.findById(input.orgId, input.hostId);
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
     if (connection.fleet === null || connection.nodeId === null) {
       throw new HostNotFleetNodeException(input.hostId);
     }
-    const job = this.runner.start({
+    const job = await this.runner.start({
       orgId: input.orgId,
       hostId: input.hostId,
       kind: 'update',
@@ -72,7 +72,7 @@ export class UpdateFleetNodeUseCase {
   }
 
   private async executeJob(input: UpdateFleetNodeInput, control: HostJobRunControl): Promise<void> {
-    const connection = this.connections.findById(input.orgId, input.hostId);
+    const connection = await this.connections.findById(input.orgId, input.hostId);
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
@@ -86,7 +86,7 @@ export class UpdateFleetNodeUseCase {
     });
   }
 
-  private settle(input: UpdateFleetNodeInput, job: HostJob): void {
+  private async settle(input: UpdateFleetNodeInput, job: HostJob): Promise<void> {
     this.events.emitHostsChanged(input.orgId);
     this.audit.append(
       input.orgId,

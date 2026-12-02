@@ -1,51 +1,48 @@
 import type { WidgetRect } from '@harnesys/contracts';
 import { WidgetRectSchema } from '@harnesys/contracts';
+import type { Selectable } from 'kysely';
 import type {
   DashboardInsert,
   DashboardRecord,
   DashboardWidgetInsert,
 } from '../../domain/dashboards/dashboard.ts';
-import type {
-  DashboardInsertRow,
-  DashboardRow,
-  DashboardWidgetInsertRow,
-} from '../org-sqlite/schema/index.ts';
+import type { DashboardsTable, DashboardWidgetsTable } from '../persistence/schema/org-db.ts';
 
-export function toDashboardRecord(row: DashboardRow): DashboardRecord {
+export function toDashboardRecord(row: Selectable<DashboardsTable>): DashboardRecord {
   return {
-    orgId: row.orgId,
+    orgId: row.org_id,
     id: row.id,
     name: row.name,
     color: row.color ?? null,
     icon: row.icon ?? 'layout-dashboard',
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
-export function toDashboardInsertRow(rec: DashboardInsert): DashboardInsertRow {
+export function toDashboardInsertRow(rec: DashboardInsert): DashboardsTable {
   return {
-    orgId: rec.orgId,
+    org_id: rec.orgId,
     id: rec.id,
     name: rec.name,
-    ...(rec.color !== undefined && rec.color !== null ? { color: rec.color } : {}),
-    ...(rec.icon ? { icon: rec.icon } : {}),
-    createdAt: rec.createdAt,
-    updatedAt: rec.updatedAt,
+    color: rec.color ?? null,
+    icon: rec.icon ?? null,
+    created_at: rec.createdAt,
+    updated_at: rec.updatedAt,
   };
 }
 
-export function toWidgetInsertRow(rec: DashboardWidgetInsert): DashboardWidgetInsertRow {
+export function toWidgetInsertRow(rec: DashboardWidgetInsert): DashboardWidgetsTable {
   return {
-    orgId: rec.orgId,
+    org_id: rec.orgId,
     id: rec.id,
-    dashboardId: rec.dashboardId,
-    slotJson: JSON.stringify(rec.rect),
-    docJson: JSON.stringify(rec.doc),
+    dashboard_id: rec.dashboardId,
+    slot_json: JSON.stringify(rec.rect),
+    doc_json: JSON.stringify(rec.doc),
     status: rec.status,
-    ...(rec.createdBy ? { createdBy: rec.createdBy } : {}),
-    createdAt: rec.createdAt,
-    updatedAt: rec.updatedAt,
+    created_by: rec.createdBy ?? null,
+    created_at: rec.createdAt,
+    updated_at: rec.updatedAt,
   };
 }
 

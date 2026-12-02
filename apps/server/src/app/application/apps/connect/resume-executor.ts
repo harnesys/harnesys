@@ -83,7 +83,7 @@ export class ConnectResumeExecutor {
       kind: session.kind,
       outcome: 'resume',
     });
-    const app = this.context.appFor(session);
+    const app = await this.context.appFor(session);
     const appModule = app ? this.registry.appKind(app.kind) : null;
     const step = await handler.resume(
       this.context.resume({
@@ -91,7 +91,7 @@ export class ConnectResumeExecutor {
         module,
         app,
         appModule,
-        existing: this.context.existingFor(session),
+        existing: await this.context.existingFor(session),
         providerState: session.providerState,
         params,
       }),
@@ -135,7 +135,7 @@ export class ConnectResumeExecutor {
       module: this.registry.requireAccountKind(session.kind),
       app,
       result: result as AccountConnectResult,
-      existing: this.context.existingFor(session),
+      existing: await this.context.existingFor(session),
       inputs: session.inputs,
     });
     this.finish(session, 'account', record.id);

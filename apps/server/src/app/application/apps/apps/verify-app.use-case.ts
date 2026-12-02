@@ -39,7 +39,7 @@ export class VerifyAppUseCase {
   }
 
   async execute(request: VerifyAppRequest): Promise<{ app: AppView }> {
-    const record = this.requireApp(request.orgId, request.appId);
+    const record = await this.requireApp(request.orgId, request.appId);
     const updated = await this.verifyRecord(record);
     return { app: buildAppView(updated, this.registry, this.urls) };
   }
@@ -47,10 +47,10 @@ export class VerifyAppUseCase {
   async verifyRecord(record: AppRecord): Promise<AppRecord> {
     const module = this.registry.appKind(record.kind);
     if (!module) {
-      return this.markInvalid(record, 'not_found');
+      return await this.markInvalid(record, 'not_found');
     }
     if (!module.verify) {
-      return this.apps.update(record.orgId, record.id, {
+      return await this.apps.update(record.orgId, record.id, {
         status: 'configured',
         lastError: null,
         verifiedAt: this.clock.now(),
@@ -76,7 +76,7 @@ export class VerifyAppUseCase {
         app: record,
         secrets: reader,
       });
-      const updated = this.apps.update(record.orgId, record.id, {
+      const updated = await this.apps.update(record.orgId, record.id, {
         status: 'configured',
         lastError: null,
         verifiedAt: this.clock.now(),
@@ -87,12 +87,12 @@ export class VerifyAppUseCase {
     } catch (error) {
       const code = error instanceof ProviderError ? error.code : 'unknown';
       this.logger.warn({ appId: record.id, outcome: code }, 'app verification failed');
-      return this.markInvalid(record, code);
+      return await this.markInvalid(record, code);
     }
   }
 
-  private markInvalid(record: AppRecord, code: AccountErrorCode | null): AppRecord {
-    const updated = this.apps.update(record.orgId, record.id, {
+  private async markInvalid(record: AppRecord, code: AccountErrorCode | null): Promise<AppRecord> {
+    const updated = await this.apps.update(record.orgId, record.id, {
       status: 'invalid',
       lastError: code,
       updatedAt: isoNow(this.clock.now()),
@@ -112,8 +112,8 @@ export class VerifyAppUseCase {
     });
   }
 
-  private requireApp(orgId: string, appId: string): AppRecord {
-    const record = this.apps.findById(orgId, appId);
+  private async requireApp(orgId: string, appId: string): Promise<AppRecord> {
+    const record = await this.apps.findById(orgId, appId);
     if (!record) {
       throw new AppNotFoundException(appId);
     }

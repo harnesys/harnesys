@@ -16,8 +16,12 @@ export class DeleteWidgetUseCase {
     private readonly notifier: DashboardsNotifierPort,
   ) {}
 
-  execute(request: DeleteWidgetRequest): void {
-    const removed = this.store.deleteWidget(request.orgId, request.dashboardId, request.widgetId);
+  async execute(request: DeleteWidgetRequest): Promise<void> {
+    const removed = await this.store.deleteWidget(
+      request.orgId,
+      request.dashboardId,
+      request.widgetId,
+    );
     if (!removed) {
       throw new DashboardWidgetNotFoundException(request.widgetId);
     }

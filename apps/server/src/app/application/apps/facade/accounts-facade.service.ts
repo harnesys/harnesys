@@ -25,8 +25,7 @@ export class AccountsFacadeService extends AccountsFacadePort {
   }
 
   async find(orgId: string, query: AccountFindQuery): Promise<AccountView[]> {
-    return this.accounts
-      .list(orgId)
+    return (await this.accounts.list(orgId))
       .filter((account) => this.registry.accountKind(account.kind) !== null)
       .filter((account) => !query.kind || account.kind === query.kind)
       .filter((account) => !query.appId || account.appId === query.appId)
@@ -36,7 +35,7 @@ export class AccountsFacadeService extends AccountsFacadePort {
   }
 
   async get(orgId: string, accountId: string): Promise<AccountView | null> {
-    const account = this.accounts.findById(orgId, accountId);
+    const account = await this.accounts.findById(orgId, accountId);
     return account && this.registry.accountKind(account.kind)
       ? buildAccountView(account, this.registry, this.urls)
       : null;

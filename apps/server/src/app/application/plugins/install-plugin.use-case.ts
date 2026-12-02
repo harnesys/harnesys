@@ -61,7 +61,7 @@ export class InstallPluginUseCase {
     if (!name) {
       throw new PluginValidationException('plugin name is required');
     }
-    if (this.plugins.findByName(orgId, name)) {
+    if (await this.plugins.findByName(orgId, name)) {
       throw new PluginConflictException(`plugin ${name} already exists`);
     }
     const dest = join(pluginsRoot, name);
@@ -91,7 +91,7 @@ export class InstallPluginUseCase {
       updatedAt: now,
     };
     try {
-      this.plugins.upsert(record);
+      await this.plugins.upsert(record);
     } catch (err) {
       rmSync(dest, { recursive: true, force: true });
       throw err;

@@ -29,7 +29,7 @@ export class SetPluginOptionUseCase {
   ) {}
 
   async execute(request: SetPluginOptionRequest): Promise<SetPluginOptionResponse> {
-    const record = this.plugins.findByName(request.orgId, request.name);
+    const record = await this.plugins.findByName(request.orgId, request.name);
     if (!record) {
       throw new PluginNotFoundException(request.name);
     }
@@ -47,7 +47,7 @@ export class SetPluginOptionUseCase {
     if (spec.sensitive === true) {
       await this.saveSensitive(request, record.orgId);
     } else {
-      this.plugins.setOption(
+      await this.plugins.setOption(
         request.orgId,
         request.name,
         request.body.key,
@@ -55,7 +55,7 @@ export class SetPluginOptionUseCase {
       );
     }
     await this.invalidate.execute({ orgId: request.orgId });
-    const updated = this.plugins.findByName(request.orgId, request.name);
+    const updated = await this.plugins.findByName(request.orgId, request.name);
     if (!updated) {
       throw new PluginNotFoundException(request.name);
     }

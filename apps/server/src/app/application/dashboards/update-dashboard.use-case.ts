@@ -18,8 +18,8 @@ export class UpdateDashboardUseCase {
     private readonly notifier: DashboardsNotifierPort,
   ) {}
 
-  execute(request: UpdateDashboardRequest): DashboardDetail {
-    const record = this.store.updateDashboard(request.orgId, request.dashboardId, {
+  async execute(request: UpdateDashboardRequest): Promise<DashboardDetail> {
+    const record = await this.store.updateDashboard(request.orgId, request.dashboardId, {
       ...(request.body.name !== undefined ? { name: request.body.name } : {}),
       ...(request.body.color !== undefined ? { color: request.body.color } : {}),
       ...(request.body.icon !== undefined ? { icon: request.body.icon } : {}),
@@ -29,6 +29,9 @@ export class UpdateDashboardUseCase {
       throw new DashboardNotFoundException(request.dashboardId);
     }
     this.notifier.changed(request.orgId, request.dashboardId, 'dashboard.updated');
-    return toDashboardDetail(record, this.store.listWidgets(request.orgId, request.dashboardId));
+    return toDashboardDetail(
+      record,
+      await this.store.listWidgets(request.orgId, request.dashboardId),
+    );
   }
 }

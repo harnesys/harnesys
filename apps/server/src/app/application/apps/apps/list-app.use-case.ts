@@ -19,10 +19,10 @@ export class ListAppsUseCase {
     private readonly urls: PublicUrlsPort,
   ) {}
 
-  execute(request: ListAppsRequest): { apps: AppView[] } {
+  async execute(request: ListAppsRequest): Promise<{ apps: AppView[] }> {
     const records = request.kind
-      ? this.apps.listByKind(request.orgId, request.kind)
-      : this.apps.list(request.orgId);
+      ? await this.apps.listByKind(request.orgId, request.kind)
+      : await this.apps.list(request.orgId);
     return {
       apps: records
         .filter((record) => this.registry.appKind(record.kind) !== null)
@@ -44,8 +44,8 @@ export class GetAppUseCase {
     private readonly urls: PublicUrlsPort,
   ) {}
 
-  execute(request: GetAppRequest): { app: AppView } {
-    const record = this.apps.findById(request.orgId, request.appId);
+  async execute(request: GetAppRequest): Promise<{ app: AppView }> {
+    const record = await this.apps.findById(request.orgId, request.appId);
     if (!record || !this.registry.appKind(record.kind)) {
       throw new AppNotFoundException(request.appId);
     }

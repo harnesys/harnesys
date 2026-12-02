@@ -1,3 +1,4 @@
+import type { Selectable } from 'kysely';
 import { isAccountErrorCode } from '../../application/apps/access/status-map.ts';
 import type { AccountErrorCode } from '../../domain/apps/errors.ts';
 import type { FieldValue } from '../../domain/apps/field.ts';
@@ -8,44 +9,44 @@ import type {
   AppStatus,
   JsonObject,
 } from '../../domain/apps/records.ts';
-import type { AppAccountRow, AppRow } from '../org-sqlite/schema/index.ts';
+import type { AppAccountsTable, AppsTable } from '../persistence/schema/org-db.ts';
 
-export function toApp(row: AppRow): AppRecord {
+export function toApp(row: Selectable<AppsTable>): AppRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
+    orgId: row.org_id,
     kind: row.kind,
     label: row.label,
     status: row.status === 'invalid' ? 'invalid' : 'configured',
-    lastError: errorCode(row.lastError),
-    values: parseFieldValues(row.valuesJson),
-    secretFields: parseStringList(row.secretFieldsJson),
-    metadata: parseJsonObject(row.metadataJson),
-    verifiedAt: row.verifiedAt ?? null,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    lastError: errorCode(row.last_error),
+    values: parseFieldValues(row.values_json),
+    secretFields: parseStringList(row.secret_fields_json),
+    metadata: parseJsonObject(row.metadata_json),
+    verifiedAt: row.verified_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
-export function toAccount(row: AppAccountRow): AccountRecord {
+export function toAccount(row: Selectable<AppAccountsTable>): AccountRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
-    appId: row.appId ?? null,
+    orgId: row.org_id,
+    appId: row.app_id ?? null,
     kind: row.kind,
-    externalAccountId: row.externalAccountId,
+    externalAccountId: row.external_account_id,
     partition: row.partition,
     label: row.label,
     status: accountStatus(row.status),
-    lastError: errorCode(row.lastError),
-    scopes: parseStringList(row.scopesJson),
-    expiresAt: row.expiresAt ?? null,
-    config: parseFieldValues(row.configJson),
-    secretFields: parseStringList(row.secretFieldsJson),
-    metadata: parseJsonObject(row.metadataJson),
-    verifiedAt: row.verifiedAt ?? null,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    lastError: errorCode(row.last_error),
+    scopes: parseStringList(row.scopes_json),
+    expiresAt: row.expires_at ?? null,
+    config: parseFieldValues(row.config_json),
+    secretFields: parseStringList(row.secret_fields_json),
+    metadata: parseJsonObject(row.metadata_json),
+    verifiedAt: row.verified_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 

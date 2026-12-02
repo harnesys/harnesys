@@ -42,7 +42,7 @@ export class AccountsController {
   list(
     @Param('orgId') orgId: string,
     @Query(AccountsListQuerySchema) query: AccountsListQuery,
-  ): AccountsListResponse {
+  ): Promise<AccountsListResponse> {
     return this.listAccounts.execute({
       orgId,
       kind: query.kind,

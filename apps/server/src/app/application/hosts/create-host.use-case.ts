@@ -45,7 +45,7 @@ export class CreateHostUseCase {
       throw new NotRelayOrgException(input.orgId);
     }
     const name = input.body.name.trim();
-    if (this.connections.findByName(input.orgId, name) !== null) {
+    if ((await this.connections.findByName(input.orgId, name)) !== null) {
       throw new HostNameTakenException(name);
     }
     const transport = input.body.transport;
@@ -56,7 +56,7 @@ export class CreateHostUseCase {
       secrets: this.secrets,
     });
     const now = new Date().toISOString();
-    const created = this.connections.insert(input.orgId, {
+    const created = await this.connections.insert(input.orgId, {
       id: randomUUID(),
       name,
       description: input.body.description ?? '',

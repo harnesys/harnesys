@@ -1,99 +1,110 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq } from 'drizzle-orm';
+import type { Kysely, Transaction } from 'kysely';
 import { AppNotFoundException } from '../../domain/apps/errors.ts';
 import { AppRepositoryPort } from '../../domain/apps/ports/app-repository.port.ts';
 import type { AppRecord, AppUpdatePatch } from '../../domain/apps/records.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { type AppInsertRow, appsTable } from '../org-sqlite/schema/index.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { AppsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { toApp } from './apps.mappers.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class AppRepositoryAdapter extends AppRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  list(orgId: string): AppRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db.select().from(appsTable).where(eq(appsTable.orgId, orgId)).all().map(toApp),
-    );
+  async list(orgId: string): Promise<AppRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('apps')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map(toApp);
   }
 
-  listByKind(orgId: string, kind: string): AppRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(appsTable)
-        .where(and(eq(appsTable.orgId, orgId), eq(appsTable.kind, kind)))
-        .all()
-        .map(toApp),
-    );
+  async listByKind(orgId: string, kind: string): Promise<AppRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('apps')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('kind', '=', kind)
+      .execute();
+    return rows.map(toApp);
   }
 
-  findById(orgId: string, appId: string): AppRecord | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(appsTable)
-        .where(and(eq(appsTable.orgId, orgId), eq(appsTable.id, appId)))
-        .get();
-      return row ? toApp(row) : null;
-    });
+  async findById(orgId: string, appId: string): Promise<AppRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('apps')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', appId)
+      .executeTakeFirst();
+    return row === undefined ? null : toApp(row);
   }
 
-  insert(record: AppRecord): void {
-    withOrgSqlite(this.layout, record.orgId, (db) => {
-      db.insert(appsTable).values(toInsertRow(record)).run();
-    });
+  async insert(record: AppRecord): Promise<void> {
+    const session = await this.provider.openOrg(record.orgId);
+    await this.writer(record.orgId, session)
+      .insertInto('apps')
+      .values({
+        id: record.id,
+        org_id: record.orgId,
+        kind: record.kind,
+        label: record.label,
+        status: record.status,
+        last_error: record.lastError,
+        values_json: JSON.stringify(record.values),
+        secret_fields_json: JSON.stringify(record.secretFields),
+        metadata_json: JSON.stringify(record.metadata),
+        verified_at: record.verifiedAt,
+        created_at: record.createdAt,
+        updated_at: record.updatedAt,
+      })
+      .execute();
   }
 
-  update(orgId: string, appId: string, patch: AppUpdatePatch): AppRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(appsTable)
-        .set(updateRow(patch))
-        .where(and(eq(appsTable.orgId, orgId), eq(appsTable.id, appId)))
-        .run();
-      const found = db
-        .select()
-        .from(appsTable)
-        .where(and(eq(appsTable.orgId, orgId), eq(appsTable.id, appId)))
-        .get();
-      if (!found) {
-        throw new AppNotFoundException(appId);
-      }
-      return toApp(found);
-    });
+  async update(orgId: string, appId: string, patch: AppUpdatePatch): Promise<AppRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writer(orgId, session)
+      .updateTable('apps')
+      .set(updateRow(patch))
+      .where('org_id', '=', orgId)
+      .where('id', '=', appId)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new AppNotFoundException(appId);
+    }
+    return toApp(row);
   }
 
-  remove(orgId: string, appId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(appsTable)
-        .where(and(eq(appsTable.orgId, orgId), eq(appsTable.id, appId)))
-        .run();
-    });
+  async remove(orgId: string, appId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .deleteFrom('apps')
+      .where('org_id', '=', orgId)
+      .where('id', '=', appId)
+      .execute();
+  }
+
+  private reader(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writer(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
-function toInsertRow(record: AppRecord): AppInsertRow {
-  return {
-    id: record.id,
-    orgId: record.orgId,
-    kind: record.kind,
-    label: record.label,
-    status: record.status,
-    lastError: record.lastError,
-    valuesJson: JSON.stringify(record.values),
-    secretFieldsJson: JSON.stringify(record.secretFields),
-    metadataJson: JSON.stringify(record.metadata),
-    verifiedAt: record.verifiedAt,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-  };
-}
-
-function updateRow(patch: AppUpdatePatch): Partial<AppInsertRow> {
-  const row: Partial<AppInsertRow> = { updatedAt: patch.updatedAt ?? new Date().toISOString() };
+function updateRow(patch: AppUpdatePatch): Partial<AppsTable> {
+  const row: Partial<AppsTable> = { updated_at: patch.updatedAt ?? new Date().toISOString() };
   if (patch.label !== undefined) {
     row.label = patch.label;
   }
@@ -101,19 +112,19 @@ function updateRow(patch: AppUpdatePatch): Partial<AppInsertRow> {
     row.status = patch.status;
   }
   if (patch.lastError !== undefined) {
-    row.lastError = patch.lastError;
+    row.last_error = patch.lastError;
   }
   if (patch.values !== undefined) {
-    row.valuesJson = JSON.stringify(patch.values);
+    row.values_json = JSON.stringify(patch.values);
   }
   if (patch.secretFields !== undefined) {
-    row.secretFieldsJson = JSON.stringify(patch.secretFields);
+    row.secret_fields_json = JSON.stringify(patch.secretFields);
   }
   if (patch.metadata !== undefined) {
-    row.metadataJson = JSON.stringify(patch.metadata);
+    row.metadata_json = JSON.stringify(patch.metadata);
   }
   if (patch.verifiedAt !== undefined) {
-    row.verifiedAt = patch.verifiedAt;
+    row.verified_at = patch.verifiedAt;
   }
   return row;
 }

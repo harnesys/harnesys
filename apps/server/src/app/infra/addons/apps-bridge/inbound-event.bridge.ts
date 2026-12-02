@@ -24,7 +24,7 @@ export class InboundEventBridge extends InboundEventPort {
     if (envelope.accountId === null) {
       return;
     }
-    const account = this.accounts.findById(orgId, envelope.accountId);
+    const account = await this.accounts.findById(orgId, envelope.accountId);
     if (account === null) {
       return;
     }

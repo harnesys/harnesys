@@ -15,8 +15,8 @@ export class DeleteDashboardUseCase {
     private readonly notifier: DashboardsNotifierPort,
   ) {}
 
-  execute(request: DeleteDashboardRequest): void {
-    const removed = this.store.deleteDashboard(request.orgId, request.dashboardId);
+  async execute(request: DeleteDashboardRequest): Promise<void> {
+    const removed = await this.store.deleteDashboard(request.orgId, request.dashboardId);
     if (!removed) {
       throw new DashboardNotFoundException(request.dashboardId);
     }

@@ -21,18 +21,27 @@ export class ActivateWidgetUseCase {
     private readonly notifier: DashboardsNotifierPort,
   ) {}
 
-  execute(request: ActivateWidgetRequest): DashboardWidget {
-    const existing = this.store.findWidget(request.orgId, request.dashboardId, request.widgetId);
+  async execute(request: ActivateWidgetRequest): Promise<DashboardWidget> {
+    const existing = await this.store.findWidget(
+      request.orgId,
+      request.dashboardId,
+      request.widgetId,
+    );
     if (!existing) {
       throw new DashboardWidgetNotFoundException(request.widgetId);
     }
     if (existing.status === 'active') {
       throw new DashboardWidgetStatusException(request.widgetId, 'active');
     }
-    const record = this.store.updateWidget(request.orgId, request.dashboardId, request.widgetId, {
-      status: 'active',
-      updatedAt: new Date().toISOString(),
-    });
+    const record = await this.store.updateWidget(
+      request.orgId,
+      request.dashboardId,
+      request.widgetId,
+      {
+        status: 'active',
+        updatedAt: new Date().toISOString(),
+      },
+    );
     if (!record) {
       throw new DashboardWidgetNotFoundException(request.widgetId);
     }

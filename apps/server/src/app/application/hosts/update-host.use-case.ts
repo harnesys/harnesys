@@ -43,9 +43,9 @@ export class UpdateHostUseCase {
   ) {}
 
   async execute(input: UpdateHostInput): Promise<HostView> {
-    const connection = this.requireConnection(input);
+    const connection = await this.requireConnection(input);
     const name = input.body.name?.trim();
-    this.assertNameAvailable(input.orgId, connection, name);
+    await this.assertNameAvailable(input.orgId, connection, name);
     this.assertHostKeyChangeConfirmed(connection, input.body);
     const nextTransport = input.body.transport;
     if (nextTransport !== undefined) {
@@ -74,18 +74,18 @@ export class UpdateHostUseCase {
       await this.master.close(input.orgId, input.hostId);
     }
     if (input.body.hostKeys !== undefined) {
-      this.connections.setHostKeys(input.orgId, input.hostId, input.body.hostKeys);
+      await this.connections.setHostKeys(input.orgId, input.hostId, input.body.hostKeys);
     }
     const now = new Date().toISOString();
-    this.connections.update(input.orgId, input.hostId, {
+    await this.connections.update(input.orgId, input.hostId, {
       updatedAt: now,
       ...(name === undefined ? {} : { name }),
       ...(input.body.description === undefined ? {} : { description: input.body.description }),
       ...(nextTransport === undefined ? {} : { transport: nextTransport }),
     });
     if (transportChanged) {
-      this.connections.setStatus(input.orgId, input.hostId, { state: 'idle' });
-      this.connections.setFacts(input.orgId, input.hostId, null);
+      await this.connections.setStatus(input.orgId, input.hostId, { state: 'idle' });
+      await this.connections.setFacts(input.orgId, input.hostId, null);
     }
     this.events.emitHostsChanged(input.orgId);
     this.audit.append(
@@ -106,7 +106,7 @@ export class UpdateHostUseCase {
     });
   }
 
-  private requireConnection(input: UpdateHostInput): HostConnectionRecord {
+  private async requireConnection(input: UpdateHostInput): Promise<HostConnectionRecord> {
     if (!authorize(input.principal, 'fleet.manage', { orgId: input.orgId })) {
       throw new ForbiddenException('fleet.manage capability is required');
     }
@@ -117,22 +117,22 @@ export class UpdateHostUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(input.orgId);
     }
-    const connection = this.connections.findById(input.orgId, input.hostId);
+    const connection = await this.connections.findById(input.orgId, input.hostId);
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
     return connection;
   }
 
-  private assertNameAvailable(
+  private async assertNameAvailable(
     orgId: string,
     connection: HostConnectionRecord,
     name: string | undefined,
-  ): void {
+  ): Promise<void> {
     if (name === undefined || name === connection.name) {
       return;
     }
-    const clash = this.connections.findByName(orgId, name);
+    const clash = await this.connections.findByName(orgId, name);
     if (clash !== null && clash.id !== connection.id) {
       throw new HostNameTakenException(name);
     }

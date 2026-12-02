@@ -22,13 +22,13 @@ export class CreateWidgetUseCase {
     private readonly notifier: DashboardsNotifierPort,
   ) {}
 
-  execute(request: CreateWidgetRequest): { widgetId: string } {
-    if (!this.store.findDashboard(request.orgId, request.dashboardId)) {
+  async execute(request: CreateWidgetRequest): Promise<{ widgetId: string }> {
+    if (!(await this.store.findDashboard(request.orgId, request.dashboardId))) {
       throw new DashboardNotFoundException(request.dashboardId);
     }
     const doc = validateWidgetDoc(request.orgId, request.body.doc);
     const now = new Date().toISOString();
-    const record: DashboardWidgetRecord = this.store.insertWidget({
+    const record: DashboardWidgetRecord = await this.store.insertWidget({
       orgId: request.orgId,
       id: randomUUID(),
       dashboardId: request.dashboardId,

@@ -12,7 +12,7 @@ export interface RemoteHostEntry {
   fleetNode: boolean;
 }
 
-export type RemoteHostListProvider = () => RemoteHostEntry[];
+export type RemoteHostListProvider = () => RemoteHostEntry[] | Promise<RemoteHostEntry[]>;
 
 export function hostsListTool(provider: RemoteHostListProvider): ToolDefinition {
   return tool('hosts_list', {
@@ -21,8 +21,8 @@ export function hostsListTool(provider: RemoteHostListProvider): ToolDefinition 
     operations: ['read'],
     sideEffect: 'read',
     input: { type: 'object', properties: {} },
-    execute() {
-      return { hosts: provider() };
+    async execute() {
+      return { hosts: await provider() };
     },
   });
 }

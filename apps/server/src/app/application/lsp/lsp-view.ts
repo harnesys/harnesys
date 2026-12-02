@@ -24,15 +24,17 @@ export async function buildLspView(input: BuildLspViewInput): Promise<OrgLspList
   const response = toLspListResponse(file, includeRaw, hasBinary);
   const bundle = await runtime.bundle(orgId);
   const disabledKeys = new Set(
-    plugins
-      .listDisabledServers(orgId)
-      .map((entry) => `plugin:${entry.pluginName}:${entry.serverId}`),
+    (await plugins.listDisabledServers(orgId)).map(
+      (entry) => `plugin:${entry.pluginName}:${entry.serverId}`,
+    ),
   );
-  const pluginServers: ListablePluginServer[] = bundle.lspServers.map((entry) => ({
-    ...entry,
-    granted: plugins.approvals(orgId, entry.plugin).includes(rawServerId(entry.serverId)),
-    disabled: entry.disabled || disabledKeys.has(entry.serverId),
-  }));
+  const pluginServers: ListablePluginServer[] = await Promise.all(
+    bundle.lspServers.map(async (entry) => ({
+      ...entry,
+      granted: (await plugins.approvals(orgId, entry.plugin)).includes(rawServerId(entry.serverId)),
+      disabled: entry.disabled || disabledKeys.has(entry.serverId),
+    })),
+  );
   appendPluginServers(response, pluginServers, file.servers, hasBinary);
   response.catalog = buildCatalog(file, response.servers, hasBinary);
   return response;

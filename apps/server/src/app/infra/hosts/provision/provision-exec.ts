@@ -31,19 +31,31 @@ export interface RunStepCommandInput {
   logStdout?: boolean;
 }
 
-export function beginStep(control: HostJobRunControl, stepId: string, label: string): void {
-  control.setStep(stepId, 'running');
-  control.log(`> ${label}`);
+export async function beginStep(
+  control: HostJobRunControl,
+  stepId: string,
+  label: string,
+): Promise<void> {
+  await control.setStep(stepId, 'running');
+  await control.log(`> ${label}`);
 }
 
-export function finishStep(control: HostJobRunControl, stepId: string, detail: string): void {
-  control.setStep(stepId, 'done', detail);
-  control.log(detail);
+export async function finishStep(
+  control: HostJobRunControl,
+  stepId: string,
+  detail: string,
+): Promise<void> {
+  await control.setStep(stepId, 'done', detail);
+  await control.log(detail);
 }
 
-export function skipStep(control: HostJobRunControl, stepId: string, detail: string): void {
-  control.setStep(stepId, 'skipped', detail);
-  control.log(detail);
+export async function skipStep(
+  control: HostJobRunControl,
+  stepId: string,
+  detail: string,
+): Promise<void> {
+  await control.setStep(stepId, 'skipped', detail);
+  await control.log(detail);
 }
 
 export function stepIsDone(control: HostJobRunControl, stepId: string): boolean {
@@ -56,16 +68,16 @@ export async function runStepCommand(input: RunStepCommandInput): Promise<HostEx
     result = await input.exec.run(input.orgId, input.hostId, input.command);
   } catch (error) {
     const message = sanitizeSshText(errorMessage(error)).slice(0, 1000);
-    input.control.setStep(input.stepId, 'failed', message);
-    input.control.log(`${input.label} failed: ${message}`);
+    await input.control.setStep(input.stepId, 'failed', message);
+    await input.control.log(`${input.label} failed: ${message}`);
     throw new HostStepError(input.stepId, message);
   }
-  logCommandOutput(input, result);
+  await logCommandOutput(input, result);
   if (result.code !== 0) {
     const detail = sanitizeSshText(result.stderr.trim()).slice(-1000);
     const message = `${input.label} failed with exit code ${result.code}${detail ? `: ${detail}` : ''}`;
-    input.control.setStep(input.stepId, 'failed', message);
-    input.control.log(message);
+    await input.control.setStep(input.stepId, 'failed', message);
+    await input.control.log(message);
     throw new HostStepError(input.stepId, message);
   }
   return result;
@@ -131,7 +143,7 @@ export async function waitForPeer(input: WaitForPeerInput): Promise<string> {
   });
 }
 
-function logCommandOutput(input: RunStepCommandInput, result: HostExecResult): void {
+async function logCommandOutput(input: RunStepCommandInput, result: HostExecResult): Promise<void> {
   const lines: string[] = [];
   if (input.logStdout !== false) {
     const stdout = sanitizeSshText(result.stdout).trim();
@@ -144,7 +156,7 @@ function logCommandOutput(input: RunStepCommandInput, result: HostExecResult): v
     lines.push(tailOf(stderr));
   }
   if (lines.length > 0) {
-    input.control.log(`[${input.label}]\n${lines.join('\n')}`);
+    await input.control.log(`[${input.label}]\n${lines.join('\n')}`);
   }
 }
 

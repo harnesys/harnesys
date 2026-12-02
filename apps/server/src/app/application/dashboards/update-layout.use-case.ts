@@ -17,11 +17,11 @@ export class UpdateLayoutUseCase {
     private readonly notifier: DashboardsNotifierPort,
   ) {}
 
-  execute(request: UpdateLayoutRequest): { ok: true } {
-    if (!this.store.findDashboard(request.orgId, request.dashboardId)) {
+  async execute(request: UpdateLayoutRequest): Promise<{ ok: true }> {
+    if (!(await this.store.findDashboard(request.orgId, request.dashboardId))) {
       throw new DashboardNotFoundException(request.dashboardId);
     }
-    this.store.updateLayout(
+    await this.store.updateLayout(
       request.orgId,
       request.dashboardId,
       request.items,

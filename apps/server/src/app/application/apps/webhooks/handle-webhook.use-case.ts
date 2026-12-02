@@ -93,7 +93,7 @@ export class HandleWebhookUseCase {
     if (request.body.byteLength > MAX_BODY_BYTES) {
       throw new AppsException('too_large', 413, 'Webhook body is too large');
     }
-    const target = this.resolve(request);
+    const target = await this.resolve(request);
     try {
       const outcome = await withTimeout(
         target.handler.handle({
@@ -151,7 +151,7 @@ export class HandleWebhookUseCase {
     effects: AccountEffect[],
   ): Promise<void> {
     for (const effect of effects) {
-      const account = this.accounts.findByIdentity(orgId, {
+      const account = await this.accounts.findByIdentity(orgId, {
         kind: effect.account.kind,
         externalAccountId: effect.account.externalAccountId,
         partition: effect.account.partition ?? '',
@@ -163,7 +163,7 @@ export class HandleWebhookUseCase {
       if (!status) {
         continue;
       }
-      this.accounts.update(orgId, account.id, {
+      await this.accounts.update(orgId, account.id, {
         status,
         lastError: effect.error,
         updatedAt: isoNow(this.clock.now()),
@@ -190,7 +190,7 @@ export class HandleWebhookUseCase {
       if (this.isDuplicate(key)) {
         continue;
       }
-      const accountId = this.resolveEventAccount(request, target, event.account);
+      const accountId = await this.resolveEventAccount(request, target, event.account);
       if (event.account && !accountId) {
         this.metrics.increment('apps_webhook_total', {
           provider: target.module.descriptor.provider,
@@ -209,18 +209,18 @@ export class HandleWebhookUseCase {
     }
   }
 
-  private resolveEventAccount(
+  private async resolveEventAccount(
     request: WebhookRequestInput,
     target: ResolvedTarget,
     ref: AccountRef | undefined,
-  ): string | null {
+  ): Promise<string | null> {
     if (request.target === 'account') {
       return target.account?.id ?? null;
     }
     if (!ref) {
       return null;
     }
-    const account = this.accounts.findByIdentity(request.orgId, {
+    const account = await this.accounts.findByIdentity(request.orgId, {
       kind: ref.kind,
       externalAccountId: ref.externalAccountId,
       partition: ref.partition ?? '',
@@ -245,15 +245,15 @@ export class HandleWebhookUseCase {
     return false;
   }
 
-  private resolve(request: WebhookRequestInput): ResolvedTarget {
+  private async resolve(request: WebhookRequestInput): Promise<ResolvedTarget> {
     if (request.target === 'app') {
       return this.resolveApp(request.orgId, request.targetId);
     }
     return this.resolveAccount(request.orgId, request.targetId);
   }
 
-  private resolveApp(orgId: string, appId: string): ResolvedTarget {
-    const app = this.apps.findById(orgId, appId);
+  private async resolveApp(orgId: string, appId: string): Promise<ResolvedTarget> {
+    const app = await this.apps.findById(orgId, appId);
     if (!app) {
       throw new AppNotFoundException(appId);
     }
@@ -270,8 +270,8 @@ export class HandleWebhookUseCase {
     };
   }
 
-  private resolveAccount(orgId: string, accountId: string): ResolvedTarget {
-    const account = this.accounts.findById(orgId, accountId);
+  private async resolveAccount(orgId: string, accountId: string): Promise<ResolvedTarget> {
+    const account = await this.accounts.findById(orgId, accountId);
     if (!account) {
       throw new AccountNotFoundException(accountId);
     }
@@ -279,7 +279,7 @@ export class HandleWebhookUseCase {
     if (!module?.webhook) {
       throw new AppsException('not_found', 404, 'Not found');
     }
-    const app = account.appId ? this.apps.findById(orgId, account.appId) : null;
+    const app = account.appId ? await this.apps.findById(orgId, account.appId) : null;
     const appModule = app ? this.registry.appKind(app.kind) : null;
     const allowed = [...module.secrets, ...(appModule?.secrets ?? [])];
     const accountSecretKeys = new Set(module.secrets);

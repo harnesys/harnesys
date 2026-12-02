@@ -77,17 +77,17 @@ export class HostProvisionEngineAdapter extends HostProvisionEnginePort {
     });
     const blockers = planBlockers(report, plan);
     if (blockers.length > 0) {
-      failStep(input.control, 'preflight', `Blocked checks: ${blockers.join('; ')}`);
+      await failStep(input.control, 'preflight', `Blocked checks: ${blockers.join('; ')}`);
     }
     if (!stepIsDone(input.control, 'preflight')) {
-      finishStep(
+      await finishStep(
         input.control,
         'preflight',
         `Host checked on ${report.facts.os}/${report.facts.arch}.`,
       );
     }
     const previous = new Map(input.control.steps().map((step) => [step.id, step] as const));
-    input.control.replaceSteps(
+    await input.control.replaceSteps(
       plan.map((step) => {
         const prior = previous.get(step.id);
         return {
@@ -104,7 +104,7 @@ export class HostProvisionEngineAdapter extends HostProvisionEnginePort {
     for (const step of plan) {
       await runProvisionStep(step, context, state);
     }
-    input.control.log('Provisioning finished.');
+    await input.control.log('Provisioning finished.');
   }
 
   runUpdate(input: FleetJobEngineInput): Promise<void> {
@@ -121,7 +121,7 @@ export class HostProvisionEngineAdapter extends HostProvisionEnginePort {
 
   private async checkPreflight(input: ProvisionEngineInput): Promise<HostDoctorReport> {
     if (!stepIsDone(input.control, 'preflight')) {
-      beginStep(input.control, 'preflight', 'Check the target host');
+      await beginStep(input.control, 'preflight', 'Check the target host');
     }
     try {
       return await this.doctor.execute({
@@ -130,7 +130,7 @@ export class HostProvisionEngineAdapter extends HostProvisionEnginePort {
         hostId: input.hostId,
       });
     } catch (error) {
-      failStep(
+      return await failStep(
         input.control,
         'preflight',
         error instanceof Error && error.message.trim() !== ''
@@ -197,9 +197,13 @@ function planBlockers(report: HostDoctorReport, plan: ProvisionStep[]): string[]
   return [...labels, ...(preflight?.blockers ?? [])];
 }
 
-function failStep(control: HostJobRunControl, stepId: string, message: string): never {
+async function failStep(
+  control: HostJobRunControl,
+  stepId: string,
+  message: string,
+): Promise<never> {
   const clean = sanitizeSshText(message).slice(0, 1000);
-  control.setStep(stepId, 'failed', clean);
-  control.log(clean);
+  await control.setStep(stepId, 'failed', clean);
+  await control.log(clean);
   throw new HostStepError(stepId, clean);
 }
