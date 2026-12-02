@@ -102,7 +102,9 @@ document and nothing else.
 `conditional` needs `escalate` with at least one live rule; `escalate` is rejected
 with any other mode. `escalate.onFailure` (default true) wakes the agent on a
 failed, timed-out or unspawnable script; `escalate.gate` uses the same gate shape
-as `pre.gate` and also escalates when it passes.
+as `pre.gate` and also escalates when it passes. In both non-`always` modes the
+pre audit row records `gateVerdict: "not-applied"`: `pre.gate` is not applied and
+`escalate.gate` decides escalation only.
 
 ## Post
 

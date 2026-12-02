@@ -93,7 +93,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
   return [
     tool('issue_move', {
       group: 'issues',
-      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assignee override per entry (fires the new agent in a started column; omit to keep the current assignee) and optional comment per entry. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. The result carries ruleTrace: ruleId is the rule that assigned this move (null when an explicit assignee decided it), matchedRuleIds lists every rule whose trigger and conditions matched, and skippedRules explains suppressed rules — disabled, dead-ref (the rule points at a missing label, agent or status), or assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed }, suppressed listing entries that fired no agent. ${BATCH_CALL_HINT}`,
+      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assignee override per entry (fires the new agent in a started column; omit to keep the current assignee) and optional comment per entry. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. The result carries ruleTrace: ruleId is the rule that assigned this move (null when an explicit assignee decided it), matchedRuleIds lists every rule whose trigger and conditions matched, and skippedRules explains suppressed rules — disabled, dead-ref (the rule points at a missing label, agent or status), or assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed, moves }: moves carries each successful entry's full result including its ruleTrace and fireSuppressed, suppressed lists entries that fired no agent. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -123,7 +123,12 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
               (entry, error) => ({ issueId: entry.issueId, to: entry.to, error }),
             );
             const suppressed = suppressedMoves(outcome.items);
-            return { moved: outcome.done, failed: outcome.failed, suppressed };
+            return {
+              moved: outcome.done,
+              failed: outcome.failed,
+              suppressed,
+              moves: outcome.items,
+            };
           }
           if (input.issueId === undefined || input.to === undefined) {
             throw new Error('Provide issueId and to, or a moves array');

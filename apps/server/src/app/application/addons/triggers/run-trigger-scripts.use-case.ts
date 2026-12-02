@@ -152,8 +152,7 @@ export class RunTriggerScriptsUseCase {
       stdin: stdinDoc('pre', input, cwd),
       env: harnessEnv('pre', input, cwd),
     });
-    const gate = input.mode === 'conditional' ? input.escalate?.gate : undefined;
-    const gateVerdict = gate === undefined ? 'not-applied' : evaluateGate(gate, result);
+    const gateVerdict: TriggerGateVerdict = 'not-applied';
     const decision = decideAgentless({
       mode: input.mode,
       ...(input.escalate === undefined ? {} : { escalate: input.escalate }),

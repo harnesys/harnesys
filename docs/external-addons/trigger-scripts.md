@@ -106,6 +106,7 @@ returns, so the post script never re-resolves a workspace that may have been reb
   a passed gate, `<note kind="failure">` for a failed script.
 - A non-`always` mode requires a `pre` script; `escalate` must have at least one live rule.
 - In both modes `pre.gate` and `pre.onError` do not apply: the script is the job, not a filter.
+  The pre audit row records `gateVerdict: "not-applied"`; `escalate.gate` only decides escalation.
 - `escalate` is valid only with `agent: conditional`; conditional requires it.
 
 Compatibility: `script-only` is a new value of the `ctx.triggers.fire` result. Add-ons built

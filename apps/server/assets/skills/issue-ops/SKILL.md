@@ -70,7 +70,7 @@ number of single calls (fewer turns, one result to read):
 | Tool | Batch field | Result |
 |---|---|---|
 | `issue_create` | `issues` | `{ created, issues, failed }` |
-| `issue_move` | `moves` | `{ moved, failed, suppressed }` |
+| `issue_move` | `moves` | `{ moved, failed, suppressed, moves }` |
 | `issue_update` | `updates` | `{ updated, failed }` |
 | `issue_archive` | `issueIds` | `{ updated, failed }` |
 | `issue_comment` | `comments` | `{ commented, failed }` |
