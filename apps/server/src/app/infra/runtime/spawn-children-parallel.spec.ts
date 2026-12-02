@@ -1,0 +1,240 @@
+import { describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  type AgentDefinition,
+  createRunEngine,
+  type ModelsPort,
+  NOOP_LOGGER,
+  type RunLifecycleStatus,
+} from 'harnesys';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  invalidateOrgSqliteCache,
+  type OrgSqliteHandle,
+  openOrgSqlite,
+} from '../org-sqlite/org-sqlite-session.ts';
+import { agentsTable, runsTable, threadsTable } from '../org-sqlite/schema/index.ts';
+import {
+  sessionOfOrg,
+  transactionStoreOf,
+} from '../persistence/sqlite/persistence-session.fixture.ts';
+import { RuntimeStateStore } from './runtime-state.adapter.ts';
+import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
+import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
+
+const ORG_ID = 'org-spawn-parallel';
+const THREAD_ID = 'thread-spawn-parallel';
+const PARENT_RUN = 'parent-run';
+const AT = '2026-12-03T00:00:00.000Z';
+const MODELS: ModelsPort = {
+  get: async () => ({
+    name: 'test',
+    driver: 'openai-compatible',
+    enabled: true,
+    model: { name: 'test', context_length: 128000 },
+  }),
+};
+const CHILD: AgentDefinition = {
+  id: 'child',
+  prompts: { main: { instructions: 'work' } },
+  graph: {
+    nodes: {
+      start: { type: 'core:start' },
+      end: { type: 'core:end' },
+    },
+    edges: [{ from: 'start', to: 'end' }],
+  },
+};
+
+function parentOf(count: number): AgentDefinition {
+  return {
+    id: 'parent',
+    prompts: { main: { instructions: 'delegate' } },
+    state: {
+      initial: {
+        spawns: Array.from({ length: count }, (_, index) => ({
+          agentId: 'child',
+          input: `task ${index + 1}`,
+          spawnId: `spawn-${index + 1}`,
+          budget: { maxSteps: 10 },
+        })),
+      },
+    },
+    graph: {
+      nodes: {
+        start: { type: 'core:start' },
+        spawn: { type: 'control:spawn', calls: '$state.spawns' },
+        end: { type: 'core:end' },
+      },
+      edges: [
+        { from: 'start', to: 'spawn' },
+        { from: 'spawn', to: 'end' },
+      ],
+    },
+  };
+}
+
+interface Harness {
+  home: string;
+  layout: HostFsLayoutPort;
+  handle: OrgSqliteHandle;
+  lifecycle: SqliteRunLifecycleStore;
+  events: SqliteRunEventStore;
+}
+
+function layoutOf(home: string): HostFsLayoutPort {
+  return {
+    orgDbPath: (orgId: string) => join(home, 'orgs', orgId, 'org.db'),
+    ensureOrgDir: (orgId: string) => {
+      mkdirSync(join(home, 'orgs', orgId), { recursive: true });
+    },
+  } as HostFsLayoutPort;
+}
+
+function setup(): Harness {
+  const home = mkdtempSync(join(tmpdir(), 'harnesys-spawn-parallel-'));
+  const layout = layoutOf(home);
+  const handle = openOrgSqlite(layout, ORG_ID);
+  const now = new Date().toISOString();
+  for (const id of ['parent', 'child']) {
+    handle.db
+      .insert(agentsTable)
+      .values({
+        id,
+        orgId: ORG_ID,
+        name: id,
+        role: 'worker',
+        instructions: 'x',
+        model: 'test',
+        level: id === 'parent' ? 'top' : 'delegate',
+        parentId: id === 'child' ? 'parent' : null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+  }
+  handle.db
+    .insert(threadsTable)
+    .values({
+      id: THREAD_ID,
+      orgId: ORG_ID,
+      title: THREAD_ID,
+      createdAt: AT,
+      updatedAt: AT,
+      lastReadAt: AT,
+    })
+    .run();
+  const session = sessionOfOrg(handle, ORG_ID);
+  const transactions = transactionStoreOf(session);
+  const events = new SqliteRunEventStore({ session: handle, orgId: ORG_ID, transactions });
+  const lifecycle = new SqliteRunLifecycleStore({
+    session: handle,
+    orgId: ORG_ID,
+    transactions,
+    appendWithinTx: (tx, runId, threadId, pending) =>
+      events.appendWithinTx(tx, runId, threadId, pending),
+  });
+  return { home, layout, handle, lifecycle, events };
+}
+
+async function executeParent(harness: Harness, spawns: number): Promise<void> {
+  await harness.lifecycle.create({
+    runId: PARENT_RUN,
+    threadId: THREAD_ID,
+    agentId: 'parent',
+    agentName: 'parent',
+  });
+  await harness.lifecycle.claim(PARENT_RUN, 'node-1', 60_000);
+  const engine = createRunEngine({
+    lifecycle: harness.lifecycle,
+    events: harness.events,
+    instanceId: 'node-1',
+    models: MODELS,
+    toolRegistry: new Map(),
+    toolMessages: 'ordered',
+    agents: { resolve: (id) => (id === 'child' ? CHILD : undefined) },
+    backgroundReport: () => {},
+    logger: NOOP_LOGGER,
+  });
+  await engine.execute(PARENT_RUN, {
+    state: new RuntimeStateStore(ORG_ID, THREAD_ID, PARENT_RUN, {
+      kysely: harness.handle.kysely,
+    }),
+    agent: parentOf(spawns),
+    paths: { cwd: tmpdir() },
+  });
+  await engine.whenIdle();
+}
+
+async function waitForChildren(
+  lifecycle: SqliteRunLifecycleStore,
+  count: number,
+  status: RunLifecycleStatus,
+): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const children = await lifecycle.childrenByParent(PARENT_RUN);
+    if (children.length === count && children.every((run) => run.status === status)) {
+      return;
+    }
+    await Bun.sleep(10);
+  }
+}
+
+function foreignKeyErrors(handle: OrgSqliteHandle): unknown[] {
+  return handle.sqlite
+    .query("SELECT metadata FROM run_events WHERE metadata LIKE '%SQLITE_CONSTRAINT_FOREIGNKEY%'")
+    .all();
+}
+
+function dispose(harness: Harness): void {
+  invalidateOrgSqliteCache(harness.layout, ORG_ID);
+  rmSync(harness.home, { recursive: true, force: true });
+}
+
+describe('background spawn children on SQLite', () => {
+  test('three parallel children of one parent all start and complete', async () => {
+    const harness = setup();
+    try {
+      await executeParent(harness, 3);
+      await waitForChildren(harness.lifecycle, 3, 'completed');
+      const children = await harness.lifecycle.childrenByParent(PARENT_RUN);
+      expect(children.map((run) => run.runId).sort()).toEqual(['spawn-1', 'spawn-2', 'spawn-3']);
+      expect(children.every((run) => run.status === 'completed')).toBe(true);
+      expect(children.every((run) => run.agentId === 'child')).toBe(true);
+      const rows = harness.handle.db
+        .select({
+          runId: runsTable.runId,
+          parentRunId: runsTable.parentRunId,
+          agentId: runsTable.agentId,
+        })
+        .from(runsTable)
+        .all()
+        .filter((row) => row.runId.startsWith('spawn-'));
+      expect(rows.every((row) => row.parentRunId === PARENT_RUN)).toBe(true);
+      expect(rows.every((row) => row.agentId === 'child')).toBe(true);
+      expect(foreignKeyErrors(harness.handle)).toHaveLength(0);
+      await harness.events.close();
+    } finally {
+      dispose(harness);
+    }
+  });
+
+  test('a single child still starts and completes', async () => {
+    const harness = setup();
+    try {
+      await executeParent(harness, 1);
+      await waitForChildren(harness.lifecycle, 1, 'completed');
+      const children = await harness.lifecycle.childrenByParent(PARENT_RUN);
+      expect(children).toHaveLength(1);
+      expect(children[0]?.runId).toBe('spawn-1');
+      expect(children[0]?.parentRunId).toBe(PARENT_RUN);
+      expect(children[0]?.agentId).toBe('child');
+      expect(foreignKeyErrors(harness.handle)).toHaveLength(0);
+      await harness.events.close();
+    } finally {
+      dispose(harness);
+    }
+  });
+});

@@ -51,6 +51,7 @@ interface ChildRunJournal {
   tail: Promise<void>;
   epoch: number;
   closed: boolean;
+  ready: Promise<void>;
 }
 function createChildAbortRegistry(): ChildAbortRegistry {
   const bySpawnId = new Map<string, AbortController>();
@@ -266,31 +267,59 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
         return;
       }
       const childRuns = new Map<string, ChildRunJournal>();
+      const startChildRun = (
+        spawnId: string,
+        agentId: string,
+        agentName: string | undefined,
+      ): ChildRunJournal => {
+        const existing = childRuns.get(spawnId);
+        if (existing !== undefined) {
+          return existing;
+        }
+        const born: ChildRunJournal = {
+          tail: Promise.resolve(),
+          epoch: 0,
+          closed: false,
+          ready: Promise.resolve(),
+        };
+        childRuns.set(spawnId, born);
+        born.ready = deps.lifecycle
+          .create({
+            runId: spawnId,
+            threadId: record.threadId,
+            agentId,
+            agentName: agentName ?? record.agentName ?? '',
+            parentRunId: runId,
+          })
+          .then((rec) =>
+            deps.lifecycle.transition(rec.runId, rec.leaseEpoch, {
+              from: 'queued',
+              to: 'running',
+            }),
+          )
+          .then((rec) => {
+            born.epoch = rec.leaseEpoch;
+          });
+        born.tail = born.ready;
+        return born;
+      };
+      const ensureChildRun = (
+        spawnId: string,
+        agentId: string,
+        agentName?: string,
+      ): Promise<void> => startChildRun(spawnId, agentId, agentName).ready;
       const childJournal = (spawnId: string, ev: Event): void => {
-        let entry = childRuns.get(spawnId);
-        if (entry === undefined) {
-          entry = { tail: Promise.resolve(), epoch: 0, closed: false };
-          childRuns.set(spawnId, entry);
-          const born = entry;
+        const existing = childRuns.get(spawnId);
+        let entry: ChildRunJournal;
+        if (existing === undefined) {
           const childAgent = deps.agents.resolve(ev.agentId, opts.agent);
-          entry.tail = deps.lifecycle
-            .create({
-              runId: spawnId,
-              threadId: record.threadId,
-              agentId: childAgent?.id ?? ev.agentId ?? record.agentId ?? '',
-              agentName: childAgent?.name ?? record.agentName ?? '',
-              parentRunId: runId,
-            })
-            .then((rec) =>
-              deps.lifecycle.transition(rec.runId, rec.leaseEpoch, {
-                from: 'queued',
-                to: 'running',
-              }),
-            )
-            .then((rec) => {
-              born.epoch = rec.leaseEpoch;
-            })
-            .catch(() => {});
+          entry = startChildRun(
+            spawnId,
+            childAgent?.id ?? ev.agentId ?? record.agentId ?? '',
+            childAgent?.name ?? record.agentName,
+          );
+        } else {
+          entry = existing;
         }
         const journal = entry;
         const mapped = eventToSessionEvent(ev);
@@ -326,6 +355,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
           hookCache,
           runLogger,
           childJournal,
+          ensureChildRun,
           childAborts,
           backgroundSpawns,
           backgroundReport: deps.backgroundReport,

@@ -55,10 +55,12 @@ export async function delegateHookAgent(input: {
     agents: parent.agents,
     stream: parent.stream,
     childJournal: parent.childJournal,
+    ensureChildRun: parent.ensureChildRun,
     logger: parent.logger,
     sandbox: true,
   };
   try {
+    await parent.ensureChildRun?.(spawnId, childDef.id, childDef.name);
     for await (const ev of runChild(childOpts)) {
       parent.childJournal?.(spawnId, ev);
     }

@@ -141,6 +141,17 @@ function validateWorkerOutput(out: unknown): {
   }
   return null;
 }
+function errorCodeOf(err: unknown): string {
+  if (err && typeof err === 'object' && typeof (err as { code?: unknown }).code === 'string') {
+    return (err as { code: string }).code;
+  }
+  return 'map_worker_failed';
+}
+
+function errorMessageOf(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : 'map worker failed';
+}
+
 interface SeedWorkerArgs {
   child: RuntimeState;
   parentState: Record<string, unknown>;
@@ -250,15 +261,25 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
   } = args;
   const child = parent.state.child(workerId);
   const runId = crypto.randomUUID();
-  await seedWorkerState({
-    child,
-    parentState,
-    parentOpts: parent,
-    runId,
-    item,
-    index,
-    instruction,
-  });
+  try {
+    await parent.ensureChildRun?.(workerId, workerDef.id, workerDef.name);
+    await seedWorkerState({
+      child,
+      parentState,
+      parentOpts: parent,
+      runId,
+      item,
+      index,
+      instruction,
+    });
+  } catch (err) {
+    return {
+      index,
+      item,
+      output: null,
+      error: { code: errorCodeOf(err), message: errorMessageOf(err) },
+    };
+  }
   const workerPackOutputs: PackRunMap = new Map(
     [...(parent.packOutputs ?? new Map())].map(([name, output]) => [
       name,
@@ -289,6 +310,7 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     agents: parent.agents,
     stream: parent.stream,
     childJournal: parent.childJournal,
+    ensureChildRun: parent.ensureChildRun,
     logger: parent.logger,
     sandbox: true,
     mapContext: { item, index },
@@ -298,22 +320,12 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
       parent.childJournal?.(workerId, ev);
     }
   } catch (err) {
-    const code =
-      err &&
-      typeof err === 'object' &&
-      typeof (
-        err as {
-          code?: unknown;
-        }
-      ).code === 'string'
-        ? (
-            err as {
-              code: string;
-            }
-          ).code
-        : 'map_worker_failed';
-    const message = err instanceof Error && err.message ? err.message : 'map worker failed';
-    return { index, item, output: null, error: { code, message } };
+    return {
+      index,
+      item,
+      output: null,
+      error: { code: errorCodeOf(err), message: errorMessageOf(err) },
+    };
   }
   const snap = await child.load();
   const rec = (snap?.state as Record<string, unknown>) ?? {};

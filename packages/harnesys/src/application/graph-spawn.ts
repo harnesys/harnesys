@@ -641,6 +641,7 @@ async function runOneChild(input: {
     agents: parent.agents,
     stream: parent.stream,
     childJournal: parent.childJournal,
+    ensureChildRun: parent.ensureChildRun,
     ...(parent.steerFor ? { steerFor: parent.steerFor } : {}),
     ...(parent.ackSteerMessages ? { ackSteerMessages: parent.ackSteerMessages } : {}),
     placement: target.call.placement,
@@ -701,6 +702,20 @@ async function runOneChild(input: {
       metadata: { code: error.code, message: error.message },
     });
   };
+  try {
+    await parent.ensureChildRun?.(target.spawnId, target.def.id, target.def.name);
+  } catch (err) {
+    return {
+      agentId: target.call.agentId,
+      spawnId: target.spawnId,
+      ...quotaProp(target),
+      output: null,
+      error: {
+        code: errorCodeOf(err),
+        message: errorMessageOf(err),
+      },
+    };
+  }
   parent.childJournal?.(target.spawnId, {
     eventId: crypto.randomUUID(),
     type: 'child.prepared',
