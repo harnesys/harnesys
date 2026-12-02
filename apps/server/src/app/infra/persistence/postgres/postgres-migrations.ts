@@ -421,6 +421,54 @@ const ORG_REGISTRY_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_PLANS_APPROVALS_MODE_PRESETS_MIGRATION: PostgresMigration = {
+  version: '0016_plans_approvals_mode_presets',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS approvals (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  run_id text NOT NULL,
+  agent_id text NOT NULL,
+  thread_id text,
+  interrupt_id text NOT NULL,
+  kind text NOT NULL,
+  question text NOT NULL,
+  options text NOT NULL,
+  context text NOT NULL DEFAULT '{}',
+  status text NOT NULL DEFAULT 'pending',
+  decided_by text,
+  decided_at text,
+  decision_seq integer NOT NULL DEFAULT 0,
+  resume_state text NOT NULL DEFAULT 'pending',
+  created_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS approvals_run_interrupt
+  ON approvals(org_id, run_id, interrupt_id)
+  WHERE status <> 'superseded'`,
+    'CREATE INDEX IF NOT EXISTS approvals_status ON approvals(org_id, status)',
+    `CREATE TABLE IF NOT EXISTS mode_presets (
+  org_id text NOT NULL,
+  id text NOT NULL,
+  name text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  instructions text NOT NULL DEFAULT '',
+  skills_json text NOT NULL DEFAULT '[]',
+  packs_json text NOT NULL DEFAULT '{}',
+  disabled_tools_json text NOT NULL DEFAULT '[]',
+  exposure_json text NOT NULL DEFAULT '{}',
+  permissions_json text NOT NULL DEFAULT '{}',
+  builtin integer NOT NULL DEFAULT 0,
+  installed_by_default integer NOT NULL DEFAULT 0,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS mode_presets_org_id_name_unique
+  ON mode_presets(org_id, name)`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -434,6 +482,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_NOTIFICATIONS_MIGRATION,
   ORG_TICKET_KEYS_MIGRATION,
   ORG_REGISTRY_MIGRATION,
+  ORG_PLANS_APPROVALS_MODE_PRESETS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

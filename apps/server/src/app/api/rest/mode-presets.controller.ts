@@ -21,7 +21,7 @@ export class ModePresetsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): ListModePresetsResponse {
+  list(@Param('orgId') orgId: string): Promise<ListModePresetsResponse> {
     return this.listPresets.execute({ orgId });
   }
 
@@ -30,7 +30,7 @@ export class ModePresetsController {
   create(
     @Param('orgId') orgId: string,
     @Body(CreateModePresetBodySchema) body: CreateModePresetBody,
-  ): ModePresetPublic {
+  ): Promise<ModePresetPublic> {
     return this.createPreset.execute({ orgId, body });
   }
 
@@ -39,13 +39,13 @@ export class ModePresetsController {
     @Param('orgId') orgId: string,
     @Param('id') id: string,
     @Body(UpdateModePresetBodySchema) body: UpdateModePresetBody,
-  ): ModePresetPublic {
+  ): Promise<ModePresetPublic> {
     return this.updatePreset.execute({ orgId, id, body });
   }
 
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('orgId') orgId: string, @Param('id') id: string): void {
-    this.deletePreset.execute({ orgId, id });
+  remove(@Param('orgId') orgId: string, @Param('id') id: string): Promise<void> {
+    return this.deletePreset.execute({ orgId, id });
   }
 }

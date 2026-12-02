@@ -10,17 +10,17 @@ export function hasRunCancelledEvent(events: SessionEvent[]): boolean {
   return events.some((event) => event.type === 'run.cancelled');
 }
 
-export function observeCancelledRun(
+export async function observeCancelledRun(
   deps: CancelledRunApprovalsDeps,
   orgId: string,
   runId: string,
   events: SessionEvent[],
-): ApprovalRecord[] {
+): Promise<ApprovalRecord[]> {
   if (!hasRunCancelledEvent(events)) {
     return [];
   }
   try {
-    return deps.approvals.markRunCancelled(orgId, runId);
+    return await deps.approvals.markRunCancelled(orgId, runId);
   } catch {
     // run cancel → inbox is best-effort
     return [];

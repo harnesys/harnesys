@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { realpathSync } from 'node:fs';
 import type { AskBudget, SessionEvent } from 'harnesys';
-import { approvalRequestForPark, type ObservedPark, observeParks } from './park-observer.ts';
+import { approvalRequestForPark, type ObservedPark, observedParks } from './park-observer.ts';
 
 function askEvent(budget?: AskBudget): SessionEvent {
   return {
@@ -17,14 +17,8 @@ function askEvent(budget?: AskBudget): SessionEvent {
 const BUDGET = { kind: 'steps' as const, limit: 40, used: 40, defaultExtend: 10 };
 
 describe('park observer', () => {
-  test('carries the budget into the approval request', async () => {
-    const parks: ObservedPark[] = [];
-    observeParks('thread-1', 'run-1', [askEvent(BUDGET)], (park) => {
-      parks.push(park);
-    });
-    await new Promise<void>((resolve) => {
-      queueMicrotask(resolve);
-    });
+  test('carries the budget into the approval request', () => {
+    const parks = observedParks('thread-1', 'run-1', [askEvent(BUDGET)]);
     expect(parks).toHaveLength(1);
     const request = approvalRequestForPark(parks[0] as ObservedPark, undefined);
     expect(request.kind).toBe('spend');
@@ -32,14 +26,8 @@ describe('park observer', () => {
     expect(request.options).toEqual(['approve', 'close', 'deny']);
   });
 
-  test('a park without a budget keeps the plain options', async () => {
-    const parks: ObservedPark[] = [];
-    observeParks('thread-1', 'run-1', [askEvent()], (park) => {
-      parks.push(park);
-    });
-    await new Promise<void>((resolve) => {
-      queueMicrotask(resolve);
-    });
+  test('a park without a budget keeps the plain options', () => {
+    const parks = observedParks('thread-1', 'run-1', [askEvent()]);
     const request = approvalRequestForPark(parks[0] as ObservedPark, undefined);
     expect(request.context.budget).toBeUndefined();
     expect(request.options).toEqual(['approve', 'close', 'deny']);

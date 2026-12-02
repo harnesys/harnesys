@@ -3,15 +3,15 @@ import { ModePresetRegistryPort } from './mode-preset-registry.port.ts';
 const PACK_CONFIG_KEYS = ['capabilitiesJson', 'packs', 'capabilities'] as const;
 const SHELL_SPEC_KEYS = ['allowlist', 'blocklist', 'timeout'] as const;
 
-export function modeShellSpecOf(
+export async function modeShellSpecOf(
   modes: ModePresetRegistryPort,
   orgId: string,
   modeId: string | undefined,
-): Record<string, unknown> | undefined {
+): Promise<Record<string, unknown> | undefined> {
   if (!modeId) {
     return undefined;
   }
-  const preset = modes.findById(orgId, modeId);
+  const preset = await modes.findById(orgId, modeId);
   if (!preset) {
     return undefined;
   }

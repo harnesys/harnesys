@@ -43,7 +43,7 @@ export class CreateAgentUseCase {
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
-  execute(request: CreateAgentRequest): AgentPublic {
+  async execute(request: CreateAgentRequest): Promise<AgentPublic> {
     const name = assertNonEmptyName(request.body.name);
     if (this.agents.findByName(request.orgId, name)) {
       throw new AgentConflictException('agent name taken in org');
@@ -56,7 +56,7 @@ export class CreateAgentUseCase {
       requireDepartment(this.departments, request.orgId, request.body.departmentId);
     }
     const defaultModeId = request.body.defaultModeId ?? null;
-    validateDefaultModeId(this.modePresets, request.orgId, defaultModeId);
+    await validateDefaultModeId(this.modePresets, request.orgId, defaultModeId);
     const executionProfileId = validateExecutionProfileId(
       this.profiles,
       request.orgId,

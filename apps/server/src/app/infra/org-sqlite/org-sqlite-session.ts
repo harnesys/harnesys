@@ -23,6 +23,7 @@ import {
   unregisterAccessorHolder,
 } from '../persistence/transaction/active-org-transaction.ts';
 import { configureSqlite, configureSqliteReader } from '../sqlite/configure-sqlite.ts';
+import { migrateApprovalsOrgId } from './org-sql-approvals.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
 import { migrateRunPathOrgId } from './org-sql-run-org.ts';
 import { migrateSecretsOrgId } from './org-sql-secrets.ts';
@@ -72,6 +73,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): voi
   const all = (sql: string): { name: string }[] => sqlite.query(sql).all() as { name: string }[];
   migrateRunPathOrgId(exec, all, orgId);
   migrateSecretsOrgId(exec, all, orgId);
+  migrateApprovalsOrgId(exec, all, orgId);
   migrateThreadLogDeletionsOrgId(exec, all, orgId);
   migrateThreadMessageQueueOrgId(exec, all, orgId);
   migrateThreadPeripheralsOrgId(exec, all, orgId);

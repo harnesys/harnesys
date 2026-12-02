@@ -68,15 +68,15 @@ export function requireAgent(
   return found;
 }
 
-export function validateDefaultModeId(
+export async function validateDefaultModeId(
   presets: ModePresetRegistryPort,
   orgId: string,
   defaultModeId: string | null,
-): void {
+): Promise<void> {
   if (defaultModeId === null || defaultModeId === DEFAULT_MODE_ID) {
     return;
   }
-  if (!presets.findById(orgId, defaultModeId)) {
+  if (!(await presets.findById(orgId, defaultModeId))) {
     throw new AgentValidationException(`unknown defaultModeId: ${defaultModeId}`);
   }
 }

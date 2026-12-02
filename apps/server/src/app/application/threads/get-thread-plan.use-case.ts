@@ -1,9 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { ThreadPlanRecord } from '@harnesys/studio-shared';
-import { eq } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
-import { threadPlansTable } from '../../infra/org-sqlite/schema/thread-plans.ts';
+import { ThreadPlanStorePort } from '../../domain/threads/thread-plan-store.port.ts';
 import { snapshotOfRow } from './thread-plan.helpers.ts';
 
 export interface GetThreadPlanRequest {
@@ -13,18 +10,10 @@ export interface GetThreadPlanRequest {
 
 @Injectable()
 export class GetThreadPlanUseCase {
-  constructor(private readonly layout: HostFsLayoutPort) {}
+  constructor(private readonly plans: ThreadPlanStorePort) {}
 
-  execute(request: GetThreadPlanRequest): Promise<ThreadPlanRecord | null> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, request.orgId, (db) => {
-        const row = db
-          .select()
-          .from(threadPlansTable)
-          .where(eq(threadPlansTable.threadId, request.threadId))
-          .get();
-        return row ? snapshotOfRow(row) : null;
-      }),
-    );
+  async execute(request: GetThreadPlanRequest): Promise<ThreadPlanRecord | null> {
+    const row = await this.plans.get(request.orgId, request.threadId);
+    return row === null ? null : snapshotOfRow(row);
   }
 }

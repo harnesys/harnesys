@@ -103,11 +103,11 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     return this;
   }
 
-  request(): { id: string } {
+  async request(): Promise<{ id: string }> {
     throw new Error('not used');
   }
 
-  decide(
+  async decide(
     _orgId: string,
     input: {
       approvalId: string;
@@ -116,7 +116,7 @@ export class MemoryApprovalStore extends ApprovalStorePort {
       note?: string;
       resume?: ApprovalResumePlan;
     },
-  ): { winner: boolean; status: ApprovalStatus } {
+  ): Promise<{ winner: boolean; status: ApprovalStatus }> {
     const row = this.rows.get(input.approvalId);
     if (!row) {
       throw new ApprovalNotFoundException(input.approvalId);
@@ -136,15 +136,19 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     return { winner: true, status };
   }
 
-  list(): ApprovalRecord[] {
+  async list(): Promise<ApprovalRecord[]> {
     return [];
   }
 
-  get(_orgId: string, approvalId: string): ApprovalRecord | null {
+  async get(_orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
     return this.rows.get(approvalId) ?? null;
   }
 
-  getByRunInterrupt(_orgId: string, runId: string, interruptId: string): ApprovalRecord | null {
+  async getByRunInterrupt(
+    _orgId: string,
+    runId: string,
+    interruptId: string,
+  ): Promise<ApprovalRecord | null> {
     for (const row of this.rows.values()) {
       if (row.runId === runId && row.interruptId === interruptId && row.status === 'pending') {
         return row;
@@ -153,7 +157,7 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     return null;
   }
 
-  markRunCancelled(_orgId: string, runId: string): ApprovalRecord[] {
+  async markRunCancelled(_orgId: string, runId: string): Promise<ApprovalRecord[]> {
     const closed: ApprovalRecord[] = [];
     for (const row of this.rows.values()) {
       if (row.runId !== runId || row.status !== 'pending') {
@@ -168,14 +172,14 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     return closed;
   }
 
-  listResumable(_orgId: string, olderThan: string, limit: number): ApprovalRecord[] {
+  async listResumable(_orgId: string, olderThan: string, limit: number): Promise<ApprovalRecord[]> {
     return [...this.rows.values()]
       .filter((row) => row.resumeState === 'decided' && (row.decidedAt ?? '') <= olderThan)
       .slice(0, limit)
       .map((row) => ({ ...row }));
   }
 
-  markResumeApplied(_orgId: string, approvalId: string): ApprovalRecord | null {
+  async markResumeApplied(_orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
     const row = this.rows.get(approvalId);
     if (row?.resumeState !== 'decided') {
       return null;
@@ -184,7 +188,7 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     return { ...row };
   }
 
-  markResumeCancelled(_orgId: string, approvalId: string): ApprovalRecord | null {
+  async markResumeCancelled(_orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
     const row = this.rows.get(approvalId);
     if (row?.resumeState !== 'decided') {
       return null;

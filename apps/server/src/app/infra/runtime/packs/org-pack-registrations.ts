@@ -22,6 +22,7 @@ import { LspPort } from '../../../domain/lsp/lsp.port.ts';
 import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
 import { scopedLspPort } from '../../lsp/scoped-lsp.port.ts';
 import { decisionModelIdOf } from '../../memory/org-memory-settings.store.ts';
+import { ThreadPlanStoreAdapter } from '../../thread/thread-plan-store.adapter.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 import { OrgDashboardsPackPort } from './org-dashboards.pack.port.ts';
@@ -215,11 +216,13 @@ function lspRegistration(ctx: WireOrgPackContext) {
 }
 
 function planRegistration(ctx: WireOrgPackContext) {
-  if (!ctx.deps.planDb) {
+  if (!ctx.deps.persistence) {
     return undefined;
   }
   return registerPack(planCapability, {
-    ports: { plan: new OrgPlanPort(ctx.deps.planDb, ctx.deps.planEvents) },
+    ports: {
+      plan: new OrgPlanPort(new ThreadPlanStoreAdapter(ctx.deps.persistence), ctx.deps.planEvents),
+    },
     resolveScope: ctx.liveScope,
   });
 }

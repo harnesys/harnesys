@@ -42,20 +42,20 @@ export class ModesStub extends ModePresetRegistryPort {
   preset: ModePresetRecord | undefined;
   readonly updates: ModePresetPatch[] = [];
 
-  list(): ModePresetRecord[] {
+  async list(): Promise<ModePresetRecord[]> {
     return this.preset ? [this.preset] : [];
   }
 
-  findById(): ModePresetRecord | undefined {
+  async findById(): Promise<ModePresetRecord | undefined> {
     return this.preset;
   }
 
-  insert(rec: ModePresetRecord): ModePresetRecord {
+  async insert(rec: ModePresetRecord): Promise<ModePresetRecord> {
     this.preset = rec;
     return rec;
   }
 
-  update(_orgId: string, _id: string, patch: ModePresetPatch): ModePresetRecord {
+  async update(_orgId: string, _id: string, patch: ModePresetPatch): Promise<ModePresetRecord> {
     if (!this.preset) {
       throw new Error('missing preset');
     }
@@ -64,9 +64,9 @@ export class ModesStub extends ModePresetRegistryPort {
     return this.preset;
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     this.preset = undefined;
   }
 
-  ensureSeeded(): void {}
+  async ensureSeeded(): Promise<void> {}
 }

@@ -13,8 +13,8 @@ export interface GetApprovalRequest {
 export class GetApprovalUseCase {
   constructor(private readonly store: ApprovalStorePort) {}
 
-  execute(request: GetApprovalRequest): ApprovalPublic {
-    const row = this.store.get(request.orgId, request.approvalId);
+  async execute(request: GetApprovalRequest): Promise<ApprovalPublic> {
+    const row = await this.store.get(request.orgId, request.approvalId);
     if (!row) {
       throw new ApprovalNotFoundException(request.approvalId);
     }

@@ -42,12 +42,12 @@ export class UpdateAgentUseCase {
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
-  execute(request: UpdateAgentRequest): AgentPublic {
+  async execute(request: UpdateAgentRequest): Promise<AgentPublic> {
     const agent = requireAgent(this.agents, request.orgId, request.agentId);
     if (request.body.departmentId !== undefined && request.body.departmentId !== null) {
       requireDepartment(this.departments, request.orgId, request.body.departmentId);
     }
-    const patch = buildUpdatePatch(
+    const patch = await buildUpdatePatch(
       this.agents,
       this.modePresets,
       this.profiles,
@@ -87,13 +87,13 @@ function assignHooksPatch(
   }
 }
 
-function buildUpdatePatch(
+async function buildUpdatePatch(
   agents: AgentRegistryPort,
   modePresets: ModePresetRegistryPort,
   profiles: ExecutionProfilePort,
   workspace: AgentWorkspaceRefDeps,
   request: UpdateAgentRequest,
-): AgentPatch {
+): Promise<AgentPatch> {
   const body = request.body;
   const patch: AgentPatch = {};
   assignIdentityPatch({
@@ -104,7 +104,7 @@ function buildUpdatePatch(
     patch,
   });
   assignPolicyPatch(body, patch);
-  assignCatalogPatch(modePresets, request.orgId, body, patch);
+  await assignCatalogPatch(modePresets, request.orgId, body, patch);
   if (body.executionProfileId !== undefined) {
     patch.executionProfileId = validateExecutionProfileId(
       profiles,
@@ -173,12 +173,12 @@ function assignPolicyPatch(body: UpdateAgentBody, patch: AgentPatch): void {
   }
 }
 
-function assignCatalogPatch(
+async function assignCatalogPatch(
   modePresets: ModePresetRegistryPort,
   orgId: string,
   body: UpdateAgentBody,
   patch: AgentPatch,
-): void {
+): Promise<void> {
   if (body.sharedSourceIds !== undefined) {
     patch.sharedSourceIds = body.sharedSourceIds;
   }
@@ -198,7 +198,7 @@ function assignCatalogPatch(
     patch.enabledPlugins = body.enabledPlugins;
   }
   if (body.defaultModeId !== undefined) {
-    validateDefaultModeId(modePresets, orgId, body.defaultModeId);
+    await validateDefaultModeId(modePresets, orgId, body.defaultModeId);
     patch.defaultModeId = body.defaultModeId;
   }
 }

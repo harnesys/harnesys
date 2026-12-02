@@ -77,7 +77,6 @@ export interface WireOrgPacksDeps {
   sources?: SourceRegistryPort;
   sourceLocation?: SourceLocationPort;
   machineConfig?: MachineConfigPort;
-  planDb?: OrgSqliteDb;
   planEvents?: PlanEventsPort;
   memoryDb?: OrgSqliteDb;
   lsp?: LspPort;
@@ -102,6 +101,7 @@ export interface WireOrgPacksDeps {
 }
 
 export interface WireOrgPackFilter {
+  persistence?: PersistenceProvider;
   threads?: ThreadRepositoryPort;
   threadAgents?: ThreadAgentRepositoryPort;
   automations?: AutomationAdminPort;
@@ -118,7 +118,6 @@ export interface WireOrgPackFilter {
   sources?: SourceRegistryPort;
   secrets?: SecretStorePort;
   sourcesPack?: OrgSourcesDeps;
-  planDb?: OrgSqliteDb;
   memoryDb?: OrgSqliteDb;
 }
 
@@ -149,7 +148,6 @@ export function orgPackInputs(
     sources: deps.sources,
     sourceLocation: deps.sourceLocation,
     machineConfig: deps.machineConfig,
-    planDb: db,
     planEvents: deps.planEvents,
     memoryDb: db,
     ...optionalInputs(deps),

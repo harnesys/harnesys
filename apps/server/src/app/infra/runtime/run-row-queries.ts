@@ -1,21 +1,32 @@
-import { eq } from 'drizzle-orm';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runsTable } from '../org-sqlite/schema/index.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 
-export function runStatusOf(db: OrgSqliteDb, runId: string): string | undefined {
-  return db
-    .select({ status: runsTable.status })
-    .from(runsTable)
-    .where(eq(runsTable.runId, runId))
-    .get()?.status;
+export async function runStatusOf(
+  provider: PersistenceProvider,
+  orgId: string,
+  runId: string,
+): Promise<string | undefined> {
+  const session = await provider.openOrg(orgId);
+  const row = await kyselyExecutorFor(orgId, session)
+    .selectFrom('runs')
+    .select('status')
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .executeTakeFirst();
+  return row?.status;
 }
 
-export function runAgentIdOf(db: OrgSqliteDb, runId: string): string | undefined {
-  return (
-    db
-      .select({ agentId: runsTable.agentId })
-      .from(runsTable)
-      .where(eq(runsTable.runId, runId))
-      .get()?.agentId ?? undefined
-  );
+export async function runAgentIdOf(
+  provider: PersistenceProvider,
+  orgId: string,
+  runId: string,
+): Promise<string | undefined> {
+  const session = await provider.openOrg(orgId);
+  const row = await kyselyExecutorFor(orgId, session)
+    .selectFrom('runs')
+    .select('agent_id')
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .executeTakeFirst();
+  return row?.agent_id ?? undefined;
 }

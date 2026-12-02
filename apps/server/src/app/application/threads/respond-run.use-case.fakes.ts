@@ -293,20 +293,20 @@ class StubAgents extends AgentRegistryPort {
   delete(): void {}
 }
 class StubModes extends ModePresetRegistryPort {
-  list(): ModePresetRecord[] {
+  async list(): Promise<ModePresetRecord[]> {
     return [];
   }
-  findById(): ModePresetRecord | undefined {
+  async findById(): Promise<ModePresetRecord | undefined> {
     return undefined;
   }
-  insert(_rec: ModePresetInsert): ModePresetRecord {
+  async insert(_rec: ModePresetInsert): Promise<ModePresetRecord> {
     throw new Error('not used');
   }
-  update(_orgId: string, _id: string, _patch: ModePresetPatch): ModePresetRecord {
+  async update(_orgId: string, _id: string, _patch: ModePresetPatch): Promise<ModePresetRecord> {
     throw new Error('not used');
   }
-  delete(): void {}
-  ensureSeeded(): void {}
+  async delete(): Promise<void> {}
+  async ensureSeeded(): Promise<void> {}
 }
 
 export function buildUseCase(

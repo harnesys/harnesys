@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@harnesys/brix';
 import type { SessionEvent } from 'harnesys';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
-import { approvalRequestForPark, observeParks } from '../../domain/approval/park-observer.ts';
+import { approvalRequestForPark, observedParks } from '../../domain/approval/park-observer.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import { WORK_CLAIM_LEASE_SEC } from '../../domain/fleet/work-claim.constants.ts';
@@ -89,7 +89,13 @@ export class IngestRunEventUseCase {
       leaseEpoch: input.leaseEpoch,
       leaseUntil: new Date(Date.now() + WORK_CLAIM_LEASE_SEC * 1000).toISOString(),
     });
-    this.requestApprovalsForParks(input.orgId, fresh.threadId, input.runId, fresh.agentId, stored);
+    await this.requestApprovalsForParks(
+      input.orgId,
+      fresh.threadId,
+      input.runId,
+      fresh.agentId,
+      stored,
+    );
     const terminal = incoming.some(
       (event) =>
         event.type === 'run.completed' ||
@@ -123,25 +129,25 @@ export class IngestRunEventUseCase {
     return { accepted: stored.length, lastSeq: latest };
   }
 
-  private requestApprovalsForParks(
+  private async requestApprovalsForParks(
     orgId: string,
     threadId: string,
     runId: string,
     runAgentId: string | undefined,
     events: SessionEvent[],
-  ): void {
-    observeParks(threadId, runId, events, (park) => {
+  ): Promise<void> {
+    for (const park of observedParks(threadId, runId, events)) {
       try {
         const input = approvalRequestForPark(park, runAgentId);
-        const { id } = this.approvals.request(orgId, input);
-        const row = this.approvals.get(orgId, id);
+        const { id } = await this.approvals.request(orgId, input);
+        const row = await this.approvals.get(orgId, id);
         if (row) {
           this.approvalEvents.emit(orgId, { type: 'requested', approval: row });
         }
       } catch (error) {
         this.log.warn({ error, orgId, runId, askId: park.askId }, 'park approval request failed');
       }
-    });
+    }
   }
 }
 

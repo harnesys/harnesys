@@ -1,8 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import { eq } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
-import { threadPlansTable } from '../../infra/org-sqlite/schema/thread-plans.ts';
+import { ThreadPlanStorePort } from '../../domain/threads/thread-plan-store.port.ts';
 
 export interface DeleteThreadPlanRequest {
   orgId: string;
@@ -11,13 +8,9 @@ export interface DeleteThreadPlanRequest {
 
 @Injectable()
 export class DeleteThreadPlanUseCase {
-  constructor(private readonly layout: HostFsLayoutPort) {}
+  constructor(private readonly plans: ThreadPlanStorePort) {}
 
-  execute(request: DeleteThreadPlanRequest): Promise<void> {
-    return Promise.resolve(
-      withOrgSqlite(this.layout, request.orgId, (db) => {
-        db.delete(threadPlansTable).where(eq(threadPlansTable.threadId, request.threadId)).run();
-      }),
-    );
+  async execute(request: DeleteThreadPlanRequest): Promise<void> {
+    await this.plans.delete(request.orgId, request.threadId);
   }
 }

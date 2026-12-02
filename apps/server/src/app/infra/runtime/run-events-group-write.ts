@@ -140,7 +140,7 @@ export async function writeRunOp(
   await insertRows(executor, built);
   await bumpThreads(executor, orgId, built);
   const stored: StoredOp = { stored: resolveEntries(planned.entries, built), threadId };
-  observeOp(executor, op.runId, stored, deps.observe);
+  await observeOp(executor, op.runId, stored, deps.observe);
   state.counter = counter;
   state.persistedMax = persistedMax;
   for (const item of built) {
@@ -321,14 +321,14 @@ function resolveEntries(entries: PlannedEntry[], built: BuiltRunEvent[]): Sessio
   return stored;
 }
 
-function observeOp(
+async function observeOp(
   executor: RunWriteExecutor,
   runId: string,
   stored: StoredOp,
   observe: RunEventObserver | undefined,
-): void {
+): Promise<void> {
   if (!observe || stored.stored.length === 0) {
     return;
   }
-  observe(executor, runId, stored.threadId, stored.stored);
+  await observe(executor, runId, stored.threadId, stored.stored);
 }

@@ -1,8 +1,6 @@
-import { SQLiteError } from 'bun:sqlite';
 import { Injectable } from '@harnesys/brix';
 import type { ModeOpPermissions, ModeToolExposure, PackAssignmentBody } from '@harnesys/contracts';
-import { and, eq } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { type Kysely, type Selectable, type Transaction } from 'kysely';
 import { builtinModePresetSeed } from '../../domain/mode-presets/builtin-mode-presets.ts';
 import {
   ModePresetConflictException,
@@ -15,181 +13,207 @@ import type {
   ModePresetRecord,
 } from '../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { type ModePresetRow, modePresetsTable } from '../org-sqlite/schema/index.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { ModePresetsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type ModePresetRow = Selectable<ModePresetsTable>;
 
 @Injectable()
 export class ModePresetRegistryAdapter extends ModePresetRegistryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  list(orgId: string): ModePresetRecord[] {
-    this.ensureSeeded(orgId);
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(modePresetsTable)
-        .where(eq(modePresetsTable.orgId, orgId))
-        .all()
-        .map(toRecord),
-    );
+  private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
   }
 
-  findById(orgId: string, id: string): ModePresetRecord | undefined {
-    this.ensureSeeded(orgId);
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(modePresetsTable)
-        .where(and(eq(modePresetsTable.orgId, orgId), eq(modePresetsTable.id, id)))
-        .get();
-      return row ? toRecord(row) : undefined;
-    });
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 
-  insert(rec: ModePresetInsert): ModePresetRecord {
-    return withOrgSqlite(this.layout, rec.orgId, (db) => {
-      try {
-        const row = db.insert(modePresetsTable).values(toInsert(rec)).returning().get();
-        return toRecord(row);
-      } catch (err) {
-        throw mapModePresetSqliteError(err);
+  async list(orgId: string): Promise<ModePresetRecord[]> {
+    await this.ensureSeeded(orgId);
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('mode_presets')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map(toRecord);
+  }
+
+  async findById(orgId: string, id: string): Promise<ModePresetRecord | undefined> {
+    await this.ensureSeeded(orgId);
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('mode_presets')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toRecord(row);
+  }
+
+  async insert(rec: ModePresetInsert): Promise<ModePresetRecord> {
+    const session = await this.provider.openOrg(rec.orgId);
+    try {
+      const row = await this.writeExecutor(rec.orgId, session)
+        .insertInto('mode_presets')
+        .values(toInsert(rec))
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) {
+        throw new Error(`mode preset ${rec.id} was not stored`);
       }
-    });
+      return toRecord(row);
+    } catch (err) {
+      throw mapModePresetError(err);
+    }
   }
 
-  update(orgId: string, id: string, patch: ModePresetPatch): ModePresetRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      try {
-        const existing = db
-          .select()
-          .from(modePresetsTable)
-          .where(and(eq(modePresetsTable.orgId, orgId), eq(modePresetsTable.id, id)))
-          .get();
-        if (!existing) {
-          throw new ModePresetNotFoundException(id);
-        }
-        const merged = applyPatch(toRecord(existing), patch);
-        const row = db
-          .update(modePresetsTable)
-          .set(toInsert(merged))
-          .where(and(eq(modePresetsTable.orgId, orgId), eq(modePresetsTable.id, id)))
-          .returning()
-          .get();
-        return toRecord(row);
-      } catch (err) {
-        throw mapModePresetSqliteError(err);
-      }
-    });
-  }
-
-  delete(orgId: string, id: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      const existing = db
-        .select()
-        .from(modePresetsTable)
-        .where(and(eq(modePresetsTable.orgId, orgId), eq(modePresetsTable.id, id)))
-        .get();
-      if (!existing) {
+  async update(orgId: string, id: string, patch: ModePresetPatch): Promise<ModePresetRecord> {
+    const session = await this.provider.openOrg(orgId);
+    try {
+      const row = await this.writeExecutor(orgId, session)
+        .updateTable('mode_presets')
+        .set({
+          updated_at: patch.updatedAt,
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.description !== undefined ? { description: patch.description } : {}),
+          ...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
+          ...(patch.skills !== undefined ? { skills_json: JSON.stringify(patch.skills) } : {}),
+          ...(patch.packs !== undefined ? { packs_json: JSON.stringify(patch.packs) } : {}),
+          ...(patch.disabledTools !== undefined
+            ? { disabled_tools_json: JSON.stringify(patch.disabledTools) }
+            : {}),
+          ...(patch.exposure !== undefined
+            ? { exposure_json: JSON.stringify(patch.exposure) }
+            : {}),
+          ...(patch.permissions !== undefined
+            ? { permissions_json: JSON.stringify(patch.permissions) }
+            : {}),
+          ...(patch.installedByDefault !== undefined
+            ? { installed_by_default: patch.installedByDefault ? 1 : 0 }
+            : {}),
+        })
+        .where('org_id', '=', orgId)
+        .where('id', '=', id)
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) {
         throw new ModePresetNotFoundException(id);
       }
-      db.delete(modePresetsTable)
-        .where(and(eq(modePresetsTable.orgId, orgId), eq(modePresetsTable.id, id)))
-        .run();
-    });
+      return toRecord(row);
+    } catch (err) {
+      throw mapModePresetError(err);
+    }
   }
 
-  ensureSeeded(orgId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      const count = db
-        .select()
-        .from(modePresetsTable)
-        .where(eq(modePresetsTable.orgId, orgId))
-        .all().length;
-      if (count > 0) {
-        return;
-      }
-      const now = new Date().toISOString();
-      for (const seed of builtinModePresetSeed()) {
-        db.insert(modePresetsTable)
-          .values(
-            toInsert({
-              orgId,
-              id: seed.id,
-              name: seed.name,
-              description: seed.description,
-              instructions: seed.instructions ?? '',
-              skills: seed.skills ?? [],
-              packs: seed.packs ?? {},
-              permissions: seed.permissions ?? {},
-              builtin: true,
-              installedByDefault: seed.installedByDefault,
-              createdAt: now,
-              updatedAt: now,
-            }),
-          )
-          .onConflictDoNothing()
-          .run();
-      }
-    });
+  async delete(orgId: string, id: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writeExecutor(orgId, session)
+      .deleteFrom('mode_presets')
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .returning('id')
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new ModePresetNotFoundException(id);
+    }
+  }
+
+  async ensureSeeded(orgId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const existing = await executor
+      .selectFrom('mode_presets')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .limit(1)
+      .executeTakeFirst();
+    if (existing !== undefined) {
+      return;
+    }
+    const now = new Date().toISOString();
+    for (const seed of builtinModePresetSeed()) {
+      await executor
+        .insertInto('mode_presets')
+        .values(
+          toInsert({
+            orgId,
+            id: seed.id,
+            name: seed.name,
+            description: seed.description,
+            instructions: seed.instructions ?? '',
+            skills: seed.skills ?? [],
+            packs: seed.packs ?? {},
+            permissions: seed.permissions ?? {},
+            builtin: true,
+            installedByDefault: seed.installedByDefault,
+            createdAt: now,
+            updatedAt: now,
+          }),
+        )
+        .onConflict((oc) => oc.doNothing())
+        .execute();
+    }
   }
 }
 
 function toRecord(row: ModePresetRow): ModePresetRecord {
   return {
-    orgId: row.orgId,
+    orgId: row.org_id,
     id: row.id,
     name: row.name,
     description: row.description,
     instructions: row.instructions,
-    skills: parseJsonArray(row.skillsJson),
-    packs: parseJsonRecord(row.packsJson),
-    disabledTools: parseStringArray(row.disabledToolsJson),
-    exposure: parseExposureMap(row.exposureJson),
-    permissions: parseJsonPermissions(row.permissionsJson),
-    builtin: row.builtin,
-    installedByDefault: row.installedByDefault,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    skills: parseJsonArray(row.skills_json),
+    packs: parseJsonRecord(row.packs_json),
+    disabledTools: parseStringArray(row.disabled_tools_json),
+    exposure: parseExposureMap(row.exposure_json),
+    permissions: parseJsonPermissions(row.permissions_json),
+    builtin: row.builtin === 1,
+    installedByDefault: row.installed_by_default === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
 function toInsert(rec: ModePresetRecord | ModePresetInsert) {
   return {
-    orgId: rec.orgId,
+    org_id: rec.orgId,
     id: rec.id,
     name: rec.name,
     description: rec.description,
     instructions: rec.instructions,
-    skillsJson: JSON.stringify(rec.skills),
-    packsJson: JSON.stringify(rec.packs),
-    disabledToolsJson: JSON.stringify(rec.disabledTools ?? []),
-    exposureJson: JSON.stringify(rec.exposure ?? {}),
-    permissionsJson: JSON.stringify(rec.permissions),
-    builtin: rec.builtin,
-    installedByDefault: rec.installedByDefault,
-    createdAt: rec.createdAt,
-    updatedAt: rec.updatedAt,
+    skills_json: JSON.stringify(rec.skills),
+    packs_json: JSON.stringify(rec.packs),
+    disabled_tools_json: JSON.stringify(rec.disabledTools ?? []),
+    exposure_json: JSON.stringify(rec.exposure ?? {}),
+    permissions_json: JSON.stringify(rec.permissions),
+    builtin: rec.builtin ? 1 : 0,
+    installed_by_default: rec.installedByDefault ? 1 : 0,
+    created_at: rec.createdAt,
+    updated_at: rec.updatedAt,
   };
 }
 
-function applyPatch(current: ModePresetRecord, patch: ModePresetPatch): ModePresetRecord {
-  return {
-    ...current,
-    ...(patch.name !== undefined ? { name: patch.name } : {}),
-    ...(patch.description !== undefined ? { description: patch.description } : {}),
-    ...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
-    ...(patch.skills !== undefined ? { skills: patch.skills } : {}),
-    ...(patch.packs !== undefined ? { packs: patch.packs } : {}),
-    ...(patch.disabledTools !== undefined ? { disabledTools: patch.disabledTools } : {}),
-    ...(patch.exposure !== undefined ? { exposure: patch.exposure } : {}),
-    ...(patch.permissions !== undefined ? { permissions: patch.permissions } : {}),
-    ...(patch.installedByDefault !== undefined
-      ? { installedByDefault: patch.installedByDefault }
-      : {}),
-    updatedAt: patch.updatedAt,
-  };
+function mapModePresetError(err: unknown): never {
+  if (err instanceof ModePresetNotFoundException || err instanceof ModePresetConflictException) {
+    throw err;
+  }
+  if (isUniqueViolation(err)) {
+    throw new ModePresetConflictException('mode preset id or name taken');
+  }
+  if (err instanceof Error) {
+    throw new ModePresetValidationException(err.message);
+  }
+  throw err;
 }
 
 function parseJsonArray(raw: string): string[] {
@@ -225,22 +249,6 @@ function parseJsonPermissions(raw: string): ModeOpPermissions {
   } catch {
     return {};
   }
-}
-
-function mapModePresetSqliteError(err: unknown): never {
-  if (err instanceof ModePresetNotFoundException || err instanceof ModePresetConflictException) {
-    throw err;
-  }
-  if (err instanceof SQLiteError && err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-    throw new ModePresetConflictException('mode preset id or name taken');
-  }
-  if (err instanceof SQLiteError && err.code === 'SQLITE_CONSTRAINT_PRIMARYKEY') {
-    throw new ModePresetConflictException('mode preset id taken');
-  }
-  if (err instanceof Error) {
-    throw new ModePresetValidationException(err.message);
-  }
-  throw err;
 }
 
 function parseStringArray(raw: string): string[] {

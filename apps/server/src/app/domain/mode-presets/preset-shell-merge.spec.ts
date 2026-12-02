@@ -29,27 +29,27 @@ function presetRecord(packs: Record<string, PackAssignmentBody>): ModePresetReco
 
 class ModesStub extends ModePresetRegistryPort {
   preset: ModePresetRecord | undefined;
-  list(): ModePresetRecord[] {
+  async list(): Promise<ModePresetRecord[]> {
     return this.preset ? [this.preset] : [];
   }
-  findById(): ModePresetRecord | undefined {
+  async findById(): Promise<ModePresetRecord | undefined> {
     return this.preset;
   }
-  insert(rec: ModePresetRecord): ModePresetRecord {
+  async insert(rec: ModePresetRecord): Promise<ModePresetRecord> {
     this.preset = rec;
     return rec;
   }
-  update(_orgId: string, _id: string, patch: ModePresetPatch): ModePresetRecord {
+  async update(_orgId: string, _id: string, patch: ModePresetPatch): Promise<ModePresetRecord> {
     if (!this.preset) {
       throw new Error('missing preset');
     }
     this.preset = { ...this.preset, ...patch };
     return this.preset;
   }
-  delete(): void {
+  async delete(): Promise<void> {
     this.preset = undefined;
   }
-  ensureSeeded(): void {}
+  async ensureSeeded(): Promise<void> {}
 }
 
 function specOf(assignment: unknown): Record<string, unknown> {
@@ -94,22 +94,24 @@ describe('shellSpecBaseOf', () => {
 });
 
 describe('modeShellSpecOf', () => {
-  test('unknown mode yields nothing', () => {
+  test('unknown mode yields nothing', async () => {
     const modes = new ModesStub();
-    expect(modeShellSpecOf(modes, 'org-1', 'missing')).toBeUndefined();
-    expect(modeShellSpecOf(modes, 'org-1', undefined)).toBeUndefined();
+    await expect(modeShellSpecOf(modes, 'org-1', 'missing')).resolves.toBeUndefined();
+    await expect(modeShellSpecOf(modes, 'org-1', undefined)).resolves.toBeUndefined();
   });
 
-  test('preset without shell content yields nothing', () => {
+  test('preset without shell content yields nothing', async () => {
     const modes = new ModesStub();
     modes.preset = presetRecord({});
-    expect(modeShellSpecOf(modes, 'org-1', 'plan')).toBeUndefined();
+    await expect(modeShellSpecOf(modes, 'org-1', 'plan')).resolves.toBeUndefined();
   });
 
-  test('preset shell spec is returned as a copy', () => {
+  test('preset shell spec is returned as a copy', async () => {
     const modes = new ModesStub();
     modes.preset = presetRecord({ shell: { spec: { blocklist: ['evil-tool *'] } } });
-    expect(modeShellSpecOf(modes, 'org-1', 'plan')).toEqual({ blocklist: ['evil-tool *'] });
+    await expect(modeShellSpecOf(modes, 'org-1', 'plan')).resolves.toEqual({
+      blocklist: ['evil-tool *'],
+    });
   });
 });
 

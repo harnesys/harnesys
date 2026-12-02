@@ -682,6 +682,7 @@ CREATE INDEX IF NOT EXISTS attachments_thread_idx ON attachments(org_id, thread_
 export const CREATE_APPROVALS_SQL = `
 CREATE TABLE IF NOT EXISTS approvals (
   id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL DEFAULT '',
   run_id TEXT NOT NULL,
   agent_id TEXT NOT NULL,
   thread_id TEXT,
@@ -698,9 +699,9 @@ CREATE TABLE IF NOT EXISTS approvals (
   created_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS approvals_run_interrupt
-  ON approvals(run_id, interrupt_id)
+  ON approvals(org_id, run_id, interrupt_id)
   WHERE status <> 'superseded';
-CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status);
+CREATE INDEX IF NOT EXISTS approvals_status ON approvals(org_id, status);
 `;
 
 export const CREATE_NOTIFICATIONS_SQL = `

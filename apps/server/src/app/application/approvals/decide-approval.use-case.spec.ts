@@ -70,13 +70,13 @@ function agentRecord(): AgentRecord {
 class StoreStub extends ApprovalStorePort {
   row: ApprovalRecord | null = approvalRow();
   readonly decided: string[] = [];
-  request(): { id: string } {
+  async request(): Promise<{ id: string }> {
     throw new Error('not used');
   }
-  decide(
+  async decide(
     _orgId: string,
     input: ApprovalDecideInput,
-  ): { winner: boolean; status: 'approved' | 'denied' } {
+  ): Promise<{ winner: boolean; status: 'approved' | 'denied' }> {
     this.decided.push(input.approvalId);
     if (this.row) {
       this.row = {
@@ -88,25 +88,25 @@ class StoreStub extends ApprovalStorePort {
     }
     return { winner: true, status: 'approved' };
   }
-  list(): ApprovalRecord[] {
+  async list(): Promise<ApprovalRecord[]> {
     return [];
   }
-  get(): ApprovalRecord | null {
+  async get(): Promise<ApprovalRecord | null> {
     return this.row;
   }
-  getByRunInterrupt(): ApprovalRecord | null {
+  async getByRunInterrupt(): Promise<ApprovalRecord | null> {
     return null;
   }
-  markRunCancelled(): ApprovalRecord[] {
+  async markRunCancelled(): Promise<ApprovalRecord[]> {
     return [];
   }
-  listResumable(): ApprovalRecord[] {
+  async listResumable(): Promise<ApprovalRecord[]> {
     return [];
   }
-  markResumeApplied(): ApprovalRecord | null {
+  async markResumeApplied(): Promise<ApprovalRecord | null> {
     return null;
   }
-  markResumeCancelled(): ApprovalRecord | null {
+  async markResumeCancelled(): Promise<ApprovalRecord | null> {
     return null;
   }
 }

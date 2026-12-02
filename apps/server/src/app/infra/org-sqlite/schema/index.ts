@@ -47,11 +47,6 @@ export {
   agentsTable,
 } from './agents.ts';
 export {
-  type ApprovalInsert,
-  type ApprovalRow,
-  approvalsTable,
-} from './approvals.ts';
-export {
   type AppAccountInsertRow,
   type AppAccountRow,
   type AppInsertRow,
@@ -206,11 +201,6 @@ export {
   type LlmProviderRow,
   llmProvidersTable,
 } from './llm-providers.ts';
-export {
-  type ModePresetInsert,
-  type ModePresetRow,
-  modePresetsTable,
-} from './mode-presets.ts';
 export {
   type ModelQuotaWindowInsert,
   type ModelQuotaWindowRow,
