@@ -6,27 +6,43 @@ import {
   MachinePersistenceProvider,
   PersistenceProvider,
 } from './persistence-provider.ts';
+import { PostgresPersistenceProvider } from './postgres/postgres-persistence-provider.ts';
 import { SqlitePersistenceProvider } from './sqlite/sqlite-persistence-provider.ts';
+import { StorageSelection } from './storage-selection.ts';
 import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
 
 @Module({
   global: true,
   providers: [
+    StorageSelection,
     SqlitePersistenceProvider,
+    PostgresPersistenceProvider,
     {
       provide: PersistenceProvider,
-      useFactory: (provider: SqlitePersistenceProvider) => provider,
-      inject: [SqlitePersistenceProvider],
+      useFactory: (
+        selection: StorageSelection,
+        sqlite: SqlitePersistenceProvider,
+        postgres: PostgresPersistenceProvider,
+      ) => selection.select<PersistenceProvider>(sqlite, postgres),
+      inject: [StorageSelection, SqlitePersistenceProvider, PostgresPersistenceProvider],
     },
     {
       provide: IdentityPersistenceProvider,
-      useFactory: (provider: SqlitePersistenceProvider) => provider,
-      inject: [SqlitePersistenceProvider],
+      useFactory: (
+        selection: StorageSelection,
+        sqlite: SqlitePersistenceProvider,
+        postgres: PostgresPersistenceProvider,
+      ) => selection.select<IdentityPersistenceProvider>(sqlite, postgres),
+      inject: [StorageSelection, SqlitePersistenceProvider, PostgresPersistenceProvider],
     },
     {
       provide: MachinePersistenceProvider,
-      useFactory: (provider: SqlitePersistenceProvider) => provider,
-      inject: [SqlitePersistenceProvider],
+      useFactory: (
+        selection: StorageSelection,
+        sqlite: SqlitePersistenceProvider,
+        postgres: PostgresPersistenceProvider,
+      ) => selection.select<MachinePersistenceProvider>(sqlite, postgres),
+      inject: [StorageSelection, SqlitePersistenceProvider, PostgresPersistenceProvider],
     },
     {
       provide: OrgTransactionStore,

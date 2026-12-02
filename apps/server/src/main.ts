@@ -13,7 +13,11 @@ import { PresetLibraryPort } from './app/domain/presets/preset-library.port.ts';
 import { runCredentialPluginMode } from './app/infra/browser/credential-plugin-mode.ts';
 import { fleetWorkerWebsocket, registerFleetWorkerWs } from './app/infra/fleet-hub/fleet-worker.ws';
 import { reconcileOrgRegistry } from './app/infra/org-sqlite/org-registry.reconciler.ts';
-import { MachinePersistenceProvider } from './app/infra/persistence/persistence-provider.ts';
+import {
+  IdentityPersistenceProvider,
+  MachinePersistenceProvider,
+} from './app/infra/persistence/persistence-provider.ts';
+import { StorageSelection } from './app/infra/persistence/storage-selection.ts';
 import { importLegacyUserPresets } from './app/infra/presets/legacy-user-presets.ts';
 import { systemPresetsSeed } from './app/infra/presets/system-presets-seed.ts';
 import { seedSystemSkills } from './app/infra/skills/system-skills-seed.ts';
@@ -51,6 +55,15 @@ process.on('unhandledRejection', (reason) => {
   }
   boundaryLogger.error({ err: reason }, 'unhandled promise rejection');
 });
+
+const storageSelection = app.container.resolve<StorageSelection>(StorageSelection);
+if (storageSelection.mode === 'postgres') {
+  await app.container
+    .resolve<IdentityPersistenceProvider>(IdentityPersistenceProvider)
+    .openIdentity();
+  await app.container.resolve<MachinePersistenceProvider>(MachinePersistenceProvider).openMachine();
+  boundaryLogger.info({ storage: storageSelection.mode }, 'postgres storage initialized');
+}
 
 const seedLogger = app.container.resolve<Logger>(Logger).child('skills-seed');
 try {

@@ -11,6 +11,10 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
 plus an import of the exported org database, with no in-place migration (section 10.1).
 
+E1 (section 11.21) wires provider selection: `STORAGE=postgres` or a non-empty `DATABASE_URL`
+selects the Postgres provider for the org, identity, and machine domains, and SQLite remains the
+default. No 503 gates are part of E1.
+
 The layer has to do two jobs at once: run on SQLite for the desktop build and on Postgres for the
 enterprise Docker build, and stop the stall that appears with more than ten concurrent agents.
 Both jobs point at the same object, the per-org session in `infra/org-sqlite`, so they are
@@ -1351,7 +1355,8 @@ The D1 bench (`scripts/p2-bench.ts --minutes 1 --agents 10`, 2026-12-02) passes:
 sent = returned = rows, integrity ok. The read loop flags Kysely p95 0.739 ms against raw 0.444 ms
 (+67%), which is the existing read-overhead flag and not a D1 path.
 
-Provider selection and the boot-time switch remain for the wiring slice.
+Provider selection and the boot-time switch remained for the wiring slice; E1 (section 11.21)
+lands them.
 
 ### 11.20 P5 org registry: orgs and nodes on Postgres
 
@@ -1381,9 +1386,42 @@ create writes `orgs`, the self `nodes` row, and machine.json; a second bootstrap
 reconcile repairs a stale cache name, re-adds a deleted cache entry, and list returns it; delete
 removes both rows, the cache entry, and the org directories. `create-relay-org.use-case.spec.ts`
 locks the SQLite create/delete path. The specified `orgs` schema has no `description` column, so the
-description stays cache-local while the name is Postgres-owned. `PersistenceModule` is still
-SQLite-only; the provider switch, node/fleet repositories, logical org import, and the 503 gates
-remain for E/P4.
+description stays cache-local while the name is Postgres-owned. E1 (section 11.21) wires the
+provider switch; node/fleet repositories, logical org import, and the 503 gates remain for E/P4.
+
+### 11.21 E1: provider selection from storage config
+
+`StorageSelection` (`infra/persistence/storage-selection.ts`) is an `@Injectable` over `AppConfig`.
+It exposes `mode` from the config resolver (`resolveStorageConfig` remains the only precedence
+owner) and one `select(sqlite, postgres)` decision. `PersistenceModule` constructs
+`SqlitePersistenceProvider` and `PostgresPersistenceProvider` once each and maps
+`PersistenceProvider`, `IdentityPersistenceProvider`, and `MachinePersistenceProvider` to the
+selected singleton, so the org path, the identity adapters, and the machine adapters share one
+provider and, in Postgres mode, one `pg.Pool`. The concrete providers are not exported.
+
+Boot runs the Postgres migrations before serve: in postgres mode `main.ts` resolves
+`StorageSelection` and awaits `openIdentity()` and `openMachine()` before the preset seed, the org
+registry reconcile, and `app.serve`. The first open runs the org, identity, and machine migrations
+through the cached initialization; a failure stops the boot instead of falling back to SQLite. The
+SQLite path does not open the Postgres provider and its boot logs are unchanged.
+
+SQLite gates (2026-12-02): `bun test` 3833 pass, 63 skip, 0 fail without `DATABASE_URL`; 3881 pass,
+0 fail with `DATABASE_URL`; `bun run typecheck`; `biome check .` clean apart from three pre-existing
+warnings; `check-persistence-perf` pass. SQLite DI boot on `SERVER_PORT=48016` with a temp
+`HARNESYS_HOME` answered `/api/health` and owner login. `scripts/p2-bench.ts --minutes 1 --agents 10`:
+`append` p95 11.096 ms (< 11.4), event-loop p99 5.063 ms (< 10), zero rejected appends, 23,098
+events sent = returned = rows, integrity ok; the read loop flags Kysely p95 0.750 ms against raw
+0.446 ms (+68%), the existing watch signal.
+
+Postgres boot (disposable `harnesys_e1_*` database created with `docker exec ... createdb` and
+dropped after; the app does not create databases): `/api/health` ok; owner init from env and login
+ok; `POST /api/orgs` and `GET /api/orgs` ok; nine system presets seeded; EULA read, accept, and
+read-back ok. The migrations created the full org, identity, and machine schema in one pool. A boot
+without org creation left no SQLite file in the home directory. Creating an org still writes
+`HARNESYS_HOME/orgs/<orgId>/org.db`: `CreateRelayOrgUseCase` calls `EnsureWorkspaceUseCase`, whose
+`SourceRegistryAdapter` and source materialization adapters still use `withOrgSqlite`. That source
+domain is outside E1; the org registry, membership, presets, EULA, identity, and health paths in the
+smoke are on Postgres. No feature gate or 503 path is wired.
 
 ## 12. Acceptance
 
