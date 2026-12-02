@@ -696,59 +696,6 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS notifications_org_idx ON notifications(org_id, created_at);
 `;
-export const CREATE_BROWSER_CREDENTIALS_SQL = `
-CREATE TABLE IF NOT EXISTS browser_credentials (
-  id TEXT PRIMARY KEY,
-  org_id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  login_url TEXT NOT NULL,
-  username TEXT NOT NULL,
-  username_selector TEXT NOT NULL,
-  password_selector TEXT NOT NULL,
-  submit_selector TEXT NOT NULL,
-  pre_login_selector TEXT,
-  success_url_path_prefix TEXT NOT NULL DEFAULT '/',
-  success_cookie_name TEXT,
-  success_selector TEXT,
-  challenge_code_selector TEXT,
-  challenge_submit_selector TEXT,
-  egress_hosts TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'unverified',
-  failure_count INTEGER NOT NULL DEFAULT 0,
-  locked_until TEXT,
-  last_login_at TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS browser_credentials_org_name
-  ON browser_credentials(org_id, name);
-`;
-
-export function migrateBrowserCredentialPreLoginColumn(
-  exec: (sql: string) => void,
-  all?: (sql: string) => ColumnInfo[],
-): void {
-  if (!all) {
-    return;
-  }
-  const present = new Set(all('PRAGMA table_info(browser_credentials)').map((col) => col.name));
-  if (!present.has('pre_login_selector')) {
-    exec(`ALTER TABLE browser_credentials ADD COLUMN pre_login_selector TEXT`);
-  }
-}
-
-export const CREATE_BROWSER_LOGIN_ATTEMPTS_SQL = `
-CREATE TABLE IF NOT EXISTS browser_login_attempts (
-  id TEXT PRIMARY KEY,
-  credential_id TEXT NOT NULL,
-  run_id TEXT,
-  thread_id TEXT,
-  status TEXT NOT NULL DEFAULT 'waiting',
-  expires_at TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
-`;
-
 export const CREATE_USAGE_SQL = `
 CREATE TABLE IF NOT EXISTS usage (
   id TEXT PRIMARY KEY,

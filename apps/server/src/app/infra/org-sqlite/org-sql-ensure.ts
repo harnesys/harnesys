@@ -7,8 +7,6 @@ import {
   CREATE_ATTACHMENTS_SQL,
   CREATE_BOARD_RULES_SQL,
   CREATE_BOARD_STATUSES_SQL,
-  CREATE_BROWSER_CREDENTIALS_SQL,
-  CREATE_BROWSER_LOGIN_ATTEMPTS_SQL,
   CREATE_COMPACTION_REQUESTS_SQL,
   CREATE_DEPARTMENTS_SQL,
   CREATE_EXECUTION_PROFILE_NODES_SQL,
@@ -55,7 +53,6 @@ import {
   migrateAgentsPolicyColumns,
   migrateApprovalsResumeStateColumn,
   migrateApprovalsTable,
-  migrateBrowserCredentialPreLoginColumn,
   migrateExecutionProfileIsolation,
   migrateIssueExecutionCorrelationIndex,
   migrateNodesDockerColumn,
@@ -71,6 +68,7 @@ import {
   migrateTriggerInstructionsColumn,
 } from './org-sql-addons-platform.ts';
 import { ensureAppsSchema } from './org-sql-apps.ts';
+import { ensureBrowserSchema } from './org-sql-browser.ts';
 import {
   CREATE_DASHBOARDS_SQL,
   migrateDashboardPresentationColumns,
@@ -293,9 +291,7 @@ export function ensureOrgSchema(
   exec(CREATE_ATTACHMENTS_SQL);
   exec(CREATE_THREAD_MESSAGE_QUEUE_SQL);
   exec(CREATE_COMPACTION_REQUESTS_SQL);
-  exec(CREATE_BROWSER_CREDENTIALS_SQL);
-  migrateBrowserCredentialPreLoginColumn(exec, all);
-  exec(CREATE_BROWSER_LOGIN_ATTEMPTS_SQL);
+  ensureBrowserSchema(exec, all);
   exec(CREATE_APPROVALS_SQL);
   exec(CREATE_NOTIFICATIONS_SQL);
   if (all) {

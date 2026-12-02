@@ -160,6 +160,10 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0017_agents_departments',
       '0018_llm_providers_models',
       '0019_execution_profiles',
+      '0023_hosts',
+      '0024_apps_browser',
+      '0025_plugins',
+      '0026_dashboards_hooks',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -167,7 +171,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(18);
+    expect(second.rows).toHaveLength(22);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -201,17 +205,40 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'issue_attachments',
           'issue_executions',
           'agents',
-          'departments'
+          'departments',
+          'host_connections',
+          'host_jobs',
+          'apps',
+          'app_accounts',
+          'browser_credentials',
+          'browser_login_attempts',
+          'plugins',
+          'plugin_approvals',
+          'plugin_server_state',
+          'dashboards',
+          'dashboard_widgets',
+          'dashboard_widget_state',
+          'hook_runs'
         )
       ORDER BY table_name
     `.execute(session.kysely);
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       'agents',
+      'app_accounts',
+      'apps',
       'attachments',
       'board_rules',
       'board_statuses',
+      'browser_credentials',
+      'browser_login_attempts',
+      'dashboard_widget_state',
+      'dashboard_widgets',
+      'dashboards',
       'departments',
       'event_claims',
+      'hook_runs',
+      'host_connections',
+      'host_jobs',
       'issue_attachments',
       'issue_boards',
       'issue_comments',
@@ -221,6 +248,9 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'issues',
       'org_schema_migrations',
       'org_ticket_keys',
+      'plugin_approvals',
+      'plugin_server_state',
+      'plugins',
       'run_events',
       'runs',
       'secrets',

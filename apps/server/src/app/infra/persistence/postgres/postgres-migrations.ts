@@ -1,6 +1,7 @@
 import type { Kysely } from 'kysely';
 import type { OrgDB } from '../schema/org-db.ts';
 import { type PostgresMigration, runPostgresMigrations } from './postgres-migration-runner.ts';
+import { ORG_SURFACE_MIGRATIONS } from './postgres-surfaces-migrations.ts';
 
 const MIGRATION_LOCK_NAME = 'harnesys_org_schema_migrations';
 
@@ -892,6 +893,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_AGENTS_DEPARTMENTS_MIGRATION,
   ORG_LLM_PROVIDERS_MODELS_MIGRATION,
   ORG_EXECUTION_PROFILES_MIGRATION,
+  ...ORG_SURFACE_MIGRATIONS,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(
