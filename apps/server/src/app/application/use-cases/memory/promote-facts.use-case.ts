@@ -84,7 +84,7 @@ export class PromoteFactsUseCase {
     facts: PromoteCandidate[],
     threshold: number,
   ): Promise<TriageOutcome> {
-    const coords = this.deps.decisionCoords?.();
+    const coords = await this.deps.decisionCoords?.();
     if (coords === undefined || this.deps.models === undefined) {
       return {
         verdicts: fallbackVerdictsOf(facts),

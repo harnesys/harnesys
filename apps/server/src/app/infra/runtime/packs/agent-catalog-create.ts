@@ -36,7 +36,7 @@ async function createAgentFromCatalog(
     throw new Error(`agent name taken in org: ${name}`);
   }
   const creator = await deps.agents.findById(deps.orgId, scope.agentId);
-  const modelId = resolveModelId(deps, input, creator?.modelId);
+  const modelId = await resolveModelId(deps, input, creator?.modelId);
   const config: Record<string, unknown> = {
     graphJson: input.graph ?? buildReactGraph(),
     budgetJson: resolveReactBudget(input.parentId !== undefined, input.budget),
@@ -99,22 +99,22 @@ function assertPacksShape(packs: unknown): void {
   }
 }
 
-function resolveModelId(
+async function resolveModelId(
   deps: AgentCatalogCreateDeps,
   input: AgentCatalogCreateInput,
   inheritedModelId: string | undefined,
-): string {
+): Promise<string> {
   if (input.model === undefined) {
     if (!inheritedModelId) {
       throw new Error('model is required: no model ref given and creator has no model');
     }
     return inheritedModelId;
   }
-  const provider = deps.providers.findByName(deps.orgId, input.model.provider);
+  const provider = await deps.providers.findByName(deps.orgId, input.model.provider);
   if (!provider) {
     throw new Error(`model provider not found: ${input.model.provider}`);
   }
-  const model = deps.models.findByProviderAndName(deps.orgId, provider.id, input.model.model);
+  const model = await deps.models.findByProviderAndName(deps.orgId, provider.id, input.model.model);
   if (!model) {
     throw new Error(`model not found: ${input.model.provider}/${input.model.model}`);
   }

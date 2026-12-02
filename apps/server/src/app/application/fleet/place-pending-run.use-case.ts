@@ -133,7 +133,7 @@ export class PlacePendingRunUseCase {
     });
     const command = { type: 'RUN_PLACE' as const, envelope };
     this.commands.enqueue(input.orgId, input.decision.nodeId, command);
-    this.hub.routeCommand(input.decision.nodeId, command);
+    await this.hub.routeCommand(input.decision.nodeId, command);
     this.pending.remove(input.orgId, input.pending.runId);
     this.events.emit(input.orgId);
     return 'placed';

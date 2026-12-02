@@ -20,7 +20,7 @@ export function createOrgModelsPort(
   return {
     ...(decisionCoords === undefined ? {} : { decisionModel: decisionCoords }),
     get: async (providerName: string, modelName: string): Promise<ModelBinding> => {
-      const provider = providers.findByName(orgId, providerName);
+      const provider = await providers.findByName(orgId, providerName);
       if (!provider) {
         return Promise.reject(new ModelLookupError(`provider ${providerName} not found`));
       }
@@ -30,7 +30,7 @@ export function createOrgModelsPort(
       if (!isDriver(provider.driver)) {
         return Promise.reject(new ModelLookupError(`unknown driver ${provider.driver}`));
       }
-      const model = models.findByProviderAndName(orgId, provider.id, modelName);
+      const model = await models.findByProviderAndName(orgId, provider.id, modelName);
       if (!model) {
         return Promise.reject(
           new ModelLookupError(`model ${modelName} not found in provider ${providerName}`),

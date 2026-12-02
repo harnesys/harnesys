@@ -21,50 +21,50 @@ const PROVIDER: LlmProvider = {
 };
 
 class FakeProviders extends LlmProviderPort {
-  list(): LlmProvider[] {
+  async list(): Promise<LlmProvider[]> {
     return [PROVIDER];
   }
 
-  findById(): LlmProvider {
+  async findById(): Promise<LlmProvider> {
     return PROVIDER;
   }
 
-  findByName(): LlmProvider {
+  async findByName(): Promise<LlmProvider> {
     return PROVIDER;
   }
 
-  insert(): LlmProvider {
+  async insert(): Promise<LlmProvider> {
     return PROVIDER;
   }
 
-  update(): LlmProvider {
+  async update(): Promise<LlmProvider> {
     return PROVIDER;
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 class FakeModels extends LlmModelPort {
   inserted: LlmModel | undefined;
 
-  listByProvider(): LlmModel[] {
+  async listByProvider(): Promise<LlmModel[]> {
     return [];
   }
 
-  findById(): undefined {
+  async findById(): Promise<undefined> {
     return undefined;
   }
 
-  findByProviderAndName(): undefined {
+  async findByProviderAndName(): Promise<undefined> {
     return undefined;
   }
 
-  insert(_orgId: string, rec: LlmModel): LlmModel {
+  async insert(_orgId: string, rec: LlmModel): Promise<LlmModel> {
     this.inserted = rec;
     return rec;
   }
 
-  update(_orgId: string, _id: string, patch: Partial<LlmModel>): LlmModel {
+  async update(_orgId: string, _id: string, patch: Partial<LlmModel>): Promise<LlmModel> {
     return {
       id: 'model-1',
       providerId: PROVIDER.id,
@@ -77,7 +77,7 @@ class FakeModels extends LlmModelPort {
     };
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 class EmptySecrets extends SecretStorePort {

@@ -22,8 +22,9 @@ export interface EmbeddingModelRef {
 }
 
 export interface EmbeddingsPort {
-  available(): boolean;
-  resolvedModel?(): EmbeddingModelRef | undefined;
+  available(): Promise<boolean>;
+  resolvedModel?(): Promise<EmbeddingModelRef | undefined>;
+  configuredModelRef(): EmbeddingModelRef | undefined;
   embed(
     texts: string[],
     options?: {
@@ -51,16 +52,20 @@ export class StudioEmbeddings implements EmbeddingsPort {
     this.modelRef = modelRef;
   }
 
-  available(): boolean {
-    return findEmbedProvider(this.deps, this.modelRef) !== undefined;
+  async available(): Promise<boolean> {
+    return (await findEmbedProvider(this.deps, this.modelRef)) !== undefined;
   }
 
-  resolvedModel(): EmbeddingModelRef | undefined {
-    const found = findEmbedProvider(this.deps, this.modelRef);
+  async resolvedModel(): Promise<EmbeddingModelRef | undefined> {
+    const found = await findEmbedProvider(this.deps, this.modelRef);
     if (!found) {
       return undefined;
     }
     return { provider: found.provider.name, model: found.model.name };
+  }
+
+  configuredModelRef(): EmbeddingModelRef | undefined {
+    return this.modelRef;
   }
 
   async embed(
@@ -72,7 +77,7 @@ export class StudioEmbeddings implements EmbeddingsPort {
     if (texts.length === 0) {
       return [];
     }
-    const found = findEmbedProvider(this.deps, this.modelRef);
+    const found = await findEmbedProvider(this.deps, this.modelRef);
     if (!found) {
       throw new KnowledgeValidationException(
         'vector memory requires an embeddings model; add a model with kind "embed" or set embedding model ref',
@@ -107,28 +112,28 @@ export class StudioEmbeddings implements EmbeddingsPort {
   }
 }
 
-function findEmbedProvider(
+async function findEmbedProvider(
   deps: StudioEmbeddingsDeps,
   modelRef: EmbeddingModelRef | undefined,
-): { provider: LlmProvider; model: LlmModel } | undefined {
+): Promise<{ provider: LlmProvider; model: LlmModel } | undefined> {
   if (modelRef) {
-    const provider = deps.providers.findByName(deps.orgId, modelRef.provider);
+    const provider = await deps.providers.findByName(deps.orgId, modelRef.provider);
     if (!provider?.enabled || !isDriver(provider.driver)) {
       return undefined;
     }
-    const model = deps.models.findByProviderAndName(deps.orgId, provider.id, modelRef.model);
+    const model = await deps.models.findByProviderAndName(deps.orgId, provider.id, modelRef.model);
     if (model?.kind !== 'embed') {
       return undefined;
     }
     return { provider, model };
   }
-  for (const provider of deps.providers.list(deps.orgId)) {
+  for (const provider of await deps.providers.list(deps.orgId)) {
     if (!provider.enabled || !isDriver(provider.driver)) {
       continue;
     }
-    const embedModel = deps.models
-      .listByProvider(deps.orgId, provider.id)
-      .find((m) => m.kind === 'embed');
+    const embedModel = (await deps.models.listByProvider(deps.orgId, provider.id)).find(
+      (m) => m.kind === 'embed',
+    );
     if (!embedModel) {
       continue;
     }

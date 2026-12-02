@@ -7,6 +7,7 @@ import type { AppConfig } from '../../../config.schema.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { HostFsLayoutAdapter } from '../../infra/fs-layout/host-fs-layout.adapter.ts';
+import { NodeRepositoryAdapter } from '../../infra/org-sqlite/node-repository.adapter.ts';
 import { OrgDbAdapter } from '../../infra/org-sqlite/org-db.adapter.ts';
 import { openOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
 import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
@@ -89,7 +90,13 @@ describe('DeleteOrgUseCase', () => {
     const store = new MemoryStore({ orgId: ORG_ID, name: 'Org', description: '', role: 'worker' });
     const provider = new SqlitePersistenceProvider(layout);
     const transactions = new OrgTransactionStore(provider, new RecordingLogger());
-    const orgDb = new OrgDbAdapter(layout, null as never, provider, transactions);
+    const orgDb = new OrgDbAdapter(
+      layout,
+      null as never,
+      provider,
+      transactions,
+      new NodeRepositoryAdapter(layout, provider),
+    );
     const useCase = new DeleteOrgUseCase(
       store,
       layout,

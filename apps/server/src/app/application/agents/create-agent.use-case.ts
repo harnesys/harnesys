@@ -57,7 +57,7 @@ export class CreateAgentUseCase {
     }
     const defaultModeId = request.body.defaultModeId ?? null;
     await validateDefaultModeId(this.modePresets, request.orgId, defaultModeId);
-    const executionProfileId = validateExecutionProfileId(
+    const executionProfileId = await validateExecutionProfileId(
       this.profiles,
       request.orgId,
       request.body.executionProfileId ?? null,

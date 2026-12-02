@@ -15,9 +15,9 @@ export class DeleteProviderModelUseCase {
     private readonly models: LlmModelPort,
   ) {}
 
-  execute(request: DeleteProviderModelRequest): void {
-    requireProvider(this.providers, request.orgId, request.providerId);
-    requireModel(this.models, request.orgId, request.providerId, request.modelId);
-    this.models.delete(request.orgId, request.modelId);
+  async execute(request: DeleteProviderModelRequest): Promise<void> {
+    await requireProvider(this.providers, request.orgId, request.providerId);
+    await requireModel(this.models, request.orgId, request.providerId, request.modelId);
+    await this.models.delete(request.orgId, request.modelId);
   }
 }

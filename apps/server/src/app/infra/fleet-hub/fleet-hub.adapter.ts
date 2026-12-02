@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
 import { type NodeStatus, PRESENCE_OFFLINE_AFTER_MS } from '@harnesys/contracts';
+import { CONSOLE_LOGGER } from 'harnesys';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import {
   FleetHubPort,
@@ -46,7 +47,9 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
       return;
     }
     this.sweepTimer = setInterval(() => {
-      this.sweepOffline();
+      void this.sweepOffline().catch((error: unknown) => {
+        CONSOLE_LOGGER.error(`fleet presence sweep failed: ${String(error)}`);
+      });
     }, SWEEP_INTERVAL_MS);
   }
 
@@ -115,10 +118,10 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
     }
   }
 
-  routeCommand(nodeId: string, command: WorkerCommand): void {
+  async routeCommand(nodeId: string, command: WorkerCommand): Promise<void> {
     const send = this.peers.get(nodeId);
     if (!send) {
-      const orgId = this.peerOrgs.get(nodeId) ?? this.orgIdForNode(nodeId);
+      const orgId = this.peerOrgs.get(nodeId) ?? (await this.orgIdForNode(nodeId));
       if (orgId) {
         this.commands.enqueue(orgId, nodeId, command);
       }
@@ -139,9 +142,9 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
     this.proxy.resolve(requestId, result);
   }
 
-  listPresence(orgId: string): FleetPresenceNode[] {
+  async listPresence(orgId: string): Promise<FleetPresenceNode[]> {
     const nowMs = Date.now();
-    return this.nodes.list(orgId).map((row) => {
+    return (await this.nodes.list(orgId)).map((row) => {
       const status = resolveStatus(row.status, row.lastSeenAt, nowMs, row.role);
       return {
         id: row.id,
@@ -157,15 +160,15 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
     });
   }
 
-  notePing(input: PresencePingInput): NodeStatus | null {
-    const row = this.nodes.findById(input.orgId, input.nodeId);
+  async notePing(input: PresencePingInput): Promise<NodeStatus | null> {
+    const row = await this.nodes.findById(input.orgId, input.nodeId);
     if (!row) {
       return null;
     }
     const now = new Date().toISOString();
     const status: NodeStatus = row.status === 'draining' ? 'draining' : 'online';
     const changed = row.status !== status;
-    this.nodes.updatePresence(input.orgId, input.nodeId, {
+    await this.nodes.updatePresence(input.orgId, input.nodeId, {
       lastSeenAt: now,
       status,
       diskFreeBytes: input.diskFreeBytes,
@@ -178,29 +181,29 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
     return status;
   }
 
-  sweepOffline(nowIso?: string): void {
+  async sweepOffline(nowIso?: string): Promise<void> {
     const nowMs = Date.parse(nowIso ?? new Date().toISOString());
     for (const entry of this.store.list()) {
       if (entry.role === 'relay') {
-        this.sweepOrgWorkers(entry.orgId, nowMs);
+        await this.sweepOrgWorkers(entry.orgId, nowMs);
       }
     }
   }
 
-  private orgIdForNode(nodeId: string): string | null {
+  private async orgIdForNode(nodeId: string): Promise<string | null> {
     for (const entry of this.store.list()) {
-      if (this.nodes.findById(entry.orgId, nodeId)) {
+      if (await this.nodes.findById(entry.orgId, nodeId)) {
         return entry.orgId;
       }
     }
     return null;
   }
 
-  private sweepOrgWorkers(orgId: string, nowMs: number): void {
+  private async sweepOrgWorkers(orgId: string, nowMs: number): Promise<void> {
     let changed = false;
-    for (const row of this.nodes.list(orgId)) {
+    for (const row of await this.nodes.list(orgId)) {
       if (shouldMarkOffline(row.role, row.status, row.lastSeenAt, nowMs)) {
-        this.nodes.setStatus(orgId, row.id, 'offline');
+        await this.nodes.setStatus(orgId, row.id, 'offline');
         changed = true;
       }
     }

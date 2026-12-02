@@ -36,9 +36,9 @@ export class CreateProviderModelUseCase {
     if (isModelKind(kind) && !isModelKindSupported(kind)) {
       throw new ProviderValidationException(`model kind "${kind}" is not supported yet`);
     }
-    const provider = requireProvider(this.providers, request.orgId, request.providerId);
+    const provider = await requireProvider(this.providers, request.orgId, request.providerId);
     const now = new Date().toISOString();
-    const inserted = this.models.insert(request.orgId, {
+    const inserted = await this.models.insert(request.orgId, {
       id: crypto.randomUUID(),
       providerId: provider.id,
       name,

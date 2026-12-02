@@ -11,8 +11,8 @@ const SCOPE: CapabilityScope = {
   threadId: 'thread-1',
 };
 
-function insertAgent(agents: MemoryAgents): void {
-  agents.insert({
+async function insertAgent(agents: MemoryAgents): Promise<void> {
+  await agents.insert({
     id: 'a1',
     orgId: 'org-1',
     name: 'coder',
@@ -43,7 +43,7 @@ function insertAgent(agents: MemoryAgents): void {
 describe('OrgManagerPort', () => {
   test('pulse aggregates per-agent spend through sumAgentDayCostUsd', async () => {
     const agents = new MemoryAgents();
-    insertAgent(agents);
+    await insertAgent(agents);
     const usage = new FakeUsage();
     usage.spendByAgent.set('a1', 2.5);
     const { port } = managerPort({ agents, usage });
@@ -61,7 +61,7 @@ describe('OrgManagerPort', () => {
 
   test('pulse asks for the spend of the org timezone local day', async () => {
     const agents = new MemoryAgents();
-    insertAgent(agents);
+    await insertAgent(agents);
     const usage = new FakeUsage();
     const orgSettings = new FakeOrgSettings();
     orgSettings.timezone = 'Europe/Moscow';
@@ -143,7 +143,7 @@ describe('OrgManagerPort', () => {
 
   test('groupBy agent resolves names and keeps unpriced and zeroPriced', async () => {
     const agents = new MemoryAgents();
-    insertAgent(agents);
+    await insertAgent(agents);
     const usage = new FakeUsage();
     usage.reportResult = {
       rows: [

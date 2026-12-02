@@ -1,5 +1,5 @@
 import type { ModelPricingOverride } from '@harnesys/studio-shared';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { resolveModel } from 'harnesys';
 import type { CatalogPricingFields } from '../../application/usage/pricing.ts';
 import type { ManualPrice } from '../../domain/usage/usage-port.ts';
@@ -14,19 +14,28 @@ export interface UsagePriceSources {
 
 export function usagePriceSources(
   tx: OrgSqliteDb,
+  orgId: string,
   input: { model: string; modelId: string | null },
 ): UsagePriceSources {
   return {
-    catalogPricing: catalogPricingOf(tx, input.modelId),
+    catalogPricing: catalogPricingOf(tx, orgId, input.modelId),
     override: overrideOf(tx, input.modelId),
   };
 }
 
-function catalogPricingOf(tx: OrgSqliteDb, modelId: string | null): CatalogPricingFields | null {
+function catalogPricingOf(
+  tx: OrgSqliteDb,
+  orgId: string,
+  modelId: string | null,
+): CatalogPricingFields | null {
   if (!modelId) {
     return null;
   }
-  const row = tx.select().from(llmModelsTable).where(eq(llmModelsTable.id, modelId)).get();
+  const row = tx
+    .select()
+    .from(llmModelsTable)
+    .where(and(eq(llmModelsTable.orgId, orgId), eq(llmModelsTable.id, modelId)))
+    .get();
   if (!row) {
     return null;
   }

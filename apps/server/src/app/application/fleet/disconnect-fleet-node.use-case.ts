@@ -24,7 +24,7 @@ export class DisconnectFleetNodeUseCase {
     private readonly events: FleetEventsPort,
   ) {}
 
-  execute(input: DisconnectFleetNodeInput): void {
+  async execute(input: DisconnectFleetNodeInput): Promise<void> {
     const entry = this.store.get(input.orgId);
     if (!entry) {
       throw new OrgNotFoundException(input.orgId);
@@ -32,16 +32,16 @@ export class DisconnectFleetNodeUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(input.orgId);
     }
-    const node = this.nodes.findById(input.orgId, input.nodeId);
+    const node = await this.nodes.findById(input.orgId, input.nodeId);
     if (!node) {
       throw new FleetNodeMissingException(input.nodeId);
     }
     if (node.role === 'relay') {
       throw new CannotRemoveRelayException();
     }
-    this.nodes.setStatus(input.orgId, input.nodeId, 'draining');
+    await this.nodes.setStatus(input.orgId, input.nodeId, 'draining');
     if (this.hub.hasPeer(input.nodeId)) {
-      this.hub.routeCommand(input.nodeId, { type: 'NODE_DRAIN' });
+      await this.hub.routeCommand(input.nodeId, { type: 'NODE_DRAIN' });
     }
     this.hub.detachPeer(input.nodeId);
     this.events.emit(input.orgId);

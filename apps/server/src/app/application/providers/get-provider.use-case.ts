@@ -18,7 +18,7 @@ export class GetProviderUseCase {
   ) {}
 
   async execute(request: GetProviderRequest): Promise<ProviderPublic> {
-    let provider = requireProvider(this.providers, request.orgId, request.id);
+    let provider = await requireProvider(this.providers, request.orgId, request.id);
     const migratedRef = await this.keys.migrateLegacyIfNeeded(
       request.orgId,
       provider.id,
@@ -26,9 +26,9 @@ export class GetProviderUseCase {
       provider.apiKey,
     );
     if (migratedRef !== provider.apiKey) {
-      provider = this.providers.update(request.orgId, provider.id, { apiKey: migratedRef });
+      provider = await this.providers.update(request.orgId, provider.id, { apiKey: migratedRef });
     }
-    const models = this.models.listByProvider(request.orgId, provider.id);
+    const models = await this.models.listByProvider(request.orgId, provider.id);
     return toProviderPublic(
       provider,
       models,

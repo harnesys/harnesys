@@ -1,0 +1,36 @@
+import { ExecutionProfileSystemException } from './execution-profile.error.ts';
+import type {
+  ExecutionProfileIsolation,
+  ExecutionProfileRecord,
+  UpdateExecutionProfileInput,
+} from './execution-profile.ts';
+
+export function assertProfileUpdatable(
+  existing: ExecutionProfileRecord,
+  input: UpdateExecutionProfileInput,
+): void {
+  if (!existing.system) {
+    return;
+  }
+  if (input.isolation === 'container') {
+    throw new ExecutionProfileSystemException('system profile cannot use container isolation');
+  }
+  if (input.name !== undefined) {
+    throw new ExecutionProfileSystemException('cannot rename system profile');
+  }
+}
+
+export function resolveProfileUpdate(
+  existing: ExecutionProfileRecord,
+  input: UpdateExecutionProfileInput,
+): { name: string; isolation: ExecutionProfileIsolation; dockerImage: string | null } {
+  const name = input.name !== undefined ? input.name.trim() : existing.name;
+  const isolation = input.isolation ?? existing.isolation;
+  const dockerImage =
+    isolation === 'container' ? (input.dockerImage ?? existing.dockerImage) : null;
+  return { name, isolation, dockerImage };
+}
+
+export function normalizeProfileName(name: string): string {
+  return name.trim().toLowerCase();
+}

@@ -52,14 +52,14 @@ export class EnrollOnRelayUseCase {
     if (!name) {
       throw new ValidationException('nodeName is required');
     }
-    if (this.nodes.findByName(input.orgId, name)) {
+    if (await this.nodes.findByName(input.orgId, name)) {
       throw new NodeNameTakenException(name);
     }
     const nodeId =
       input.nodeId !== undefined && input.nodeId.trim() !== '' ? input.nodeId.trim() : randomUUID();
     const token = randomBytes(32).toString('base64url');
     const now = new Date().toISOString();
-    this.nodes.insert(input.orgId, {
+    await this.nodes.insert(input.orgId, {
       id: nodeId,
       name,
       role: 'worker',
@@ -81,7 +81,7 @@ export class EnrollOnRelayUseCase {
         result: 'ok',
       }),
     );
-    const orgName = this.nodes.readOrgName(input.orgId) ?? entry.name;
+    const orgName = (await this.nodes.readOrgName(input.orgId)) ?? entry.name;
     return {
       nodeId,
       token,

@@ -119,7 +119,7 @@ export async function runUpdateJob(
     const nodeId = await waitForPeer({
       orgId: input.orgId,
       nodeId: input.connection.nodeId,
-      resolveNodeId: () => input.connection.nodeId,
+      resolveNodeId: async () => input.connection.nodeId,
       hub: deps.hub,
       events: deps.fleetEvents,
       timeoutMs: AWAIT_NODE_TIMEOUT_MS,
@@ -318,7 +318,7 @@ async function removeLinkedNode(
     return;
   }
   beginStep(input.control, 'node', 'Remove the fleet node');
-  const node = deps.nodes.findById(input.orgId, nodeId);
+  const node = await deps.nodes.findById(input.orgId, nodeId);
   if (node !== null) {
     await deps.removeNode.execute({
       principal: input.principal,

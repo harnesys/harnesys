@@ -37,7 +37,7 @@ export class AddThreadAgentUseCase {
         `thread ${thread.id} is a personal ${thread.kind} thread with exactly one agent; create a group thread to run several agents`,
       );
     }
-    if (!this.agents.findById(request.orgId, request.body.agentId)) {
+    if (!(await this.agents.findById(request.orgId, request.body.agentId))) {
       throw new AgentNotFoundException(request.body.agentId);
     }
     await this.threadAgents.ensure(request.orgId, thread.id, request.body.agentId);

@@ -7,7 +7,8 @@ import {
 import type { KnowledgeSettingsRecord } from './knowledge-index-types.ts';
 
 const UNAVAILABLE_EMBEDDINGS: EmbeddingsPort = {
-  available: () => false,
+  available: () => Promise.resolve(false),
+  configuredModelRef: () => undefined,
   embed: () =>
     Promise.reject(new Error('knowledge vector backend needs embedProvider and embedModel')),
 };
@@ -22,7 +23,7 @@ export function modelRefFromSettings(
 }
 
 export function embedRefOf(embeddings: EmbeddingsPort | undefined): string | null {
-  const resolved = embeddings?.resolvedModel?.();
+  const resolved = embeddings?.configuredModelRef();
   return resolved ? `${resolved.provider}/${resolved.model}` : null;
 }
 

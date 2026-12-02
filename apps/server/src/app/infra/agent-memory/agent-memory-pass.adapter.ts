@@ -159,7 +159,9 @@ export class AgentMemoryPassAdapter
   private async vectorOf(text: string): Promise<MemoryFactVector | undefined> {
     const embeddings = this.embeddings;
     const model =
-      embeddings?.available() === true ? embeddings.resolvedModel?.()?.model : undefined;
+      embeddings !== undefined && (await embeddings.available())
+        ? (await embeddings.resolvedModel?.())?.model
+        : undefined;
     if (embeddings === undefined || model === undefined) {
       return undefined;
     }

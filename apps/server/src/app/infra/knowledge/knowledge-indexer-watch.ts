@@ -17,7 +17,7 @@ export async function drainIncremental(
   const settings = host.repo.getSettingsOrDefault(sourceId);
   const wantVector = settings.backend === 'vector';
   const embeddings = host.resolveEmbeddings(sourceId, settings);
-  if (wantVector && !embeddings?.available()) {
+  if (wantVector && !(await embeddings?.available())) {
     trace('knowledge-indexer', 'skip incremental: embeddings unavailable', { sourceId });
     job.pendingUris.length = 0;
     return;

@@ -42,17 +42,19 @@ function setup(embeddings?: EmbeddingsPort) {
   const db = drizzle(sqlite, { schema });
   return { port: new OrgSemanticPort(db, embeddings), db, close: () => sqlite.close() };
 }
-
 class FakeEmbeddings implements EmbeddingsPort {
   embedCalls = 0;
 
   constructor(private readonly usable: boolean) {}
 
-  available(): boolean {
-    return this.usable;
+  available(): Promise<boolean> {
+    return Promise.resolve(this.usable);
   }
-  resolvedModel(): EmbeddingModelRef {
-    return { provider: 'fake', model: 'fake-embed' };
+  resolvedModel(): Promise<EmbeddingModelRef> {
+    return Promise.resolve({ provider: 'fake', model: 'fake-embed' });
+  }
+  configuredModelRef(): EmbeddingModelRef | undefined {
+    return this.usable ? { provider: 'fake', model: 'fake-embed' } : undefined;
   }
   embed(texts: string[]): Promise<number[][]> {
     this.embedCalls += 1;
@@ -65,7 +67,6 @@ class FakeEmbeddings implements EmbeddingsPort {
     return Promise.resolve(texts.map(vector));
   }
 }
-
 const LONG_SEED = { scope: 'long', embeddingModel: 'fake-embed' };
 
 type SeedOverride = Partial<MemoryFactInsert>;
@@ -73,7 +74,6 @@ type SeedOverride = Partial<MemoryFactInsert>;
 function vecSeed(text: string, updatedAt: string, vec: number[]) {
   return { text, updatedAt, ...LONG_SEED, embedding: encodeEmbedding(vec) };
 }
-
 function seedFacts(
   db: ReturnType<typeof drizzle<typeof schema>>,
   seeds: Array<{ text: string; scope: string; updatedAt: string } & SeedOverride>,

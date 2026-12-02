@@ -18,7 +18,7 @@ class FakeOrgMachineStore extends OrgMachineStore {
 
   upsert(): void {}
 
-  remove(): void {}
+  async remove(): Promise<void> {}
 
   getActive(): string | null {
     return this.entries[0]?.orgId ?? null;
@@ -36,15 +36,15 @@ class FakeFleetHubPort extends FleetHubPort {
     super();
   }
 
-  listPresence(): FleetPresenceNode[] {
+  async listPresence(): Promise<FleetPresenceNode[]> {
     return this.nodes;
   }
 
-  notePing(): NodeStatus | null {
+  async notePing(): Promise<NodeStatus | null> {
     return null;
   }
 
-  sweepOffline(): void {}
+  async sweepOffline(): Promise<void> {}
 
   start(): void {}
 
@@ -70,7 +70,7 @@ class FakeFleetHubPort extends FleetHubPort {
     return false;
   }
 
-  routeCommand(): void {}
+  async routeCommand(): Promise<void> {}
 
   requestHttpProxy(): Promise<{ status: number; body: string; contentType: string | null }> {
     return Promise.resolve({ status: 0, body: '', contentType: null });

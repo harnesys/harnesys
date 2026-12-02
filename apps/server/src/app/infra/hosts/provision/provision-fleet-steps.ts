@@ -180,7 +180,7 @@ export async function runMigrateSources(
     };
     context.commands.enqueue(context.orgId, nodeId, command);
     if (context.hub.hasPeer(nodeId)) {
-      context.hub.routeCommand(nodeId, command);
+      await context.hub.routeCommand(nodeId, command);
     }
     context.registryEvents.emit({ orgId: context.orgId, sourceId: source.id });
   }

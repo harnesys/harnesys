@@ -128,7 +128,7 @@ async function handleFrame(input: {
     return;
   }
   if (frame.kind === 'PING') {
-    handlePing(ws, link, hub);
+    void handlePing(ws, link, hub).catch(() => ws.close(1011, 'ping failed'));
     return;
   }
   if (frame.kind === 'HTTP_PROXY_RESULT') {
@@ -174,7 +174,7 @@ async function handleConnect(input: {
     ws.close(1008, 'connect requires orgId, nodeId and token');
     return;
   }
-  const row = nodes.findByTokenHash(frame.orgId, hashNodeToken(frame.token));
+  const row = await nodes.findByTokenHash(frame.orgId, hashNodeToken(frame.token));
   if (!row || row.id !== frame.nodeId) {
     ws.close(1008, 'node unauthorized');
     return;
@@ -185,7 +185,7 @@ async function handleConnect(input: {
       ws.send(payload);
     }
   });
-  hub.notePing({
+  await hub.notePing({
     orgId: frame.orgId,
     nodeId: row.id,
     dockerAvailable: readDockerAvailable(frame.dockerAvailable),
@@ -215,13 +215,13 @@ function handleSnapshotAck(
   fleetEvents.emit(current.orgId);
 }
 
-function handlePing(ws: WSContext, link: PeerLink, hub: FleetHubPort): void {
+async function handlePing(ws: WSContext, link: PeerLink, hub: FleetHubPort): Promise<void> {
   const current = link.get();
   if (current === null) {
     ws.close(1008, 'connect first');
     return;
   }
-  hub.notePing({ orgId: current.orgId, nodeId: current.nodeId });
+  await hub.notePing({ orgId: current.orgId, nodeId: current.nodeId });
 }
 
 function handleProxyResult(

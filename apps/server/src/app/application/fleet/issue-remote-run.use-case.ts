@@ -154,7 +154,7 @@ export class IssueRemoteRunUseCase {
     assertEnvelopeNamesOnly(envelope);
     const command = { type: 'RUN_PLACE' as const, envelope };
     this.commands.enqueue(input.orgId, input.nodeId, command);
-    this.hub.routeCommand(input.nodeId, command);
+    await this.hub.routeCommand(input.nodeId, command);
     return {
       runId: created.runId,
       threadId: input.threadId,

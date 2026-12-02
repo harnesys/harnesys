@@ -129,7 +129,7 @@ export class ReflectThreadUseCase {
     }
     const longRows = snapshot.longFacts;
     const episodic = await this.episodicHitsOf(orgId, agent.id);
-    const resolved = resolveCoords(
+    const resolved = await resolveCoords(
       agent,
       policy.consolidateModelId,
       this.deps.agentModelCoords,

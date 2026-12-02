@@ -53,7 +53,7 @@ export class CreateTeamFromPresetUseCase {
     const preset = detail.body;
     this.assertBoard(preset);
     const agentBodies = await this.loadAgentBodies(preset);
-    this.assertModels(request.orgId, preset, request.body.models);
+    await this.assertModels(request.orgId, preset, request.body.models);
     const plan = composeTeamPlan({
       preset,
       name: request.body.name?.trim() || detail.name,
@@ -146,11 +146,11 @@ export class CreateTeamFromPresetUseCase {
     return byRoleKey;
   }
 
-  private assertModels(
+  private async assertModels(
     orgId: string,
     preset: TeamPresetBody,
     models: Record<string, string>,
-  ): void {
+  ): Promise<void> {
     for (const role of preset.roles) {
       const modelId = models[role.roleKey]?.trim();
       if (!modelId) {
@@ -164,7 +164,7 @@ export class CreateTeamFromPresetUseCase {
           `role ${role.roleKey} requires a real model, got "${STUB_MODEL_ID}"`,
         );
       }
-      if (!this.models.findById(orgId, modelId)) {
+      if (!(await this.models.findById(orgId, modelId))) {
         throw new TeamValidationException(`unknown model for role ${role.roleKey}: ${modelId}`);
       }
     }

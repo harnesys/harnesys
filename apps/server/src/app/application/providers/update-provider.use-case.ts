@@ -30,7 +30,7 @@ export class UpdateProviderUseCase {
   ) {}
 
   async execute(request: UpdateProviderRequest): Promise<ProviderPublic> {
-    const current = requireProvider(this.providers, request.orgId, request.id);
+    const current = await requireProvider(this.providers, request.orgId, request.id);
     const patch: LlmProviderPatch = {};
     if (request.name !== undefined) {
       const name = request.name.trim();
@@ -61,8 +61,8 @@ export class UpdateProviderUseCase {
     if (request.enabled !== undefined) {
       patch.enabled = request.enabled;
     }
-    const updated = this.providers.update(request.orgId, request.id, patch);
-    const models = this.models.listByProvider(request.orgId, updated.id);
+    const updated = await this.providers.update(request.orgId, request.id, patch);
+    const models = await this.models.listByProvider(request.orgId, updated.id);
     return toProviderPublic(
       updated,
       models,

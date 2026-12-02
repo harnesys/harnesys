@@ -27,9 +27,13 @@ export interface AgentModelCoords {
   modelId?: string;
 }
 
-export type AgentModelCoordsResolver = (agent: AgentRecord) => AgentModelCoords | undefined;
+export type AgentModelCoordsResolver = (
+  agent: AgentRecord,
+) => Promise<AgentModelCoords | undefined>;
 
-export type ConsolidateModelCoordsResolver = (modelId: string) => AgentModelCoords | undefined;
+export type ConsolidateModelCoordsResolver = (
+  modelId: string,
+) => Promise<AgentModelCoords | undefined>;
 
 export interface FactContextRow {
   id: string;
@@ -200,22 +204,22 @@ export function appendConsolidationEvents(
   }
 }
 
-export function resolveCoords(
+export async function resolveCoords(
   agent: AgentRecord,
   consolidateModelId: string | undefined,
   agentModelCoords: AgentModelCoordsResolver | undefined,
   consolidateModelCoords: ConsolidateModelCoordsResolver | undefined,
-): { coords: AgentModelCoords; overrideFailed: boolean } | null {
+): Promise<{ coords: AgentModelCoords; overrideFailed: boolean } | null> {
   const override = consolidateModelId?.trim() ?? '';
   if (override !== '' && consolidateModelCoords !== undefined) {
-    const overrideCoords = consolidateModelCoords(override);
+    const overrideCoords = await consolidateModelCoords(override);
     if (overrideCoords !== undefined) {
       return { coords: overrideCoords, overrideFailed: false };
     }
-    const fallback = agentModelCoords?.(agent);
+    const fallback = await agentModelCoords?.(agent);
     return fallback === undefined ? null : { coords: fallback, overrideFailed: true };
   }
-  const base = agentModelCoords?.(agent);
+  const base = await agentModelCoords?.(agent);
   return base === undefined ? null : { coords: base, overrideFailed: false };
 }
 

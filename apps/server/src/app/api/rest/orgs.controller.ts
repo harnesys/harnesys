@@ -36,11 +36,14 @@ export class OrgsController {
   ) {}
 
   @Get(':id/active-host')
-  activeHost(
+  async activeHost(
     @Param('id') id: string,
     @SessionPrincipal() principal: UserPrincipal,
-  ): { hostId: string; version: string } {
-    return { ...this.getActiveHost.execute({ orgId: id, principal }), version: serverVersion() };
+  ): Promise<{ hostId: string; version: string }> {
+    return {
+      ...(await this.getActiveHost.execute({ orgId: id, principal })),
+      version: serverVersion(),
+    };
   }
 
   @Get()

@@ -138,7 +138,7 @@ export class TestAgentHookUseCase {
       projectDir: cwd,
       envBase: { PATH: process.env.PATH ?? '' },
       promptModel: async (prompt: string, model?: string): Promise<string> => {
-        const coords = this.resolveCoords(orgId, agent, model);
+        const coords = await this.resolveCoords(orgId, agent, model);
         const binding = await models.get(coords.provider, coords.model);
         const stream = callModel({
           binding,
@@ -159,19 +159,19 @@ export class TestAgentHookUseCase {
     };
   }
 
-  private resolveCoords(
+  private async resolveCoords(
     orgId: string,
     agent: AgentRecord,
     model: string | undefined,
-  ): { provider: string; model: string } {
+  ): Promise<{ provider: string; model: string }> {
     const trimmed = model?.trim() ?? '';
     if (trimmed.includes('/')) {
       const slash = trimmed.indexOf('/');
       return { provider: trimmed.slice(0, slash), model: trimmed.slice(slash + 1) };
     }
-    const record = this.models.findById(orgId, agent.modelId);
+    const record = await this.models.findById(orgId, agent.modelId);
     const provider =
-      record === undefined ? undefined : this.providers.findById(orgId, record.providerId);
+      record === undefined ? undefined : await this.providers.findById(orgId, record.providerId);
     if (record === undefined || provider === undefined) {
       throw new AgentValidationException('agent model is not resolvable for dry run');
     }

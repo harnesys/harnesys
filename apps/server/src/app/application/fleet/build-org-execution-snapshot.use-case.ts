@@ -44,7 +44,7 @@ export class BuildOrgExecutionSnapshotUseCase {
       createdAt: source.createdAt,
       updatedAt: source.updatedAt,
     }));
-    const providerRows = this.providers.list(orgId);
+    const providerRows = await this.providers.list(orgId);
     const providers: ProviderSnapshot[] = providerRows.map((provider) => ({
       id: provider.id,
       orgId: provider.orgId,
@@ -57,8 +57,12 @@ export class BuildOrgExecutionSnapshotUseCase {
       createdAt: provider.createdAt,
       updatedAt: provider.updatedAt,
     }));
-    const models = providerRows.flatMap((provider) =>
-      this.models.listByProvider(orgId, provider.id).map((model) => ({
+    const models = (
+      await Promise.all(
+        providerRows.map((provider) => this.models.listByProvider(orgId, provider.id)),
+      )
+    ).flatMap((rows) =>
+      rows.map((model) => ({
         id: model.id,
         providerId: model.providerId,
         name: model.name,

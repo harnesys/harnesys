@@ -29,11 +29,11 @@ export async function resolveAgentAndModel(
   if (!agent.modelId) {
     throw new ThreadValidationException('agent has no model');
   }
-  const model = deps.models.findById(deps.orgId, agent.modelId);
+  const model = await deps.models.findById(deps.orgId, agent.modelId);
   if (!model) {
     throw new ThreadValidationException('model not found');
   }
-  const provider = deps.providers.findById(deps.orgId, model.providerId);
+  const provider = await deps.providers.findById(deps.orgId, model.providerId);
   if (!provider) {
     throw new ThreadValidationException('provider not found');
   }

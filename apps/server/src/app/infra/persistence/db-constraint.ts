@@ -25,3 +25,8 @@ export function isForeignKeyViolation(error: unknown): boolean {
   const code = codeOf(error);
   return code === POSTGRES_FOREIGN_KEY_VIOLATION || code === SQLITE_FOREIGN_KEY_VIOLATION;
 }
+
+export function isDatabaseBusy(error: unknown): boolean {
+  const code = codeOf(error);
+  return code === 'SQLITE_BUSY' || code === 'SQLITE_BUSY_SNAPSHOT';
+}

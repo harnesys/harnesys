@@ -91,7 +91,7 @@ export class RedispatchIssueUseCase {
     const effective = resolveEffectiveProfile({
       issueRuleProfileId: target.executionProfileId,
       agentProfileId: agent.executionProfileId ?? null,
-      orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
+      orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
     const cleared = await this.issues.update(orgId, issue.id, {
       assigneeAgentId: target.agentId,

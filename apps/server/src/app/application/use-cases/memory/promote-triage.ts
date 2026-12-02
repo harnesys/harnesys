@@ -13,7 +13,7 @@ import type { PromotionCandidate } from '../../../domain/agent/agent-memory.port
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import type { AgentModelCoords } from './consolidate-thread-model.ts';
 
-export type DecisionModelCoordsResolver = () => AgentModelCoords | undefined;
+export type DecisionModelCoordsResolver = () => Promise<AgentModelCoords | undefined>;
 
 export type PromoteCandidate = PromotionCandidate;
 
@@ -25,26 +25,28 @@ export interface PromoteVerdict {
 
 export const NO_DECISION_MODEL_REASON = 'no decision model — all candidates promoted';
 
-export function findDecisionModelCoords(input: {
+export async function findDecisionModelCoords(input: {
   orgId: string;
   providers: LlmProviderPort;
   models: LlmModelPort;
   decisionModelId?: string | undefined;
-}): AgentModelCoords | undefined {
+}): Promise<AgentModelCoords | undefined> {
   if (input.decisionModelId) {
-    const pinned = input.models.findById(input.orgId, input.decisionModelId);
-    const provider = pinned ? input.providers.findById(input.orgId, pinned.providerId) : undefined;
+    const pinned = await input.models.findById(input.orgId, input.decisionModelId);
+    const provider = pinned
+      ? await input.providers.findById(input.orgId, pinned.providerId)
+      : undefined;
     if (pinned && provider && pinned.kind === 'decision') {
       return { provider: provider.name, model: pinned.name, modelId: pinned.id };
     }
   }
-  for (const provider of input.providers.list(input.orgId)) {
+  for (const provider of await input.providers.list(input.orgId)) {
     if (!provider.enabled || !isDriver(provider.driver)) {
       continue;
     }
-    const model = input.models
-      .listByProvider(input.orgId, provider.id)
-      .find((m) => m.kind === 'decision');
+    const model = (await input.models.listByProvider(input.orgId, provider.id)).find(
+      (m) => m.kind === 'decision',
+    );
     if (!model) {
       continue;
     }

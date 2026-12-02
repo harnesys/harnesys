@@ -21,9 +21,9 @@ export class UpdateProviderModelUseCase {
     private readonly models: LlmModelPort,
   ) {}
 
-  execute(request: UpdateProviderModelRequest): ProviderModelPublic {
-    const provider = requireProvider(this.providers, request.orgId, request.providerId);
-    requireModel(this.models, request.orgId, request.providerId, request.modelId);
+  async execute(request: UpdateProviderModelRequest): Promise<ProviderModelPublic> {
+    const provider = await requireProvider(this.providers, request.orgId, request.providerId);
+    await requireModel(this.models, request.orgId, request.providerId, request.modelId);
     const patch: { name?: string; kind?: string; metadata?: unknown } = {};
     if (request.name !== undefined) {
       const name = request.name.trim();
@@ -42,7 +42,7 @@ export class UpdateProviderModelUseCase {
     if (request.metadata !== undefined) {
       patch.metadata = request.metadata;
     }
-    const updated = this.models.update(request.orgId, request.modelId, patch);
+    const updated = await this.models.update(request.orgId, request.modelId, patch);
     return toModelPublic(updated, provider.driver);
   }
 }

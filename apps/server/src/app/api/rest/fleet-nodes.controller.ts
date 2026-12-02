@@ -17,8 +17,8 @@ export class FleetNodesController {
 
   @Post(':nodeId/disconnect')
   @HttpCode(204)
-  disconnect(@OrgIdHeader() orgId: string, @Param('nodeId') nodeId: string): void {
-    this.disconnectNode.execute({ orgId, nodeId });
+  async disconnect(@OrgIdHeader() orgId: string, @Param('nodeId') nodeId: string): Promise<void> {
+    await this.disconnectNode.execute({ orgId, nodeId });
   }
 
   @Post(':nodeId/rotate')

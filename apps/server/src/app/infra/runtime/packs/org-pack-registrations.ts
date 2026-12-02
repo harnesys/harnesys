@@ -133,6 +133,7 @@ function imageRegistration(ctx: WireOrgPackContext) {
         orgId: ctx.deps.orgId,
         providers,
         models,
+        catalog: ctx.deps.catalog,
         secrets,
         attachments,
       }),

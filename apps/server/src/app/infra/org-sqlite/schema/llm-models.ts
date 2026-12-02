@@ -4,6 +4,7 @@ export const llmModelsTable = sqliteTable(
   'llm_models',
   {
     id: text('id').primaryKey(),
+    orgId: text('org_id').notNull(),
     providerId: text('provider_id')
       .notNull()
       .references(() => llmProvidersTable.id),

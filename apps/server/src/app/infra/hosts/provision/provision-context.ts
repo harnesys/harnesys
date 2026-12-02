@@ -46,12 +46,12 @@ export interface ProvisionRunState {
   nodeId: string | null;
 }
 
-export function resolveNodeId(context: ProvisionStepContext): string | null {
+export async function resolveNodeId(context: ProvisionStepContext): Promise<string | null> {
   return (
-    context.nodes.findByName(context.orgId, context.connection.name)?.id ??
-    context.hub
-      .listPresence(context.orgId)
-      .find((node) => node.name === context.connection.name && node.role === 'worker')?.id ??
+    (await context.nodes.findByName(context.orgId, context.connection.name))?.id ??
+    (await context.hub.listPresence(context.orgId)).find(
+      (node) => node.name === context.connection.name && node.role === 'worker',
+    )?.id ??
     null
   );
 }
