@@ -1,4 +1,5 @@
 import type {
+  AgentsTable,
   ThreadAgentsTable,
   ThreadMessageQueueTable,
   ThreadsTable,
@@ -175,6 +176,7 @@ export async function seedDatabase(
   const oldIso = new Date(now - STALE_UPDATED_AGE_MS).toISOString();
   const activeLeaseUntil = new Date(now + 600_000).toISOString();
   const expiredLeaseUntil = new Date(now - 60_000).toISOString();
+  const agentRows: AgentsTable[] = [];
   const threadRows: ThreadInsert[] = [];
   const runRows: RunInsert[] = [];
   const threadAgentRows: ThreadAgentsTable[] = [];
@@ -182,6 +184,24 @@ export async function seedDatabase(
   for (let index = 0; index < agents; index += 1) {
     const agentId = `agent-${index}`;
     const threadId = threadIdOf(index);
+    agentRows.push({
+      org_id: ORG_ID,
+      id: agentId,
+      name: `Bench Agent ${index}`,
+      role: 'coder',
+      instructions: 'Benchmark agent',
+      model: 'bench-model',
+      config: '{}',
+      budget_usd_daily: null,
+      level: 'top',
+      parent_id: null,
+      department_id: null,
+      placement: '{}',
+      execution_profile_id: null,
+      status: 'active',
+      created_at: iso,
+      updated_at: iso,
+    });
     threadRows.push(threadRow(threadId, iso));
     runRows.push(
       runRow({
@@ -332,11 +352,36 @@ export async function seedDatabase(
   }
   queueRows.push(queueRow(999, oldIso, iso));
 
-  await db.insertInto('threads').values(threadRows).execute();
-  await db.insertInto('runs').values(runRows).execute();
-  await db.insertInto('thread_agents').values(threadAgentRows).execute();
-  await db.insertInto('event_claims').values(claimRows).execute();
-  await db.insertInto('thread_message_queue').values(queueRows).execute();
+  await db
+    .insertInto('agents')
+    .values(agentRows)
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await db
+    .insertInto('threads')
+    .values(threadRows)
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await db
+    .insertInto('runs')
+    .values(runRows)
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await db
+    .insertInto('thread_agents')
+    .values(threadAgentRows)
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await db
+    .insertInto('event_claims')
+    .values(claimRows)
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await db
+    .insertInto('thread_message_queue')
+    .values(queueRows)
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
 
   return {
     getRun: runIdOf(0),
