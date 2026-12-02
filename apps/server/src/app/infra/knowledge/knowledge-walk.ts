@@ -3,6 +3,7 @@ import { basename, extname, join, relative, resolve, sep } from 'node:path';
 import type { Ignore } from 'ignore';
 import { KNOWLEDGE_MAX_SIZE_BYTES, KNOWLEDGE_TEXT_EXTS } from '../../../const.ts';
 import { KnowledgeValidationException } from '../../domain/knowledge/knowledge.error.ts';
+import { truncateMilliseconds } from './knowledge-mtime.ts';
 import {
   entrySkipReason,
   type GitIgnoreLayer,
@@ -168,7 +169,7 @@ async function classifyFile(input: {
     return undefined;
   }
   const sizeBytes = info.size;
-  const mtimeMs = info.mtimeMs;
+  const mtimeMs = truncateMilliseconds(info.mtimeMs);
   if (!KNOWLEDGE_TEXT_EXTS.has(extname(input.absPath).toLowerCase())) {
     return {
       kind: 'skip',

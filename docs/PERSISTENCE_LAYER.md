@@ -663,14 +663,202 @@ deploys the new stack empty, and imports the file with one command:
    beside it holding `DATABASE_URL`. If the target org was created in step 3, `--replace` clears it
    before writing. The script imports the rows through the same logical reader, verifies per-table
    counts, and prints the report. It is not part of the CLI, the app image, or the release.
-5. Sign in again, re-enter integration secrets, re-issue node tokens, re-register workers. Identity
-   sessions, fleet tokens, and secrets are not imported.
+5. Sign in again and re-issue node tokens. Identity sessions and fleet tokens are not imported.
+   Integration `secrets` do move as ciphertext: they decrypt only when the target uses the same
+   `master.key`/`HARNESYS_MASTER_KEY`. Without that key, re-enter the affected values.
 
 The one-off import is idempotent per org: it refuses a non-empty target unless `--replace` is
 passed, and
 `--replace` clears the org's rows in one transaction before writing. There is no migration tool for
 the other direction; the old instance keeps its files and stays the rollback until the import report
 is accepted.
+
+### 10.1.1 Cutover dry run: real dev home to Postgres (2026-12-02)
+
+Measured on a copy of `~/.harnesys-dev`; source org `cafdba2c-a20b-49aa-9fb9-0031f530f697`
+("Test"), source `org.db` 122,236,928 bytes. The live stand was not modified. The copy used
+`rsync -a --exclude '*.sock' --exclude '*-wal' --exclude '*-shm' --exclude '.DS_Store'`, then
+every `*.db` was replaced by a read-only `sqlite3 -readonly "$SOURCE" ".backup '$COPY'"` snapshot,
+so the copy contains committed WAL data without copying sidecars.
+
+Drain before taking the snapshot: stop starting new work, wait for `runs` in `queued`, `running`,
+`needs_input`, or `waiting`, then stop the old server. There is no separate drain endpoint; the
+check is read-only:
+
+```
+sqlite3 -readonly "$ORG_DB" "select status, count(*) from runs group by status;"
+```
+
+Taking a snapshot while runs are active is not a cutover backup. The live stand was left running for
+this dry run; before the snapshot its `runs` table had `completed=8`, `failed=1`,
+`needs_input=1`, and no `queued`/`running` row, so no active run was cut. A real cutover still
+stops the old server before taking the final snapshot.
+
+Preflight on the copied `org.db` (read-only; all three checks below are stop conditions):
+
+```
+sqlite3 -readonly "$ORG_DB" "PRAGMA integrity_check; PRAGMA foreign_key_check;"
+sqlite3 -readonly "$ORG_DB" "SELECT count(*) FROM addons;"
+sqlite3 -readonly "$ORG_DB" \
+  "SELECT m.source_id FROM source_materializations m
+   LEFT JOIN sources s ON s.org_id = m.org_id AND s.id = m.source_id
+   WHERE s.id IS NULL;"
+sqlite3 -readonly "$ORG_DB" \
+  "SELECT 'browser_login_attempts', count(*) FROM browser_login_attempts
+   WHERE org_id IS NULL OR org_id <> '$ORG_ID';"
+```
+
+This home failed the preflight with three findings. They are source data decisions, not import
+bugs, and this runbook does not delete them automatically:
+
+| Finding | Count | Evidence |
+|---|---|---|
+| Legacy `addons` row (`starter`, old add-on system) | 1 | `org-artifact-validation.ts:61-71` refuses to drop it |
+| `source_materializations` row for a missing source (`d31d7a58-dc50-41e3-9d6c-3ab0f7b9afaf`) | 1 | Postgres FK `source_materializations_source_fkey` rejects it |
+| `browser_login_attempts` rows with `org_id = ''` | 6 | now rejected by `org-artifact-reader.ts:108-122` instead of being silently skipped |
+
+For this dry run the rows were copied to sidecar JSON files, then removed from the **copy only**
+(`legacy-addons-row.json`, `quarantine-source-materialization.json`,
+`quarantine-browser-login-attempts.json`). That is a diagnostic step, not a production procedure.
+The owner must decide whether to discard, re-create, or archive each row before a real cutover.
+
+Database and import:
+
+```
+psql "$PG_ADMIN_URL" -c 'DROP DATABASE IF EXISTS harnesys_cutover;'
+psql "$PG_ADMIN_URL" -c 'CREATE DATABASE harnesys_cutover;'
+export DATABASE_URL='postgres://harnesys:...@127.0.0.1:55432/harnesys_cutover'
+bun scripts/oneoff/restore-org-sqlite.ts --file "$ORG_DB" --org "$ORG_ID"
+```
+
+Measured report after the three preflight rows were quarantined: `rows=28943`, `tables=63`,
+`skippedArtifactTables=[addons, connector_agents, connector_bindings, connector_deliveries,
+connector_inbox, connectors, integration_events, integration_oauth_sessions, integrations]`. The
+import is one transaction; agents were table 10 and runs table 57, so `agents` precedes `runs`.
+The source had no non-null `threads.parent_thread_id` or `issues.parent_issue_id`; the
+self-reference path was therefore exercised only by the zero-row case.
+
+| Table | Source | Postgres target | Note |
+|---|---:|---:|---|
+| `orgs` | 1 | 1 | id and name preserved |
+| `nodes` | 1 | 1 | relay `a80269fa-bbc8-48c3-b77d-2333b4cd64a1` |
+| `agents` | 6 | 6 | imported before `runs` |
+| `threads` | 2 | 2 | |
+| `runs` | 10 | 10 | |
+| `run_events` | 11,931 | 11,931 | |
+| `org_audit` | 12,747 | 12,747 | |
+| `usage` | 3,607 | 3,607 | |
+| `secrets` | 27 | 27 | ciphertext only |
+| `sources` | 2 | 2 | |
+| `source_materializations` | 3 | 2 | 1 orphan quarantined |
+| `knowledge_chunks` | 30 | 30 | embeddings preserved as `bytea`/BLOB |
+| `knowledge_vectors` | 0 | 0 | Postgres-only, intentionally not exported |
+| `addons` | 1 | 0 | legacy table quarantined |
+| `browser_login_attempts` | 6 | 0 | rows outside the org quarantined |
+
+Server boot on the copy (node-local `config.json`, `master.key`, add-on data, sources):
+
+```
+cd apps/server
+HARNESYS_HOME="$CUTOVER_HOME" STORAGE=postgres DATABASE_URL="$DATABASE_URL" \
+  SERVER_PORT=48044 OWNER_PASSWORD='...' bun src/main.ts
+curl -fsS http://127.0.0.1:48044/api/health
+```
+
+`/api/health` returned 200 with `storageMode=postgres` and every storage group `available`. With a
+session token and `X-Org-Id: $ORG_ID`:
+
+- `GET /api/orgs/$ORG_ID/threads` returned both threads; `GET .../agents` returned all 6 agents.
+- `GET .../addons` returned the 16 `org_addons` rows; `GET .../active-host` returned the imported
+  relay; `GET .../sources` returned both sources.
+- `PATCH /api/orgs/$ORG_ID` with `{"name":"Test Cutover"}` changed the Postgres `orgs` row and the
+  list read it back; patching back to `Test` restored it. This is the mutating route check.
+- `GET /api/orgs/$ORG_ID/threads/$THREAD_ID/runs/$RUN_ID/subtree` returned the imported run events
+  (run `e3985aca-2b29-4a58-847b-8c2681a154d6`).
+- `SecretStoreAdapter` decrypted `secret:DeepSeek`, `secret:Openrouter`, and
+  `secret:Alibaba-TokenPlan` from the source `org.db` and from Postgres to identical values
+  (35, 73, and 115 bytes); a temporary secret written to Postgres decrypted correctly and was
+  deleted afterwards.
+- `GET .../addons/harnesys.scheduler/r/schedules` returned 11 schedules from
+  `data/orgs/$ORG_ID/addons/harnesys.scheduler/data.db`; the file had 11 `instances` and 13
+  `schedule_state` rows. Add-on `data.db` files remain outside the org database.
+
+The import created no `org.db`: `find "$CUTOVER_HOME" -name org.db` still lists only the copied
+SQLite files, and the Postgres path never writes one (`org-db.adapter.ts:100-124`).
+
+Knowledge reindex:
+
+```
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "X-Org-Id: $ORG_ID" \
+  http://127.0.0.1:48044/api/orgs/$ORG_ID/sources/$SOURCE_ID/knowledge/reindex
+curl -H "Authorization: Bearer $TOKEN" -H "X-Org-Id: $ORG_ID" \
+  http://127.0.0.1:48044/api/orgs/$ORG_ID/sources/$SOURCE_ID/knowledge/index-state
+curl -H "Authorization: Bearer $TOKEN" -H "X-Org-Id: $ORG_ID" \
+  "http://127.0.0.1:48044/api/orgs/$ORG_ID/sources/$SOURCE_ID/knowledge/search?query=zephyrcutoveralpha"
+```
+
+Measured with a two-file fixture source after import: index-state `processed=2 total=2
+status=idle`, Postgres `knowledge_chunks=2`, `knowledge_vectors=2`, vector dimension 2048,
+`model_ref=Openrouter/nvidia/nemotron-3.5-embed-1b:free`; search returned both fixture documents
+with scores 0.58 and 0.51. The imported source `14ab3317-148a-4243-87fe-cd1a11eab509` had 30
+chunks and 0 vectors after import, as expected. Its reindex requires its original project path to
+be reachable on the target host; mount or copy that path, then run the same `POST`. The fixture
+source was deleted afterwards with `DELETE .../sources/$SOURCE_ID` (204), returning the org to the
+imported counts. The mtime write path stores integer milliseconds (`knowledge-mtime.ts`,
+`knowledge-file-store.ts:72-95`); fractional `stat.mtimeMs` previously failed the Postgres
+`bigint` column.
+
+Backup and restore:
+
+```
+curl -H "Authorization: Bearer $TOKEN" -H "X-Org-Id: $ORG_ID" \
+  http://127.0.0.1:48044/api/orgs/$ORG_ID/backup -o cutover-backup.tar.gz
+tar -xzf cutover-backup.tar.gz -C backup
+sqlite3 -readonly backup/org.db "PRAGMA integrity_check; PRAGMA foreign_key_check;"
+```
+
+Measured artifact: 3,346,695 bytes; `org.db` 16,052,224 bytes with manifest sha256
+`b3a1dc189b229f8c6c386e9003722e886f539b152b5a8236b060d323e5696659`; `data.tgz` 796,784 bytes;
+`PRAGMA integrity_check=ok`, `foreign_key_check` empty; 1 org, 2 threads, 10 runs, 6 agents,
+27 secrets, 30 chunks, 2 sources, 2 materializations, 0 legacy `addons`, and no
+`knowledge_vectors` table. Restore into a fresh `harnesys_cutover_restore` database returned 201;
+per-table counts matched the artifact for every org table, including `run_events=11931` and
+`org_audit=12747`. The key run, thread, secrets, and `org_addons` rows were present; secrets
+decrypted to the same values; the restored `harnesys.scheduler` `data.db` had 11 instances and 13
+state rows. Restarting the server after restore registered the add-on route (before restart the
+same route returned 404, after restart 200 with 11 schedules).
+
+The same archive was accepted by the SQLite import path: a fresh `STORAGE=sqlite` home with a
+copied `config.json` (host identity) and `master.key`, `POST /api/orgs/restore` returned 201,
+`org.db` integrity was `ok`, and threads/runs/agents/secrets/chunks counters matched. Copy
+`config.json` before restoring on the same host, otherwise the restored node name collides with
+`nodes_org_name_unique`.
+
+Master key and rollback:
+
+- Carry `~/.harnesys/<home>/master.key` or set the same 32-byte `HARNESYS_MASTER_KEY` on the
+  target. The backup archive does not contain the key; without it the 27 imported `secrets` are
+  opaque and must be re-entered. Back it up separately from the org archive.
+- Add-on state lives at `data/orgs/<orgId>/addons/<addonId>/data.db` (and `files/`, `logs/`).
+  It is included in `data.tgz`; a filesystem volume backup must copy the same directory. Add-on
+  packages themselves stay in the repository `add-ons/` tree or the host `addons/` package store.
+- Rollback is the old SQLite instance, kept untouched with its `org.db` and `data/` directory.
+  Stop the Postgres server, start the old stand without `DATABASE_URL`/with `STORAGE=sqlite`, and
+  point it at the old `HARNESYS_HOME`. There is no reverse migration; the logical archive can also
+  be restored into SQLite, as measured above. Do not delete the old home until the import report
+  and a read/write check are accepted.
+
+Known cutover blockers and residual risks from this run:
+
+- The legacy `addons` row, orphan `source_materializations` row, and six unscoped
+  `browser_login_attempts` rows block a clean import until the owner decides how to dispose of
+  them. The import must not be changed to skip these silently.
+- Restoring to a host with a different `config.json` host id can fail with
+  `node already enrolled or name taken` (`nodes_org_name_unique`). Either reuse the source host
+  identity for the restore, or decide how the old relay node is renamed/replaced.
+- A failed SQLite restore left a zero-row `org.db` in the test home; the next restore failed with
+  409 until it was removed manually. The successful restore path above returned 201 and produced a
+  valid `org.db`.
 
 ### 10.2 Dokploy: an existing SQLite instance on a host that already runs Postgres
 

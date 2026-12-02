@@ -112,6 +112,14 @@ function selectArtifactRows(
 ): Array<Record<string, unknown>> {
   const quoted = quoteSqlIdentifier(table.name);
   if (table.sqliteColumns.includes('org_id')) {
+    const stray = artifact
+      .query(`SELECT COUNT(*) AS count FROM ${quoted} WHERE org_id IS NULL OR org_id <> ?`)
+      .get(sourceOrgId) as { count: number } | null;
+    if ((stray?.count ?? 0) > 0) {
+      throw new OrgBackupInvalidException(
+        `table ${table.name} contains ${stray?.count ?? 0} rows outside org ${sourceOrgId}`,
+      );
+    }
     return artifact.query(`SELECT * FROM ${quoted} WHERE org_id = ?`).all(sourceOrgId) as Array<
       Record<string, unknown>
     >;

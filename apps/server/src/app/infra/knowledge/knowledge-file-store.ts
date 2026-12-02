@@ -2,6 +2,7 @@ import type { KnowledgeFileStatus, KnowledgeFilesByStatus } from '@harnesys/stud
 import { deleteChunksForUri } from './knowledge-chunk-store.ts';
 import type { OrgExecutor } from './knowledge-index-settings.ts';
 import type { KnowledgeFileRecord, UpsertKnowledgeFileInput } from './knowledge-index-types.ts';
+import { truncateMilliseconds } from './knowledge-mtime.ts';
 
 export async function listFiles(
   executor: OrgExecutor,
@@ -68,6 +69,10 @@ export async function upsertFile(
   orgId: string,
   input: UpsertKnowledgeFileInput,
 ): Promise<void> {
+  const mtimeMs =
+    input.mtimeMs === undefined || input.mtimeMs === null
+      ? null
+      : truncateMilliseconds(input.mtimeMs);
   await executor
     .insertInto('knowledge_files')
     .values({
@@ -76,7 +81,7 @@ export async function upsertFile(
       uri: input.uri,
       status: input.status,
       skip_reason: input.skipReason ?? null,
-      mtime_ms: input.mtimeMs ?? null,
+      mtime_ms: mtimeMs,
       size_bytes: input.sizeBytes ?? null,
       content_hash: input.contentHash ?? null,
       chunk_count: input.chunkCount ?? 0,
@@ -87,7 +92,7 @@ export async function upsertFile(
       conflict.columns(['org_id', 'source_id', 'uri']).doUpdateSet({
         status: input.status,
         skip_reason: input.skipReason ?? null,
-        mtime_ms: input.mtimeMs ?? null,
+        mtime_ms: mtimeMs,
         size_bytes: input.sizeBytes ?? null,
         content_hash: input.contentHash ?? null,
         chunk_count: input.chunkCount ?? 0,

@@ -119,6 +119,22 @@ function numberToPostgres(value: unknown, column: PgColumnMeta): PostgresBinding
   throw new TypeError(`column ${column.name} expected a number`);
 }
 
+function bigintToPostgres(value: unknown, column: PgColumnMeta): PostgresBinding {
+  if (typeof value === 'bigint') {
+    return value.toString();
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(Math.trunc(value));
+  }
+  if (typeof value === 'string' && /^[+-]?\d+$/.test(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+    return String(Math.trunc(Number(value)));
+  }
+  throw new TypeError(`column ${column.name} expected an integer`);
+}
+
 function defaultToPostgres(value: unknown, column: PgColumnMeta): PostgresBinding {
   if (
     typeof value === 'string' ||
@@ -141,7 +157,7 @@ const POSTGRES_DECODERS: Readonly<Record<string, Decoder>> = {
   jsonb: jsonToPostgres,
   'timestamp with time zone': timestampToPostgres,
   'timestamp without time zone': timestampToPostgres,
-  bigint: numberToPostgres,
+  bigint: bigintToPostgres,
   integer: numberToPostgres,
   smallint: numberToPostgres,
   numeric: numberToPostgres,
