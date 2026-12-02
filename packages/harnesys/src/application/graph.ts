@@ -2169,7 +2169,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         appendAssistantNote(
           st,
           lastMsg,
-          `Background spawns started (they keep running independently; each one reports back here when it settles):\n${JSON.stringify(spawned)}`,
+          `Background spawns started (they keep running independently; each settle report enters this thread as a steering message and wakes a new run — do not call wait or poll for them):\n${JSON.stringify(spawned)}`,
         );
       }
       clearQueuedSpawns(st);

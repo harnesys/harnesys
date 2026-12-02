@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { SPAWN_ITEM_LIMIT } from '../../constants.ts';
 import type { RunToolControl, ToolContext } from '../../ports/tools.ts';
-import { spawnAgentTool } from './spawn-agents-tool.ts';
+import { SPAWN_TOOL_DESCRIPTION, spawnAgentTool } from './spawn-agents-tool.ts';
 
 const deps = {
   agents: {
@@ -165,5 +165,14 @@ describe('agents_spawn tool', () => {
     expect(Object.keys(schema.properties.calls.items.properties)).not.toInclude('background');
     expect(tool.description).not.toContain('agents_wait');
     expect(tool.description).toContain('fire-and-forget');
+  });
+
+  test('description routes the parent to steering and forbids waiting or polling', () => {
+    const description = spawnAgentTool(deps).description;
+    expect(description).toBe(SPAWN_TOOL_DESCRIPTION);
+    expect(description).toContain('steering message');
+    expect(description).toContain('Never call wait or sleep for a child');
+    expect(description).toContain('cannot observe a subagent');
+    expect(description).toContain('End your turn or continue independent work instead of polling');
   });
 });

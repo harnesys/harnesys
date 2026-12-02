@@ -60,7 +60,7 @@ Recurring and event-driven runs are trigger instances: installed add-ons provide
 - Instances created by an add-on from its own config (repo events, mail, chat feeds) are listed by `automation_list`; edit their scripts and config with `automation_update`.
 - Kind-specific operations (`status`, `test`, `deliveries`, `rotate_secret` and similar) are actions declared by the trigger kind: discover them with `automation_kind_list`/`automation_get` and invoke them with `automation_action`. Do not expect add-on-specific trigger tools; the `automations` pack is the single surface.
 - **Event subscriptions** sit next to schedules and need no add-on: read the catalog with `automation_events` (names are `namespace:domain:event` — `platform:issues:*`, `platform:runs:failed`, plus declared add-on events like `harnesys.scheduler:schedules:missed`), then `automation_create` without `addonId`/`kind` with `config { events: "comma-separated glob patterns", filters? }` and a thread target (wakes with the event payload; busy → queued) or a notify target (`channel` + `recipient` instead of `threadId`: `inbox`, `telegram`, `email`, `webhook`). `automation_fires` shows the 7-day journal: outcome `fired`/`queued`/`notified`/`script-only`/`failed`/`suppressed` with the reason.
-- `wait` joins work inside one run (a fan-out result, a dispatched issue this run acts on, a one-off `wait(delayMs)`); it exists only on top-level runs — a sandboxed delegate cannot park. To react when an external event happens, create the trigger targeting this thread and end the turn — the fire wakes a new run. Automations are for recurring or next-session fires.
+- `wait` joins work inside one run (a `map` fan-out result, a dispatched issue this run acts on, a one-off `wait(delayMs)`) and is never a way to await a spawned child: the child's settle report enters the thread as a steering message, and a parked run holds it until the wait resolves. It exists only on top-level runs — a sandboxed delegate cannot park. To react when an external event happens, create the trigger targeting this thread and end the turn — the fire wakes a new run. Automations are for recurring or next-session fires.
 
 ## Delegate
 
@@ -71,7 +71,7 @@ Spawn (delegation):
 - Resolve the target from `agents_list` first; `agentId` must be an exact id, unique prefix (8+ chars), or name. Ambiguous or unknown fails.
 - Provide complete input in `{ messages: [{ role: "user", content: "..." }] }` format. Children run sandboxed: no user asks, no approval-gated tools, no spawning further children, no `control:interrupt`/`wait`/`map`, and no `plan_*`/`pin_*` writes. The full allow/deny list is in `agent-creator` §5 and the `harnesys-system` runtime reference.
 - Children cannot answer asks: their budget needs `policy: "error"`, and their definitions must not enable the `agents` pack.
-- Spawns always run in background: the call returns started handles immediately; a settling child posts a report into this thread and wakes a new run — end the turn after spawning. Full child output comes from `agents_status` (`spawnId`, `output: true`).
+- Spawns always run in background: the call returns started handles immediately; a settling child's report enters this thread as a steering message and wakes a new run — end the turn after spawning (or continue independent work); never call `wait`, sleep or poll for a child. Full child output comes from `agents_status` (`spawnId`, `output: true`).
 
 Handoff (ownership transfer):
 
@@ -110,4 +110,5 @@ Track execution with the plan pack: each step names an owner and exit criteria; 
 | Binding triggers with divergent workspaces to one thread | Instances on one thread must share the same workspace (or none); the host rejects the create with 422 |
 | Polling another thread with repeated `threads_history` calls | `threads_wake` with a stable `dedupKey` (or an event subscription); the queue delivers without interrupting |
 | Parking a run in `wait` to learn when an external event happens | Create the trigger/subscription targeting this thread and end the turn — the fire wakes a new run |
+| Sleeping or polling in `wait` for spawned children | End the turn or continue independent work; each settle report steers in and wakes a new run — `wait` cannot observe a child |
 | Changing the workspace without verifying afterwards | Run the verify list above |

@@ -38,7 +38,7 @@ No settings. No permission gate. Always required for a functioning agent.
 |---|---|
 | `ask_user` | Ask the human a question and park the run until the reply. |
 | `map` | Queue a fan-out over a JSON array (max 32) for the graph `control:map` node; per-item template with `$item`/`$index`. A worker is a text-only model call: it sees only its item text plus the shared `instruction` — no thread history, no fan-out goal, no tools (a tool call fails that item). Items must be self-contained tasks; shared goal/context belongs in `instruction`. |
-| `wait` | Park the run until a wall-clock delay (1 ms–7 d) or until a signal settles (`signal: 'issue:<id>'`); optional `timeoutMs` bounds a signal wait (default 30 min). Top-level runs only — sandboxed delegates have no `wait`. A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
+| `wait` | Park the run on a timer (1 ms–7 d) or a signal (`signal: 'issue:<id>'`); optional `timeoutMs` bounds a signal wait (default 30 min). Never for a spawned child — its settle report is a steering message, and a parked run holds it until the wait resolves. Top-level runs only — sandboxed delegates have no `wait`. A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
 
 `core` also adds the `core-tools` tail note explaining when to use `map`, `wait`, `ask_user`.
 
@@ -132,7 +132,7 @@ Forbidden on subagents.
 | `agents_list` | List agents with id, name, role, packs, skills, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions by default; the full instructions arrive when the filter isolates one agent or with `verbose: true`. |
 | `agents_create` | Create a standalone top-level agent; omitted graph → default ReAct graph, omitted budget → `{ maxSteps: 50, policy: "ask" }`. Echoes `model` as `{ provider, model, effort? }`. |
 | `agents_create_subagent` | Create a one-shot delegate under the caller (no user, no `agents` pack). |
-| `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and report into the thread when they settle; per-call `budget` and `permissions`. A child that hits an `ask` gate settles with `delegated_ask` naming the tool and operation. |
+| `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and their settle reports enter the thread as steering messages that wake a new run — never wait or poll for one; per-call `budget` and `permissions`. A child that hits an `ask` gate settles with `delegated_ask` naming the tool and operation. |
 | `agents_status` | Board of background subagents in this thread; no `spawnId` returns the cheap board, with `spawnId` one child detail (tail, `error`, `blocked`, effects, `toolUse`), and `output: true` is the only full-output collection path. |
 | `agents_send` | Steer a running background subagent; the text is applied at its next safe point. |
 | `agents_stop` | Stop a running background subagent; it cannot be revived. |

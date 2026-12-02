@@ -4,6 +4,7 @@ import { createAgentLifecycleTools } from './create-agent-lifecycle-tools.ts';
 import { createAgentsHandoffTool } from './create-agents-handoff-tool.ts';
 import { createAgentsTools } from './create-agents-tools.ts';
 import { createAgentsRunControlTools } from './run-control-tools.ts';
+import { SPAWN_TOOL_DESCRIPTION } from './spawn-agents-tool.ts';
 export interface AgentsCapabilityPorts {
   agents: AgentsCatalogPort;
 }
@@ -51,8 +52,7 @@ export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec
       },
       {
         name: 'agents_spawn',
-        description:
-          'Queue one-shot subcontracts: the graph then runs control:spawn. calls is [{ agentId, input, budget, permissions? }]. input is usually { messages: [{ role: "user", content: "<task>" }] }. Children always run fire-and-forget in the background: the call returns once they are started, each child reports back into this thread as a message when it settles, and that report wakes a new run of yours; end your turn after spawning. Children never ask questions back (permission/approval/input tools are denied in child context; a child that hits an ask gate settles as failed with error.code delegated_ask); pre-approve gates with per-call permissions, or provide everything upfront. Track the fleet with agents_status (board), drill into one child by spawnId, take its full output via agents_status output: true, steer with agents_send, stop with agents_stop. agentId accepts an exact id, a unique id prefix (8+ chars), or a name — unknown/ambiguous targets fail here with the agent list. Prefer agents_list (reuse) before agents_create. This is not the tool name control:spawn. Unavailable in placed/fleet runs (the call errors there).',
+        description: SPAWN_TOOL_DESCRIPTION,
       },
       {
         name: 'agents_status',

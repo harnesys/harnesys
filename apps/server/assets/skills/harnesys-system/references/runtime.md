@@ -51,7 +51,7 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 - `policy: "ask"`: on exhaustion the run parks with a budget interrupt and asks the owner to continue, extend or close.
 - `policy: "error"`: on exhaustion the run fails. This is forced for sandboxed runs: `map` workers and spawned delegates.
 - `map` workers inherit the parent budget with the policy forced to `error` (or `{ maxSteps: 50, policy: "error" }` when the parent has none). A worker is a text-only model call: one item plus the shared instruction, no thread history, no tools; a tool call fails that item.
-- `agents_spawn` children always run in background: the parent's turn ends after the spawn, and a settling child posts a report message into the parent thread, waking a new parent run; full output via `agents_status` (`spawnId`, `output: true`). Each spawn call must carry its own `budget`; nothing is inherited from the parent and nothing is split between siblings. A child can never exceed its parent's gates.
+- `agents_spawn` children always run in background: the parent ends its turn after the spawn (or continues independent work), and a settling child's report enters the parent thread as a steering message, waking a new parent run; the parent never calls `wait`, sleeps or polls for it. Full output via `agents_status` (`spawnId`, `output: true`). Each spawn call must carry its own `budget`; nothing is inherited from the parent and nothing is split between siblings. A child can never exceed its parent's gates.
 - Custom graphs with cycles require `maxSteps` or `deadlineMs`, otherwise validation fails with `graph has cycle but no budget.maxSteps/deadlineMs`.
 
 ## Fleet placement
@@ -61,12 +61,15 @@ A run does not have to execute on the server's own machine. An execution profile
 ## Waiting and signals
 
 `wait` joins work that must continue in this run: a `map` fan-out, a dispatched issue this
-run acts on the moment it settles, a one-time pause. To learn when something outside this
-run happens — a webhook, a schedule, another issue settling, any run failing, a spawned
-child settling — do not park: create a trigger or a platform subscription targeted at this
-thread, or spawn the child, then end the turn with plain text. The fire — or the child's
-settle report — starts a new run with the full thread history; on a busy thread it queues
-and delivers when that run finishes. Recipes: the `automations` and `agent-creator` skills.
+run acts on the moment it settles, a one-time pause. It can never observe a spawned child:
+a child is not a signal and its settlement does not wake a parked run. To learn when
+something outside this run happens — a webhook, a schedule, another issue settling, any run
+failing, a spawned child settling — do not park: create a trigger or a platform subscription
+targeted at this thread, or spawn the child, then end the turn with plain text. The fire —
+or the child's settle report, injected as a steering message — starts a new run with the
+full thread history; on a busy thread it queues and delivers when that run finishes, and a
+parked run holds it until the wait resolves. Recipes: the `automations` and `agent-creator`
+skills.
 
 `wait` parks the run without graph nodes; it resumes into the same loop step. Every wake returns the structured tool result `{ resumed: true, timedOut: boolean, cause: 'signal' | 'timer' | 'respond' }`: `signal` — the awaited signal settled; `timer` — the delay elapsed; `respond` — a human reply resumed the run.
 
