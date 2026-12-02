@@ -7,6 +7,7 @@ import type {
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { AddonTriggerInstancesTable } from '../persistence/schema/org-db.addons.ts';
 import type { OrgExecutor } from './org-executor.ts';
+import { orgIdOfTriggerInstanceKey, triggerInstanceKey } from './trigger-instance-key.ts';
 
 type TriggerInstancesRecord = Selectable<AddonTriggerInstancesTable>;
 
@@ -30,7 +31,7 @@ export class AddonTriggerInstanceStore {
       .selectFrom('addon_trigger_instances')
       .selectAll()
       .where('org_id', '=', orgId)
-      .where('id', '=', instanceId)
+      .where('id', '=', triggerInstanceKey(orgId, instanceId))
       .executeTakeFirst();
     return record === undefined ? null : toRow(record);
   }
@@ -38,7 +39,7 @@ export class AddonTriggerInstanceStore {
   async create(row: TriggerInstanceRow): Promise<TriggerInstanceRow> {
     const effective: TriggerInstanceRow = {
       ...row,
-      id: instanceKey(row.orgId, row.id),
+      id: triggerInstanceKey(row.orgId, row.id),
     };
     await this.db
       .insertInto('addon_trigger_instances')
@@ -88,7 +89,7 @@ export class AddonTriggerInstanceStore {
       .updateTable('addon_trigger_instances')
       .set(update)
       .where('org_id', '=', orgId)
-      .where('id', '=', instanceId)
+      .where('id', '=', triggerInstanceKey(orgId, instanceId))
       .execute();
   }
 
@@ -96,7 +97,7 @@ export class AddonTriggerInstanceStore {
     await this.db
       .deleteFrom('addon_trigger_instances')
       .where('org_id', '=', orgId)
-      .where('id', '=', instanceId)
+      .where('id', '=', triggerInstanceKey(orgId, instanceId))
       .execute();
   }
 
@@ -109,7 +110,7 @@ export class AddonTriggerInstanceStore {
   }
 
   async recordFire(instanceId: string, runKey: string, firedAt: number): Promise<boolean> {
-    const orgId = orgIdOfInstanceKey(instanceId);
+    const orgId = orgIdOfTriggerInstanceKey(instanceId);
     if (orgId === null) {
       return false;
     }
@@ -139,7 +140,7 @@ export class AddonTriggerInstanceStore {
         run_id: completion.runId ?? null,
       })
       .where('org_id', '=', completion.orgId)
-      .where('instance_id', '=', instanceKey(completion.orgId, completion.instanceId))
+      .where('instance_id', '=', triggerInstanceKey(completion.orgId, completion.instanceId))
       .where('run_key', '=', completion.runKey)
       .where('outcome', 'is', null)
       .execute();
@@ -159,7 +160,7 @@ export class AddonTriggerInstanceStore {
       .select(['instance_id', 'run_key', 'fired_at', 'outcome', 'reason', 'run_id'])
       .where('org_id', '=', orgId);
     if (instanceId !== undefined) {
-      query = query.where('instance_id', '=', instanceKey(orgId, instanceId));
+      query = query.where('instance_id', '=', triggerInstanceKey(orgId, instanceId));
     }
     const records = await query
       .orderBy('fired_at', 'desc')
@@ -192,14 +193,4 @@ function toRow(record: TriggerInstancesRecord): TriggerInstanceRow {
     createdAt: record.created_at,
     updatedAt: record.updated_at,
   };
-}
-
-export function instanceKey(orgId: string, instanceId: string): string {
-  const prefix = `${orgId}/`;
-  return instanceId.startsWith(prefix) ? instanceId : `${prefix}${instanceId}`;
-}
-
-export function orgIdOfInstanceKey(instanceId: string): string | null {
-  const separator = instanceId.indexOf('/');
-  return separator > 0 ? instanceId.slice(0, separator) : null;
 }

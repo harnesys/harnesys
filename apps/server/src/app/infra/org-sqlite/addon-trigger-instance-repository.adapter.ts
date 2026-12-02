@@ -8,8 +8,9 @@ import type {
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { AddonTriggerInstanceStore, orgIdOfInstanceKey } from './addon-trigger-instance.store.ts';
+import { AddonTriggerInstanceStore } from './addon-trigger-instance.store.ts';
 import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
+import { orgIdOfTriggerInstanceKey } from './trigger-instance-key.ts';
 
 @Injectable()
 export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceRepositoryPort {
@@ -62,7 +63,7 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
   }
 
   override async recordFire(instanceId: string, runKey: string, firedAt: number): Promise<boolean> {
-    const orgId = orgIdOfInstanceKey(instanceId);
+    const orgId = orgIdOfTriggerInstanceKey(instanceId);
     if (!orgId) {
       return false;
     }

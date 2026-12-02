@@ -14,6 +14,7 @@ import type {
   AddonTriggerScriptRunsTable,
 } from '../persistence/schema/org-db.addons.ts';
 import type { OrgExecutor } from './org-executor.ts';
+import { triggerInstanceKey } from './trigger-instance-key.ts';
 
 type ScriptRunRecord = Selectable<AddonTriggerScriptRunsTable>;
 type PendingPostRecord = Selectable<AddonTriggerPendingPostsTable>;
@@ -27,7 +28,7 @@ export class TriggerScriptRunStore {
       .values({
         id: crypto.randomUUID(),
         org_id: input.orgId,
-        instance_id: input.instanceId,
+        instance_id: triggerInstanceKey(input.orgId, input.instanceId),
         addon_id: input.addonId,
         stage: input.stage,
         run_id: input.runId,
@@ -49,7 +50,7 @@ export class TriggerScriptRunStore {
       .selectFrom('addon_trigger_script_runs')
       .selectAll()
       .where('org_id', '=', orgId)
-      .where('instance_id', '=', instanceId)
+      .where('instance_id', '=', triggerInstanceKey(orgId, instanceId))
       .orderBy('created_at', 'desc')
       .orderBy('id', 'desc')
       .limit(limit)
@@ -66,7 +67,7 @@ export class TriggerScriptRunStore {
       .values({
         run_id: input.runId,
         org_id: input.orgId,
-        instance_id: input.instanceId,
+        instance_id: triggerInstanceKey(input.orgId, input.instanceId),
         addon_id: input.addonId,
         cwd: input.cwd,
         post_json: input.postJson,
@@ -75,7 +76,7 @@ export class TriggerScriptRunStore {
       })
       .onConflict((oc) =>
         oc.columns(['org_id', 'run_id']).doUpdateSet({
-          instance_id: input.instanceId,
+          instance_id: triggerInstanceKey(input.orgId, input.instanceId),
           addon_id: input.addonId,
           cwd: input.cwd,
           post_json: input.postJson,
@@ -100,7 +101,7 @@ export class TriggerScriptRunStore {
     await this.db
       .deleteFrom('addon_trigger_pending_posts')
       .where('org_id', '=', orgId)
-      .where('instance_id', '=', instanceId)
+      .where('instance_id', '=', triggerInstanceKey(orgId, instanceId))
       .execute();
   }
 

@@ -189,7 +189,7 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
       }
     }
     return this.calls.triggerAction(orgId, row.addonId, {
-      instanceId,
+      instanceId: row.id,
       kind: row.triggerId,
       action: actionId,
       ...(input === undefined ? {} : { input }),
@@ -201,7 +201,7 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     return await this.scriptRunList.execute({
       orgId,
       addonId: row.addonId,
-      instanceId,
+      instanceId: row.id,
       limit,
     });
   }
@@ -220,7 +220,7 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     return await this.scriptTest.execute({
       orgId,
       addonId: row.addonId,
-      instanceId,
+      instanceId: row.id,
       body,
     });
   }
