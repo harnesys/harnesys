@@ -39,7 +39,7 @@ export class ExportOrgBackupUseCase {
       const staging = join(workDir, 'staging');
       mkdirSync(staging);
       const stagedDb = join(staging, 'org.db');
-      this.orgDb.snapshot(input.orgId, stagedDb);
+      await this.orgDb.snapshot(input.orgId, stagedDb);
       const stagedData = join(staging, 'data.tgz');
       const packed = await this.dataPack.pack(input.orgId, stagedData);
       const manifest: OrgBackupManifest = {

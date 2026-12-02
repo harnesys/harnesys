@@ -36,7 +36,11 @@ class FakeOrgDb extends OrgDbPort {
     this.renamed.push({ orgId, name });
   }
   async remove(): Promise<void> {}
-  snapshot(): void {}
+  async exists(): Promise<boolean> {
+    return false;
+  }
+  async snapshot(): Promise<void> {}
+  async restore(): Promise<void> {}
   teardown<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
     return Promise.resolve(work());
   }

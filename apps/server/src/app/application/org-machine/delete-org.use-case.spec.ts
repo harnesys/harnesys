@@ -69,7 +69,11 @@ class FailingTeardown extends OrgDbPort {
   async bootstrap(): Promise<void> {}
   async rename(): Promise<void> {}
   async remove(): Promise<void> {}
-  snapshot(): void {}
+  async exists(): Promise<boolean> {
+    return false;
+  }
+  async snapshot(): Promise<void> {}
+  async restore(): Promise<void> {}
   teardown<T>(): Promise<T> {
     return Promise.reject(new Error('teardown failed'));
   }
