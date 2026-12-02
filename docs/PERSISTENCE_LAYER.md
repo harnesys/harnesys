@@ -10,8 +10,9 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 ownership (section 11.23), P4.2b agents and departments (section 11.24), P4.2c providers,
 execution profiles and node presence (section 11.24a), P4.2d the Postgres runtime path
 (section 11.26), P4.2e fleet and relay persistence (section 11.27), knowledge Tier-3 persistence
-(section 11.28), and P4.2e memory persistence (section 11.29) are implemented on this branch,
-including the Postgres identity schema and `openIdentity`. P4, P5, P6, and later are proposals.
+(section 11.28), P4.2e memory persistence (section 11.29), and P5 release verification
+(section 11.31) are implemented on this branch, including the Postgres identity schema and
+`openIdentity`. P4 and P5 are complete; P6 and later are proposals.
 Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -2515,3 +2516,112 @@ public tables. The temporary home contains no `*.db`, `-wal`, or `-shm` file. Th
 suite passed 4143 tests, 0 fail, 680 files; the SQLite suite without `DATABASE_URL` passed 3965,
 214 skip, 0 fail, 680 files. `bun run --cwd apps/server typecheck` passes; `biome check .` reports
 only the five pre-existing warnings outside this change.
+
+### 11.31 P5: release verification and final benchmark (2026-12-02)
+
+Clean verification of the cutover build `32b62efcfc9c82b3fe424f72db92d50aab3bc237` on branch
+`feat/p43e-bench`, followed by the p3 Postgres and p2 SQLite benchmarks on the same host. No
+production code changed in this task. The live dev stand was left running; four orphaned `bun test`
+processes from the `p42addons` worktree (PPID 1, ~96% CPU for 3.5 hours) were terminated before the
+runs. Host: macOS, 12 cores. Load average was 2.8-7.9 during the runs; Chrome, iTerm, WindowServer,
+and opencode processes are always active on this laptop, so "idle" is relative. Postgres is
+18.7 in the `pgvector/pgvector:pg18` dev container at `127.0.0.1:55432`; the bench pool is the
+tool's fixed `POSTGRES_POOL_MAX = 10`.
+
+Commands:
+
+```
+env -u DATABASE_URL bun test
+DATABASE_URL=postgres://harnesys:harnesys-dev@127.0.0.1:55432/harnesys_bench bun test
+SERVER_PORT=48045 HARNESYS_HOME=$T/home-pg \
+  DATABASE_URL=postgres://harnesys:harnesys-dev@127.0.0.1:55432/harnesys_bench bun apps/server/src/main.ts
+DATABASE_URL=postgres://harnesys:harnesys-dev@127.0.0.1:55432/harnesys_bench \
+  bun scripts/p3-bench.ts --minutes 1 --agents {10,50,100} --out $T/p3-pg-{10,50,100}.json
+env -u DATABASE_URL bun scripts/p2-bench.ts --minutes 1 --agents {10,50,100} --out $T/p2-sqlite-{10,50,100}.json
+```
+
+`$T` is `/private/var/folders/9n/rd8dcm_j16g_hg2pv661mn3w0000gn/T/opencode/p5-bench`.
+
+#### Suites and migration evidence
+
+- SQLite: `3965 pass`, `214 skip`, `0 fail`, `680 files`, 93.02 s.
+- Postgres: `4143 pass`, `0 skip`, `0 fail`, `680 files`, 110.09 s. The Postgres run declares 36
+  fewer cases than the SQLite run because dialect-gated suites are decided at declaration; the two
+  totals are not additive.
+- `harnesys_bench` was dropped and created empty, then booted once to apply migrations. The boot on
+  `:48045` returned `/api/health` 200 with `storageMode: postgres` and all four groups `available`.
+  Ledgers: `org_schema_migrations` 40 rows covering `0001_org_run_path` through `0041_memory_settings`
+  except `0012` (the machine ledger number, `0012_machine_global`), `identity_schema_migrations` 2
+  rows, `machine_schema_migrations` 1 row; 113 public tables. The temporary home contains no `*.db`,
+  `-wal`, or `-shm` file.
+
+#### p3 Postgres
+
+One-minute runs per point, 8-event batches every 200 ms ± 40 ms, lifecycle read loop every 20 ms,
+claim/queue read loop every 100 ms, seed 24301. Each run creates and drops its own
+`harnesys_p3_bench_*` database.
+
+| Agents | append p50 | append p95 | append p99 | throughput | events sent = returned = rows | rejected | RSS | pool peak active | result |
+|---|---|---|---|---|---|---|---|---|---|
+| 10 | 11.31 ms | 15.24 ms | 21.28 ms | 47.3 appends/s, 376.9 events/s | 22,706 | 0 | +29.7 MB | 1/10 | FAIL |
+| 50 | 15.56 ms | 28.73 ms | 60.07 ms | 230.0 appends/s, 1,834 events/s | 110,482 | 0 | +41.6 MB | 5/10 | FAIL |
+| 100 | 14.27 ms | 29.85 ms | 108.31 ms | 459.4 appends/s, 3,663 events/s | 220,876 | 0 | +47.6 MB | 4/10 | FAIL |
+
+The ten-agent point passes event-loop p99 (2.78 ms < 10 ms); the 50/100 points carry no loop target
+(3.07/3.46 ms observed). At every point: zero rejected appends, zero seq gaps, run and thread
+counters equal, zero FK violations and duplicate seqs, exact event fidelity, passing claim and queue
+probes, migrations applied, and the disposable database dropped. The only failed target is append
+p95 at all three points.
+
+Repeats at the two gated points, run to separate host variance from a code change: ten agents
+9.06/12.50/18.78 ms p50/p95/p99, fifty agents 17.14/38.50/160.15 ms. Both still miss the target.
+The table above is the first run at each point; the repeats are not cherry-picked replacements.
+
+#### p2 SQLite
+
+Same profile; the p2 tool applies its 11.4 ms append gate at every point, while the documented
+50/100 numbers are scale probes, not acceptance points.
+
+| Agents | append p50 | append p95 | append p99 | throughput | loop p99 | rejected | RSS | fidelity / integrity | result |
+|---|---|---|---|---|---|---|---|---|---|
+| 10 | 6.56 ms | 11.25 ms | 14.64 ms | 48.1 appends/s, 383.8 events/s | 5.41 ms | 0 | +24.9 MB | exact / ok | PASS |
+| 50 | 7.52 ms | 14.61 ms | 32.65 ms | 233.1 appends/s, 1,859 events/s | 21.27 ms | 0 | +49.5 MB | exact / ok | FAIL (scale probe) |
+| 100 | 16.56 ms | 45.69 ms | 55.41 ms | 401.3 appends/s, 3,199.6 events/s | 39.94 ms | 0 | +74.4 MB | exact / ok | FAIL (scale probe) |
+
+#### Comparison with the documented baseline
+
+| Agents | SQLite p95 (P2.5) | SQLite p95 (P5) | Postgres p95 (P3c) | Postgres p95 (P5) | Postgres p50 (P3c) | Postgres p50 (P5) |
+|---|---|---|---|---|---|---|
+| 10 | 11.2 ms | 11.25 ms | 10.16 ms | 15.24 ms | 6.87 ms | 11.31 ms |
+| 50 | 18.5 ms | 14.61 ms | 11.21 ms | 28.73 ms | 6.72 ms | 15.56 ms |
+| 100 | 49.5 ms | 45.69 ms | 15.17 ms | 29.85 ms | 7.80 ms | 14.27 ms |
+
+SQLite is within 0.05 ms of its baseline at ten agents and faster at 50/100. Postgres is
+1.2-1.5x slower at ten agents (15.24 ms on the first run, 12.50 ms on the repeat, both over the
+11.4 ms gate) and about 2-2.6x slower at 50/100. This is not a queue collapse: throughput is at or
+above the documented E3 numbers (378/1,789/2,939 events/s), zero appends were
+rejected, and every fidelity and integrity check is exact. The p50 shift and the read rows point at
+host-side latency: lifecycle read p95 real/raw was 4.07/3.64, 5.38/5.23, and 5.71/5.75 ms, against
+2.1-2.6 ms raw on the host and 1.0-1.4 ms on the container network in section 11.23. The whole
+per-statement round trip, including `BEGIN`/`COMMIT` through the Docker port forward, got slower
+under current host load. The cutover commit changed artifact conversion and mtime handling, not the
+run, claim, or queue stores exercised here. Acceptance is recorded as failed on this host, not
+tuned.
+
+#### Residuals
+
+- Add-on data: each integration's `data.db` stays on the `HARNESYS_HOME` volume and is not in the
+  Postgres dump (section 11.30). Back up the volume with `pg_dump`.
+- Knowledge reindex: an imported org still needs the FTS/vector reindex job after import.
+- Legacy relay: `GET /api/fleet/promote/:token/org.db` returns `503 UNSUPPORTED_ON_THIS_DEPLOYMENT`
+  on Postgres; promotion uses the logical `org-data.tgz` path.
+
+#### Gates and raw output
+
+`bun run --cwd apps/server typecheck` exits 0. `biome check .` exits 0 with the five pre-existing
+warnings (`run-events-group-write.ts` and neighbors), no fixes applied and none introduced here.
+
+Raw logs and JSON reports: `$T/sqlite-suite.log`, `$T/postgres-suite.log`, `$T/pg-boot.log`,
+`$T/health.json`, `$T/migration-ledger.txt`, `$T/p3-pg-{10,50,100}.{log,json}`,
+`$T/p3-pg-{10,50}-r2.{log,json}`, `$T/p2-sqlite-{10,50,100}.{log,json}`, `$T/load-before-*.txt`,
+and `$T/biome.log`.
