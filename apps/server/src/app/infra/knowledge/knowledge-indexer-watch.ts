@@ -9,12 +9,12 @@ export async function drainIncremental(
   signal?: AbortSignal,
 ): Promise<void> {
   const job = host.ensureJob(sourceId);
-  const projectPath = host.options.resolveProjectPath(sourceId);
+  const projectPath = await host.options.resolveProjectPath(sourceId);
   if (!projectPath) {
     job.pendingUris.length = 0;
     return;
   }
-  const settings = host.repo.getSettingsOrDefault(sourceId);
+  const settings = await host.repo.getSettingsOrDefault(sourceId);
   const wantVector = settings.backend === 'vector';
   const embeddings = host.resolveEmbeddings(sourceId, settings);
   if (wantVector && !(await embeddings?.available())) {
@@ -22,21 +22,21 @@ export async function drainIncremental(
     job.pendingUris.length = 0;
     return;
   }
-  const roots = settings.entireSource ? null : host.options.listEnabledRoots(sourceId);
-  const cur = host.repo.getState(sourceId);
+  const roots = settings.entireSource ? null : await host.options.listEnabledRoots(sourceId);
+  const cur = await host.repo.getState(sourceId);
   if (cur.status !== 'running') {
-    const byStatus = host.repo.countFilesByStatus(sourceId);
+    const byStatus = await host.repo.countFilesByStatus(sourceId);
     const actualCurrentTotal = byStatus.indexed + byStatus.pending;
     let newTotal = actualCurrentTotal;
     const pendingSnapshot = [...job.pendingUris];
     for (const uri of pendingSnapshot) {
-      const inDb = !!host.repo.getFile(sourceId, uri);
+      const inDb = (await host.repo.getFile(sourceId, uri)) !== undefined;
       if (!inDb) {
         newTotal += 1;
       }
     }
     const startProcessed = Math.max(0, newTotal - pendingSnapshot.length);
-    host.upsertState(sourceId, {
+    await host.upsertState(sourceId, {
       status: 'running',
       phase: 'watch',
       total: newTotal,
@@ -54,7 +54,7 @@ export async function drainIncremental(
       backend: settings.backend,
     });
   } else {
-    host.upsertState(sourceId, {
+    await host.upsertState(sourceId, {
       total: cur.total + job.pendingUris.length,
     });
   }
@@ -69,7 +69,7 @@ export async function drainIncremental(
       continue;
     }
     job.currentUri = uri;
-    host.emitState(sourceId);
+    await host.emitState(sourceId);
     trace('knowledge-indexer', 'incremental file start', { sourceId, uri });
     const t0 = Date.now();
     try {
@@ -95,15 +95,15 @@ export async function drainIncremental(
       elapsedMs: Date.now() - t0,
     });
     job.currentUri = null;
-    host.bumpProcessed(sourceId);
+    await host.bumpProcessed(sourceId);
     processedInBatch += 1;
   }
-  const after = host.repo.getState(sourceId);
+  const after = await host.repo.getState(sourceId);
   if (after.status === 'running' && after.phase === 'watch' && job.pendingUris.length === 0) {
     if (!job.cancel && !signal?.aborted) {
-      const byStatus = host.repo.countFilesByStatus(sourceId);
+      const byStatus = await host.repo.countFilesByStatus(sourceId);
       const actualTotal = byStatus.indexed + byStatus.pending;
-      host.upsertState(sourceId, {
+      await host.repo.finishState(sourceId, {
         status: 'idle',
         phase: null,
         total: actualTotal,
@@ -111,6 +111,7 @@ export async function drainIncremental(
         lastError: null,
         finishedAt: new Date().toISOString(),
       });
+      await host.emitState(sourceId);
       trace('knowledge-indexer', 'drainIncremental idle', {
         sourceId,
         processedInBatch,

@@ -9,8 +9,9 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 (section 11.22), E3 the Postgres scale bench (section 11.23), P3b dialect-aware transaction
 ownership (section 11.23), P4.2b agents and departments (section 11.24), P4.2c providers,
 execution profiles and node presence (section 11.24a), P4.2d the Postgres runtime path
-(section 11.26), and P4.2e fleet and relay persistence (section 11.27) are implemented on this
-branch, including the Postgres identity schema and `openIdentity`. P4, P5, P6, and later are proposals.
+(section 11.26), P4.2e fleet and relay persistence (section 11.27), and knowledge Tier-3
+persistence (section 11.28) are implemented on this branch, including the Postgres identity schema
+and `openIdentity`. P4, P5, P6, and later are proposals.
 Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -2073,13 +2074,12 @@ settings. The managed-source partial unique index makes the insert race-safe; th
 mapped to `SourceAlreadyExistsException` and the use case re-reads the winner. The SQLite flow is
 unchanged.
 
-Runtime gating is explicit in `LocalExecutorAdapter`: on Postgres the knowledge, add-on
-automations/trigger instances, and the memory database are not wired, so those packs are not
-registered and the post-run memory consolidation hook is skipped. The manager tail is wired on
-both dialects. Converted signal, issue, source,
-worktree, provider, profile, agent, thread, usage, and approval domains stay wired. Unconverted
-domains keep the E2 `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` gate; deployment capabilities were not
-flipped.
+Runtime gating is explicit in `LocalExecutorAdapter`: knowledge is wired on both dialects through
+the migrated ports (section 11.28), and the manager tail, converted signal, issue, source, worktree,
+provider, profile, agent, thread, usage, and approval domains stay wired on Postgres. Add-on
+automations/trigger instances and the memory database are not wired on Postgres, so those packs are
+not registered and the post-run memory consolidation hook is skipped. Unconverted domains keep the
+E2 `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` gate; deployment capabilities were not flipped.
 
 Tests: `postgres-chat-runtime.integration.spec.ts` creates two orgs through `CreateRelayOrgUseCase`
 and `EnsureWorkspaceUseCase` (including concurrent workspace seeding), seeds provider/model/agent/thread,
@@ -2145,3 +2145,50 @@ concurrent invite consume, and manager-tail isolation. `fleet-race-guard-migrati
 the SQLite upgrade path. `promote-relay.use-case.spec.ts` covers the Postgres control-plane path
 (no `org.db`/identity-slice request) and the SQLite byte path. The full suite runs with and without
 `DATABASE_URL`, and the manager pack is now registered in the Postgres runtime.
+
+### 11.28 P4.2e: knowledge Tier-3 persistence
+
+Knowledge moved off per-org SQLite and Drizzle on both dialects. `KnowledgeStorePort`,
+`KnowledgeSearchPort`, and `KnowledgeIndexerPort` are async; `KnowledgeIndexRepo` is one Kysely
+implementation over the org session, with `KnowledgeIndexSettings`, `KnowledgeFileStore`,
+`KnowledgeChunkStore`, and `KnowledgeRootStore` helpers. SQLite keeps FTS5 and BLOB embeddings;
+Postgres uses a generated `tsvector` column with a GIN index and pgvector. Domain and application
+code never branch on the dialect.
+
+Migrations append after the surface set and do not reuse fleet/addon numbers:
+
+- `0035_knowledge`: `knowledge_roots`, `knowledge_files`, `knowledge_chunks`,
+  `knowledge_index_state`, `knowledge_settings`; every table carries `org_id` with composite
+  primary keys, source/status and source/uri indexes, and `ON DELETE CASCADE` from `orgs`.
+- `0036_knowledge_search`: generated `search_vector` on `knowledge_chunks` plus
+  `knowledge_chunks_search_gin`.
+- `0037_knowledge_vectors`: `CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public` and
+  `knowledge_vectors(org_id, source_id, chunk_id, model_ref, dim, embedding, updated_at)`.
+  `embedding` is an unbounded `public.vector` because the product has not chosen a fixed embedding
+  dimension; `dim` is stored per row and search filters `model_ref` and `dim`, so changing models
+  reindexes instead of mixing dimensions. ANN indexes are deferred until a dimension is chosen.
+
+SQLite gains `org_id` columns and composite unique indexes through `org-sql-knowledge.ts`; existing
+rows are backfilled with the org id on first open. Text search keeps FTS5 `bm25` on SQLite and uses
+`websearch_to_tsquery('simple', ...)` plus `ts_rank_cd` on Postgres. `pg_trgm` is not installed:
+a trigram arm would broaden matches beyond FTS5 token semantics and break parity, and extension
+objects in `public` are not resolvable from schema-per-test search paths. Vector search is
+brute-force cosine on SQLite and `<=>` on Postgres; foreign model or dimension chunks raise the same
+typed validation error.
+
+Indexing identity is deterministic: chunk ids hash `(org_id, source_id, uri, chunk_index, text)`, and
+file/chunk upserts use `ON CONFLICT` on that identity, so concurrent indexing cannot duplicate
+chunks. Index state transitions that finish or cancel a run update only rows still `running`;
+`bumpProcessed` is conditional on `running`. Root deletion stays row-only, matching SQLite; source
+deletion removes every knowledge table row, and org deletion cascades.
+
+`LocalExecutorAdapter` now wires knowledge on Postgres as well as SQLite, so the `knowledge-memory`
+pack is registered on both and `runtime-prompt.ts` awaits `countFilesByStatus`, `getSettings`, and
+`getIndexState` instead of omitting index state.
+
+Tests: `knowledge-index-repo.spec.ts` covers SQLite root/file/settings/index-state CRUD, FTS org
+isolation, concurrent chunk upserts, and two-pass reindex idempotency.
+`knowledge-postgres.integration.spec.ts` covers Postgres CRUD, SQLite/Postgres FTS hit parity for
+the same corpus, two-org isolation, concurrent chunk upserts, pgvector roundtrip and foreign-model
+rejection, and a runtime prompt built from a Postgres repo. The Postgres migration ledger assertion
+includes the three new versions. `knowledge.adapter.spec.ts` keeps the teardown/reopen behavior.

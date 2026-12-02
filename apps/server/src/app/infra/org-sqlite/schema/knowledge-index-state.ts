@@ -4,6 +4,7 @@ import { check, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 export const knowledgeIndexStateTable = sqliteTable(
   'knowledge_index_state',
   {
+    orgId: text('org_id').notNull(),
     sourceId: text('source_id').primaryKey(),
     status: text('status', { enum: ['idle', 'running', 'error'] })
       .notNull()

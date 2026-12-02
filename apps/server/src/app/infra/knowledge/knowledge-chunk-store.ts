@@ -1,0 +1,274 @@
+import type { KnowledgeReadResult } from 'harnesys';
+import { sql } from 'kysely';
+import { KnowledgeSourceNotFoundException } from '../../domain/knowledge/knowledge.error.ts';
+import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
+import { encodeEmbedding } from './embedding-vec.ts';
+import type { OrgExecutor } from './knowledge-index-settings.ts';
+
+export interface KnowledgeChunkInsertInput {
+  id: string;
+  sourceId: string;
+  uri: string;
+  title: string;
+  text: string;
+  embedding: number[] | null;
+  embedModel: string | null;
+  updatedAt: string;
+}
+
+interface KnowledgeVectorInsert {
+  orgId: string;
+  sourceId: string;
+  chunkId: string;
+  modelRef: string;
+  dim: number;
+  embedding: string;
+  updatedAt: string;
+}
+
+export async function countChunks(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+): Promise<number> {
+  const row = await executor
+    .selectFrom('knowledge_chunks')
+    .select((expression) => expression.fn.countAll<number>().as('value'))
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .executeTakeFirst();
+  return Number(row?.value ?? 0);
+}
+
+export async function readChunk(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+  id: string,
+): Promise<KnowledgeReadResult> {
+  const row = await executor
+    .selectFrom('knowledge_chunks')
+    .select(['id', 'text', 'uri'])
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .where('id', '=', id)
+    .executeTakeFirst();
+  if (!row) {
+    throw new KnowledgeSourceNotFoundException('knowledge chunk not found');
+  }
+  return { id: row.id, text: row.text, ...(row.uri ? { uri: row.uri } : {}) };
+}
+
+export async function deleteChunksForUri(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+  uri: string,
+): Promise<void> {
+  await executor
+    .deleteFrom('knowledge_chunks')
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .where('uri', '=', uri)
+    .execute();
+}
+
+export async function uriHasEmbeddings(
+  executor: OrgExecutor,
+  dialect: StorageMode,
+  orgId: string,
+  sourceId: string,
+  uri: string,
+): Promise<boolean> {
+  if (dialect === 'sqlite') {
+    const row = await executor
+      .selectFrom('knowledge_chunks')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .where('uri', '=', uri)
+      .where('embedding', 'is not', null)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+  const row = await executor
+    .selectFrom('knowledge_vectors')
+    .innerJoin('knowledge_chunks', (join) =>
+      join
+        .onRef('knowledge_chunks.org_id', '=', 'knowledge_vectors.org_id')
+        .onRef('knowledge_chunks.id', '=', 'knowledge_vectors.chunk_id'),
+    )
+    .select('knowledge_vectors.chunk_id')
+    .where('knowledge_vectors.org_id', '=', orgId)
+    .where('knowledge_vectors.source_id', '=', sourceId)
+    .where('knowledge_chunks.uri', '=', uri)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+export async function insertChunks(
+  executor: OrgExecutor,
+  dialect: StorageMode,
+  orgId: string,
+  rows: KnowledgeChunkInsertInput[],
+): Promise<void> {
+  if (rows.length === 0) {
+    return;
+  }
+  if (dialect === 'sqlite') {
+    await executor
+      .insertInto('knowledge_chunks')
+      .values(
+        rows.map((row) => ({
+          id: row.id,
+          org_id: orgId,
+          source_id: row.sourceId,
+          uri: row.uri,
+          title: row.title,
+          text: row.text,
+          embedding: row.embedding === null ? null : encodeEmbedding(row.embedding),
+          embed_model: row.embedModel,
+          updated_at: row.updatedAt,
+        })),
+      )
+      .onConflict((conflict) =>
+        conflict.column('id').doUpdateSet({
+          uri: sql`excluded.uri`,
+          title: sql`excluded.title`,
+          text: sql`excluded.text`,
+          embedding: sql`excluded.embedding`,
+          embed_model: sql`excluded.embed_model`,
+          updated_at: sql`excluded.updated_at`,
+        }),
+      )
+      .execute();
+    return;
+  }
+  await executor
+    .insertInto('knowledge_chunks')
+    .values(
+      rows.map((row) => ({
+        id: row.id,
+        org_id: orgId,
+        source_id: row.sourceId,
+        uri: row.uri,
+        title: row.title,
+        text: row.text,
+        embedding: null,
+        embed_model: row.embedModel,
+        updated_at: row.updatedAt,
+      })),
+    )
+    .onConflict((conflict) =>
+      conflict.column('id').doUpdateSet({
+        uri: sql`excluded.uri`,
+        title: sql`excluded.title`,
+        text: sql`excluded.text`,
+        embed_model: sql`excluded.embed_model`,
+        updated_at: sql`excluded.updated_at`,
+      }),
+    )
+    .execute();
+  await upsertVectors(executor, orgId, rows);
+}
+
+async function upsertVectors(
+  executor: OrgExecutor,
+  orgId: string,
+  rows: KnowledgeChunkInsertInput[],
+): Promise<void> {
+  const vectors: KnowledgeVectorInsert[] = [];
+  for (const row of rows) {
+    if (row.embedding === null) {
+      continue;
+    }
+    vectors.push({
+      orgId,
+      sourceId: row.sourceId,
+      chunkId: row.id,
+      modelRef: row.embedModel ?? '',
+      dim: row.embedding.length,
+      embedding: `[${row.embedding.join(',')}]`,
+      updatedAt: row.updatedAt,
+    });
+  }
+  if (vectors.length === 0) {
+    return;
+  }
+  const values = vectors.map(
+    (row) =>
+      sql`(${row.orgId}, ${row.sourceId}, ${row.chunkId}, ${row.modelRef}, ${row.dim}, ${row.embedding}::public.vector, ${row.updatedAt})`,
+  );
+  await sql`
+    INSERT INTO knowledge_vectors
+      (org_id, source_id, chunk_id, model_ref, dim, embedding, updated_at)
+    VALUES ${sql.join(values, sql`, `)}
+    ON CONFLICT (org_id, chunk_id) DO UPDATE SET
+      source_id = EXCLUDED.source_id,
+      model_ref = EXCLUDED.model_ref,
+      dim = EXCLUDED.dim,
+      embedding = EXCLUDED.embedding,
+      updated_at = EXCLUDED.updated_at
+  `.execute(executor);
+}
+
+export async function countStaleChunks(
+  executor: OrgExecutor,
+  dialect: StorageMode,
+  orgId: string,
+  sourceId: string,
+  embedRef: string | null,
+): Promise<number> {
+  if (dialect === 'sqlite') {
+    const base = executor
+      .selectFrom('knowledge_chunks')
+      .select((expression) => expression.fn.countAll<number>().as('value'))
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .where('embedding', 'is not', null);
+    const query =
+      embedRef === null
+        ? base
+        : base.where((expression) =>
+            expression.or([
+              expression('embed_model', 'is', null),
+              expression('embed_model', '!=', embedRef),
+            ]),
+          );
+    const row = await query.executeTakeFirst();
+    return Number(row?.value ?? 0);
+  }
+  const row = await sql<{ value: number | string }>`
+    SELECT count(DISTINCT chunk_id) AS value
+    FROM knowledge_vectors
+    WHERE org_id = ${orgId}
+      AND source_id = ${sourceId}
+      AND (${embedRef === null ? sql`true` : sql`model_ref <> ${embedRef}`})
+  `.execute(executor);
+  return Number(row.rows[0]?.value ?? 0);
+}
+
+export async function deleteOrphanChunks(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+  seenUris: ReadonlySet<string>,
+  fileUris: ReadonlySet<string>,
+): Promise<void> {
+  const chunkUris = await executor
+    .selectFrom('knowledge_chunks')
+    .select('uri')
+    .distinct()
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .execute();
+  for (const row of chunkUris) {
+    const normalized = row.uri.normalize('NFC');
+    if (!seenUris.has(normalized) && !fileUris.has(row.uri) && !fileUris.has(normalized)) {
+      await deleteChunksForUri(executor, orgId, sourceId, row.uri);
+      if (normalized !== row.uri) {
+        await deleteChunksForUri(executor, orgId, sourceId, normalized);
+      }
+    }
+  }
+}

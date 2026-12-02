@@ -20,6 +20,6 @@ export class GetKnowledgeStatsUseCase {
     if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
-    return this.knowledge.getStats(request.orgId, request.sourceId);
+    return await this.knowledge.getStats(request.orgId, request.sourceId);
   }
 }

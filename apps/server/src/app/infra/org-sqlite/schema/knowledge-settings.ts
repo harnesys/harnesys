@@ -4,6 +4,7 @@ import { check, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 export const knowledgeSettingsTable = sqliteTable(
   'knowledge_settings',
   {
+    orgId: text('org_id').notNull(),
     sourceId: text('source_id').primaryKey(),
     entireSource: integer('entire_source', { mode: 'boolean' }).notNull().default(false),
     backend: text('backend', { enum: ['fts', 'vector'] })

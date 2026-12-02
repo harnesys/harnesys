@@ -1,13 +1,12 @@
-import { eq } from 'drizzle-orm';
 import type { KnowledgeHit } from 'harnesys';
+import { sql } from 'kysely';
 import type { EmbeddingsPort } from '../../domain/knowledge/embeddings.ts';
 import { KnowledgeValidationException } from '../../domain/knowledge/knowledge.error.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { knowledgeChunksTable } from '../org-sqlite/schema/index.ts';
+import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
 import { cosineSimilarity, decodeEmbedding } from './embedding-vec.ts';
 import { buildFtsMatchQuery } from './fts-query.ts';
 import { embedRefOf } from './knowledge-embeddings.ts';
-import { sqliteClient } from './sqlite-client.ts';
+import type { OrgExecutor } from './knowledge-index-settings.ts';
 
 interface KnowledgeFtsRow {
   id: string;
@@ -16,27 +15,44 @@ interface KnowledgeFtsRow {
   uri: string;
   rank: number;
 }
-export function searchKnowledgeFts(
-  db: OrgSqliteDb,
-  sourceId: string,
-  query: string,
-  limit: number,
-): KnowledgeHit[] {
-  const match = buildFtsMatchQuery(query);
+
+export interface SearchKnowledgeFtsInput {
+  executor: OrgExecutor;
+  dialect: StorageMode;
+  orgId: string;
+  sourceId: string;
+  query: string;
+  limit: number;
+}
+
+export async function searchKnowledgeFts(input: SearchKnowledgeFtsInput): Promise<KnowledgeHit[]> {
+  const match = buildFtsMatchQuery(input.query);
   if (!match) {
     return [];
   }
-  const sqlite = sqliteClient(db);
-  const rows = sqlite
-    .query(`SELECT c.id AS id, c.title AS title, c.text AS text, c.uri AS uri,
-              bm25(knowledge_chunks_fts) AS rank
-       FROM knowledge_chunks_fts
-       JOIN knowledge_chunks c ON c.rowid = knowledge_chunks_fts.rowid
-       WHERE knowledge_chunks_fts MATCH ? AND c.source_id = ?
-       ORDER BY rank
-       LIMIT ?`)
-    .all(match, sourceId, limit) as KnowledgeFtsRow[];
-  return rows.map((row) => ({
+  if (input.dialect === 'sqlite') {
+    return searchSqliteFts(input, match);
+  }
+  return searchPostgresFts(input, match);
+}
+
+async function searchSqliteFts(
+  input: SearchKnowledgeFtsInput,
+  match: string,
+): Promise<KnowledgeHit[]> {
+  const { executor, orgId, sourceId, limit } = input;
+  const result = await sql<KnowledgeFtsRow>`
+    SELECT c.id AS id, c.title AS title, c.text AS text, c.uri AS uri,
+           bm25(knowledge_chunks_fts) AS rank
+    FROM knowledge_chunks_fts
+    JOIN knowledge_chunks c ON c.rowid = knowledge_chunks_fts.rowid
+    WHERE knowledge_chunks_fts MATCH ${match}
+      AND c.org_id = ${orgId}
+      AND c.source_id = ${sourceId}
+    ORDER BY rank, c.id
+    LIMIT ${limit}
+  `.execute(executor);
+  return result.rows.map((row) => ({
     id: row.id,
     text: row.text,
     ...(row.title ? { title: row.title } : {}),
@@ -44,6 +60,31 @@ export function searchKnowledgeFts(
     score: typeof row.rank === 'number' ? -row.rank : undefined,
   }));
 }
+
+async function searchPostgresFts(
+  input: SearchKnowledgeFtsInput,
+  match: string,
+): Promise<KnowledgeHit[]> {
+  const { executor, orgId, sourceId, limit } = input;
+  const result = await sql<KnowledgeFtsRow>`
+    SELECT c.id AS id, c.title AS title, c.text AS text, c.uri AS uri,
+           ts_rank_cd(c.search_vector, websearch_to_tsquery('simple', ${match})) AS rank
+    FROM knowledge_chunks c
+    WHERE c.org_id = ${orgId}
+      AND c.source_id = ${sourceId}
+      AND c.search_vector @@ websearch_to_tsquery('simple', ${match})
+    ORDER BY rank DESC, c.id
+    LIMIT ${limit}
+  `.execute(executor);
+  return result.rows.map((row) => ({
+    id: row.id,
+    text: row.text,
+    ...(row.title ? { title: row.title } : {}),
+    ...(row.uri ? { uri: row.uri } : {}),
+    score: typeof row.rank === 'number' ? row.rank : undefined,
+  }));
+}
+
 export interface KnowledgeQueryVector {
   readonly embedding: number[];
   readonly embedRef: string | null;
@@ -66,28 +107,39 @@ export async function knowledgeQueryVectorOf(
 }
 
 export interface SearchKnowledgeVectorInput {
-  db: OrgSqliteDb;
+  executor: OrgExecutor;
+  dialect: StorageMode;
+  orgId: string;
   sourceId: string;
   limit: number;
   queryVector: KnowledgeQueryVector;
 }
-export function searchKnowledgeVector(input: SearchKnowledgeVectorInput): KnowledgeHit[] {
-  const { db, sourceId, limit, queryVector } = input;
-  const queryVec = queryVector.embedding;
-  const embedRef = queryVector.embedRef;
-  const rows = db
-    .select()
-    .from(knowledgeChunksTable)
-    .where(eq(knowledgeChunksTable.sourceId, sourceId))
-    .all();
+
+export async function searchKnowledgeVector(
+  input: SearchKnowledgeVectorInput,
+): Promise<KnowledgeHit[]> {
+  if (input.dialect === 'sqlite') {
+    return searchSqliteVector(input);
+  }
+  return searchPostgresVector(input);
+}
+
+async function searchSqliteVector(input: SearchKnowledgeVectorInput): Promise<KnowledgeHit[]> {
+  const { executor, orgId, sourceId, limit, queryVector } = input;
+  const rows = await executor
+    .selectFrom('knowledge_chunks')
+    .select(['id', 'title', 'text', 'uri', 'embedding', 'embed_model'])
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .execute();
   const scored: KnowledgeHit[] = [];
   let foreignChunks = 0;
   for (const row of rows) {
-    const vec = decodeEmbedding(row.embedding as Buffer | null);
+    const vec = decodeEmbedding(row.embedding);
     if (!vec) {
       continue;
     }
-    if (embedRef === null || row.embedModel !== embedRef) {
+    if (queryVector.embedRef === null || row.embed_model !== queryVector.embedRef) {
       foreignChunks += 1;
       continue;
     }
@@ -96,14 +148,85 @@ export function searchKnowledgeVector(input: SearchKnowledgeVectorInput): Knowle
       text: row.text,
       ...(row.title ? { title: row.title } : {}),
       ...(row.uri ? { uri: row.uri } : {}),
-      score: cosineSimilarity(queryVec, vec),
+      score: cosineSimilarity(queryVector.embedding, vec),
     });
   }
   if (scored.length === 0 && foreignChunks > 0) {
-    throw new KnowledgeValidationException(
-      `knowledge index was built with a different embed model (${foreignChunks} chunks); run Reindex all for this source or switch backend to "fts"`,
-    );
+    throw foreignEmbedModel(foreignChunks);
   }
   scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
   return scored.slice(0, limit);
+}
+
+interface PostgresVectorRow {
+  id: string;
+  title: string | null;
+  text: string;
+  uri: string;
+  score: number;
+}
+
+async function searchPostgresVector(input: SearchKnowledgeVectorInput): Promise<KnowledgeHit[]> {
+  const { executor, orgId, sourceId, limit, queryVector } = input;
+  const dim = queryVector.embedding.length;
+  const vector = vectorLiteral(queryVector.embedding);
+  if (queryVector.embedRef === null) {
+    const foreign = await countForeignVectors(executor, orgId, sourceId, null, dim);
+    if (foreign > 0) {
+      throw foreignEmbedModel(foreign);
+    }
+    return [];
+  }
+  const result = await sql<PostgresVectorRow>`
+    SELECT c.id AS id, c.title AS title, c.text AS text, c.uri AS uri,
+           1 - (v.embedding <=> ${vector}::public.vector) AS score
+    FROM knowledge_vectors v
+    JOIN knowledge_chunks c ON c.org_id = v.org_id AND c.id = v.chunk_id
+    WHERE v.org_id = ${orgId}
+      AND v.source_id = ${sourceId}
+      AND v.model_ref = ${queryVector.embedRef}
+      AND v.dim = ${dim}
+    ORDER BY v.embedding <=> ${vector}::public.vector ASC, c.id
+    LIMIT ${limit}
+  `.execute(executor);
+  if (result.rows.length === 0) {
+    const foreign = await countForeignVectors(executor, orgId, sourceId, queryVector.embedRef, dim);
+    if (foreign > 0) {
+      throw foreignEmbedModel(foreign);
+    }
+  }
+  return result.rows.map((row) => ({
+    id: row.id,
+    text: row.text,
+    ...(row.title ? { title: row.title } : {}),
+    ...(row.uri ? { uri: row.uri } : {}),
+    score: row.score,
+  }));
+}
+
+async function countForeignVectors(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+  embedRef: string | null,
+  dim: number,
+): Promise<number> {
+  const result = await sql<{ value: number | string }>`
+    SELECT count(*) AS value
+    FROM knowledge_vectors
+    WHERE org_id = ${orgId}
+      AND source_id = ${sourceId}
+      AND (${embedRef === null ? sql`true` : sql`model_ref <> ${embedRef}`} OR dim <> ${dim})
+  `.execute(executor);
+  return Number(result.rows[0]?.value ?? 0);
+}
+
+function foreignEmbedModel(count: number): KnowledgeValidationException {
+  return new KnowledgeValidationException(
+    `knowledge index was built with a different embed model (${count} chunks); run Reindex all for this source or switch backend to "fts"`,
+  );
+}
+
+function vectorLiteral(values: number[]): string {
+  return `[${values.join(',')}]`;
 }

@@ -18,7 +18,6 @@ import {
   CREATE_ISSUE_EXECUTIONS_SQL,
   CREATE_ISSUE_LABELS_SQL,
   CREATE_ISSUES_SQL,
-  CREATE_KNOWLEDGE_SQL,
   CREATE_LLM_MODELS_SQL,
   CREATE_LLM_PROVIDERS_SQL,
   CREATE_MEMORY_CONSOLIDATIONS_SQL,
@@ -100,6 +99,7 @@ import {
   migrateBoardRulesNameColumn,
   migrateIssuesDispatchColumns,
 } from './org-sql-issue-migrations.ts';
+import { ensureKnowledgeSchema } from './org-sql-knowledge.ts';
 import {
   CREATE_MEMORY_TRACES_SQL,
   migrateAgentMemoryConsolidationColumns,
@@ -130,26 +130,6 @@ export {
   migrateAgentMemoryEmbeddingColumns,
   migrateMemoryTracesInstructionsColumn,
 } from './org-sql-memory.ts';
-
-export function migrateKnowledgeChunksEmbedModel(
-  exec: (sql: string) => void,
-  all: (sql: string) => ColumnInfo[],
-): void {
-  const present = new Set(all('PRAGMA table_info(knowledge_chunks)').map((col) => col.name));
-  if (present.size > 0 && !present.has('embed_model')) {
-    exec('ALTER TABLE knowledge_chunks ADD COLUMN embed_model TEXT');
-  }
-}
-
-function ensureKnowledgeSchema(
-  exec: (sql: string) => void,
-  all?: (sql: string) => ColumnInfo[],
-): void {
-  exec(CREATE_KNOWLEDGE_SQL);
-  if (all) {
-    migrateKnowledgeChunksEmbedModel(exec, all);
-  }
-}
 
 export function cleanupMemoryFactsOrphanThreads(exec: (sql: string) => void): void {
   exec(
@@ -199,6 +179,7 @@ export function migrateOrgMemorySettingsTriageRubricColumn(
 export function ensureOrgSchema(
   exec: (sql: string) => void,
   all?: (sql: string) => ColumnInfo[],
+  orgId = '',
 ): number {
   exec(CREATE_ORGS_SQL);
   exec(CREATE_NODES_SQL);
@@ -230,7 +211,7 @@ export function ensureOrgSchema(
   exec(CREATE_PLUGINS_SQL);
   exec(CREATE_ADDONS_SQL);
   ensureAddonsPlatformSchema(exec, all);
-  ensureKnowledgeSchema(exec, all);
+  ensureKnowledgeSchema(exec, all, orgId);
   ensureKnowledgeFts(exec);
   exec(CREATE_THREADS_SQL);
   assertThreadsOwnMembership(all);

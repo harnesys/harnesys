@@ -3,7 +3,7 @@ import { relative, resolve, sep } from 'node:path';
 import type { EmbeddingsPort } from '../../domain/knowledge/embeddings.ts';
 import { trace } from '../../libs/trace.ts';
 import { indexKnowledgeFile, upsertWalkEntry } from './knowledge-index-file.ts';
-import type { SqliteKnowledgeIndexRepo } from './knowledge-index-repo.ts';
+import type { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import { collectKnowledgePaths, resolveUnderProject, toPosix } from './knowledge-walk.ts';
 import { normalizeUri, uriUnderEnabledRoots } from './knowledge-walk-ignore.ts';
 export function normalizeEnqueueUri(projectPath: string, raw: string): string | undefined {
@@ -40,7 +40,7 @@ export function filterEnqueueUris(
   return out;
 }
 export async function indexOneUri(input: {
-  repo: SqliteKnowledgeIndexRepo;
+  repo: KnowledgeIndexRepo;
   sourceId: string;
   projectPath: string;
   uri: string;
@@ -59,20 +59,20 @@ export async function indexOneUri(input: {
     () => false,
   );
   if (!exists) {
-    input.repo.deleteUriPrefix(input.sourceId, input.uri);
+    await input.repo.deleteUriPrefix(input.sourceId, input.uri);
     return;
   }
   const entries = await collectKnowledgePaths(input.projectPath, input.uri);
   const updatedAt = new Date().toISOString();
   if (entries.length === 0) {
-    input.repo.deleteUriPrefix(input.sourceId, input.uri);
+    await input.repo.deleteUriPrefix(input.sourceId, input.uri);
     return;
   }
   for (const entry of entries) {
     if (input.signal?.aborted) {
       throw new DOMException('Aborted', 'AbortError');
     }
-    upsertWalkEntry(input.repo, input.sourceId, entry, updatedAt);
+    await upsertWalkEntry(input.repo, input.sourceId, entry, updatedAt);
     if (entry.kind === 'index') {
       await indexKnowledgeFile({
         repo: input.repo,

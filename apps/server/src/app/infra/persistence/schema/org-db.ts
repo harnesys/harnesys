@@ -48,6 +48,14 @@ import type {
   IssueLabelsTable,
   IssuesTable,
 } from './org-db.issues.ts';
+import type {
+  KnowledgeChunksTable,
+  KnowledgeFilesTable,
+  KnowledgeIndexStateTable,
+  KnowledgeRootsTable,
+  KnowledgeSettingsTable,
+  KnowledgeVectorsTable,
+} from './org-db.knowledge.ts';
 import type { NodesTable, OrgsTable, OrgTicketKeysTable } from './org-db.machine.ts';
 import type { ApprovalsTable, ModePresetsTable } from './org-db.plans.ts';
 import type {
@@ -141,6 +149,12 @@ export type {
   IssueExecutionsTable,
   IssueLabelsTable,
   IssuesTable,
+  KnowledgeChunksTable,
+  KnowledgeFilesTable,
+  KnowledgeIndexStateTable,
+  KnowledgeRootsTable,
+  KnowledgeSettingsTable,
+  KnowledgeVectorsTable,
   LlmModelsTable,
   LlmProvidersTable,
   ModelQuotaReservationsTable,
@@ -256,4 +270,10 @@ export interface OrgDB extends AddonTables {
   dashboard_widgets: DashboardWidgetsTable;
   dashboard_widget_state: DashboardWidgetStateTable;
   hook_runs: HookRunsTable;
+  knowledge_roots: KnowledgeRootsTable;
+  knowledge_files: KnowledgeFilesTable;
+  knowledge_chunks: KnowledgeChunksTable;
+  knowledge_index_state: KnowledgeIndexStateTable;
+  knowledge_settings: KnowledgeSettingsTable;
+  knowledge_vectors: KnowledgeVectorsTable;
 }

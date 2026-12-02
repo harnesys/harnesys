@@ -20,6 +20,6 @@ export class ListKnowledgeRootsUseCase {
     if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
-    return this.knowledge.listRoots(request.orgId, request.sourceId);
+    return await this.knowledge.listRoots(request.orgId, request.sourceId);
   }
 }

@@ -28,7 +28,7 @@ export class UpsertKnowledgeRootUseCase {
     if (!request.path.trim()) {
       throw new KnowledgeValidationException('path required');
     }
-    return this.knowledge.upsertRoot({
+    return await this.knowledge.upsertRoot({
       orgId: request.orgId,
       sourceId: request.sourceId,
       path: request.path,

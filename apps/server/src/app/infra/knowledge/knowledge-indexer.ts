@@ -1,7 +1,7 @@
 import type { EmbeddingsPort } from '../../domain/knowledge/embeddings.ts';
 import { trace } from '../../libs/trace.ts';
 import { embeddingsForSettings, embedRefOf } from './knowledge-embeddings.ts';
-import type { SqliteKnowledgeIndexRepo } from './knowledge-index-repo.ts';
+import type { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import type {
   KnowledgeIndexStatePatch,
   KnowledgeIndexStateRecord,
@@ -21,15 +21,18 @@ export type { KnowledgeIndexerOptions } from './knowledge-indexer-shared.ts';
 export class KnowledgeIndexer {
   private readonly jobs = new Map<string, ProjectJob>();
   private embeddings: EmbeddingsPort | undefined;
+
   constructor(
-    private readonly repo: SqliteKnowledgeIndexRepo,
+    private readonly repo: KnowledgeIndexRepo,
     private readonly options: KnowledgeIndexerOptions,
   ) {
     this.embeddings = options.embeddings;
   }
+
   setEmbeddings(embeddings: EmbeddingsPort | undefined): void {
     this.embeddings = embeddings;
   }
+
   private resolveEmbeddings(
     sourceId: string,
     settings: KnowledgeSettingsRecord,
@@ -39,8 +42,9 @@ export class KnowledgeIndexer {
     }
     return this.embeddings;
   }
-  getState(sourceId: string): KnowledgeIndexStateRecord {
-    const base = this.repo.getState(sourceId);
+
+  async getState(sourceId: string): Promise<KnowledgeIndexStateRecord> {
+    const base = await this.repo.getState(sourceId);
     const job = this.jobs.get(sourceId);
     const withUri =
       job?.currentUri && base.status === 'running'
@@ -49,10 +53,11 @@ export class KnowledgeIndexer {
     if (withUri.status === 'running') {
       return withUri;
     }
-    return { ...withUri, stale: this.isStale(sourceId) };
+    return { ...withUri, stale: await this.isStale(sourceId) };
   }
-  private isStale(sourceId: string): boolean {
-    const settings = this.repo.getSettingsOrDefault(sourceId);
+
+  private async isStale(sourceId: string): Promise<boolean> {
+    const settings = await this.repo.getSettingsOrDefault(sourceId);
     if (settings.backend !== 'vector') {
       return false;
     }
@@ -61,50 +66,54 @@ export class KnowledgeIndexer {
     if (embedRef === null) {
       return false;
     }
-    return this.repo.countStaleChunks(sourceId, embedRef) > 0;
+    return (await this.repo.countStaleChunks(sourceId, embedRef)) > 0;
   }
-  listStates(): KnowledgeIndexStateRecord[] {
-    return this.repo.listStates().map((row) => this.getState(row.sourceId));
+
+  async listStates(): Promise<KnowledgeIndexStateRecord[]> {
+    const rows = await this.repo.listStates();
+    return Promise.all(rows.map((row) => this.getState(row.sourceId)));
   }
-  private emitState(sourceId: string): void {
+
+  private async emitState(sourceId: string): Promise<void> {
     if (!this.options.events) {
       return;
     }
-    this.options.events.emit(sourceId, this.getState(sourceId));
+    this.options.events.emit(sourceId, await this.getState(sourceId));
   }
-  private upsertState(
+
+  private async upsertState(
     sourceId: string,
     patch: KnowledgeIndexStatePatch,
-  ): KnowledgeIndexStateRecord {
-    const next = this.repo.upsertState(sourceId, patch);
+  ): Promise<KnowledgeIndexStateRecord> {
+    const next = await this.repo.upsertState(sourceId, patch);
     this.options.events?.emit(sourceId, next);
     return next;
   }
-  private bumpProcessed(sourceId: string): void {
-    this.repo.bumpProcessed(sourceId);
-    this.emitState(sourceId);
+
+  private async bumpProcessed(sourceId: string): Promise<void> {
+    await this.repo.bumpProcessed(sourceId);
+    await this.emitState(sourceId);
   }
-  cancel(sourceId: string): void {
+
+  async cancel(sourceId: string): Promise<void> {
     const job = this.ensureJob(sourceId);
     job.cancel = true;
     job.currentUri = null;
     job.pendingUris.length = 0;
     job.controller?.abort();
     trace('knowledge-indexer', 'cancel requested', { sourceId });
-    const state = this.repo.getState(sourceId);
-    if (state.status === 'running') {
-      const next = this.repo.upsertState(sourceId, {
-        status: 'idle',
-        phase: null,
-        lastError: 'cancelled',
-        finishedAt: new Date().toISOString(),
-      });
-      this.options.events?.emit(sourceId, next);
-    }
+    const state = await this.repo.finishState(sourceId, {
+      status: 'idle',
+      phase: null,
+      lastError: 'cancelled',
+      finishedAt: new Date().toISOString(),
+    });
+    this.options.events?.emit(sourceId, state);
   }
-  startFullReindex(sourceId: string): Promise<void> {
+
+  async startFullReindex(sourceId: string): Promise<void> {
     trace('knowledge-indexer', 'startFullReindex requested', { sourceId });
-    this.upsertState(sourceId, {
+    await this.upsertState(sourceId, {
       status: 'running',
       phase: 'scan',
       processed: 0,
@@ -119,22 +128,23 @@ export class KnowledgeIndexer {
         error: err instanceof Error ? err.message : String(err),
       });
     });
-    return Promise.resolve();
   }
+
   reindexAndWait(sourceId: string): Promise<void> {
     return this.enqueue(sourceId, () => runFullReindex(this.host, sourceId));
   }
-  enqueuePaths(sourceId: string, uris: string[]): void {
+
+  async enqueuePaths(sourceId: string, uris: string[]): Promise<void> {
     if (uris.length === 0) {
       return;
     }
-    const projectPath = this.options.resolveProjectPath(sourceId);
+    const projectPath = await this.options.resolveProjectPath(sourceId);
     if (!projectPath) {
       trace('knowledge-indexer', 'enqueuePaths: no project path', { sourceId });
       return;
     }
-    const settings = this.repo.getSettingsOrDefault(sourceId);
-    const roots = settings.entireSource ? null : this.options.listEnabledRoots(sourceId);
+    const settings = await this.repo.getSettingsOrDefault(sourceId);
+    const roots = settings.entireSource ? null : await this.options.listEnabledRoots(sourceId);
     if (roots && roots.length === 0) {
       trace('knowledge-indexer', 'enqueuePaths: no enabled roots', { sourceId });
       return;
@@ -164,6 +174,7 @@ export class KnowledgeIndexer {
     });
     void this.enqueue(sourceId, () => drainIncremental(this.host, sourceId));
   }
+
   private ensureJob(sourceId: string): ProjectJob {
     let job = this.jobs.get(sourceId);
     if (!job) {
@@ -178,6 +189,7 @@ export class KnowledgeIndexer {
     }
     return job;
   }
+
   private enqueue(sourceId: string, work: () => Promise<void>): Promise<void> {
     const job = this.ensureJob(sourceId);
     const run = job.chain.then(async () => {
@@ -206,6 +218,7 @@ export class KnowledgeIndexer {
     );
     return run;
   }
+
   private get host(): KnowledgeIndexerHost {
     return {
       repo: this.repo,

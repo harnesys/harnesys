@@ -7,7 +7,7 @@ export class KnowledgeOrgController {
   constructor(private readonly listIndexStates: ListKnowledgeIndexStatesUseCase) {}
 
   @Get('index-states')
-  indexStates(@Param('orgId') orgId: string): KnowledgeIndexState[] {
-    return this.listIndexStates.execute({ orgId });
+  async indexStates(@Param('orgId') orgId: string): Promise<KnowledgeIndexState[]> {
+    return await this.listIndexStates.execute({ orgId });
   }
 }

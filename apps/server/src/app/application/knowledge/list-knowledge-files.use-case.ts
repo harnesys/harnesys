@@ -21,6 +21,6 @@ export class ListKnowledgeFilesUseCase {
     if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
-    return this.knowledge.listFiles(request.orgId, request.sourceId, request.status);
+    return await this.knowledge.listFiles(request.orgId, request.sourceId, request.status);
   }
 }

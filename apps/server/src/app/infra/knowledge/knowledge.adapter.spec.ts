@@ -1,32 +1,39 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import type { AppConfig } from '../../../config.schema.ts';
+import { AppConfigSchema } from '../../../config.schema.ts';
+import type { FilesWatcherPort } from '../../domain/knowledge/files-watcher.port.ts';
+import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
 import {
   invalidateOrgSqliteCache,
   type OrgSqliteHandle,
   openOrgSqlite,
   teardownOrgSqlite,
 } from '../org-sqlite/org-sqlite-session.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { KnowledgeAdapter } from './knowledge.adapter.ts';
+import { KnowledgeIndexEventsAdapter } from './knowledge-index-events.adapter.ts';
 
 const ORG_ID = 'org-knowledge';
 
-function layoutAt(home: string): HostFsLayoutPort {
-  return {
-    orgDbPath: (orgId: string) => join(home, 'orgs', orgId, 'org.db'),
-    orgDir: (orgId: string) => join(home, 'orgs', orgId),
-    threadDir: (orgId: string, threadId: string) => join(home, 'orgs', orgId, 'threads', threadId),
-    ensureOrgDir: (orgId: string) => {
-      mkdirSync(join(home, 'orgs', orgId), { recursive: true });
-    },
-  } as HostFsLayoutPort;
+function configAt(home: string): AppConfig {
+  return AppConfigSchema.parse({
+    server: {},
+    app: { name: 'Harnesys', version: 'test' },
+    harnesys: { home },
+  });
 }
+
+const filesWatcher: FilesWatcherPort = {
+  watch: () => () => {},
+  listTree: async () => [],
+};
 
 describe('KnowledgeAdapter teardown', () => {
   let home = '';
-  let layout: HostFsLayoutPort;
+  let layout: HostFsLayoutAdapter;
   let handle: OrgSqliteHandle | undefined;
 
   afterEach(() => {
@@ -41,27 +48,31 @@ describe('KnowledgeAdapter teardown', () => {
 
   test('evicts the per-org runtime so the next use reopens the new database', async () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-knowledge-teardown-'));
-    layout = layoutAt(home);
+    layout = new HostFsLayoutAdapter(configAt(home));
     const adapter = new KnowledgeAdapter(
       layout,
       null as never,
       null as never,
       null as never,
       null as never,
-      null as never,
+      new KnowledgeIndexEventsAdapter(),
+      filesWatcher,
+      new SqlitePersistenceProvider(layout),
       null as never,
     );
-    adapter.cancel(ORG_ID, 'source-1');
+    await adapter.cancel(ORG_ID, 'source-1');
     handle = openOrgSqlite(layout, ORG_ID);
 
     await teardownOrgSqlite(layout, ORG_ID);
 
     expect(() => handle?.sqlite.query('SELECT 1 AS value').get()).toThrow();
-    expect(adapter.getIndexState(ORG_ID, 'source-1')).toMatchObject({
+    await expect(adapter.getIndexState(ORG_ID, 'source-1')).resolves.toMatchObject({
       sourceId: 'source-1',
       status: 'idle',
     });
-    expect(adapter.getSettings(ORG_ID, 'source-1').sourceId).toBe('source-1');
-    expect(() => adapter.cancel(ORG_ID, 'source-1')).not.toThrow();
+    await expect(adapter.getSettings(ORG_ID, 'source-1')).resolves.toMatchObject({
+      sourceId: 'source-1',
+    });
+    await expect(adapter.cancel(ORG_ID, 'source-1')).resolves.toBeDefined();
   });
 });

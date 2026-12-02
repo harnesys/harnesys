@@ -9,7 +9,6 @@ import type {
   KnowledgeStats,
   UpsertKnowledgeSettingsRequest,
 } from '@harnesys/studio-shared';
-import { and, eq } from 'drizzle-orm';
 import type { KnowledgeHit, KnowledgeReadResult } from 'harnesys';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { FilesWatcherPort } from '../../domain/knowledge/files-watcher.port.ts';
@@ -25,36 +24,20 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { trace } from '../../libs/trace.ts';
 import { resolveContentRoot as resolveExistingContentRoot } from '../content/content-root.ts';
-import { sourceMaterializations } from '../org-sqlite/org.schema.ts';
-import {
-  openOrgSqlite,
-  registerOrgTeardownHook,
-  withOrgSqlite,
-  withOrgSqliteAsync,
-} from '../org-sqlite/org-sqlite-session.ts';
+import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { materializedRootOf } from '../source/source-location.adapter.ts';
-import { deleteKnowledgeForSource } from './knowledge-delete.ts';
 import { modelRefFromSettings } from './knowledge-embeddings.ts';
-import { SqliteKnowledgeIndexRepo } from './knowledge-index-repo.ts';
+import { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import { KnowledgeIndexer } from './knowledge-indexer.ts';
-import {
-  countKnowledgeChunks,
-  deleteKnowledgeRoot,
-  listKnowledgeRoots,
-  readKnowledgeChunk,
-  upsertKnowledgeRoot,
-} from './knowledge-root-store.ts';
-import {
-  knowledgeQueryVectorOf,
-  searchKnowledgeFts,
-  searchKnowledgeVector,
-} from './knowledge-search.ts';
+import { knowledgeQueryVectorOf } from './knowledge-search.ts';
 import { KnowledgeSourceWatch } from './knowledge-source-watch.ts';
 
 interface OrgRuntime {
-  indexRepo: SqliteKnowledgeIndexRepo;
+  indexRepo: KnowledgeIndexRepo;
   indexer: KnowledgeIndexer;
   embeddings: StudioEmbeddings;
   refCount: number;
@@ -66,6 +49,7 @@ export class KnowledgeAdapter
   implements KnowledgeIndexerPort, KnowledgeSearchPort
 {
   private readonly runtimes = new Map<string, OrgRuntime>();
+  private readonly opening = new Map<string, Promise<OrgRuntime>>();
   private readonly sourceWatch: KnowledgeSourceWatch;
 
   constructor(
@@ -76,6 +60,8 @@ export class KnowledgeAdapter
     private readonly secrets: SecretStorePort,
     private readonly events: KnowledgeIndexEventsPort,
     filesWatcher: FilesWatcherPort,
+    private readonly persistence: PersistenceProvider,
+    private readonly materializations: SourceMaterializationPort,
   ) {
     super();
     this.sourceWatch = new KnowledgeSourceWatch(filesWatcher);
@@ -87,14 +73,14 @@ export class KnowledgeAdapter
     });
   }
 
-  private stopOrgWork(orgId: string): void {
+  private async stopOrgWork(orgId: string): Promise<void> {
     this.sourceWatch.stopOrg(orgId);
     const runtime = this.runtimes.get(orgId);
     if (runtime === undefined) {
       return;
     }
-    for (const state of runtime.indexer.listStates()) {
-      runtime.indexer.cancel(state.sourceId);
+    for (const state of await runtime.indexer.listStates()) {
+      await runtime.indexer.cancel(state.sourceId);
     }
   }
 
@@ -108,155 +94,173 @@ export class KnowledgeAdapter
         resolveProviderApiKey(this.secrets, orgId, provider.id, provider.apiKey),
     };
   }
-
-  listRoots(orgId: string, sourceId: string): KnowledgeRootRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) => listKnowledgeRoots(db, sourceId));
+  private async repoOf(orgId: string): Promise<KnowledgeIndexRepo> {
+    return new KnowledgeIndexRepo(await this.persistence.openOrg(orgId));
+  }
+  async listRoots(orgId: string, sourceId: string): Promise<KnowledgeRootRecord[]> {
+    const repo = await this.repoOf(orgId);
+    return repo.listRoots(sourceId);
   }
 
-  upsertRoot(input: UpsertKnowledgeRootInput): KnowledgeRootRecord {
-    return withOrgSqlite(this.layout, input.orgId, (db) => upsertKnowledgeRoot(db, input));
+  async upsertRoot(input: UpsertKnowledgeRootInput): Promise<KnowledgeRootRecord> {
+    const repo = await this.repoOf(input.orgId);
+    return repo.upsertRoot(input);
   }
 
-  deleteRoot(orgId: string, sourceId: string, path: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => deleteKnowledgeRoot(db, sourceId, path));
+  async deleteRoot(orgId: string, sourceId: string, path: string): Promise<void> {
+    const repo = await this.repoOf(orgId);
+    await repo.deleteRoot(sourceId, path);
   }
 
-  countChunks(orgId: string, sourceId: string): number {
-    return withOrgSqlite(this.layout, orgId, (db) => countKnowledgeChunks(db, sourceId));
+  async countChunks(orgId: string, sourceId: string): Promise<number> {
+    const repo = await this.repoOf(orgId);
+    return repo.countChunks(sourceId);
   }
 
-  countFilesByStatus(orgId: string, sourceId: string): KnowledgeFilesByStatus {
-    return this.withIndexRepo(orgId, (repo) => repo.countFilesByStatus(sourceId));
+  async countFilesByStatus(orgId: string, sourceId: string): Promise<KnowledgeFilesByStatus> {
+    const repo = await this.repoOf(orgId);
+    return repo.countFilesByStatus(sourceId);
   }
 
-  getSettings(orgId: string, sourceId: string): KnowledgeSettings {
-    return this.withIndexRepo(orgId, (repo) => repo.getSettingsOrDefault(sourceId));
+  async getSettings(orgId: string, sourceId: string): Promise<KnowledgeSettings> {
+    const repo = await this.repoOf(orgId);
+    return repo.getSettingsOrDefault(sourceId);
   }
 
-  putSettings(
+  async putSettings(
     orgId: string,
     sourceId: string,
     patch: UpsertKnowledgeSettingsRequest,
-  ): KnowledgeSettings {
-    const settings = this.withIndexRepo(orgId, (repo) => repo.putSettings(sourceId, patch));
-    this.syncSourceWatch(orgId, sourceId, settings.watchEnabled);
+  ): Promise<KnowledgeSettings> {
+    const repo = await this.repoOf(orgId);
+    const settings = await repo.putSettings(sourceId, patch);
+    await this.syncSourceWatch(orgId, sourceId, settings.watchEnabled);
     return settings;
   }
 
-  listFiles(orgId: string, sourceId: string, status?: KnowledgeFileStatus): KnowledgeFileRecord[] {
-    return this.withIndexRepo(orgId, (repo) => repo.listFiles(sourceId, status));
+  async listFiles(
+    orgId: string,
+    sourceId: string,
+    status?: KnowledgeFileStatus,
+  ): Promise<KnowledgeFileRecord[]> {
+    const repo = await this.repoOf(orgId);
+    return repo.listFiles(sourceId, status);
   }
 
-  getIndexState(orgId: string, sourceId: string): KnowledgeIndexState {
+  async getIndexState(orgId: string, sourceId: string): Promise<KnowledgeIndexState> {
     const runtime = this.runtimes.get(orgId);
     if (runtime) {
       return runtime.indexer.getState(sourceId);
     }
-    return this.withIndexRepo(orgId, (repo) => repo.getState(sourceId));
+    const repo = await this.repoOf(orgId);
+    return repo.getState(sourceId);
   }
 
-  getStats(orgId: string, sourceId: string): KnowledgeStats {
-    return {
-      chunkCount: this.countChunks(orgId, sourceId),
-      filesByStatus: this.countFilesByStatus(orgId, sourceId),
-    };
+  async getStats(orgId: string, sourceId: string): Promise<KnowledgeStats> {
+    const [chunkCount, filesByStatus] = await Promise.all([
+      this.countChunks(orgId, sourceId),
+      this.countFilesByStatus(orgId, sourceId),
+    ]);
+    return { chunkCount, filesByStatus };
   }
 
-  readChunk(orgId: string, sourceId: string, id: string): KnowledgeReadResult {
-    return withOrgSqlite(this.layout, orgId, (db) => readKnowledgeChunk(db, sourceId, id));
+  async readChunk(orgId: string, sourceId: string, id: string): Promise<KnowledgeReadResult> {
+    const repo = await this.repoOf(orgId);
+    return repo.readChunk(sourceId, id);
   }
 
-  deleteForSource(orgId: string, sourceId: string): void {
+  async deleteForSource(orgId: string, sourceId: string): Promise<void> {
     this.sourceWatch.stopSource(orgId, sourceId);
-    withOrgSqlite(this.layout, orgId, (db) => {
-      deleteKnowledgeForSource(db, sourceId);
-    });
+    const repo = await this.repoOf(orgId);
+    await repo.deleteForSource(sourceId);
   }
 
   async startFullReindex(orgId: string, sourceId: string): Promise<KnowledgeIndexState> {
-    const runtime = this.acquire(orgId);
+    const runtime = await this.acquire(orgId);
     try {
       await runtime.indexer.startFullReindex(sourceId);
-      return runtime.indexer.getState(sourceId);
+      return await runtime.indexer.getState(sourceId);
     } finally {
       this.release(orgId);
     }
   }
 
-  cancel(orgId: string, sourceId: string): KnowledgeIndexState {
-    const runtime = this.acquire(orgId);
+  async cancel(orgId: string, sourceId: string): Promise<KnowledgeIndexState> {
+    const runtime = await this.acquire(orgId);
     try {
-      runtime.indexer.cancel(sourceId);
-      return runtime.indexer.getState(sourceId);
+      await runtime.indexer.cancel(sourceId);
+      return await runtime.indexer.getState(sourceId);
     } finally {
       this.release(orgId);
     }
   }
 
-  getState(orgId: string, sourceId: string): KnowledgeIndexState {
+  getState(orgId: string, sourceId: string): Promise<KnowledgeIndexState> {
     return this.getIndexState(orgId, sourceId);
   }
 
-  listIndexStates(orgId: string): KnowledgeIndexState[] {
+  async listIndexStates(orgId: string): Promise<KnowledgeIndexState[]> {
     const runtime = this.runtimes.get(orgId);
     if (runtime) {
       return runtime.indexer.listStates();
     }
-    return this.withIndexRepo(orgId, (repo) => repo.listStates());
+    const repo = await this.repoOf(orgId);
+    return repo.listStates();
   }
 
-  onFileEvent(orgId: string, sourceId: string, uri: string, removed: boolean): void {
-    const runtime = this.acquire(orgId);
+  async onFileEvent(orgId: string, sourceId: string, uri: string, removed: boolean): Promise<void> {
+    const runtime = await this.acquire(orgId);
     try {
       if (removed) {
-        runtime.indexRepo.deleteFileAndChunks(sourceId, uri);
+        await runtime.indexRepo.deleteFileAndChunks(sourceId, uri);
         return;
       }
-      runtime.indexer.enqueuePaths(sourceId, [uri]);
+      await runtime.indexer.enqueuePaths(sourceId, [uri]);
     } finally {
       this.release(orgId);
     }
   }
 
-  private syncSourceWatch(orgId: string, sourceId: string, watchEnabled: boolean): void {
+  private async syncSourceWatch(
+    orgId: string,
+    sourceId: string,
+    watchEnabled: boolean,
+  ): Promise<void> {
+    const contentRoot = await this.resolveContentRoot(orgId, sourceId);
     this.sourceWatch.sync({
       orgId,
       sourceId,
-      contentRoot: this.resolveContentRoot(orgId, sourceId),
+      contentRoot,
       watchEnabled,
       onEvent: (eventOrgId, eventSourceId, uri, removed) => {
-        this.onFileEvent(eventOrgId, eventSourceId, uri, removed);
+        void this.onFileEvent(eventOrgId, eventSourceId, uri, removed).catch((error: unknown) => {
+          trace('knowledge', 'file event failed', {
+            orgId: eventOrgId,
+            sourceId: eventSourceId,
+            uri,
+            removed,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
       },
     });
   }
 
-  private resolveContentRoot(orgId: string, sourceId: string): string | undefined {
+  private async resolveContentRoot(orgId: string, sourceId: string): Promise<string | undefined> {
     const hostId = this.machine.get().id;
     try {
-      const root = withOrgSqlite(this.layout, orgId, (db) => {
-        const row = db
-          .select()
-          .from(sourceMaterializations)
-          .where(
-            and(
-              eq(sourceMaterializations.orgId, orgId),
-              eq(sourceMaterializations.sourceId, sourceId),
-              eq(sourceMaterializations.hostId, hostId),
-            ),
-          )
-          .get();
-        if (!row) {
-          return null;
-        }
-        return materializedRootOf(
-          {
-            state: row.state,
-            localPath: row.localPath,
-            origin: row.origin,
-          },
-          this.layout.orgSourceDir(orgId, sourceId),
-        );
-      });
+      const materialization = await this.materializations.find(orgId, sourceId, hostId);
+      if (!materialization) {
+        return undefined;
+      }
+      const root = materializedRootOf(
+        {
+          state: materialization.state,
+          localPath: materialization.localPath,
+          origin: materialization.origin,
+        },
+        this.layout.orgSourceDir(orgId, sourceId),
+      );
       return root === null ? undefined : resolveExistingContentRoot(root);
     } catch (err) {
       trace('knowledge', 'content root unresolved', {
@@ -269,13 +273,10 @@ export class KnowledgeAdapter
   }
 
   async search(orgId: string, sourceId: string, query: string, limit = 5): Promise<KnowledgeHit[]> {
-    const settings = await withOrgSqliteAsync(this.layout, orgId, (db) =>
-      new SqliteKnowledgeIndexRepo(db).getSettingsOrDefault(sourceId),
-    );
+    const repo = await this.repoOf(orgId);
+    const settings = await repo.getSettingsOrDefault(sourceId);
     if (settings.backend !== 'vector') {
-      return withOrgSqliteAsync(this.layout, orgId, (db) =>
-        searchKnowledgeFts(db, sourceId, query, limit),
-      );
+      return repo.searchFts(sourceId, query, limit);
     }
     const embeddings = new StudioEmbeddings(
       this.embeddingsDeps(orgId, modelRefFromSettings(settings)),
@@ -284,35 +285,43 @@ export class KnowledgeAdapter
     if (queryVector === undefined) {
       return [];
     }
-    return withOrgSqliteAsync(this.layout, orgId, (db) =>
-      searchKnowledgeVector({ db, sourceId, limit, queryVector }),
-    );
+    return repo.searchVector(sourceId, limit, queryVector);
   }
-
-  private withIndexRepo<T>(orgId: string, fn: (repo: SqliteKnowledgeIndexRepo) => T): T {
-    return withOrgSqlite(this.layout, orgId, (db) => fn(new SqliteKnowledgeIndexRepo(db)));
-  }
-
-  private acquire(orgId: string): OrgRuntime {
+  private async acquire(orgId: string): Promise<OrgRuntime> {
     const existing = this.runtimes.get(orgId);
     if (existing) {
       existing.refCount += 1;
       return existing;
     }
-    const handle = openOrgSqlite(this.layout, orgId);
-    const indexRepo = new SqliteKnowledgeIndexRepo(handle.db);
+    const opening = this.opening.get(orgId);
+    if (opening) {
+      const runtime = await opening;
+      runtime.refCount += 1;
+      return runtime;
+    }
+    const pending = this.openRuntime(orgId);
+    this.opening.set(orgId, pending);
+    try {
+      const runtime = await pending;
+      runtime.refCount += 1;
+      return runtime;
+    } finally {
+      this.opening.delete(orgId);
+    }
+  }
+
+  private async openRuntime(orgId: string): Promise<OrgRuntime> {
+    const repo = await this.repoOf(orgId);
     const embeddings = new StudioEmbeddings(this.embeddingsDeps(orgId));
     const embeddingsDeps = this.embeddingsDeps(orgId);
-    const indexer = new KnowledgeIndexer(indexRepo, {
-      resolveProjectPath: (sourceId) => {
-        return this.resolveContentRoot(orgId, sourceId);
-      },
-      listEnabledRoots: (sourceId) => {
-        const settings = indexRepo.getSettingsOrDefault(sourceId);
+    const indexer = new KnowledgeIndexer(repo, {
+      resolveProjectPath: (sourceId) => this.resolveContentRoot(orgId, sourceId),
+      listEnabledRoots: async (sourceId) => {
+        const settings = await repo.getSettingsOrDefault(sourceId);
         if (settings.entireSource) {
           return ['.'];
         }
-        return this.listRoots(orgId, sourceId)
+        return (await repo.listRoots(sourceId))
           .filter((root) => root.enabled)
           .map((root) => root.path);
       },
@@ -321,10 +330,10 @@ export class KnowledgeAdapter
       events: this.events,
     });
     const runtime: OrgRuntime = {
-      indexRepo,
+      indexRepo: repo,
       indexer,
       embeddings,
-      refCount: 1,
+      refCount: 0,
     };
     this.runtimes.set(orgId, runtime);
     return runtime;
@@ -336,11 +345,5 @@ export class KnowledgeAdapter
       return;
     }
     runtime.refCount -= 1;
-    if (runtime.refCount <= 0) {
-      const busy = false;
-      if (!busy) {
-        // leave session open for subsequent ops in process; GC on process exit
-      }
-    }
   }
 }

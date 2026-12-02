@@ -58,7 +58,7 @@ export class DetachSourceUseCase {
       this.removeManagedRoot(input.orgId, input.sourceId, materialization.localPath);
       this.releaseContainer(input.orgId, input.sourceId, hostId);
     }
-    this.knowledge.deleteForSource(input.orgId, input.sourceId);
+    await this.knowledge.deleteForSource(input.orgId, input.sourceId);
     await this.materializations.removeForSource(input.orgId, input.sourceId);
     await this.sources.remove(input.orgId, input.sourceId);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });

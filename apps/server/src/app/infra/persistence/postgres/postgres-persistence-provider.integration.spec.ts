@@ -95,6 +95,9 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0032_execution_replica_invites',
       '0033_manager_tail',
       '0034_worker_operation_receipts',
+      '0035_knowledge',
+      '0036_knowledge_search',
+      '0037_knowledge_vectors',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -102,7 +105,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(33);
+    expect(second.rows).toHaveLength(36);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -178,7 +181,13 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'addon_transport_bindings',
           'addon_transport_sessions',
           'addon_transport_outbound',
-          'addon_worker_leases'
+          'addon_worker_leases',
+          'knowledge_chunks',
+          'knowledge_files',
+          'knowledge_index_state',
+          'knowledge_roots',
+          'knowledge_settings',
+          'knowledge_vectors'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -220,6 +229,12 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'issue_executions',
       'issue_labels',
       'issues',
+      'knowledge_chunks',
+      'knowledge_files',
+      'knowledge_index_state',
+      'knowledge_roots',
+      'knowledge_settings',
+      'knowledge_vectors',
       'model_quota_reservations',
       'model_quota_windows',
       'node_commands',
@@ -331,11 +346,18 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'addon_trigger_script_runs_instance',
           'addon_trigger_pending_posts_instance',
           'addon_transport_sessions_open',
-          'addon_transport_sessions_chat'
+          'addon_transport_sessions_chat',
+          'knowledge_roots_org_source',
+          'knowledge_files_org_source_status',
+          'knowledge_chunks_org_id_unique',
+          'knowledge_chunks_org_source',
+          'knowledge_chunks_org_source_uri',
+          'knowledge_chunks_search_gin',
+          'knowledge_vectors_org_source_model'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(76);
+    expect(indexes.rows).toHaveLength(83);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

@@ -4,6 +4,7 @@ export const knowledgeChunksTable = sqliteTable(
   'knowledge_chunks',
   {
     id: text('id').primaryKey(),
+    orgId: text('org_id').notNull(),
     sourceId: text('source_id').notNull(),
     uri: text('uri').notNull(),
     title: text('title'),

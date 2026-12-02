@@ -1,86 +1,76 @@
 import type { KnowledgeRootRecord } from '@harnesys/studio-shared';
-import { and, count, eq } from 'drizzle-orm';
 import type { KnowledgeReadResult } from 'harnesys';
 import { KnowledgeSourceNotFoundException } from '../../domain/knowledge/knowledge.error.ts';
 import type { UpsertKnowledgeRootInput } from '../../domain/knowledge/knowledge-store.port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { knowledgeChunksTable, knowledgeRootsTable } from '../org-sqlite/schema/index.ts';
+import type { OrgExecutor } from './knowledge-index-settings.ts';
 
-export function listKnowledgeRoots(db: OrgSqliteDb, sourceId: string): KnowledgeRootRecord[] {
-  return db
-    .select()
-    .from(knowledgeRootsTable)
-    .where(eq(knowledgeRootsTable.sourceId, sourceId))
-    .all()
-    .map((row) => ({
-      sourceId: row.sourceId,
-      path: row.path,
-      enabled: row.enabled,
-    }));
+export async function listKnowledgeRoots(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+): Promise<KnowledgeRootRecord[]> {
+  const rows = await executor
+    .selectFrom('knowledge_roots')
+    .select(['source_id', 'path', 'enabled'])
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .orderBy('path', 'asc')
+    .execute();
+  return rows.map((row) => ({
+    sourceId: row.source_id,
+    path: row.path,
+    enabled: Boolean(row.enabled),
+  }));
 }
 
-export function upsertKnowledgeRoot(
-  db: OrgSqliteDb,
+export async function upsertKnowledgeRoot(
+  executor: OrgExecutor,
   input: UpsertKnowledgeRootInput,
-): KnowledgeRootRecord {
+): Promise<KnowledgeRootRecord> {
   const enabled = input.enabled ?? true;
-  const existing = db
-    .select()
-    .from(knowledgeRootsTable)
-    .where(
-      and(
-        eq(knowledgeRootsTable.sourceId, input.sourceId),
-        eq(knowledgeRootsTable.path, input.path),
-      ),
+  const row = await executor
+    .insertInto('knowledge_roots')
+    .values({
+      org_id: input.orgId,
+      source_id: input.sourceId,
+      path: input.path,
+      enabled,
+    })
+    .onConflict((conflict) =>
+      conflict.columns(['org_id', 'source_id', 'path']).doUpdateSet({ enabled }),
     )
-    .get();
-  if (existing) {
-    const row = db
-      .update(knowledgeRootsTable)
-      .set({ enabled })
-      .where(
-        and(
-          eq(knowledgeRootsTable.sourceId, input.sourceId),
-          eq(knowledgeRootsTable.path, input.path),
-        ),
-      )
-      .returning()
-      .get();
-    return { sourceId: row.sourceId, path: row.path, enabled: row.enabled };
-  }
-  const row = db
-    .insert(knowledgeRootsTable)
-    .values({ sourceId: input.sourceId, path: input.path, enabled })
-    .returning()
-    .get();
-  return { sourceId: row.sourceId, path: row.path, enabled: row.enabled };
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  return { sourceId: row.source_id, path: row.path, enabled: Boolean(row.enabled) };
 }
 
-export function deleteKnowledgeRoot(db: OrgSqliteDb, sourceId: string, path: string): void {
-  db.delete(knowledgeRootsTable)
-    .where(and(eq(knowledgeRootsTable.sourceId, sourceId), eq(knowledgeRootsTable.path, path)))
-    .run();
+export async function deleteKnowledgeRoot(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+  path: string,
+): Promise<void> {
+  await executor
+    .deleteFrom('knowledge_roots')
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .where('path', '=', path)
+    .execute();
 }
 
-export function countKnowledgeChunks(db: OrgSqliteDb, sourceId: string): number {
-  const row = db
-    .select({ value: count() })
-    .from(knowledgeChunksTable)
-    .where(eq(knowledgeChunksTable.sourceId, sourceId))
-    .get();
-  return row?.value ?? 0;
-}
-
-export function readKnowledgeChunk(
-  db: OrgSqliteDb,
+export async function readKnowledgeChunk(
+  executor: OrgExecutor,
+  orgId: string,
   sourceId: string,
   id: string,
-): KnowledgeReadResult {
-  const row = db
-    .select()
-    .from(knowledgeChunksTable)
-    .where(and(eq(knowledgeChunksTable.id, id), eq(knowledgeChunksTable.sourceId, sourceId)))
-    .get();
+): Promise<KnowledgeReadResult> {
+  const row = await executor
+    .selectFrom('knowledge_chunks')
+    .select(['id', 'text', 'uri'])
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .where('id', '=', id)
+    .executeTakeFirst();
   if (!row) {
     throw new KnowledgeSourceNotFoundException('knowledge chunk not found');
   }
