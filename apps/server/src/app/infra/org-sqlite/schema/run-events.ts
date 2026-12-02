@@ -14,6 +14,7 @@ import { threadsTable } from './threads.ts';
 export const runEventsTable = sqliteTable(
   'run_events',
   {
+    orgId: text('org_id').notNull(),
     threadId: text('thread_id')
       .notNull()
       .references((): AnySQLiteColumn => threadsTable.id, { onDelete: 'cascade' }),

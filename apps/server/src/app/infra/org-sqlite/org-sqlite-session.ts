@@ -23,6 +23,7 @@ import {
 } from '../persistence/transaction/active-org-transaction.ts';
 import { configureSqlite, configureSqliteReader } from '../sqlite/configure-sqlite.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
+import { migrateRunPathOrgId } from './org-sql-run-org.ts';
 import * as knowledgeSchema from './schema/index.ts';
 
 export const orgSqliteKnowledgeSchema = knowledgeSchema;
@@ -55,16 +56,16 @@ const teardownsByLayout = new WeakMap<HostFsLayoutPort, Map<string, Promise<unkn
 const tearingDownByLayout = new WeakMap<HostFsLayoutPort, Set<string>>();
 const teardownHooksByLayout = new WeakMap<HostFsLayoutPort, OrgTeardownHook[]>();
 
-function ensureOrgSchemaOnce(sqlite: Database, path: string): void {
+function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): void {
   if (ensuredOrgPaths.has(path)) {
     return;
   }
-  ensureOrgSchema(
-    (sql) => {
-      sqlite.exec(sql);
-    },
-    (sql) => sqlite.query(sql).all() as { name: string }[],
-  );
+  const exec = (sql: string): void => {
+    sqlite.exec(sql);
+  };
+  const all = (sql: string): { name: string }[] => sqlite.query(sql).all() as { name: string }[];
+  migrateRunPathOrgId(exec, all, orgId);
+  ensureOrgSchema(exec, all);
   ensuredOrgPaths.add(path);
 }
 
@@ -122,7 +123,7 @@ export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSql
   layout.ensureOrgDir(orgId);
   const sqlite = new Database(path, { create: true });
   configureSqlite(sqlite);
-  ensureOrgSchemaOnce(sqlite, path);
+  ensureOrgSchemaOnce(sqlite, path, orgId);
   const handle = createHandle(path, sqlite);
   orgHandles.set(path, handle);
   return handle;

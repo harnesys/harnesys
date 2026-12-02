@@ -191,7 +191,7 @@ export class RunEventGroupCommit {
 
   private runBatch(tx: OrgSqliteDb, batch: QueuedAppend[]): Map<RunEventAppendOp, OpOutcome> {
     const outcomes = new Map<RunEventAppendOp, OpOutcome>();
-    const rows = preflightRuns(tx, batch, outcomes);
+    const rows = preflightRuns(tx, this.deps.orgId, batch, outcomes);
     const states = new Map<string, RunGroupState>();
     for (const entry of batch) {
       const op = entry.op;
@@ -216,6 +216,7 @@ export class RunEventGroupCommit {
         try {
           return writeRunOp(
             inner as OrgSqliteDb,
+            this.deps.orgId,
             op,
             meta,
             {

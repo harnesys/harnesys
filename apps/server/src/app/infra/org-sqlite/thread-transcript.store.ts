@@ -83,6 +83,7 @@ export function appendPeopleMessage(
   };
   tx.insert(runEventsTable)
     .values({
+      orgId: sql`(SELECT org_id FROM threads WHERE id = ${input.threadId})`,
       threadId: input.threadId,
       threadSeq,
       runId: null,

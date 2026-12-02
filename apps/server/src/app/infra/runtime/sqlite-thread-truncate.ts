@@ -34,13 +34,20 @@ export function rowToEvent(
 
 export function truncateThreadEvents(
   tx: OrgSqliteDb,
+  orgId: string,
   threadId: string,
   threadSeq: number,
 ): TruncateThreadResult {
   const target = tx
     .select()
     .from(runEventsTable)
-    .where(and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.threadSeq, threadSeq)))
+    .where(
+      and(
+        eq(runEventsTable.orgId, orgId),
+        eq(runEventsTable.threadId, threadId),
+        eq(runEventsTable.threadSeq, threadSeq),
+      ),
+    )
     .get();
   if (!target) {
     throw codedRunError('unknown_event', `event ${threadId}:${threadSeq} not found`);
@@ -49,12 +56,22 @@ export function truncateThreadEvents(
   const tail = tx
     .select()
     .from(runEventsTable)
-    .where(and(eq(runEventsTable.threadId, threadId), gte(runEventsTable.threadSeq, threadSeq)))
+    .where(
+      and(
+        eq(runEventsTable.orgId, orgId),
+        eq(runEventsTable.threadId, threadId),
+        gte(runEventsTable.threadSeq, threadSeq),
+      ),
+    )
     .all();
   for (const row of tail) {
     tx.delete(runEventsTable)
       .where(
-        and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.threadSeq, row.threadSeq)),
+        and(
+          eq(runEventsTable.orgId, orgId),
+          eq(runEventsTable.threadId, threadId),
+          eq(runEventsTable.threadSeq, row.threadSeq),
+        ),
       )
       .run();
   }
@@ -64,12 +81,18 @@ export function truncateThreadEvents(
   const tailRunIds = new Set(
     tail.map((row) => row.runId).filter((runId): runId is string => runId !== null),
   );
-  const removedRunIds = deleteEmptiedRuns(tx, tailRunIds);
+  const removedRunIds = deleteEmptiedRuns(tx, orgId, tailRunIds);
   clearThreadLastErrorForRuns(tx, threadId, tailRunIds);
   const remainingUserCount = tx
     .select({ threadSeq: runEventsTable.threadSeq })
     .from(runEventsTable)
-    .where(and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.type, 'user')))
+    .where(
+      and(
+        eq(runEventsTable.orgId, orgId),
+        eq(runEventsTable.threadId, threadId),
+        eq(runEventsTable.type, 'user'),
+      ),
+    )
     .all().length;
   tx.insert(threadLogDeletionsTable)
     .values({
@@ -84,26 +107,39 @@ export function truncateThreadEvents(
 
 export function removeThreadEventRow(
   tx: OrgSqliteDb,
+  orgId: string,
   threadId: string,
   threadSeq: number,
 ): RemoveThreadEventResult {
   const target = tx
     .select()
     .from(runEventsTable)
-    .where(and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.threadSeq, threadSeq)))
+    .where(
+      and(
+        eq(runEventsTable.orgId, orgId),
+        eq(runEventsTable.threadId, threadId),
+        eq(runEventsTable.threadSeq, threadSeq),
+      ),
+    )
     .get();
   if (!target) {
     return { removed: null, runDeleted: false };
   }
   const removed = rowToEvent(target);
   tx.delete(runEventsTable)
-    .where(and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.threadSeq, threadSeq)))
+    .where(
+      and(
+        eq(runEventsTable.orgId, orgId),
+        eq(runEventsTable.threadId, threadId),
+        eq(runEventsTable.threadSeq, threadSeq),
+      ),
+    )
     .run();
   if (target.conversational === 1) {
     bumpConversationCount(tx, threadId, -1);
   }
   const runIds = target.runId === null ? new Set<string>() : new Set([target.runId]);
-  const deleted = deleteEmptiedRuns(tx, runIds).length > 0;
+  const deleted = deleteEmptiedRuns(tx, orgId, runIds).length > 0;
   if (target.type === 'run.failed' || target.type === 'error') {
     clearThreadLastErrorForRuns(tx, threadId, runIds);
   }
@@ -115,6 +151,7 @@ export function removeThreadEventRow(
 
 export function removeThreadEventRange(
   tx: OrgSqliteDb,
+  orgId: string,
   threadId: string,
   fromThreadSeq: number,
   toThreadSeq: number,
@@ -124,6 +161,7 @@ export function removeThreadEventRange(
     .from(runEventsTable)
     .where(
       and(
+        eq(runEventsTable.orgId, orgId),
         eq(runEventsTable.threadId, threadId),
         gte(runEventsTable.threadSeq, fromThreadSeq),
         lte(runEventsTable.threadSeq, toThreadSeq),
@@ -138,7 +176,11 @@ export function removeThreadEventRange(
   for (const row of rows) {
     tx.delete(runEventsTable)
       .where(
-        and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.threadSeq, row.threadSeq)),
+        and(
+          eq(runEventsTable.orgId, orgId),
+          eq(runEventsTable.threadId, threadId),
+          eq(runEventsTable.threadSeq, row.threadSeq),
+        ),
       )
       .run();
   }
@@ -147,7 +189,7 @@ export function removeThreadEventRange(
   const runIds = new Set(
     rows.map((row) => row.runId).filter((runId): runId is string => runId !== null),
   );
-  const removedRunIds = deleteEmptiedRuns(tx, runIds);
+  const removedRunIds = deleteEmptiedRuns(tx, orgId, runIds);
   clearThreadLastErrorForRuns(tx, threadId, runIds);
   tx.insert(threadLogDeletionsTable)
     .values({ threadId, fromThreadSeq, toThreadSeq, deletedAt: Date.now() })
@@ -155,17 +197,19 @@ export function removeThreadEventRange(
   return { removed, removedRunIds };
 }
 
-function deleteEmptiedRuns(tx: OrgSqliteDb, runIds: Set<string>): string[] {
+function deleteEmptiedRuns(tx: OrgSqliteDb, orgId: string, runIds: Set<string>): string[] {
   const removed: string[] = [];
   for (const id of runIds) {
     const left = tx
       .select({ threadSeq: runEventsTable.threadSeq })
       .from(runEventsTable)
-      .where(eq(runEventsTable.runId, id))
+      .where(and(eq(runEventsTable.orgId, orgId), eq(runEventsTable.runId, id)))
       .limit(1)
       .get();
     if (!left) {
-      tx.delete(runsTable).where(eq(runsTable.runId, id)).run();
+      tx.delete(runsTable)
+        .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, id)))
+        .run();
       removed.push(id);
     }
   }

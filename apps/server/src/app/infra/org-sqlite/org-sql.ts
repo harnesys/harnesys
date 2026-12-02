@@ -644,38 +644,7 @@ export function migrateIssueExecutionCorrelationIndex(
   WHERE state IN ('reserved', 'active', 'handoff')`);
 }
 
-export const CREATE_RUNS_SQL = `
-CREATE TABLE IF NOT EXISTS runs (
-  run_id TEXT PRIMARY KEY,
-  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-  agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
-  agent_name TEXT NOT NULL,
-  status TEXT NOT NULL,
-  interrupt_id TEXT,
-  wait_fire_at INTEGER,
-  wake_key TEXT,
-  parent_run_id TEXT,
-  attempt INTEGER NOT NULL DEFAULT 1,
-  lease_instance_id TEXT,
-  lease_expires_at INTEGER,
-  lease_epoch INTEGER NOT NULL DEFAULT 0,
-  last_seq INTEGER NOT NULL DEFAULT 0,
-  started_by_user_id TEXT,
-  via TEXT NOT NULL DEFAULT 'direct',
-  on_node_id TEXT,
-  environment TEXT,
-  purpose TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS runs_active_root_idx ON runs(thread_id)
-  WHERE parent_run_id IS NULL AND status IN ('queued', 'running', 'needs_input', 'waiting');
-CREATE INDEX IF NOT EXISTS runs_claim_idx ON runs(status, created_at);
-CREATE INDEX IF NOT EXISTS runs_ask_ttl_idx ON runs(status, updated_at);
-CREATE INDEX IF NOT EXISTS runs_wait_fire_idx ON runs(status, wait_fire_at);
-CREATE INDEX IF NOT EXISTS runs_wake_key_idx ON runs(status, wake_key);
-CREATE INDEX IF NOT EXISTS runs_thread_idx ON runs(thread_id);
-`;
+export { CREATE_RUN_EVENTS_SQL, CREATE_RUNS_SQL } from './org-sql-run-org.ts';
 
 export const CREATE_THREAD_LOG_DELETIONS_SQL = `
 CREATE TABLE IF NOT EXISTS thread_log_deletions (
@@ -687,32 +656,6 @@ CREATE TABLE IF NOT EXISTS thread_log_deletions (
 );
 CREATE INDEX IF NOT EXISTS thread_log_deletions_thread_idx
   ON thread_log_deletions(thread_id);
-`;
-
-export const CREATE_RUN_EVENTS_SQL = `
-CREATE TABLE IF NOT EXISTS run_events (
-  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-  thread_seq INTEGER NOT NULL,
-  run_id TEXT REFERENCES runs(run_id) ON DELETE CASCADE,
-  seq INTEGER,
-  type TEXT NOT NULL,
-  timestamp INTEGER NOT NULL,
-  metadata TEXT,
-  client_event_id TEXT,
-  conversational INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (thread_id, thread_seq)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS run_events_run_seq_idx
-  ON run_events(run_id, seq) WHERE run_id IS NOT NULL AND seq IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS run_events_client_idx
-  ON run_events(thread_id, client_event_id)
-  WHERE conversational = 1 AND client_event_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS run_events_client_lookup_idx
-  ON run_events(thread_id, client_event_id) WHERE client_event_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS run_events_conversation_idx
-  ON run_events(thread_id, thread_seq) WHERE conversational = 1;
-CREATE INDEX IF NOT EXISTS run_events_thread_run_idx
-  ON run_events(thread_id, run_id, thread_seq);
 `;
 
 export const CREATE_RUN_SNAPSHOTS_SQL = `

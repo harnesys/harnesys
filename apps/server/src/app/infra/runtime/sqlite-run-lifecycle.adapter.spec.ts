@@ -137,6 +137,7 @@ describe('SqliteRunLifecycleStore unit of work', () => {
       .insert(runsTable)
       .values({
         runId: 'run-1',
+        orgId: ORG_ID,
         threadId: THREAD_ID,
         agentName: 'alpha',
         status: 'queued',
@@ -295,6 +296,7 @@ function insertRun(
     .insert(runsTable)
     .values({
       runId: 'run-1',
+      orgId: ORG_ID,
       threadId: THREAD_ID,
       agentName: 'alpha',
       status,

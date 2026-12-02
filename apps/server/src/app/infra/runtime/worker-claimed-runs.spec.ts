@@ -57,6 +57,7 @@ describe('worker claimed runs', () => {
       .insert(runsTable)
       .values({
         runId: 'run-1',
+        orgId: ORG_ID,
         threadId: 'thread-1',
         agentName: 'agent',
         status: 'running',
@@ -82,6 +83,7 @@ describe('worker claimed runs', () => {
       .insert(eventClaimsTable)
       .values({
         runId: 'run-1',
+        orgId: ORG_ID,
         nodeId: 'node-1',
         leaseEpoch: 1,
         leaseUntil: '2026-11-23T23:59:59.000Z',
@@ -107,7 +109,7 @@ describe('worker claimed runs', () => {
   test('restart recovery leaves a worker claimed run alone', async () => {
     const { session, lifecycle } = seed();
     claim(null);
-    const resumed = await recoverOrphanedRuns({ db: session.db, lifecycle });
+    const resumed = await recoverOrphanedRuns({ db: session.db, orgId: ORG_ID, lifecycle });
     expect(resumed).toBe(0);
     expect((await lifecycle.get('run-1'))?.status).toBe('running');
   });

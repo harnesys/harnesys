@@ -1,8 +1,8 @@
 # Persistence layer: SQLite and Postgres
 
 Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
-section 11.5), and P3a (section 9.1) are implemented on this branch. P3b, P4, P5, and P6 and
-later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
+section 11.5), P3a (section 9.1), and P3c1 (section 11.6) are implemented on this branch. P3b,
+P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
 plus an import of the exported org database, with no in-place migration (section 10.1).
@@ -635,7 +635,9 @@ lifecycle, `get`, `activeByThread`, `childrenByParent`, `listClaimable`, `listDu
 `listWaitingAwait`, and `listStaleRunning` read through Kysely, and `claim`/`renewLease` are
 single-statement Kysely writes that resolve the ambient `trx` inside a unit of work and the root
 writer outside it; `create`/`transition` still read back and write through Drizzle, and
-`appendWithinTx` is Drizzle-only (both P4 debt below). The memory consolidation and reflection paths
+`appendWithinTx` is Drizzle-only (both P4 debt below).
+
+The memory consolidation and reflection paths
 read through their domain ports and write facts, vectors, and cursors under one `runInTransaction`
 per pass; embeddings run before the transaction starts.
 
@@ -692,7 +694,8 @@ Debt found while migrating, to close by P4:
 | Five session patterns for identity, machine, plugins, addons | `infra/*-session.ts`, `infra/addons/storage/*` | P4 |
 | Raw `openOrgSqlite` adapters that bypass the handle, reader, and transaction seam | addon repos, model quota, work executor | P4 |
 | `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
-| `org_id` is missing on `runs`, `run_events`, `usage`, `thread_log_deletions`, `thread_message_queue` | schema | P3 |
+| `org_id` is missing on `usage`, `thread_log_deletions`, `thread_message_queue` (`runs`, `run_events`, and `event_claims` are scoped in P3c1) | schema | P4 |
+| Run-event readers outside the converted run path (thread history, export, manager tail) do not filter by `org_id` yet | `infra/thread/*`, `manager-tail.adapter.ts` | P4 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
 | Run lifecycle `create`/`transition` still read back and write through Drizzle | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P4 |
@@ -785,6 +788,26 @@ stays at 0.93-1.12 ms. The 50 and 100 points are scale probes, not acceptance po
 loop p99, and RSS (+61 MB / +90 MB) show the one-process SQLite ceiling that section 15 predicts.
 Throughput rises from 382 events/s at 10 agents to 1,863 at 50 and 3,281 at 100; event fidelity and
 integrity hold at all three points (113,498 and 206,492 events at 50 and 100 agents).
+
+### 11.6 P3c1: run path org scope
+
+SQLite `runs`, `run_events`, and `event_claims` carry `org_id NOT NULL`. A fresh database gets the
+column from `CREATE TABLE`; an existing org database gets it from an idempotent open-time migration
+(`infra/org-sqlite/org-sql-run-org.ts`): add the column with an empty-string default, backfill every
+row with the org id from `openOrgSqlite`, then replace the run and claim indexes with org-prefixed
+ones. The migration runs on open, once per process and path, is a no-op on a migrated database,
+and keeps every row.
+
+The converted run path filters by `org_id` in SQL: lifecycle `get`, `activeByThread`,
+`childrenByParent`, `claim`, `renewLease`, and the six list queries; event append, tail/list reads,
+truncate, and remove; the worker-claim guard; and orphan recovery. Inserts into all three tables
+supply the scope, and the worker-claim guard compares the claim org to the run org. The domain
+`RunRecord` shape is unchanged: `org_id` is the store's scope, not a record field.
+
+This is SQLite-only work. There is no Postgres provider yet, and the
+`usage`, `thread_log_deletions`, and `thread_message_queue` tables still lack `org_id` (P4).
+Run-event readers outside the converted run path (thread history, export, manager tail) keep their
+thread/run-keyed queries until P4; their behavior is unchanged in the single-org SQLite file.
 
 ## 12. Acceptance
 

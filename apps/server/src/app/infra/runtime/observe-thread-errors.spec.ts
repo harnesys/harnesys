@@ -30,6 +30,7 @@ function insertRun(db: OrgSqliteDb, runId: string, parentRunId: string | null): 
   db.insert(runsTable)
     .values({
       runId,
+      orgId: 'org-1',
       threadId: 'thread-1',
       agentName: 'a',
       status: 'running',

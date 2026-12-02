@@ -5,13 +5,14 @@ import { runEventsTable } from '../org-sqlite/schema/index.ts';
 
 export function stampFinalAnswer(
   tx: OrgSqliteDb,
+  orgId: string,
   runId: string,
   events: PendingSessionEvent[],
 ): PendingSessionEvent[] {
   if (!events.some((event) => event.type === 'run.completed')) {
     return events;
   }
-  const fallback = lastUsageText(tx, runId, events);
+  const fallback = lastUsageText(tx, orgId, runId, events);
   return events.map((event) => {
     if (event.type !== 'run.completed') {
       return event;
@@ -23,6 +24,7 @@ export function stampFinalAnswer(
 
 function lastUsageText(
   tx: OrgSqliteDb,
+  orgId: string,
   runId: string,
   events: PendingSessionEvent[],
 ): string | undefined {
@@ -38,7 +40,13 @@ function lastUsageText(
   const rows = tx
     .select({ metadata: runEventsTable.metadata })
     .from(runEventsTable)
-    .where(and(eq(runEventsTable.runId, runId), isNotNull(runEventsTable.runId)))
+    .where(
+      and(
+        eq(runEventsTable.orgId, orgId),
+        eq(runEventsTable.runId, runId),
+        isNotNull(runEventsTable.runId),
+      ),
+    )
     .orderBy(desc(runEventsTable.seq))
     .limit(20)
     .all();

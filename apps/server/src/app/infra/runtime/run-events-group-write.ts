@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { PendingSessionEvent, SessionEvent } from 'harnesys';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
@@ -81,25 +81,26 @@ export function initialRunState(lastSeq: number, cachedSeq: number | undefined):
 
 export function writeRunOp(
   tx: OrgSqliteDb,
+  orgId: string,
   op: RunEventAppendOp,
   meta: RunGroupMeta | undefined,
   deps: RunGroupWriteDeps,
   state: RunGroupState,
 ): RunOpResult {
   const threadId = op.threadId ?? meta?.threadId ?? '';
-  const events = prepareEvents(tx, op.runId, threadId, op.events, deps.prepare);
-  const planned = planEvents(tx, threadId, events, {
+  const events = prepareEvents(tx, orgId, op.runId, threadId, op.events, deps.prepare);
+  const planned = planEvents(tx, orgId, threadId, events, {
     runId: op.runId,
     advisorySeq: op.advisorySeq === true,
-    existing: findClientEvents(tx, clientKeysOf(threadId, events)),
+    existing: findClientEvents(tx, orgId, clientKeysOf(threadId, events)),
     seqStored: state.seqSeen,
     counter: state.counter,
     persistedMax: state.persistedMax,
   });
-  const built = buildRows(tx, op.runId, planned.plan, meta);
+  const built = buildRows(tx, orgId, op.runId, planned.plan, meta);
   insertRows(tx, built);
   bumpThreads(tx, built);
-  updateRunSeq(tx, op.runId, planned.persistedMax, planned.entries.length);
+  updateRunSeq(tx, orgId, op.runId, planned.persistedMax, planned.entries.length);
   const stored: StoredOp = { stored: resolveEntries(planned.entries, built), threadId };
   observeOp(tx, op.runId, stored, deps.observe);
   state.counter = planned.counter;
@@ -119,13 +120,14 @@ export function writeRunOp(
 
 function prepareEvents(
   tx: OrgSqliteDb,
+  orgId: string,
   runId: string,
   threadId: string,
   events: PendingSessionEvent[],
   prepare: RunEventPreparer | undefined,
 ): PendingSessionEvent[] {
   const prepared = prepare ? prepare(tx, runId, threadId, events) : events;
-  return stampFinalAnswer(tx, runId, prepared);
+  return stampFinalAnswer(tx, orgId, runId, prepared);
 }
 
 function clientKeysOf(threadId: string, events: PendingSessionEvent[]): ClientEventKey[] {
@@ -154,6 +156,7 @@ function takeThreadSeq(tx: OrgSqliteDb, threadId: string, count: number): number
 
 function buildRows(
   tx: OrgSqliteDb,
+  orgId: string,
   runId: string,
   plan: PlannedEvent[],
   meta: RunGroupMeta | undefined,
@@ -172,6 +175,7 @@ function buildRows(
     const threadSeq = bases.get(item.threadId) ?? 1;
     bases.set(item.threadId, threadSeq + 1);
     return buildRunEventRow({
+      orgId,
       pending: item.pending,
       runId,
       threadId: item.threadId,
@@ -203,7 +207,13 @@ function bumpThreads(tx: OrgSqliteDb, built: BuiltRunEvent[]): void {
   }
 }
 
-function updateRunSeq(tx: OrgSqliteDb, runId: string, lastSeq: number, processed: number): void {
+function updateRunSeq(
+  tx: OrgSqliteDb,
+  orgId: string,
+  runId: string,
+  lastSeq: number,
+  processed: number,
+): void {
   if (processed === 0) {
     return;
   }
@@ -212,7 +222,7 @@ function updateRunSeq(tx: OrgSqliteDb, runId: string, lastSeq: number, processed
       lastSeq: sql`MAX(${runsTable.lastSeq}, ${lastSeq})`,
       updatedAt: new Date().toISOString(),
     })
-    .where(eq(runsTable.runId, runId))
+    .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, runId)))
     .run();
 }
 

@@ -48,7 +48,7 @@ export function seedDatabase(handle: OrgSqliteHandle, agents: number, now: numbe
   const threadRows: ThreadInsert[] = [];
   const runRows: RunInsert[] = [];
   const addRun = (run: RunInsert): void => {
-    runRows.push(run);
+    runRows.push({ orgId: ORG_ID, ...run });
   };
   for (let index = 0; index < agents; index += 1) {
     const id = agentIdOf(index);
@@ -167,11 +167,11 @@ export function seedDatabase(handle: OrgSqliteHandle, agents: number, now: numbe
   handle.db.insert(threadsTable).values(threadRows).run();
   handle.db.insert(runsTable).values(runRows).run();
   const insertClaim = handle.sqlite.prepare(
-    'INSERT INTO event_claims (run_id, node_id, lease_until, token, done_at) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO event_claims (run_id, org_id, node_id, lease_until, token, done_at) VALUES (?, ?, ?, ?, ?, ?)',
   );
   for (let index = 0; index < OPEN_CLAIMS + DONE_CLAIMS; index += 1) {
     const doneAt = index < OPEN_CLAIMS ? null : iso;
-    insertClaim.run(`bench-stale-${index}`, 'node-bench', iso, `token-${index}`, doneAt);
+    insertClaim.run(`bench-stale-${index}`, ORG_ID, 'node-bench', iso, `token-${index}`, doneAt);
   }
   insertClaim.finalize();
   return { getRun: runIdOf(0), activeThread: threadIdOf(0), parentRun: 'bench-parent' };

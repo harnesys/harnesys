@@ -1,6 +1,6 @@
 import type { Logger } from '@harnesys/brix';
 import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
-import { and, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { RunLifecycleStore, RunRecord } from 'harnesys';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { runsTable } from '../org-sqlite/schema/index.ts';
@@ -10,6 +10,7 @@ import { notWorkerClaimedRun } from './worker-claims.ts';
 
 export interface RecoverOrphanedRunsDeps {
   db: OrgSqliteDb;
+  orgId: string;
   lifecycle: RunLifecycleStore;
   logger?: Logger;
 }
@@ -27,12 +28,13 @@ export function isOrphanedParentStatus(status: string): boolean {
 }
 
 export async function recoverOrphanedRuns(deps: RecoverOrphanedRunsDeps): Promise<number> {
-  sweepTerminalSnapshots(deps.db);
+  sweepTerminalSnapshots(deps.db, deps.orgId);
   const rows = deps.db
     .select({ runId: runsTable.runId, threadId: runsTable.threadId })
     .from(runsTable)
     .where(
       and(
+        eq(runsTable.orgId, deps.orgId),
         isNull(runsTable.parentRunId),
         inArray(runsTable.status, ORPHAN_STATUSES),
         notWorkerClaimedRun(),
@@ -47,9 +49,9 @@ export async function recoverOrphanedRuns(deps: RecoverOrphanedRunsDeps): Promis
   return resumed;
 }
 
-function sweepTerminalSnapshots(db: OrgSqliteDb): void {
+function sweepTerminalSnapshots(db: OrgSqliteDb, orgId: string): void {
   db.run(
-    sql`DELETE FROM run_snapshots WHERE run_id IN (SELECT run_id FROM runs WHERE status IN ('completed', 'failed', 'cancelled'))`,
+    sql`DELETE FROM run_snapshots WHERE run_id IN (SELECT run_id FROM runs WHERE org_id = ${orgId} AND status IN ('completed', 'failed', 'cancelled'))`,
   );
 }
 

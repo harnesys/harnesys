@@ -40,6 +40,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
     .values({
       runId: 'run-1',
       threadId: THREAD_ID,
+      orgId: ORG_ID,
       agentName: 'coder',
       status: 'completed',
       createdAt: new Date(BASE).toISOString(),
@@ -50,6 +51,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
     .values([
       {
         threadId: THREAD_ID,
+        orgId: ORG_ID,
         threadSeq: 1,
         runId: null,
         seq: null,
@@ -59,6 +61,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
       },
       {
         threadId: THREAD_ID,
+        orgId: ORG_ID,
         threadSeq: 2,
         runId: 'run-1',
         seq: 1,
@@ -68,6 +71,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
       },
       {
         threadId: THREAD_ID,
+        orgId: ORG_ID,
         threadSeq: 3,
         runId: 'run-1',
         seq: 2,
@@ -77,6 +81,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
       },
       {
         threadId: THREAD_ID,
+        orgId: ORG_ID,
         threadSeq: 4,
         runId: 'run-1',
         seq: 3,
@@ -86,6 +91,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
       },
       {
         threadId: THREAD_ID,
+        orgId: ORG_ID,
         threadSeq: 5,
         runId: 'run-1',
         seq: 4,
@@ -95,6 +101,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
       },
       {
         threadId: THREAD_ID,
+        orgId: ORG_ID,
         threadSeq: 6,
         runId: 'run-1',
         seq: 5,
@@ -109,6 +116,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
       },
       {
         threadId: THREAD_ID,
+        orgId: ORG_ID,
         threadSeq: 7,
         runId: 'run-1',
         seq: 6,
@@ -118,6 +126,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
       },
       {
         threadId: THREAD_ID,
+        orgId: ORG_ID,
         threadSeq: 8,
         runId: 'run-1',
         seq: 7,
@@ -130,6 +139,7 @@ withOrgSqlite(layout, ORG_ID, (db) => {
       },
       {
         threadId: THREAD_ID,
+        orgId: ORG_ID,
         threadSeq: 9,
         runId: 'run-1',
         seq: 8,
@@ -188,6 +198,7 @@ describe('ManagerTailAdapter', () => {
         .values({
           runId: 'run-2',
           threadId: 'thread-2',
+          orgId: ORG_ID,
           agentName: 'coder',
           status: 'running',
           createdAt: new Date(BASE).toISOString(),
@@ -198,6 +209,7 @@ describe('ManagerTailAdapter', () => {
         .values([
           {
             threadId: 'thread-2',
+            orgId: ORG_ID,
             threadSeq: 1,
             runId: 'run-2',
             seq: 1,
@@ -212,6 +224,7 @@ describe('ManagerTailAdapter', () => {
           },
           {
             threadId: 'thread-2',
+            orgId: ORG_ID,
             threadSeq: 2,
             runId: 'run-2',
             seq: 2,
@@ -226,6 +239,7 @@ describe('ManagerTailAdapter', () => {
           },
           {
             threadId: 'thread-2',
+            orgId: ORG_ID,
             threadSeq: 3,
             runId: 'run-2',
             seq: 3,
@@ -241,6 +255,7 @@ describe('ManagerTailAdapter', () => {
           },
           {
             threadId: 'thread-2',
+            orgId: ORG_ID,
             threadSeq: 4,
             runId: 'run-2',
             seq: 4,

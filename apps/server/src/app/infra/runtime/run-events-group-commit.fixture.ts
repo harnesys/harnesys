@@ -127,8 +127,8 @@ function insertThread(sqlite: Database, threadId: string): void {
 function insertRun(sqlite: Database, runId: string, threadId: string): void {
   sqlite
     .prepare(
-      `INSERT INTO runs (run_id, thread_id, agent_id, agent_name, status, created_at, updated_at)
-       VALUES (?, ?, 'agent-1', 'Coder', 'running', ?, ?)`,
+      `INSERT INTO runs (run_id, org_id, thread_id, agent_id, agent_name, status, created_at, updated_at)
+       VALUES (?, 'org-1', ?, 'agent-1', 'Coder', 'running', ?, ?)`,
     )
     .run(runId, threadId, AT, AT);
 }

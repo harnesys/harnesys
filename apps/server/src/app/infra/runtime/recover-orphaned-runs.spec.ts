@@ -20,6 +20,8 @@ import {
 } from '../org-sqlite/schema/index.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
 
+const ORG_ID = 'org-recover';
+
 function record(patch: Partial<RunRecord> & { runId: string; threadId: string }): RunRecord {
   const now = new Date().toISOString();
   return {
@@ -48,6 +50,7 @@ function setup() {
     db.insert(runsTable)
       .values({
         runId: rec.runId,
+        orgId: ORG_ID,
         threadId: rec.threadId,
         agentName: rec.agentName ?? 'agent',
         status: rec.status,
@@ -110,7 +113,7 @@ describe('recoverOrphanedRuns', () => {
       seed(completedChild);
       db.insert(runSnapshotsTable).values(snapshotRow('run-child-2')).run();
 
-      const resumed = await recoverOrphanedRuns({ db, lifecycle });
+      const resumed = await recoverOrphanedRuns({ db, orgId: ORG_ID, lifecycle });
 
       expect(resumed).toBe(1);
       const rootAfter = lifecycle.runs.get('run-root');
@@ -164,7 +167,7 @@ describe('recoverOrphanedRuns', () => {
         }),
       );
 
-      const resumed = await recoverOrphanedRuns({ db, lifecycle });
+      const resumed = await recoverOrphanedRuns({ db, orgId: ORG_ID, lifecycle });
 
       expect(resumed).toBe(0);
       expect(lifecycle.runs.get('run-root')?.status).toBe('failed');
@@ -216,7 +219,7 @@ describe('recoverOrphanedRuns', () => {
         }),
       );
 
-      const resumed = await recoverOrphanedRuns({ db, lifecycle });
+      const resumed = await recoverOrphanedRuns({ db, orgId: ORG_ID, lifecycle });
 
       expect(resumed).toBe(0);
       expect(lifecycle.runs.get('run-child-1')?.status).toBe('failed');
@@ -236,7 +239,7 @@ describe('recoverOrphanedRuns', () => {
       expect(childReport?.text).toContain('`restart_orphaned`: superseded by newer run');
       expect(childReport?.text).toContain('<event kind="background"');
 
-      await recoverOrphanedRuns({ db, lifecycle });
+      await recoverOrphanedRuns({ db, orgId: ORG_ID, lifecycle });
       expect(queuedReports()).toHaveLength(2);
     } finally {
       close();

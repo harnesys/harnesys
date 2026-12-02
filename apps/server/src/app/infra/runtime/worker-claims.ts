@@ -7,6 +7,7 @@ export function notWorkerClaimedRun(): SQL {
   return sql`NOT EXISTS (
     SELECT 1 FROM ${eventClaimsTable}
     WHERE ${eventClaimsTable.runId} = ${runsTable.runId}
+      AND ${eventClaimsTable.orgId} = ${runsTable.orgId}
       AND ${eventClaimsTable.doneAt} IS NULL
   )`;
 }
@@ -20,6 +21,7 @@ export function notWorkerClaimedRunKysely(
         .selectFrom('event_claims')
         .select('event_claims.run_id')
         .whereRef('event_claims.run_id', '=', 'runs.run_id')
+        .whereRef('event_claims.org_id', '=', 'runs.org_id')
         .where('event_claims.done_at', 'is', null),
     ),
   );

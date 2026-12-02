@@ -21,7 +21,9 @@ export class EventClaimAdapter extends EventClaimPort {
       const existing = db
         .select()
         .from(eventClaimsTable)
-        .where(eq(eventClaimsTable.runId, input.runId))
+        .where(
+          and(eq(eventClaimsTable.orgId, input.orgId), eq(eventClaimsTable.runId, input.runId)),
+        )
         .get();
       if (
         existing &&
@@ -40,12 +42,15 @@ export class EventClaimAdapter extends EventClaimPort {
             token: input.token,
             doneAt: null,
           })
-          .where(eq(eventClaimsTable.runId, input.runId))
+          .where(
+            and(eq(eventClaimsTable.orgId, input.orgId), eq(eventClaimsTable.runId, input.runId)),
+          )
           .run();
       } else {
         db.insert(eventClaimsTable)
           .values({
             runId: input.runId,
+            orgId: input.orgId,
             nodeId: input.nodeId,
             leaseEpoch: input.leaseEpoch,
             leaseUntil: input.leaseUntil,
@@ -57,7 +62,9 @@ export class EventClaimAdapter extends EventClaimPort {
       const row = db
         .select()
         .from(eventClaimsTable)
-        .where(eq(eventClaimsTable.runId, input.runId))
+        .where(
+          and(eq(eventClaimsTable.orgId, input.orgId), eq(eventClaimsTable.runId, input.runId)),
+        )
         .get();
       return row ? toRecord(row) : null;
     });
@@ -65,7 +72,11 @@ export class EventClaimAdapter extends EventClaimPort {
 
   findByRun(orgId: string, runId: string): EventClaimRecord | null {
     return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db.select().from(eventClaimsTable).where(eq(eventClaimsTable.runId, runId)).get();
+      const row = db
+        .select()
+        .from(eventClaimsTable)
+        .where(and(eq(eventClaimsTable.orgId, orgId), eq(eventClaimsTable.runId, runId)))
+        .get();
       return row ? toRecord(row) : null;
     });
   }
@@ -77,6 +88,7 @@ export class EventClaimAdapter extends EventClaimPort {
         .from(eventClaimsTable)
         .where(
           and(
+            eq(eventClaimsTable.orgId, orgId),
             eq(eventClaimsTable.nodeId, nodeId),
             isNull(eventClaimsTable.doneAt),
             sql`${eventClaimsTable.leaseUntil} > ${nowIso}`,
@@ -92,7 +104,13 @@ export class EventClaimAdapter extends EventClaimPort {
       db
         .select()
         .from(eventClaimsTable)
-        .where(and(isNull(eventClaimsTable.doneAt), lte(eventClaimsTable.leaseUntil, nowIso)))
+        .where(
+          and(
+            eq(eventClaimsTable.orgId, orgId),
+            isNull(eventClaimsTable.doneAt),
+            lte(eventClaimsTable.leaseUntil, nowIso),
+          ),
+        )
         .all()
         .map(toRecord),
     );
@@ -115,6 +133,7 @@ export class EventClaimAdapter extends EventClaimPort {
         .set({ leaseEpoch: input.leaseEpoch, leaseUntil: input.leaseUntil })
         .where(
           and(
+            eq(eventClaimsTable.orgId, input.orgId),
             eq(eventClaimsTable.runId, input.runId),
             eq(eventClaimsTable.nodeId, input.nodeId),
             isNull(eventClaimsTable.doneAt),
@@ -133,6 +152,7 @@ export class EventClaimAdapter extends EventClaimPort {
         .set({ doneAt })
         .where(
           and(
+            eq(eventClaimsTable.orgId, orgId),
             eq(eventClaimsTable.runId, runId),
             eq(eventClaimsTable.nodeId, nodeId),
             isNull(eventClaimsTable.doneAt),
@@ -149,10 +169,18 @@ export class EventClaimAdapter extends EventClaimPort {
       const stale = db
         .select()
         .from(eventClaimsTable)
-        .where(and(isNull(eventClaimsTable.doneAt), lte(eventClaimsTable.leaseUntil, nowIso)))
+        .where(
+          and(
+            eq(eventClaimsTable.orgId, orgId),
+            isNull(eventClaimsTable.doneAt),
+            lte(eventClaimsTable.leaseUntil, nowIso),
+          ),
+        )
         .all();
       for (const row of stale) {
-        db.delete(eventClaimsTable).where(eq(eventClaimsTable.runId, row.runId)).run();
+        db.delete(eventClaimsTable)
+          .where(and(eq(eventClaimsTable.orgId, orgId), eq(eventClaimsTable.runId, row.runId)))
+          .run();
       }
       return stale.length;
     });

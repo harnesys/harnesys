@@ -4,6 +4,7 @@ import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { rowToEvent } from './sqlite-thread-truncate.ts';
 
 export interface RunEventAgentRow {
+  org_id: string;
   thread_id: string;
   thread_seq: number;
   run_id: string | null;
@@ -18,6 +19,7 @@ export interface RunEventAgentRow {
 }
 
 const RUN_EVENT_AGENT_COLUMNS = [
+  'run_events.org_id',
   'run_events.thread_id',
   'run_events.thread_seq',
   'run_events.run_id',
@@ -41,6 +43,7 @@ export function runEventRowsQuery(kysely: Kysely<OrgDB>) {
 export function runEventRowToSessionEvent(row: RunEventAgentRow): SessionEvent {
   return rowToEvent(
     {
+      orgId: row.org_id,
       threadId: row.thread_id,
       threadSeq: row.thread_seq,
       runId: row.run_id,

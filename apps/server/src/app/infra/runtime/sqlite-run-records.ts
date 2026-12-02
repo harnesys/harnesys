@@ -1,5 +1,5 @@
 import { SQLiteError } from 'bun:sqlite';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import {
   codedRunError,
   type PendingSessionEvent,
@@ -114,6 +114,7 @@ export function assertTransitionAllowed(
 
 function findIdempotentRun(
   tx: OrgSqliteDb,
+  orgId: string,
   threadId: string,
   events: PendingSessionEvent[],
 ): RunRecord | null {
@@ -123,12 +124,16 @@ function findIdempotentRun(
       continue;
     }
     const found = tx.get<RunIdRow>(
-      sql`SELECT run_id FROM run_events WHERE thread_id = ${threadId} AND client_event_id = ${clientEventId} LIMIT 1`,
+      sql`SELECT run_id FROM run_events WHERE org_id = ${orgId} AND thread_id = ${threadId} AND client_event_id = ${clientEventId} LIMIT 1`,
     );
     if (!found) {
       continue;
     }
-    const existing = tx.select().from(runsTable).where(eq(runsTable.runId, found.run_id)).get();
+    const existing = tx
+      .select()
+      .from(runsTable)
+      .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, found.run_id)))
+      .get();
     if (existing) {
       return rowToRecord(existing);
     }
@@ -136,12 +141,13 @@ function findIdempotentRun(
   return null;
 }
 
-function insertQueuedRun(tx: OrgSqliteDb, run: RunCreateInput): void {
+function insertQueuedRun(tx: OrgSqliteDb, orgId: string, run: RunCreateInput): void {
   const now = new Date().toISOString();
   try {
     tx.insert(runsTable)
       .values({
         runId: run.runId,
+        orgId,
         threadId: run.threadId,
         agentId: run.agentId === '' ? null : run.agentId,
         agentName: run.agentName,
@@ -167,23 +173,28 @@ function insertQueuedRun(tx: OrgSqliteDb, run: RunCreateInput): void {
 
 export function createRunInTx(
   tx: OrgSqliteDb,
+  orgId: string,
   appendWithinTx: RunEventAppendWithinTx,
   run: RunCreateInput,
   events: PendingSessionEvent[],
 ): RunRecord {
-  const existing = findIdempotentRun(tx, run.threadId, events);
+  const existing = findIdempotentRun(tx, orgId, run.threadId, events);
   if (existing) {
     return existing;
   }
-  insertQueuedRun(tx, run);
+  insertQueuedRun(tx, orgId, run);
   if (events.length > 0) {
     const stored = appendWithinTx(tx, run.runId, run.threadId, events);
     tx.update(runsTable)
       .set({ lastSeq: maxSeqOf(stored, 0), updatedAt: new Date().toISOString() })
-      .where(eq(runsTable.runId, run.runId))
+      .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, run.runId)))
       .run();
   }
-  const row = tx.select().from(runsTable).where(eq(runsTable.runId, run.runId)).get();
+  const row = tx
+    .select()
+    .from(runsTable)
+    .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, run.runId)))
+    .get();
   if (!row) {
     throw codedRunError('unknown_run', `run ${run.runId} not found`);
   }

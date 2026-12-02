@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
   codedRunError,
   type PendingSessionEvent,
@@ -98,7 +98,13 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
   create(run: RunCreateInput, events: PendingSessionEvent[] = []): Promise<RunRecord> {
     const captured: SessionEvent[] = [];
     return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-      const record = createRunInTx(this.db, this.appendCaptured(captured), run, events);
+      const record = createRunInTx(
+        this.db,
+        this.deps.orgId,
+        this.appendCaptured(captured),
+        run,
+        events,
+      );
       this.deps.transactions.afterCommit(this.deps.orgId, () =>
         this.emitAppended(record.threadId, record.runId, captured),
       );
@@ -110,6 +116,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const row = await this.readExecutor()
       .selectFrom('runs')
       .select(RUN_RECORD_COLUMNS)
+      .where('org_id', '=', this.deps.orgId)
       .where('run_id', '=', runId)
       .executeTakeFirst();
     return row === undefined ? null : rowToRecord(row);
@@ -119,6 +126,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const row = await this.readExecutor()
       .selectFrom('runs')
       .select(RUN_RECORD_COLUMNS)
+      .where('org_id', '=', this.deps.orgId)
       .where('thread_id', '=', threadId)
       .where('parent_run_id', 'is', null)
       .where('status', 'in', [...RUN_NON_TERMINAL])
@@ -132,6 +140,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const rows = await this.readExecutor()
       .selectFrom('runs')
       .select(RUN_RECORD_COLUMNS)
+      .where('org_id', '=', this.deps.orgId)
       .where('parent_run_id', '=', parentRunId)
       .orderBy('created_at', 'asc')
       .execute();
@@ -148,6 +157,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
         lease_epoch: sql<number>`lease_epoch + 1`,
         updated_at: new Date().toISOString(),
       })
+      .where('org_id', '=', this.deps.orgId)
       .where('run_id', '=', runId)
       .where('status', '=', 'queued')
       .returning(RUN_RECORD_COLUMNS)
@@ -159,7 +169,11 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const captured: SessionEvent[] = [];
     const append = this.appendCaptured(captured);
     return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-      const current = this.db.select().from(runsTable).where(eq(runsTable.runId, runId)).get();
+      const current = this.db
+        .select()
+        .from(runsTable)
+        .where(and(eq(runsTable.orgId, this.deps.orgId), eq(runsTable.runId, runId)))
+        .get();
       if (!current) {
         throw codedRunError('unknown_run', `run ${runId} not found`);
       }
@@ -186,9 +200,13 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
           lastSeq,
           updatedAt: new Date().toISOString(),
         })
-        .where(eq(runsTable.runId, runId))
+        .where(and(eq(runsTable.orgId, this.deps.orgId), eq(runsTable.runId, runId)))
         .run();
-      const row = this.db.select().from(runsTable).where(eq(runsTable.runId, runId)).get();
+      const row = this.db
+        .select()
+        .from(runsTable)
+        .where(and(eq(runsTable.orgId, this.deps.orgId), eq(runsTable.runId, runId)))
+        .get();
       if (!row) {
         throw codedRunError('unknown_run', `run ${runId} not found`);
       }
@@ -207,10 +225,15 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
         lease_expires_at: Date.now() + ttlMs,
         updated_at: new Date().toISOString(),
       })
+      .where('org_id', '=', this.deps.orgId)
       .where('run_id', '=', runId)
       .where('lease_instance_id', '=', instanceId)
       .where('lease_epoch', '=', (eb) =>
-        eb.selectFrom('runs').select('lease_epoch').where('run_id', '=', runId),
+        eb
+          .selectFrom('runs')
+          .select('lease_epoch')
+          .where('org_id', '=', this.deps.orgId)
+          .where('run_id', '=', runId),
       )
       .returning('run_id')
       .executeTakeFirst();
@@ -221,6 +244,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const matching = this.readExecutor()
       .selectFrom('runs')
       .select(RUN_RECORD_COLUMNS)
+      .where('org_id', '=', this.deps.orgId)
       .where('status', '=', 'queued')
       .where('parent_run_id', 'is', null)
       .where(notWorkerClaimedRunKysely);
@@ -238,6 +262,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const rows = await this.readExecutor()
       .selectFrom('runs')
       .select(RUN_RECORD_COLUMNS)
+      .where('org_id', '=', this.deps.orgId)
       .where('status', '=', 'waiting')
       .where('wait_fire_at', 'is not', null)
       .where('wait_fire_at', '<=', now)
@@ -251,6 +276,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const rows = await this.readExecutor()
       .selectFrom('runs')
       .select(RUN_RECORD_COLUMNS)
+      .where('org_id', '=', this.deps.orgId)
       .where('status', '=', 'waiting')
       .where('wake_key', 'is not', null)
       .orderBy('updated_at', 'asc')
@@ -270,6 +296,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const rows = await this.readExecutor()
       .selectFrom('runs')
       .select(RUN_RECORD_COLUMNS)
+      .where('org_id', '=', this.deps.orgId)
       .where('status', '=', 'running')
       .where('parent_run_id', 'is', null)
       .where((eb) =>

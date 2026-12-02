@@ -6,6 +6,7 @@ import { bumpConversationCount, nextThreadSeq } from '../org-sqlite/thread-trans
 import { rowToEvent } from './sqlite-thread-truncate.ts';
 
 export interface AppendOneInput {
+  orgId: string;
   pending: PendingSessionEvent;
   runId: string;
   threadId: string;
@@ -23,6 +24,7 @@ export interface AppendOneResult {
 }
 
 export interface RunEventRowInput {
+  orgId: string;
   pending: PendingSessionEvent;
   runId: string;
   threadId: string;
@@ -92,12 +94,17 @@ function isConversationalType(type: string): boolean {
 
 function findByClientEventId(
   tx: OrgSqliteDb,
+  orgId: string,
   threadId: string,
   clientEventId: string,
 ): SessionEvent | null {
   const existing = joinedRows(tx)
     .where(
-      and(eq(runEventsTable.threadId, threadId), eq(runEventsTable.clientEventId, clientEventId)),
+      and(
+        eq(runEventsTable.orgId, orgId),
+        eq(runEventsTable.threadId, threadId),
+        eq(runEventsTable.clientEventId, clientEventId),
+      ),
     )
     .get();
   return existing
@@ -107,6 +114,7 @@ function findByClientEventId(
 
 export function findClientEvents(
   tx: OrgSqliteDb,
+  orgId: string,
   keys: ClientEventKey[],
 ): Map<string, SessionEvent> {
   const found = new Map<string, SessionEvent>();
@@ -118,6 +126,7 @@ export function findClientEvents(
   const rows = joinedRows(tx)
     .where(
       and(
+        eq(runEventsTable.orgId, orgId),
         inArray(runEventsTable.threadId, threadIds),
         inArray(runEventsTable.clientEventId, clientEventIds),
       ),
@@ -152,6 +161,7 @@ export function buildRunEventRow(input: RunEventRowInput): BuiltRunEvent {
       conversational,
     } as SessionEvent,
     row: {
+      orgId: input.orgId,
       threadId: input.threadId,
       threadSeq: input.threadSeq,
       runId: input.runId,
@@ -168,7 +178,7 @@ export function buildRunEventRow(input: RunEventRowInput): BuiltRunEvent {
 export function appendOneEvent(tx: OrgSqliteDb, input: AppendOneInput): AppendOneResult {
   const clientEventId = clientEventIdOf(input.pending);
   if (clientEventId !== undefined) {
-    const existing = findByClientEventId(tx, input.threadId, clientEventId);
+    const existing = findByClientEventId(tx, input.orgId, input.threadId, clientEventId);
     if (existing) {
       return {
         event: existing,
@@ -183,6 +193,7 @@ export function appendOneEvent(tx: OrgSqliteDb, input: AppendOneInput): AppendOn
   const persistedMax = seq > input.persistedMax ? seq : input.persistedMax;
   const threadSeq = nextThreadSeq(tx, input.threadId);
   const built = buildRunEventRow({
+    orgId: input.orgId,
     pending: input.pending,
     runId: input.runId,
     threadId: input.threadId,

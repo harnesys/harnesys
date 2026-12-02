@@ -44,6 +44,7 @@ interface PlanOutput {
 }
 
 interface PlanContext extends PlanInput {
+  orgId: string;
   clientSeen: Map<string, PlannedEntry>;
   seqPlanned: Map<number, PlannedEntry>;
   plan: PlannedEvent[];
@@ -55,12 +56,14 @@ type SeqOccupant =
 
 export function planEvents(
   tx: OrgSqliteDb,
+  orgId: string,
   threadId: string,
   events: PendingSessionEvent[],
   input: PlanInput,
 ): PlanOutput {
   const context: PlanContext = {
     ...input,
+    orgId,
     clientSeen: new Map(),
     seqPlanned: new Map(),
     plan: [],
@@ -128,7 +131,7 @@ function seqOccupant(
   }
   const stored =
     context.seqStored.get(assigned) ??
-    storedEventAtSeq(tx, context.runId, assigned, context.persistedMax);
+    storedEventAtSeq(tx, context.orgId, context.runId, assigned, context.persistedMax);
   return stored === undefined ? undefined : { kind: 'stored', event: stored };
 }
 
@@ -212,6 +215,7 @@ function rememberClientKey(
 
 function storedEventAtSeq(
   tx: OrgSqliteDb,
+  orgId: string,
   runId: string,
   seq: number,
   persistedMax: number,
@@ -220,7 +224,13 @@ function storedEventAtSeq(
     return undefined;
   }
   const row = joinedRows(tx)
-    .where(and(eq(runEventsTable.runId, runId), eq(runEventsTable.seq, seq)))
+    .where(
+      and(
+        eq(runEventsTable.orgId, orgId),
+        eq(runEventsTable.runId, runId),
+        eq(runEventsTable.seq, seq),
+      ),
+    )
     .get();
   return row ? rowToEvent(row.event, { id: row.agentId, name: row.agentName }) : undefined;
 }

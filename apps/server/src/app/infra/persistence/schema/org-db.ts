@@ -2,6 +2,7 @@ import type { Generated } from 'kysely';
 
 export interface RunsTable {
   run_id: string;
+  org_id: string;
   thread_id: string;
   agent_id: string | null;
   agent_name: string;
@@ -25,6 +26,7 @@ export interface RunsTable {
 }
 
 export interface RunEventsTable {
+  org_id: string;
   thread_id: string;
   thread_seq: number;
   run_id: string | null;
@@ -38,6 +40,7 @@ export interface RunEventsTable {
 
 export interface EventClaimsTable {
   run_id: string;
+  org_id: string;
   node_id: string;
   lease_epoch: Generated<number>;
   lease_until: string;

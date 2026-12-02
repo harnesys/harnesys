@@ -91,6 +91,7 @@ test('a pending request whose target run is terminal does not block the thread',
   db.insert(runsTable)
     .values({
       runId: 'run-1',
+      orgId: 'org-1',
       threadId: 'thread-1',
       agentName: 'a',
       status: 'completed',

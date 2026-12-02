@@ -1,4 +1,4 @@
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { codedRunError } from 'harnesys';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { runsTable } from '../org-sqlite/schema/index.ts';
@@ -40,6 +40,7 @@ export function queuedAppendOf(request: RunEventAppendRequest): QueuedAppend {
 
 export function preflightRuns(
   tx: OrgSqliteDb,
+  orgId: string,
   batch: QueuedAppend[],
   outcomes: Map<RunEventAppendOp, OpOutcome>,
 ): Map<string, RunPreflightRow> {
@@ -55,7 +56,7 @@ export function preflightRuns(
       agentName: runsTable.agentName,
     })
     .from(runsTable)
-    .where(inArray(runsTable.runId, runIds))
+    .where(and(eq(runsTable.orgId, orgId), inArray(runsTable.runId, runIds)))
     .all();
   const byRun = new Map(rows.map((row) => [row.runId, row]));
   for (const entry of batch) {

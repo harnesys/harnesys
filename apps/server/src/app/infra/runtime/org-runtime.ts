@@ -70,6 +70,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   const { runEvents, runLifecycle, reconcileApprovals, shouldReap } = stores;
   const resumedRuns = await recoverOrphanedRuns({
     db: session.db,
+    orgId: deps.orgId,
     lifecycle: runLifecycle,
     logger: deps.logger,
   });

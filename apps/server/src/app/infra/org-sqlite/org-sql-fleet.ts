@@ -1,13 +1,16 @@
+import { EVENT_CLAIM_ORG_INDEXES, orgIndexesSql } from './org-sql-run-org.ts';
+
 export const CREATE_EVENT_CLAIMS_SQL = `
 CREATE TABLE IF NOT EXISTS event_claims (
   run_id TEXT PRIMARY KEY NOT NULL,
+  org_id TEXT NOT NULL,
   node_id TEXT NOT NULL,
   lease_epoch INTEGER NOT NULL DEFAULT 0,
   lease_until TEXT NOT NULL,
   token TEXT NOT NULL,
   done_at TEXT
 );
-CREATE INDEX IF NOT EXISTS event_claims_node_idx ON event_claims(node_id, lease_until);
+${orgIndexesSql(EVENT_CLAIM_ORG_INDEXES)}
 `;
 
 export const CREATE_NODE_COMMANDS_SQL = `

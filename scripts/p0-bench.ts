@@ -106,8 +106,9 @@ function seedDatabase(handle: OrgSqliteHandle, agents: number): void {
       kind: 'chat', createdAt: now, updatedAt: now, lastReadAt: now,
     });
     runRows.push({
-      runId: runIdOf(index), threadId: threadIdOf(index), agentId: id, agentName: name,
-      status: 'running', attempt: 1, leaseEpoch: 1, lastSeq: 0, createdAt: now, updatedAt: now,
+      runId: runIdOf(index), orgId: ORG_ID, threadId: threadIdOf(index), agentId: id,
+      agentName: name, status: 'running', attempt: 1, leaseEpoch: 1, lastSeq: 0,
+      createdAt: now, updatedAt: now,
     });
   }
   handle.db.insert(agentsTable).values(agentRows).run();

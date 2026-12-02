@@ -88,7 +88,7 @@ export function migrateRunsWakeKeyColumn(
   if (!present.has('wake_key')) {
     exec(`ALTER TABLE runs ADD COLUMN wake_key TEXT`);
   }
-  exec('CREATE INDEX IF NOT EXISTS runs_wake_key_idx ON runs(status, wake_key)');
+  exec('CREATE INDEX IF NOT EXISTS runs_wake_key_idx ON runs(org_id, status, wake_key)');
 }
 
 export function migrateModePresetToolColumns(

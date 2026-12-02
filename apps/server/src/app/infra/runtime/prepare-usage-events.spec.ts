@@ -81,6 +81,7 @@ function seedThread(db: ReturnType<typeof createDb>, agentId: string): string {
   db.insert(runsTable)
     .values({
       runId: 'run-1',
+      orgId: ORG_ID,
       threadId,
       agentId,
       agentName: 'coder',
