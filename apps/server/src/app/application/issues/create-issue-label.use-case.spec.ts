@@ -19,15 +19,15 @@ class UnorderedLabelRows extends IssueLabelRepositoryPort {
     },
   ];
 
-  listByOrg(orgId: string): IssueLabelRecord[] {
+  async listByOrg(orgId: string): Promise<IssueLabelRecord[]> {
     return this.persisted.filter((row) => row.orgId === orgId).map((row) => ({ ...row }));
   }
 
-  findById(orgId: string, id: string): IssueLabelRecord | undefined {
-    return this.listByOrg(orgId).find((row) => row.id === id);
+  async findById(orgId: string, id: string): Promise<IssueLabelRecord | undefined> {
+    return (await this.listByOrg(orgId)).find((row) => row.id === id);
   }
 
-  insert(rec: IssueLabelInsert): IssueLabelRecord {
+  async insert(rec: IssueLabelInsert): Promise<IssueLabelRecord> {
     const created: IssueLabelRecord = { ...rec };
     this.persisted.unshift(created);
     return { ...created };
@@ -37,16 +37,19 @@ class UnorderedLabelRows extends IssueLabelRepositoryPort {
     throw new Error('not used');
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 describe('CreateIssueLabelUseCase', () => {
-  test('returns exactly the created record, not the list tail', () => {
+  test('returns exactly the created record, not the list tail', async () => {
     const labels = new UnorderedLabelRows();
     const events = new StubEvents();
     const useCase = new CreateIssueLabelUseCase(labels, events);
 
-    const response = useCase.execute({ orgId: ORG_ID, body: { title: 'Ready for review' } });
+    const response = await useCase.execute({
+      orgId: ORG_ID,
+      body: { title: 'Ready for review' },
+    });
 
     const created = labels.persisted.find((row) => row.title === 'Ready for review');
     if (!created) {

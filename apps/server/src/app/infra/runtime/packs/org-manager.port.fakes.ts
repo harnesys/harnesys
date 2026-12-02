@@ -3,11 +3,7 @@ import { OrgSettingsSchema } from '@harnesys/contracts';
 import type { ManagerThreadTailItem } from 'harnesys';
 import type { ApprovalListFilter, ApprovalRecord } from '../../../domain/approval/approval.ts';
 import { ApprovalStorePort } from '../../../domain/approval/approval-store.port.ts';
-import type {
-  BoardRuleRecord,
-  BoardStatus,
-  IssueBoardRecord,
-} from '../../../domain/issue/board.ts';
+import type { IssueBoardRecord } from '../../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../../domain/issue/board-repository.port.ts';
 import type { IssueInsert, IssueRecord } from '../../../domain/issue/issue.ts';
 import { IssueRepositoryPort } from '../../../domain/issue/issue-repository.port.ts';
@@ -131,16 +127,16 @@ export class FakeApprovals extends ApprovalStorePort {
 export class FakeIssues extends IssueRepositoryPort {
   rows: IssueRecord[] = [];
 
-  listByOrg(_orgId: string): IssueRecord[] {
+  async listByOrg(_orgId: string): Promise<IssueRecord[]> {
     return this.rows;
   }
-  findById(): undefined {
+  async findById(): Promise<undefined> {
     return undefined;
   }
-  listChildren(): IssueRecord[] {
+  async listChildren(): Promise<IssueRecord[]> {
     return [];
   }
-  insert(rec: IssueInsert): IssueRecord {
+  async insert(rec: IssueInsert): Promise<IssueRecord> {
     const row: IssueRecord = {
       ...rec,
       blockedReason: rec.blockedReason ?? null,
@@ -149,43 +145,43 @@ export class FakeIssues extends IssueRepositoryPort {
     this.rows.push(row);
     return row;
   }
-  update(_orgId: string, _id: string, patch: Partial<IssueRecord>): IssueRecord {
+  update(_orgId: string, _id: string, patch: Partial<IssueRecord>): never {
     throw new Error(`not implemented: ${JSON.stringify(patch)}`);
   }
-  delete(): void {}
-  clearLabelFromAll(): void {}
+  async delete(): Promise<void> {}
+  async clearLabelFromAll(): Promise<void> {}
 }
 
 export class FakeBoards extends IssueBoardRepositoryPort {
   rows: IssueBoardRecord[] = [];
 
-  listByOrg(_orgId: string): IssueBoardRecord[] {
+  async listByOrg(_orgId: string): Promise<IssueBoardRecord[]> {
     return this.rows;
   }
-  findById(): IssueBoardRecord | undefined {
+  async findById(): Promise<IssueBoardRecord | undefined> {
     return undefined;
   }
-  insert(rec: IssueBoardRecord): IssueBoardRecord {
+  async insert(rec: IssueBoardRecord): Promise<IssueBoardRecord> {
     this.rows.push(rec);
     return rec;
   }
-  update(): IssueBoardRecord {
+  update(): never {
     throw new Error('not implemented');
   }
-  delete(): void {}
-  addStatus(): BoardStatus {
+  async delete(): Promise<void> {}
+  addStatus(): never {
     throw new Error('not implemented');
   }
-  updateStatus(): BoardStatus {
+  updateStatus(): never {
     throw new Error('not implemented');
   }
-  removeStatus(): void {}
-  reorderStatuses(): void {}
-  saveRule(): BoardRuleRecord {
+  async removeStatus(): Promise<void> {}
+  async reorderStatuses(): Promise<void> {}
+  saveRule(): never {
     throw new Error('not implemented');
   }
-  removeRule(): void {}
-  reorderRules(): void {}
+  async removeRule(): Promise<void> {}
+  async reorderRules(): Promise<void> {}
 }
 
 export class FakeTail extends ManagerTailPort {

@@ -9,6 +9,9 @@ import {
   StatusNotEmptyException,
 } from '../../domain/issue/board.error.ts';
 import type { IssueInsert } from '../../domain/issue/issue.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { IssueBoardRepositoryAdapter } from './board-repository.adapter.ts';
 import { createTestLayout, insertTestBoard } from './board-repository.test-layout.ts';
 import { IssueRepositoryAdapter } from './issue-repository.adapter.ts';
@@ -18,8 +21,10 @@ let testOrgSeq = 0;
 describe('IssueBoardRepositoryAdapter statuses (sqlite)', () => {
   const home = mkdtempSync(join(tmpdir(), 'harnesys-board-statuses-'));
   const layout = createTestLayout(home);
-  const adapter = new IssueBoardRepositoryAdapter(layout);
-  const issues = new IssueRepositoryAdapter(layout);
+  const provider = new SqlitePersistenceProvider(layout);
+  const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  const adapter = new IssueBoardRepositoryAdapter(provider, transactions);
+  const issues = new IssueRepositoryAdapter(provider, transactions);
   let orgId = '';
   let boardId = '';
 
@@ -27,19 +32,20 @@ describe('IssueBoardRepositoryAdapter statuses (sqlite)', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     testOrgSeq += 1;
     orgId = `22222222-2222-4222-8222-${String(testOrgSeq).padStart(12, '0')}`;
     layout.ensureOrgDir(orgId);
+    await provider.openOrg(orgId);
   });
 
-  test('insert with dev template persists six statuses and roundtrips', () => {
-    boardId = insertTestBoard(
+  test('insert with dev template persists six statuses and roundtrips', async () => {
+    boardId = await insertTestBoard(
       adapter,
       orgId,
       BOARD_TEMPLATES.dev.statuses.map((status) => ({ ...status })),
     );
-    const board = adapter.findById(orgId, boardId);
+    const board = await adapter.findById(orgId, boardId);
     expect(board?.statuses.map((status) => status.key)).toEqual([
       'backlog',
       'todo',
@@ -51,16 +57,16 @@ describe('IssueBoardRepositoryAdapter statuses (sqlite)', () => {
     expect(board?.statuses.filter((status) => status.isEntry)).toHaveLength(1);
   });
 
-  test('addStatus appends and keeps single entry', () => {
-    boardId = insertTestBoard(
+  test('addStatus appends and keeps single entry', async () => {
+    boardId = await insertTestBoard(
       adapter,
       orgId,
       BOARD_TEMPLATES.simple.statuses.map((status) => ({ ...status })),
     );
     const input: BoardStatusInput = { key: 'icebox', label: 'Icebox', isEntry: true };
-    const added = adapter.addStatus(orgId, boardId, input);
+    const added = await adapter.addStatus(orgId, boardId, input);
     expect(added.key).toBe('icebox');
-    const board = adapter.findById(orgId, boardId);
+    const board = await adapter.findById(orgId, boardId);
     expect(board?.statuses.map((status) => status.key)).toEqual([
       'todo',
       'doing',
@@ -72,8 +78,8 @@ describe('IssueBoardRepositoryAdapter statuses (sqlite)', () => {
     ]);
   });
 
-  test('removeStatus with live issues throws StatusNotEmpty, moves then deletes', () => {
-    boardId = insertTestBoard(
+  test('removeStatus with live issues throws StatusNotEmpty, moves then deletes', async () => {
+    boardId = await insertTestBoard(
       adapter,
       orgId,
       BOARD_TEMPLATES.simple.statuses.map((status) => ({ ...status })),
@@ -102,22 +108,28 @@ describe('IssueBoardRepositoryAdapter statuses (sqlite)', () => {
       createdAt: now,
       updatedAt: now,
     };
-    issues.insert(rec);
-    expect(() => adapter.removeStatus(orgId, boardId, 'doing')).toThrow(StatusNotEmptyException);
-    issues.update(orgId, rec.id, { statusKey: 'done' });
-    adapter.removeStatus(orgId, boardId, 'doing');
-    expect(adapter.findById(orgId, boardId)?.statuses.map((status) => status.key)).toEqual([
+    await issues.insert(rec);
+    await expect(adapter.removeStatus(orgId, boardId, 'doing')).rejects.toThrow(
+      StatusNotEmptyException,
+    );
+    await issues.update(orgId, rec.id, { statusKey: 'done' });
+    await adapter.removeStatus(orgId, boardId, 'doing');
+    expect((await adapter.findById(orgId, boardId))?.statuses.map((status) => status.key)).toEqual([
       'todo',
       'done',
     ]);
   });
 
-  test('removeStatus that would break invariants throws BoardValidation', () => {
-    boardId = insertTestBoard(adapter, orgId, [
+  test('removeStatus that would break invariants throws BoardValidation', async () => {
+    boardId = await insertTestBoard(adapter, orgId, [
       { key: 'backlog', label: 'Backlog', category: 'backlog', order: 0, isEntry: true },
       { key: 'done', label: 'Done', category: 'finished', order: 1, isEntry: false },
     ]);
-    expect(() => adapter.removeStatus(orgId, boardId, 'backlog')).toThrow(BoardValidationException);
-    expect(() => adapter.removeStatus(orgId, boardId, 'done')).toThrow(BoardValidationException);
+    await expect(adapter.removeStatus(orgId, boardId, 'backlog')).rejects.toThrow(
+      BoardValidationException,
+    );
+    await expect(adapter.removeStatus(orgId, boardId, 'done')).rejects.toThrow(
+      BoardValidationException,
+    );
   });
 });

@@ -176,21 +176,21 @@ function issueRecord(): IssueRecord {
 
 function createIssues(): IssueRepositoryPort {
   const port: Pick<IssueRepositoryPort, 'findById'> = {
-    findById: (_orgId, id) => (id === 'issue-1' ? issueRecord() : undefined),
+    findById: async (_orgId, id) => (id === 'issue-1' ? issueRecord() : undefined),
   };
   return port as IssueRepositoryPort;
 }
 
 function createBoards(): IssueBoardRepositoryPort {
   const port: Pick<IssueBoardRepositoryPort, 'findById'> = {
-    findById: () => ({ id: 'board-1', orgId: 'org-1', status: 'active' }) as never,
+    findById: async () => ({ id: 'board-1', orgId: 'org-1', status: 'active' }) as never,
   };
   return port as IssueBoardRepositoryPort;
 }
 
 function createAttachments(): IssueAttachmentRepositoryPort {
   const port: Pick<IssueAttachmentRepositoryPort, 'insert'> = {
-    insert: (rec: IssueAttachmentRecord) => rec,
+    insert: async (rec: IssueAttachmentRecord) => rec,
   };
   return port as IssueAttachmentRepositoryPort;
 }

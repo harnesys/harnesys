@@ -136,7 +136,7 @@ describe('CreateTeamFromPresetUseCase', () => {
     expect(coder.modelId).toBe('model-b');
     expect(coder.budgetUsdDaily).toBe(10);
     expect(reviewer.budgetUsdDaily).toBe(5);
-    const board = h.boards.listByOrg(ORG_ID)[0];
+    const board = (await h.boards.listByOrg(ORG_ID))[0];
     if (!board) {
       throw new Error('board not created');
     }

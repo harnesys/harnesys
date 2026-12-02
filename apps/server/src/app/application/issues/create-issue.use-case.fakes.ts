@@ -17,7 +17,7 @@ export class MemoryIssues extends IssueRepositoryPort {
     throw new Error('not used');
   }
 
-  findById(orgId: string, id: string): IssueRecord | undefined {
+  async findById(orgId: string, id: string): Promise<IssueRecord | undefined> {
     const row = this.rows.get(id);
     return row && row.orgId === orgId ? { ...row } : undefined;
   }
@@ -26,7 +26,7 @@ export class MemoryIssues extends IssueRepositoryPort {
     throw new Error('not used');
   }
 
-  insert(rec: IssueInsert): IssueRecord {
+  async insert(rec: IssueInsert): Promise<IssueRecord> {
     const row: IssueRecord = {
       ...rec,
       blockedReason: rec.blockedReason ?? null,
@@ -36,7 +36,7 @@ export class MemoryIssues extends IssueRepositoryPort {
     return { ...row };
   }
 
-  update(orgId: string, id: string, patch: IssuePatch): IssueRecord {
+  async update(orgId: string, id: string, patch: IssuePatch): Promise<IssueRecord> {
     const row = this.rows.get(id);
     if (!row || row.orgId !== orgId) {
       throw new Error(`issue not found: ${id}`);
@@ -46,9 +46,9 @@ export class MemoryIssues extends IssueRepositoryPort {
     return { ...next };
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 
-  clearLabelFromAll(): void {}
+  async clearLabelFromAll(): Promise<void> {}
 }
 
 export class MemoryBoards extends IssueBoardRepositoryPort {
@@ -60,7 +60,7 @@ export class MemoryBoards extends IssueBoardRepositoryPort {
     throw new Error('not used');
   }
 
-  findById(orgId: string, id: string): IssueBoardRecord | undefined {
+  async findById(orgId: string, id: string): Promise<IssueBoardRecord | undefined> {
     return this.board.orgId === orgId && this.board.id === id ? this.board : undefined;
   }
 
@@ -72,7 +72,7 @@ export class MemoryBoards extends IssueBoardRepositoryPort {
     throw new Error('not used');
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 
   addStatus(): never {
     throw new Error('not used');
@@ -82,29 +82,29 @@ export class MemoryBoards extends IssueBoardRepositoryPort {
     throw new Error('not used');
   }
 
-  removeStatus(): void {}
+  async removeStatus(): Promise<void> {}
 
-  reorderStatuses(): void {}
+  async reorderStatuses(): Promise<void> {}
 
   saveRule(): never {
     throw new Error('not used');
   }
 
-  removeRule(): void {}
+  async removeRule(): Promise<void> {}
 
-  reorderRules(): void {}
+  async reorderRules(): Promise<void> {}
 }
 
 export class MemoryDependencies extends IssueDependencyRepositoryPort {
-  listByIssue(): [] {
+  async listByIssue(): Promise<[]> {
     return [];
   }
 
-  listDependents(): [] {
+  async listDependents(): Promise<[]> {
     return [];
   }
 
-  listAll(): [] {
+  async listAll(): Promise<[]> {
     return [];
   }
 
@@ -112,7 +112,7 @@ export class MemoryDependencies extends IssueDependencyRepositoryPort {
     throw new Error('not used');
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 export class MemoryAgents extends AgentRegistryPort {
@@ -148,11 +148,11 @@ export class MemoryLabels extends IssueLabelRepositoryPort {
     super();
   }
 
-  listByOrg(orgId: string): IssueLabelRecord[] {
+  async listByOrg(orgId: string): Promise<IssueLabelRecord[]> {
     return this.labels.filter((label) => label.orgId === orgId);
   }
 
-  findById(orgId: string, id: string): IssueLabelRecord | undefined {
+  async findById(orgId: string, id: string): Promise<IssueLabelRecord | undefined> {
     return this.labels.find((label) => label.orgId === orgId && label.id === id);
   }
 
@@ -164,7 +164,7 @@ export class MemoryLabels extends IssueLabelRepositoryPort {
     throw new Error('not used');
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 export class MemorySources extends SourceRegistryPort {

@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BOARD_TEMPLATES } from '@harnesys/contracts';
 import { RuleValidationException } from '../../domain/issue/board.error.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { IssueBoardRepositoryAdapter } from './board-repository.adapter.ts';
 import { createTestLayout, insertTestBoard } from './board-repository.test-layout.ts';
 
@@ -13,7 +16,9 @@ let testOrgSeq = 0;
 describe('IssueBoardRepositoryAdapter (sqlite)', () => {
   const home = mkdtempSync(join(tmpdir(), 'harnesys-board-repo-'));
   const layout = createTestLayout(home);
-  const adapter = new IssueBoardRepositoryAdapter(layout);
+  const provider = new SqlitePersistenceProvider(layout);
+  const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  const adapter = new IssueBoardRepositoryAdapter(provider, transactions);
   let orgId = '';
   let boardId = '';
 
@@ -21,19 +26,20 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     testOrgSeq += 1;
     orgId = `11111111-1111-4111-8111-${String(testOrgSeq).padStart(12, '0')}`;
     layout.ensureOrgDir(orgId);
+    await provider.openOrg(orgId);
   });
 
-  test('saveRule rejects dead status reference, valid rule roundtrips', () => {
-    boardId = insertTestBoard(
+  test('saveRule rejects dead status reference, valid rule roundtrips', async () => {
+    boardId = await insertTestBoard(
       adapter,
       orgId,
       BOARD_TEMPLATES.simple.statuses.map((status) => ({ ...status })),
     );
-    expect(() =>
+    await expect(
       adapter.saveRule(orgId, boardId, {
         trigger: { type: 'status_entered', statusKey: 'ghost' },
         conditions: [],
@@ -42,8 +48,8 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
         position: 0,
         enabled: true,
       }),
-    ).toThrow(RuleValidationException);
-    const saved = adapter.saveRule(orgId, boardId, {
+    ).rejects.toThrow(RuleValidationException);
+    const saved = await adapter.saveRule(orgId, boardId, {
       name: 'Deploy watchdog',
       trigger: { type: 'status_entered', statusKey: 'doing' },
       conditions: [],
@@ -56,7 +62,7 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
       enabled: true,
       createdByUserId: 'user-1',
     });
-    const board = adapter.findById(orgId, boardId);
+    const board = await adapter.findById(orgId, boardId);
     expect(board?.rules).toHaveLength(1);
     expect(board?.rules[0]?.trigger).toEqual({ type: 'status_entered', statusKey: 'doing' });
     expect(board?.rules[0]?.actions).toHaveLength(2);
@@ -64,7 +70,7 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
     expect(saved.enabled).toBe(true);
     expect(saved.name).toBe('Deploy watchdog');
     expect(board?.rules[0]?.name).toBe('Deploy watchdog');
-    const renamed = adapter.saveRule(orgId, boardId, {
+    const renamed = await adapter.saveRule(orgId, boardId, {
       id: saved.id,
       name: 'Renamed watchdog',
       trigger: { type: 'status_entered', statusKey: 'doing' },
@@ -75,7 +81,7 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
       enabled: true,
     });
     expect(renamed.name).toBe('Renamed watchdog');
-    expect(adapter.findById(orgId, boardId)?.rules[0]?.name).toBe('Renamed watchdog');
+    expect((await adapter.findById(orgId, boardId))?.rules[0]?.name).toBe('Renamed watchdog');
   });
 
   test('ensure creates board tables and issues.status_key column', () => {

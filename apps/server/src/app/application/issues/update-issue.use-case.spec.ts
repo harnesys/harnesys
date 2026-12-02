@@ -121,12 +121,12 @@ function updateBody(partial: Partial<UpdateIssueBody>): UpdateIssueBody {
   return { ...partial };
 }
 
-function buildHarness(labels: MemoryLabels): {
+async function buildHarness(labels: MemoryLabels): Promise<{
   useCase: UpdateIssueUseCase;
   issues: MemoryIssues;
-} {
+}> {
   const issues = new MemoryIssues();
-  issues.insert(issueRecord());
+  await issues.insert(issueRecord());
   const useCase = new UpdateIssueUseCase(
     issues,
     new MemoryBoards(boardRecord()),
@@ -148,7 +148,7 @@ function buildHarness(labels: MemoryLabels): {
 
 describe('UpdateIssueUseCase label resolution', () => {
   test('label title resolves to the label id on the stored record', async () => {
-    const { useCase, issues } = buildHarness(new MemoryLabels([labelRecord({})]));
+    const { useCase, issues } = await buildHarness(new MemoryLabels([labelRecord({})]));
 
     const issue = await useCase.execute({
       orgId: ORG_ID,
@@ -161,7 +161,7 @@ describe('UpdateIssueUseCase label resolution', () => {
   });
 
   test('label id keeps working', async () => {
-    const { useCase } = buildHarness(new MemoryLabels([labelRecord({})]));
+    const { useCase } = await buildHarness(new MemoryLabels([labelRecord({})]));
 
     const issue = await useCase.execute({
       orgId: ORG_ID,
@@ -172,16 +172,16 @@ describe('UpdateIssueUseCase label resolution', () => {
     expect(issue.labels).toEqual(['label-1']);
   });
 
-  test('unknown label fails with guidance to create it first', () => {
-    const { useCase } = buildHarness(new MemoryLabels([labelRecord({})]));
+  test('unknown label fails with guidance to create it first', async () => {
+    const { useCase } = await buildHarness(new MemoryLabels([labelRecord({})]));
 
-    expect(() =>
+    await expect(
       useCase.execute({
         orgId: ORG_ID,
         issueId: 'issue-1',
         body: updateBody({ labels: ['nope'] }),
       }),
-    ).toThrow(
+    ).rejects.toThrow(
       'unknown label: nope (no label with this id or title; create it first with label_create)',
     );
   });

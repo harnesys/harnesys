@@ -87,24 +87,24 @@ function issueRecord(id: string, title: string): IssueRecord {
 class MemoryDependencyRows extends IssueDependencyRepositoryPort {
   readonly rows: IssueDependencyRecord[] = [];
 
-  listByIssue(): [] {
+  async listByIssue(): Promise<[]> {
     return [];
   }
 
-  listDependents(): [] {
+  async listDependents(): Promise<[]> {
     return [];
   }
 
-  listAll(): IssueDependencyRecord[] {
+  async listAll(): Promise<IssueDependencyRecord[]> {
     return this.rows;
   }
 
-  insert(rec: IssueDependencyInsert): IssueDependencyRecord {
+  async insert(rec: IssueDependencyInsert): Promise<IssueDependencyRecord> {
     this.rows.push(rec);
     return { ...rec };
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 class SilentLogger extends Logger {
@@ -150,10 +150,10 @@ function buildUseCase(issues: MemoryIssues, dependencies: IssueDependencyReposit
 }
 
 describe('CreateIssueUseCase unknown statusKey', () => {
-  test('create fails with the invalid key, the board keys and issue_board_list guidance', () => {
+  test('create fails with the invalid key, the board keys and issue_board_list guidance', async () => {
     const { useCase } = buildUseCase(new MemoryIssues(), new MemoryDependencyRows());
 
-    expect(
+    await expect(
       useCase.execute({
         orgId: ORG_ID,
         body: {
@@ -165,12 +165,12 @@ describe('CreateIssueUseCase unknown statusKey', () => {
     ).rejects.toThrow(STATUS_MESSAGE);
   });
 
-  test('commit fails with the same guidance', () => {
+  test('commit fails with the same guidance', async () => {
     const issues = new MemoryIssues();
-    issues.insert(issueRecord('draft-1', 'Draft'));
+    await issues.insert(issueRecord('draft-1', 'Draft'));
     const { useCase } = buildUseCase(issues, new MemoryDependencyRows());
 
-    expect(
+    await expect(
       useCase.commit({ orgId: ORG_ID, issueId: 'draft-1', statusKey: 'no_such_status' }),
     ).rejects.toThrow(STATUS_MESSAGE);
   });
@@ -179,7 +179,7 @@ describe('CreateIssueUseCase unknown statusKey', () => {
 describe('CreateIssueUseCase fire suppression', () => {
   test('creating in a started column with a blocked assignee reports fireSuppressed', async () => {
     const issues = new MemoryIssues();
-    issues.insert(issueRecord('blocker-1', 'Wait for API'));
+    await issues.insert(issueRecord('blocker-1', 'Wait for API'));
     const { useCase, fire } = buildUseCase(issues, new MemoryDependencyRows());
 
     const response = await useCase.execute({

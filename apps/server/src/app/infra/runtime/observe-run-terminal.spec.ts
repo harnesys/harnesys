@@ -12,7 +12,7 @@ function event(type: string): SessionEvent {
 describe('observeRunTerminal', () => {
   function stubExecutions(released: string[]): IssueExecutionPort {
     const port: Pick<IssueExecutionPort, 'releaseByRunId'> = {
-      releaseByRunId: (_orgId: string, runId: string): IssueExecution | null => {
+      releaseByRunId: async (_orgId: string, runId: string): Promise<IssueExecution | null> => {
         released.push(runId);
         return null;
       },
@@ -29,10 +29,10 @@ describe('observeRunTerminal', () => {
     return port as RepositoryWorktreePort;
   }
 
-  test('releases execution and worktree active-run on terminal event', () => {
+  test('releases execution and worktree active-run on terminal event', async () => {
     const released: string[] = [];
     const cleared: string[] = [];
-    observeRunTerminal(
+    await observeRunTerminal(
       {
         orgId: 'org-1',
         issueExecutions: stubExecutions(released),
@@ -45,16 +45,17 @@ describe('observeRunTerminal', () => {
     expect(cleared).toEqual(['run-1']);
   });
 
-  test('keeps reservation on non-terminal events', () => {
+  test('keeps reservation on non-terminal events', async () => {
     const released: string[] = [];
-    observeRunTerminal({ orgId: 'org-1', issueExecutions: stubExecutions(released) }, 'run-1', [
-      event('tool'),
-      event('text-delta'),
-    ]);
+    await observeRunTerminal(
+      { orgId: 'org-1', issueExecutions: stubExecutions(released) },
+      'run-1',
+      [event('tool'), event('text-delta')],
+    );
     expect(released).toEqual([]);
   });
 
-  test('release failure is logged, not thrown', () => {
+  test('release failure is logged, not thrown', async () => {
     const warnings: unknown[][] = [];
     const failing = stubFailingExecutions();
     const logger = {
@@ -63,18 +64,16 @@ describe('observeRunTerminal', () => {
       warn: (message: string, extra: unknown) => warnings.push([message, extra]),
       error: () => undefined,
     };
-    expect(() =>
-      observeRunTerminal({ orgId: 'org-1', issueExecutions: failing, logger }, 'run-1', [
-        event('run.completed'),
-      ]),
-    ).not.toThrow();
+    await observeRunTerminal({ orgId: 'org-1', issueExecutions: failing, logger }, 'run-1', [
+      event('run.completed'),
+    ]);
     expect(warnings).toHaveLength(1);
   });
 });
 
 function stubFailingExecutions(): IssueExecutionPort {
   const port: Pick<IssueExecutionPort, 'releaseByRunId'> = {
-    releaseByRunId: () => {
+    releaseByRunId: async (): Promise<never> => {
       throw new Error('SQLITE_BUSY');
     },
   };

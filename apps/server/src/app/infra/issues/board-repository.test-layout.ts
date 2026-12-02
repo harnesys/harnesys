@@ -61,14 +61,14 @@ export function createTestLayout(home: string): HostFsLayoutPort {
   } as HostFsLayoutPort;
 }
 
-export function insertTestBoard(
+export async function insertTestBoard(
   boards: IssueBoardRepositoryPort,
   orgId: string,
   statuses: BoardStatus[],
-): string {
+): Promise<string> {
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
-  boards.insert({
+  await boards.insert({
     id,
     orgId,
     name: 'Board',
