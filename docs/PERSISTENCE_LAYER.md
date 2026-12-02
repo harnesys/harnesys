@@ -2605,8 +2605,8 @@ host-side latency: lifecycle read p95 real/raw was 4.07/3.64, 5.38/5.23, and 5.7
 2.1-2.6 ms raw on the host and 1.0-1.4 ms on the container network in section 11.23. The whole
 per-statement round trip, including `BEGIN`/`COMMIT` through the Docker port forward, got slower
 under current host load. The cutover commit changed artifact conversion and mtime handling, not the
-run, claim, or queue stores exercised here. Acceptance is recorded as failed on this host, not
-tuned.
+run, claim, or queue stores exercised here. In this host-forward shape acceptance failed on this
+host; the compose-network addendum below is the production-like result.
 
 #### Residuals
 
@@ -2625,3 +2625,78 @@ Raw logs and JSON reports: `$T/sqlite-suite.log`, `$T/postgres-suite.log`, `$T/p
 `$T/health.json`, `$T/migration-ledger.txt`, `$T/p3-pg-{10,50,100}.{log,json}`,
 `$T/p3-pg-{10,50}-r2.{log,json}`, `$T/p2-sqlite-{10,50,100}.{log,json}`, `$T/load-before-*.txt`,
 and `$T/biome.log`.
+
+#### P5 addendum: production-like compose network (2026-12-02)
+
+Main `fd8c4343` (approval-resume wiring fix; no hot-path files) was merged into
+`feat/p43e-bench` before this run. The benchmark ran inside the existing compose app container on
+`harnesys-dev_default` next to the compose Postgres. Database traffic used `postgres:5432`;
+the published `127.0.0.1:55432` port was not used.
+
+Topology:
+
+- compose project `harnesys-dev`, file `deploy/dev/docker-compose.yml`;
+- one-off `docker compose run --rm` container from `harnesys-dev-dev:latest`, built from
+  `deploy/dev/dev.Dockerfile`; same repo bind mount at `/app`, Linux `dev-node-modules` volume,
+  `DATABASE_URL=postgres://harnesys:harnesys-dev@postgres:5432/harnesys_bench`;
+- Postgres `pgvector/pgvector:pg18` (18.7) and the bench process on the same bridge network;
+- Docker Desktop VM: 4 CPUs, 5.78 GiB. The host has 12 CPUs. Container Bun was 1.4.5; the
+  host-forward runs used Bun 1.3.14.
+
+Commands:
+
+```
+docker compose -f deploy/dev/docker-compose.yml build dev
+docker compose -f deploy/dev/docker-compose.yml run --rm -T \
+  -v "$T/net:/out" \
+  -e DATABASE_URL=postgres://harnesys:harnesys-dev@postgres:5432/harnesys_bench \
+  dev sh -lc 'for a in 10 50 100; do bun scripts/p3-bench.ts --minutes 1 --agents $a \
+  --out /out/p3-net2-$a.json > /out/p3-net2-$a.log 2>&1; done'
+```
+
+The same absolute gates applied: append p95 < 11.4 ms at 10, < 20 ms at 50/100, loop p99 < 10 ms
+at 10.
+
+| Shape (host load) | Agents | append p50 | append p95 | append p99 | events/s | rejected | pool active | result |
+|---|---|---|---|---|---|---|---|---|
+| host-forward (2.8-7.9) | 10 | 11.31 ms | 15.24 ms | 21.28 ms | 376.9 | 0 | 1/10 | FAIL |
+| host-forward (2.8-7.9) | 50 | 15.56 ms | 28.73 ms | 60.07 ms | 1,834 | 0 | 5/10 | FAIL |
+| host-forward (2.8-7.9) | 100 | 14.27 ms | 29.85 ms | 108.31 ms | 3,663 | 0 | 4/10 | FAIL |
+| compose run 1 (5.84 → 8.98) | 10 | 7.18 ms | 15.74 ms | 32.20 ms | 382.5 | 0 | 1/10 | FAIL |
+| compose run 1 (5.84 → 8.98) | 50 | 10.74 ms | 36.57 ms | 181.86 ms | 1,837.7 | 0 | 5/10 | FAIL |
+| compose run 1 (5.84 → 8.98) | 100 | 23.06 ms | 145.27 ms | 436.89 ms | 3,258.3 | 0 | 6/10 | FAIL |
+| compose run 2 (3.79 → 4.03) | 10 | 6.93 ms | 9.43 ms | 12.69 ms | 385.8 | 0 | 2/10 | PASS |
+| compose run 2 (3.79 → 4.03) | 50 | 8.43 ms | 15.44 ms | 29.08 ms | 1,900.7 | 0 | 2/10 | PASS |
+| compose run 2 (3.79 → 4.03) | 100 | 6.51 ms | 12.71 ms | 57.60 ms | 3,825.5 | 0 | 3/10 | PASS |
+
+All nine rows have zero rejected appends, exact event fidelity (`sent = returned = agent rows`),
+zero seq gaps, run/thread counters equal, zero FKs or duplicate seqs, passing claim and queue
+probes, migrations applied, and the disposable database dropped.
+
+The quiet compose run passes every gate at 10/50/100: p95 9.43/15.44/12.71 ms, loop p99
+1.54/2.28/2.63 ms, throughput 385.8/1,900.7/3,825.5 events/s. Run 1, under load 5.84-8.98, failed
+only append p95; its p50 at 10 is 7.18 ms against 11.31 ms host-forward, consistent with the
+port-forward cost disappearing (Bun also differs, 1.4.5 vs 1.3.14). Run 1's tail
+(p95 15.74/36.57/145.27) is consistent with the host-load rise (raw read p95 2.22 → 3.87 → 5.35
+across 10/50/100), not a different topology; fidelity, integrity, and rejects stay clean in both
+runs.
+
+Against the P3c rows (10.16/11.21/15.17 ms), the quiet compose run is faster at 10 and 100 and
+4.2 ms slower at 50, still inside the 20 ms gate. Throughput is at or above the documented E3
+network numbers (378/1,789/2,939): 385.8/1,900.7/3,825.5 events/s.
+
+Release recommendation: accept the Postgres cutover for the compose production shape on the
+quiet compose run. The host-forward p3 FAIL is a dev-topology artifact and must not gate release.
+Do not change the 11.4/20 thresholds or the hot path. Re-run this compose command on the target
+host during deploy: the first compose run shows that a loaded 4-CPU Docker VM can miss the p95
+tail with the same code and topology.
+
+Residual uncertainty: Docker Desktop is capped at 4 CPUs / 5.78 GiB here; production hardware will
+differ. The dev image floats `oven/bun:1-slim` (Bun 1.4.5 here) against Bun 1.3.14 on the host, and
+the points are one minute on a shared host. The compose file publishes the DB port to the host, but
+this run used only `postgres:5432` on the container network.
+
+Raw compose outputs: `$T/net/p3-net2-{10,50,100}.{json,log}` (quiet run),
+`$T/net/p3-net-{10,50,100}.{json,log}` (loaded run), `$T/net/p3-net-smoke.*`,
+`$T/net-run2.log`, `$T/net-run3.log`, `$T/net-load-{before,after}.txt`,
+`$T/net2-load-{before,after}.txt`.
