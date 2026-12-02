@@ -258,6 +258,7 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
           options: values.options,
           registry_id: values.registry_id,
           catalog_plugin_name: values.catalog_plugin_name,
+          installed_at: values.installed_at,
           updated_at: values.updated_at,
         }),
       )
