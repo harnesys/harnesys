@@ -21,7 +21,7 @@ export class GetThreadRawModelRequestUseCase {
   ) {}
 
   async execute(orgId: string, threadId: string, name: string): Promise<ThreadRawModelRequest> {
-    if (!this.threads.findById(orgId, threadId)) {
+    if (!(await this.threads.findById(orgId, threadId))) {
       throw new ThreadNotFoundException(threadId);
     }
     if (!isThreadRawModelRequestName(name)) {

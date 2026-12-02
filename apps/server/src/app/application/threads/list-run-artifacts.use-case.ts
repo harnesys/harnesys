@@ -18,7 +18,7 @@ export class ListRunArtifactsUseCase {
   ) {}
 
   async execute(request: ListRunArtifactsRequest): Promise<ThreadArtifactsResponse> {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }

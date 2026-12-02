@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { Logger } from '../../packages/brix/src/index.ts';
 import type { AppConfig } from '../../apps/server/src/config.schema.ts';
 import { HostFsLayoutAdapter } from '../../apps/server/src/app/infra/fs-layout/host-fs-layout.adapter.ts';
 import {
@@ -28,6 +29,20 @@ import { emptyReadLatencyMap } from './reads.ts';
 import { buildReport, failureLines, renderReadTable, renderTable } from './report.ts';
 import { runIdOf, seedDatabase } from './seed.ts';
 import type { AgentContext, BenchStats } from './types.ts';
+
+class BenchLogger extends Logger {
+  child(): Logger {
+    return this;
+  }
+
+  info(): void {}
+
+  debug(): void {}
+
+  warn(): void {}
+
+  error(): void {}
+}
 
 function benchConfig(home: string): AppConfig {
   const githubApp = {
@@ -59,7 +74,10 @@ export async function main(): Promise<number> {
     const activeHandle = handle;
     const seededAt = Date.now();
     const targets = seedDatabase(activeHandle, options.agents, seededAt);
-    const transactions = new OrgTransactionStore(new SqlitePersistenceProvider(layout));
+    const transactions = new OrgTransactionStore(
+      new SqlitePersistenceProvider(layout),
+      new BenchLogger(),
+    );
     const activeStore = new SqliteRunEventStore({
       session: activeHandle,
       orgId: ORG_ID,

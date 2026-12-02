@@ -20,11 +20,15 @@ export class MarkThreadReadUseCase {
   ) {}
 
   async execute(request: MarkThreadReadRequest): Promise<ThreadPublic> {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    const read = this.threads.markRead(request.orgId, request.threadId, new Date().toISOString());
+    const read = await this.threads.markRead(
+      request.orgId,
+      request.threadId,
+      new Date().toISOString(),
+    );
     if (thread.kind === 'group' && request.userId) {
       this.participants.touchSeen(
         request.orgId,

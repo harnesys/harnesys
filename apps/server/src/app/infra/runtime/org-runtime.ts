@@ -234,7 +234,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     if (existing?.handle) {
       return existing.handle;
     }
-    const prepared = prepareSessionTarget(deps, threadId, agentId, targetCache);
+    const prepared = await prepareSessionTarget(deps, threadId, agentId, targetCache);
     if (!prepared) {
       throw new ThreadNotFoundException(threadId);
     }

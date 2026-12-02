@@ -5,22 +5,22 @@ import { projectLegacyRunDirectory, type SourceRoot } from './legacy-workspace-r
 export interface ThreadPatchUpdates {
   title?: string;
   kind?: ThreadKind;
-  autoReplyAgentId?: string | null;
+  auto_reply_agent_id?: string | null;
   policy?: string;
   metadata?: string;
-  issueId?: string | null;
-  runProfileId?: string | null;
-  runDirectory?: string | null;
-  workspaceRef?: string | null;
-  lastReadAt?: string;
-  updatedAt: string;
+  issue_id?: string | null;
+  run_profile_id?: string | null;
+  run_directory?: string | null;
+  workspace_ref?: string | null;
+  last_read_at?: string;
+  updated_at: string;
 }
 
 export function threadPatchUpdates(
   patch: ThreadPatch,
   sourceRoots: ReadonlyArray<SourceRoot> = [],
 ): ThreadPatchUpdates {
-  const updates: ThreadPatchUpdates = { updatedAt: new Date().toISOString() };
+  const updates: ThreadPatchUpdates = { updated_at: new Date().toISOString() };
   if (patch.title !== undefined) {
     updates.title = patch.title;
   }
@@ -28,7 +28,7 @@ export function threadPatchUpdates(
     updates.kind = patch.kind;
   }
   if (patch.autoReplyAgentId !== undefined) {
-    updates.autoReplyAgentId = patch.autoReplyAgentId;
+    updates.auto_reply_agent_id = patch.autoReplyAgentId;
   }
   if (patch.policy !== undefined) {
     updates.policy = JSON.stringify(patch.policy);
@@ -37,22 +37,22 @@ export function threadPatchUpdates(
     updates.metadata = JSON.stringify(patch.metadata);
   }
   if (patch.issueId !== undefined) {
-    updates.issueId = patch.issueId;
+    updates.issue_id = patch.issueId;
   }
   if (patch.runProfileId !== undefined) {
-    updates.runProfileId = patch.runProfileId;
+    updates.run_profile_id = patch.runProfileId;
   }
   if (patch.workspaceRef !== undefined) {
-    updates.workspaceRef = patch.workspaceRef === null ? null : JSON.stringify(patch.workspaceRef);
+    updates.workspace_ref = patch.workspaceRef === null ? null : JSON.stringify(patch.workspaceRef);
     const legacy = projectLegacyRunDirectory(patch.workspaceRef, sourceRoots);
     if (legacy !== null) {
-      updates.runDirectory = legacy;
+      updates.run_directory = legacy;
     }
   } else if (patch.runDirectory !== undefined) {
-    updates.runDirectory = patch.runDirectory;
+    updates.run_directory = patch.runDirectory;
   }
   if (patch.lastReadAt !== undefined) {
-    updates.lastReadAt = patch.lastReadAt;
+    updates.last_read_at = patch.lastReadAt;
   }
   return updates;
 }

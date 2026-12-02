@@ -6,6 +6,7 @@ import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { WorktreeNotFoundException } from '../../domain/source/source.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
@@ -44,10 +45,11 @@ export class UpdateThreadBindingUseCase {
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
+    private readonly transactions: OrgTransactionPort,
   ) {}
 
-  execute(request: UpdateThreadBindingRequest): ThreadSummary {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+  async execute(request: UpdateThreadBindingRequest): Promise<ThreadSummary> {
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
@@ -64,19 +66,29 @@ export class UpdateThreadBindingUseCase {
       request.body.workspaceRef !== undefined
         ? this.resolveWorkspaceRef(request.orgId, request.body.workspaceRef)
         : undefined;
-    const locked = this.threads.threadHasRuns(request.orgId, thread.id);
-    if (locked && bindingChanged(request, thread, workspaceRef)) {
-      throw new ThreadValidationException('thread binding is locked after the first run');
-    }
-    const updated = this.threads.patch(request.orgId, thread.id, {
-      ...(request.body.runProfileId !== undefined
-        ? { runProfileId: request.body.runProfileId }
-        : {}),
-      ...(request.body.runDirectory !== undefined
-        ? { runDirectory: request.body.runDirectory }
-        : {}),
-      ...(workspaceRef !== undefined ? { workspaceRef } : {}),
-    });
+    const { updated, locked } = await this.transactions.runInTransaction(
+      request.orgId,
+      async () => {
+        const current = await this.threads.findById(request.orgId, thread.id);
+        if (!current) {
+          throw new ThreadNotFoundException(request.threadId);
+        }
+        const bindingLocked = await this.threads.threadHasRuns(request.orgId, thread.id);
+        if (bindingLocked && bindingChanged(request, current, workspaceRef)) {
+          throw new ThreadValidationException('thread binding is locked after the first run');
+        }
+        const patched = await this.threads.patch(request.orgId, thread.id, {
+          ...(request.body.runProfileId !== undefined
+            ? { runProfileId: request.body.runProfileId }
+            : {}),
+          ...(request.body.runDirectory !== undefined
+            ? { runDirectory: request.body.runDirectory }
+            : {}),
+          ...(workspaceRef !== undefined ? { workspaceRef } : {}),
+        });
+        return { updated: patched, locked: bindingLocked };
+      },
+    );
     const deps = {
       threadAgents: this.threadAgents,
       participants: this.participants,
@@ -86,13 +98,13 @@ export class UpdateThreadBindingUseCase {
       thread: updated,
       members: membersOf(deps, request.orgId, updated.id),
       participants: participantsOf(deps, request.orgId, updated.id),
-      active: this.threads.findActiveRun(request.orgId, thread.id) ?? null,
+      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
       bindingLocked: locked,
     });
   }
 
-  applyTriggerWorkspace(request: ApplyTriggerWorkspaceRequest): boolean {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+  async applyTriggerWorkspace(request: ApplyTriggerWorkspaceRequest): Promise<boolean> {
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
@@ -100,7 +112,7 @@ export class UpdateThreadBindingUseCase {
     if (workspaceRef === null || workspaceRefEquals(workspaceRef, thread.workspaceRef)) {
       return false;
     }
-    this.threads.setWorkspaceRef(request.orgId, thread.id, workspaceRef);
+    await this.threads.setWorkspaceRef(request.orgId, thread.id, workspaceRef);
     return true;
   }
 

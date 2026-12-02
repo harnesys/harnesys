@@ -2,31 +2,35 @@ import type { WorkspaceRef } from '@harnesys/contracts';
 import type { ThreadActiveRun, ThreadInsert, ThreadPatch, ThreadRecord } from './thread.ts';
 
 export abstract class ThreadRepositoryPort {
-  abstract listByOrg(orgId: string): ThreadRecord[];
-  abstract listActiveRuns(orgId: string): ThreadActiveRun[];
-  abstract findActiveRun(orgId: string, threadId: string): ThreadActiveRun | undefined;
-  abstract findById(orgId: string, id: string): ThreadRecord | undefined;
-  abstract insert(rec: ThreadInsert): ThreadRecord;
-  abstract patch(orgId: string, id: string, patch: ThreadPatch): ThreadRecord;
-  setWorkspaceRef(orgId: string, id: string, workspaceRef: WorkspaceRef | null): ThreadRecord {
+  abstract listByOrg(orgId: string): Promise<ThreadRecord[]>;
+  abstract listActiveRuns(orgId: string): Promise<ThreadActiveRun[]>;
+  abstract findActiveRun(orgId: string, threadId: string): Promise<ThreadActiveRun | undefined>;
+  abstract findById(orgId: string, id: string): Promise<ThreadRecord | undefined>;
+  abstract insert(rec: ThreadInsert): Promise<ThreadRecord>;
+  abstract patch(orgId: string, id: string, patch: ThreadPatch): Promise<ThreadRecord>;
+  async setWorkspaceRef(
+    orgId: string,
+    id: string,
+    workspaceRef: WorkspaceRef | null,
+  ): Promise<ThreadRecord> {
     return this.patch(orgId, id, { workspaceRef });
   }
-  abstract markRead(orgId: string, id: string, at: string): ThreadRecord;
-  abstract updateTitle(orgId: string, id: string, title: string): ThreadRecord;
-  abstract touch(orgId: string, id: string): void;
-  abstract delete(orgId: string, id: string): void;
-  deleteMany(orgId: string, ids: string[]): void {
+  abstract markRead(orgId: string, id: string, at: string): Promise<ThreadRecord>;
+  abstract updateTitle(orgId: string, id: string, title: string): Promise<ThreadRecord>;
+  abstract touch(orgId: string, id: string): Promise<void>;
+  abstract delete(orgId: string, id: string): Promise<void>;
+  async deleteMany(orgId: string, ids: string[]): Promise<void> {
     for (const id of ids) {
-      this.delete(orgId, id);
+      await this.delete(orgId, id);
     }
   }
-  abstract deleteByAgent(orgId: string, agentId: string): void;
-  abstract listByIssue(orgId: string, issueId: string): ThreadRecord[];
+  abstract deleteByAgent(orgId: string, agentId: string): Promise<void>;
+  abstract listByIssue(orgId: string, issueId: string): Promise<ThreadRecord[]>;
   abstract findByIssueAndAgent(
     orgId: string,
     issueId: string,
     agentId: string,
-  ): ThreadRecord | undefined;
-  abstract threadIdsWithRuns(orgId: string): Set<string>;
-  abstract threadHasRuns(orgId: string, threadId: string): boolean;
+  ): Promise<ThreadRecord | undefined>;
+  abstract threadIdsWithRuns(orgId: string): Promise<Set<string>>;
+  abstract threadHasRuns(orgId: string, threadId: string): Promise<boolean>;
 }

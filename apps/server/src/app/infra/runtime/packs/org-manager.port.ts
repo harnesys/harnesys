@@ -51,9 +51,9 @@ export class OrgManagerPort extends ManagerObservationPort {
     super();
   }
 
-  pulse(scope: CapabilityScope): Promise<ManagerPulse> {
+  async pulse(scope: CapabilityScope): Promise<ManagerPulse> {
     const agents = this.deps.agents.list(scope.orgId);
-    const threads = this.deps.threads.listByOrg(scope.orgId);
+    const threads = await this.deps.threads.listByOrg(scope.orgId);
     const agentIdByThread = new Map<string, string>();
     for (const member of this.deps.threadAgents.listByThreads(
       scope.orgId,
@@ -76,17 +76,15 @@ export class OrgManagerPort extends ManagerObservationPort {
       .listByOrg(scope.orgId)
       .filter((issue) => issue.archivedAt === null)
       .filter((issue) => !closedKeysByBoard.get(issue.boardId)?.has(issue.statusKey)).length;
-    return Promise.resolve(
-      buildPulse({
-        agents,
-        threads,
-        agentIdByThread,
-        spentByAgent,
-        pendingApprovals,
-        openIssues,
-        day: range.day,
-      }),
-    );
+    return buildPulse({
+      agents,
+      threads,
+      agentIdByThread,
+      spentByAgent,
+      pendingApprovals,
+      openIssues,
+      day: range.day,
+    });
   }
 
   usage(scope: CapabilityScope, query: ManagerUsageQuery): Promise<ManagerUsageReport> {

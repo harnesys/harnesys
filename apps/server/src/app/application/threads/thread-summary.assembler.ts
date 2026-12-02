@@ -35,7 +35,7 @@ export class ThreadSummaryAssembler {
       participants: this.participants,
       agents: this.agents,
     };
-    const active = this.threads.findActiveRun(orgId, thread.id) ?? null;
+    const active = (await this.threads.findActiveRun(orgId, thread.id)) ?? null;
     return toThreadSummary({
       thread,
       members: membersOf(deps, orgId, thread.id),
@@ -43,7 +43,7 @@ export class ThreadSummaryAssembler {
       active,
       waitingForProfileId,
       names: runAttributionNamesOf(this.users, this.nodes, orgId),
-      bindingLocked: this.threads.threadHasRuns(orgId, thread.id),
+      bindingLocked: await this.threads.threadHasRuns(orgId, thread.id),
       userId: userId ?? null,
     });
   }

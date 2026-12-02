@@ -92,7 +92,7 @@ function worktree(state: RepositoryWorktreeState): RepositoryWorktree {
 }
 
 function threadsOf(row: ThreadRecord | undefined): ThreadRepositoryPort {
-  const port: Pick<ThreadRepositoryPort, 'findById'> = { findById: () => row };
+  const port: Pick<ThreadRepositoryPort, 'findById'> = { findById: async () => row };
   return port as ThreadRepositoryPort;
 }
 
@@ -154,19 +154,19 @@ function deps(
 }
 
 describe('resolveRunEnvironment', () => {
-  test('rejects a worktree that is not ready', () => {
-    expect(() =>
+  test('rejects a worktree that is not ready', async () => {
+    await expect(
       resolveRunEnvironment(deps(thread(null), agent(), worktreesOf(worktree('creating'))), {
         threadId: 'thread-1',
         agentId: 'agent-1',
         explicit: { kind: 'worktree', sourceId: 'src-1', worktreeId: 'wt-1' },
         issue: false,
       }),
-    ).toThrow('worktree wt-1 is not ready');
+    ).rejects.toThrow('worktree wt-1 is not ready');
   });
 
-  test('passes provenance through from the thread layer', () => {
-    const environment = resolveRunEnvironment(deps(thread({ kind: 'thread' }), agent()), {
+  test('passes provenance through from the thread layer', async () => {
+    const environment = await resolveRunEnvironment(deps(thread({ kind: 'thread' }), agent()), {
       threadId: 'thread-1',
       agentId: 'agent-1',
       issue: false,
@@ -176,8 +176,8 @@ describe('resolveRunEnvironment', () => {
     expect(environment.cwd).toBe('thread');
   });
 
-  test('an issue thread without a ref falls back to the agent default', () => {
-    const environment = resolveRunEnvironment(
+  test('an issue thread without a ref falls back to the agent default', async () => {
+    const environment = await resolveRunEnvironment(
       deps(thread(null), agent({ defaultWorkspaceRef: { kind: 'source', sourceId: 'src-1' } })),
       { threadId: 'thread-1', agentId: 'agent-1', issue: false },
     );
@@ -186,19 +186,19 @@ describe('resolveRunEnvironment', () => {
     expect(environment.cwd).toBe('anchor');
   });
 
-  test('rejects a folder inside a protected root', () => {
-    expect(() =>
+  test('rejects a folder inside a protected root', async () => {
+    await expect(
       resolveRunEnvironment(deps(thread(null), agent()), {
         threadId: 'thread-1',
         agentId: 'agent-1',
         explicit: { kind: 'folder', path: '/orgs/org-1/org.db' },
         issue: false,
       }),
-    ).toThrow('workspace folder must be outside protected roots');
+    ).rejects.toThrow('workspace folder must be outside protected roots');
   });
 
-  test('composes a same-source subpath across run and thread layers', () => {
-    const environment = resolveRunEnvironment(
+  test('composes a same-source subpath across run and thread layers', async () => {
+    const environment = await resolveRunEnvironment(
       deps(thread({ kind: 'source', sourceId: 'src-1', subpath: 'apps/web' }), agent()),
       {
         threadId: 'thread-1',

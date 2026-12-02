@@ -33,7 +33,7 @@ export class WriteThreadFileUseCase {
   ) {}
 
   async execute(input: WriteThreadFileInput): Promise<ThreadFileWritePayload> {
-    if (!this.threads.findById(input.orgId, input.threadId)) {
+    if (!(await this.threads.findById(input.orgId, input.threadId))) {
       throw new ThreadNotFoundException(input.threadId);
     }
     const [firstSegment] = input.path

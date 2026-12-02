@@ -7,6 +7,7 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import { agentsTable } from '../org-sqlite/schema/agents.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { AttachmentRepositoryAdapter } from './attachment-repository.adapter.ts';
 import { AttachmentStorageAdapter } from './attachment-storage.adapter.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
@@ -80,7 +81,7 @@ describe('attachment adapters', () => {
   const threadId = crypto.randomUUID();
   const agentId = crypto.randomUUID();
 
-  beforeEach(() => {
+  beforeEach(async () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-attachments-'));
     layout = createLayout(home);
     layout.ensureOrgDir(orgId);
@@ -104,7 +105,7 @@ describe('attachment adapters', () => {
     } finally {
       sqlite.close();
     }
-    new ThreadRepositoryAdapter(layout).insert({
+    await new ThreadRepositoryAdapter(new SqlitePersistenceProvider(layout)).insert({
       id: threadId,
       orgId,
       title: 't',

@@ -2,6 +2,7 @@ import { type TriggerStartParams } from '../../../domain/addons/ports/addon-call
 import { AutomationEventsPort } from '../../../domain/automations/automation-events.port.ts';
 import type { EventCatalogEntry } from '../../../domain/events/event-catalog.port.ts';
 import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
+import { toThreadRecord } from '../../../domain/thread/thread.ts';
 import { FakeThreadAgents, FakeThreads } from '../../threads/thread.fakes.ts';
 import {
   FakeAudit,
@@ -105,21 +106,24 @@ export function build(
   const threads = new FakeThreads();
   const eventCatalog = new FakeEventCatalog();
   const threadAgents = new FakeThreadAgents();
-  threads.insert({
-    id: THREAD_ID,
-    orgId: ORG,
-    title: 'Feed thread',
-    kind: 'chat',
-    parentThreadId: null,
-    forkAt: null,
-    inheritedEventCount: 0,
-    metadata: {},
-    runProfileId: null,
-    runDirectory: null,
-    createdAt: 't0',
-    updatedAt: 't0',
-    lastReadAt: 't0',
-  });
+  threads.items.set(
+    THREAD_ID,
+    toThreadRecord({
+      id: THREAD_ID,
+      orgId: ORG,
+      title: 'Feed thread',
+      kind: 'chat',
+      parentThreadId: null,
+      forkAt: null,
+      inheritedEventCount: 0,
+      metadata: {},
+      runProfileId: null,
+      runDirectory: null,
+      createdAt: 't0',
+      updatedAt: 't0',
+      lastReadAt: 't0',
+    }),
+  );
   threadAgents.ensure(ORG, THREAD_ID, AGENT_ID);
   const automationEvents = new FakeAutomationEvents();
   const channelCatalog = new FakeChannelCatalog();

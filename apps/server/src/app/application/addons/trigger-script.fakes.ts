@@ -40,7 +40,7 @@ export class FakeScriptProcess extends TriggerScriptProcessPort {
 export class FakeRunCwd extends RunCwdResolverPort {
   cwd: string | null = '/workspace';
 
-  override resolve(_input: ResolveRunCwdInput): string | null {
+  override async resolve(_input: ResolveRunCwdInput): Promise<string | null> {
     return this.cwd;
   }
 }

@@ -68,9 +68,9 @@ export class ManageTriggerInstanceUseCase {
 
   async create(input: CreateTriggerInstanceInput): Promise<TriggerInstanceRow> {
     const descriptor = this.descriptor(input.orgId, input.addonId, input.triggerId, true);
-    const target = this.assertTarget(input.orgId, input.target);
+    const target = await this.assertTarget(input.orgId, input.target);
     if (target.kind === 'thread') {
-      this.applyTargetWorkspace(input.orgId, target);
+      await this.applyTargetWorkspace(input.orgId, target);
     }
     const config = mergeTriggerConfig(descriptor, {}, input.config);
     assertSubscriptionConfig(input.addonId, config, this.eventCatalog.list(input.orgId));
@@ -147,13 +147,13 @@ export class ManageTriggerInstanceUseCase {
     const patchedTarget =
       effective.targetJson === undefined
         ? undefined
-        : this.assertTarget(orgId, this.parseTarget(effective.targetJson), instanceId);
+        : await this.assertTarget(orgId, this.parseTarget(effective.targetJson), instanceId);
     if (
       patchedTarget !== undefined &&
       patchedTarget.kind === 'thread' &&
       !sameWorkspace(workspaceOf(current.targetJson), patchedTarget.workspace)
     ) {
-      this.applyTargetWorkspace(orgId, patchedTarget);
+      await this.applyTargetWorkspace(orgId, patchedTarget);
     }
     const disabling = effective.enabled === false && current.enabled;
     const enabling = effective.enabled === true && !current.enabled;
@@ -276,7 +276,7 @@ export class ManageTriggerInstanceUseCase {
     orgId: string,
     target: unknown,
     exceptInstanceId?: string,
-  ): TriggerTargetUnion {
+  ): Promise<TriggerTargetUnion> {
     return assertStoredTarget(
       {
         threads: this.threads,
@@ -290,12 +290,12 @@ export class ManageTriggerInstanceUseCase {
     );
   }
 
-  private applyTargetWorkspace(orgId: string, target: TriggerTarget): void {
+  private async applyTargetWorkspace(orgId: string, target: TriggerTarget): Promise<void> {
     if (target.workspace === undefined) {
       return;
     }
     try {
-      this.triggerWorkspace.apply({
+      await this.triggerWorkspace.apply({
         orgId,
         threadId: target.threadId,
         workspace: target.workspace,

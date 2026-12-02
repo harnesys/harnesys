@@ -1,4 +1,4 @@
-import { Module } from '@harnesys/brix';
+import { Logger, Module } from '@harnesys/brix';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { bindOrgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from './persistence-provider.ts';
@@ -16,12 +16,12 @@ import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
     },
     {
       provide: OrgTransactionStore,
-      useFactory: (provider: PersistenceProvider) => {
-        const store = new OrgTransactionStore(provider);
+      useFactory: (provider: PersistenceProvider, logger: Logger) => {
+        const store = new OrgTransactionStore(provider, logger);
         bindOrgTransactions(store);
         return store;
       },
-      inject: [PersistenceProvider],
+      inject: [PersistenceProvider, Logger],
     },
     {
       provide: OrgTransactionPort,

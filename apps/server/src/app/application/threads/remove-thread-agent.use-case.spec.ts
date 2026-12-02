@@ -27,37 +27,37 @@ function build() {
 }
 
 describe('RemoveThreadAgentUseCase', () => {
-  test('rejects removing the only agent of a chat thread without touching membership', () => {
+  test('rejects removing the only agent of a chat thread without touching membership', async () => {
     const { threads, members, useCase } = build();
     threads.seed(memoryThread({ id: 'thread-1', kind: 'chat' }));
     members.ensure('org-1', 'thread-1', 'agent-1');
 
-    expect(() =>
+    await expect(
       useCase.execute({ orgId: 'org-1', threadId: 'thread-1', agentId: 'agent-1' }),
-    ).toThrow(ThreadValidationException);
+    ).rejects.toThrow(ThreadValidationException);
     expect(members.listByThread('org-1', 'thread-1').map((row) => row.agentId)).toEqual([
       'agent-1',
     ]);
   });
 
-  test('rejects removing the last agent of a group thread', () => {
+  test('rejects removing the last agent of a group thread', async () => {
     const { threads, members, useCase } = build();
     threads.seed(memoryThread({ id: 'thread-1', kind: 'group' }));
     members.ensure('org-1', 'thread-1', 'agent-1');
 
-    expect(() =>
+    await expect(
       useCase.execute({ orgId: 'org-1', threadId: 'thread-1', agentId: 'agent-1' }),
-    ).toThrow(ThreadValidationException);
+    ).rejects.toThrow(ThreadValidationException);
     expect(members.listByThread('org-1', 'thread-1')).toHaveLength(1);
   });
 
-  test('moves auto-reply to a remaining member before removing the agent', () => {
+  test('moves auto-reply to a remaining member before removing the agent', async () => {
     const { threads, members, useCase } = build();
     threads.seed(memoryThread({ id: 'thread-1', kind: 'group', autoReplyAgentId: 'agent-1' }));
     members.ensure('org-1', 'thread-1', 'agent-1');
     members.ensure('org-1', 'thread-1', 'agent-2');
 
-    const summary = useCase.execute({
+    const summary = await useCase.execute({
       orgId: 'org-1',
       threadId: 'thread-1',
       agentId: 'agent-1',
@@ -69,14 +69,14 @@ describe('RemoveThreadAgentUseCase', () => {
     ]);
   });
 
-  test('rejects removing a non-member', () => {
+  test('rejects removing a non-member', async () => {
     const { threads, members, useCase } = build();
     threads.seed(memoryThread({ id: 'thread-1', kind: 'group' }));
     members.ensure('org-1', 'thread-1', 'agent-1');
 
-    expect(() =>
+    await expect(
       useCase.execute({ orgId: 'org-1', threadId: 'thread-1', agentId: 'agent-2' }),
-    ).toThrow(ThreadNotFoundException);
+    ).rejects.toThrow(ThreadNotFoundException);
     expect(members.listByThread('org-1', 'thread-1')).toHaveLength(1);
   });
 });

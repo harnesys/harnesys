@@ -22,7 +22,7 @@ export class GetThreadEventUseCase {
   ) {}
 
   async execute(request: GetThreadEventRequest): Promise<GetThreadEventResponse> {
-    if (!this.threads.findById(request.orgId, request.threadId)) {
+    if (!(await this.threads.findById(request.orgId, request.threadId))) {
       throw new ThreadNotFoundException(request.threadId);
     }
     const slice = await this.history.syncSlice(

@@ -31,11 +31,11 @@ export interface ResolveRunEnvironmentInput {
   branch?: string;
 }
 
-export function resolveRunEnvironment(
+export async function resolveRunEnvironment(
   deps: ResolveRunEnvironmentDeps,
   input: ResolveRunEnvironmentInput,
-): RunEnvironment {
-  const thread = deps.threads.findById(deps.orgId, input.threadId);
+): Promise<RunEnvironment> {
+  const thread = await deps.threads.findById(deps.orgId, input.threadId);
   if (!thread) {
     throw new ThreadNotFoundException(input.threadId);
   }

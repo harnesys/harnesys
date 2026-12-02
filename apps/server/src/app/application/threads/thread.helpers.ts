@@ -28,12 +28,12 @@ export interface ThreadSummaryDeps {
   agents: AgentRegistryPort;
 }
 
-export function insertAgentThread(
+export async function insertAgentThread(
   deps: { threads: ThreadRepositoryPort; threadAgents: ThreadAgentRepositoryPort },
   rec: ThreadInsert,
   agentId: string,
-): ThreadRecord {
-  const thread = deps.threads.insert(rec);
+): Promise<ThreadRecord> {
+  const thread = await deps.threads.insert(rec);
   deps.threadAgents.ensure(rec.orgId, thread.id, agentId);
   return thread;
 }

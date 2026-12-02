@@ -117,7 +117,7 @@ export class IssueRemoteRunUseCase {
     });
     const leaseEpoch = 1;
     const expiresAt = new Date(Date.now() + WORK_CLAIM_LEASE_SEC * 1000).toISOString();
-    const thread = this.threads.findById(input.orgId, input.threadId);
+    const thread = await this.threads.findById(input.orgId, input.threadId);
     const modeShellSpec = modeShellSpecOf(
       this.modes,
       input.orgId,

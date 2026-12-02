@@ -47,7 +47,7 @@ export class ListThreadRawModelRequestsUseCase {
   ) {}
 
   async execute(orgId: string, threadId: string): Promise<ThreadRawModelRequestSummary[]> {
-    if (!this.threads.findById(orgId, threadId)) {
+    if (!(await this.threads.findById(orgId, threadId))) {
       throw new ThreadNotFoundException(threadId);
     }
     const dir = join(this.layout.threadDir(orgId, threadId), '.runtime', 'raw-model-requests');

@@ -1,8 +1,8 @@
 # Persistence layer: SQLite and Postgres
 
 Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
-section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), and P4.1b
-(section 11.8) are implemented on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
+section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1b
+(section 11.8), and threads phase 1 (section 11.9) are implemented on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
 plus an import of the exported org database, with no in-place migration (section 10.1).
@@ -700,6 +700,9 @@ Debt found while migrating, to close by P4:
 | Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `send-thread-message.use-case.ts:57`, `thread-message-queue.use-case.ts:55`, `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
 | The worker-claim guard keeps a Drizzle parity oracle after orphan recovery moved to the Kysely form; the oracle retires with the Drizzle parity suite | `worker-claims.ts`, `kysely-parity.fixture.ts` | P4 |
 | The claim port is synchronous; `EventClaimAdapter` still uses Drizzle/`withOrgSqlite`, and ~25 call sites across claims, fleet, hosts, and placement await nothing today | `domain/fleet/event-claim.port.ts`, `infra/org-sqlite/event-claim.adapter.ts`, claim consumers | dedicated async-port slice after the threads work |
+| Source-materialization roots are read twice: the async thread repository uses the Kysely query, `AgentRegistryAdapter` still reads the same rows through Drizzle because its port is synchronous | `infra/persistence/source-roots.query.ts`, `infra/org-sqlite/source-roots.query.ts`, `infra/agent/agent-registry.adapter.ts` | agent-registry async slice |
+| `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources`, and `ThreadAgentRepositoryAdapter` still writes `thread_agents` through Drizzle without `org_id` | `postgres-migrations.ts`, `thread-agent-repository.adapter.ts` | agent-registry async slice |
+| `ThreadParticipantRepositoryPort`, `ThreadAgentRepositoryPort`, and the attachment repositories remain synchronous Drizzle; the thread repository's atomic units join them through the shared SQLite connection | `infra/thread/*-repository.adapter.ts` | P4 |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
 | Orphan recovery injects the child-report enqueue because the thread message queue is still Drizzle-backed | `recover-orphaned-runs.ts`, `thread-message-queue.store.ts` | P4 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
@@ -887,6 +890,46 @@ Orphan recovery now reads and writes through Kysely on that session:
 
 Claims are excluded from this slice: `EventClaimPort` is synchronous and still Drizzle-backed, so it
 converts in a dedicated async-port slice after the threads work (debt table, section 11.2).
+
+### 11.9 Threads phase 1: async repository
+
+`ThreadRepositoryPort` is async and every method returns a promise. `ThreadRepositoryAdapter`
+opens the org through `PersistenceProvider`: reads use `kyselyExecutorFor(orgId, session)` (the
+transaction executor inside a unit of work, the WAL reader outside), writes use
+`transactionExecutorOf(orgId) ?? session.kysely`. No `withOrgSqlite`, Drizzle table, or
+`OrgSqliteDb` remains in the adapter or its row/patch mappers. All 109 former call expressions in
+57 files await the port; service and controller return types stay API-shaped.
+
+Behavior is locked by `thread-repository.adapter.spec.ts`: ordering, database defaults, the legacy
+`workspace_ref`/`run_directory` projection, `max(at, updated_at)` on read, silent touch/delete,
+constraint failures mapped to `ThreadValidationException`, cascade behavior, active-root-run
+discovery, the issue/agent join, and group-thread exclusion in `deleteByAgent`.
+
+Concurrency where the old synchronous sequence was atomic:
+
+- `CreateThreadUseCase` inserts the thread, memberships, and participants in one
+  `OrgTransactionPort.runInTransaction`.
+- `FireIssueUseCase.ensureThread` finds, inserts, and seeds membership in one unit of work; the
+  dispatch stays outside it.
+- `ThreadRepositoryAdapter.markRead` is a single `UPDATE ... CASE WHEN :at > updated_at` statement
+  that returns the row, so the read-modify-write cannot lose a concurrent update.
+- `UpdateThreadBindingUseCase` re-reads the thread, checks `threadHasRuns`, and patches inside one
+  unit of work.
+- `ListThreadsUseCase` reads threads, active runs, and run participation in one unit of work, so
+  the list is one consistent snapshot instead of three independent reads.
+
+The three async hard ports follow: `RunCwdResolverPort.resolve`, `TriggerWorkspacePort.apply`, and
+`OrgTransactionPort.afterCommit` callbacks may return promises. `OrgTransactionStore` runs each
+after-commit callback outside the transaction scope, catches synchronous throws, and logs async
+rejections without changing the committed result.
+
+Schema: `0002_thread_agents_source_materializations` adds `thread_agents` (primary key
+`(thread_id, agent_id)`, cascade from `threads`, agent and org indexes) and
+`source_materializations` (primary key `(org_id, source_id, host_id)`) to the Postgres provider.
+Foreign keys to `agents` and `sources` wait for those domains in P4, matching the `0001` rule for
+`threads.auto_reply_agent_id` and `threads.issue_id`. The provider is still not wired into
+`PersistenceModule`, there is no feature gate or 503 path, and the history/queue phases are
+unchanged.
 
 ## 12. Acceptance
 

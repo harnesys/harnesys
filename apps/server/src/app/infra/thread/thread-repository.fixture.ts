@@ -25,6 +25,7 @@ import {
   threadPlansTable,
   threadsTable,
 } from '../org-sqlite/schema/index.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
 
 export const ORG_1 = 'org-1';
@@ -51,6 +52,8 @@ export interface RunSeed {
 
 export interface ThreadRepoHarness {
   adapter: ThreadRepositoryAdapter;
+  provider: SqlitePersistenceProvider;
+  layout: HostFsLayoutPort;
   rawThread(id: string): ThreadRow | undefined;
   countRows(table: string): number;
   baseThread(id: string, overrides?: Partial<ThreadInsert>): ThreadInsert;
@@ -65,7 +68,7 @@ export interface ThreadRepoHarness {
     status: string,
     createdAt: string,
     extra?: Partial<RunSeed>,
-  ): void;
+  ): Promise<void>;
   seedCascadeRows(threadId: string): void;
   dispose(): void;
 }
@@ -77,10 +80,6 @@ function createLayout(home: string): HostFsLayoutPort {
       mkdirSync(join(home, 'orgs', orgId), { recursive: true });
     },
   } as HostFsLayoutPort;
-}
-
-function createAdapter(layout: HostFsLayoutPort): ThreadRepositoryAdapter {
-  return new ThreadRepositoryAdapter(layout);
 }
 
 function baseThreadOf(id: string, overrides: Partial<ThreadInsert> = {}): ThreadInsert {
@@ -144,11 +143,14 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
   const layout = createLayout(home);
   ensureOrgDb(layout, ORG_1);
   ensureOrgDb(layout, ORG_2);
-  const adapter = createAdapter(layout);
+  const provider = new SqlitePersistenceProvider(layout);
+  const adapter = new ThreadRepositoryAdapter(provider);
   const db = (orgId = ORG_1): OrgSqliteDb => openOrgSqlite(layout, orgId).db;
 
   return {
     adapter,
+    provider,
+    layout,
     rawThread: (id) => db().select().from(threadsTable).where(eq(threadsTable.id, id)).get(),
     countRows: (table) => {
       const row = openOrgSqlite(layout, ORG_1)
@@ -231,8 +233,8 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
         .values(threadIds.map((threadId) => ({ threadId, agentId, createdAt: T0 })))
         .run();
     },
-    seedThreadWithRun: (threadId, status, createdAt, extra = {}) => {
-      adapter.insert(baseThreadOf(threadId));
+    seedThreadWithRun: async (threadId, status, createdAt, extra = {}) => {
+      await adapter.insert(baseThreadOf(threadId));
       insertRun(db(), { runId: `run-${threadId}`, threadId, status, createdAt, ...extra });
     },
     seedCascadeRows: (threadId) => {

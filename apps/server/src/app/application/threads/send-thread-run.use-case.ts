@@ -99,7 +99,7 @@ export class SendThreadRunUseCase {
 
   async execute(request: SendThreadRunRequest): Promise<AcceptedRunResponse> {
     assertRunStart(request.attribution);
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
@@ -136,7 +136,7 @@ export class SendThreadRunUseCase {
     });
     const explicit = this.workspaceIntent(request, thread);
     const runEnvironmentDeps = this.runEnvironmentDeps(request.orgId);
-    const { decision, environment } = this.prepareDispatch(
+    const { decision, environment } = await this.prepareDispatch(
       request,
       thread,
       agent,
@@ -203,13 +203,13 @@ export class SendThreadRunUseCase {
           new Date().toISOString(),
         );
       }
-      applyDerivedThreadTitle({
+      await applyDerivedThreadTitle({
         threads: this.threads,
         orgId: request.orgId,
         thread,
         text: request.body.text,
       });
-      this.threads.touch(request.orgId, thread.id);
+      await this.threads.touch(request.orgId, thread.id);
       this.events.publish(request.orgId, 'platform:runs:started', {
         orgId: request.orgId,
         threadId: request.threadId,
@@ -270,15 +270,15 @@ export class SendThreadRunUseCase {
       : { kind: 'source', sourceId, ...subpath };
   }
 
-  private prepareDispatch(
+  private async prepareDispatch(
     request: SendThreadRunRequest,
     thread: ThreadRecord,
     agent: AgentRecord,
     explicit: WorkspaceRef | undefined,
     runEnvironmentDeps: ResolveRunEnvironmentDeps,
-  ): { decision: PlacementResult; environment: RunEnvironment } {
+  ): Promise<{ decision: PlacementResult; environment: RunEnvironment }> {
     const issue = request.trigger?.kind === 'issue' || thread.kind === 'issue';
-    const preContainer = resolveRunEnvironment(runEnvironmentDeps, {
+    const preContainer = await resolveRunEnvironment(runEnvironmentDeps, {
       threadId: thread.id,
       agentId: agent.id,
       ...(explicit !== undefined ? { explicit } : {}),
@@ -300,7 +300,7 @@ export class SendThreadRunUseCase {
       sources: this.sources,
     };
     const decision = resolveRunPlacement(placementInput);
-    const resolved = resolveRunEnvironment(runEnvironmentDeps, {
+    const resolved = await resolveRunEnvironment(runEnvironmentDeps, {
       threadId: thread.id,
       agentId: agent.id,
       ...(explicit !== undefined ? { explicit } : {}),

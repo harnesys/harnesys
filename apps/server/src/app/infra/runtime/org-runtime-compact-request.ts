@@ -14,7 +14,7 @@ export interface CompactRequestDeps {
   channel: CompactionChannel;
   lifecycle: Pick<RunLifecycleStore, 'activeByThread' | 'create'>;
   threadAgentIds: (threadId: string) => string[];
-  findThreadRecord: (threadId: string) => ThreadRecord | undefined;
+  findThreadRecord: (threadId: string) => Promise<ThreadRecord | undefined>;
   agentNameOf: (agentId: string) => string | undefined;
   kick: () => void;
 }
@@ -62,7 +62,7 @@ export async function requestThreadCompact(
 }
 
 async function createCompactRun(deps: CompactRequestDeps, threadId: string): Promise<string> {
-  const thread = deps.findThreadRecord(threadId);
+  const thread = await deps.findThreadRecord(threadId);
   if (!thread) {
     throw new ThreadNotFoundException(threadId);
   }

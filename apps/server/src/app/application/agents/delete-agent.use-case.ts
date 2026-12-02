@@ -26,7 +26,7 @@ export class DeleteAgentUseCase {
     const threadIds = this.threadAgents.listThreadIdsByAgent(request.orgId, request.agentId);
     const ownThreadIds: string[] = [];
     for (const threadId of threadIds) {
-      const thread = this.threads.findById(request.orgId, threadId);
+      const thread = await this.threads.findById(request.orgId, threadId);
       if (!thread) {
         continue;
       }
@@ -43,13 +43,13 @@ export class DeleteAgentUseCase {
         continue;
       }
       if (thread.autoReplyAgentId === request.agentId) {
-        this.threads.patch(request.orgId, threadId, {
+        await this.threads.patch(request.orgId, threadId, {
           autoReplyAgentId: remaining[0]?.agentId ?? null,
         });
       }
       this.threadAgents.remove(request.orgId, threadId, request.agentId);
     }
-    this.threads.deleteMany(request.orgId, ownThreadIds);
+    await this.threads.deleteMany(request.orgId, ownThreadIds);
     this.clearDepartmentLead(request.orgId, request.agentId);
     this.agents.delete(request.orgId, request.agentId);
   }

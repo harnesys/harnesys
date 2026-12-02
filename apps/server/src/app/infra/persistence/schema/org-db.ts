@@ -79,10 +79,33 @@ export interface ThreadsTable {
   last_read_at: string;
 }
 
+export interface ThreadAgentsTable {
+  org_id: Generated<string>;
+  thread_id: string;
+  agent_id: string;
+  created_at: string;
+}
+
+export interface SourceMaterializationsTable {
+  org_id: string;
+  source_id: string;
+  host_id: string;
+  origin: string;
+  local_path: string | null;
+  state: string;
+  last_error: string | null;
+  revision: Generated<number>;
+  updated_at: string;
+  last_conflict_paths: Generated<string>;
+  refresh_required: Generated<number>;
+}
+
 export interface OrgDB {
   runs: RunsTable;
   run_events: RunEventsTable;
   event_claims: EventClaimsTable;
   run_snapshots: RunSnapshotsTable;
   threads: ThreadsTable;
+  thread_agents: ThreadAgentsTable;
+  source_materializations: SourceMaterializationsTable;
 }

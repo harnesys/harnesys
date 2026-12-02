@@ -72,8 +72,8 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       return null;
     }
     const environment = await environmentOf(ctx, selector);
-    const groupMembers = groupMembersOf(deps, threadId, agentId);
-    const prepared = prepareTarget(
+    const groupMembers = await groupMembersOf(deps, threadId, agentId);
+    const prepared = await prepareTarget(
       deps,
       threadId,
       agentId,

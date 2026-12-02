@@ -84,7 +84,7 @@ export function createBranchSeed(deps: BranchSeedDeps) {
     if ((await state.load()) !== null) {
       return;
     }
-    const thread = deps.threads.findById(deps.orgId, threadId);
+    const thread = await deps.threads.findById(deps.orgId, threadId);
     if (!thread) {
       return;
     }

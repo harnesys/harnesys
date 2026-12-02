@@ -120,46 +120,46 @@ class StubSession implements SessionHandle {
 }
 
 class StubThreads extends ThreadRepositoryPort {
-  findById(_orgId: string, id: string): ThreadRecord | undefined {
+  async findById(_orgId: string, id: string): Promise<ThreadRecord | undefined> {
     return id === THREAD_ID ? makeThread() : undefined;
   }
-  listByOrg(): ThreadRecord[] {
+  async listByOrg(): Promise<ThreadRecord[]> {
     return [];
   }
-  listActiveRuns(): ThreadActiveRun[] {
+  async listActiveRuns(): Promise<ThreadActiveRun[]> {
     return [];
   }
-  findActiveRun(): ThreadActiveRun | undefined {
+  async findActiveRun(): Promise<ThreadActiveRun | undefined> {
     return undefined;
   }
-  insert(_rec: ThreadInsert): ThreadRecord {
+  async insert(_rec: ThreadInsert): Promise<ThreadRecord> {
     throw new Error('not used');
   }
-  patch(_orgId: string, _id: string, _patch: ThreadPatch): ThreadRecord {
+  async patch(_orgId: string, _id: string, _patch: ThreadPatch): Promise<ThreadRecord> {
     throw new Error('not used');
   }
-  markRead(): ThreadRecord {
+  async markRead(): Promise<ThreadRecord> {
     throw new Error('not used');
   }
-  updateTitle(): ThreadRecord {
+  async updateTitle(): Promise<ThreadRecord> {
     throw new Error('not used');
   }
-  touch(): void {}
-  delete(): void {}
-  deleteByAgent(): void {}
-  listByIssue(): ThreadRecord[] {
+  async touch(): Promise<void> {}
+  async delete(): Promise<void> {}
+  async deleteByAgent(): Promise<void> {}
+  async listByIssue(): Promise<ThreadRecord[]> {
     return [];
   }
-  findByIssueAndAgent(): ThreadRecord | undefined {
+  async findByIssueAndAgent(): Promise<ThreadRecord | undefined> {
     return undefined;
   }
 
-  threadIdsWithRuns(): Set<string> {
+  async threadIdsWithRuns(): Promise<Set<string>> {
     return new Set();
   }
 
-  threadHasRuns(_orgId: string, threadId: string): boolean {
-    return this.threadIdsWithRuns().has(threadId);
+  async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
+    return (await this.threadIdsWithRuns()).has(threadId);
   }
 }
 

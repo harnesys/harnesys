@@ -89,14 +89,14 @@ export function seedMessagesFromEvents(events: SessionEvent[]): SeedMessage[] {
 
 export async function collectInheritedEvents(
   listByThread: (threadId: string) => Promise<SessionEvent[]>,
-  findThread: (threadId: string) => BranchThreadRef | undefined,
+  findThread: (threadId: string) => Promise<BranchThreadRef | undefined>,
   thread: BranchThreadRef,
   depth = 0,
 ): Promise<SessionEvent[]> {
   if (!thread.parentThreadId || !thread.forkAt || depth >= MAX_BRANCH_DEPTH) {
     return [];
   }
-  const parent = findThread(thread.parentThreadId);
+  const parent = await findThread(thread.parentThreadId);
   if (!parent) {
     return [];
   }

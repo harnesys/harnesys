@@ -1,42 +1,46 @@
-import type { WorkspaceRef } from '@harnesys/contracts';
+import type { ThreadKind, WorkspaceRef } from '@harnesys/contracts';
+import type { Selectable } from 'kysely';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { parseThreadPolicy } from '../../domain/thread/thread-policy.ts';
-import type { ThreadRow } from '../org-sqlite/schema/index.ts';
+import type { ThreadsTable } from '../persistence/schema/org-db.ts';
 import { mapLegacyDirectory, parseWorkspaceRef, type SourceRoot } from './legacy-workspace-ref.ts';
 
-export function toThread(row: ThreadRow, sourceRoots: SourceRoot[]): ThreadRecord {
+export function toThread(row: Selectable<ThreadsTable>, sourceRoots: SourceRoot[]): ThreadRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
+    orgId: row.org_id,
     title: row.title,
-    kind: row.kind,
-    autoReplyAgentId: row.autoReplyAgentId ?? null,
+    kind: row.kind as ThreadKind,
+    autoReplyAgentId: row.auto_reply_agent_id ?? null,
     policy: parseThreadPolicy(row.policy),
-    lastThreadSeq: Number(row.lastThreadSeq ?? 0),
-    conversationCount: Number(row.conversationCount ?? 0),
-    parentThreadId: row.parentThreadId ?? null,
-    forkAt: row.forkAt ?? null,
-    inheritedEventCount: Number(row.inheritedEventCount ?? '0'),
+    lastThreadSeq: Number(row.last_thread_seq ?? 0),
+    conversationCount: Number(row.conversation_count ?? 0),
+    parentThreadId: row.parent_thread_id ?? null,
+    forkAt: row.fork_at ?? null,
+    inheritedEventCount: Number(row.inherited_event_count ?? '0'),
     metadata: parseMetadata(row.metadata),
-    issueId: row.issueId ?? null,
-    runProfileId: row.runProfileId ?? null,
-    runDirectory: row.runDirectory ?? null,
+    issueId: row.issue_id ?? null,
+    runProfileId: row.run_profile_id ?? null,
+    runDirectory: row.run_directory ?? null,
     workspaceRef: workspaceRefOf(row, sourceRoots),
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    lastReadAt: row.lastReadAt || row.updatedAt,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastReadAt: row.last_read_at || row.updated_at,
   };
 }
 
-function workspaceRefOf(row: ThreadRow, sourceRoots: SourceRoot[]): WorkspaceRef | null {
-  const stored = parseWorkspaceRef(row.workspaceRef);
+function workspaceRefOf(
+  row: Selectable<ThreadsTable>,
+  sourceRoots: SourceRoot[],
+): WorkspaceRef | null {
+  const stored = parseWorkspaceRef(row.workspace_ref);
   if (stored !== null) {
     return stored;
   }
-  if (row.runDirectory === null || row.runDirectory.length === 0) {
+  if (row.run_directory === null || row.run_directory.length === 0) {
     return null;
   }
-  return mapLegacyDirectory({ runDirectory: row.runDirectory, sourceRoots });
+  return mapLegacyDirectory({ runDirectory: row.run_directory, sourceRoots });
 }
 
 function parseMetadata(raw: string): Record<string, unknown> {

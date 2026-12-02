@@ -14,6 +14,7 @@ import type { ThreadActiveRun, ThreadRecord } from '../../domain/thread/thread.t
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import { agentsTable } from '../org-sqlite/schema/agents.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { AttachmentRepositoryAdapter } from './attachment-repository.adapter.ts';
 import { AttachmentStorageAdapter } from './attachment-storage.adapter.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
@@ -87,45 +88,45 @@ function threadStub(threadId: string, _agentId: string): ThreadRepositoryPort {
     constructor(private readonly record: ThreadRecord) {
       super();
     }
-    listByOrg(): ThreadRecord[] {
+    async listByOrg(): Promise<ThreadRecord[]> {
       return [this.record];
     }
-    listActiveRuns(): ThreadActiveRun[] {
+    async listActiveRuns(): Promise<ThreadActiveRun[]> {
       return [];
     }
-    findActiveRun(): ThreadActiveRun | undefined {
+    async findActiveRun(): Promise<ThreadActiveRun | undefined> {
       return undefined;
     }
-    findById(): ThreadRecord | undefined {
+    async findById(): Promise<ThreadRecord | undefined> {
       return this.record;
     }
-    insert(): ThreadRecord {
+    async insert(): Promise<ThreadRecord> {
       return this.record;
     }
-    patch(): ThreadRecord {
+    async patch(): Promise<ThreadRecord> {
       return this.record;
     }
-    markRead(): ThreadRecord {
+    async markRead(): Promise<ThreadRecord> {
       return this.record;
     }
-    updateTitle(): ThreadRecord {
+    async updateTitle(): Promise<ThreadRecord> {
       return this.record;
     }
-    touch(): void {}
-    delete(): void {}
-    deleteByAgent(): void {}
-    listByIssue(): ThreadRecord[] {
+    async touch(): Promise<void> {}
+    async delete(): Promise<void> {}
+    async deleteByAgent(): Promise<void> {}
+    async listByIssue(): Promise<ThreadRecord[]> {
       return [];
     }
-    findByIssueAndAgent(): ThreadRecord | undefined {
+    async findByIssueAndAgent(): Promise<ThreadRecord | undefined> {
       return undefined;
     }
-    threadIdsWithRuns(): Set<string> {
+    async threadIdsWithRuns(): Promise<Set<string>> {
       return new Set();
     }
 
-    threadHasRuns(_orgId: string, threadId: string): boolean {
-      return this.threadIdsWithRuns().has(threadId);
+    async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
+      return (await this.threadIdsWithRuns()).has(threadId);
     }
   }
   return new Stub({
@@ -158,7 +159,7 @@ describe('UploadThreadAttachmentUseCase', () => {
   const threadId = crypto.randomUUID();
   const agentId = crypto.randomUUID();
 
-  function seedThreadRow(): void {
+  async function seedThreadRow(): Promise<void> {
     const sqlite = new Database(join(home, 'orgs', ORG_ID, 'org.db'), { create: true });
     try {
       sqlite.exec('PRAGMA foreign_keys = ON');
@@ -179,7 +180,7 @@ describe('UploadThreadAttachmentUseCase', () => {
     } finally {
       sqlite.close();
     }
-    new ThreadRepositoryAdapter(layout).insert({
+    await new ThreadRepositoryAdapter(new SqlitePersistenceProvider(layout)).insert({
       id: threadId,
       orgId: ORG_ID,
       title: 't',
@@ -197,11 +198,11 @@ describe('UploadThreadAttachmentUseCase', () => {
     });
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-upload-'));
     layout = createLayout(home);
     layout.ensureOrgDir(ORG_ID);
-    seedThreadRow();
+    await seedThreadRow();
     attachments = new AttachmentRepositoryAdapter(layout);
     storage = new AttachmentStorageAdapter();
   });

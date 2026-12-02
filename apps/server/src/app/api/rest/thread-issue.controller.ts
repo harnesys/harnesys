@@ -8,11 +8,11 @@ export class ThreadIssueController {
   constructor(private readonly updateThreadIssue: UpdateThreadIssueUseCase) {}
 
   @Patch(':threadId/issue')
-  updateIssue(
+  async updateIssue(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Body(UpdateThreadIssueBodySchema) body: UpdateThreadIssueBody,
-  ): ThreadSummary {
+  ): Promise<ThreadSummary> {
     return this.updateThreadIssue.execute({ orgId, threadId, body });
   }
 }

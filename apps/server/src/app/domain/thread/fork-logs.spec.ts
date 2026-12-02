@@ -68,7 +68,7 @@ describe('collectInheritedEvents', () => {
     ]);
     const inherited = await collectInheritedEvents(
       (id) => Promise.resolve(stored.get(id) ?? []),
-      (id) => threads.get(id),
+      async (id) => threads.get(id),
       { id: 'child', parentThreadId: 'mid', forkAt: 'rm' },
     );
     expect(inherited).toEqual([user('a', 'rr', 1), delta('A', 'rr', 2), user('m', 'rm', 1)]);
@@ -77,7 +77,7 @@ describe('collectInheritedEvents', () => {
   test('returns empty for root threads and missing parents', async () => {
     const none = await collectInheritedEvents(
       () => Promise.resolve([]),
-      () => undefined,
+      async () => undefined,
       { id: 'lonely', parentThreadId: 'gone', forkAt: 'r' },
     );
     expect(none).toEqual([]);

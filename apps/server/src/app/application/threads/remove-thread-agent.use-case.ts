@@ -25,8 +25,8 @@ export class RemoveThreadAgentUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: RemoveThreadAgentRequest): ThreadSummary {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+  async execute(request: RemoveThreadAgentRequest): Promise<ThreadSummary> {
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
@@ -48,7 +48,7 @@ export class RemoveThreadAgentUseCase {
     if (thread.autoReplyAgentId === request.agentId) {
       const nextAutoReply = remaining[0];
       if (nextAutoReply) {
-        this.threads.patch(request.orgId, thread.id, {
+        await this.threads.patch(request.orgId, thread.id, {
           autoReplyAgentId: nextAutoReply.agentId,
         });
       }
@@ -60,11 +60,11 @@ export class RemoveThreadAgentUseCase {
       agents: this.agents,
     };
     return toThreadSummary({
-      thread: this.threads.findById(request.orgId, thread.id) ?? thread,
+      thread: (await this.threads.findById(request.orgId, thread.id)) ?? thread,
       members: membersOf(deps, request.orgId, thread.id),
       participants: participantsOf(deps, request.orgId, thread.id),
-      active: this.threads.findActiveRun(request.orgId, thread.id) ?? null,
-      bindingLocked: this.threads.threadHasRuns(request.orgId, thread.id),
+      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
+      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });
   }
 }

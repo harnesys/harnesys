@@ -21,12 +21,12 @@ export interface TargetValidationDeps {
   channels: NotificationChannelCatalogPort;
 }
 
-export function assertStoredTarget(
+export async function assertStoredTarget(
   deps: TargetValidationDeps,
   orgId: string,
   target: unknown,
   exceptInstanceId?: string,
-): TriggerTargetUnion {
+): Promise<TriggerTargetUnion> {
   const parsed = TriggerTargetUnionSchema.safeParse(target);
   if (!parsed.success) {
     const scriptsIssues = scriptsIssueMessages(parsed.error);
@@ -71,13 +71,13 @@ function assertNotifyTarget(
   return target;
 }
 
-function assertThreadTarget(
+async function assertThreadTarget(
   deps: TargetValidationDeps,
   orgId: string,
   target: TriggerTarget,
   exceptInstanceId?: string,
-): TriggerTarget {
-  const thread = deps.threads.findById(orgId, target.threadId);
+): Promise<TriggerTarget> {
+  const thread = await deps.threads.findById(orgId, target.threadId);
   if (!thread || thread.orgId !== orgId) {
     throw new AddonException('invalid_params', 422, 'target.threadId not found');
   }

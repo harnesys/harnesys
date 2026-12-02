@@ -45,7 +45,7 @@ export class OrgThreadFileLinkPort extends ThreadFileLinkPort {
     if (!stat?.isFile()) {
       throw new Error(`File not found: ${input.path}`);
     }
-    const target = this.resolveTarget(scope, absolute);
+    const target = await this.resolveTarget(scope, absolute);
     if (target === null) {
       throw new Error(
         `Not linkable: ${input.path} is outside the thread dir and connected sources — attach it with mode "copy"`,
@@ -61,25 +61,28 @@ export class OrgThreadFileLinkPort extends ThreadFileLinkPort {
     };
   }
 
-  private resolveTarget(scope: CapabilityScope, absolute: string): ThreadFileLinkTarget | null {
+  private async resolveTarget(
+    scope: CapabilityScope,
+    absolute: string,
+  ): Promise<ThreadFileLinkTarget | null> {
     const { orgId, threadId } = scope;
     const threadDir = this.deps.layout.threadDir(orgId, threadId);
     const threadRel = insideRoot(absolute, threadDir);
     if (threadRel !== null && resolveThreadEntryPath(threadDir, threadRel) !== null) {
       return { source: 'thread', threadId, path: threadRel };
     }
-    const bound = this.boundWorkspaceTarget(scope, absolute);
+    const bound = await this.boundWorkspaceTarget(scope, absolute);
     if (bound !== null) {
       return bound;
     }
     return this.scannedSourceTarget(scope, absolute);
   }
 
-  private boundWorkspaceTarget(
+  private async boundWorkspaceTarget(
     scope: CapabilityScope,
     absolute: string,
-  ): ThreadFileLinkTarget | null {
-    const thread = this.deps.threads.findById(scope.orgId, scope.threadId);
+  ): Promise<ThreadFileLinkTarget | null> {
+    const thread = await this.deps.threads.findById(scope.orgId, scope.threadId);
     const ref = thread?.workspaceRef;
     if (ref?.kind !== 'source' && ref?.kind !== 'worktree') {
       return null;

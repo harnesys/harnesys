@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { TransactionHandleExpiredException } from '../../../domain/persistence/transaction.error.ts';
 import {
@@ -17,10 +17,15 @@ import {
 
 @Injectable()
 export class OrgTransactionStore extends OrgTransactionPort {
-  private readonly afterCommitByScope = new Map<string, Array<() => void>>();
+  private readonly afterCommitByScope = new Map<string, Array<() => void | Promise<void>>>();
+  private readonly logger: Logger;
 
-  constructor(private readonly provider: PersistenceProvider) {
+  constructor(
+    private readonly provider: PersistenceProvider,
+    @Inject(Logger) logger: Logger,
+  ) {
     super();
+    this.logger = logger.child('org-transaction');
   }
 
   override runInTransaction<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
@@ -40,7 +45,7 @@ export class OrgTransactionStore extends OrgTransactionPort {
     return this.runOwned(orgId, work);
   }
 
-  override afterCommit(orgId: string, work: () => void): void {
+  override afterCommit(orgId: string, work: () => void | Promise<void>): void {
     const scope = currentTransactionScope();
     if (scope === undefined) {
       throw new TransactionHandleExpiredException(orgId);
@@ -78,7 +83,7 @@ export class OrgTransactionStore extends OrgTransactionPort {
           throw error;
         }
       });
-      this.runAfterCommit(scope.scopeId);
+      this.runAfterCommit(orgId, scope.scopeId);
       return result;
     } catch (error) {
       if (aliveAfterBody === false) {
@@ -91,11 +96,34 @@ export class OrgTransactionStore extends OrgTransactionPort {
     }
   }
 
-  private runAfterCommit(scopeId: string): void {
+  private runAfterCommit(orgId: string, scopeId: string): void {
     const pending = this.afterCommitByScope.get(scopeId) ?? [];
     this.afterCommitByScope.delete(scopeId);
     for (const work of pending) {
-      work();
+      this.runAfterCommitCallback(orgId, work);
     }
+  }
+
+  private runAfterCommitCallback(orgId: string, work: () => void | Promise<void>): void {
+    try {
+      const result = work();
+      if (result !== undefined) {
+        void Promise.resolve(result).catch((error: unknown) => {
+          this.reportAfterCommitError(orgId, error);
+        });
+      }
+    } catch (error) {
+      this.reportAfterCommitError(orgId, error);
+    }
+  }
+
+  private reportAfterCommitError(orgId: string, error: unknown): void {
+    this.logger.error(
+      {
+        orgId,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      'after-commit callback failed',
+    );
   }
 }

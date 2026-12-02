@@ -44,14 +44,14 @@ export class UpdateThreadMetaUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: UpdateThreadMetaRequest): ThreadSummary {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+  async execute(request: UpdateThreadMetaRequest): Promise<ThreadSummary> {
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
     const { title } = request.body;
     const touchesMeta = request.body.icon !== undefined || request.body.color !== undefined;
-    const updated = this.threads.patch(request.orgId, thread.id, {
+    const updated = await this.threads.patch(request.orgId, thread.id, {
       ...(title !== undefined ? { title } : {}),
       ...(touchesMeta ? { metadata: applyMetadataUpdate(thread.metadata, request.body) } : {}),
     });
@@ -64,8 +64,8 @@ export class UpdateThreadMetaUseCase {
       thread: updated,
       members: membersOf(deps, request.orgId, thread.id),
       participants: participantsOf(deps, request.orgId, thread.id),
-      active: this.threads.findActiveRun(request.orgId, thread.id) ?? null,
-      bindingLocked: this.threads.threadHasRuns(request.orgId, thread.id),
+      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
+      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });
   }
 }

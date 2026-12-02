@@ -10,9 +10,9 @@ function threadsWith(title: string): MemoryThreads {
   return threads;
 }
 
-function titleFromText(text: string): string | undefined {
+async function titleFromText(text: string): Promise<string | undefined> {
   const threads = threadsWith(DEFAULT_THREAD_TITLE);
-  applyDerivedThreadTitle({
+  await applyDerivedThreadTitle({
     threads,
     orgId: 'org-1',
     thread: { id: 't1', kind: 'chat', title: DEFAULT_THREAD_TITLE },
@@ -22,9 +22,9 @@ function titleFromText(text: string): string | undefined {
 }
 
 describe('applyDerivedThreadTitle', () => {
-  test('names an untitled chat after the event title, not the event block', () => {
+  test('names an untitled chat after the event title, not the event block', async () => {
     expect(
-      titleFromText(
+      await titleFromText(
         threadEventText({
           kind: 'trigger',
           source: 'harnesys.webhook',
@@ -37,9 +37,9 @@ describe('applyDerivedThreadTitle', () => {
     ).toBe('Release hook');
   });
 
-  test('falls back to the badge when the event carries no title', () => {
+  test('falls back to the badge when the event carries no title', async () => {
     expect(
-      titleFromText(
+      await titleFromText(
         threadEventText({
           kind: 'background',
           source: 'researcher',
@@ -51,19 +51,19 @@ describe('applyDerivedThreadTitle', () => {
     ).toBe('stopped by user');
   });
 
-  test('still derives a title from a legacy trigger message', () => {
+  test('still derives a title from a legacy trigger message', async () => {
     const legacy = [
       '<trigger addon="harnesys.webhook" trigger="webhook.http" label="Release hook">',
       '<title>Release hook</title>',
       '<body>\nbody\n</body>',
       '</trigger>',
     ].join('\n');
-    expect(titleFromText(legacy)).toBe('Release hook');
+    expect(await titleFromText(legacy)).toBe('Release hook');
   });
 
-  test('keeps a title the user already set', () => {
+  test('keeps a title the user already set', async () => {
     const threads = threadsWith('My thread');
-    applyDerivedThreadTitle({
+    await applyDerivedThreadTitle({
       threads,
       orgId: 'org-1',
       thread: { id: 't1', kind: 'chat', title: 'My thread' },
@@ -78,19 +78,21 @@ describe('applyDerivedThreadTitle', () => {
     expect(threads.rows.get('t1')?.title).toBe('My thread');
   });
 
-  test('falls back to the message text for plain messages', () => {
-    expect(titleFromText('Hello there')).toBe('Hello there');
+  test('falls back to the message text for plain messages', async () => {
+    expect(await titleFromText('Hello there')).toBe('Hello there');
   });
 
-  test('derives a plain title from entity links and file links', () => {
-    expect(titleFromText('[Getting started](entity:board:2510ca00) удали эту доску')).toBe(
+  test('derives a plain title from entity links and file links', async () => {
+    expect(await titleFromText('[Getting started](entity:board:2510ca00) удали эту доску')).toBe(
       'Getting started удали эту доску',
     );
-    expect(titleFromText('open [app.ts](/Users/me/app.ts) please')).toBe('open app.ts please');
+    expect(await titleFromText('open [app.ts](/Users/me/app.ts) please')).toBe(
+      'open app.ts please',
+    );
   });
 
-  test('keeps escaped brackets inside a link label', () => {
-    expect(titleFromText('[Fix \\[BUG\\] login](entity:thread:thr-1) now')).toBe(
+  test('keeps escaped brackets inside a link label', async () => {
+    expect(await titleFromText('[Fix \\[BUG\\] login](entity:thread:thr-1) now')).toBe(
       'Fix [BUG] login now',
     );
   });

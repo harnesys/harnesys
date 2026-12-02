@@ -19,7 +19,7 @@ export class StreamRunEventsUseCase {
   ) {}
 
   async execute(request: StreamRunEventsRequest): Promise<AsyncIterable<SessionEvent>> {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }

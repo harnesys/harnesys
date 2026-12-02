@@ -83,8 +83,8 @@ export class UpdateThreadPolicyUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: UpdateThreadPolicyRequest): ThreadSummary {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+  async execute(request: UpdateThreadPolicyRequest): Promise<ThreadSummary> {
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
@@ -98,7 +98,7 @@ export class UpdateThreadPolicyUseCase {
       }
     }
     const policy = applyPolicyUpdate(thread.policy, request.body);
-    const updated = this.threads.patch(request.orgId, thread.id, {
+    const updated = await this.threads.patch(request.orgId, thread.id, {
       ...(autoReplyAgentId !== undefined ? { autoReplyAgentId } : {}),
       policy,
     });
@@ -111,8 +111,8 @@ export class UpdateThreadPolicyUseCase {
       thread: updated,
       members: membersOf(deps, request.orgId, thread.id),
       participants: participantsOf(deps, request.orgId, thread.id),
-      active: this.threads.findActiveRun(request.orgId, thread.id) ?? null,
-      bindingLocked: this.threads.threadHasRuns(request.orgId, thread.id),
+      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
+      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });
   }
 }

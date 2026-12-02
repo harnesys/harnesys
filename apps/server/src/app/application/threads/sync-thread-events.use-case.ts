@@ -26,7 +26,7 @@ export class SyncThreadEventsUseCase {
   ) {}
 
   async execute(request: SyncThreadEventsRequest): Promise<ThreadSyncResponse> {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }

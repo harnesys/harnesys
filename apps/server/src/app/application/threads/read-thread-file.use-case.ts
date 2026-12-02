@@ -29,7 +29,7 @@ export class ReadThreadFileUseCase {
   ) {}
 
   async execute(input: ReadThreadFileInput): Promise<ThreadFilePayload> {
-    if (!this.threads.findById(input.orgId, input.threadId)) {
+    if (!(await this.threads.findById(input.orgId, input.threadId))) {
       throw new ThreadNotFoundException(input.threadId);
     }
     const threadDir = this.layout.threadDir(input.orgId, input.threadId);

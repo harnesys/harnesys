@@ -43,7 +43,7 @@ export class ThreadsHostService implements HostServiceModule {
       agents: Array<{ id: string; name: string }>;
     };
   }> {
-    const thread = this.threads.findById(ctx.orgId, params.threadId);
+    const thread = await this.threads.findById(ctx.orgId, params.threadId);
     if (thread === undefined) {
       return {};
     }
@@ -67,11 +67,11 @@ export class ThreadsHostService implements HostServiceModule {
     ctx: HostCallContext,
     params: { threadId: string; responderMode?: 'auto' | 'mention' },
   ): Promise<Record<string, never>> {
-    const thread = this.threads.findById(ctx.orgId, params.threadId);
+    const thread = await this.threads.findById(ctx.orgId, params.threadId);
     if (thread === undefined || params.responderMode === undefined) {
       return {};
     }
-    this.threads.patch(ctx.orgId, thread.id, {
+    await this.threads.patch(ctx.orgId, thread.id, {
       policy: { ...thread.policy, version: 2, responderMode: params.responderMode },
     });
     return {};

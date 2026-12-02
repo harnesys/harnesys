@@ -118,60 +118,60 @@ export class ThreadsController {
   }
 
   @Patch(':threadId/policy')
-  updatePolicy(
+  async updatePolicy(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Body(UpdateThreadPolicyBodySchema) body: UpdateThreadPolicyBody,
-  ): ThreadSummary {
+  ): Promise<ThreadSummary> {
     return this.updateThreadPolicy.execute({ orgId, threadId, body });
   }
 
   @Patch(':threadId/meta')
-  updateMeta(
+  async updateMeta(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Body(UpdateThreadMetaBodySchema) body: UpdateThreadMetaBody,
-  ): ThreadSummary {
+  ): Promise<ThreadSummary> {
     return this.updateThreadMeta.execute({ orgId, threadId, body });
   }
 
   @Post(':threadId/agents')
   @HttpCode(201)
-  addAgent(
+  async addAgent(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Body(AddThreadAgentBodySchema) body: AddThreadAgentBody,
-  ): ThreadSummary {
+  ): Promise<ThreadSummary> {
     return this.addThreadAgent.execute({ orgId, threadId, body });
   }
 
   @Delete(':threadId/agents/:agentId')
   @HttpCode(200)
-  removeAgent(
+  async removeAgent(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('agentId') agentId: string,
-  ): ThreadSummary {
+  ): Promise<ThreadSummary> {
     return this.removeThreadAgent.execute({ orgId, threadId, agentId });
   }
 
   @Post(':threadId/participants')
   @HttpCode(201)
-  addParticipant(
+  async addParticipant(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Body(AddThreadParticipantBodySchema) body: AddThreadParticipantBody,
-  ): ThreadSummary {
+  ): Promise<ThreadSummary> {
     return this.addThreadParticipant.execute({ orgId, threadId, body });
   }
 
   @Delete(':threadId/participants/:participantId')
   @HttpCode(200)
-  removeParticipant(
+  async removeParticipant(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('participantId') participantId: string,
-  ): ThreadSummary {
+  ): Promise<ThreadSummary> {
     return this.removeThreadParticipant.execute({ orgId, threadId, participantId });
   }
 
@@ -180,7 +180,7 @@ export class ThreadsController {
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Body(UpdateThreadBindingBodySchema) body: UpdateThreadBindingBody,
-  ): ThreadSummary {
+  ): Promise<ThreadSummary> {
     return this.updateThreadBinding.execute({ orgId, threadId, body });
   }
 

@@ -111,64 +111,64 @@ export class MemoryModels extends LlmModelPort {
 
 export class MemoryThreads extends ThreadRepositoryPort {
   rows: ThreadRecord[] = [];
-  listByOrg(orgId: string): ThreadRecord[] {
+  async listByOrg(orgId: string): Promise<ThreadRecord[]> {
     return this.rows.filter((row) => row.orgId === orgId);
   }
-  findById(orgId: string, id: string): ThreadRecord | undefined {
+  async findById(orgId: string, id: string): Promise<ThreadRecord | undefined> {
     return this.rows.find((row) => row.orgId === orgId && row.id === id);
   }
-  listActiveRuns(): ThreadActiveRun[] {
+  async listActiveRuns(): Promise<ThreadActiveRun[]> {
     return [];
   }
-  findActiveRun(): ThreadActiveRun | undefined {
+  async findActiveRun(): Promise<ThreadActiveRun | undefined> {
     return undefined;
   }
 
-  findByIssueAndAgent(
+  async findByIssueAndAgent(
     _orgId: string,
     _issueId: string,
     _agentId: string,
-  ): ThreadRecord | undefined {
+  ): Promise<ThreadRecord | undefined> {
     return undefined;
   }
 
-  threadIdsWithRuns(): Set<string> {
+  async threadIdsWithRuns(): Promise<Set<string>> {
     return new Set();
   }
 
-  threadHasRuns(_orgId: string, threadId: string): boolean {
-    return this.threadIdsWithRuns().has(threadId);
+  async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
+    return (await this.threadIdsWithRuns()).has(threadId);
   }
-  listByIssue(orgId: string, issueId: string): ThreadRecord[] {
+  async listByIssue(orgId: string, issueId: string): Promise<ThreadRecord[]> {
     return this.rows.filter((row) => row.orgId === orgId && row.issueId === issueId);
   }
-  insert(rec: ThreadRecord): ThreadRecord {
+  async insert(rec: ThreadRecord): Promise<ThreadRecord> {
     this.rows.push(rec);
     return rec;
   }
-  markRead(orgId: string, id: string, at: string): ThreadRecord {
-    const row = this.findById(orgId, id);
+  async markRead(orgId: string, id: string, at: string): Promise<ThreadRecord> {
+    const row = await this.findById(orgId, id);
     if (!row) {
       throw new Error('thread not found');
     }
     return { ...row, lastReadAt: at > row.updatedAt ? at : row.updatedAt };
   }
 
-  patch(orgId: string, id: string, patch: ThreadPatch): ThreadRecord {
-    const current = this.findById(orgId, id);
+  async patch(orgId: string, id: string, patch: ThreadPatch): Promise<ThreadRecord> {
+    const current = await this.findById(orgId, id);
     if (!current) {
       throw new Error(`missing thread ${id}`);
     }
     return { ...current, ...patch };
   }
-  updateTitle(orgId: string, id: string, title: string): ThreadRecord {
+  async updateTitle(orgId: string, id: string, title: string): Promise<ThreadRecord> {
     return this.patch(orgId, id, { title });
   }
-  touch(): void {}
-  delete(orgId: string, id: string): void {
+  async touch(): Promise<void> {}
+  async delete(orgId: string, id: string): Promise<void> {
     this.rows = this.rows.filter((row) => !(row.orgId === orgId && row.id === id));
   }
-  deleteByAgent(): void {}
+  async deleteByAgent(): Promise<void> {}
 }
 
 export class FakeSources extends SourceRegistryPort {

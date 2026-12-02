@@ -48,7 +48,7 @@ export class SendThreadMessageUseCase {
   ) {}
 
   async execute(request: SendThreadMessageRequest): Promise<AcceptedRunResponse> {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
@@ -72,7 +72,7 @@ export class SendThreadMessageUseCase {
         events: [toUserEvent(enqueued.row)],
       });
     }
-    this.threads.touch(request.orgId, thread.id);
+    await this.threads.touch(request.orgId, thread.id);
     if (enqueued.result.duplicate) {
       return { status: 'stored', reason: 'duplicate', threadId: thread.id, threadSeq };
     }

@@ -51,11 +51,11 @@ export function selectMentionTarget(
   );
 }
 
-export function handleAgentMentions(
+export async function handleAgentMentions(
   deps: AgentMentionDeps,
   run: AgentMentionRun,
   events: readonly SessionEvent[],
-): boolean {
+): Promise<boolean> {
   const sender = runSender(deps.db, run.runId);
   if (sender === undefined || sender.agentId === null || sender.parentRunId !== null) {
     return false;
@@ -64,7 +64,7 @@ export function handleAgentMentions(
   if (answer === undefined) {
     return false;
   }
-  const thread = deps.threads.findById(deps.orgId, run.threadId);
+  const thread = await deps.threads.findById(deps.orgId, run.threadId);
   if (thread?.kind !== 'group' || !allowsMentions(thread.policy)) {
     return false;
   }

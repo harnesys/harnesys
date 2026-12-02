@@ -263,6 +263,39 @@ describe('OrgTransactionStore', () => {
     expect(order).toEqual(['outer body', 'committed:1']);
   });
 
+  test('a synchronous afterCommit throw is logged and does not change the commit', async () => {
+    const ran: string[] = [];
+    await harness.store.runInTransaction(ORG_A, () => {
+      insertRow(harness.sessionOf(ORG_A).db, 'kept');
+      harness.store.afterCommit(ORG_A, () => {
+        throw new Error('sync boom');
+      });
+      harness.store.afterCommit(ORG_A, () => {
+        ran.push('next');
+      });
+    });
+
+    expect(ran).toEqual(['next']);
+    expect(countInFile(harness.probePath(ORG_A))).toBe(1);
+    expect(harness.logger.errors).toHaveLength(1);
+    expect(harness.logger.errors[0]?.msg).toBe('after-commit callback failed');
+  });
+
+  test('an async afterCommit rejection is logged and does not change the commit', async () => {
+    await harness.store.runInTransaction(ORG_A, () => {
+      insertRow(harness.sessionOf(ORG_A).db, 'kept');
+      harness.store.afterCommit(ORG_A, async () => {
+        await Bun.sleep(1);
+        throw new Error('async boom');
+      });
+    });
+    await Bun.sleep(2);
+
+    expect(countInFile(harness.probePath(ORG_A))).toBe(1);
+    expect(harness.logger.errors).toHaveLength(1);
+    expect(harness.logger.errors[0]?.obj).toMatchObject({ error: 'async boom' });
+  });
+
   test('afterCommit for another org inside a transaction is rejected', async () => {
     const error = await captureThrown(() =>
       harness.store.runInTransaction(ORG_A, () => {

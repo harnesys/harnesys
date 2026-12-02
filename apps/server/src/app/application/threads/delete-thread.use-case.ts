@@ -25,19 +25,19 @@ export class DeleteThreadUseCase {
   ) {}
 
   async execute(request: DeleteThreadRequest): Promise<void> {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
     await this.cancelActiveRun(request.orgId, request.threadId);
     this.disableThreadTriggers(request.orgId, request.threadId);
-    this.threads.delete(request.orgId, request.threadId);
+    await this.threads.delete(request.orgId, request.threadId);
     await this.semantic.removeThreadFacts(request.orgId, request.threadId);
     await this.storage.removeThread(this.layout.threadDir(request.orgId, request.threadId));
   }
 
   async deleteByIssue(orgId: string, issueId: string): Promise<void> {
-    for (const thread of this.threads.listByIssue(orgId, issueId)) {
+    for (const thread of await this.threads.listByIssue(orgId, issueId)) {
       try {
         await this.execute({ orgId, threadId: thread.id });
       } catch (error) {

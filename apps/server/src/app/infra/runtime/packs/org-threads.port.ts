@@ -40,8 +40,8 @@ const INBOX_LIMIT_MAX = 100;
 export class OrgThreadsPort implements ThreadsPort {
   constructor(private readonly deps: OrgThreadsPortDeps) {}
 
-  list(scope: CapabilityScope): Promise<ThreadSummary[]> {
-    const rows = this.deps.threads.listByOrg(scope.orgId);
+  async list(scope: CapabilityScope): Promise<ThreadSummary[]> {
+    const rows = await this.deps.threads.listByOrg(scope.orgId);
     const agentIdByThread = new Map<string, string>();
     for (const member of this.deps.threadAgents.listByThreads(
       scope.orgId,
@@ -62,11 +62,11 @@ export class OrgThreadsPort implements ThreadsPort {
         agentName: agent?.name ?? agentId,
       };
     });
-    return Promise.resolve(items);
+    return items;
   }
 
   async history(scope: CapabilityScope, query: ThreadHistoryQuery): Promise<ThreadHistoryPage> {
-    const threadId = this.threadInOrg(scope, query.threadId);
+    const threadId = await this.threadInOrg(scope, query.threadId);
     const events = await this.eventsOf(threadId);
     return readThreadHistory(events, threadId, query);
   }
@@ -75,7 +75,7 @@ export class OrgThreadsPort implements ThreadsPort {
     if (query.scope === 'org') {
       return await this.searchOrg(scope, query);
     }
-    const threadId = this.threadInOrg(scope, query.threadId);
+    const threadId = await this.threadInOrg(scope, query.threadId);
     const events = await this.eventsOf(threadId);
     return searchThreadHistory(events, threadId, query);
   }
@@ -85,7 +85,7 @@ export class OrgThreadsPort implements ThreadsPort {
     threadId: string,
     limit: number,
   ): Promise<ManagerThreadTailItem[]> {
-    const target = this.threadInOrg(scope, threadId);
+    const target = await this.threadInOrg(scope, threadId);
     if (this.deps.tail === undefined) {
       throw new Error('threads_tail is unavailable: thread journal port is not configured');
     }
@@ -98,7 +98,7 @@ export class OrgThreadsPort implements ThreadsPort {
     threadId: string,
     input: ThreadWakeInput,
   ): Promise<ThreadWakeResult> {
-    const thread = this.deps.threads.findById(scope.orgId, threadId);
+    const thread = await this.deps.threads.findById(scope.orgId, threadId);
     if (thread === undefined) {
       throw new Error(`thread not found: ${threadId} — list threads with threads_list`);
     }
@@ -135,7 +135,7 @@ export class OrgThreadsPort implements ThreadsPort {
   }
 
   async queue(scope: CapabilityScope, threadId: string, limit: number): Promise<ThreadQueueItem[]> {
-    const target = this.threadInOrg(scope, threadId);
+    const target = await this.threadInOrg(scope, threadId);
     if (this.deps.executor === undefined) {
       throw new Error('threads_inbox is unavailable: executor is not wired');
     }
@@ -160,7 +160,7 @@ export class OrgThreadsPort implements ThreadsPort {
     }
     const limit = clampSearchLimit(query.limit);
     const threadId =
-      query.threadId === undefined ? undefined : this.threadInOrg(scope, query.threadId);
+      query.threadId === undefined ? undefined : await this.threadInOrg(scope, query.threadId);
     const hits = await this.deps.episodic.search({
       orgId: scope.orgId,
       query: query.query,
@@ -180,9 +180,12 @@ export class OrgThreadsPort implements ThreadsPort {
     };
   }
 
-  private threadInOrg(scope: CapabilityScope, explicitThreadId: string | undefined): string {
+  private async threadInOrg(
+    scope: CapabilityScope,
+    explicitThreadId: string | undefined,
+  ): Promise<string> {
     const threadId = explicitThreadId ?? scope.threadId;
-    if (this.deps.threads.findById(scope.orgId, threadId) === undefined) {
+    if ((await this.deps.threads.findById(scope.orgId, threadId)) === undefined) {
       throw new Error(`thread not found: ${threadId}`);
     }
     return threadId;

@@ -143,9 +143,9 @@ export function createOrgRunStores(
         }
       }
       if (events.some((event) => event.type === 'run.completed')) {
-        deferAfterCommit(deps.transactions, deps.orgId, () => {
+        deferAfterCommit(deps.transactions, deps.orgId, async () => {
           try {
-            const queued = handleAgentMentions(
+            const queued = await handleAgentMentions(
               {
                 orgId: deps.orgId,
                 db: session.db,

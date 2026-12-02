@@ -8,13 +8,14 @@ import { UserNotFoundException } from '../../domain/identity/identity.error.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { collectInheritedEvents } from '../../domain/thread/fork-logs.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import {
   ThreadNotFoundException,
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
-import type { ThreadParticipantInsert } from '../../domain/thread/thread.ts';
+import type { ThreadParticipantInsert, ThreadRecord } from '../../domain/thread/thread.ts';
 import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { DEFAULT_HISTORY_LAST } from '../../domain/thread/thread-policy.ts';
@@ -37,6 +38,19 @@ interface ForkInfo {
   inheritedEventCount: number;
 }
 
+interface PersistThreadInput {
+  orgId: string;
+  threadId: string;
+  kind: ThreadKind;
+  agent: AgentRecord;
+  agentIds: string[];
+  participantRows: ThreadParticipantInsert[];
+  issueId: string | null;
+  fork: ForkInfo;
+  now: string;
+  body: CreateThreadBody;
+}
+
 @Injectable()
 export class CreateThreadUseCase {
   constructor(
@@ -48,6 +62,7 @@ export class CreateThreadUseCase {
     private readonly executor: LocalExecutorPort,
     private readonly events: EventBusPort,
     private readonly issues: IssueRepositoryPort,
+    private readonly transactions: OrgTransactionPort,
   ) {}
 
   async execute(request: CreateThreadRequest): Promise<ThreadPublic> {
@@ -57,46 +72,20 @@ export class CreateThreadUseCase {
     const now = new Date().toISOString();
     const threadId = crypto.randomUUID();
     const participantRows = this.resolveParticipants(request, threadId, now);
-    const thread = this.threads.insert({
-      id: threadId,
-      orgId: request.orgId,
-      title: request.body.title?.trim() || DEFAULT_THREAD_TITLE,
-      kind,
-      autoReplyAgentId: agent.id,
-      policy: {
-        version: 2,
-        ...(kind === 'group'
-          ? { historyMode: 'last' as const, historyLast: DEFAULT_HISTORY_LAST }
-          : {}),
-        ...request.body.policy,
-        // Stored explicitly so the legacy-row backfill never flips new rows.
-        responderMode:
-          request.body.policy?.responderMode ?? (kind === 'group' ? 'mention' : 'auto'),
-      },
-      lastThreadSeq: 0,
-      conversationCount: 0,
-      parentThreadId: fork.parentThreadId,
-      forkAt: fork.forkAt,
-      inheritedEventCount: fork.inheritedEventCount,
-      metadata: {
-        runMode: agent.defaultModeId ?? undefined,
-        ...(request.body.icon !== undefined ? { icon: request.body.icon } : {}),
-        ...(request.body.color !== undefined ? { color: request.body.color } : {}),
-      },
-      runProfileId: null,
-      runDirectory: null,
-      workspaceRef: null,
-      ...(issueId !== null ? { issueId } : {}),
-      createdAt: now,
-      updatedAt: now,
-      lastReadAt: now,
-    });
-    for (const agentId of agentIds) {
-      this.threadAgents.ensure(request.orgId, thread.id, agentId);
-    }
-    for (const row of participantRows) {
-      this.participants.ensure(row);
-    }
+    const thread = await this.transactions.runInTransaction(request.orgId, () =>
+      this.persistThread({
+        orgId: request.orgId,
+        threadId,
+        kind,
+        agent,
+        agentIds,
+        participantRows,
+        issueId,
+        fork,
+        now,
+        body: request.body,
+      }),
+    );
     this.events.publish(request.orgId, 'platform:threads:created', {
       orgId: request.orgId,
       threadId: thread.id,
@@ -118,6 +107,50 @@ export class CreateThreadUseCase {
       events: [],
       inheritedEventCount: fork.inheritedEventCount,
     });
+  }
+
+  private async persistThread(input: PersistThreadInput): Promise<ThreadRecord> {
+    const { body, agent, kind, orgId, now } = input;
+    const created = await this.threads.insert({
+      id: input.threadId,
+      orgId,
+      title: body.title?.trim() || DEFAULT_THREAD_TITLE,
+      kind,
+      autoReplyAgentId: agent.id,
+      policy: {
+        version: 2,
+        ...(kind === 'group'
+          ? { historyMode: 'last' as const, historyLast: DEFAULT_HISTORY_LAST }
+          : {}),
+        ...body.policy,
+        // Stored explicitly so the legacy-row backfill never flips new rows.
+        responderMode: body.policy?.responderMode ?? (kind === 'group' ? 'mention' : 'auto'),
+      },
+      lastThreadSeq: 0,
+      conversationCount: 0,
+      parentThreadId: input.fork.parentThreadId,
+      forkAt: input.fork.forkAt,
+      inheritedEventCount: input.fork.inheritedEventCount,
+      metadata: {
+        runMode: agent.defaultModeId ?? undefined,
+        ...(body.icon !== undefined ? { icon: body.icon } : {}),
+        ...(body.color !== undefined ? { color: body.color } : {}),
+      },
+      runProfileId: null,
+      runDirectory: null,
+      workspaceRef: null,
+      ...(input.issueId !== null ? { issueId: input.issueId } : {}),
+      createdAt: now,
+      updatedAt: now,
+      lastReadAt: now,
+    });
+    for (const agentId of input.agentIds) {
+      this.threadAgents.ensure(orgId, created.id, agentId);
+    }
+    for (const row of input.participantRows) {
+      this.participants.ensure(row);
+    }
+    return created;
   }
 
   private resolveAgents(request: CreateThreadRequest): {
@@ -169,7 +202,7 @@ export class CreateThreadUseCase {
     let forkAt: string | null = null;
     let inheritedEventCount = 0;
     if (request.body.parentThreadId) {
-      const parent = this.threads.findById(request.orgId, request.body.parentThreadId);
+      const parent = await this.threads.findById(request.orgId, request.body.parentThreadId);
       if (!parent) {
         throw new ThreadNotFoundException(request.body.parentThreadId);
       }

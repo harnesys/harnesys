@@ -66,12 +66,12 @@ export class RunTriggerScriptsUseCase {
     this.logger = logger.child('addon-trigger-scripts');
   }
 
-  resolveCwd(input: { orgId: string; threadId: string }): string | null {
+  resolveCwd(input: { orgId: string; threadId: string }): Promise<string | null> {
     return this.cwdResolver.resolve(input);
   }
 
   async runPre(input: RunPreScriptInput): Promise<PreScriptRunOutcome> {
-    const cwd = this.cwdResolver.resolve({ orgId: input.orgId, threadId: input.threadId });
+    const cwd = await this.cwdResolver.resolve({ orgId: input.orgId, threadId: input.threadId });
     if (cwd === null) {
       const decision = workspaceMissingOutcome(input.pre);
       this.recordUnavailable(
@@ -119,7 +119,7 @@ export class RunTriggerScriptsUseCase {
   }
 
   async runJob(input: RunJobScriptInput): Promise<JobScriptRunOutcome> {
-    const cwd = this.cwdResolver.resolve({ orgId: input.orgId, threadId: input.threadId });
+    const cwd = await this.cwdResolver.resolve({ orgId: input.orgId, threadId: input.threadId });
     const base: RunBase = {
       orgId: input.orgId,
       instanceId: input.instanceId,

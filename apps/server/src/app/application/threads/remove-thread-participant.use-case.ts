@@ -22,8 +22,8 @@ export class RemoveThreadParticipantUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: RemoveThreadParticipantRequest): ThreadSummary {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+  async execute(request: RemoveThreadParticipantRequest): Promise<ThreadSummary> {
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
@@ -37,8 +37,8 @@ export class RemoveThreadParticipantUseCase {
       thread,
       members: membersOf(deps, request.orgId, thread.id),
       participants: participantsOf(deps, request.orgId, thread.id),
-      active: this.threads.findActiveRun(request.orgId, thread.id) ?? null,
-      bindingLocked: this.threads.threadHasRuns(request.orgId, thread.id),
+      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
+      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });
   }
 }

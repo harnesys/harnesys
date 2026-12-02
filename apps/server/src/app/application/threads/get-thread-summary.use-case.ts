@@ -20,7 +20,7 @@ export class GetThreadSummaryUseCase {
   ) {}
 
   async execute(request: GetThreadSummaryRequest): Promise<ThreadSummary> {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }

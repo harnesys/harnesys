@@ -29,18 +29,18 @@ export class UpdateThreadIssueUseCase {
     private readonly issues: IssueRepositoryPort,
   ) {}
 
-  execute(request: UpdateThreadIssueRequest): ThreadSummary {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+  async execute(request: UpdateThreadIssueRequest): Promise<ThreadSummary> {
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
     const updated =
       request.body.issueId === null
-        ? this.threads.patch(request.orgId, thread.id, {
+        ? await this.threads.patch(request.orgId, thread.id, {
             issueId: null,
             ...(thread.kind === 'issue' ? { kind: 'chat' } : {}),
           })
-        : this.bindIssue(request.orgId, thread.id, request.body.issueId, thread.kind);
+        : await this.bindIssue(request.orgId, thread.id, request.body.issueId, thread.kind);
     const deps = {
       threadAgents: this.threadAgents,
       participants: this.participants,
@@ -50,23 +50,23 @@ export class UpdateThreadIssueUseCase {
       thread: updated,
       members: membersOf(deps, request.orgId, thread.id),
       participants: participantsOf(deps, request.orgId, thread.id),
-      active: this.threads.findActiveRun(request.orgId, thread.id) ?? null,
-      bindingLocked: this.threads.threadHasRuns(request.orgId, thread.id),
+      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
+      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });
   }
 
-  private bindIssue(
+  private async bindIssue(
     orgId: string,
     threadId: string,
     issueId: string,
     kind: ThreadKind,
-  ): ThreadRecord {
+  ): Promise<ThreadRecord> {
     if (!this.issues.findById(orgId, issueId)) {
       throw new IssueNotFoundException(issueId);
     }
     if (kind !== 'issue' && kind !== 'chat') {
       throw new ThreadValidationException(`a ${kind} thread cannot be bound to an issue`);
     }
-    return this.threads.patch(orgId, threadId, { issueId, kind: 'issue' });
+    return await this.threads.patch(orgId, threadId, { issueId, kind: 'issue' });
   }
 }

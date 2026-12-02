@@ -46,7 +46,7 @@ export class SkillsHostService implements HostServiceModule {
       const org = await this.orgSkills.execute({ orgId: ctx.orgId });
       return { skills: org.skills.map(skillOf) };
     }
-    const thread = this.threads.findById(ctx.orgId, params.threadId);
+    const thread = await this.threads.findById(ctx.orgId, params.threadId);
     if (!thread) {
       throw new AddonError('not_found', { detail: `thread ${params.threadId} not found` });
     }

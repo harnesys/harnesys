@@ -16,6 +16,7 @@ import { issueExecutionCorrelationId } from '../../domain/issue/issue-execution.
 import type { IssueFireRequest, IssueFireResult } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RunConflictException } from '../../domain/thread/thread.error.ts';
 import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
@@ -57,6 +58,7 @@ export class FireIssueUseCase {
     private readonly events: IssueEventsPort,
     private readonly threadEvents: ThreadEventsPort,
     private readonly sendThreadRun: SendThreadRunUseCase,
+    private readonly transactions: OrgTransactionPort,
     logger: Logger,
   ) {
     this.log = logger.child('fire-issue');
@@ -69,7 +71,7 @@ export class FireIssueUseCase {
     }
     try {
       const board = this.boards.findById(request.orgId, issue.boardId);
-      const thread = this.ensureThread(request.orgId, issue.id, request.agentId, issue.title);
+      const thread = await this.ensureThread(request.orgId, issue.id, request.agentId, issue.title);
       const sourceRefs = this.sourceRefs(request.orgId, issue.id);
       const labels = this.labelTitles(request.orgId, issue.labels);
       const fields: ThreadEventField[] = [
@@ -110,8 +112,8 @@ export class FireIssueUseCase {
           ...(request.branch ? { branch: request.branch } : {}),
         }),
       );
-      this.threads.touch(request.orgId, thread.id);
-      this.clearThreadLaunchError(request.orgId, thread.id, accepted.runId);
+      await this.threads.touch(request.orgId, thread.id);
+      await this.clearThreadLaunchError(request.orgId, thread.id, accepted.runId);
       this.recordTrail(request.orgId, issue, request, 'fired');
       if (request.matchedLabelId) {
         this.log.info(
@@ -144,7 +146,7 @@ export class FireIssueUseCase {
         'issue fire failed',
       );
       const message = error instanceof Error ? error.message : String(error);
-      this.recordThreadLaunchError(request.orgId, issue.id, request.agentId, message);
+      await this.recordThreadLaunchError(request.orgId, issue.id, request.agentId, message);
       this.recordTrail(request.orgId, issue, request, 'failed', message);
       return { outcome: 'failed', error: message };
     }
@@ -211,32 +213,36 @@ export class FireIssueUseCase {
     this.events.emit(orgId, { type: 'issue', issue: updated });
   }
 
-  private recordThreadLaunchError(
+  private async recordThreadLaunchError(
     orgId: string,
     issueId: string,
     agentId: string,
     message: string,
-  ): void {
-    const thread = this.threads.findByIssueAndAgent(orgId, issueId, agentId);
+  ): Promise<void> {
+    const thread = await this.threads.findByIssueAndAgent(orgId, issueId, agentId);
     if (!thread) {
       return;
     }
     const at = new Date().toISOString();
     const runId = `launch:${issueId}:${at}`;
-    this.threads.patch(orgId, thread.id, {
+    await this.threads.patch(orgId, thread.id, {
       metadata: { ...thread.metadata, lastError: { runId, message, at } },
     });
-    this.threads.touch(orgId, thread.id);
+    await this.threads.touch(orgId, thread.id);
     this.threadEvents.emit(orgId, { type: 'failed', threadId: thread.id, runId, message, at });
   }
 
-  private clearThreadLaunchError(orgId: string, threadId: string, runId: string): void {
-    const thread = this.threads.findById(orgId, threadId);
+  private async clearThreadLaunchError(
+    orgId: string,
+    threadId: string,
+    runId: string,
+  ): Promise<void> {
+    const thread = await this.threads.findById(orgId, threadId);
     if (!thread || thread.metadata.lastError === undefined) {
       return;
     }
     const { lastError: _dropped, ...metadata } = thread.metadata;
-    this.threads.patch(orgId, threadId, { metadata });
+    await this.threads.patch(orgId, threadId, { metadata });
     this.threadEvents.emit(orgId, { type: 'cleared', threadId, runId });
   }
 
@@ -245,31 +251,33 @@ export class FireIssueUseCase {
   }
 
   private ensureThread(orgId: string, issueId: string, agentId: string, title: string) {
-    const existing = this.threads.findByIssueAndAgent(orgId, issueId, agentId);
-    if (existing) {
-      return existing;
-    }
-    const now = new Date().toISOString();
-    return insertAgentThread(
-      { threads: this.threads, threadAgents: this.threadAgents },
-      {
-        id: crypto.randomUUID(),
-        orgId,
-        title: `Issue: ${title}`.slice(0, 80),
-        kind: 'issue',
-        parentThreadId: null,
-        forkAt: null,
-        inheritedEventCount: 0,
-        metadata: {},
-        issueId,
-        runProfileId: null,
-        runDirectory: null,
-        workspaceRef: null,
-        createdAt: now,
-        updatedAt: now,
-        lastReadAt: now,
-      },
-      agentId,
-    );
+    return this.transactions.runInTransaction(orgId, async () => {
+      const existing = await this.threads.findByIssueAndAgent(orgId, issueId, agentId);
+      if (existing) {
+        return existing;
+      }
+      const now = new Date().toISOString();
+      return insertAgentThread(
+        { threads: this.threads, threadAgents: this.threadAgents },
+        {
+          id: crypto.randomUUID(),
+          orgId,
+          title: `Issue: ${title}`.slice(0, 80),
+          kind: 'issue',
+          parentThreadId: null,
+          forkAt: null,
+          inheritedEventCount: 0,
+          metadata: {},
+          issueId,
+          runProfileId: null,
+          runDirectory: null,
+          workspaceRef: null,
+          createdAt: now,
+          updatedAt: now,
+          lastReadAt: now,
+        },
+        agentId,
+      );
+    });
   }
 }

@@ -2,12 +2,12 @@ import { parseThreadEventText, parseTriggerTaskText } from '@harnesys/studio-sha
 import type { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { DEFAULT_THREAD_TITLE } from './thread.helpers.ts';
 
-export function applyDerivedThreadTitle(input: {
+export async function applyDerivedThreadTitle(input: {
   threads: ThreadRepositoryPort;
   orgId: string;
   thread: { id: string; kind: string; title: string };
   text: string | undefined;
-}): void {
+}): Promise<void> {
   if (input.thread.kind !== 'chat' || input.thread.title !== DEFAULT_THREAD_TITLE) {
     return;
   }
@@ -15,7 +15,7 @@ export function applyDerivedThreadTitle(input: {
   if (!next) {
     return;
   }
-  input.threads.updateTitle(input.orgId, input.thread.id, next);
+  await input.threads.updateTitle(input.orgId, input.thread.id, next);
 }
 
 function deriveThreadTitle(text: string, maxChars = 48): string | undefined {

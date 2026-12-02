@@ -27,8 +27,8 @@ export class AddThreadAgentUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: AddThreadAgentRequest): ThreadSummary {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+  async execute(request: AddThreadAgentRequest): Promise<ThreadSummary> {
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
@@ -42,7 +42,9 @@ export class AddThreadAgentUseCase {
     }
     this.threadAgents.ensure(request.orgId, thread.id, request.body.agentId);
     if (!thread.autoReplyAgentId) {
-      this.threads.patch(request.orgId, thread.id, { autoReplyAgentId: request.body.agentId });
+      await this.threads.patch(request.orgId, thread.id, {
+        autoReplyAgentId: request.body.agentId,
+      });
     }
     const deps = {
       threadAgents: this.threadAgents,
@@ -51,11 +53,11 @@ export class AddThreadAgentUseCase {
     };
     const members = membersOf(deps, request.orgId, thread.id);
     return toThreadSummary({
-      thread: this.threads.findById(request.orgId, thread.id) ?? thread,
+      thread: (await this.threads.findById(request.orgId, thread.id)) ?? thread,
       members,
       participants: participantsOf(deps, request.orgId, thread.id),
-      active: this.threads.findActiveRun(request.orgId, thread.id) ?? null,
-      bindingLocked: this.threads.threadHasRuns(request.orgId, thread.id),
+      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
+      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });
   }
 }

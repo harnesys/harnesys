@@ -18,11 +18,11 @@ export class ThreadAttachmentsController {
   ) {}
 
   @Get(':threadId/attachments')
-  listAttachments(
+  async listAttachments(
     @OrgIdHeader() orgId: string,
     @Param('threadId') threadId: string,
-  ): ListThreadAttachmentsResponse {
-    return { items: this.list.execute(orgId, threadId).map(toDto) };
+  ): Promise<ListThreadAttachmentsResponse> {
+    return { items: (await this.list.execute(orgId, threadId)).map(toDto) };
   }
 
   @Post(':threadId/attachments')

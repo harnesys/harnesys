@@ -102,7 +102,39 @@ const ORG_RUN_PATH_MIGRATION: PostgresMigration = {
   ],
 };
 
-const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [ORG_RUN_PATH_MIGRATION];
+const ORG_THREAD_AGENTS_MIGRATION: PostgresMigration = {
+  version: '0002_thread_agents_source_materializations',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS thread_agents (
+  org_id text NOT NULL,
+  thread_id text NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  agent_id text NOT NULL,
+  created_at text NOT NULL,
+  PRIMARY KEY (thread_id, agent_id)
+)`,
+    'CREATE INDEX IF NOT EXISTS thread_agents_agent_idx ON thread_agents(agent_id)',
+    'CREATE INDEX IF NOT EXISTS thread_agents_org_idx ON thread_agents(org_id)',
+    `CREATE TABLE IF NOT EXISTS source_materializations (
+  org_id text NOT NULL,
+  source_id text NOT NULL,
+  host_id text NOT NULL,
+  origin text NOT NULL,
+  local_path text,
+  state text NOT NULL,
+  last_error text,
+  revision integer NOT NULL DEFAULT 0,
+  updated_at text NOT NULL,
+  last_conflict_paths text NOT NULL DEFAULT '[]',
+  refresh_required integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (org_id, source_id, host_id)
+)`,
+  ],
+};
+
+const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
+  ORG_RUN_PATH_MIGRATION,
+  ORG_THREAD_AGENTS_MIGRATION,
+];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await database.transaction().execute(async (transaction) => {

@@ -106,14 +106,14 @@ export function scopeOf(orgId: string, target: RunTarget): CapabilityScope {
   };
 }
 
-export function prepareTarget(
+export async function prepareTarget(
   deps: PrepareOrgTargetDeps,
   threadId: string,
   agentId: string,
   cache: TargetCache,
   options?: PrepareTargetOptions,
 ) {
-  const thread = deps.threads.findById(deps.orgId, threadId);
+  const thread = await deps.threads.findById(deps.orgId, threadId);
   if (!thread) {
     return null;
   }

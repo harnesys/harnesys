@@ -96,7 +96,7 @@ export class FireTriggerUseCase {
       return this.suppressed(input, 'no_target');
     }
     if (target.workspace !== undefined) {
-      this.applyWorkspace(input.orgId, target.threadId, target.workspace);
+      await this.applyWorkspace(input.orgId, target.threadId, target.workspace);
     }
     const scripts = fireScriptsOf(target.scripts);
     const context: FireScriptContext = {
@@ -123,7 +123,7 @@ export class FireTriggerUseCase {
     }
     const text = fireTaskText(input, context.instance, context.firedAt, pre.note);
     const { outcome, runId } = await this.dispatchAgent(context, text, pre.cwd);
-    this.schedulePost(context, runId, pre.cwd);
+    await this.schedulePost(context, runId, pre.cwd);
     return this.finish(input, outcome, runId);
   }
 
@@ -155,7 +155,7 @@ export class FireTriggerUseCase {
     }
     const text = fireTaskText(input, instance, context.firedAt, job.decision.note);
     const { outcome, runId } = await this.dispatchAgent(context, text, job.cwd);
-    this.schedulePost(context, runId, job.cwd);
+    await this.schedulePost(context, runId, job.cwd);
     return this.finish(input, outcome, runId);
   }
 
@@ -220,11 +220,13 @@ export class FireTriggerUseCase {
     });
     const itemId = enqueued.itemIds[0];
     if (context.scripts?.post !== undefined && itemId !== undefined) {
+      const postCwd =
+        cwd ?? (await this.scripts.resolveCwd({ orgId: input.orgId, threadId: context.threadId }));
       this.scripts.registerDeferredPost({
         itemId,
         context: scriptContextOf(context),
         post: context.scripts.post,
-        cwd: cwd ?? this.scripts.resolveCwd({ orgId: input.orgId, threadId: context.threadId }),
+        cwd: postCwd,
       });
     }
     return { outcome: 'queued', runId: null };
@@ -271,16 +273,22 @@ export class FireTriggerUseCase {
     return { cwd: pre.cwd, ...(pre.note === undefined ? {} : { note: pre.note }) };
   }
 
-  private schedulePost(context: FireScriptContext, runId: string | null, cwd: string | null): void {
+  private async schedulePost(
+    context: FireScriptContext,
+    runId: string | null,
+    cwd: string | null,
+  ): Promise<void> {
     const { input, scripts } = context;
     if (runId === null || scripts?.post === undefined) {
       return;
     }
+    const postCwd =
+      cwd ?? (await this.scripts.resolveCwd({ orgId: input.orgId, threadId: context.threadId }));
     this.scripts.registerPost({
       context: scriptContextOf(context),
       post: scripts.post,
       runId,
-      cwd: cwd ?? this.scripts.resolveCwd({ orgId: input.orgId, threadId: context.threadId }),
+      cwd: postCwd,
     });
   }
 
@@ -312,9 +320,13 @@ export class FireTriggerUseCase {
     return { outcome: 'suppressed' };
   }
 
-  private applyWorkspace(orgId: string, threadId: string, workspace: WorkspaceRef): void {
+  private async applyWorkspace(
+    orgId: string,
+    threadId: string,
+    workspace: WorkspaceRef,
+  ): Promise<void> {
     try {
-      this.triggerWorkspace.apply({ orgId, threadId, workspace });
+      await this.triggerWorkspace.apply({ orgId, threadId, workspace });
     } catch (error) {
       this.logger.warn(
         { orgId, threadId, error: error instanceof Error ? error.message : String(error) },
@@ -322,7 +334,6 @@ export class FireTriggerUseCase {
       );
     }
   }
-
   private limitsOf(orgId: string, instance: TriggerInstanceRow): TriggerLimits {
     if (instance.addonId === PLATFORM_TRIGGER_OWNER) {
       return PLATFORM_SUBSCRIPTION_DESCRIPTOR.limits ?? NO_LIMITS;

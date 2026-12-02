@@ -14,10 +14,10 @@ function environment(partial: Partial<RunEnvironment>): RunEnvironment {
 }
 
 describe('prepareTarget runtime context', () => {
-  test('derives cwd and primaryKind per environment and keeps shared sources out of paths.allow', () => {
+  test('derives cwd and primaryKind per environment and keeps shared sources out of paths.allow', async () => {
     const chat = build(undefined, undefined, ['src-1']);
     const chatThreadDir = join(currentBaseDir(), 'org-1', 'thread-1');
-    const chatPrepared = prepareTarget(chat.deps, 'thread-1', 'agent-1', chat.cache);
+    const chatPrepared = await prepareTarget(chat.deps, 'thread-1', 'agent-1', chat.cache);
     expect(chatPrepared?.runtime.primaryKind).toBe('thread');
     expect(chatPrepared?.runtime.primaryDirectory).toBe(chatThreadDir);
     expect(chatPrepared?.paths.cwd).toBe(chatThreadDir);
@@ -30,7 +30,7 @@ describe('prepareTarget runtime context', () => {
 
     const scheduled = build(undefined, undefined, ['src-1']);
     const scheduledThreadDir = join(currentBaseDir(), 'org-1', 'thread-1');
-    const scheduledPrepared = prepareTarget(
+    const scheduledPrepared = await prepareTarget(
       scheduled.deps,
       'thread-1',
       'agent-1',
@@ -43,7 +43,7 @@ describe('prepareTarget runtime context', () => {
 
     const directory = build(undefined, undefined, ['src-1']);
     const directoryRoot = currentBaseDir();
-    const directoryPrepared = prepareTarget(
+    const directoryPrepared = await prepareTarget(
       directory.deps,
       'thread-1',
       'agent-1',
@@ -62,13 +62,19 @@ describe('prepareTarget runtime context', () => {
 
     const worktree = build('issue', undefined, ['src-1']);
     const worktreeRoot = currentBaseDir();
-    const worktreePrepared = prepareTarget(worktree.deps, 'thread-1', 'agent-1', worktree.cache, {
-      environment: environment({
-        anchor: { kind: 'source', sourceId: 'src-1', worktreeId: 'wt-1' },
-        cwd: 'anchor',
-        provenance: 'run',
-      }),
-    });
+    const worktreePrepared = await prepareTarget(
+      worktree.deps,
+      'thread-1',
+      'agent-1',
+      worktree.cache,
+      {
+        environment: environment({
+          anchor: { kind: 'source', sourceId: 'src-1', worktreeId: 'wt-1' },
+          cwd: 'anchor',
+          provenance: 'run',
+        }),
+      },
+    );
     expect(worktreePrepared?.runtime.primaryKind).toBe('worktree');
     expect(worktreePrepared?.runtime.primaryDirectory).toBe(worktreeRoot);
     expect(worktreePrepared?.runtime.activeWorktree).toEqual({
@@ -81,7 +87,7 @@ describe('prepareTarget runtime context', () => {
 
     const issue = build('issue', undefined, ['src-1']);
     const issueSourceRoot = currentBaseDir();
-    const issuePrepared = prepareTarget(issue.deps, 'thread-1', 'agent-1', issue.cache, {
+    const issuePrepared = await prepareTarget(issue.deps, 'thread-1', 'agent-1', issue.cache, {
       environment: environment({
         anchor: { kind: 'source', sourceId: 'src-1' },
         cwd: 'anchor',
@@ -112,12 +118,12 @@ describe('prepareTarget runtime context', () => {
     expect(chatPrepared?.paths.allow).not.toContain(join(currentBaseDir(), 'sources', 'src-1'));
   });
 
-  test('injects AGENTS.md from the run root by default', () => {
+  test('injects AGENTS.md from the run root by default', async () => {
     const built = build(undefined, undefined, ['src-1']);
     const root = currentBaseDir();
     writeFileSync(join(root, 'AGENTS.md'), '# House rules\nAlways run the tests.');
 
-    const prepared = prepareTarget(built.deps, 'thread-1', 'agent-1', built.cache, {
+    const prepared = await prepareTarget(built.deps, 'thread-1', 'agent-1', built.cache, {
       environment: environment({
         anchor: { kind: 'folder', path: root },
         cwd: 'anchor',
@@ -132,17 +138,17 @@ describe('prepareTarget runtime context', () => {
     ]);
   });
 
-  test('skips a blocked context file, leaving entries without a note', () => {
+  test('skips a blocked context file, leaving entries without a note', async () => {
     const built = build(undefined, undefined, ['src-1']);
     const root = currentBaseDir();
     writeFileSync(join(root, '.env'), 'SECRET=1');
-    const thread = built.deps.threads.findById('org-1', 'thread-1');
+    const thread = await built.deps.threads.findById('org-1', 'thread-1');
     expect(thread).toBeDefined();
     if (thread) {
       thread.policy = { version: 2, contextFiles: [{ path: '.env', enabled: true }] };
     }
 
-    const prepared = prepareTarget(built.deps, 'thread-1', 'agent-1', built.cache, {
+    const prepared = await prepareTarget(built.deps, 'thread-1', 'agent-1', built.cache, {
       environment: environment({
         anchor: { kind: 'folder', path: root },
         cwd: 'anchor',

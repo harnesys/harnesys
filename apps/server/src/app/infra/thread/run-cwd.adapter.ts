@@ -32,8 +32,8 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
     this.logger = logger.child('run-cwd');
   }
 
-  override resolve(input: ResolveRunCwdInput): string | null {
-    const thread = this.threads.findById(input.orgId, input.threadId);
+  override async resolve(input: ResolveRunCwdInput): Promise<string | null> {
+    const thread = await this.threads.findById(input.orgId, input.threadId);
     if (!thread) {
       return null;
     }
@@ -43,7 +43,7 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
     }
     const hostId = this.machineConfig.get().id;
     try {
-      const environment = resolveRunEnvironment(
+      const environment = await resolveRunEnvironment(
         {
           orgId: input.orgId,
           threads: this.threads,

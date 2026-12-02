@@ -2,17 +2,17 @@ import { resolveRunEnvironment } from '../../application/threads/resolve-run-env
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import { prepareTarget, type TargetCache } from './prepare-org-target.ts';
 
-export function prepareSessionTarget(
+export async function prepareSessionTarget(
   deps: OrgRuntimeDeps,
   threadId: string,
   agentId: string,
   targetCache: TargetCache,
 ) {
   if (deps.worktrees === undefined) {
-    return prepareTarget(deps, threadId, agentId, targetCache);
+    return await prepareTarget(deps, threadId, agentId, targetCache);
   }
   try {
-    const environment = resolveRunEnvironment(
+    const environment = await resolveRunEnvironment(
       {
         orgId: deps.orgId,
         threads: deps.threads,
@@ -24,12 +24,12 @@ export function prepareSessionTarget(
       },
       { threadId, agentId, issue: false },
     );
-    return prepareTarget(deps, threadId, agentId, targetCache, { environment });
+    return await prepareTarget(deps, threadId, agentId, targetCache, { environment });
   } catch (error) {
     deps.logger?.warn(
       { error, threadId, agentId },
       'run environment unresolved; falling back to the thread dir, tools that read/write files may see a different root than an anchored run',
     );
-    return prepareTarget(deps, threadId, agentId, targetCache);
+    return await prepareTarget(deps, threadId, agentId, targetCache);
   }
 }

@@ -122,7 +122,7 @@ export class PlacePendingRunUseCase {
       return 'skipped';
     }
     const after = await (await this.executor.lifecycle(input.orgId)).get(input.pending.runId);
-    const envelope = this.buildEnvelope({
+    const envelope = await this.buildEnvelope({
       input,
       agentId: agent.id,
       secretNames: agent.secretNames,
@@ -139,7 +139,7 @@ export class PlacePendingRunUseCase {
     return 'placed';
   }
 
-  private buildEnvelope(args: {
+  private async buildEnvelope(args: {
     input: PlacePendingRunInput;
     agentId: string;
     secretNames: string[];
@@ -147,7 +147,7 @@ export class PlacePendingRunUseCase {
     expiresAt: string;
     relayLastSeq: number;
     configRevision: number;
-  }): TaskEnvelope {
+  }): Promise<TaskEnvelope> {
     const { input, agentId, secretNames, leaseEpoch, expiresAt, relayLastSeq, configRevision } =
       args;
     const attachments: TaskEnvelopeAttachment[] = input.pending.payload.attachmentMetas ?? [];
@@ -156,7 +156,7 @@ export class PlacePendingRunUseCase {
     const legacy = legacyWorkspaceFieldsOf(environment);
     const sourceId = legacy.sourceId ?? input.pending.payload.sourceId;
     const worktreeId = legacy.worktreeId ?? input.pending.payload.worktreeId;
-    const thread = this.threads.findById(input.orgId, input.pending.threadId);
+    const thread = await this.threads.findById(input.orgId, input.pending.threadId);
     const modeShellSpec = modeShellSpecOf(
       this.modes,
       input.orgId,

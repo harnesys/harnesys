@@ -43,7 +43,7 @@ export class TestTriggerScriptUseCase {
           : 'trigger target carries no threadId, so no run directory exists to test against',
       );
     }
-    const cwd = this.scripts.resolveCwd({ orgId: input.orgId, threadId });
+    const cwd = await this.scripts.resolveCwd({ orgId: input.orgId, threadId });
     if (cwd === null) {
       const status = workspacePolicyOf(instance.targetJson) === 'fail' ? 'failed' : 'skipped';
       this.logger.debug(

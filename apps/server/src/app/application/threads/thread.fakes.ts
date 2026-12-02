@@ -48,29 +48,29 @@ export class MemoryThreads extends ThreadRepositoryPort {
     return record;
   }
 
-  listByOrg(orgId: string): ThreadRecord[] {
+  async listByOrg(orgId: string): Promise<ThreadRecord[]> {
     return [...this.rows.values()].filter((row) => row.orgId === orgId);
   }
 
-  listActiveRuns(): ThreadActiveRun[] {
+  async listActiveRuns(): Promise<ThreadActiveRun[]> {
     return [];
   }
 
-  findActiveRun(): ThreadActiveRun | undefined {
+  async findActiveRun(): Promise<ThreadActiveRun | undefined> {
     return undefined;
   }
 
-  findById(orgId: string, id: string): ThreadRecord | undefined {
+  async findById(orgId: string, id: string): Promise<ThreadRecord | undefined> {
     const row = this.rows.get(id);
     return row?.orgId === orgId ? row : undefined;
   }
 
-  insert(rec: ThreadInsert): ThreadRecord {
+  async insert(rec: ThreadInsert): Promise<ThreadRecord> {
     return this.seed(toThreadRecord(rec));
   }
 
-  patch(orgId: string, id: string, patch: ThreadPatch): ThreadRecord {
-    const row = this.findById(orgId, id);
+  async patch(orgId: string, id: string, patch: ThreadPatch): Promise<ThreadRecord> {
+    const row = await this.findById(orgId, id);
     if (!row) {
       throw new Error(`thread not found: ${id}`);
     }
@@ -79,38 +79,38 @@ export class MemoryThreads extends ThreadRepositoryPort {
     return next;
   }
 
-  markRead(orgId: string, id: string, at: string): ThreadRecord {
+  async markRead(orgId: string, id: string, at: string): Promise<ThreadRecord> {
     return this.patch(orgId, id, { lastReadAt: at });
   }
 
-  updateTitle(orgId: string, id: string, title: string): ThreadRecord {
+  async updateTitle(orgId: string, id: string, title: string): Promise<ThreadRecord> {
     return this.patch(orgId, id, { title });
   }
 
-  touch(): void {}
+  async touch(): Promise<void> {}
 
-  delete(orgId: string, id: string): void {
-    if (this.findById(orgId, id)) {
+  async delete(orgId: string, id: string): Promise<void> {
+    if (await this.findById(orgId, id)) {
       this.rows.delete(id);
     }
   }
 
-  deleteByAgent(): void {}
+  async deleteByAgent(): Promise<void> {}
 
-  listByIssue(): ThreadRecord[] {
+  async listByIssue(): Promise<ThreadRecord[]> {
     return [];
   }
 
-  findByIssueAndAgent(): ThreadRecord | undefined {
+  async findByIssueAndAgent(): Promise<ThreadRecord | undefined> {
     return undefined;
   }
 
-  threadIdsWithRuns(): Set<string> {
+  async threadIdsWithRuns(): Promise<Set<string>> {
     return new Set();
   }
 
-  threadHasRuns(_orgId: string, threadId: string): boolean {
-    return this.threadIdsWithRuns().has(threadId);
+  async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
+    return (await this.threadIdsWithRuns()).has(threadId);
   }
 }
 
@@ -249,29 +249,29 @@ export function memoryAgent(
 export class FakeThreads extends ThreadRepositoryPort {
   readonly items = new Map<string, ThreadRecord>();
 
-  listByOrg(): ThreadRecord[] {
+  async listByOrg(): Promise<ThreadRecord[]> {
     return [...this.items.values()];
   }
 
-  listActiveRuns(): ThreadActiveRun[] {
+  async listActiveRuns(): Promise<ThreadActiveRun[]> {
     return [];
   }
 
-  findActiveRun(): ThreadActiveRun | undefined {
+  async findActiveRun(): Promise<ThreadActiveRun | undefined> {
     return undefined;
   }
 
-  findById(_orgId: string, id: string): ThreadRecord | undefined {
+  async findById(_orgId: string, id: string): Promise<ThreadRecord | undefined> {
     return this.items.get(id);
   }
 
-  insert(rec: ThreadInsert): ThreadRecord {
+  async insert(rec: ThreadInsert): Promise<ThreadRecord> {
     const thread = toThreadRecord(rec);
     this.items.set(rec.id, thread);
     return thread;
   }
 
-  patch(_orgId: string, id: string, patch: ThreadPatch): ThreadRecord {
+  async patch(_orgId: string, id: string, patch: ThreadPatch): Promise<ThreadRecord> {
     const current = this.items.get(id);
     if (!current) {
       throw new Error(`thread not found: ${id}`);
@@ -281,34 +281,34 @@ export class FakeThreads extends ThreadRepositoryPort {
     return next;
   }
 
-  markRead(): ThreadRecord {
+  async markRead(): Promise<ThreadRecord> {
     throw new Error('not implemented');
   }
 
-  updateTitle(): ThreadRecord {
+  async updateTitle(): Promise<ThreadRecord> {
     throw new Error('not implemented');
   }
 
-  touch(): void {}
+  async touch(): Promise<void> {}
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 
-  deleteByAgent(): void {}
+  async deleteByAgent(): Promise<void> {}
 
-  listByIssue(): ThreadRecord[] {
+  async listByIssue(): Promise<ThreadRecord[]> {
     return [];
   }
 
-  findByIssueAndAgent(): ThreadRecord | undefined {
+  async findByIssueAndAgent(): Promise<ThreadRecord | undefined> {
     return undefined;
   }
 
-  threadIdsWithRuns(): Set<string> {
+  async threadIdsWithRuns(): Promise<Set<string>> {
     return new Set();
   }
 
-  threadHasRuns(_orgId: string, threadId: string): boolean {
-    return this.threadIdsWithRuns().has(threadId);
+  async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
+    return (await this.threadIdsWithRuns()).has(threadId);
   }
 }
 

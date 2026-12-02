@@ -9,5 +9,5 @@ export abstract class RunCwdResolverPort {
    * workspace cannot be resolved or does not exist. Never falls back to home or
    * to the server working directory.
    */
-  abstract resolve(input: ResolveRunCwdInput): string | null;
+  abstract resolve(input: ResolveRunCwdInput): Promise<string | null>;
 }

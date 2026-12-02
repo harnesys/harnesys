@@ -37,59 +37,59 @@ export class StubMachineConfig extends MachineConfigPort {
 export class MemoryThreads extends ThreadRepositoryPort {
   thread: ThreadRecord | undefined;
 
-  listByOrg(): ThreadRecord[] {
+  async listByOrg(): Promise<ThreadRecord[]> {
     return [];
   }
 
-  listActiveRuns(): ThreadActiveRun[] {
+  async listActiveRuns(): Promise<ThreadActiveRun[]> {
     return [];
   }
 
-  findActiveRun(): ThreadActiveRun | undefined {
+  async findActiveRun(): Promise<ThreadActiveRun | undefined> {
     return undefined;
   }
 
-  findById(): ThreadRecord | undefined {
+  async findById(): Promise<ThreadRecord | undefined> {
     return this.thread;
   }
 
-  insert(rec: ThreadRecord): ThreadRecord {
+  async insert(rec: ThreadRecord): Promise<ThreadRecord> {
     this.thread = rec;
     return rec;
   }
 
-  patch(): ThreadRecord {
+  async patch(): Promise<ThreadRecord> {
     return notUsed();
   }
 
-  markRead(): ThreadRecord {
+  async markRead(): Promise<ThreadRecord> {
     return notUsed();
   }
 
-  updateTitle(): ThreadRecord {
+  async updateTitle(): Promise<ThreadRecord> {
     return notUsed();
   }
 
-  touch(): void {}
+  async touch(): Promise<void> {}
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 
-  deleteByAgent(): void {}
+  async deleteByAgent(): Promise<void> {}
 
-  listByIssue(): ThreadRecord[] {
+  async listByIssue(): Promise<ThreadRecord[]> {
     return [];
   }
 
-  findByIssueAndAgent(): ThreadRecord | undefined {
+  async findByIssueAndAgent(): Promise<ThreadRecord | undefined> {
     return undefined;
   }
 
-  threadIdsWithRuns(): Set<string> {
+  async threadIdsWithRuns(): Promise<Set<string>> {
     return new Set();
   }
 
-  threadHasRuns(_orgId: string, threadId: string): boolean {
-    return this.threadIdsWithRuns().has(threadId);
+  async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
+    return (await this.threadIdsWithRuns()).has(threadId);
   }
 }
 

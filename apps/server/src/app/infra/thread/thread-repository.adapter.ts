@@ -1,347 +1,321 @@
 import { Injectable } from '@harnesys/brix';
 import type { WorkspaceRef } from '@harnesys/contracts';
-import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import {
-  ThreadNotFoundException,
-  ThreadValidationException,
-} from '../../domain/thread/thread.error.ts';
+import { type Kysely, sql, type Transaction } from 'kysely';
+import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import type {
   ThreadActiveRun,
-  ThreadActiveRunStatus,
   ThreadInsert,
   ThreadPatch,
   ThreadRecord,
 } from '../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { runAttributionOf } from '../org-sqlite/run-attribution.ts';
-import { type RunRow, runsTable, threadAgentsTable, threadsTable } from '../org-sqlite/schema';
-import { sourceRootsOf } from '../org-sqlite/source-roots.query.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { sourceRootsOf } from '../persistence/source-roots.query.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { projectLegacyRunDirectory } from './legacy-workspace-ref.ts';
+import { ACTIVE_RUN_STATUSES, toActiveRun } from './thread-active-run.mapping.ts';
+import { mapThreadConstraintError } from './thread-constraint-error.ts';
 import { threadPatchUpdates } from './thread-patch-updates.ts';
 import { toThread } from './thread-row-mapping.ts';
 
-const ACTIVE_RUN_STATUSES: ThreadActiveRunStatus[] = [
-  'queued',
-  'running',
-  'needs_input',
-  'waiting',
-];
-
-function applyThreadPatch(
-  db: OrgSqliteDb,
-  orgId: string,
-  id: string,
-  patch: ThreadPatch,
-): ThreadRecord {
-  const sourceRoots = sourceRootsOf(db, orgId);
-  const row = db
-    .update(threadsTable)
-    .set(threadPatchUpdates(patch, sourceRoots))
-    .where(and(eq(threadsTable.orgId, orgId), eq(threadsTable.id, id)))
-    .returning()
-    .get();
-  if (!row) {
-    throw new ThreadNotFoundException(id);
-  }
-  return toThread(row, sourceRoots);
-}
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  listByOrg(orgId: string): ThreadRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const sourceRoots = sourceRootsOf(db, orgId);
-      return db
-        .select()
-        .from(threadsTable)
-        .where(eq(threadsTable.orgId, orgId))
-        .orderBy(threadsTable.updatedAt)
-        .all()
-        .map((row) => toThread(row, sourceRoots));
-    });
+  private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
   }
 
-  findById(orgId: string, id: string): ThreadRecord | undefined {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(threadsTable)
-        .where(and(eq(threadsTable.orgId, orgId), eq(threadsTable.id, id)))
-        .get();
-      return row ? toThread(row, sourceRootsOf(db, orgId)) : undefined;
-    });
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 
-  insert(rec: ThreadInsert): ThreadRecord {
-    return withOrgSqlite(this.layout, rec.orgId, (db) => {
-      try {
-        const sourceRoots = sourceRootsOf(db, rec.orgId);
-        const workspaceRef = rec.workspaceRef ?? null;
-        const row = db
-          .insert(threadsTable)
-          .values({
-            id: rec.id,
-            orgId: rec.orgId,
-            title: rec.title,
-            kind: rec.kind,
-            autoReplyAgentId: rec.autoReplyAgentId,
-            policy: JSON.stringify(rec.policy),
-            lastThreadSeq: rec.lastThreadSeq,
-            conversationCount: rec.conversationCount,
-            parentThreadId: rec.parentThreadId,
-            forkAt: rec.forkAt,
-            inheritedEventCount: String(rec.inheritedEventCount),
-            metadata: JSON.stringify(rec.metadata ?? {}),
-            issueId: rec.issueId ?? null,
-            runProfileId: rec.runProfileId ?? null,
-            runDirectory:
-              workspaceRef === null
-                ? (rec.runDirectory ?? null)
-                : projectLegacyRunDirectory(workspaceRef, sourceRoots),
-            workspaceRef: workspaceRef === null ? null : JSON.stringify(workspaceRef),
-            createdAt: rec.createdAt,
-            updatedAt: rec.updatedAt,
-            lastReadAt: rec.lastReadAt,
-          })
-          .returning()
-          .get();
-        return toThread(row, sourceRoots);
-      } catch (err) {
-        throw mapThreadSqliteError(err);
+  async listByOrg(orgId: string): Promise<ThreadRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    const sourceRoots = await sourceRootsOf(executor, orgId);
+    const rows = await executor
+      .selectFrom('threads')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .orderBy('updated_at', 'asc')
+      .execute();
+    return rows.map((row) => toThread(row, sourceRoots));
+  }
+
+  async findById(orgId: string, id: string): Promise<ThreadRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    const row = await executor
+      .selectFrom('threads')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    if (row === undefined) {
+      return undefined;
+    }
+    return toThread(row, await sourceRootsOf(executor, orgId));
+  }
+
+  async insert(rec: ThreadInsert): Promise<ThreadRecord> {
+    const session = await this.provider.openOrg(rec.orgId);
+    const executor = this.writeExecutor(rec.orgId, session);
+    try {
+      const sourceRoots = await sourceRootsOf(executor, rec.orgId);
+      const workspaceRef = rec.workspaceRef ?? null;
+      const row = await executor
+        .insertInto('threads')
+        .values({
+          id: rec.id,
+          org_id: rec.orgId,
+          title: rec.title,
+          kind: rec.kind,
+          auto_reply_agent_id: rec.autoReplyAgentId,
+          policy: rec.policy === undefined ? undefined : JSON.stringify(rec.policy),
+          last_thread_seq: rec.lastThreadSeq,
+          conversation_count: rec.conversationCount,
+          parent_thread_id: rec.parentThreadId,
+          fork_at: rec.forkAt,
+          inherited_event_count: String(rec.inheritedEventCount),
+          metadata: JSON.stringify(rec.metadata ?? {}),
+          issue_id: rec.issueId ?? null,
+          run_profile_id: rec.runProfileId ?? null,
+          run_directory:
+            workspaceRef === null
+              ? (rec.runDirectory ?? null)
+              : projectLegacyRunDirectory(workspaceRef, sourceRoots),
+          workspace_ref: workspaceRef === null ? null : JSON.stringify(workspaceRef),
+          created_at: rec.createdAt,
+          updated_at: rec.updatedAt,
+          last_read_at: rec.lastReadAt,
+        })
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) {
+        throw new Error(`thread ${rec.id} was not stored`);
       }
-    });
+      return toThread(row, sourceRoots);
+    } catch (err) {
+      throw mapThreadConstraintError(err);
+    }
   }
 
-  patch(orgId: string, id: string, patch: ThreadPatch): ThreadRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => applyThreadPatch(db, orgId, id, patch));
+  async patch(orgId: string, id: string, patch: ThreadPatch): Promise<ThreadRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const sourceRoots = await sourceRootsOf(executor, orgId);
+    const row = await executor
+      .updateTable('threads')
+      .set(threadPatchUpdates(patch, sourceRoots))
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new ThreadNotFoundException(id);
+    }
+    return toThread(row, sourceRoots);
   }
 
-  override setWorkspaceRef(
+  override async setWorkspaceRef(
     orgId: string,
     id: string,
     workspaceRef: WorkspaceRef | null,
-  ): ThreadRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const sourceRoots = sourceRootsOf(db, orgId);
-      const legacy = projectLegacyRunDirectory(workspaceRef, sourceRoots);
-      const row = db
-        .update(threadsTable)
-        .set({
-          workspaceRef: workspaceRef === null ? null : JSON.stringify(workspaceRef),
-          ...(legacy !== null ? { runDirectory: legacy } : {}),
-        })
-        .where(and(eq(threadsTable.orgId, orgId), eq(threadsTable.id, id)))
-        .returning()
-        .get();
-      if (!row) {
-        throw new ThreadNotFoundException(id);
-      }
-      return toThread(row, sourceRoots);
-    });
+  ): Promise<ThreadRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const sourceRoots = await sourceRootsOf(executor, orgId);
+    const legacy = projectLegacyRunDirectory(workspaceRef, sourceRoots);
+    const row = await executor
+      .updateTable('threads')
+      .set({
+        workspace_ref: workspaceRef === null ? null : JSON.stringify(workspaceRef),
+        ...(legacy !== null ? { run_directory: legacy } : {}),
+      })
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new ThreadNotFoundException(id);
+    }
+    return toThread(row, sourceRoots);
   }
 
-  markRead(orgId: string, id: string, at: string): ThreadRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(threadsTable)
-        .where(and(eq(threadsTable.orgId, orgId), eq(threadsTable.id, id)))
-        .get();
-      if (!row) {
-        throw new ThreadNotFoundException(id);
-      }
-      const next = db
-        .update(threadsTable)
-        .set({ lastReadAt: at > row.updatedAt ? at : row.updatedAt })
-        .where(and(eq(threadsTable.orgId, orgId), eq(threadsTable.id, id)))
-        .returning()
-        .get();
-      return toThread(next, sourceRootsOf(db, orgId));
-    });
+  async markRead(orgId: string, id: string, at: string): Promise<ThreadRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const row = await executor
+      .updateTable('threads')
+      .set({
+        last_read_at: sql<string>`case when ${at} > updated_at then ${at} else updated_at end`,
+      })
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new ThreadNotFoundException(id);
+    }
+    return toThread(row, await sourceRootsOf(executor, orgId));
   }
 
-  updateTitle(orgId: string, id: string, title: string): ThreadRecord {
+  async updateTitle(orgId: string, id: string, title: string): Promise<ThreadRecord> {
     return this.patch(orgId, id, { title });
   }
 
-  touch(orgId: string, id: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(threadsTable)
-        .set({ updatedAt: new Date().toISOString() })
-        .where(and(eq(threadsTable.orgId, orgId), eq(threadsTable.id, id)))
-        .run();
-    });
+  async touch(orgId: string, id: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .updateTable('threads')
+      .set({ updated_at: new Date().toISOString() })
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .execute();
   }
 
-  delete(orgId: string, id: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(threadsTable)
-        .where(and(eq(threadsTable.orgId, orgId), eq(threadsTable.id, id)))
-        .run();
-    });
+  async delete(orgId: string, id: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .deleteFrom('threads')
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .execute();
   }
 
-  override deleteMany(orgId: string, ids: string[]): void {
+  override async deleteMany(orgId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) {
       return;
     }
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(threadsTable)
-        .where(and(eq(threadsTable.orgId, orgId), inArray(threadsTable.id, ids)))
-        .run();
-    });
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .deleteFrom('threads')
+      .where('org_id', '=', orgId)
+      .where('id', 'in', ids)
+      .execute();
   }
 
-  deleteByAgent(orgId: string, agentId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      const threadIds = db
-        .select({ threadId: threadAgentsTable.threadId })
-        .from(threadAgentsTable)
-        .innerJoin(threadsTable, eq(threadsTable.id, threadAgentsTable.threadId))
-        .where(
-          and(
-            eq(threadsTable.orgId, orgId),
-            eq(threadAgentsTable.agentId, agentId),
-            ne(threadsTable.kind, 'group'),
-          ),
-        )
-        .all()
-        .map((row) => row.threadId);
-      if (threadIds.length === 0) {
-        return;
-      }
-      db.delete(threadsTable)
-        .where(and(eq(threadsTable.orgId, orgId), inArray(threadsTable.id, threadIds)))
-        .run();
-    });
+  async deleteByAgent(orgId: string, agentId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const rows = await executor
+      .selectFrom('thread_agents')
+      .innerJoin('threads', 'threads.id', 'thread_agents.thread_id')
+      .select('thread_agents.thread_id')
+      .where('threads.org_id', '=', orgId)
+      .where('thread_agents.agent_id', '=', agentId)
+      .where('threads.kind', '!=', 'group')
+      .execute();
+    if (rows.length === 0) {
+      return;
+    }
+    await executor
+      .deleteFrom('threads')
+      .where('org_id', '=', orgId)
+      .where(
+        'id',
+        'in',
+        rows.map((row) => row.thread_id),
+      )
+      .execute();
   }
 
-  listByIssue(orgId: string, issueId: string): ThreadRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const sourceRoots = sourceRootsOf(db, orgId);
-      return db
-        .select()
-        .from(threadsTable)
-        .where(and(eq(threadsTable.orgId, orgId), eq(threadsTable.issueId, issueId)))
-        .all()
-        .map((row) => toThread(row, sourceRoots));
-    });
+  async listByIssue(orgId: string, issueId: string): Promise<ThreadRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    const sourceRoots = await sourceRootsOf(executor, orgId);
+    const rows = await executor
+      .selectFrom('threads')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('issue_id', '=', issueId)
+      .execute();
+    return rows.map((row) => toThread(row, sourceRoots));
   }
 
-  findByIssueAndAgent(orgId: string, issueId: string, agentId: string): ThreadRecord | undefined {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select({ thread: threadsTable })
-        .from(threadsTable)
-        .innerJoin(threadAgentsTable, eq(threadAgentsTable.threadId, threadsTable.id))
-        .where(
-          and(
-            eq(threadsTable.orgId, orgId),
-            eq(threadsTable.issueId, issueId),
-            eq(threadAgentsTable.agentId, agentId),
-          ),
-        )
-        .get();
-      return row ? toThread(row.thread, sourceRootsOf(db, orgId)) : undefined;
-    });
+  async findByIssueAndAgent(
+    orgId: string,
+    issueId: string,
+    agentId: string,
+  ): Promise<ThreadRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    const row = await executor
+      .selectFrom('threads')
+      .innerJoin('thread_agents', 'thread_agents.thread_id', 'threads.id')
+      .selectAll('threads')
+      .where('threads.org_id', '=', orgId)
+      .where('threads.issue_id', '=', issueId)
+      .where('thread_agents.agent_id', '=', agentId)
+      .executeTakeFirst();
+    if (row === undefined) {
+      return undefined;
+    }
+    return toThread(row, await sourceRootsOf(executor, orgId));
   }
 
-  threadIdsWithRuns(orgId: string): Set<string> {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const rows = db
-        .selectDistinct({ threadId: runsTable.threadId })
-        .from(runsTable)
-        .innerJoin(threadsTable, eq(runsTable.threadId, threadsTable.id))
-        .where(eq(threadsTable.orgId, orgId))
-        .all();
-      return new Set(rows.map((row) => row.threadId));
-    });
-  }
-  threadHasRuns(orgId: string, threadId: string): boolean {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select({ runId: runsTable.runId })
-        .from(runsTable)
-        .innerJoin(threadsTable, eq(runsTable.threadId, threadsTable.id))
-        .where(and(eq(threadsTable.orgId, orgId), eq(runsTable.threadId, threadId)))
-        .limit(1)
-        .get();
-      return row !== undefined;
-    });
+  async threadIdsWithRuns(orgId: string): Promise<Set<string>> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('runs')
+      .innerJoin('threads', 'threads.id', 'runs.thread_id')
+      .select('runs.thread_id')
+      .distinct()
+      .where('threads.org_id', '=', orgId)
+      .execute();
+    return new Set(rows.map((row) => row.thread_id));
   }
 
-  listActiveRuns(orgId: string): ThreadActiveRun[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select({ run: runsTable })
-        .from(runsTable)
-        .innerJoin(threadsTable, eq(runsTable.threadId, threadsTable.id))
-        .where(
-          and(
-            eq(threadsTable.orgId, orgId),
-            isNull(runsTable.parentRunId),
-            inArray(runsTable.status, [...ACTIVE_RUN_STATUSES]),
-          ),
-        )
-        .orderBy(desc(runsTable.createdAt))
-        .all()
-        .map(({ run }) => toActiveRun(run))
-        .filter(
-          (run, index, all) => all.findIndex((item) => item.threadId === run.threadId) === index,
-        ),
+  async threadHasRuns(orgId: string, threadId: string): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('runs')
+      .innerJoin('threads', 'threads.id', 'runs.thread_id')
+      .select('runs.run_id')
+      .where('threads.org_id', '=', orgId)
+      .where('runs.thread_id', '=', threadId)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  async listActiveRuns(orgId: string): Promise<ThreadActiveRun[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('runs')
+      .innerJoin('threads', 'threads.id', 'runs.thread_id')
+      .selectAll('runs')
+      .where('threads.org_id', '=', orgId)
+      .where('runs.parent_run_id', 'is', null)
+      .where('runs.status', 'in', [...ACTIVE_RUN_STATUSES])
+      .orderBy('runs.created_at', 'desc')
+      .execute();
+    const runs = rows.map(toActiveRun);
+    return runs.filter(
+      (run, index, all) => all.findIndex((item) => item.threadId === run.threadId) === index,
     );
   }
 
-  findActiveRun(orgId: string, threadId: string): ThreadActiveRun | undefined {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select({ run: runsTable })
-        .from(runsTable)
-        .innerJoin(threadsTable, eq(runsTable.threadId, threadsTable.id))
-        .where(
-          and(
-            eq(threadsTable.orgId, orgId),
-            eq(runsTable.threadId, threadId),
-            isNull(runsTable.parentRunId),
-            inArray(runsTable.status, [...ACTIVE_RUN_STATUSES]),
-          ),
-        )
-        .orderBy(desc(runsTable.createdAt))
-        .limit(1)
-        .get();
-      return row ? toActiveRun(row.run) : undefined;
-    });
+  async findActiveRun(orgId: string, threadId: string): Promise<ThreadActiveRun | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('runs')
+      .innerJoin('threads', 'threads.id', 'runs.thread_id')
+      .selectAll('runs')
+      .where('threads.org_id', '=', orgId)
+      .where('runs.thread_id', '=', threadId)
+      .where('runs.parent_run_id', 'is', null)
+      .where('runs.status', 'in', [...ACTIVE_RUN_STATUSES])
+      .orderBy('runs.created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toActiveRun(row);
   }
-}
-
-function toActiveRun(row: RunRow): ThreadActiveRun {
-  const status = row.status as ThreadActiveRunStatus;
-  const attribution = runAttributionOf(row);
-  const lease =
-    row.leaseExpiresAt === null || row.leaseExpiresAt === undefined
-      ? {}
-      : { leaseExpiresAt: row.leaseExpiresAt };
-  return {
-    runId: row.runId,
-    threadId: row.threadId,
-    status,
-    ...lease,
-    startedByUserId: attribution.startedByUserId,
-    via: attribution.via,
-    onNodeId: attribution.onNodeId ?? null,
-  };
-}
-
-function mapThreadSqliteError(err: unknown): Error {
-  const message = err instanceof Error ? err.message : String(err);
-  if (message.includes('FOREIGN KEY') || message.includes('SQLITE_CONSTRAINT')) {
-    return new ThreadValidationException('thread reference not found');
-  }
-  return err instanceof Error ? err : new Error(message);
 }

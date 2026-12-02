@@ -31,7 +31,7 @@ export class DeleteThreadEventUseCase {
   ) {}
 
   async execute(request: DeleteThreadEventRequest): Promise<DeleteThreadEventResponse> {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
@@ -55,7 +55,7 @@ export class DeleteThreadEventUseCase {
     } else {
       await this.executor.removeThreadEvent(request.orgId, request.threadId, request.threadSeq);
     }
-    this.threads.touch(request.orgId, request.threadId);
+    await this.threads.touch(request.orgId, request.threadId);
     const cursor = (
       await this.history.syncSlice(request.orgId, request.threadId, request.threadSeq, 1)
     ).serverMax;

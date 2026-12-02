@@ -14,6 +14,7 @@ import {
   sessionOfOrg,
   transactionStoreOf,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { SqliteRunLifecycleStore } from '../runtime/sqlite-run-lifecycle.adapter.ts';
 import { ThreadAgentRepositoryAdapter } from './thread-agent-repository.adapter.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
@@ -108,16 +109,16 @@ describe('thread agent membership and run agent snapshot', () => {
   });
 
   function threadRepo(): ThreadRepositoryAdapter {
-    return new ThreadRepositoryAdapter(layout);
+    return new ThreadRepositoryAdapter(new SqlitePersistenceProvider(layout));
   }
 
   function agentRepo(): ThreadAgentRepositoryAdapter {
     return new ThreadAgentRepositoryAdapter(layout);
   }
 
-  test('ensure is idempotent and readers report membership by thread and agent', () => {
-    threadRepo().insert(threadOf('thread-1'));
-    threadRepo().insert(threadOf('thread-2'));
+  test('ensure is idempotent and readers report membership by thread and agent', async () => {
+    await threadRepo().insert(threadOf('thread-1'));
+    await threadRepo().insert(threadOf('thread-2'));
     const agents = agentRepo();
 
     agents.ensure(ORG_ID, 'thread-1', AGENT_A);
@@ -134,8 +135,8 @@ describe('thread agent membership and run agent snapshot', () => {
     expect(agents.listThreadIdsByAgent(ORG_ID, AGENT_A)).toEqual(['thread-1']);
   });
 
-  test('remove drops one membership and deleting a thread cascades the rest', () => {
-    threadRepo().insert(threadOf('thread-1'));
+  test('remove drops one membership and deleting a thread cascades the rest', async () => {
+    await threadRepo().insert(threadOf('thread-1'));
     const agents = agentRepo();
     agents.ensure(ORG_ID, 'thread-1', AGENT_A);
     agents.ensure(ORG_ID, 'thread-1', AGENT_B);
@@ -143,26 +144,26 @@ describe('thread agent membership and run agent snapshot', () => {
     agents.remove(ORG_ID, 'thread-1', AGENT_B);
     expect(agents.listByThread(ORG_ID, 'thread-1').map((row) => row.agentId)).toEqual([AGENT_A]);
 
-    threadRepo().delete(ORG_ID, 'thread-1');
+    await threadRepo().delete(ORG_ID, 'thread-1');
     expect(agents.listByThread(ORG_ID, 'thread-1')).toEqual([]);
   });
 
-  test('deleteByAgent deletes only threads where the agent is a member', () => {
-    threadRepo().insert(threadOf('thread-1'));
-    threadRepo().insert(threadOf('thread-2'));
+  test('deleteByAgent deletes only threads where the agent is a member', async () => {
+    await threadRepo().insert(threadOf('thread-1'));
+    await threadRepo().insert(threadOf('thread-2'));
     const agents = agentRepo();
     agents.ensure(ORG_ID, 'thread-1', AGENT_A);
     agents.ensure(ORG_ID, 'thread-2', AGENT_B);
 
-    threadRepo().deleteByAgent(ORG_ID, AGENT_A);
+    await threadRepo().deleteByAgent(ORG_ID, AGENT_A);
 
-    expect(threadRepo().findById(ORG_ID, 'thread-1')).toBeUndefined();
+    expect(await threadRepo().findById(ORG_ID, 'thread-1')).toBeUndefined();
     expect(agents.listByThread(ORG_ID, 'thread-1')).toEqual([]);
-    expect(threadRepo().findById(ORG_ID, 'thread-2')?.id).toBe('thread-2');
+    expect((await threadRepo().findById(ORG_ID, 'thread-2'))?.id).toBe('thread-2');
   });
 
   test('a created run stores the agent reference and its name snapshot', async () => {
-    threadRepo().insert(threadOf('thread-1'));
+    await threadRepo().insert(threadOf('thread-1'));
     const session = openOrgSqlite(layout, ORG_ID);
     const lifecycle = new SqliteRunLifecycleStore({
       session,

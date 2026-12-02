@@ -7,5 +7,5 @@ export interface TriggerWorkspaceInput {
 }
 
 export abstract class TriggerWorkspacePort {
-  abstract apply(input: TriggerWorkspaceInput): boolean;
+  abstract apply(input: TriggerWorkspaceInput): Promise<boolean>;
 }

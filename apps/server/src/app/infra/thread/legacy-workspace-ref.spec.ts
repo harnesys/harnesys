@@ -110,10 +110,10 @@ describe('threadPatchUpdates dual-write', () => {
       { workspaceRef: { kind: 'source', sourceId: 'src-api', subpath: 'apps' } },
       sourceRoots,
     );
-    expect(updates.workspaceRef).toBe(
+    expect(updates.workspace_ref).toBe(
       JSON.stringify({ kind: 'source', sourceId: 'src-api', subpath: 'apps' }),
     );
-    expect(updates.runDirectory).toBe('/srv/sources/api/apps');
+    expect(updates.run_directory).toBe('/srv/sources/api/apps');
   });
 
   test('leaves the legacy column untouched for worktree and thread refs', () => {
@@ -121,9 +121,9 @@ describe('threadPatchUpdates dual-write', () => {
       { workspaceRef: { kind: 'worktree', sourceId: 'src-api', worktreeId: 'wt-1' } },
       sourceRoots,
     );
-    expect(worktree.runDirectory).toBeUndefined();
+    expect(worktree.run_directory).toBeUndefined();
     const threadMode = threadPatchUpdates({ workspaceRef: { kind: 'thread' } }, sourceRoots);
-    expect(threadMode.runDirectory).toBeUndefined();
+    expect(threadMode.run_directory).toBeUndefined();
   });
 
   test('projects a folder ref to its path', () => {
@@ -131,6 +131,6 @@ describe('threadPatchUpdates dual-write', () => {
       { workspaceRef: { kind: 'folder', hostId: 'host-1', path: '/home/dev/app' } },
       sourceRoots,
     );
-    expect(updates.runDirectory).toBe('/home/dev/app');
+    expect(updates.run_directory).toBe('/home/dev/app');
   });
 });

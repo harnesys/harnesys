@@ -7,7 +7,7 @@ import { sqliteClient } from '../../knowledge/sqlite-client.ts';
 import type { OrgSqliteDb, OrgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 import { invalidateOrgSqliteCache, orgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession, SqliteOrgSession } from '../persistence-provider.ts';
-import { sessionProvider } from '../sqlite/persistence-session.fixture.ts';
+import { RecordingLogger, sessionProvider } from '../sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from './org-transaction.store.ts';
 
@@ -16,6 +16,7 @@ const CREATE_PROBE_SQL = 'CREATE TABLE tx_probe (value TEXT NOT NULL)';
 export interface OrgTransactionHarness {
   readonly layout: HostFsLayoutPort;
   readonly store: OrgTransactionStore;
+  readonly logger: RecordingLogger;
   readonly sessions: Map<string, SqliteOrgSession>;
   sessionOf(orgId: string): SqliteOrgSession;
   probePath(orgId: string): string;
@@ -104,7 +105,8 @@ export async function createOrgTransactionHarness(
   const home = mkdtempSync(join(tmpdir(), 'harnesys-org-transaction-'));
   const layout = layoutAt(home);
   const provider = new SqlitePersistenceProvider(layout);
-  const store = new OrgTransactionStore(provider);
+  const logger = new RecordingLogger();
+  const store = new OrgTransactionStore(provider, logger);
   const sessions = new Map<string, SqliteOrgSession>();
   for (const orgId of orgIds) {
     const session = await provider.openOrg(orgId);
@@ -114,6 +116,7 @@ export async function createOrgTransactionHarness(
   return {
     layout,
     store,
+    logger,
     sessions,
     sessionOf(orgId: string): SqliteOrgSession {
       const session = sessions.get(orgId);
@@ -155,7 +158,7 @@ export async function createPostgresShapedHarness(
     });
   }
   return {
-    store: new OrgTransactionStore(sessionProvider(sessions)),
+    store: new OrgTransactionStore(sessionProvider(sessions), new RecordingLogger()),
     sessions,
     sessionOf(orgId: string): OrgSession {
       const session = sessions.get(orgId);

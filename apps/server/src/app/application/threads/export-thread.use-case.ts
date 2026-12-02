@@ -43,7 +43,7 @@ export class ExportThreadUseCase {
   ) {}
 
   async execute(request: ExportThreadRequest): Promise<ThreadExportResult> {
-    const thread = this.threads.findById(request.orgId, request.threadId);
+    const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }

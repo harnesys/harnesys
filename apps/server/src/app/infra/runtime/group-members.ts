@@ -13,12 +13,12 @@ export interface GroupMembersDeps {
   participants: ThreadParticipantRepositoryPort;
 }
 
-export function groupMembersOf(
+export async function groupMembersOf(
   deps: GroupMembersDeps,
   threadId: string,
   selfAgentId: string,
-): GroupChannelMember[] | undefined {
-  const thread = deps.threads.findById(deps.orgId, threadId);
+): Promise<GroupChannelMember[] | undefined> {
+  const thread = await deps.threads.findById(deps.orgId, threadId);
   if (thread?.kind !== 'group') {
     return undefined;
   }

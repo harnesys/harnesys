@@ -57,7 +57,7 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
       request.transportProvider,
       channel,
     );
-    if (binding !== null && this.threads.findById(request.orgId, binding.threadId)) {
+    if (binding !== null && (await this.threads.findById(request.orgId, binding.threadId))) {
       return await this.dispatchToThread(request, binding);
     }
     if (binding !== null) {
@@ -88,7 +88,7 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
     request: BridgeInboundRequest,
     binding: AddonTransportBindingRow,
   ): Promise<BridgeInboundOutcome> {
-    const thread = this.threads.findById(request.orgId, binding.threadId);
+    const thread = await this.threads.findById(request.orgId, binding.threadId);
     if (thread === undefined) {
       return 'skipped';
     }
