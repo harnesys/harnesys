@@ -36,28 +36,28 @@ export class FakePresetCatalog extends PresetCatalogPort {
 export class FakeAgents extends AgentRegistryPort {
   readonly items = new Map<string, AgentRecord>();
 
-  list(orgId: string): AgentRecord[] {
+  async list(orgId: string): Promise<AgentRecord[]> {
     return [...this.items.values()].filter((record) => record.orgId === orgId);
   }
 
-  findById(orgId: string, id: string): AgentRecord | undefined {
-    return this.list(orgId).find((record) => record.id === id);
+  async findById(orgId: string, id: string): Promise<AgentRecord | undefined> {
+    return (await this.list(orgId)).find((record) => record.id === id);
   }
 
-  findByName(orgId: string, name: string): AgentRecord | undefined {
-    return this.list(orgId).find((record) => record.name === name);
+  async findByName(orgId: string, name: string): Promise<AgentRecord | undefined> {
+    return (await this.list(orgId)).find((record) => record.name === name);
   }
 
-  insert(rec: AgentRecord): AgentRecord {
+  async insert(rec: AgentRecord): Promise<AgentRecord> {
     this.items.set(rec.id, rec);
     return rec;
   }
 
-  update(): AgentRecord {
+  async update(): Promise<AgentRecord> {
     throw new Error('not implemented');
   }
 
-  delete(_orgId: string, id: string): void {
+  async delete(_orgId: string, id: string): Promise<void> {
     this.items.delete(id);
   }
 }

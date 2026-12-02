@@ -27,6 +27,7 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { toIssuePublic } from './issue-mappers.ts';
@@ -69,9 +70,9 @@ export class NudgeIssueUseCase {
     const board = this.loadBoard(orgId, issue);
     this.assertStarted(board, issue);
     this.assertNotGuardBlocked(issue);
-    const target = this.resolveTarget(orgId, board, issue);
+    const target = await this.resolveTarget(orgId, board, issue);
     this.assertNoActiveExecution(orgId, issue);
-    const agent = this.agents.findById(orgId, target.agentId);
+    const agent = await this.agents.findById(orgId, target.agentId);
     const issueRuleProfileId = target.assigned?.executionProfileId ?? null;
     const effective = resolveEffectiveProfile({
       issueRuleProfileId,
@@ -152,14 +153,23 @@ export class NudgeIssueUseCase {
     );
   }
 
-  private resolveTarget(orgId: string, board: IssueBoardRecord, issue: IssueRecord): NudgeTarget {
+  private async resolveTarget(
+    orgId: string,
+    board: IssueBoardRecord,
+    issue: IssueRecord,
+  ): Promise<NudgeTarget> {
     if (issue.assigneeAgentId !== null) {
       return { agentId: issue.assigneeAgentId, assigned: null };
     }
     const assigned = pickAssignment({
       rules: board.rules,
       issue: toEngineIssue(issue, false),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: engineRefs({
+        board,
+        labels: this.labels,
+        agentIds: await agentIdsOf(this.agents, orgId),
+        orgId,
+      }),
     });
     const agentId = assigned?.agentId ?? null;
     if (agentId === null) {

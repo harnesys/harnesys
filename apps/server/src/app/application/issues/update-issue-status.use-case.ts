@@ -8,7 +8,6 @@ import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.po
 import { UnknownBoardStatusException } from '../../domain/issue/board.error.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { IssueValidationException } from '../../domain/issue/issue.error.ts';
 import type { IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
@@ -28,10 +27,12 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
+import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
+import { knownAssigneeOf } from './issue-assignee.ts';
 import {
   resolveDispatchSource,
   shouldAutoCreateWorktree,
@@ -96,7 +97,7 @@ export class UpdateIssueStatusUseCase {
       request.issueId,
     );
     this.assertStatusOnBoard(board, body.statusKey);
-    const explicit = this.explicitAssignee(orgId, body);
+    const explicit = await knownAssigneeOf(this.agents, orgId, body.assigneeAgentId);
     const blockers = openBlockerRefs({
       orgId,
       issueId: issue.id,
@@ -112,7 +113,12 @@ export class UpdateIssueStatusUseCase {
         type: issue.type,
         hasOpenBlockers: blockers.length > 0,
       },
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: engineRefs({
+        board,
+        labels: this.labels,
+        agentIds: await agentIdsOf(this.agents, orgId),
+        orgId,
+      }),
       explicitAssignee: explicit ?? null,
       hasOpenBlockers: blockers.length > 0,
     });
@@ -208,7 +214,7 @@ export class UpdateIssueStatusUseCase {
         agentId,
       });
     }
-    const agent = this.agents.findById(orgId, agentId);
+    const agent = await this.agents.findById(orgId, agentId);
     const effective = resolveEffectiveProfile({
       issueRuleProfileId: resolved.executionProfileId,
       agentProfileId: agent?.executionProfileId ?? null,
@@ -334,15 +340,5 @@ export class UpdateIssueStatusUseCase {
     if (!keys.includes(statusKey)) {
       throw new UnknownBoardStatusException(statusKey, keys);
     }
-  }
-
-  private explicitAssignee(orgId: string, body: UpdateIssueStatusBody): string | null | undefined {
-    if (body.assigneeAgentId === undefined) {
-      return undefined;
-    }
-    if (body.assigneeAgentId !== null && !this.agents.findById(orgId, body.assigneeAgentId)) {
-      throw new IssueValidationException(`unknown assignee agent: ${body.assigneeAgentId}`);
-    }
-    return body.assigneeAgentId;
   }
 }

@@ -275,22 +275,22 @@ class StubHub extends FleetHubPort {
   resolveProxyResult(): void {}
 }
 class StubAgents extends AgentRegistryPort {
-  list(): AgentRecord[] {
+  async list(): Promise<AgentRecord[]> {
     return [];
   }
-  findById(): AgentRecord | undefined {
+  async findById(): Promise<AgentRecord | undefined> {
     return undefined;
   }
-  findByName(): AgentRecord | undefined {
+  async findByName(): Promise<AgentRecord | undefined> {
     return undefined;
   }
-  insert(_rec: AgentRecord): AgentRecord {
+  async insert(_rec: AgentRecord): Promise<AgentRecord> {
     throw new Error('not used');
   }
-  update(_orgId: string, _id: string, _patch: AgentPatch): AgentRecord {
+  async update(_orgId: string, _id: string, _patch: AgentPatch): Promise<AgentRecord> {
     throw new Error('not used');
   }
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 class StubModes extends ModePresetRegistryPort {
   list(): ModePresetRecord[] {
@@ -305,7 +305,7 @@ class StubModes extends ModePresetRegistryPort {
   update(_orgId: string, _id: string, _patch: ModePresetPatch): ModePresetRecord {
     throw new Error('not used');
   }
-  delete(): void {}
+  async delete(): Promise<void> {}
   ensureSeeded(): void {}
 }
 

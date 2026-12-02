@@ -41,7 +41,7 @@ import { preparedWorkspacePathsOf, resolveProcessTarget } from './workspace-targ
 export interface RunTargetResolverContext {
   deps: OrgRuntimeDeps;
   plugin: OrgPluginWiring;
-  agentsResolve: ReturnType<typeof createAgentsResolve>;
+  agentsResolve: Awaited<ReturnType<typeof createAgentsResolve>>;
   packRegistrations: PackRegistration[];
   requestedModes: Map<string, string | undefined>;
   targetCache: TargetCache;
@@ -84,6 +84,14 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       return null;
     }
     const agentDef = agentDefFor(ctx, threadId, prepared.agentDef);
+    const discoverServers = new Set(
+      (await deps.agents.findById(deps.orgId, agentDef.id))?.mcpServers ??
+        agentDef.mcpServers ??
+        [],
+    );
+    const agentRecords = new Map(
+      (await deps.agents.list(deps.orgId)).map((agent) => [agent.id, agent] as const),
+    );
     const skills = await composeRunSkills({
       orgSkills: plugin.skills,
       discovery: deps.sourceSkills,
@@ -110,7 +118,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
             ]),
           ),
         ),
-      discoverTool: makeDiscoverTool(ctx, agentDef),
+      discoverTool: makeDiscoverTool(ctx, discoverServers),
     };
     const capabilitySet = runInHostToolScope(prepared.scope, () =>
       resolveCapabilitySet(agentDef, universe),
@@ -138,7 +146,11 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       scope: prepared.scope,
       fileAccess: runTargetFileAccess(deps, prepared),
       fileAccessFor: (agent: AgentDefinition) =>
-        runTargetFileAccessForAgent(deps, prepared, agent.id),
+        runTargetFileAccessForAgent(
+          { ...deps, agentRecordOf: (id) => agentRecords.get(id) },
+          prepared,
+          agent.id,
+        ),
       ...(deps.permissionRules !== undefined
         ? { permissionGrants: runTargetPermissionGrants(deps.permissionRules, deps.orgId) }
         : {}),
@@ -255,7 +267,7 @@ function agentDefFor(
     : applyShellRulePatterns(withSkills, shellPatterns);
 }
 
-function makeDiscoverTool(ctx: RunTargetResolverContext, agentDef: AgentDefinition) {
+function makeDiscoverTool(ctx: RunTargetResolverContext, discoverServers: ReadonlySet<string>) {
   return (name: string): ToolDefinition | undefined => {
     const def = ctx.plugin.makeRegistry().get(name);
     if (def === undefined) {
@@ -265,7 +277,6 @@ function makeDiscoverTool(ctx: RunTargetResolverContext, agentDef: AgentDefiniti
     if (server === undefined) {
       return def;
     }
-    const fresh = ctx.deps.agents.findById(ctx.deps.orgId, agentDef.id);
-    return new Set(fresh?.mcpServers ?? agentDef.mcpServers ?? []).has(server) ? def : undefined;
+    return discoverServers.has(server) ? def : undefined;
   };
 }

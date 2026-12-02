@@ -23,7 +23,7 @@ export class ReindexMemoryUseCase {
   ) {}
 
   async execute(request: ReindexMemoryRequest): Promise<MemoryReindexResult> {
-    const scope = agentMemoryScope(this.agents, request);
+    const scope = await agentMemoryScope(this.agents, request);
     const result = await this.semantic.reindexAll(request.orgId, scope.agentName, (progress) => {
       request.onProgress?.(progress);
       this.events.publish(request.orgId, {

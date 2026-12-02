@@ -7,24 +7,24 @@ export class AgentsStub extends AgentRegistryPort {
   agent: AgentRecord | undefined;
   readonly updates: AgentPatch[] = [];
 
-  list(): AgentRecord[] {
+  async list(): Promise<AgentRecord[]> {
     return this.agent ? [this.agent] : [];
   }
 
-  findById(): AgentRecord | undefined {
+  async findById(): Promise<AgentRecord | undefined> {
     return this.agent;
   }
 
-  findByName(): AgentRecord | undefined {
+  async findByName(): Promise<AgentRecord | undefined> {
     return this.agent;
   }
 
-  insert(rec: AgentRecord): AgentRecord {
+  async insert(rec: AgentRecord): Promise<AgentRecord> {
     this.agent = rec;
     return rec;
   }
 
-  update(_orgId: string, _id: string, patch: AgentPatch): AgentRecord {
+  async update(_orgId: string, _id: string, patch: AgentPatch): Promise<AgentRecord> {
     if (!this.agent) {
       throw new Error('missing agent');
     }
@@ -33,7 +33,7 @@ export class AgentsStub extends AgentRegistryPort {
     return this.agent;
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     this.agent = undefined;
   }
 }
@@ -64,7 +64,7 @@ export class ModesStub extends ModePresetRegistryPort {
     return this.preset;
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     this.preset = undefined;
   }
 

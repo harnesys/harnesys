@@ -130,7 +130,7 @@ async function runPlaced(
 ): Promise<void> {
   const { identity, envelope, sendFrame } = input;
   const orgId = identity.orgId;
-  const agent = deps.agents.findById(orgId, envelope.agentId);
+  const agent = await deps.agents.findById(orgId, envelope.agentId);
   if (!agent) {
     throw new Error(`agent ${envelope.agentId} not found on worker`);
   }
@@ -151,7 +151,7 @@ async function runPlaced(
   const lifecycle = new InMemoryRunLifecycleStore(events);
   const feed = createRunEventFeed({ events, lifecycle, bus });
   const instanceId = `worker-${identity.nodeId}`;
-  const agentsResolve = placedAgentsResolve(deps, orgId);
+  const agentsResolve = await placedAgentsResolve(deps, orgId);
 
   const orgSession = openOrgSqlite(deps.layout, orgId);
   const plugin = deps.plugins === undefined ? undefined : await wireOrgPlugins(deps.plugins, orgId);

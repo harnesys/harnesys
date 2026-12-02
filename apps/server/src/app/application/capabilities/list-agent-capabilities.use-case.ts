@@ -31,7 +31,7 @@ export class ListAgentCapabilitiesUseCase {
   ) {}
 
   async execute(request: ListAgentCapabilitiesRequest): Promise<AgentCapabilitiesView> {
-    const agent = requireAgent(this.agents, request.orgId, request.agentId);
+    const agent = await requireAgent(this.agents, request.orgId, request.agentId);
     const packs = packMapOf(agent.config);
     const explain: ExplainEntry[] = [];
     const registry: AgentCapabilityRegistryEntry[] = [];
@@ -62,8 +62,7 @@ export class ListAgentCapabilitiesUseCase {
       }
     }
 
-    const subagents = this.agents
-      .list(request.orgId)
+    const subagents = (await this.agents.list(request.orgId))
       .filter((row) => row.parentId === agent.id)
       .map((row) => ({
         id: row.id,

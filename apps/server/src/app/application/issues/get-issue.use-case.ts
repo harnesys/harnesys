@@ -26,6 +26,7 @@ import { pickAssignment } from '../../domain/issue/pick-assignment.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { toPublicWorktree } from '../source/to-public-worktree.ts';
 import {
@@ -60,7 +61,7 @@ export class GetIssueUseCase {
     private readonly layout: HostFsLayoutPort,
   ) {}
 
-  execute(request: GetIssueRequest): GetIssueResponse {
+  async execute(request: GetIssueRequest): Promise<GetIssueResponse> {
     const { orgId, issueId } = request;
     const issue = this.issues.findById(orgId, issueId);
     if (!issue) {
@@ -92,7 +93,7 @@ export class GetIssueUseCase {
       placement: this.placementDiagnosis(orgId, execution),
       launchPreview:
         board !== undefined
-          ? this.launchPreview({
+          ? await this.launchPreview({
               orgId,
               board,
               issue,
@@ -157,18 +158,23 @@ export class GetIssueUseCase {
     };
   }
 
-  private launchPreview(input: {
+  private async launchPreview(input: {
     orgId: string;
     board: IssueBoardRecord;
     issue: IssueRecord;
-  }): IssueLaunchPreview {
+  }): Promise<IssueLaunchPreview> {
     const { orgId, board, issue } = input;
     const isClosed = issueClosedChecker({ orgId, issues: this.issues, boards: this.boards });
     const openBlockers = hasOpenBlockers(this.dependencies.listAll(orgId), issue.id, isClosed);
     const picked = pickAssignment({
       rules: board.rules,
       issue: toEngineIssue(issue, openBlockers),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: engineRefs({
+        board,
+        labels: this.labels,
+        agentIds: await agentIdsOf(this.agents, orgId),
+        orgId,
+      }),
     });
     const ruleDriven =
       picked !== null &&
@@ -176,7 +182,7 @@ export class GetIssueUseCase {
         ? picked
         : null;
     const agentId = issue.assigneeAgentId ?? picked?.agentId ?? null;
-    const agent = agentId === null ? undefined : this.agents.findById(orgId, agentId);
+    const agent = agentId === null ? undefined : await this.agents.findById(orgId, agentId);
     const effective = resolveEffectiveProfile({
       issueRuleProfileId: ruleDriven?.executionProfileId ?? null,
       agentProfileId: agent?.executionProfileId ?? null,

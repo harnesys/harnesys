@@ -43,9 +43,9 @@ export class CreateAgentUseCase {
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
-  execute(request: CreateAgentRequest): AgentPublic {
+  async execute(request: CreateAgentRequest): Promise<AgentPublic> {
     const name = assertNonEmptyName(request.body.name);
-    if (this.agents.findByName(request.orgId, name)) {
+    if (await this.agents.findByName(request.orgId, name)) {
       throw new AgentConflictException('agent name taken in org');
     }
     const modelId = request.body.modelId.trim();
@@ -53,7 +53,7 @@ export class CreateAgentUseCase {
       throw new AgentValidationException('modelId is required');
     }
     if (request.body.departmentId) {
-      requireDepartment(this.departments, request.orgId, request.body.departmentId);
+      await requireDepartment(this.departments, request.orgId, request.body.departmentId);
     }
     const defaultModeId = request.body.defaultModeId ?? null;
     validateDefaultModeId(this.modePresets, request.orgId, defaultModeId);
@@ -63,7 +63,7 @@ export class CreateAgentUseCase {
       request.body.executionProfileId ?? null,
     );
     const id = crypto.randomUUID();
-    const hooks = this.validateHooks(request, id);
+    const hooks = await this.validateHooks(request, id);
     const record = buildCreateRecord({
       orgId: request.orgId,
       body: request.body,
@@ -76,7 +76,7 @@ export class CreateAgentUseCase {
       executionProfileId,
       hooks,
     });
-    return toAgentPublic(this.agents.insert(record));
+    return toAgentPublic(await this.agents.insert(record));
   }
 
   private workspaceRefOf(request: CreateAgentRequest): WorkspaceRef | null {
@@ -97,14 +97,14 @@ export class CreateAgentUseCase {
     );
   }
 
-  private validateHooks(request: CreateAgentRequest, agentId: string): AgentHook[] {
+  private async validateHooks(request: CreateAgentRequest, agentId: string): Promise<AgentHook[]> {
     if (request.body.hooks === undefined) {
       return [];
     }
     const result = validateAgentHooks(request.body.hooks, {
       agentId,
       mcpServers: request.body.mcpServers ?? [],
-      agentIds: this.agents.list(request.orgId).map((agent) => agent.id),
+      agentIds: (await this.agents.list(request.orgId)).map((agent) => agent.id),
     });
     if (!result.ok) {
       throw new AgentValidationException('invalid agent hooks', { issues: result.issues });

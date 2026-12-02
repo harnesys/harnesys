@@ -36,7 +36,7 @@ export class GetEffectiveSkillsUseCase {
   ) {}
 
   async execute(request: GetEffectiveSkillsRequest): Promise<ListEffectiveSkillsResponse> {
-    const agent = requireAgent(this.agents, request.orgId, request.agentId);
+    const agent = await requireAgent(this.agents, request.orgId, request.agentId);
     const aclSourceIds = new Set(agent.sharedSourceIds);
     const catalog = await buildMergedSkills(this, request.orgId, {
       sourceFilter: (source) => aclSourceIds.has(source.id),

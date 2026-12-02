@@ -105,12 +105,19 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
           sources: deps.sources,
           sourceLocation: deps.sourceLocation,
         };
+  const agentRecords = new Map(
+    (await deps.agents.list(input.orgId)).map((agent) => [agent.id, agent] as const),
+  );
   const fileAccess = faDeps === undefined ? undefined : runTargetFileAccess(faDeps, targetRef);
   const fileAccessFor =
     faDeps === undefined
       ? undefined
       : (agent: AgentDefinition): FileAccessPolicy =>
-          runTargetFileAccessForAgent({ ...faDeps, agents: deps.agents }, targetRef, agent.id);
+          runTargetFileAccessForAgent(
+            { ...faDeps, agentRecordOf: (id) => agentRecords.get(id) },
+            targetRef,
+            agent.id,
+          );
   const engine = createRunEngine({
     lifecycle: input.lifecycle,
     events: input.events,

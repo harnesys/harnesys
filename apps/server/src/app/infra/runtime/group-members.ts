@@ -33,7 +33,7 @@ export async function groupMembersOf(
     members.push({ name, handle, isSelf });
   };
   for (const row of await deps.threadAgents.listByThread(deps.orgId, threadId)) {
-    const name = deps.agents.findById(deps.orgId, row.agentId)?.name ?? row.agentId;
+    const name = (await deps.agents.findById(deps.orgId, row.agentId))?.name ?? row.agentId;
     add(name, row.agentId === selfAgentId);
   }
   for (const participant of await deps.participants.listByThread(deps.orgId, threadId)) {

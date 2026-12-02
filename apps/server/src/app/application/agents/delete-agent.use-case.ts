@@ -22,7 +22,7 @@ export class DeleteAgentUseCase {
   ) {}
 
   async execute(request: DeleteAgentRequest): Promise<void> {
-    requireAgent(this.agents, request.orgId, request.agentId);
+    await requireAgent(this.agents, request.orgId, request.agentId);
     const threadIds = await this.threadAgents.listThreadIdsByAgent(request.orgId, request.agentId);
     const ownThreadIds: string[] = [];
     for (const threadId of threadIds) {
@@ -50,14 +50,14 @@ export class DeleteAgentUseCase {
       await this.threadAgents.remove(request.orgId, threadId, request.agentId);
     }
     await this.threads.deleteMany(request.orgId, ownThreadIds);
-    this.clearDepartmentLead(request.orgId, request.agentId);
-    this.agents.delete(request.orgId, request.agentId);
+    await this.clearDepartmentLead(request.orgId, request.agentId);
+    await this.agents.delete(request.orgId, request.agentId);
   }
 
-  private clearDepartmentLead(orgId: string, agentId: string): void {
-    for (const department of this.departments.list(orgId)) {
+  private async clearDepartmentLead(orgId: string, agentId: string): Promise<void> {
+    for (const department of await this.departments.list(orgId)) {
       if (department.leadAgentId === agentId) {
-        this.departments.update(orgId, department.id, { leadAgentId: null });
+        await this.departments.update(orgId, department.id, { leadAgentId: null });
       }
     }
   }

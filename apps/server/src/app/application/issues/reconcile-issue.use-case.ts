@@ -22,6 +22,7 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveGuardFailures } from './issue-guards.ts';
@@ -86,7 +87,7 @@ export class ReconcileIssueUseCase {
     }
     const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
     const started = category === 'started';
-    const desired = started ? this.resolveDesired(orgId, board, issue) : null;
+    const desired = started ? await this.resolveDesired(orgId, board, issue) : null;
     const now = new Date().toISOString();
     if (!started) {
       clearReconcileState(state, orgId, issue, now);
@@ -158,11 +159,11 @@ export class ReconcileIssueUseCase {
     }
   }
 
-  private resolveDesired(
+  private async resolveDesired(
     orgId: string,
     board: IssueBoardRecord,
     issue: IssueRecord,
-  ): DesiredDispatch | null {
+  ): Promise<DesiredDispatch | null> {
     const isClosed = issueClosedChecker({
       orgId,
       issues: this.issues,
@@ -173,7 +174,12 @@ export class ReconcileIssueUseCase {
       rules: board.rules,
       event: { type: 'status_entered', statusKey: issue.statusKey },
       issue: toEngineIssue(issue, blocked),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: engineRefs({
+        board,
+        labels: this.labels,
+        agentIds: await agentIdsOf(this.agents, orgId),
+        orgId,
+      }),
       explicitAssignee: null,
       hasOpenBlockers: blocked,
     });
@@ -230,7 +236,7 @@ export class ReconcileIssueUseCase {
     issue: IssueRecord,
     target: DesiredDispatch,
   ): Promise<void> {
-    const agent = this.agents.findById(orgId, target.agentId);
+    const agent = await this.agents.findById(orgId, target.agentId);
     if (!agent) {
       return;
     }

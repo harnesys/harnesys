@@ -12,7 +12,7 @@ export interface GetAgentRequest {
 export class GetAgentUseCase {
   constructor(private readonly agents: AgentRegistryPort) {}
 
-  execute(request: GetAgentRequest): AgentPublic {
-    return toAgentPublic(requireAgent(this.agents, request.orgId, request.agentId));
+  async execute(request: GetAgentRequest): Promise<AgentPublic> {
+    return toAgentPublic(await requireAgent(this.agents, request.orgId, request.agentId));
   }
 }

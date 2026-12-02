@@ -23,16 +23,16 @@ export class CreateDepartmentUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: CreateDepartmentRequest): DepartmentPublic {
+  async execute(request: CreateDepartmentRequest): Promise<DepartmentPublic> {
     const name = assertNonEmptyDepartmentName(request.body.name);
-    if (this.departments.findByName(request.orgId, name)) {
+    if (await this.departments.findByName(request.orgId, name)) {
       throw new DepartmentConflictException('department name taken in org');
     }
     if (request.body.leadAgentId) {
-      requireAgent(this.agents, request.orgId, request.body.leadAgentId);
+      await requireAgent(this.agents, request.orgId, request.body.leadAgentId);
     }
     if (request.body.parentId) {
-      requireDepartment(this.departments, request.orgId, request.body.parentId);
+      await requireDepartment(this.departments, request.orgId, request.body.parentId);
     }
     const now = new Date().toISOString();
     const record: DepartmentRecord = {
@@ -44,6 +44,6 @@ export class CreateDepartmentUseCase {
       createdAt: now,
       updatedAt: now,
     };
-    return toDepartmentPublic(this.departments.insert(record));
+    return toDepartmentPublic(await this.departments.insert(record));
   }
 }

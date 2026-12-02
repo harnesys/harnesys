@@ -139,8 +139,8 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     });
   }
 
-  crawledAgentIds(orgId: string): string[] {
-    return this.crawlAgentsOf(orgId).map((agent) => agent.id);
+  async crawledAgentIds(orgId: string): Promise<string[]> {
+    return (await this.crawlAgentsOf(orgId)).map((agent) => agent.id);
   }
 
   private lastPassResultOf(orgId: string): Promise<MemoryPassResult> {
@@ -181,7 +181,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       quota,
     });
     const totals = { agents: 0, threads: 0, facts: 0, reflections: 0, promotions: 0 };
-    const agents = this.crawlAgentsOf(orgId);
+    const agents = await this.crawlAgentsOf(orgId);
     onPassStart?.(agents.length);
     const rows: MemoryPassAgentRow[] = [];
     const emit = (row: MemoryPassAgentRow) => {
@@ -283,8 +283,8 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     };
   }
 
-  private crawlAgentsOf(orgId: string): AgentRecord[] {
-    return this.agents.list(orgId).filter((agent) => {
+  private async crawlAgentsOf(orgId: string): Promise<AgentRecord[]> {
+    return (await this.agents.list(orgId)).filter((agent) => {
       if (agent.level === 'delegate') {
         return false;
       }

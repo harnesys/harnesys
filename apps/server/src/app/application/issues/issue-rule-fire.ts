@@ -25,6 +25,7 @@ import type { RepositoryWorktreePort } from '../../domain/source/repository-work
 import type { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import type { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import type { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
@@ -112,7 +113,12 @@ export async function fireIssueRules(
       type: issue.type,
       hasOpenBlockers: blockers.length > 0,
     },
-    refs: engineRefs({ board, labels: deps.labels, agents: deps.agents, orgId }),
+    refs: engineRefs({
+      board,
+      labels: deps.labels,
+      agentIds: await agentIdsOf(deps.agents, orgId),
+      orgId,
+    }),
     explicitAssignee,
     hasOpenBlockers: blockers.length > 0,
   });
@@ -148,7 +154,7 @@ export async function fireIssueRules(
     await applyResolvedWakes(deps, orgId, issue.id, resolved);
     return { issue: persisted, fireSuppressed };
   }
-  const agent = deps.agents.findById(orgId, resolved.agentId);
+  const agent = await deps.agents.findById(orgId, resolved.agentId);
   const effective = resolveEffectiveProfile({
     issueRuleProfileId: resolved.executionProfileId,
     agentProfileId: agent?.executionProfileId ?? null,

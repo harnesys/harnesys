@@ -44,7 +44,7 @@ export async function membersOf(
   threadId: string,
 ): Promise<ThreadMember[]> {
   const agentNames = new Map(
-    deps.agents.list(orgId).map((agent) => [agent.id, agent.name] as const),
+    (await deps.agents.list(orgId)).map((agent) => [agent.id, agent.name] as const),
   );
   const rows = await deps.threadAgents.listByThread(orgId, threadId);
   return rows.map((row) => ({ id: row.agentId, name: agentNames.get(row.agentId) ?? row.agentId }));
@@ -56,7 +56,7 @@ export async function membersByThread(
   threadIds: string[],
 ): Promise<Map<string, ThreadMember[]>> {
   const agentNames = new Map(
-    deps.agents.list(orgId).map((agent) => [agent.id, agent.name] as const),
+    (await deps.agents.list(orgId)).map((agent) => [agent.id, agent.name] as const),
   );
   const out = new Map<string, ThreadMember[]>();
   for (const row of await deps.threadAgents.listByThreads(orgId, threadIds)) {

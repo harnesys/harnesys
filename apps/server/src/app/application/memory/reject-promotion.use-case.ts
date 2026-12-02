@@ -15,7 +15,7 @@ export class RejectPromotionUseCase {
   ) {}
 
   async execute(request: PromotionDecisionRequest): Promise<PromotionDecisionResult> {
-    const agent = requireAgent(this.agents, request.orgId, request.agentId);
+    const agent = await requireAgent(this.agents, request.orgId, request.agentId);
     const pending = await this.promotions.pending(request.orgId, agent.name);
     const record = pending.find((row) => row.id === request.promotionId);
     if (record === undefined) {

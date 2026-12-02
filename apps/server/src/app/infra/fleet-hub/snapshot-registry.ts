@@ -92,17 +92,17 @@ export function sourceFromSnapshot(source: SourceSnapshot): SourceRecord {
 export function createSnapshotAgentRegistry(snapshot: OrgExecutionSnapshot): AgentRegistryPort {
   const agents = snapshot.agents.map(agentRecordFromSnapshot);
   return {
-    list: (orgId) => agents.filter((agent) => agent.orgId === orgId),
-    findById: (orgId, id) => agents.find((agent) => agent.orgId === orgId && agent.id === id),
-    findByName: (orgId, name) =>
+    list: async (orgId) => agents.filter((agent) => agent.orgId === orgId),
+    findById: async (orgId, id) => agents.find((agent) => agent.orgId === orgId && agent.id === id),
+    findByName: async (orgId, name) =>
       agents.find((agent) => agent.orgId === orgId && agent.name === name),
-    insert: () => {
+    insert: async () => {
       throw new Error('org execution replica is read-only');
     },
-    update: () => {
+    update: async () => {
       throw new Error('org execution replica is read-only');
     },
-    delete: () => {
+    delete: async () => {
       throw new Error('org execution replica is read-only');
     },
   } as AgentRegistryPort;

@@ -15,7 +15,7 @@ export interface CompactRequestDeps {
   lifecycle: Pick<RunLifecycleStore, 'activeByThread' | 'create'>;
   threadAgentIds: (threadId: string) => Promise<string[]>;
   findThreadRecord: (threadId: string) => Promise<ThreadRecord | undefined>;
-  agentNameOf: (agentId: string) => string | undefined;
+  agentNameOf: (agentId: string) => Promise<string | undefined>;
   kick: () => void;
 }
 
@@ -31,7 +31,7 @@ export function compactRequestDepsOf(
     threadAgentIds: async (id) =>
       (await deps.threadAgents.listByThread(deps.orgId, id)).map((row) => row.agentId),
     findThreadRecord: (id) => deps.threads.findById(deps.orgId, id),
-    agentNameOf: (agentId) => deps.agents.findById(deps.orgId, agentId)?.name,
+    agentNameOf: async (agentId) => (await deps.agents.findById(deps.orgId, agentId))?.name,
     kick,
   };
 }
@@ -76,7 +76,7 @@ async function createCompactRun(deps: CompactRequestDeps, threadId: string): Pro
       runId,
       threadId,
       agentId,
-      agentName: deps.agentNameOf(agentId) ?? agentId,
+      agentName: (await deps.agentNameOf(agentId)) ?? agentId,
       purpose: 'compact',
     },
     [],

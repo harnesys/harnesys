@@ -69,7 +69,7 @@ export class RespondRunUseCase {
   async execute(request: RespondRunRequest): Promise<RespondRunResponse> {
     const asserted = await this.assertRun(request);
     const agentId = requireRunAgent(asserted.rec);
-    this.persistApprovedRule(agentId, request);
+    await this.persistApprovedRule(agentId, request);
     if (
       await this.routeRemote(request.orgId, request.runId, asserted.rec, {
         askId: request.body.askId,
@@ -186,7 +186,7 @@ export class RespondRunUseCase {
     return { thread, rec };
   }
 
-  private persistApprovedRule(runAgentId: string, request: RespondRunRequest): void {
+  private async persistApprovedRule(runAgentId: string, request: RespondRunRequest): Promise<void> {
     const payload = request.body.payload;
     if (!isRecord(payload)) {
       return;
@@ -214,7 +214,7 @@ export class RespondRunUseCase {
     };
     const file = row?.kind === 'file_access' ? row.context.file : undefined;
     if (file) {
-      persistFileDecision(deps, { agentId: runAgentId, file, blockPath, rule, scope });
+      await persistFileDecision(deps, { agentId: runAgentId, file, blockPath, rule, scope });
       return;
     }
     if (payload.approved !== true) {
@@ -230,7 +230,7 @@ export class RespondRunUseCase {
       return;
     }
     if (rule && rule.kind !== 'file-path') {
-      persistShellDecision(deps, { agentId: runAgentId, rule, decidedBy: 'web' });
+      await persistShellDecision(deps, { agentId: runAgentId, rule, decidedBy: 'web' });
     }
   }
 

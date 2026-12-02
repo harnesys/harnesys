@@ -66,7 +66,7 @@ export class CreateThreadUseCase {
   ) {}
 
   async execute(request: CreateThreadRequest): Promise<ThreadPublic> {
-    const { agent, agentIds, kind } = this.resolveAgents(request);
+    const { agent, agentIds, kind } = await this.resolveAgents(request);
     const issueId = this.resolveIssue(request, kind);
     const fork = await this.resolveFork(request, kind);
     const now = new Date().toISOString();
@@ -153,18 +153,18 @@ export class CreateThreadUseCase {
     return created;
   }
 
-  private resolveAgents(request: CreateThreadRequest): {
+  private async resolveAgents(request: CreateThreadRequest): Promise<{
     agent: AgentRecord;
     agentIds: string[];
     kind: ThreadKind;
-  } {
-    const agent = this.agents.findById(request.orgId, request.body.agentId);
+  }> {
+    const agent = await this.agents.findById(request.orgId, request.body.agentId);
     if (!agent) {
       throw new AgentNotFoundException(request.body.agentId);
     }
     const agentIds = [...new Set([agent.id, ...(request.body.agentIds ?? [])])];
     for (const agentId of agentIds) {
-      if (!this.agents.findById(request.orgId, agentId)) {
+      if (!(await this.agents.findById(request.orgId, agentId))) {
         throw new AgentNotFoundException(agentId);
       }
     }

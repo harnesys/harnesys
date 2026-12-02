@@ -96,24 +96,24 @@ export class MemoryThreads extends ThreadRepositoryPort {
 export class MemoryAgents extends AgentRegistryPort {
   agent: AgentRecord | undefined;
 
-  list(): AgentRecord[] {
+  async list(): Promise<AgentRecord[]> {
     return this.agent ? [this.agent] : [];
   }
 
-  findById(): AgentRecord | undefined {
+  async findById(): Promise<AgentRecord | undefined> {
     return this.agent;
   }
 
-  findByName(): AgentRecord | undefined {
+  async findByName(): Promise<AgentRecord | undefined> {
     return this.agent;
   }
 
-  insert(rec: AgentRecord): AgentRecord {
+  async insert(rec: AgentRecord): Promise<AgentRecord> {
     this.agent = rec;
     return rec;
   }
 
-  update(_orgId: string, _id: string, patch: Partial<AgentRecord>): AgentRecord {
+  async update(_orgId: string, _id: string, patch: Partial<AgentRecord>): Promise<AgentRecord> {
     if (!this.agent) {
       throw new Error('missing agent');
     }
@@ -121,7 +121,7 @@ export class MemoryAgents extends AgentRegistryPort {
     return this.agent;
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     this.agent = undefined;
   }
 }
@@ -150,7 +150,7 @@ export class MemoryModes extends ModePresetRegistryPort {
     return this.preset;
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     this.preset = undefined;
   }
 
@@ -240,7 +240,7 @@ export class MemoryProviders extends LlmProviderPort {
     return this.provider;
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     this.provider = undefined;
   }
 }
@@ -281,7 +281,7 @@ export class MemoryModels extends LlmModelPort {
     return this.model;
   }
 
-  delete(): void {
+  async delete(): Promise<void> {
     this.model = undefined;
   }
 }

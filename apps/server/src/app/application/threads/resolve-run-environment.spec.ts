@@ -97,7 +97,7 @@ function threadsOf(row: ThreadRecord | undefined): ThreadRepositoryPort {
 }
 
 function agentsOf(row: AgentRecord): AgentRegistryPort {
-  const port: Pick<AgentRegistryPort, 'findById'> = { findById: () => row };
+  const port: Pick<AgentRegistryPort, 'findById'> = { findById: async () => row };
   return port as AgentRegistryPort;
 }
 

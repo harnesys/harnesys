@@ -17,8 +17,8 @@ export class DeletePinUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: DeletePinRequest): Promise<void> {
-    const scope: MemoryScopeId = agentMemoryScope(this.agents, request);
+  async execute(request: DeletePinRequest): Promise<void> {
+    const scope: MemoryScopeId = await agentMemoryScope(this.agents, request);
     return this.pins.remove(scope, request.key);
   }
 }

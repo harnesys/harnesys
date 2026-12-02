@@ -26,7 +26,7 @@ export class CreateAgentFromPresetUseCase {
     const parentId = request.body.parentId ?? null;
     return this.createAgent.execute({
       orgId: request.orgId,
-      body: this.buildBody(request.orgId, preset, parentId, request.body),
+      body: await this.buildBody(request.orgId, preset, parentId, request.body),
     });
   }
 
@@ -38,13 +38,13 @@ export class CreateAgentFromPresetUseCase {
     return detail.body;
   }
 
-  private buildBody(
+  private async buildBody(
     orgId: string,
     preset: AgentPresetBody,
     parentId: string | null,
     request: CreateAgentFromPresetBody,
   ) {
-    const name = uniqueAgentName(
+    const name = await uniqueAgentName(
       this.agents,
       orgId,
       parentId ? preset.name : request.name?.trim() || preset.name,

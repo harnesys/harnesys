@@ -33,12 +33,12 @@ export class AgentsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): ListAgentsResponse {
+  list(@Param('orgId') orgId: string): Promise<ListAgentsResponse> {
     return this.listAgents.execute({ orgId });
   }
 
   @Get(':agentId')
-  get(@Param('orgId') orgId: string, @Param('agentId') agentId: string): AgentPublic {
+  get(@Param('orgId') orgId: string, @Param('agentId') agentId: string): Promise<AgentPublic> {
     return this.getAgent.execute({ orgId, agentId });
   }
 
@@ -55,7 +55,7 @@ export class AgentsController {
   create(
     @Param('orgId') orgId: string,
     @Body(CreateAgentBodySchema) body: CreateAgentBody,
-  ): AgentPublic {
+  ): Promise<AgentPublic> {
     return this.createAgent.execute({ orgId, body });
   }
 
@@ -73,7 +73,7 @@ export class AgentsController {
     @Param('orgId') orgId: string,
     @Param('agentId') agentId: string,
     @Body(UpdateAgentBodySchema) body: UpdateAgentBody,
-  ): AgentPublic {
+  ): Promise<AgentPublic> {
     return this.updateAgent.execute({ orgId, agentId, body });
   }
 

@@ -6,8 +6,9 @@ import type {
   WorkspaceRef,
 } from '@harnesys/contracts';
 import { AgentHookSchema, HookEventNameSchema } from '@harnesys/contracts';
+import type { Selectable } from 'kysely';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
-import type { AgentRow } from '../org-sqlite/schema/index.ts';
+import type { AgentsTable } from '../persistence/schema/org-db.ts';
 import {
   mapLegacyDirectory,
   parseWorkspaceRef,
@@ -47,7 +48,7 @@ export function packConfig(rec: AgentRecord, sourceRoots: SourceRoot[]): Record<
   };
 }
 
-export function toRecord(row: AgentRow, sourceRoots: SourceRoot[]): AgentRecord {
+export function toRecord(row: Selectable<AgentsTable>, sourceRoots: SourceRoot[]): AgentRecord {
   const packed = parseObject(row.config);
   const skills = parseStringArray(packed[CONFIG_SKILLS]);
   const mcpServers = parseStringArray(packed[CONFIG_MCP]);
@@ -73,16 +74,16 @@ export function toRecord(row: AgentRow, sourceRoots: SourceRoot[]): AgentRecord 
   ]);
   return {
     id: row.id,
-    orgId: row.orgId,
+    orgId: row.org_id,
     name: row.name,
     role: row.role,
     instructions: row.instructions,
     modelId: row.model,
-    budgetUsdDaily: row.budgetUsdDaily ?? null,
+    budgetUsdDaily: row.budget_usd_daily ?? null,
     level: row.level as AgentLevel,
-    parentId: row.parentId,
-    departmentId: row.departmentId ?? null,
-    executionProfileId: row.executionProfileId ?? null,
+    parentId: row.parent_id,
+    departmentId: row.department_id ?? null,
+    executionProfileId: row.execution_profile_id ?? null,
     status: row.status as AgentStatus,
     sharedSourceIds,
     sourceLevels,
@@ -95,8 +96,8 @@ export function toRecord(row: AgentRow, sourceRoots: SourceRoot[]): AgentRecord 
     defaultWorkspaceRef: workspaceRefOf(packed, defaultRunDirectory, sourceRoots),
     config,
     hooks,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 

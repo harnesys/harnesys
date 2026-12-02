@@ -1,6 +1,5 @@
 import type { Logger } from '@harnesys/brix';
 import type { RuleTrace } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
@@ -13,14 +12,14 @@ import type { EngineIssue, EngineRefs } from '../../domain/issue/rule-engine.ts'
 export function engineRefs(input: {
   board: IssueBoardRecord;
   labels: IssueLabelRepositoryPort;
-  agents: AgentRegistryPort;
+  agentIds: ReadonlySet<string>;
   orgId: string;
 }): EngineRefs {
   const keys = new Set(input.board.statuses.map((status) => status.key));
   return {
     statusExists: (statusKey) => keys.has(statusKey),
     labelExists: (labelId) => input.labels.findById(input.orgId, labelId) !== undefined,
-    agentExists: (agentId) => input.agents.findById(input.orgId, agentId) !== undefined,
+    agentExists: (agentId) => input.agentIds.has(agentId),
   };
 }
 

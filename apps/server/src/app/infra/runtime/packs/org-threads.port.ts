@@ -51,17 +51,19 @@ export class OrgThreadsPort implements ThreadsPort {
         agentIdByThread.set(member.threadId, member.agentId);
       }
     }
-    const items = rows.map((row) => {
-      const agentId = agentIdByThread.get(row.id) ?? '';
-      const agent = agentId ? this.deps.agents.findById(scope.orgId, agentId) : undefined;
-      return {
-        id: row.id,
-        title: row.title,
-        kind: row.kind,
-        agentId,
-        agentName: agent?.name ?? agentId,
-      };
-    });
+    const items = await Promise.all(
+      rows.map(async (row) => {
+        const agentId = agentIdByThread.get(row.id) ?? '';
+        const agent = agentId ? await this.deps.agents.findById(scope.orgId, agentId) : undefined;
+        return {
+          id: row.id,
+          title: row.title,
+          kind: row.kind,
+          agentId,
+          agentName: agent?.name ?? agentId,
+        };
+      }),
+    );
     return items;
   }
 

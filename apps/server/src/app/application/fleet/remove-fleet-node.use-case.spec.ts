@@ -265,7 +265,7 @@ function fakeBuildSnapshot(): BuildOrgExecutionSnapshotUseCase {
   const fake = Object.create(
     BuildOrgExecutionSnapshotUseCase.prototype,
   ) as BuildOrgExecutionSnapshotUseCase;
-  fake.execute = () => ({
+  fake.execute = async () => ({
     schemaVersion: 1,
     revision: 1,
     agents: [],

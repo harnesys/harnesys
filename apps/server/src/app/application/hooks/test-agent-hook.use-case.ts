@@ -48,9 +48,9 @@ export class TestAgentHookUseCase {
   ) {}
 
   async execute(request: TestAgentHookRequest): Promise<HookTestResponse> {
-    const agent = requireAgent(this.agents, request.orgId, request.agentId);
+    const agent = await requireAgent(this.agents, request.orgId, request.agentId);
     const hook = request.body.hook;
-    this.validate(hook, agent, request);
+    await this.validate(hook, agent, request);
     const gate = hookGateStatus(hook.handler, permissionsOf(agent.config));
     if (gate.status === 'denied') {
       return {
@@ -113,11 +113,15 @@ export class TestAgentHookUseCase {
     return this.layout.orgWorkspacePath(orgId);
   }
 
-  private validate(hook: AgentHook, agent: AgentRecord, request: TestAgentHookRequest): void {
+  private async validate(
+    hook: AgentHook,
+    agent: AgentRecord,
+    request: TestAgentHookRequest,
+  ): Promise<void> {
     const result = validateAgentHooks([hook], {
       agentId: request.agentId,
       mcpServers: agent.mcpServers,
-      agentIds: this.agents.list(request.orgId).map((item) => item.id),
+      agentIds: (await this.agents.list(request.orgId)).map((item) => item.id),
     });
     if (!result.ok) {
       throw new AgentValidationException('invalid agent hook', { issues: result.issues });

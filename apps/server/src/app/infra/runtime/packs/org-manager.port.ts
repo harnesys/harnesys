@@ -52,7 +52,7 @@ export class OrgManagerPort extends ManagerObservationPort {
   }
 
   async pulse(scope: CapabilityScope): Promise<ManagerPulse> {
-    const agents = this.deps.agents.list(scope.orgId);
+    const agents = await this.deps.agents.list(scope.orgId);
     const threads = await this.deps.threads.listByOrg(scope.orgId);
     const agentIdByThread = new Map<string, string>();
     for (const member of await this.deps.threadAgents.listByThreads(
@@ -105,9 +105,10 @@ export class OrgManagerPort extends ManagerObservationPort {
     const agentNames =
       query.groupBy === 'agent'
         ? new Map(
-            this.deps.agents
-              .list(scope.orgId)
-              .map((agent) => [agent.id, { name: agent.name, level: agent.level }]),
+            (await this.deps.agents.list(scope.orgId)).map((agent) => [
+              agent.id,
+              { name: agent.name, level: agent.level },
+            ]),
           )
         : undefined;
     const rows: ManagerUsageRow[] = report.rows.map((row) => ({

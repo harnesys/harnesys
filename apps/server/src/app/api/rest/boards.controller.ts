@@ -154,7 +154,7 @@ export class BoardsController {
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
     @Body(PreviewBoardRulesBodySchema) body: PreviewBoardRulesBody,
-  ): PreviewBoardRulesResponse {
+  ): Promise<PreviewBoardRulesResponse> {
     return this.previewBoardRules.execute({ orgId, boardId, issueId: body.issueId });
   }
 

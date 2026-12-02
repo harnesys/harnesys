@@ -4,16 +4,18 @@ import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import { applyShellRulePatterns } from './org-runtime-permission-rules.ts';
 import { definitionOf } from './prepare-org-target.ts';
 
-export function createAgentsResolve(deps: OrgRuntimeDeps, plugin: OrgPluginWiring) {
+export async function createAgentsResolve(deps: OrgRuntimeDeps, plugin: OrgPluginWiring) {
+  const agents = await deps.agents.list(deps.orgId);
+  const agentsById = new Map(agents.map((agent) => [agent.id, agent] as const));
   const hostRoster = () =>
-    deps.agents.list(deps.orgId).map((agent) => ({
+    agents.map((agent) => ({
       id: agent.id,
       name: agent.name,
       parentId: agent.parentId,
     }));
   return {
     resolve: (id: string, parent?: AgentDefinition) => {
-      const agent = deps.agents.findById(deps.orgId, id);
+      const agent = agentsById.get(id);
       if (agent) {
         return withDurableShellRules(deps, definitionOf(deps, agent));
       }

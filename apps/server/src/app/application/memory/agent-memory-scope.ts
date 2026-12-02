@@ -9,11 +9,11 @@ export interface AgentMemoryScopeRequest {
   threadId?: string;
 }
 
-export function agentMemoryScope(
+export async function agentMemoryScope(
   agents: AgentRegistryPort,
   request: AgentMemoryScopeRequest,
-): MemoryScopeId {
-  const agent: AgentRecord | undefined = agents.findById(request.orgId, request.agentId);
+): Promise<MemoryScopeId> {
+  const agent: AgentRecord | undefined = await agents.findById(request.orgId, request.agentId);
   if (!agent) {
     throw new AgentNotFoundException(request.agentId);
   }

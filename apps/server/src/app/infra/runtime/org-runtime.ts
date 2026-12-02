@@ -113,7 +113,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     ...orgPackInputs(deps, session.db, engineSnapshot, runEvents),
     baseRegistry: () => plugin.makeRegistry(),
   });
-  const agentsResolve = createAgentsResolve(deps, plugin);
+  const agentsResolve = await createAgentsResolve(deps, plugin);
   const storeScope: OrgStoreScope = {
     transactions: deps.transactions,
     persistence: deps.persistence,

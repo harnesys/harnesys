@@ -17,8 +17,8 @@ export class ListPinsUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: ListPinsRequest): Promise<PinRecord[]> {
-    const scope: MemoryScopeId = agentMemoryScope(this.agents, request);
+  async execute(request: ListPinsRequest): Promise<PinRecord[]> {
+    const scope: MemoryScopeId = await agentMemoryScope(this.agents, request);
     return this.pins.list(scope);
   }
 }

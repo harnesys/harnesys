@@ -18,8 +18,11 @@ export interface AgentModel {
   provider: LlmProvider;
 }
 
-export function resolveAgentAndModel(deps: AgentModelDeps, agentId: string): AgentModel {
-  const agent = deps.agents.findById(deps.orgId, agentId);
+export async function resolveAgentAndModel(
+  deps: AgentModelDeps,
+  agentId: string,
+): Promise<AgentModel> {
+  const agent = await deps.agents.findById(deps.orgId, agentId);
   if (!agent) {
     throw new ThreadValidationException('agent not found for thread');
   }

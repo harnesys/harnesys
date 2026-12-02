@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,9 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { agentsTable } from '../org-sqlite/schema/index.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { DepartmentRegistryAdapter } from './department-registry.adapter.ts';
 
 const ORG_ID = 'org-1';
@@ -109,33 +112,60 @@ describe('DepartmentRegistryAdapter', () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-departments-'));
     layout = createLayout(home);
     layout.ensureOrgDir(ORG_ID);
-    departments = new DepartmentRegistryAdapter(layout, deskEvents);
+    const provider = new SqlitePersistenceProvider(layout);
+    departments = new DepartmentRegistryAdapter(
+      provider,
+      new OrgTransactionStore(provider, new RecordingLogger()),
+      deskEvents,
+    );
   });
 
-  afterAll(() => {
+  afterEach(() => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test('insert, list, find by name and update roundtrip', () => {
-    const created = departments.insert(department('dep-1', 'Engineering'));
+  test('insert, list, find by name and update roundtrip', async () => {
+    const created = await departments.insert(department('dep-1', 'Engineering'));
     expect(created.id).toBe('dep-1');
-    expect(departments.list(ORG_ID).map((row) => row.name)).toEqual(['Engineering']);
-    expect(departments.findByName(ORG_ID, 'Engineering')?.id).toBe('dep-1');
-    const updated = departments.update(ORG_ID, 'dep-1', { leadAgentId: 'agent-1' });
+    expect((await departments.list(ORG_ID)).map((row) => row.name)).toEqual(['Engineering']);
+    expect((await departments.findByName(ORG_ID, 'Engineering'))?.id).toBe('dep-1');
+    const updated = await departments.update(ORG_ID, 'dep-1', { leadAgentId: 'agent-1' });
     expect(updated.leadAgentId).toBe('agent-1');
-    expect(departments.findById(ORG_ID, 'dep-1')?.leadAgentId).toBe('agent-1');
+    expect((await departments.findById(ORG_ID, 'dep-1'))?.leadAgentId).toBe('agent-1');
   });
 
-  test('duplicate name in org is rejected', () => {
-    departments.insert(department('dep-1', 'Engineering'));
-    expect(() => departments.insert(department('dep-2', 'Engineering'))).toThrow();
+  test('duplicate name in org is rejected', async () => {
+    await departments.insert(department('dep-1', 'Engineering'));
+    await expect(departments.insert(department('dep-2', 'Engineering'))).rejects.toThrow();
   });
 
-  test('delete removes the department', () => {
-    departments.insert(department('dep-1', 'Engineering'));
-    departments.delete(ORG_ID, 'dep-1');
-    expect(departments.list(ORG_ID)).toEqual([]);
-    expect(departments.findById(ORG_ID, 'dep-1')).toBeUndefined();
+  test('delete removes the department', async () => {
+    await departments.insert(department('dep-1', 'Engineering'));
+    await departments.delete(ORG_ID, 'dep-1');
+    expect(await departments.list(ORG_ID)).toEqual([]);
+    expect(await departments.findById(ORG_ID, 'dep-1')).toBeUndefined();
+  });
+
+  test('the same department id in two orgs stays isolated', async () => {
+    layout.ensureOrgDir('org-2');
+    await departments.insert(department('dep-1', 'Engineering'));
+    await departments.insert({ ...department('dep-1', 'Platform'), orgId: 'org-2' });
+
+    expect((await departments.list(ORG_ID)).map((row) => row.name)).toEqual(['Engineering']);
+    expect((await departments.list('org-2')).map((row) => row.name)).toEqual(['Platform']);
+    await departments.update(ORG_ID, 'dep-1', { leadAgentId: 'agent-1' });
+    expect((await departments.findById('org-2', 'dep-1'))?.leadAgentId).toBeNull();
+  });
+
+  test('concurrent updates on different fields lose nothing', async () => {
+    await departments.insert(department('dep-race', 'Engineering'));
+    await Promise.all([
+      departments.update(ORG_ID, 'dep-race', { name: 'Platform' }),
+      departments.update(ORG_ID, 'dep-race', { leadAgentId: 'agent-1' }),
+    ]);
+
+    const record = await departments.findById(ORG_ID, 'dep-race');
+    expect(record).toMatchObject({ name: 'Platform', leadAgentId: 'agent-1' });
   });
 
   test('agents table carries nullable department_id after migration', () => {

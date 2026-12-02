@@ -62,11 +62,11 @@ export class CreateTeamFromPresetUseCase {
     return this.createTeam(request, plan, agentBodies);
   }
 
-  private createTeam(
+  private async createTeam(
     request: CreateTeamFromPresetRequest,
     plan: TeamPlan,
     agentBodies: Map<string, AgentPresetBody>,
-  ): CreateTeamResponse {
+  ): Promise<CreateTeamResponse> {
     const createdAgents: AgentPublic[] = [];
     const agentIdByRoleKey = new Map<string, string>();
     let boardId: string | null = null;
@@ -76,9 +76,9 @@ export class CreateTeamFromPresetUseCase {
         if (!agentBody) {
           throw new TeamValidationException(`preset is missing for role ${planAgent.roleKey}`);
         }
-        const agent = this.createAgent.execute({
+        const agent = await this.createAgent.execute({
           orgId: request.orgId,
-          body: this.buildBody(request.orgId, planAgent, agentBody),
+          body: await this.buildBody(request.orgId, planAgent, agentBody),
         });
         createdAgents.push(agent);
         agentIdByRoleKey.set(planAgent.roleKey, agent.id);
@@ -86,7 +86,7 @@ export class CreateTeamFromPresetUseCase {
       boardId = this.createBoardWithRules(request, plan, agentIdByRoleKey);
       return { agents: createdAgents, boardId };
     } catch (err) {
-      this.rollback(request.orgId, boardId, createdAgents);
+      await this.rollback(request.orgId, boardId, createdAgents);
       throw err;
     }
   }
@@ -170,13 +170,13 @@ export class CreateTeamFromPresetUseCase {
     }
   }
 
-  private buildBody(
+  private async buildBody(
     orgId: string,
     planAgent: TeamPlanAgent,
     preset: AgentPresetBody,
-  ): CreateAgentBody {
+  ): Promise<CreateAgentBody> {
     return {
-      name: uniqueAgentName(this.agents, orgId, planAgent.body.name),
+      name: await uniqueAgentName(this.agents, orgId, planAgent.body.name),
       role: preset.role,
       instructions: preset.instructions,
       modelId: planAgent.body.modelId,
@@ -225,12 +225,16 @@ export class CreateTeamFromPresetUseCase {
     };
   }
 
-  private rollback(orgId: string, boardId: string | null, createdAgents: AgentPublic[]): void {
+  private async rollback(
+    orgId: string,
+    boardId: string | null,
+    createdAgents: AgentPublic[],
+  ): Promise<void> {
     if (boardId !== null) {
       this.boards.delete(orgId, boardId);
     }
     for (const agent of createdAgents) {
-      this.agents.delete(orgId, agent.id);
+      await this.agents.delete(orgId, agent.id);
     }
   }
 }

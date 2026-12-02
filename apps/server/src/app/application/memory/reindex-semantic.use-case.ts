@@ -20,7 +20,7 @@ export class ReindexSemanticUseCase {
   ) {}
 
   async execute(request: ReindexSemanticRequest): Promise<MemoryRecord> {
-    const scope = agentMemoryScope(this.agents, request);
+    const scope = await agentMemoryScope(this.agents, request);
     const record = await this.semantic.reindex(scope, request.id);
     this.events.publish(request.orgId, { agentName: scope.agentName, phase: 'done' });
     return record;

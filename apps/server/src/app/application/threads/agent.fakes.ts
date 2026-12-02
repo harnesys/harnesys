@@ -9,25 +9,25 @@ export class MemoryAgents extends AgentRegistryPort {
     return agent;
   }
 
-  list(orgId: string): AgentRecord[] {
+  async list(orgId: string): Promise<AgentRecord[]> {
     return [...this.rows.values()].filter((row) => row.orgId === orgId);
   }
 
-  findById(orgId: string, id: string): AgentRecord | undefined {
+  async findById(orgId: string, id: string): Promise<AgentRecord | undefined> {
     const row = this.rows.get(id);
     return row?.orgId === orgId ? row : undefined;
   }
 
-  findByName(orgId: string, name: string): AgentRecord | undefined {
-    return this.list(orgId).find((row) => row.name === name);
+  async findByName(orgId: string, name: string): Promise<AgentRecord | undefined> {
+    return (await this.list(orgId)).find((row) => row.name === name);
   }
 
-  insert(rec: AgentRecord): AgentRecord {
+  async insert(rec: AgentRecord): Promise<AgentRecord> {
     return this.seed(rec);
   }
 
-  update(orgId: string, id: string, patch: AgentPatch): AgentRecord {
-    const row = this.findById(orgId, id);
+  async update(orgId: string, id: string, patch: AgentPatch): Promise<AgentRecord> {
+    const row = await this.findById(orgId, id);
     if (!row) {
       throw new Error(`agent not found: ${id}`);
     }
@@ -36,7 +36,7 @@ export class MemoryAgents extends AgentRegistryPort {
     return next;
   }
 
-  delete(_orgId: string, id: string): void {
+  async delete(_orgId: string, id: string): Promise<void> {
     this.rows.delete(id);
   }
 }

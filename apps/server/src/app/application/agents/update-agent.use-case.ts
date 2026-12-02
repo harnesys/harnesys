@@ -42,12 +42,12 @@ export class UpdateAgentUseCase {
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
-  execute(request: UpdateAgentRequest): AgentPublic {
-    const agent = requireAgent(this.agents, request.orgId, request.agentId);
+  async execute(request: UpdateAgentRequest): Promise<AgentPublic> {
+    const agent = await requireAgent(this.agents, request.orgId, request.agentId);
     if (request.body.departmentId !== undefined && request.body.departmentId !== null) {
-      requireDepartment(this.departments, request.orgId, request.body.departmentId);
+      await requireDepartment(this.departments, request.orgId, request.body.departmentId);
     }
-    const patch = buildUpdatePatch(
+    const patch = await buildUpdatePatch(
       this.agents,
       this.modePresets,
       this.profiles,
@@ -59,23 +59,23 @@ export class UpdateAgentUseCase {
       },
       request,
     );
-    assignHooksPatch(this.agents, request, agent.mcpServers, patch);
-    return toAgentPublic(this.agents.update(request.orgId, request.agentId, patch));
+    await assignHooksPatch(this.agents, request, agent.mcpServers, patch);
+    return toAgentPublic(await this.agents.update(request.orgId, request.agentId, patch));
   }
 }
 
-function assignHooksPatch(
+async function assignHooksPatch(
   agents: AgentRegistryPort,
   request: UpdateAgentRequest,
   mcpServers: string[],
   patch: AgentPatch,
-): void {
+): Promise<void> {
   const body = request.body;
   if (body.hooks !== undefined) {
     const result = validateAgentHooks(body.hooks, {
       agentId: request.agentId,
       mcpServers,
-      agentIds: agents.list(request.orgId).map((agent) => agent.id),
+      agentIds: (await agents.list(request.orgId)).map((agent) => agent.id),
     });
     if (!result.ok) {
       throw new AgentValidationException('invalid agent hooks', { issues: result.issues });
@@ -87,16 +87,16 @@ function assignHooksPatch(
   }
 }
 
-function buildUpdatePatch(
+async function buildUpdatePatch(
   agents: AgentRegistryPort,
   modePresets: ModePresetRegistryPort,
   profiles: ExecutionProfilePort,
   workspace: AgentWorkspaceRefDeps,
   request: UpdateAgentRequest,
-): AgentPatch {
+): Promise<AgentPatch> {
   const body = request.body;
   const patch: AgentPatch = {};
-  assignIdentityPatch({
+  await assignIdentityPatch({
     agents,
     orgId: request.orgId,
     agentId: request.agentId,
@@ -121,20 +121,20 @@ function buildUpdatePatch(
   return patch;
 }
 
-function assignIdentityPatch(input: {
+async function assignIdentityPatch(input: {
   agents: AgentRegistryPort;
   orgId: string;
   agentId: string;
   body: UpdateAgentBody;
   patch: AgentPatch;
-}): void {
+}): Promise<void> {
   const { agents, orgId, agentId, body, patch } = input;
   if (body.name !== undefined) {
     const name = body.name.trim();
     if (!name) {
       throw new AgentValidationException('agent name cannot be empty');
     }
-    const existing = agents.findByName(orgId, name);
+    const existing = await agents.findByName(orgId, name);
     if (existing && existing.id !== agentId) {
       throw new AgentConflictException('agent name taken in org');
     }

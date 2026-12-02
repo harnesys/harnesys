@@ -50,9 +50,12 @@ export interface DecisionPersistInput {
   decidedBy: string | undefined;
 }
 
-export function persistDecision(deps: ApprovalPersistDeps, input: DecisionPersistInput): void {
+export async function persistDecision(
+  deps: ApprovalPersistDeps,
+  input: DecisionPersistInput,
+): Promise<void> {
   if (input.decision === 'block_path') {
-    persistDeniedFile(deps, input);
+    await persistDeniedFile(deps, input);
     return;
   }
   if (persistOperationRules(deps, input)) {
@@ -62,7 +65,7 @@ export function persistDecision(deps: ApprovalPersistDeps, input: DecisionPersis
     return;
   }
   if (input.file) {
-    persistFileDecision(deps, {
+    await persistFileDecision(deps, {
       agentId: input.agentId,
       file: input.file,
       blockPath: false,
@@ -72,7 +75,7 @@ export function persistDecision(deps: ApprovalPersistDeps, input: DecisionPersis
     return;
   }
   if (input.rule !== undefined && input.rule.kind !== 'file-path') {
-    persistShellDecision(deps, {
+    await persistShellDecision(deps, {
       agentId: input.agentId,
       rule: input.rule,
       ...(input.decidedBy === undefined ? {} : { decidedBy: input.decidedBy }),
@@ -80,11 +83,14 @@ export function persistDecision(deps: ApprovalPersistDeps, input: DecisionPersis
   }
 }
 
-function persistDeniedFile(deps: ApprovalPersistDeps, input: DecisionPersistInput): void {
+async function persistDeniedFile(
+  deps: ApprovalPersistDeps,
+  input: DecisionPersistInput,
+): Promise<void> {
   if (input.file === undefined) {
     return;
   }
-  persistFileDecision(deps, {
+  await persistFileDecision(deps, {
     agentId: input.agentId,
     file: input.file,
     blockPath: true,
@@ -123,10 +129,10 @@ export function scopePersistsRule(
   return scope === undefined && rule !== undefined;
 }
 
-export function persistFileDecision(
+export async function persistFileDecision(
   deps: ApprovalPersistDeps,
   input: PersistFileDecisionInput,
-): void {
+): Promise<void> {
   if (input.blockPath) {
     persistFileRule(
       { fileRules: deps.fileRules, machineConfig: deps.machineConfig },
@@ -156,7 +162,7 @@ export function persistFileDecision(
   if (input.scope !== 'always') {
     return;
   }
-  if (upgradeSourceLevel(deps, input.agentId, input.file)) {
+  if (await upgradeSourceLevel(deps, input.agentId, input.file)) {
     return;
   }
   persistFileRule(
@@ -171,14 +177,14 @@ export function persistFileDecision(
   );
 }
 
-export function persistShellDecision(
+export async function persistShellDecision(
   deps: ApprovalPersistDeps,
   input: PersistShellDecisionInput,
-): void {
+): Promise<void> {
   if (input.rule.kind === 'file-path') {
     return;
   }
-  const agent = deps.agents.findById(deps.orgId, input.agentId);
+  const agent = await deps.agents.findById(deps.orgId, input.agentId);
   persistShellRule(
     { rules: deps.rules },
     {
@@ -191,12 +197,12 @@ export function persistShellDecision(
   );
 }
 
-function upgradeSourceLevel(
+async function upgradeSourceLevel(
   deps: ApprovalPersistDeps,
   agentId: string,
   file: ApprovalFileContext,
-): boolean {
-  const agent = deps.agents.findById(deps.orgId, agentId);
+): Promise<boolean> {
+  const agent = await deps.agents.findById(deps.orgId, agentId);
   if (!agent) {
     return false;
   }
@@ -212,7 +218,7 @@ function upgradeSourceLevel(
       continue;
     }
     if (agent.sourceLevels[sourceId] === 'read' && file.action === 'edit') {
-      deps.agents.update(deps.orgId, agentId, {
+      await deps.agents.update(deps.orgId, agentId, {
         sourceLevels: { ...agent.sourceLevels, [sourceId]: 'edit' },
       });
     }

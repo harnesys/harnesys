@@ -51,7 +51,7 @@ export class OrgSnapshotPushWatcher implements ModuleInitHook, ModuleDestroyHook
           continue;
         }
         try {
-          this.buildSnapshot.execute(org.orgId);
+          await this.buildSnapshot.execute(org.orgId);
         } catch (err) {
           this.log.warn(
             { orgId: org.orgId, err: err instanceof Error ? err.message : String(err) },

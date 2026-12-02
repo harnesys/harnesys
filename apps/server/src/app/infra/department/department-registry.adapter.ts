@@ -1,6 +1,5 @@
-import { SQLiteError } from 'bun:sqlite';
 import { Injectable } from '@harnesys/brix';
-import { and, eq } from 'drizzle-orm';
+import type { Kysely, Selectable, Transaction } from 'kysely';
 import { toDepartmentPublic } from '../../application/departments/department.helpers.ts';
 import {
   DepartmentConflictException,
@@ -9,137 +8,172 @@ import {
 import type { DepartmentPatch, DepartmentRecord } from '../../domain/department/department.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { departmentsTable } from '../org-sqlite/schema/index.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { rowLocked } from '../persistence/row-lock.query.ts';
+import type { DepartmentsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly provider: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
     private readonly deskEvents: DeskEventsPort,
   ) {
     super();
   }
 
-  list(orgId: string): DepartmentRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(departmentsTable)
-        .where(eq(departmentsTable.orgId, orgId))
-        .all()
-        .map(toRecord),
-    );
+  private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
   }
 
-  findById(orgId: string, id: string): DepartmentRecord | undefined {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(departmentsTable)
-        .where(and(eq(departmentsTable.orgId, orgId), eq(departmentsTable.id, id)))
-        .get();
-      return row ? toRecord(row) : undefined;
-    });
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 
-  findByName(orgId: string, name: string): DepartmentRecord | undefined {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(departmentsTable)
-        .where(and(eq(departmentsTable.orgId, orgId), eq(departmentsTable.name, name)))
-        .get();
-      return row ? toRecord(row) : undefined;
-    });
+  async list(orgId: string): Promise<DepartmentRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('departments')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map(toRecord);
   }
 
-  insert(rec: DepartmentRecord): DepartmentRecord {
-    return withOrgSqlite(this.layout, rec.orgId, (db) => {
-      try {
-        const row = db.insert(departmentsTable).values(toInsert(rec)).returning().get();
-        const record = toRecord(row);
-        this.deskEvents.emit(rec.orgId, {
-          type: 'department',
-          department: toDepartmentPublic(record),
-        });
-        return record;
-      } catch (err) {
-        throw mapDepartmentSqliteError(err);
+  async findById(orgId: string, id: string): Promise<DepartmentRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('departments')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toRecord(row);
+  }
+
+  async findByName(orgId: string, name: string): Promise<DepartmentRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('departments')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('name', '=', name)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toRecord(row);
+  }
+
+  async insert(rec: DepartmentRecord): Promise<DepartmentRecord> {
+    const session = await this.provider.openOrg(rec.orgId);
+    try {
+      const row = await this.writeExecutor(rec.orgId, session)
+        .insertInto('departments')
+        .values(toInsert(rec))
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) {
+        throw new Error(`department ${rec.id} was not stored`);
       }
-    });
+      const record = toRecord(row);
+      this.deskEvents.emit(rec.orgId, {
+        type: 'department',
+        department: toDepartmentPublic(record),
+      });
+      return record;
+    } catch (err) {
+      throw mapDepartmentConstraintError(err);
+    }
   }
 
-  update(orgId: string, id: string, patch: DepartmentPatch): DepartmentRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      try {
-        const existing = db
-          .select()
-          .from(departmentsTable)
-          .where(and(eq(departmentsTable.orgId, orgId), eq(departmentsTable.id, id)))
-          .get();
-        if (!existing) {
-          throw new DepartmentNotFoundException(id);
-        }
-        const merged = applyPatch(toRecord(existing), patch);
-        const row = db
-          .update(departmentsTable)
-          .set(toInsert(merged))
-          .where(and(eq(departmentsTable.orgId, orgId), eq(departmentsTable.id, id)))
-          .returning()
-          .get();
-        if (!row) {
-          throw new DepartmentNotFoundException(id);
-        }
-        const record = toRecord(row);
-        this.deskEvents.emit(orgId, { type: 'department', department: toDepartmentPublic(record) });
-        return record;
-      } catch (err) {
-        throw mapDepartmentSqliteError(err);
-      }
-    });
+  async update(orgId: string, id: string, patch: DepartmentPatch): Promise<DepartmentRecord> {
+    const session = await this.provider.openOrg(orgId);
+    try {
+      const record = await this.transactions.runInTransaction(orgId, () =>
+        this.updateWithin(
+          transactionExecutorOf(orgId) ?? session.kysely,
+          session.dialect,
+          orgId,
+          id,
+          patch,
+        ),
+      );
+      this.deskEvents.emit(orgId, { type: 'department', department: toDepartmentPublic(record) });
+      return record;
+    } catch (err) {
+      throw mapDepartmentConstraintError(err);
+    }
   }
 
-  delete(orgId: string, id: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(departmentsTable)
-        .where(and(eq(departmentsTable.orgId, orgId), eq(departmentsTable.id, id)))
-        .run();
-    });
+  private async updateWithin(
+    executor: OrgExecutor,
+    dialect: StorageMode,
+    orgId: string,
+    id: string,
+    patch: DepartmentPatch,
+  ): Promise<DepartmentRecord> {
+    const existing = await rowLocked(
+      executor
+        .selectFrom('departments')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('id', '=', id),
+      dialect,
+    ).executeTakeFirst();
+    if (existing === undefined) {
+      throw new DepartmentNotFoundException(id);
+    }
+    const merged = applyPatch(toRecord(existing), patch);
+    const row = await executor
+      .updateTable('departments')
+      .set(toInsert(merged))
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new DepartmentNotFoundException(id);
+    }
+    return toRecord(row);
+  }
+
+  async delete(orgId: string, id: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .deleteFrom('departments')
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .execute();
     this.deskEvents.emit(orgId, { type: 'department-deleted', id });
   }
 }
 
-function toRecord(row: {
-  id: string;
-  orgId: string;
-  name: string;
-  parentId: string | null;
-  leadAgentId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}): DepartmentRecord {
+function toRecord(row: Selectable<DepartmentsTable>): DepartmentRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
+    orgId: row.org_id,
     name: row.name,
-    parentId: row.parentId,
-    leadAgentId: row.leadAgentId,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    parentId: row.parent_id,
+    leadAgentId: row.lead_agent_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
 function toInsert(rec: DepartmentRecord) {
   return {
     id: rec.id,
-    orgId: rec.orgId,
+    org_id: rec.orgId,
     name: rec.name,
-    parentId: rec.parentId,
-    leadAgentId: rec.leadAgentId,
-    createdAt: rec.createdAt,
-    updatedAt: rec.updatedAt,
+    parent_id: rec.parentId,
+    lead_agent_id: rec.leadAgentId,
+    created_at: rec.createdAt,
+    updated_at: rec.updatedAt,
   };
 }
 
@@ -151,14 +185,18 @@ function applyPatch(current: DepartmentRecord, patch: DepartmentPatch): Departme
   };
 }
 
-function mapDepartmentSqliteError(err: unknown): never {
+function mapDepartmentConstraintError(err: unknown): never {
   if (err instanceof DepartmentNotFoundException) {
     throw err;
   }
-  if (err instanceof SQLiteError && err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+  if (isUniqueViolation(err)) {
     throw new DepartmentConflictException('department name taken in org');
   }
-  if (err instanceof SQLiteError && err.code === 'SQLITE_BUSY') {
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { code?: unknown }).code === 'SQLITE_BUSY'
+  ) {
     throw new DepartmentConflictException('database busy, retry');
   }
   throw err;

@@ -6,5 +6,5 @@ export abstract class MemoryCrawlerPort {
     onAgentDone?: (row: MemoryPassAgentRow) => void,
     onPassStart?: (total: number) => void,
   ): Promise<MemoryPassResult>;
-  abstract crawledAgentIds(orgId: string): string[];
+  abstract crawledAgentIds(orgId: string): Promise<string[]>;
 }

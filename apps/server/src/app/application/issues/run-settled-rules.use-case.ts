@@ -9,6 +9,7 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
+import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { engineRefs, issueClosedChecker, toEngineIssue } from './issue-rule-support.ts';
 import { persistRuleOutcome } from './persist-rule-outcome.ts';
@@ -64,7 +65,12 @@ export class RunSettledRulesUseCase implements ModuleInitHook, ModuleDestroyHook
       rules: board.rules,
       event: { type: 'run_settled' },
       issue: toEngineIssue(issue, openBlockers),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: engineRefs({
+        board,
+        labels: this.labels,
+        agentIds: await agentIdsOf(this.agents, orgId),
+        orgId,
+      }),
       explicitAssignee: null,
       hasOpenBlockers: openBlockers,
     });

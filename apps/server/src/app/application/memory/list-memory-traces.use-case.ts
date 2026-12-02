@@ -19,8 +19,8 @@ export class ListMemoryTracesUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: ListMemoryTracesRequest): Promise<MemoryTraceRow[]> {
-    const scope = agentMemoryScope(this.agents, request);
+  async execute(request: ListMemoryTracesRequest): Promise<MemoryTraceRow[]> {
+    const scope = await agentMemoryScope(this.agents, request);
     return this.traces.list(request.orgId, scope.agentName, request.limit ?? DEFAULT_TRACES_LIMIT);
   }
 }

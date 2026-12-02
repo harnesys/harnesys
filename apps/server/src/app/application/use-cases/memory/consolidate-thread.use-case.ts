@@ -208,7 +208,7 @@ export class ConsolidateThreadUseCase {
     if (agentId === undefined) {
       return undefined;
     }
-    const agent = this.deps.agents.findById(orgId, agentId);
+    const agent = await this.deps.agents.findById(orgId, agentId);
     if (!agent || agent.level === 'delegate') {
       return undefined;
     }

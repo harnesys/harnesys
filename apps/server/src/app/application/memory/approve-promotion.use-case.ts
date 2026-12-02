@@ -42,7 +42,7 @@ export class ApprovePromotionUseCase {
 
   @Transactional({ mapError: mapPromotionWriteError })
   async execute(request: PromotionDecisionRequest): Promise<PromotionDecisionResult> {
-    const agent = requireAgent(this.agents, request.orgId, request.agentId);
+    const agent = await requireAgent(this.agents, request.orgId, request.agentId);
     const record = await this.pendingRecordOf(request, agent.name);
     const block = promotionEntryOf({
       id: record.id,

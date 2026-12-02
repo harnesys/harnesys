@@ -17,8 +17,8 @@ export class ListSemanticUseCase {
     private readonly agents: AgentRegistryPort,
   ) {}
 
-  execute(request: ListSemanticRequest): Promise<MemoryRecord[]> {
-    const scope: MemoryScopeId = agentMemoryScope(this.agents, request);
+  async execute(request: ListSemanticRequest): Promise<MemoryRecord[]> {
+    const scope: MemoryScopeId = await agentMemoryScope(this.agents, request);
     return this.semantic.list(scope, { scope: request.scope, limit: request.limit });
   }
 }

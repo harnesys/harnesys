@@ -92,7 +92,7 @@ function stubSources(): SourceRegistryPort {
 }
 
 function stubDepartments(): DepartmentRegistryPort {
-  const port: Pick<DepartmentRegistryPort, 'findById'> = { findById: () => undefined };
+  const port: Pick<DepartmentRegistryPort, 'findById'> = { findById: async () => undefined };
   return port as DepartmentRegistryPort;
 }
 
@@ -208,7 +208,7 @@ describe('CreateTeamFromPresetUseCase', () => {
     await h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } });
     const second = await h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } });
     expect(second.agents.map((agent) => agent.name)).toEqual(['Lead 2', 'Coder 2', 'Reviewer 2']);
-    expect(h.agents.list(ORG_ID)).toHaveLength(6);
+    expect(await h.agents.list(ORG_ID)).toHaveLength(6);
   });
 
   test('rejects a preset that violates the role contract', async () => {

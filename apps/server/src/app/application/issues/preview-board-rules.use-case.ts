@@ -11,6 +11,7 @@ import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependen
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { runRules } from '../../domain/issue/rule-engine.ts';
+import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { engineRefs, issueClosedChecker, toEngineIssue } from './issue-rule-support.ts';
 
 export interface PreviewBoardRulesRequest {
@@ -29,7 +30,7 @@ export class PreviewBoardRulesUseCase {
     private readonly dependencies: IssueDependencyRepositoryPort,
   ) {}
 
-  execute(request: PreviewBoardRulesRequest): PreviewBoardRulesResponse {
+  async execute(request: PreviewBoardRulesRequest): Promise<PreviewBoardRulesResponse> {
     const { orgId } = request;
     const board = this.boards.findById(orgId, request.boardId);
     if (!board) {
@@ -45,7 +46,12 @@ export class PreviewBoardRulesUseCase {
       rules: board.rules,
       event: { type: 'status_entered', statusKey: issue.statusKey },
       issue: toEngineIssue(issue, openBlockers),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: engineRefs({
+        board,
+        labels: this.labels,
+        agentIds: await agentIdsOf(this.agents, orgId),
+        orgId,
+      }),
     });
     const assign = outcome.assigns[0] ?? null;
     return {
