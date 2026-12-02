@@ -12,7 +12,7 @@ export class ListInvitesUseCase {
     private readonly store: OrgMachineStore,
   ) {}
 
-  execute(orgId: string): ActiveInvite[] {
+  async execute(orgId: string): Promise<ActiveInvite[]> {
     const entry = this.store.get(orgId);
     if (!entry) {
       throw new OrgNotFoundException(orgId);
@@ -20,7 +20,7 @@ export class ListInvitesUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(orgId);
     }
-    return this.invites.listActive(orgId, new Date().toISOString()).map((row) => ({
+    return (await this.invites.listActive(orgId, new Date().toISOString())).map((row) => ({
       inviteId: row.id,
       nodeName: row.nodeName,
       expiresAt: row.expiresAt,

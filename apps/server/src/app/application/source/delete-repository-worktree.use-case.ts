@@ -90,7 +90,7 @@ export class DeleteRepositoryWorktreeUseCase {
       sourceRevision: (await this.revisions.get(input.orgId)).revision,
       worktreeId: input.worktreeId,
     };
-    this.commands.enqueue(input.orgId, row.hostId, command);
+    await this.commands.enqueue(input.orgId, row.hostId, command);
     await this.hub.routeCommand(row.hostId, command);
     return {
       worktreeId: input.worktreeId,

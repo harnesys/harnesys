@@ -30,6 +30,8 @@ import { toPlacementEvent } from '../threads/resolve-run-placement.ts';
 import { runModeOf } from '../threads/thread.helpers.ts';
 import { BuildOrgExecutionSnapshotUseCase } from './build-org-execution-snapshot.use-case.ts';
 
+const PLACEMENT_CLAIM_TTL_MS = 15 * 60_000;
+
 export interface PlacePendingRunInput {
   orgId: string;
   pending: PendingPlacement;
@@ -55,10 +57,39 @@ export class PlacePendingRunUseCase {
   ) {}
 
   async execute(input: PlacePendingRunInput): Promise<'placed' | 'skipped'> {
+    const owner = randomUUID();
+    const now = new Date();
+    const claimExpiresAt = new Date(now.getTime() + PLACEMENT_CLAIM_TTL_MS).toISOString();
+    const claimed = await this.pending.claim(
+      input.orgId,
+      input.pending.runId,
+      owner,
+      now.toISOString(),
+      claimExpiresAt,
+    );
+    if (!claimed) {
+      return 'skipped';
+    }
+    try {
+      const result = await this.placeClaimed(input, owner);
+      if (result === 'skipped') {
+        await this.pending.release(input.orgId, input.pending.runId, owner);
+      }
+      return result;
+    } catch (error) {
+      await this.pending.release(input.orgId, input.pending.runId, owner);
+      throw error;
+    }
+  }
+
+  private async placeClaimed(
+    input: PlacePendingRunInput,
+    owner: string,
+  ): Promise<'placed' | 'skipped'> {
     const lifecycle = await this.executor.lifecycle(input.orgId);
     const record = await lifecycle.get(input.pending.runId);
     if (record?.status !== 'waiting') {
-      this.pending.remove(input.orgId, input.pending.runId);
+      await this.pending.removeClaimed(input.orgId, input.pending.runId, owner);
       return 'skipped';
     }
     const agent = await this.resolveAgent(input);
@@ -67,13 +98,13 @@ export class PlacePendingRunUseCase {
       toPlacementEvent(input.decision),
     ]);
     if (input.decision.nodeId === this.machineConfig.get().id) {
-      return this.placeLocally(input);
+      return this.placeLocally(input, owner);
     }
     const snapshot = await this.buildSnapshot.execute(input.orgId);
     if (!(await this.ensureRemoteReady(input, snapshot.revision))) {
       return 'skipped';
     }
-    return this.placeRemotely(input, agent, snapshot.revision);
+    return this.placeRemotely(input, owner, agent, snapshot.revision);
   }
 
   private async resolveAgent(input: PlacePendingRunInput) {
@@ -85,15 +116,20 @@ export class PlacePendingRunUseCase {
     return agent;
   }
 
-  private async placeLocally(input: PlacePendingRunInput): Promise<'placed'> {
-    this.pending.remove(input.orgId, input.pending.runId);
+  private async placeLocally(
+    input: PlacePendingRunInput,
+    owner: string,
+  ): Promise<'placed' | 'skipped'> {
+    if (!(await this.pending.removeClaimed(input.orgId, input.pending.runId, owner))) {
+      return 'skipped';
+    }
     await this.executor.retry(input.orgId, input.pending.runId);
     this.events.emit(input.orgId);
     return 'placed';
   }
 
   private async ensureRemoteReady(input: PlacePendingRunInput, revision: number): Promise<boolean> {
-    if (this.snapshotAcks.isReadyForRevision(input.orgId, input.decision.nodeId, revision)) {
+    if (await this.snapshotAcks.isReadyForRevision(input.orgId, input.decision.nodeId, revision)) {
       return true;
     }
     if (this.hub.hasPeer(input.decision.nodeId)) {
@@ -104,6 +140,7 @@ export class PlacePendingRunUseCase {
 
   private async placeRemotely(
     input: PlacePendingRunInput,
+    owner: string,
     agent: AgentRecord,
     configRevision: number,
   ): Promise<'placed' | 'skipped'> {
@@ -132,9 +169,9 @@ export class PlacePendingRunUseCase {
       configRevision,
     });
     const command = { type: 'RUN_PLACE' as const, envelope };
-    this.commands.enqueue(input.orgId, input.decision.nodeId, command);
+    await this.commands.enqueue(input.orgId, input.decision.nodeId, command);
     await this.hub.routeCommand(input.decision.nodeId, command);
-    this.pending.remove(input.orgId, input.pending.runId);
+    await this.pending.removeClaimed(input.orgId, input.pending.runId, owner);
     this.events.emit(input.orgId);
     return 'placed';
   }

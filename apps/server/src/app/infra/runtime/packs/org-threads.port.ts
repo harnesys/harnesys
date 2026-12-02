@@ -92,7 +92,7 @@ export class OrgThreadsPort implements ThreadsPort {
       throw new Error('threads_tail is unavailable: thread journal port is not configured');
     }
     const requested = Math.max(1, Math.min(limit, TAIL_LIMIT_MAX));
-    return this.deps.tail.tail(scope.orgId, target, requested);
+    return await this.deps.tail.tail(scope.orgId, target, requested);
   }
 
   async wake(

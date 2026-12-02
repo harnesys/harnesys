@@ -11,7 +11,6 @@ import {
 } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
-import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { wireOrgPlugins } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPacks } from '../runtime/packs/wire-org-packs.ts';
@@ -155,10 +154,11 @@ async function runPlaced(
   const instanceId = `worker-${identity.nodeId}`;
   const agentsResolve = await placedAgentsResolve(deps, orgId);
 
-  const orgSession = openOrgSqlite(deps.layout, orgId);
+  const orgSession = await deps.persistence.openOrg(orgId);
+  const memoryDb = orgSession.dialect === 'sqlite' ? orgSession.db : undefined;
   const plugin = deps.plugins === undefined ? undefined : await wireOrgPlugins(deps.plugins, orgId);
   const { registrations: packRegistrations } = wireOrgPacks({
-    ...placedWireDeps(deps, orgId, orgSession.db, catalog),
+    ...placedWireDeps(deps, orgId, memoryDb, catalog),
     ...(plugin !== undefined ? { baseRegistry: () => plugin.makeRegistry() } : {}),
   });
   const prepared = await prepareWorkerTargetOf(deps, orgId, envelope, agent);

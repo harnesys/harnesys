@@ -157,16 +157,20 @@ export class DecideApprovalUseCase {
     const claim = await this.claims.findByRun(orgId, input.row.runId);
     if (claim !== null) {
       if (claimAlive(claim)) {
-        this.enqueueRemoteResume(orgId, input, claim.nodeId);
+        await this.enqueueRemoteResume(orgId, input, claim.nodeId);
       }
       return 'decided';
     }
     return this.resumeLocal(orgId, input);
   }
 
-  private enqueueRemoteResume(orgId: string, input: ApprovalResumeInput, nodeId: string): void {
+  private async enqueueRemoteResume(
+    orgId: string,
+    input: ApprovalResumeInput,
+    nodeId: string,
+  ): Promise<void> {
     const { row, plan, note } = input;
-    this.commands.enqueue(orgId, nodeId, {
+    await this.commands.enqueue(orgId, nodeId, {
       type: 'APPROVAL_RESUME',
       approvalId: row.id,
       runId: row.runId,

@@ -222,7 +222,7 @@ export class RoutingContentAdapter extends OrgContentPort {
       orgId,
       sourceId,
       local: await this.sources.findById(orgId, sourceId),
-      snapshot: this.replica.get(orgId),
+      snapshot: await this.replica.get(orgId),
     });
     if (!source) {
       throw new SourceNotFoundException(sourceId);

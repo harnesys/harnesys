@@ -100,7 +100,7 @@ export class GetIssueUseCase {
       rules: board?.rules.map(toRulePublic) ?? [],
       execution: execution ? toExecutionPublic(execution) : null,
       worktree: worktreeRow ? toPublicWorktree(worktreeRow, null) : null,
-      placement: this.placementDiagnosis(orgId, execution),
+      placement: await this.placementDiagnosis(orgId, execution),
       launchPreview:
         board !== undefined
           ? await this.launchPreview({
@@ -123,14 +123,14 @@ export class GetIssueUseCase {
     );
   }
 
-  private placementDiagnosis(
+  private async placementDiagnosis(
     orgId: string,
     execution: IssueExecution | null,
-  ): IssuePlacementDiagnosis | null {
+  ): Promise<IssuePlacementDiagnosis | null> {
     if (!execution?.runId) {
       return null;
     }
-    const pending = this.pending.findByRun(orgId, execution.runId);
+    const pending = await this.pending.findByRun(orgId, execution.runId);
     if (!pending) {
       return {
         summary:

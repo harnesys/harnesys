@@ -62,13 +62,16 @@ export function handleWorkerCommand(input: {
       (message) => input.log.warn({ err: message }, 'worker content proxy failed'),
     );
   } else if (isRunPlaceCommand(frame.command)) {
-    placeWorkerRun({
+    const placeCommand = frame.command;
+    void placeWorkerRun({
       session,
-      envelope: frame.command.envelope,
+      envelope: placeCommand.envelope,
       log: input.log,
       workExecutor: input.workExecutor,
       pendingEvents: input.pendingEvents,
       layout: input.layout,
+    }).catch((err: unknown) => {
+      input.log.warn({ err, runId: placeCommand.envelope.runId }, 'RUN_PLACE failed');
     });
   } else if (isWorkCancelCommand(frame.command)) {
     input.workExecutor.cancel(frame.command.runId);
@@ -85,7 +88,7 @@ export function handleWorkerCommand(input: {
           }
         },
         persistEvents: (runId, leaseEpoch, events) => {
-          persistRunEventBatch({
+          void persistRunEventBatch({
             pending: input.pendingEvents,
             orgId: input.session.identity.orgId,
             runId,

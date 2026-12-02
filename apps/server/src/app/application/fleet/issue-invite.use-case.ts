@@ -27,7 +27,7 @@ export class IssueInviteUseCase {
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
-  execute(input: IssueInviteInput): IssuedInvite {
+  async execute(input: IssueInviteInput): Promise<IssuedInvite> {
     const entry = this.store.get(input.orgId);
     if (!entry) {
       throw new OrgNotFoundException(input.orgId);
@@ -54,7 +54,7 @@ export class IssueInviteUseCase {
       inviteId = randomUUID();
       code = generateInviteCode();
       try {
-        this.invites.insert(input.orgId, {
+        await this.invites.insert(input.orgId, {
           id: inviteId,
           code,
           nodeName,

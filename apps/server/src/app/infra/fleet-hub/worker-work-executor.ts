@@ -118,8 +118,8 @@ export class WorkerWorkExecutor {
     });
   }
 
-  place(input: PlaceRunInput): void {
-    const snapshot = this.replica.get(input.identity.orgId);
+  async place(input: PlaceRunInput): Promise<void> {
+    const snapshot = await this.replica.get(input.identity.orgId);
     if (!snapshot) {
       this.log.warn(
         { orgId: input.identity.orgId, runId: input.envelope.runId },
@@ -128,19 +128,21 @@ export class WorkerWorkExecutor {
       rejectPlacedRun(input, 'org execution snapshot missing on worker');
       return;
     }
-    if (!this.replica.isReadyForRevision(input.identity.orgId, input.envelope.configRevision)) {
+    if (
+      !(await this.replica.isReadyForRevision(input.identity.orgId, input.envelope.configRevision))
+    ) {
       this.log.warn(
         {
           orgId: input.identity.orgId,
           runId: input.envelope.runId,
           configRevision: input.envelope.configRevision,
-          accepted: this.replica.acceptedRevision(input.identity.orgId),
+          accepted: await this.replica.acceptedRevision(input.identity.orgId),
         },
         'RUN_PLACE refused: snapshot revision mismatch',
       );
       rejectPlacedRun(
         input,
-        `snapshot revision mismatch: need ${input.envelope.configRevision}, accepted ${this.replica.acceptedRevision(input.identity.orgId) ?? 'none'}`,
+        `snapshot revision mismatch: need ${input.envelope.configRevision}, accepted ${(await this.replica.acceptedRevision(input.identity.orgId)) ?? 'none'}`,
       );
       return;
     }
@@ -148,7 +150,8 @@ export class WorkerWorkExecutor {
     const runId = input.envelope.runId;
     writePlacedRunRecord(this.layout, input.identity.orgId, input.envelope);
     const settlement = settlementOf();
-    const handle = executePlacedRun(this.depsFor(input.identity, input.envelope), input, () => {
+    const deps = await this.depsFor(input.identity, input.envelope);
+    const handle = executePlacedRun(deps, input, () => {
       this.sessions.remove(runId, handle);
       deletePlacedRunRecord(this.layout, input.identity.orgId, runId);
       settlement.resolve();
@@ -156,8 +159,11 @@ export class WorkerWorkExecutor {
     this.sessions.add(runId, input.identity.orgId, handle, settlement.promise);
   }
 
-  private depsFor(identity: OrgNodeIdentity, envelope: TaskEnvelope): WorkExecutorDeps {
-    const snapshot = this.replica.get(identity.orgId);
+  private async depsFor(
+    identity: OrgNodeIdentity,
+    envelope: TaskEnvelope,
+  ): Promise<WorkExecutorDeps> {
+    const snapshot = await this.replica.get(identity.orgId);
     if (!snapshot) {
       throw new Error('org execution snapshot missing on worker');
     }
@@ -222,7 +228,7 @@ export class WorkerWorkExecutor {
     return this.rebuildAndResume(command, ctx);
   }
 
-  private rebuildAndResume(
+  private async rebuildAndResume(
     command: {
       runId: string;
       askId: string;
@@ -245,8 +251,8 @@ export class WorkerWorkExecutor {
         : (events: SessionEvent[]) => ctx.persistEvents?.(command.runId, leaseEpoch, events);
     if (
       !envelope ||
-      !this.replica.get(orgId) ||
-      !this.replica.isReadyForRevision(orgId, envelope.configRevision)
+      !(await this.replica.get(orgId)) ||
+      !(await this.replica.isReadyForRevision(orgId, envelope.configRevision))
     ) {
       this.log.warn(
         { orgId, runId: command.runId, askId: command.askId },
@@ -260,11 +266,12 @@ export class WorkerWorkExecutor {
         sendFrame: ctx.sendFrame,
         ...(persistEvents ? { persistEvents } : {}),
       });
-      return Promise.resolve();
+      return;
     }
     const settlement = settlementOf();
+    const deps = await this.depsFor(ctx.identity, envelope);
     const handle = resumePlacedRun(
-      this.depsFor(ctx.identity, envelope),
+      deps,
       {
         identity: ctx.identity,
         envelope,

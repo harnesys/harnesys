@@ -87,6 +87,11 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0024_apps_browser',
       '0025_plugins',
       '0026_dashboards_hooks',
+      '0030_node_commands_acks',
+      '0031_pending_placement_run_events',
+      '0032_execution_replica_invites',
+      '0033_manager_tail',
+      '0034_worker_operation_receipts',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -94,7 +99,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(25);
+    expect(second.rows).toHaveLength(30);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -127,6 +132,13 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'issue_dependencies',
           'issue_attachments',
           'issue_executions',
+          'node_commands',
+          'node_snapshot_acks',
+          'worker_org_operation_receipts',
+          'pending_placements',
+          'pending_run_events',
+          'org_execution_replica',
+          'invites',
           'agents',
           'departments',
           'run_snapshots',
@@ -172,6 +184,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'hook_runs',
       'host_connections',
       'host_jobs',
+      'invites',
       'issue_attachments',
       'issue_boards',
       'issue_comments',
@@ -181,10 +194,15 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'issues',
       'model_quota_reservations',
       'model_quota_windows',
+      'node_commands',
+      'node_snapshot_acks',
       'org_audit',
       'org_config_revisions',
+      'org_execution_replica',
       'org_schema_migrations',
       'org_ticket_keys',
+      'pending_placements',
+      'pending_run_events',
       'plugin_approvals',
       'plugin_server_state',
       'plugins',
@@ -202,6 +220,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'thread_participants',
       'thread_plans',
       'threads',
+      'worker_org_operation_receipts',
     ]);
 
     const indexes = await sql<{ indexname: string }>`
@@ -222,6 +241,13 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'run_events_client_lookup_idx',
           'run_events_conversation_idx',
           'run_events_thread_run_idx',
+          'run_events_tail_idx',
+          'node_commands_node_idx',
+          'node_commands_status_idx',
+          'pending_placements_profile_idx',
+          'pending_run_events_run_idx',
+          'pending_run_events_delivery_idx',
+          'invites_code_hash_unique',
           'thread_log_deletions_thread_idx',
           'thread_message_queue_client_idx',
           'thread_message_queue_thread_idx',
@@ -274,7 +300,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(63);
+    expect(indexes.rows).toHaveLength(70);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

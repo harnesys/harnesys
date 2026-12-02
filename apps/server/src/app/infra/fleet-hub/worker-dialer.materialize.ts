@@ -69,7 +69,7 @@ export async function replayMaterializationStates(
   session: DialerSession,
 ): Promise<void> {
   const hostId = deps.machineConfig.get().id;
-  const snapshot = deps.replica.get(session.identity.orgId);
+  const snapshot = await deps.replica.get(session.identity.orgId);
   if (!snapshot) {
     return;
   }
@@ -98,11 +98,11 @@ export async function runSourceMaterialize(
   session: DialerSession,
   command: SourceCommand,
 ): Promise<void> {
-  const snapshot = deps.replica.get(session.identity.orgId);
+  const snapshot = await deps.replica.get(session.identity.orgId);
   const source = snapshot?.sources.find((item) => item.id === command.sourceId);
   const hostId = deps.machineConfig.get().id;
   const failRevision = command.projectionRevision + 1;
-  const accepted = deps.replica.acceptedRevision(session.identity.orgId);
+  const accepted = await deps.replica.acceptedRevision(session.identity.orgId);
   if (!snapshot || accepted === null || accepted < command.sourceRevision) {
     emitMaterialization(session, {
       sourceId: command.sourceId,
@@ -182,7 +182,7 @@ export async function runSourceRefresh(
   session: DialerSession,
   command: SourceCommand,
 ): Promise<void> {
-  const snapshot = deps.replica.get(session.identity.orgId);
+  const snapshot = await deps.replica.get(session.identity.orgId);
   const source = snapshot?.sources.find((item) => item.id === command.sourceId);
   const hostId = deps.machineConfig.get().id;
   const failRevision = command.projectionRevision + 1;

@@ -145,14 +145,17 @@ class FakeNodeSnapshotAckPort extends NodeSnapshotAckPort {
     super();
   }
 
-  record(): void {}
+  async record(): Promise<void> {}
 
-  find(_orgId: string, nodeId: string): { revision: number; status: SnapshotAckStatus } | null {
+  async find(
+    _orgId: string,
+    nodeId: string,
+  ): Promise<{ revision: number; status: SnapshotAckStatus } | null> {
     return this.acks[nodeId] ?? null;
   }
 
-  isReadyForRevision(orgId: string, nodeId: string, revision: number): boolean {
-    const ack = this.find(orgId, nodeId);
+  async isReadyForRevision(orgId: string, nodeId: string, revision: number): Promise<boolean> {
+    const ack = await this.find(orgId, nodeId);
     return ack !== null && ack.status === 'accepted' && ack.revision === revision;
   }
 }

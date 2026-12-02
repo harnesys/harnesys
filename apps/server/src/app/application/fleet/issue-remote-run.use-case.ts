@@ -81,7 +81,9 @@ export class IssueRemoteRunUseCase {
   async execute(input: IssueRemoteRunInput): Promise<RunAcceptedResponse> {
     await this.validateMode(input.orgId, input.mode);
     const snapshot = await this.buildSnapshot.execute(input.orgId);
-    if (!this.snapshotAcks.isReadyForRevision(input.orgId, input.nodeId, snapshot.revision)) {
+    if (
+      !(await this.snapshotAcks.isReadyForRevision(input.orgId, input.nodeId, snapshot.revision))
+    ) {
       return await this.deferUntilSnapshotReady(input, snapshot.revision);
     }
     const configRevision = snapshot.revision;
@@ -153,7 +155,7 @@ export class IssueRemoteRunUseCase {
     });
     assertEnvelopeNamesOnly(envelope);
     const command = { type: 'RUN_PLACE' as const, envelope };
-    this.commands.enqueue(input.orgId, input.nodeId, command);
+    await this.commands.enqueue(input.orgId, input.nodeId, command);
     await this.hub.routeCommand(input.nodeId, command);
     return {
       runId: created.runId,
@@ -175,7 +177,7 @@ export class IssueRemoteRunUseCase {
     input: IssueRemoteRunInput,
     configRevision: number,
   ): Promise<RunAcceptedResponse> {
-    const ack = this.snapshotAcks.find(input.orgId, input.nodeId);
+    const ack = await this.snapshotAcks.find(input.orgId, input.nodeId);
     const online = this.hub.hasPeer(input.nodeId);
     if (ack?.status === 'incompatible' && ack.revision === configRevision) {
       throw new ThreadValidationException(

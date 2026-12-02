@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { StubLayout } from '../runtime/prepare-org-target.fixtures.ts';
 import { ManagerTailAdapter } from './manager-tail.adapter.ts';
 import { withOrgSqlite } from './org-sqlite-session.ts';
@@ -24,6 +25,7 @@ class TempLayout extends StubLayout {
 }
 
 const layout: HostFsLayoutPort = new TempLayout(ROOT);
+const provider = new SqlitePersistenceProvider(layout);
 
 withOrgSqlite(layout, ORG_ID, (db) => {
   db.insert(threadsTable)
@@ -152,14 +154,14 @@ withOrgSqlite(layout, ORG_ID, (db) => {
 });
 
 describe('ManagerTailAdapter', () => {
-  const adapter = new ManagerTailAdapter(layout);
+  const adapter = new ManagerTailAdapter(provider);
 
   afterAll(() => {
     rmSync(ROOT, { recursive: true, force: true });
   });
 
-  test('tail excludes per-chunk stream delta kinds from the journal', () => {
-    const items = adapter.tail(ORG_ID, THREAD_ID, 10);
+  test('tail excludes per-chunk stream delta kinds from the journal', async () => {
+    const items = await adapter.tail(ORG_ID, THREAD_ID, 10);
     expect(items.map((item) => item.kind)).toEqual([
       'user',
       'run.started',
@@ -177,12 +179,12 @@ describe('ManagerTailAdapter', () => {
     expect(items[4]?.runId).toBe('run-1');
   });
 
-  test('limit counts journal rows, not raw events', () => {
-    const items = adapter.tail(ORG_ID, THREAD_ID, 3);
+  test('limit counts journal rows, not raw events', async () => {
+    const items = await adapter.tail(ORG_ID, THREAD_ID, 3);
     expect(items.map((item) => item.kind)).toEqual(['tool', 'model.usage', 'run.completed']);
   });
 
-  test('settled tool calls collapse to one row, an in-flight call keeps its request', () => {
+  test('settled tool calls collapse to one row, an in-flight call keeps its request', async () => {
     withOrgSqlite(layout, ORG_ID, (db) => {
       db.insert(threadsTable)
         .values({
@@ -271,7 +273,7 @@ describe('ManagerTailAdapter', () => {
         ])
         .run();
     });
-    const items = adapter.tail(ORG_ID, 'thread-2', 10);
+    const items = await adapter.tail(ORG_ID, 'thread-2', 10);
     expect(items.map((item) => item.preview)).toEqual(['done it', 'shell']);
   });
 });

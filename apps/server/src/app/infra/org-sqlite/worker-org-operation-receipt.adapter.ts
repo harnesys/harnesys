@@ -1,61 +1,60 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq } from 'drizzle-orm';
 import { WorkerOrgOperationReceiptPort } from '../../domain/fleet/worker-org-operation-receipt.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from './org-sqlite-session.ts';
-import { workerOrgOperationReceiptsTable } from './schema/index.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 @Injectable()
 export class WorkerOrgOperationReceiptAdapter extends WorkerOrgOperationReceiptPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  find(orgId: string, runId: string, operationId: string): unknown | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(workerOrgOperationReceiptsTable)
-        .where(
-          and(
-            eq(workerOrgOperationReceiptsTable.orgId, orgId),
-            eq(workerOrgOperationReceiptsTable.runId, runId),
-            eq(workerOrgOperationReceiptsTable.operationId, operationId),
-          ),
-        )
-        .get();
-      if (!row) {
-        return null;
-      }
-      return JSON.parse(row.resultJson) as unknown;
-    });
+  async find(orgId: string, runId: string, operationId: string): Promise<unknown | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await kyselyExecutorFor(orgId, session)
+      .selectFrom('worker_org_operation_receipts')
+      .select('result_json')
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', runId)
+      .where('operation_id', '=', operationId)
+      .executeTakeFirst();
+    return row === undefined ? null : parseResult(row.result_json);
   }
 
-  save(orgId: string, runId: string, operationId: string, result: unknown): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      const existing = db
-        .select()
-        .from(workerOrgOperationReceiptsTable)
-        .where(
-          and(
-            eq(workerOrgOperationReceiptsTable.orgId, orgId),
-            eq(workerOrgOperationReceiptsTable.runId, runId),
-            eq(workerOrgOperationReceiptsTable.operationId, operationId),
-          ),
-        )
-        .get();
-      if (existing) {
-        return;
-      }
-      db.insert(workerOrgOperationReceiptsTable)
-        .values({
-          orgId,
-          runId,
-          operationId,
-          resultJson: JSON.stringify(result ?? null),
-          createdAt: new Date().toISOString(),
-        })
-        .run();
-    });
+  async save(orgId: string, runId: string, operationId: string, result: unknown): Promise<unknown> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = transactionExecutorOf(orgId) ?? session.kysely;
+    const resultJson = JSON.stringify(result ?? null);
+    const inserted = await executor
+      .insertInto('worker_org_operation_receipts')
+      .values({
+        org_id: orgId,
+        run_id: runId,
+        operation_id: operationId,
+        result_json: resultJson,
+        created_at: new Date().toISOString(),
+      })
+      .onConflict((conflict) => conflict.columns(['org_id', 'run_id', 'operation_id']).doNothing())
+      .returning('result_json')
+      .executeTakeFirst();
+    if (inserted !== undefined) {
+      return parseResult(inserted.result_json);
+    }
+    const existing = await executor
+      .selectFrom('worker_org_operation_receipts')
+      .select('result_json')
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', runId)
+      .where('operation_id', '=', operationId)
+      .executeTakeFirst();
+    if (existing === undefined) {
+      throw new Error(`worker org operation receipt vanished: ${runId}/${operationId}`);
+    }
+    return parseResult(existing.result_json);
   }
+}
+
+function parseResult(json: string): unknown {
+  return JSON.parse(json) as unknown;
 }

@@ -61,14 +61,23 @@ export class ExecuteWorkerOrgOperationUseCase {
         { runId: input.body.runId, operationId: input.body.operationId },
       );
     }
-    const existing = this.receipts.find(input.orgId, input.body.runId, input.body.operationId);
+    const existing = await this.receipts.find(
+      input.orgId,
+      input.body.runId,
+      input.body.operationId,
+    );
     if (existing !== null) {
       return { operationId: input.body.operationId, result: existing };
     }
     const context = await this.runContext(input.orgId, input.body.runId);
     const result = await Promise.resolve(this.dispatch(input.orgId, context, input.body.operation));
-    this.receipts.save(input.orgId, input.body.runId, input.body.operationId, result);
-    return { operationId: input.body.operationId, result };
+    const saved = await this.receipts.save(
+      input.orgId,
+      input.body.runId,
+      input.body.operationId,
+      result,
+    );
+    return { operationId: input.body.operationId, result: saved };
   }
 
   private async runContext(orgId: string, runId: string): Promise<WorkerOperationRunContext> {

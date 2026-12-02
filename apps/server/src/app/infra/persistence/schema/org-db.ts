@@ -10,6 +10,15 @@ import type {
   DashboardWidgetStateTable,
   DashboardWidgetsTable,
 } from './org-db.dashboards.ts';
+import type {
+  InvitesTable,
+  NodeCommandsTable,
+  NodeSnapshotAcksTable,
+  OrgExecutionReplicaTable,
+  PendingPlacementsTable,
+  PendingRunEventsTable,
+  WorkerOrgOperationReceiptsTable,
+} from './org-db.fleet.ts';
 import type { HookRunsTable } from './org-db.hooks.ts';
 import type { HostConnectionsTable, HostJobsTable } from './org-db.hosts.ts';
 import type {
@@ -95,6 +104,7 @@ export type {
   HookRunsTable,
   HostConnectionsTable,
   HostJobsTable,
+  InvitesTable,
   IssueAttachmentsTable,
   IssueBoardsTable,
   IssueCommentsTable,
@@ -107,13 +117,18 @@ export type {
   ModelQuotaReservationsTable,
   ModelQuotaWindowsTable,
   ModePresetsTable,
+  NodeCommandsTable,
+  NodeSnapshotAcksTable,
   NodesTable,
   NotificationsTable,
   OrgAuditTable,
   OrgConfigRevisionsTable,
+  OrgExecutionReplicaTable,
   OrgExecutionSettingsTable,
   OrgsTable,
   OrgTicketKeysTable,
+  PendingPlacementsTable,
+  PendingRunEventsTable,
   PermissionRulesTable,
   PluginApprovalsTable,
   PluginServerStateTable,
@@ -137,6 +152,7 @@ export type {
   ThreadPlansTable,
   ThreadsTable,
   UsageTable,
+  WorkerOrgOperationReceiptsTable,
 };
 
 export interface OrgDB {
@@ -190,6 +206,13 @@ export interface OrgDB {
   issue_dependencies: IssueDependenciesTable;
   issue_attachments: IssueAttachmentsTable;
   issue_executions: IssueExecutionsTable;
+  node_commands: NodeCommandsTable;
+  node_snapshot_acks: NodeSnapshotAcksTable;
+  worker_org_operation_receipts: WorkerOrgOperationReceiptsTable;
+  pending_placements: PendingPlacementsTable;
+  org_execution_replica: OrgExecutionReplicaTable;
+  pending_run_events: PendingRunEventsTable;
+  invites: InvitesTable;
   host_connections: HostConnectionsTable;
   host_jobs: HostJobsTable;
   apps: AppsTable;

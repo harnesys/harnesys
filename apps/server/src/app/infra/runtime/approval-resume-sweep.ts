@@ -74,7 +74,7 @@ async function resumeDecided(
   const now = new Date().toISOString();
   const claim = await deps.claims.findByRun(deps.orgId, approval.runId);
   if (claim !== null && claim.doneAt === null && claim.leaseUntil > now) {
-    reenqueueResume(deps, enqueuedAt, approval, claim.nodeId);
+    await reenqueueResume(deps, enqueuedAt, approval, claim.nodeId);
     return;
   }
   await respondLocally(deps, approval);
@@ -96,21 +96,21 @@ async function cancelDecided(
   deps.approvalEvents?.emit(deps.orgId, { type: 'cancelled', approval: record });
 }
 
-function reenqueueResume(
+async function reenqueueResume(
   deps: ApprovalResumeSweepDeps,
   enqueuedAt: Map<string, number>,
   approval: ApprovalRecord,
   nodeId: string,
-): void {
+): Promise<void> {
   const last = enqueuedAt.get(approval.id) ?? 0;
   if (Date.now() - last < REENQUEUE_COOLDOWN_MS) {
     return;
   }
-  if (hasQueuedResume(deps, nodeId, approval)) {
+  if (await hasQueuedResume(deps, nodeId, approval)) {
     return;
   }
   const plan = planOf(approval);
-  deps.commands.enqueue(deps.orgId, nodeId, {
+  await deps.commands.enqueue(deps.orgId, nodeId, {
     type: 'APPROVAL_RESUME',
     approvalId: approval.id,
     runId: approval.runId,
@@ -127,17 +127,14 @@ function reenqueueResume(
   );
 }
 
-function hasQueuedResume(
+async function hasQueuedResume(
   deps: ApprovalResumeSweepDeps,
   nodeId: string,
   approval: ApprovalRecord,
-): boolean {
-  return deps.commands
-    .list(deps.orgId, nodeId)
-    .some(
-      (entry) =>
-        entry.command.type === 'APPROVAL_RESUME' && entry.command.approvalId === approval.id,
-    );
+): Promise<boolean> {
+  return (await deps.commands.list(deps.orgId, nodeId)).some(
+    (entry) => entry.command.type === 'APPROVAL_RESUME' && entry.command.approvalId === approval.id,
+  );
 }
 
 async function respondLocally(

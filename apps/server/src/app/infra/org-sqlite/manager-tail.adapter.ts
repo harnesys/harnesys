@@ -1,47 +1,63 @@
 import { Injectable } from '@harnesys/brix';
-import { and, desc, eq, notInArray } from 'drizzle-orm';
 import type { ManagerThreadTailItem, SessionEvent } from 'harnesys';
 import { STREAM_DELTA_EVENT_TYPES } from '../../domain/events/stream-delta-event-types.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { ManagerTailPort } from '../../domain/manager/manager-tail.port.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowToEvent } from '../runtime/sqlite-thread-truncate.ts';
-import { withOrgSqlite } from './org-sqlite-session.ts';
-import type { RunEventRow } from './schema/index.ts';
-import { runEventsTable } from './schema/index.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 const PREVIEW_MAX_CHARS = 200;
 const PREVIEW_TEXT_FIELDS: readonly string[] = ['text', 'message', 'prompt', 'summary', 'reason'];
 
+const TAIL_COLUMNS = [
+  'thread_id',
+  'thread_seq',
+  'run_id',
+  'seq',
+  'type',
+  'timestamp',
+  'metadata',
+  'conversational',
+] as const;
+
+interface TailRow {
+  thread_id: string;
+  thread_seq: number;
+  run_id: string | null;
+  seq: number | null;
+  type: string;
+  timestamp: number;
+  metadata: string | null;
+  conversational: number;
+}
+
 @Injectable()
 export class ManagerTailAdapter extends ManagerTailPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  tail(orgId: string, threadId: string, limit: number): ManagerThreadTailItem[] {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const rows = db
-        .select()
-        .from(runEventsTable)
-        .where(
-          and(
-            eq(runEventsTable.threadId, threadId),
-            notInArray(runEventsTable.type, [...STREAM_DELTA_EVENT_TYPES]),
-          ),
-        )
-        .orderBy(desc(runEventsTable.timestamp), desc(runEventsTable.seq))
-        .limit(Math.min(4 * limit, 2000))
-        .all();
-      const collapsed = collapseSettledToolRequests(rows).map(rowToItem).reverse();
-      return collapsed.slice(Math.max(0, collapsed.length - limit));
-    });
+  async tail(orgId: string, threadId: string, limit: number): Promise<ManagerThreadTailItem[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = (await kyselyExecutorFor(orgId, session)
+      .selectFrom('run_events')
+      .select(TAIL_COLUMNS)
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .where('type', 'not in', [...STREAM_DELTA_EVENT_TYPES])
+      .orderBy('timestamp', 'desc')
+      .orderBy('seq', 'desc')
+      .limit(Math.min(4 * limit, 2000))
+      .execute()) as TailRow[];
+    const collapsed = collapseSettledToolRequests(rows).map(rowToItem).reverse();
+    return collapsed.slice(Math.max(0, collapsed.length - limit));
   }
 }
 
 const TOOL_EVENT_TYPE = 'tool';
 const SETTLED_TOOL_PHASES: readonly string[] = ['completed', 'failed'];
 
-function collapseSettledToolRequests(rows: RunEventRow[]): RunEventRow[] {
+function collapseSettledToolRequests(rows: TailRow[]): TailRow[] {
   const settled = new Set<string>();
   for (const row of rows) {
     if (row.type !== TOOL_EVENT_TYPE) {
@@ -49,7 +65,7 @@ function collapseSettledToolRequests(rows: RunEventRow[]): RunEventRow[] {
     }
     const meta = metaOf(row);
     const phase = typeof meta?.phase === 'string' ? meta.phase : '';
-    const key = meta === null ? null : toolCallKey(row.runId, meta);
+    const key = meta === null ? null : toolCallKey(row.run_id, meta);
     if (key !== null && SETTLED_TOOL_PHASES.includes(phase)) {
       settled.add(key);
     }
@@ -69,12 +85,12 @@ function collapseSettledToolRequests(rows: RunEventRow[]): RunEventRow[] {
     if (SETTLED_TOOL_PHASES.includes(phase)) {
       return true;
     }
-    const key = meta === null ? null : toolCallKey(row.runId, meta);
+    const key = meta === null ? null : toolCallKey(row.run_id, meta);
     return key === null || !settled.has(key);
   });
 }
 
-function metaOf(row: RunEventRow): Record<string, unknown> | null {
+function metaOf(row: TailRow): Record<string, unknown> | null {
   try {
     return row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : null;
   } catch {
@@ -87,13 +103,22 @@ function toolCallKey(runId: string | null, meta: Record<string, unknown>): strin
   return typeof id === 'string' && id !== '' ? `${runId ?? ''}:${id}` : null;
 }
 
-function rowToItem(row: RunEventRow): ManagerThreadTailItem {
+function rowToItem(row: TailRow): ManagerThreadTailItem {
   return {
-    seq: row.seq ?? row.threadSeq,
-    runId: row.runId ?? '',
+    seq: row.seq ?? row.thread_seq,
+    runId: row.run_id ?? '',
     kind: row.type,
     at: new Date(row.timestamp).toISOString(),
-    preview: previewOf(rowToEvent(row)),
+    preview: previewOf(
+      rowToEvent({
+        metadata: row.metadata,
+        type: row.type,
+        seq: row.seq,
+        runId: row.run_id,
+        threadSeq: row.thread_seq,
+        conversational: row.conversational,
+      }),
+    ),
   };
 }
 

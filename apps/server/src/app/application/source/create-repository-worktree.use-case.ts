@@ -159,7 +159,7 @@ export class CreateRepositoryWorktreeUseCase {
       createBranch: input.createBranch === true,
       ...(input.from ? { from: input.from } : {}),
     };
-    this.commands.enqueue(input.orgId, input.hostId, command);
+    await this.commands.enqueue(input.orgId, input.hostId, command);
     await this.hub.routeCommand(input.hostId, command);
     return toPublicWorktree(creating, null);
   }

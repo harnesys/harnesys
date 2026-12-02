@@ -11,7 +11,7 @@ export class RevokeInviteUseCase {
     private readonly store: OrgMachineStore,
   ) {}
 
-  execute(orgId: string, inviteId: string): void {
+  async execute(orgId: string, inviteId: string): Promise<void> {
     const entry = this.store.get(orgId);
     if (!entry) {
       throw new OrgNotFoundException(orgId);
@@ -19,7 +19,7 @@ export class RevokeInviteUseCase {
     if (entry.role !== 'relay') {
       throw new NotRelayOrgException(orgId);
     }
-    if (!this.invites.revoke(orgId, inviteId, new Date().toISOString())) {
+    if (!(await this.invites.revoke(orgId, inviteId, new Date().toISOString()))) {
       throw new InviteNotFoundException(inviteId);
     }
   }

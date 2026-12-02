@@ -172,17 +172,17 @@ export class FleetController {
   }
 
   @Get('invites')
-  invites(@OrgIdHeader() orgId: string): ActiveInvite[] {
-    return this.listInvites.execute(orgId);
+  async invites(@OrgIdHeader() orgId: string): Promise<ActiveInvite[]> {
+    return await this.listInvites.execute(orgId);
   }
 
   @Post('invites')
   @HttpCode(201)
-  createInvite(
+  async createInvite(
     @OrgIdHeader() orgId: string,
     @Body(IssueInviteBodySchema) body: IssueInviteBody,
-  ): IssuedInvite {
-    return this.issueInvite.execute({
+  ): Promise<IssuedInvite> {
+    return await this.issueInvite.execute({
       orgId,
       nodeName: body.nodeName,
       ttlMin: body.ttlMin,
@@ -191,8 +191,8 @@ export class FleetController {
 
   @Delete('invites/:id')
   @HttpCode(204)
-  removeInvite(@OrgIdHeader() orgId: string, @Param('id') id: string): void {
-    this.revokeInvite.execute(orgId, id);
+  async removeInvite(@OrgIdHeader() orgId: string, @Param('id') id: string): Promise<void> {
+    await this.revokeInvite.execute(orgId, id);
   }
 
   @Public()

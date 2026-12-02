@@ -20,11 +20,11 @@ export interface ListPlacementQueueRequest {
 export class ListPlacementQueueUseCase {
   constructor(private readonly pending: PendingPlacementPort) {}
 
-  execute(request: ListPlacementQueueRequest): PlacementQueueResponse {
+  async execute(request: ListPlacementQueueRequest): Promise<PlacementQueueResponse> {
     const nowMs = Date.now();
     const rows = request.profileId
-      ? this.pending.listByProfile(request.orgId, request.profileId)
-      : this.pending.listByOrg(request.orgId);
+      ? await this.pending.listByProfile(request.orgId, request.profileId)
+      : await this.pending.listByOrg(request.orgId);
     const items = sortPendingPlacements(rows, nowMs).map((row) => toItem(row, nowMs));
     return { items };
   }

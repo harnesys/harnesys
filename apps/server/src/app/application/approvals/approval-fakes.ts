@@ -237,11 +237,19 @@ export class StubEventClaims extends EventClaimPort {
 }
 
 export class StubNodeCommands extends NodeCommandQueuePort {
-  enqueue(): void {}
+  async enqueue(): Promise<void> {}
 
-  list(): [] {
+  async list(): Promise<[]> {
     return [];
   }
+
+  async claim(): Promise<null> {
+    return null;
+  }
+
+  async complete(): Promise<void> {}
+
+  async release(): Promise<void> {}
 
   async remove(): Promise<void> {}
 

@@ -64,7 +64,7 @@ async function enrichNode(input: EnrichNodeInput): Promise<FleetNode> {
     status: node.status,
     peerConnected: hub.hasPeer(node.id),
     targetRevision,
-    ack: snapshotAcks.find(orgId, node.id),
+    ack: await snapshotAcks.find(orgId, node.id),
   });
   return {
     ...node,

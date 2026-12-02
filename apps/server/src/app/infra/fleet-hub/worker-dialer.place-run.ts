@@ -8,14 +8,14 @@ import type { DialerSession } from './worker-dialer.session.ts';
 import { fetchRunAttachments, persistRunEventBatch } from './worker-dialer.sync.ts';
 import type { WorkerWorkExecutor } from './worker-work-executor.ts';
 
-export function placeWorkerRun(input: {
+export async function placeWorkerRun(input: {
   session: DialerSession;
   envelope: TaskEnvelope;
   log: Logger;
   workExecutor: WorkerWorkExecutor;
   pendingEvents: PendingRunEventPort;
   layout: HostFsLayoutPort;
-}): void {
+}): Promise<void> {
   if (!input.session.snapshotReady) {
     const pending = input.session.pendingPlaces;
     const without = pending.filter((item) => item.runId !== input.envelope.runId);
@@ -31,16 +31,16 @@ export function placeWorkerRun(input: {
     { orgId: input.session.identity.orgId, runId: input.envelope.runId },
     'received RUN_PLACE',
   );
-  input.workExecutor.place(buildPlaceInput(input, input.envelope));
+  await input.workExecutor.place(buildPlaceInput(input, input.envelope));
 }
 
-export function flushDeferredPlaces(input: {
+export async function flushDeferredPlaces(input: {
   session: DialerSession;
   log: Logger;
   workExecutor: WorkerWorkExecutor;
   pendingEvents: PendingRunEventPort;
   layout: HostFsLayoutPort;
-}): void {
+}): Promise<void> {
   if (!input.session.snapshotReady || input.session.pendingPlaces.length === 0) {
     return;
   }
@@ -51,7 +51,7 @@ export function flushDeferredPlaces(input: {
       { orgId: input.session.identity.orgId, runId: envelope.runId },
       'flushing deferred RUN_PLACE',
     );
-    input.workExecutor.place(buildPlaceInput(input, envelope));
+    await input.workExecutor.place(buildPlaceInput(input, envelope));
   }
 }
 
@@ -74,7 +74,7 @@ function buildPlaceInput(
       }
     },
     persistEvents: (events: SessionEvent[]) => {
-      persistRunEventBatch({
+      void persistRunEventBatch({
         pending: input.pendingEvents,
         orgId: input.session.identity.orgId,
         runId: envelope.runId,

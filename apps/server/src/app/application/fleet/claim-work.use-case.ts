@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException, Injectable, UnauthorizedException } from '@harnesys/brix';
 import type { ClaimWorkBody, ClaimWorkResponse, TaskEnvelope } from '@harnesys/contracts';
-import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
+import { EventClaimPort, type EventClaimRecord } from '../../domain/fleet/event-claim.port.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
@@ -39,26 +39,37 @@ export class ClaimWorkUseCase {
       throw new ForbiddenException('work.claim action is required for nodes');
     }
     const now = new Date().toISOString();
-    const queued = this.commands.list(input.orgId, row.id);
+    const queued = await this.commands.list(input.orgId, row.id);
     for (const item of queued) {
       if (item.command.type !== 'RUN_PLACE') {
         continue;
       }
-      const envelope = item.command.envelope;
+      const command = await this.commands.claim(input.orgId, row.id, item.id);
+      if (command === null || command.type !== 'RUN_PLACE') {
+        continue;
+      }
+      const envelope = command.envelope;
       const leaseUntil = new Date(Date.now() + WORK_CLAIM_LEASE_SEC * 1000).toISOString();
-      const claimed = await this.claims.grant({
-        orgId: input.orgId,
-        runId: envelope.runId,
-        nodeId: row.id,
-        leaseEpoch: envelope.leaseEpoch,
-        leaseUntil,
-        token: randomUUID(),
-      });
+      let claimed: EventClaimRecord | null;
+      try {
+        claimed = await this.claims.grant({
+          orgId: input.orgId,
+          runId: envelope.runId,
+          nodeId: row.id,
+          leaseEpoch: envelope.leaseEpoch,
+          leaseUntil,
+          token: randomUUID(),
+        });
+      } catch (error) {
+        await this.commands.release(input.orgId, item.id);
+        throw error;
+      }
       if (!claimed) {
+        await this.commands.release(input.orgId, item.id);
         continue;
       }
       this.events.emit(input.orgId);
-      this.commands.remove(input.orgId, item.id);
+      await this.commands.complete(input.orgId, item.id);
       const next: TaskEnvelope = {
         ...envelope,
         expiresAt: leaseUntil,

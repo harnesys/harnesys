@@ -42,9 +42,9 @@ export class CancelRunUseCase {
     if (!rec || rec.threadId !== request.threadId) {
       throw new ThreadNotFoundException(request.runId);
     }
-    const hadPending = this.pending.findByRun(request.orgId, request.runId) !== null;
+    const hadPending = (await this.pending.findByRun(request.orgId, request.runId)) !== null;
     if (hadPending) {
-      this.pending.remove(request.orgId, request.runId);
+      await this.pending.remove(request.orgId, request.runId);
     }
     await this.queueWorkerCancel(request.orgId, request.runId);
     const result = await this.executor.cancel(request.orgId, request.runId);
@@ -71,6 +71,6 @@ export class CancelRunUseCase {
     if (!claim || claim.doneAt !== null || claim.leaseUntil <= now) {
       return;
     }
-    this.commands.enqueue(orgId, claim.nodeId, { type: 'WORK_CANCEL', runId });
+    await this.commands.enqueue(orgId, claim.nodeId, { type: 'WORK_CANCEL', runId });
   }
 }

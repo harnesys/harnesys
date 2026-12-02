@@ -7,9 +7,9 @@ export interface ReplicaApplyResult {
 }
 
 export abstract class OrgExecutionReplicaPort {
-  abstract apply(orgId: string, snapshot: OrgExecutionSnapshot): ReplicaApplyResult;
-  abstract get(orgId: string): OrgExecutionSnapshot | null;
-  abstract acceptedRevision(orgId: string): number | null;
-  abstract isCompatible(orgId: string): boolean;
-  abstract isReadyForRevision(orgId: string, configRevision: number): boolean;
+  abstract apply(orgId: string, snapshot: OrgExecutionSnapshot): Promise<ReplicaApplyResult>;
+  abstract get(orgId: string): Promise<OrgExecutionSnapshot | null>;
+  abstract acceptedRevision(orgId: string): Promise<number | null>;
+  abstract isCompatible(orgId: string): Promise<boolean>;
+  abstract isReadyForRevision(orgId: string, configRevision: number): Promise<boolean>;
 }
