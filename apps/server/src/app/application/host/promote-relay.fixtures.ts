@@ -280,9 +280,6 @@ export class FakeStorage extends DeploymentStoragePort {
   mode(): StorageMode {
     return this.value;
   }
-  sqliteAvailable(): boolean {
-    return this.value === 'sqlite';
-  }
 }
 
 export class FakeTransactions extends OrgTransactionPort {

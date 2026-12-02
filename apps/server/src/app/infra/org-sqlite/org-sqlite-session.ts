@@ -131,7 +131,7 @@ function isTearingDown(layout: HostFsLayoutPort, orgId: string): boolean {
 }
 
 export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
-  assertSqliteStorage('Org data', orgId);
+  assertSqliteStorage('The org.db file', orgId);
   if (isTearingDown(layout, orgId)) {
     throw new OrgTeardownInProgressError(orgId);
   }
@@ -150,7 +150,7 @@ export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSql
 }
 
 export function openOrgSqlite(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
-  assertSqliteStorage('Org data', orgId);
+  assertSqliteStorage('The org.db file', orgId);
   activeOrgTransaction(orgId);
   requireNoAccessorScope(orgId);
   return orgSqliteHandle(layout, orgId);
@@ -168,7 +168,7 @@ export function withOrgSqlite<T>(
   orgId: string,
   fn: (db: OrgSqliteDb) => T,
 ): T {
-  assertSqliteStorage('Org data', orgId);
+  assertSqliteStorage('The org.db file', orgId);
   return fn(openOrgSqlite(layout, orgId).db);
 }
 
@@ -192,7 +192,7 @@ export async function withOrgSqliteAsync<T>(
   orgId: string,
   fn: (db: OrgSqliteDb) => T,
 ): Promise<T> {
-  assertSqliteStorage('Org data', orgId);
+  assertSqliteStorage('The org.db file', orgId);
   const ambient = currentTransactionScope();
   if (ambient !== undefined) {
     if (ambient.orgId !== orgId) {

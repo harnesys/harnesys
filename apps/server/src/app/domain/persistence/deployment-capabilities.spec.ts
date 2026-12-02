@@ -11,14 +11,16 @@ describe('deployment capabilities', () => {
     expect(capabilities.groups.map((group) => group.id)).toContain('org-data');
   });
 
-  test('postgres mode names the unconverted org domains as unsupported', () => {
+  test('postgres mode reports every feature group as available', () => {
     const capabilities = describeDeploymentCapabilities('postgres');
 
     expect(capabilities.storageMode).toBe('postgres');
-    expect(capabilities.groups.length).toBeGreaterThan(0);
+    expect(capabilities.groups).toHaveLength(4);
+    expect(capabilities.groups.every((group) => group.status === 'available')).toBe(true);
     const orgData = capabilities.groups.find((group) => group.id === 'org-data');
-    expect(orgData?.status).toBe('unsupported');
-    expect(orgData?.detail).toContain('SQLite');
+    expect(orgData?.status).toBe('available');
+    expect(orgData?.detail).toContain('Postgres');
+    expect(orgData?.detail).toContain('data.db');
     const identity = capabilities.groups.find((group) => group.id === 'identity');
     expect(identity?.status).toBe('available');
     const machine = capabilities.groups.find((group) => group.id === 'machine-settings');

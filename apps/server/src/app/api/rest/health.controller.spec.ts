@@ -12,10 +12,6 @@ class FixedStorage extends DeploymentStoragePort {
   mode(): StorageMode {
     return this.fixed;
   }
-
-  sqliteAvailable(): boolean {
-    return this.fixed === 'sqlite';
-  }
 }
 
 function healthFor(mode: StorageMode): HealthController {
@@ -32,13 +28,18 @@ describe('HealthController deployment capabilities', () => {
     expect(body.storage.groups.every((group) => group.status === 'available')).toBe(true);
   });
 
-  test('reports postgres storage with the unsupported org-data group', () => {
+  test('reports postgres storage with org data available', () => {
     const body = healthFor('postgres').check();
 
     expect(body.storage.storageMode).toBe('postgres');
     expect(body.storage.groups.length).toBeGreaterThan(0);
+    expect(body.storage.groups.every((group) => group.status === 'available')).toBe(true);
     expect(body.storage.groups).toContainEqual(
-      expect.objectContaining({ id: 'org-data', status: 'unsupported' }),
+      expect.objectContaining({
+        id: 'org-data',
+        status: 'available',
+        detail: expect.stringContaining('Postgres'),
+      }),
     );
     expect(body.storage.groups).toContainEqual(
       expect.objectContaining({ id: 'identity', status: 'available' }),

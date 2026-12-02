@@ -7,8 +7,4 @@ export class DeploymentStorageAdapter extends DeploymentStoragePort {
   mode(): StorageMode {
     return currentStorageMode();
   }
-
-  sqliteAvailable(): boolean {
-    return currentStorageMode() === 'sqlite';
-  }
 }

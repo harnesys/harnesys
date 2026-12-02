@@ -425,12 +425,14 @@ domains. A half-converted tree stays correct because the sync accessor is still 
 |---|---|---|
 | 1 | org tables, identity tables | Required |
 | 2 | machine tables (presets, eula, plugin catalog, settings), secrets | Required: the Postgres container is stateless |
-| 3 | addon `data.db`, per-source databases, knowledge FTS and vectors, memory | Deferred to P6; until then file-backed on a volume and gated with an explicit "not available on this deployment" error |
+| 3 | add-on `data.db`, per-source databases, knowledge FTS and vectors, memory | Knowledge and memory moved to Postgres in P4.2e (11.28, 11.29). Add-on `data.db` stays a per-integration SQLite file on the `/data` volume and is available in the Postgres release; no org-data 503 gate remains (11.30). |
 
-The target state is every store in the database. Tier 3 is the remainder: each add-on schema and each
-per-source database becomes tables keyed by `org_id`, FTS becomes `tsvector`, vectors become
-`pgvector`, memory becomes rows. Until P6 those paths stay file-backed and fail with an actionable
-message on Postgres, never with an empty result.
+The target state is every store in the database. Knowledge and memory are now Postgres tables with
+`tsvector` and pgvector (11.28, 11.29). The remaining Tier 3 store is the per-integration add-on
+`data.db`, a SQLite file at `HARNESYS_HOME/data/orgs/<orgId>/addons/<addonId>/data.db`; it is
+available in both storage modes, requires the persistent `/data` volume in a container deployment,
+and is not included in `pg_dump`. P6, if scheduled, moves add-on data into tables keyed by `org_id`; until then
+the file is a supported store, not an unavailable feature.
 
 ## 8. Capability parity
 
@@ -1528,6 +1530,9 @@ skipped-workspace note. SQLite gates: `bun test` 3844 pass, 63 skip, 0 fail with
 login. `scripts/p2-bench.ts --minutes 1 --agents 10`: `append` p95 10.874 ms (< 11.4), event-loop
 p99 5.046 ms (< 10), zero rejected appends, 23,098 events sent = returned = rows, integrity ok.
 
+Superseded: `EnsureWorkspaceUseCase` runs on Postgres since 11.24a, and the `org-data` capability
+is available since 11.30. The smoke above records the E2 state, not the release contract.
+
 ### 11.23 E3: Postgres scale bench
 
 `scripts/p3-bench.ts` measures the converted run, thread, claim, and queue path on Postgres with the
@@ -1736,17 +1741,18 @@ the event table (a schema/product decision), or more replicas so each process ow
 A larger in-process pool does not help; at 100 agents the host run stays inside the 20 ms target
 with the six-lane cap and the insert cost is the floor.
 
-P4 remains: issues, knowledge, addons, memory, sources, the agent registry writes, the plan
+At E3, P4 remained: issues, knowledge, addons, memory, sources, the agent registry writes, the plan
 endpoints, group mentions, the run-event prepare hooks (usage pricing and compaction cursor lookup),
-and the top-level Drizzle transactions in approvals, permission rules, and the board are still
-SQLite-backed. E2 gates them with `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` in postgres mode and
-`/health` reports `org-data: unsupported` until they move. E3 changes no provider wiring, gate, or
-cutover script.
+and the top-level Drizzle transactions in approvals, permission rules, and the board were still
+SQLite-backed. E2 gated them with `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` in postgres mode and
+`/health` reported `org-data: unsupported` until they moved. The domains landed in 11.24-11.29;
+the gate is removed in 11.30.
 
 Cutover stays the section 10.1/10.2/16 sequence: clean deploy, export `org.db`, create the admin
 account and the org with the same id, run `scripts/oneoff/restore-org-sqlite.ts`, re-enter
-integration secrets, and re-enroll workers. It is blocked on P4 because a Postgres deployment cannot serve the
-gated domains yet. The old SQLite volume and image remain the rollback.
+integration secrets, and re-enroll workers. P4 is complete, so the Postgres release serves the org
+data domains; 11.30 records the release behavior. The old SQLite volume and image remain the
+rollback.
 
 ### 11.24 P4.2b: agents and departments on Kysely
 
@@ -1851,8 +1857,9 @@ table. The Postgres integration specs leave no rows after cleanup; the dedicated
 - A desktop org exported and imported into an empty Postgres instance with the one-off
   `scripts/oneoff/restore-org-sqlite.ts` passes the checksum report, and the reindex job rebuilds FTS
   and vectors.
-- No file-backed store remains in the Postgres deployment except attachments, workspaces, skills,
-  and toolchains under `/data`; Tier 3 tables land in P6.
+- No file-backed org store remains in the Postgres deployment except add-on `data.db`,
+  attachments, workspaces, skills, and toolchains under `/data`; add-on data moves in P6 if
+  scheduled.
 - Transaction isolation: two concurrent `@Transactional` calls for the same org commit separately,
   and a transaction opened for org A never reuses a handle for org B (both specs run on SQLite and
   Postgres).
@@ -1869,7 +1876,7 @@ table. The Postgres integration specs leave no rows after cleanup; the dedicated
 | Bun worker adds async complexity | Only after phase 0 measurement proves it is needed. |
 | Postgres semantics differ (case folding, JSON, locking) | `OrgDB` uses snake_case identifiers; JSON filters stay in adapters; transactions tested on both. |
 | Two query layers during P2-P4 | Each domain is moved in one phase with deletion of its Drizzle code in the same change. |
-| Addon data stays SQLite in the enterprise image | Documented in the deployment guide; volume required; gate message names the feature. |
+| Addon data stays SQLite in the enterprise image | Documented in the deployment guide; the `/data` volume is required and backed up with `pg_dump`; add-on data is available, not gated (11.30). |
 | pgvector missing or extension creation denied | Provider reports the capability; vector search returns `FeatureUnavailable` with remediation; text search unaffected. |
 | Cutover with in-flight runs | Export refuses while a lease is active; drain step precedes export (section 10). |
 | Two artifacts drift (desktop and server features) | One code path, same migrations ledger, capability flags instead of build-specific branches. |
@@ -1895,14 +1902,19 @@ Decided:
 - Query layer: option B, Kysely with one implementation. Option A was rejected because it duplicates
   1087 query sites and permanent drift outweighs the per-dialect freedom (section 3).
 
-- Postgres scope: Tier 1 and Tier 2 in the first build; Tier 3 (addon data, per-source databases,
-  knowledge FTS and vectors, memory) moves to the database in P6, file-backed until then.
+- Postgres scope: Tier 1, Tier 2, and the org data domains are in the Postgres release; knowledge
+  and memory joined them in P4.2e. The only remaining file-backed org store is add-on `data.db` on
+  the persistent `/data` volume; it is available, is backed up with the volume rather than
+  `pg_dump`, and moving it into Postgres is the open P6 item.
+- No org-data 503 gate remains in either storage mode. Deployment capabilities report `org-data`
+  available on Postgres; the only 503 guard left is the internal refusal to open SQLite database
+  files when the deployment runs on Postgres (11.30).
 - Cutover: a clean deploy plus a one-off `scripts/oneoff/restore-org-sqlite.ts` run against the
   exported `org.db`; nothing of it ships in the app, and there is no in-place migration tool.
 
 Open:
 
-1. Which Tier 3 store moves first in P6.
+1. Whether add-on `data.db` moves into Postgres in P6.
 
 ## 15. Scaling: hundreds of agents
 
@@ -2272,5 +2284,46 @@ Tests: `memory-adapters.postgres.integration.spec.ts` covers pins, facts, traces
 consolidation, reflection, promotion decisions, cross-org ids, and the absence of `org.db`.
 `memory-after-run.postgres.integration.spec.ts` drives a real completed run through
 `createOrgRunStores` and asserts a Postgres consolidation cursor. The SQLite store and pack-port
-specs run unchanged against the provider. Routes stay behind the E2 gate until deployment
-capabilities flip.
+specs run unchanged against the provider. Routes are wired on both dialects; the deployment
+capability flip is section 11.30.
+
+### 11.30 Release: org data on Postgres and add-on `data.db` on the volume
+
+`describeDeploymentCapabilities` reports `org-data` as `available` in both storage modes. On
+Postgres the detail names the Postgres org tables and the add-on `data.db` files on the host data
+directory; `/api/health` returns `storageMode: postgres` with all four groups available and no
+`unsupported` org-data entry. SQLite reports the same statuses with its file-backed detail.
+
+The E2 blanket gate is gone for org data. Every org route reads the provider selected at boot
+(`PostgresPersistenceProvider` in Postgres mode, `SqlitePersistenceProvider` in SQLite mode); no
+route calls the SQLite session accessors in Postgres mode. The `assertSqliteStorage` guard remains
+only at those SQLite file accessors (`org-sqlite-session.ts`, `identity-sqlite-session.ts`,
+`machine-sqlite-session.ts`, `SqlitePersistenceProvider`, and the `org.db` relay byte transfer). It
+throws `UNSUPPORTED_ON_THIS_DEPLOYMENT` (503) with a message that names the SQLite file; it is a
+safety error for a path that explicitly reads a SQLite file, not a domain availability statement.
+`DeploymentStoragePort.sqliteAvailable()` was removed because no consumer used it.
+
+`org.db` is never created in Postgres mode. The logical export/import path (section 10.1) builds and
+reads the SQLite artifact from Postgres rows; relay promotion uses the logical `org-data.tgz` path
+instead of byte-copying `org.db`. The public `GET /api/fleet/promote/:token/org.db` route is the
+only user-visible path that can surface the SQLite-file guard on Postgres; the Postgres promotion
+flow never requests it.
+
+Add-on data: each installed integration keeps its own SQLite `data.db` at
+`HARNESYS_HOME/data/orgs/<orgId>/addons/<addonId>/data.db` (with WAL sidecars and its `files/` and
+`logs/` directories next to it). The file is created on first use, is available on both storage
+modes, and is not part of the Postgres org tables. In the compose bundle `HARNESYS_HOME` is `/data`
+on the `harnesys-data` volume (`deploy/docker-compose.yml`); an external Postgres or host install
+must keep that directory on a persistent volume. Back up the volume together with `pg_dump`: a
+database dump alone does not contain add-on `data.db`, and deleting the volume deletes add-on data.
+P6 remains the only possible move of add-on data into Postgres tables.
+
+Fresh-DB acceptance (2026-12-02): dropped and recreated `harnesys_accept` on the dev Postgres
+(`127.0.0.1:55432`), then booted `apps/server` with `SERVER_PORT=48043`, a temporary
+`HARNESYS_HOME`, and that database URL. `/api/health` returned 200 with `storageMode: postgres` and
+all four groups `available`; the org migration ledger has 40 rows covering `0001`-`0041` except
+`0012` (the machine migration number), identity has 2 rows, machine has 1, and the database has 113
+public tables. The temporary home contains no `*.db`, `-wal`, or `-shm` file. The full Postgres
+suite passed 4143 tests, 0 fail, 680 files; the SQLite suite without `DATABASE_URL` passed 3965,
+214 skip, 0 fail, 680 files. `bun run --cwd apps/server typecheck` passes; `biome check .` reports
+only the five pre-existing warnings outside this change.

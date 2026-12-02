@@ -25,7 +25,7 @@ export class SqlitePersistenceProvider
   }
 
   override async openOrg(orgId: string): Promise<SqliteOrgSession> {
-    assertSqliteStorage('Org data', orgId);
+    assertSqliteStorage('The org.db file', orgId);
     const handle = orgSqliteHandle(this.layout, orgId);
     return {
       orgId,
@@ -40,7 +40,7 @@ export class SqlitePersistenceProvider
   }
 
   async openIdentity(): Promise<IdentitySession> {
-    assertSqliteStorage('The identity store');
+    assertSqliteStorage('The identity.db file');
     const handle = identitySqliteHandle(this.layout);
     return {
       dialect: 'sqlite',
@@ -49,7 +49,7 @@ export class SqlitePersistenceProvider
   }
 
   async openMachine(): Promise<MachineSession> {
-    assertSqliteStorage('The machine store');
+    assertSqliteStorage('The machine.db file');
     return machineSqliteHandle(this.layout).session;
   }
 }

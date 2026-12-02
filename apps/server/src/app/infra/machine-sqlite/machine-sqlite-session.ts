@@ -15,7 +15,7 @@ export interface MachineSqliteHandle {
 const machineHandles = new Map<string, MachineSqliteHandle>();
 
 export function machineSqliteHandle(layout: HostFsLayoutPort): MachineSqliteHandle {
-  assertSqliteStorage('The machine store');
+  assertSqliteStorage('The machine.db file');
   layout.ensureHome();
   const path = layout.machineDbPath();
   const cached = machineHandles.get(path);

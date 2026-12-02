@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import { AppConfigSchema } from '../../../config.schema.ts';
 import { EnsureWorkspaceUseCase } from '../../application/source/ensure-workspace.use-case.ts';
 import { ListSourcesUseCase } from '../../application/source/list-sources.use-case.ts';
 import { SourceViewMapper } from '../../application/source/source-view.mapper.ts';
+import { describeDeploymentCapabilities } from '../../domain/persistence/deployment-capabilities.ts';
 import { UnsupportedOnThisDeploymentException } from '../../domain/persistence/storage-mode.error.ts';
 import { bindStorageMode, unbindStorageMode } from '../../domain/persistence/storage-mode.ts';
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
@@ -27,12 +28,21 @@ import {
   withOrgSqlite,
   withOrgSqliteAsync,
 } from '../org-sqlite/org-sqlite-session.ts';
+import { PostgresPersistenceProvider } from '../persistence/postgres/postgres-persistence-provider.ts';
+import {
+  DATABASE_URL,
+  postgresConfig,
+  RUN_POSTGRES,
+  uniqueId,
+} from '../persistence/postgres/postgres-run-path.fixture.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { SourceMaterializationAdapter } from '../source/source-materialization.adapter.ts';
 import { SourceRegistryAdapter } from '../source/source-registry.adapter.ts';
 
 const ORG_ID = 'org-postgres-gate';
+const describePostgres = RUN_POSTGRES ? describe : describe.skip;
 
 function configAt(home: string): AppConfig {
   return AppConfigSchema.parse({
@@ -51,7 +61,19 @@ function capture(work: () => unknown): unknown {
   }
 }
 
-describe('SQLite access on a postgres deployment', () => {
+describe('deployment capabilities in postgres mode', () => {
+  test('org data is available and stored in Postgres', () => {
+    const capabilities = describeDeploymentCapabilities('postgres');
+
+    const orgData = capabilities.groups.find((group) => group.id === 'org-data');
+    expect(orgData).toEqual(expect.objectContaining({ id: 'org-data', status: 'available' }));
+    expect(orgData?.detail).toContain('Postgres');
+    expect(orgData?.detail).toContain('data.db');
+    expect(capabilities.groups.every((group) => group.status === 'available')).toBe(true);
+  });
+});
+
+describe('SQLite file access on a postgres deployment', () => {
   let home: string;
   let layout: HostFsLayoutAdapter;
   let logger: RecordingLogger;
@@ -70,7 +92,7 @@ describe('SQLite access on a postgres deployment', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test('org, identity and machine accessors fail with the gate and create no database files', async () => {
+  test('org, identity and machine accessors are refused and create no database files', async () => {
     const errors = [
       capture(() => orgSqliteHandle(layout, ORG_ID)),
       capture(() => openOrgSqlite(layout, ORG_ID)),
@@ -87,9 +109,18 @@ describe('SQLite access on a postgres deployment', () => {
       }
       expect(error.errorCode).toBe('UNSUPPORTED_ON_THIS_DEPLOYMENT');
       expect(error.status).toBe(503);
+      expect(error.message).toContain('SQLite-backed');
       expect(error.message.length).toBeGreaterThan(0);
     }
-    expectDBFilesAbsent(layout, home);
+
+    const response = new DefaultErrorFilter(logger).map(errors[0], {
+      path: '/api/fleet/promote/promote-token/org.db',
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.errorCode).toBe('UNSUPPORTED_ON_THIS_DEPLOYMENT');
+    expect(response.path).toBe('/api/fleet/promote/promote-token/org.db');
+    expectDBFilesAbsent(layout, ORG_ID);
+    expect(existsSync(join(home, 'orgs', ORG_ID))).toBe(false);
   });
 
   test('the SQLite persistence provider refuses every session in postgres mode', async () => {
@@ -104,18 +135,53 @@ describe('SQLite access on a postgres deployment', () => {
     await expect(provider.openMachine()).rejects.toBeInstanceOf(
       UnsupportedOnThisDeploymentException,
     );
-    expectDBFilesAbsent(layout, home);
+    expectDBFilesAbsent(layout, ORG_ID);
+  });
+});
+
+describePostgres('org data route on a postgres deployment', () => {
+  let home: string;
+  let layout: HostFsLayoutAdapter;
+  let logger: RecordingLogger;
+  let provider: PostgresPersistenceProvider;
+  let orgId: string;
+
+  beforeAll(async () => {
+    bindStorageMode('postgres');
+    home = mkdtempSync(join(tmpdir(), 'harnesys-postgres-route-'));
+    layout = new HostFsLayoutAdapter(configAt(home));
+    logger = new RecordingLogger();
+    provider = new PostgresPersistenceProvider(postgresConfig(DATABASE_URL));
+    orgId = uniqueId('postgres-gate');
+    const session = await provider.openOrg(orgId);
+    await session.kysely
+      .insertInto('orgs')
+      .values({
+        id: orgId,
+        name: orgId,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .execute();
   });
 
-  test('the sources endpoint surfaces the gate as a 503 ErrorResponse', async () => {
+  afterAll(async () => {
+    const session = await provider.openOrg(orgId);
+    await session.kysely.deleteFrom('sources').where('org_id', '=', orgId).execute();
+    await session.kysely.deleteFrom('orgs').where('id', '=', orgId).execute();
+    await provider.onModuleDestroy();
+    unbindStorageMode();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  test('the sources use case returns the managed workspace instead of the 503 gate', async () => {
     const config = configAt(home);
     const machineConfig = new MachineConfigAdapter(layout, config);
-    const provider = new SqlitePersistenceProvider(layout);
     const sources = new SourceRegistryAdapter(provider, new OrgMachineStoreAdapter(layout), logger);
     const ensureWorkspace = new EnsureWorkspaceUseCase(
       layout,
       sources,
-      {} as never,
+      new SourceMaterializationAdapter(provider),
       machineConfig,
       new OrgTransactionStore(provider, logger),
     );
@@ -125,19 +191,15 @@ describe('SQLite access on a postgres deployment', () => {
       new SourceViewMapper(machineConfig),
     );
 
-    const error = await captureAsync(() =>
-      listSources.execute({ orgId: ORG_ID, surfaceHostId: null }),
-    );
-    expect(error).toBeInstanceOf(UnsupportedOnThisDeploymentException);
+    const response = await listSources.execute({ orgId, surfaceHostId: null });
 
-    const response = new DefaultErrorFilter(logger).map(error, {
-      path: `/api/orgs/${ORG_ID}/sources`,
+    expect(response.sources).toHaveLength(1);
+    expect(response.sources[0]).toMatchObject({
+      name: 'Workspace',
+      managed: true,
+      uiVisibility: 'org',
     });
-    expect(response.statusCode).toBe(503);
-    expect(response.errorCode).toBe('UNSUPPORTED_ON_THIS_DEPLOYMENT');
-    expect(response.message.length).toBeGreaterThan(0);
-    expect(response.path).toBe(`/api/orgs/${ORG_ID}/sources`);
-    expectDBFilesAbsent(layout, home);
+    expectDBFilesAbsent(layout, orgId);
   });
 });
 
@@ -150,12 +212,11 @@ async function captureAsync(work: () => Promise<unknown>): Promise<unknown> {
   }
 }
 
-function expectDBFilesAbsent(layout: HostFsLayoutAdapter, home: string): void {
-  const orgDb = layout.orgDbPath(ORG_ID);
+function expectDBFilesAbsent(layout: HostFsLayoutAdapter, orgId: string): void {
+  const orgDb = layout.orgDbPath(orgId);
   expect(existsSync(orgDb)).toBe(false);
   expect(existsSync(`${orgDb}-wal`)).toBe(false);
   expect(existsSync(`${orgDb}-shm`)).toBe(false);
   expect(existsSync(layout.identityDbPath())).toBe(false);
   expect(existsSync(layout.machineDbPath())).toBe(false);
-  expect(existsSync(join(home, 'orgs', ORG_ID))).toBe(false);
 }

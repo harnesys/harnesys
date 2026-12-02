@@ -227,7 +227,7 @@ export class NodeRepositoryAdapter extends NodeRepository {
   }
 
   async exportDbBytes(orgId: string): Promise<Uint8Array> {
-    assertSqliteStorage('Relay promotion', orgId);
+    assertSqliteStorage('The org.db relay transfer', orgId);
     const path = this.layout.orgDbPath(orgId);
     try {
       return new Uint8Array(readFileSync(path));
@@ -240,7 +240,7 @@ export class NodeRepositoryAdapter extends NodeRepository {
   }
 
   async importDbBytes(orgId: string, bytes: Uint8Array): Promise<void> {
-    assertSqliteStorage('Relay promotion', orgId);
+    assertSqliteStorage('The org.db relay transfer', orgId);
     this.layout.ensureOrgDir(orgId);
     const path = this.layout.orgDbPath(orgId);
     const tmp = `${path}.promote-tmp`;

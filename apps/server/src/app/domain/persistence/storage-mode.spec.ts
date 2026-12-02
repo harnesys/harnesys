@@ -17,14 +17,14 @@ describe('storage mode binding', () => {
   test('defaults to sqlite so the SQLite deployment keeps working unbound', () => {
     expect(DEFAULT_STORAGE_MODE).toBe('sqlite');
     expect(currentStorageMode()).toBe('sqlite');
-    expect(() => assertSqliteStorage('Org data', 'org-1')).not.toThrow();
+    expect(() => assertSqliteStorage('The org.db file', 'org-1')).not.toThrow();
   });
 
-  test('postgres mode rejects SQLite-backed access with a 503 contract', () => {
+  test('postgres mode rejects SQLite file access with a 503 contract', () => {
     bindStorageMode('postgres');
 
     expect(currentStorageMode()).toBe('postgres');
-    const error = capture(() => assertSqliteStorage('Org data', 'org-1'));
+    const error = capture(() => assertSqliteStorage('The org.db file', 'org-1'));
 
     expect(error).toBeInstanceOf(UnsupportedOnThisDeploymentException);
     if (!(error instanceof UnsupportedOnThisDeploymentException)) {
@@ -32,9 +32,10 @@ describe('storage mode binding', () => {
     }
     expect(error.errorCode).toBe('UNSUPPORTED_ON_THIS_DEPLOYMENT');
     expect(error.status).toBe(503);
-    expect(error.message).toContain('Org data for org org-1');
+    expect(error.message).toContain('The org.db file for org org-1');
+    expect(error.message).toContain('SQLite-backed');
     expect(error.message).toContain('STORAGE=sqlite');
-    expect(error.details).toEqual({ feature: 'Org data', orgId: 'org-1' });
+    expect(error.details).toEqual({ feature: 'The org.db file', orgId: 'org-1' });
   });
 
   test('binds the same mode twice and rejects a different one', () => {

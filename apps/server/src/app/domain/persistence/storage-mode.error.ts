@@ -6,7 +6,7 @@ export class UnsupportedOnThisDeploymentException extends DomainException {
     const scope = orgId === undefined ? feature : `${feature} for org ${orgId}`;
     super(
       'UNSUPPORTED_ON_THIS_DEPLOYMENT',
-      `${scope} is stored in SQLite and is not available on this deployment, which runs on Postgres. Use STORAGE=sqlite for a SQLite deployment, or wait until this domain is converted to Postgres.`,
+      `${scope} is SQLite-backed and is not available on this deployment, which runs on Postgres. Use STORAGE=sqlite when this path needs SQLite file storage.`,
       orgId === undefined ? { feature } : { feature, orgId },
       503,
     );

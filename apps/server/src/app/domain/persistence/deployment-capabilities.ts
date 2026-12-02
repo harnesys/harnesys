@@ -17,6 +17,12 @@ export interface DeploymentCapabilities {
 const ORG_DATA_TITLE =
   'Sources, workspaces, execution profiles, agents, knowledge, memory and add-ons';
 
+const ORG_DATA_DETAIL: Record<StorageMode, string> = {
+  sqlite: 'Stored in the per-org SQLite database.',
+  postgres:
+    'Stored in the Postgres org tables; per-integration add-on data.db files stay on the host data directory.',
+};
+
 export function describeDeploymentCapabilities(mode: StorageMode): DeploymentCapabilities {
   const postgres = mode === 'postgres';
   return {
@@ -42,20 +48,12 @@ export function describeDeploymentCapabilities(mode: StorageMode): DeploymentCap
         status: 'available',
         detail: postgres ? 'Stored in the Postgres machine tables.' : 'Stored in machine.db.',
       },
-      postgres
-        ? {
-            id: 'org-data',
-            title: ORG_DATA_TITLE,
-            status: 'unsupported',
-            detail:
-              'These domains still use the per-org SQLite database, which is not created in Postgres mode. Use STORAGE=sqlite for them, or wait until they are converted to Postgres.',
-          }
-        : {
-            id: 'org-data',
-            title: ORG_DATA_TITLE,
-            status: 'available',
-            detail: 'Stored in the per-org SQLite database.',
-          },
+      {
+        id: 'org-data',
+        title: ORG_DATA_TITLE,
+        status: 'available',
+        detail: ORG_DATA_DETAIL[mode],
+      },
     ],
   };
 }

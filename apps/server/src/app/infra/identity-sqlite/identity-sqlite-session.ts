@@ -37,7 +37,7 @@ function ensureIdentitySchemaOnce(sqlite: Database, path: string): void {
 }
 
 export function identitySqliteHandle(layout: HostFsLayoutPort): IdentitySqliteHandle {
-  assertSqliteStorage('The identity store');
+  assertSqliteStorage('The identity.db file');
   layout.ensureHome();
   const path = layout.identityDbPath();
   if (!existsSync(path)) {
