@@ -72,7 +72,7 @@ export async function handleAgentMentions(
   }
   const mentioned = resolveMentionedAgentIds(
     answer.text,
-    agentThreadMembers(deps, thread.id),
+    await agentThreadMembers(deps, thread.id),
   ).filter((agentId) => agentId !== sender.agentId);
   if (mentioned.length === 0) {
     return false;
@@ -98,11 +98,12 @@ export async function handleAgentMentions(
   return enqueued.itemIds.length > 0;
 }
 
-export function agentThreadMembers(
+export async function agentThreadMembers(
   deps: Pick<AgentMentionDeps, 'orgId' | 'threadAgents' | 'agents'>,
   threadId: string,
-): ResponderMember[] {
-  return deps.threadAgents.listByThread(deps.orgId, threadId).map((row) => ({
+): Promise<ResponderMember[]> {
+  const rows = await deps.threadAgents.listByThread(deps.orgId, threadId);
+  return rows.map((row) => ({
     id: row.agentId,
     name: deps.agents.findById(deps.orgId, row.agentId)?.name ?? row.agentId,
   }));

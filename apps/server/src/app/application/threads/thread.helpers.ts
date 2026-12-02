@@ -34,33 +34,32 @@ export async function insertAgentThread(
   agentId: string,
 ): Promise<ThreadRecord> {
   const thread = await deps.threads.insert(rec);
-  deps.threadAgents.ensure(rec.orgId, thread.id, agentId);
+  await deps.threadAgents.ensure(rec.orgId, thread.id, agentId);
   return thread;
 }
 
-export function membersOf(
+export async function membersOf(
   deps: ThreadSummaryDeps,
   orgId: string,
   threadId: string,
-): ThreadMember[] {
+): Promise<ThreadMember[]> {
   const agentNames = new Map(
     deps.agents.list(orgId).map((agent) => [agent.id, agent.name] as const),
   );
-  return deps.threadAgents
-    .listByThread(orgId, threadId)
-    .map((row) => ({ id: row.agentId, name: agentNames.get(row.agentId) ?? row.agentId }));
+  const rows = await deps.threadAgents.listByThread(orgId, threadId);
+  return rows.map((row) => ({ id: row.agentId, name: agentNames.get(row.agentId) ?? row.agentId }));
 }
 
-export function membersByThread(
+export async function membersByThread(
   deps: ThreadSummaryDeps,
   orgId: string,
   threadIds: string[],
-): Map<string, ThreadMember[]> {
+): Promise<Map<string, ThreadMember[]>> {
   const agentNames = new Map(
     deps.agents.list(orgId).map((agent) => [agent.id, agent.name] as const),
   );
   const out = new Map<string, ThreadMember[]>();
-  for (const row of deps.threadAgents.listByThreads(orgId, threadIds)) {
+  for (const row of await deps.threadAgents.listByThreads(orgId, threadIds)) {
     const list = out.get(row.threadId) ?? [];
     list.push({ id: row.agentId, name: agentNames.get(row.agentId) ?? row.agentId });
     out.set(row.threadId, list);
@@ -68,12 +67,12 @@ export function membersByThread(
   return out;
 }
 
-export function participantsOf(
+export async function participantsOf(
   deps: ThreadSummaryDeps,
   orgId: string,
   threadId: string,
-): ThreadParticipant[] {
-  return deps.participants.listByThread(orgId, threadId).map(toParticipant);
+): Promise<ThreadParticipant[]> {
+  return (await deps.participants.listByThread(orgId, threadId)).map(toParticipant);
 }
 
 export function toParticipant(record: ThreadParticipantRecord): ThreadParticipant {

@@ -4,15 +4,15 @@ import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-r
 export class MemoryThreadAgents implements ThreadAgentRepositoryPort {
   rows: ThreadAgentRecord[] = [];
 
-  listByThread(_orgId: string, threadId: string): ThreadAgentRecord[] {
+  async listByThread(_orgId: string, threadId: string): Promise<ThreadAgentRecord[]> {
     return this.rows.filter((row) => row.threadId === threadId);
   }
 
-  listByThreads(_orgId: string, threadIds: string[]): ThreadAgentRecord[] {
+  async listByThreads(_orgId: string, threadIds: string[]): Promise<ThreadAgentRecord[]> {
     return this.rows.filter((row) => threadIds.includes(row.threadId));
   }
 
-  ensure(_orgId: string, threadId: string, agentId: string): ThreadAgentRecord {
+  async ensure(_orgId: string, threadId: string, agentId: string): Promise<ThreadAgentRecord> {
     const found = this.rows.find((row) => row.threadId === threadId && row.agentId === agentId);
     if (found) {
       return found;
@@ -22,11 +22,11 @@ export class MemoryThreadAgents implements ThreadAgentRepositoryPort {
     return row;
   }
 
-  remove(_orgId: string, threadId: string, agentId: string): void {
+  async remove(_orgId: string, threadId: string, agentId: string): Promise<void> {
     this.rows = this.rows.filter((row) => !(row.threadId === threadId && row.agentId === agentId));
   }
 
-  listThreadIdsByAgent(_orgId: string, agentId: string): string[] {
+  async listThreadIdsByAgent(_orgId: string, agentId: string): Promise<string[]> {
     return this.rows.filter((row) => row.agentId === agentId).map((row) => row.threadId);
   }
 }

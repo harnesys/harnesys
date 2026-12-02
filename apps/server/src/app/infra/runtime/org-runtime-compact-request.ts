@@ -13,7 +13,7 @@ import type { CompactionChannel } from './org-runtime-compaction-channel.ts';
 export interface CompactRequestDeps {
   channel: CompactionChannel;
   lifecycle: Pick<RunLifecycleStore, 'activeByThread' | 'create'>;
-  threadAgentIds: (threadId: string) => string[];
+  threadAgentIds: (threadId: string) => Promise<string[]>;
   findThreadRecord: (threadId: string) => Promise<ThreadRecord | undefined>;
   agentNameOf: (agentId: string) => string | undefined;
   kick: () => void;
@@ -28,8 +28,8 @@ export function compactRequestDepsOf(
   return {
     channel,
     lifecycle,
-    threadAgentIds: (id) =>
-      deps.threadAgents.listByThread(deps.orgId, id).map((row) => row.agentId),
+    threadAgentIds: async (id) =>
+      (await deps.threadAgents.listByThread(deps.orgId, id)).map((row) => row.agentId),
     findThreadRecord: (id) => deps.threads.findById(deps.orgId, id),
     agentNameOf: (agentId) => deps.agents.findById(deps.orgId, agentId)?.name,
     kick,
@@ -66,7 +66,7 @@ async function createCompactRun(deps: CompactRequestDeps, threadId: string): Pro
   if (!thread) {
     throw new ThreadNotFoundException(threadId);
   }
-  const agentId = primaryAgentIdOf(thread, deps.threadAgentIds(threadId));
+  const agentId = primaryAgentIdOf(thread, await deps.threadAgentIds(threadId));
   if (!agentId) {
     throw new ThreadNotFoundException(threadId);
   }

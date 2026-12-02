@@ -96,8 +96,8 @@ export class UpdateThreadBindingUseCase {
     };
     return toThreadSummary({
       thread: updated,
-      members: membersOf(deps, request.orgId, updated.id),
-      participants: participantsOf(deps, request.orgId, updated.id),
+      members: await membersOf(deps, request.orgId, updated.id),
+      participants: await participantsOf(deps, request.orgId, updated.id),
       active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
       bindingLocked: locked,
     });

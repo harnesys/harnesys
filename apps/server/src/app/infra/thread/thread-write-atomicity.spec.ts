@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunAcceptedResponse } from '@harnesys/contracts';
 import { FireIssueUseCase } from '../../application/issues/fire-issue.use-case.ts';
+import { MemoryAgents, memoryAgent } from '../../application/threads/agent.fakes.ts';
 import { CreateThreadUseCase } from '../../application/threads/create-thread.use-case.ts';
 import type { SendThreadRunUseCase } from '../../application/threads/send-thread-run.use-case.ts';
-import { MemoryAgents, memoryAgent } from '../../application/threads/thread.fakes.ts';
 import type { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { EventBusPort } from '../../domain/events/event-bus.port.ts';
 import type { UserRepository } from '../../domain/identity/user-repository.port.ts';
@@ -75,23 +75,23 @@ class FailingThreadAgents extends ThreadAgentRepositoryPort {
     super();
   }
 
-  ensure(): never {
+  async ensure(): Promise<never> {
     throw new Error('membership write failed');
   }
 
-  listByThread(orgId: string, threadId: string) {
+  async listByThread(orgId: string, threadId: string) {
     return this.inner.listByThread(orgId, threadId);
   }
 
-  listByThreads(orgId: string, threadIds: string[]) {
+  async listByThreads(orgId: string, threadIds: string[]) {
     return this.inner.listByThreads(orgId, threadIds);
   }
 
-  remove(orgId: string, threadId: string, agentId: string): void {
-    this.inner.remove(orgId, threadId, agentId);
+  async remove(orgId: string, threadId: string, agentId: string): Promise<void> {
+    await this.inner.remove(orgId, threadId, agentId);
   }
 
-  listThreadIdsByAgent(orgId: string, agentId: string): string[] {
+  async listThreadIdsByAgent(orgId: string, agentId: string) {
     return this.inner.listThreadIdsByAgent(orgId, agentId);
   }
 }
@@ -146,7 +146,7 @@ describe('thread write atomicity', () => {
     const agents = new MemoryAgents();
     agents.seed(memoryAgent({ id: AGENT_A, name: 'alpha', orgId: ORG_1 }));
     const participants: Pick<ThreadParticipantRepositoryPort, 'listByThread'> = {
-      listByThread: () => [],
+      listByThread: async () => [],
     };
     const users: Pick<UserRepository, 'findById'> = {
       findById: () => ({
@@ -212,7 +212,7 @@ describe('thread write atomicity', () => {
   }
 
   test('create commits the thread and its membership together', async () => {
-    const useCase = createUseCase(new ThreadAgentRepositoryAdapter(h.layout));
+    const useCase = createUseCase(new ThreadAgentRepositoryAdapter(h.provider));
     const thread = await useCase.execute({
       orgId: ORG_1,
       body: { agentId: AGENT_A, title: 'Atomic' },
@@ -224,7 +224,7 @@ describe('thread write atomicity', () => {
 
   test('create rolls the thread back when the membership write fails', async () => {
     const useCase = createUseCase(
-      new FailingThreadAgents(new ThreadAgentRepositoryAdapter(h.layout)),
+      new FailingThreadAgents(new ThreadAgentRepositoryAdapter(h.provider)),
     );
 
     await expect(
@@ -238,7 +238,7 @@ describe('thread write atomicity', () => {
   test('fire rolls the find+insert+membership unit back when membership fails', async () => {
     const issues = new FakeIssues(issueOf());
     const useCase = fireUseCase(
-      new FailingThreadAgents(new ThreadAgentRepositoryAdapter(h.layout)),
+      new FailingThreadAgents(new ThreadAgentRepositoryAdapter(h.provider)),
       issues,
     );
 
@@ -258,7 +258,7 @@ describe('thread write atomicity', () => {
 
   test('fire persists the issue thread and its membership when the dispatch is accepted', async () => {
     const issues = new FakeIssues(issueOf());
-    const useCase = fireUseCase(new ThreadAgentRepositoryAdapter(h.layout), issues);
+    const useCase = fireUseCase(new ThreadAgentRepositoryAdapter(h.provider), issues);
 
     const result = await useCase.execute({
       orgId: ORG_1,

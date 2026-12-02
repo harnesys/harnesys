@@ -1,5 +1,3 @@
-import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type {
   ThreadActiveRun,
   ThreadAgentRecord,
@@ -117,15 +115,15 @@ export class MemoryThreads extends ThreadRepositoryPort {
 export class MemoryThreadMembers extends ThreadAgentRepositoryPort {
   private readonly rows = new Map<string, Map<string, ThreadAgentRecord>>();
 
-  listByThread(_orgId: string, threadId: string): ThreadAgentRecord[] {
+  async listByThread(_orgId: string, threadId: string): Promise<ThreadAgentRecord[]> {
     return [...(this.rows.get(threadId)?.values() ?? [])];
   }
 
-  listByThreads(_orgId: string, threadIds: string[]): ThreadAgentRecord[] {
-    return threadIds.flatMap((threadId) => this.listByThread(_orgId, threadId));
+  async listByThreads(_orgId: string, threadIds: string[]): Promise<ThreadAgentRecord[]> {
+    return threadIds.flatMap((threadId) => [...(this.rows.get(threadId)?.values() ?? [])]);
   }
 
-  ensure(_orgId: string, threadId: string, agentId: string): ThreadAgentRecord {
+  async ensure(_orgId: string, threadId: string, agentId: string): Promise<ThreadAgentRecord> {
     const members = this.rows.get(threadId) ?? new Map<string, ThreadAgentRecord>();
     const existing = members.get(agentId);
     if (existing) {
@@ -137,11 +135,11 @@ export class MemoryThreadMembers extends ThreadAgentRepositoryPort {
     return record;
   }
 
-  remove(_orgId: string, threadId: string, agentId: string): void {
+  async remove(_orgId: string, threadId: string, agentId: string): Promise<void> {
     this.rows.get(threadId)?.delete(agentId);
   }
 
-  listThreadIdsByAgent(_orgId: string, agentId: string): string[] {
+  async listThreadIdsByAgent(_orgId: string, agentId: string): Promise<string[]> {
     return [...this.rows.entries()]
       .filter(([, members]) => members.has(agentId))
       .map(([threadId]) => threadId);
@@ -149,101 +147,34 @@ export class MemoryThreadMembers extends ThreadAgentRepositoryPort {
 }
 
 export class StubThreadParticipants extends ThreadParticipantRepositoryPort {
-  listByThread(): ThreadParticipantRecord[] {
+  async listByThread(): Promise<ThreadParticipantRecord[]> {
     return [];
   }
 
-  findById(): ThreadParticipantRecord | undefined {
+  async findById(): Promise<ThreadParticipantRecord | undefined> {
     return undefined;
   }
 
-  findByUserId(): ThreadParticipantRecord | undefined {
+  async findByUserId(): Promise<ThreadParticipantRecord | undefined> {
     return undefined;
   }
 
-  ensure(): ThreadParticipantRecord {
+  async ensure(): Promise<ThreadParticipantRecord> {
     throw new Error('not used');
   }
 
-  setRole(_orgId: string, _threadId: string, _id: string, _role: ThreadParticipantRole): void {
+  async setRole(
+    _orgId: string,
+    _threadId: string,
+    _id: string,
+    _role: ThreadParticipantRole,
+  ): Promise<void> {
     throw new Error('not used');
   }
 
-  touchSeen(): void {}
+  async touchSeen(): Promise<void> {}
 
-  remove(): void {}
-}
-
-export class MemoryAgents extends AgentRegistryPort {
-  private readonly rows = new Map<string, AgentRecord>();
-
-  seed(agent: AgentRecord): AgentRecord {
-    this.rows.set(agent.id, agent);
-    return agent;
-  }
-
-  list(orgId: string): AgentRecord[] {
-    return [...this.rows.values()].filter((row) => row.orgId === orgId);
-  }
-
-  findById(orgId: string, id: string): AgentRecord | undefined {
-    const row = this.rows.get(id);
-    return row?.orgId === orgId ? row : undefined;
-  }
-
-  findByName(orgId: string, name: string): AgentRecord | undefined {
-    return this.list(orgId).find((row) => row.name === name);
-  }
-
-  insert(rec: AgentRecord): AgentRecord {
-    return this.seed(rec);
-  }
-
-  update(orgId: string, id: string, patch: AgentPatch): AgentRecord {
-    const row = this.findById(orgId, id);
-    if (!row) {
-      throw new Error(`agent not found: ${id}`);
-    }
-    const next = { ...row, ...patch };
-    this.rows.set(id, next);
-    return next;
-  }
-
-  delete(_orgId: string, id: string): void {
-    this.rows.delete(id);
-  }
-}
-
-export function memoryAgent(
-  overrides: Partial<AgentRecord> & Pick<AgentRecord, 'id'>,
-): AgentRecord {
-  const now = new Date().toISOString();
-  return {
-    orgId: 'org-1',
-    name: overrides.id,
-    role: 'agent',
-    instructions: '',
-    modelId: 'model-1',
-    budgetUsdDaily: null,
-    level: 'delegate',
-    parentId: null,
-    departmentId: null,
-    executionProfileId: null,
-    status: 'active',
-    sharedSourceIds: [],
-    sourceLevels: {},
-    secretNames: [],
-    skills: [],
-    mcpServers: [],
-    enabledPlugins: {},
-    defaultModeId: null,
-    defaultRunDirectory: null,
-    config: {},
-    hooks: [],
-    createdAt: now,
-    updatedAt: now,
-    ...overrides,
-  };
+  async remove(): Promise<void> {}
 }
 
 export class FakeThreads extends ThreadRepositoryPort {
@@ -315,15 +246,15 @@ export class FakeThreads extends ThreadRepositoryPort {
 export class FakeThreadAgents implements ThreadAgentRepositoryPort {
   readonly items: ThreadAgentRecord[] = [];
 
-  listByThread(_orgId: string, threadId: string): ThreadAgentRecord[] {
+  async listByThread(_orgId: string, threadId: string): Promise<ThreadAgentRecord[]> {
     return this.items.filter((record) => record.threadId === threadId);
   }
 
-  listByThreads(_orgId: string, threadIds: string[]): ThreadAgentRecord[] {
+  async listByThreads(_orgId: string, threadIds: string[]): Promise<ThreadAgentRecord[]> {
     return this.items.filter((record) => threadIds.includes(record.threadId));
   }
 
-  ensure(_orgId: string, threadId: string, agentId: string): ThreadAgentRecord {
+  async ensure(_orgId: string, threadId: string, agentId: string): Promise<ThreadAgentRecord> {
     const found = this.items.find((record) => record.threadId === threadId);
     if (found) {
       return found;
@@ -333,7 +264,7 @@ export class FakeThreadAgents implements ThreadAgentRepositoryPort {
     return record;
   }
 
-  remove(_orgId: string, threadId: string, agentId: string): void {
+  async remove(_orgId: string, threadId: string, agentId: string): Promise<void> {
     const index = this.items.findIndex(
       (record) => record.threadId === threadId && record.agentId === agentId,
     );
@@ -342,7 +273,7 @@ export class FakeThreadAgents implements ThreadAgentRepositoryPort {
     }
   }
 
-  listThreadIdsByAgent(_orgId: string, agentId: string): string[] {
+  async listThreadIdsByAgent(_orgId: string, agentId: string): Promise<string[]> {
     return this.items
       .filter((record) => record.agentId === agentId)
       .map((record) => record.threadId);

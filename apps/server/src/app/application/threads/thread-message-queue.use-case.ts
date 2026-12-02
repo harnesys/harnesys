@@ -47,7 +47,7 @@ export class ThreadMessageQueueUseCase {
 
   async enqueue(request: ThreadMessageEnqueueRequest): Promise<ThreadMessageQueueResponse> {
     const thread = await this.assertThread(request.orgId, request.threadId);
-    const agentId = this.threadAgents.listByThread(request.orgId, thread.id)[0]?.agentId;
+    const agentId = (await this.threadAgents.listByThread(request.orgId, thread.id))[0]?.agentId;
     if (!agentId) {
       throw new ThreadValidationException('thread has no agent');
     }

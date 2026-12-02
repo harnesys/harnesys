@@ -23,7 +23,7 @@ export class DeleteAgentUseCase {
 
   async execute(request: DeleteAgentRequest): Promise<void> {
     requireAgent(this.agents, request.orgId, request.agentId);
-    const threadIds = this.threadAgents.listThreadIdsByAgent(request.orgId, request.agentId);
+    const threadIds = await this.threadAgents.listThreadIdsByAgent(request.orgId, request.agentId);
     const ownThreadIds: string[] = [];
     for (const threadId of threadIds) {
       const thread = await this.threads.findById(request.orgId, threadId);
@@ -35,9 +35,9 @@ export class DeleteAgentUseCase {
         ownThreadIds.push(threadId);
         continue;
       }
-      const remaining = this.threadAgents
-        .listByThread(request.orgId, threadId)
-        .filter((row) => row.agentId !== request.agentId);
+      const remaining = (await this.threadAgents.listByThread(request.orgId, threadId)).filter(
+        (row) => row.agentId !== request.agentId,
+      );
       if (remaining.length === 0) {
         ownThreadIds.push(threadId);
         continue;
@@ -47,7 +47,7 @@ export class DeleteAgentUseCase {
           autoReplyAgentId: remaining[0]?.agentId ?? null,
         });
       }
-      this.threadAgents.remove(request.orgId, threadId, request.agentId);
+      await this.threadAgents.remove(request.orgId, threadId, request.agentId);
     }
     await this.threads.deleteMany(request.orgId, ownThreadIds);
     this.clearDepartmentLead(request.orgId, request.agentId);

@@ -175,11 +175,41 @@ const ORG_THREAD_MESSAGE_QUEUE_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_THREAD_PERIPHERALS_MIGRATION: PostgresMigration = {
+  version: '0005_thread_peripherals',
+  statements: [
+    'DROP INDEX IF EXISTS thread_agents_agent_idx',
+    'CREATE INDEX IF NOT EXISTS thread_agents_agent_idx ON thread_agents(org_id, agent_id)',
+    `CREATE TABLE IF NOT EXISTS attachments (
+  id text PRIMARY KEY,
+  org_id text NOT NULL,
+  thread_id text NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  media_type text NOT NULL,
+  kind text NOT NULL DEFAULT 'file',
+  size_bytes integer NOT NULL DEFAULT 0,
+  path text,
+  created_at text NOT NULL
+)`,
+    'CREATE INDEX IF NOT EXISTS attachments_thread_idx ON attachments(org_id, thread_id)',
+    `CREATE TABLE IF NOT EXISTS thread_plans (
+  org_id text NOT NULL,
+  thread_id text NOT NULL,
+  snapshot_json text NOT NULL DEFAULT '{}',
+  created_at text NOT NULL DEFAULT '',
+  updated_at text NOT NULL
+)`,
+    'CREATE UNIQUE INDEX IF NOT EXISTS thread_plans_thread_idx ON thread_plans(thread_id)',
+    'CREATE INDEX IF NOT EXISTS thread_plans_org_idx ON thread_plans(org_id)',
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
   ORG_THREAD_LOG_DELETIONS_MIGRATION,
   ORG_THREAD_MESSAGE_QUEUE_MIGRATION,
+  ORG_THREAD_PERIPHERALS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

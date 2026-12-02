@@ -38,8 +38,8 @@ export class ThreadSummaryAssembler {
     const active = (await this.threads.findActiveRun(orgId, thread.id)) ?? null;
     return toThreadSummary({
       thread,
-      members: membersOf(deps, orgId, thread.id),
-      participants: participantsOf(deps, orgId, thread.id),
+      members: await membersOf(deps, orgId, thread.id),
+      participants: await participantsOf(deps, orgId, thread.id),
       active,
       waitingForProfileId,
       names: runAttributionNamesOf(this.users, this.nodes, orgId),

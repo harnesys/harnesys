@@ -35,7 +35,7 @@ export class RemoveThreadAgentUseCase {
         'a chat thread has exactly one agent; delete the thread instead',
       );
     }
-    const members = this.threadAgents.listByThread(request.orgId, thread.id);
+    const members = await this.threadAgents.listByThread(request.orgId, thread.id);
     const remaining = members.filter((row) => row.agentId !== request.agentId);
     if (remaining.length === members.length) {
       throw new ThreadNotFoundException(`${thread.id}:${request.agentId}`);
@@ -53,7 +53,7 @@ export class RemoveThreadAgentUseCase {
         });
       }
     }
-    this.threadAgents.remove(request.orgId, thread.id, request.agentId);
+    await this.threadAgents.remove(request.orgId, thread.id, request.agentId);
     const deps = {
       threadAgents: this.threadAgents,
       participants: this.participants,
@@ -61,8 +61,8 @@ export class RemoveThreadAgentUseCase {
     };
     return toThreadSummary({
       thread: (await this.threads.findById(request.orgId, thread.id)) ?? thread,
-      members: membersOf(deps, request.orgId, thread.id),
-      participants: participantsOf(deps, request.orgId, thread.id),
+      members: await membersOf(deps, request.orgId, thread.id),
+      participants: await participantsOf(deps, request.orgId, thread.id),
       active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
       bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });

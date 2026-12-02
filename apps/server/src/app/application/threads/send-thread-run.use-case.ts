@@ -117,7 +117,7 @@ export class SendThreadRunUseCase {
         thread,
       );
     }
-    const agentId = this.threadAgents.listByThread(request.orgId, thread.id)[0]?.agentId;
+    const agentId = (await this.threadAgents.listByThread(request.orgId, thread.id))[0]?.agentId;
     if (!agentId) {
       throw new ThreadValidationException('thread has no agent');
     }
@@ -143,7 +143,7 @@ export class SendThreadRunUseCase {
       explicit,
       runEnvironmentDeps,
     );
-    const resolvedAttachments = resolveAttachmentsOf(
+    const resolvedAttachments = await resolveAttachmentsOf(
       this.attachments,
       request.orgId,
       request.threadId,

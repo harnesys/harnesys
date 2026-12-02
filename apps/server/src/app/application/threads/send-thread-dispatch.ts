@@ -83,7 +83,7 @@ export async function dispatchPlacedRun(
   input: RunDispatchInput,
 ): Promise<RunAcceptedResponse> {
   const { request, thread, agent, decision, attachments, requestedSkills, environment } = input;
-  const attachmentMetas = attachmentMetasOf(
+  const attachmentMetas = await attachmentMetasOf(
     deps.attachments,
     request.orgId,
     request.threadId,

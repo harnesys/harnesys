@@ -55,7 +55,7 @@ export class OrgManagerPort extends ManagerObservationPort {
     const agents = this.deps.agents.list(scope.orgId);
     const threads = await this.deps.threads.listByOrg(scope.orgId);
     const agentIdByThread = new Map<string, string>();
-    for (const member of this.deps.threadAgents.listByThreads(
+    for (const member of await this.deps.threadAgents.listByThreads(
       scope.orgId,
       threads.map((thread) => thread.id),
     )) {

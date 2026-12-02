@@ -2,7 +2,8 @@
 
 Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
 section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1b
-(section 11.8), threads phase 1 (section 11.9), and threads phase 2b (section 11.10) are implemented
+(section 11.8), threads phase 1 (section 11.9), threads phase 2b (section 11.10), threads phase 3a
+(section 11.11), and threads phase 3b (section 11.12) are implemented
 on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -693,8 +694,8 @@ Debt found while migrating, to close by P4:
 | Five session patterns for identity, machine, plugins, addons | `infra/*-session.ts`, `infra/addons/storage/*` | P4 |
 | Raw `openOrgSqlite` adapters that bypass the handle, reader, and transaction seam | addon repos, model quota, work executor | P4 |
 | `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
-| `org_id` is missing on `usage` (`runs`, `run_events`, and `event_claims` are scoped in P3c1; `thread_log_deletions` in threads phase 2b; `thread_message_queue` in threads phase 3a) | schema | P4 |
-| Run-event readers outside the converted run path (export, manager tail) do not filter by `org_id` yet | `infra/thread/*`, `manager-tail.adapter.ts` | P4 |
+| `org_id` is missing on `usage` (`runs`, `run_events`, and `event_claims` are scoped in P3c1; `thread_log_deletions` in threads phase 2b; `thread_message_queue` in threads phase 3a; `thread_agents`, `attachments`, and `thread_plans` in threads phase 3b) | schema | P4 |
+| The manager tail reader does not filter by `org_id` yet | `manager-tail.adapter.ts` | P4 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
 | Run-event prepare hooks (usage pricing, compaction cursor lookup) still run through Drizzle on the SQLite session | `prepare-usage-events.ts`, `prepare-compaction-cursors.ts` | P4 |
@@ -702,8 +703,7 @@ Debt found while migrating, to close by P4:
 | The worker-claim guard keeps a Drizzle parity oracle after orphan recovery moved to the Kysely form; the oracle retires with the Drizzle parity suite | `worker-claims.ts`, `kysely-parity.fixture.ts` | P4 |
 | The claim port is synchronous; `EventClaimAdapter` still uses Drizzle/`withOrgSqlite`, and ~25 call sites across claims, fleet, hosts, and placement await nothing today | `domain/fleet/event-claim.port.ts`, `infra/org-sqlite/event-claim.adapter.ts`, claim consumers | dedicated async-port slice after the threads work |
 | Source-materialization roots are read twice: the async thread repository uses the Kysely query, `AgentRegistryAdapter` still reads the same rows through Drizzle because its port is synchronous | `infra/persistence/source-roots.query.ts`, `infra/org-sqlite/source-roots.query.ts`, `infra/agent/agent-registry.adapter.ts` | agent-registry async slice |
-| `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources`, and `ThreadAgentRepositoryAdapter` still writes `thread_agents` through Drizzle without `org_id` | `postgres-migrations.ts`, `thread-agent-repository.adapter.ts` | agent-registry async slice |
-| `ThreadParticipantRepositoryPort`, `ThreadAgentRepositoryPort`, and the attachment repositories remain synchronous Drizzle; the thread repository's atomic units join them through the shared SQLite connection | `infra/thread/*-repository.adapter.ts` | P4 |
+| `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources` | `postgres-migrations.ts` | agent-registry async slice |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
 
@@ -983,6 +983,36 @@ Postgres migration `0004_thread_message_queue` adds the table with the same colu
 `run_events` FK, and org-prefixed indexes. `target_agent_id` stays a plain text column in Postgres
 because `agents` is not in that schema yet. Orphan recovery awaits the injected enqueue; the
 reported payloads and deterministic `bg-report:<runId>` client event ids are unchanged.
+
+### 11.12 Threads phase 3b: thread peripherals
+
+`ThreadAgentRepositoryPort`, `ThreadParticipantRepositoryPort`, and `AttachmentRepositoryPort` are
+async and every method returns a promise. The three adapters open the org through
+`PersistenceProvider`; reads use `kyselyExecutorFor`, writes use
+`transactionExecutorOf(orgId) ?? session.kysely`. Every query filters `org_id`, and `thread_agents`
+inserts supply the scope. Row mappers keep the domain shapes; ordering, idempotent ensure, the
+attachment path field, participant roles, and the existing error mapping are unchanged. Every call
+expression in the thread use cases, runtime helpers, addon services, agent deletion, trigger
+validation, and fleet attachment fetch awaits the ports; service and controller return types stay
+API-shaped.
+
+`ThreadExportReaderAdapter` reads events, runs, snapshots, and plans through Kysely. Runs, events,
+and plans filter `org_id`; snapshots join `runs` and filter the run's `org_id`. The export payload
+shapes are unchanged.
+
+SQLite `thread_agents` and `attachments` gain `org_id` from the fresh DDL and an idempotent
+open-time migration (`infra/org-sqlite/org-sql-thread-peripherals.ts`) that adds the column,
+backfills the opening org, and replaces `thread_agents_agent_idx` and `attachments_thread_idx` with
+org-prefixed versions. `thread_plans` already carried `org_id`; the migration only reasserts its
+org index. Postgres migration `0005_thread_peripherals` adds `attachments` (thread FK cascade) and
+`thread_plans` with matching indexes and narrows `thread_agents_agent_idx` to `(org_id, agent_id)`;
+`thread_agents` itself, including its `(thread_id, agent_id)` primary key, landed in `0002`. The
+foreign key to `agents` still waits for that domain (section 11.7).
+
+`thread-peripherals.cross-org.spec.ts` seeds two orgs in one SQLite file and proves every read and
+write stays in scope, the export reader isolates all four payloads, and deleting a thread cascades
+its `thread_agents` and `attachments` rows while `thread_plans` stays as the phase 1
+characterization locked it.
 
 ## 12. Acceptance
 

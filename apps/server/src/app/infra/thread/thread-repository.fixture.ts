@@ -231,7 +231,7 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
       }
       db()
         .insert(threadAgentsTable)
-        .values(threadIds.map((threadId) => ({ threadId, agentId, createdAt: T0 })))
+        .values(threadIds.map((threadId) => ({ orgId: ORG_1, threadId, agentId, createdAt: T0 })))
         .run();
     },
     seedThreadWithRun: async (threadId, status, createdAt, extra = {}) => {
@@ -265,11 +265,18 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
         .run();
       database
         .insert(threadAgentsTable)
-        .values({ threadId, agentId: AGENT_A, createdAt: T0 })
+        .values({ orgId: ORG_1, threadId, agentId: AGENT_A, createdAt: T0 })
         .run();
       database
         .insert(attachmentsTable)
-        .values({ id: 'att-1', threadId, name: 'a.txt', mediaType: 'text/plain', createdAt: T0 })
+        .values({
+          id: 'att-1',
+          orgId: ORG_1,
+          threadId,
+          name: 'a.txt',
+          mediaType: 'text/plain',
+          createdAt: T0,
+        })
         .run();
       database
         .insert(threadMessageQueueTable)

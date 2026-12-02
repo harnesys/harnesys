@@ -50,7 +50,7 @@ export class FetchRunAttachmentUseCase {
         { runId: input.body.runId, attachmentId: input.body.attachmentId },
       );
     }
-    const meta = this.attachments.findById(input.orgId, input.body.attachmentId);
+    const meta = await this.attachments.findById(input.orgId, input.body.attachmentId);
     if (!meta || meta.threadId !== input.body.threadId || !meta.path) {
       throw new ThreadValidationException(`attachment not found: ${input.body.attachmentId}`);
     }

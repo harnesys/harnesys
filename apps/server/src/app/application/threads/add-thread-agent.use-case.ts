@@ -40,7 +40,7 @@ export class AddThreadAgentUseCase {
     if (!this.agents.findById(request.orgId, request.body.agentId)) {
       throw new AgentNotFoundException(request.body.agentId);
     }
-    this.threadAgents.ensure(request.orgId, thread.id, request.body.agentId);
+    await this.threadAgents.ensure(request.orgId, thread.id, request.body.agentId);
     if (!thread.autoReplyAgentId) {
       await this.threads.patch(request.orgId, thread.id, {
         autoReplyAgentId: request.body.agentId,
@@ -51,11 +51,11 @@ export class AddThreadAgentUseCase {
       participants: this.participants,
       agents: this.agents,
     };
-    const members = membersOf(deps, request.orgId, thread.id);
+    const members = await membersOf(deps, request.orgId, thread.id);
     return toThreadSummary({
       thread: (await this.threads.findById(request.orgId, thread.id)) ?? thread,
       members,
-      participants: participantsOf(deps, request.orgId, thread.id),
+      participants: await participantsOf(deps, request.orgId, thread.id),
       active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
       bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });

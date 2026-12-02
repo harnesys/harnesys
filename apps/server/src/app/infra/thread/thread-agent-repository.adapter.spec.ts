@@ -113,7 +113,7 @@ describe('thread agent membership and run agent snapshot', () => {
   }
 
   function agentRepo(): ThreadAgentRepositoryAdapter {
-    return new ThreadAgentRepositoryAdapter(layout);
+    return new ThreadAgentRepositoryAdapter(new SqlitePersistenceProvider(layout));
   }
 
   test('ensure is idempotent and readers report membership by thread and agent', async () => {
@@ -121,44 +121,47 @@ describe('thread agent membership and run agent snapshot', () => {
     await threadRepo().insert(threadOf('thread-2'));
     const agents = agentRepo();
 
-    agents.ensure(ORG_ID, 'thread-1', AGENT_A);
-    agents.ensure(ORG_ID, 'thread-1', AGENT_A);
-    agents.ensure(ORG_ID, 'thread-2', AGENT_B);
+    await agents.ensure(ORG_ID, 'thread-1', AGENT_A);
+    await agents.ensure(ORG_ID, 'thread-1', AGENT_A);
+    await agents.ensure(ORG_ID, 'thread-2', AGENT_B);
 
-    expect(agents.listByThread(ORG_ID, 'thread-1').map((row) => row.agentId)).toEqual([AGENT_A]);
+    expect((await agents.listByThread(ORG_ID, 'thread-1')).map((row) => row.agentId)).toEqual([
+      AGENT_A,
+    ]);
     expect(
-      agents
-        .listByThreads(ORG_ID, ['thread-1', 'thread-2'])
+      (await agents.listByThreads(ORG_ID, ['thread-1', 'thread-2']))
         .map((row) => `${row.threadId}:${row.agentId}`)
         .sort(),
     ).toEqual([`thread-1:${AGENT_A}`, `thread-2:${AGENT_B}`]);
-    expect(agents.listThreadIdsByAgent(ORG_ID, AGENT_A)).toEqual(['thread-1']);
+    expect(await agents.listThreadIdsByAgent(ORG_ID, AGENT_A)).toEqual(['thread-1']);
   });
 
   test('remove drops one membership and deleting a thread cascades the rest', async () => {
     await threadRepo().insert(threadOf('thread-1'));
     const agents = agentRepo();
-    agents.ensure(ORG_ID, 'thread-1', AGENT_A);
-    agents.ensure(ORG_ID, 'thread-1', AGENT_B);
+    await agents.ensure(ORG_ID, 'thread-1', AGENT_A);
+    await agents.ensure(ORG_ID, 'thread-1', AGENT_B);
 
-    agents.remove(ORG_ID, 'thread-1', AGENT_B);
-    expect(agents.listByThread(ORG_ID, 'thread-1').map((row) => row.agentId)).toEqual([AGENT_A]);
+    await agents.remove(ORG_ID, 'thread-1', AGENT_B);
+    expect((await agents.listByThread(ORG_ID, 'thread-1')).map((row) => row.agentId)).toEqual([
+      AGENT_A,
+    ]);
 
     await threadRepo().delete(ORG_ID, 'thread-1');
-    expect(agents.listByThread(ORG_ID, 'thread-1')).toEqual([]);
+    expect(await agents.listByThread(ORG_ID, 'thread-1')).toEqual([]);
   });
 
   test('deleteByAgent deletes only threads where the agent is a member', async () => {
     await threadRepo().insert(threadOf('thread-1'));
     await threadRepo().insert(threadOf('thread-2'));
     const agents = agentRepo();
-    agents.ensure(ORG_ID, 'thread-1', AGENT_A);
-    agents.ensure(ORG_ID, 'thread-2', AGENT_B);
+    await agents.ensure(ORG_ID, 'thread-1', AGENT_A);
+    await agents.ensure(ORG_ID, 'thread-2', AGENT_B);
 
     await threadRepo().deleteByAgent(ORG_ID, AGENT_A);
 
     expect(await threadRepo().findById(ORG_ID, 'thread-1')).toBeUndefined();
-    expect(agents.listByThread(ORG_ID, 'thread-1')).toEqual([]);
+    expect(await agents.listByThread(ORG_ID, 'thread-1')).toEqual([]);
     expect((await threadRepo().findById(ORG_ID, 'thread-2'))?.id).toBe('thread-2');
   });
 

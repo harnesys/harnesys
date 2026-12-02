@@ -14,18 +14,18 @@ export interface AttachmentMeta {
   kind: AttachmentKind;
 }
 
-export function attachmentMetasOf(
+export async function attachmentMetasOf(
   attachments: AttachmentRepositoryPort,
   orgId: string,
   threadId: string,
   ids: string[] | undefined,
-): AttachmentMeta[] {
+): Promise<AttachmentMeta[]> {
   if (!ids?.length) {
     return [];
   }
   const out: AttachmentMeta[] = [];
   for (const id of ids) {
-    const row = attachments.findById(orgId, id);
+    const row = await attachments.findById(orgId, id);
     if (!row || row.threadId !== threadId || !row.path) {
       throw new ThreadValidationException(`attachment not found: ${id}`);
     }
@@ -40,19 +40,19 @@ export function attachmentMetasOf(
   return out;
 }
 
-export function resolveAttachmentsOf(
+export async function resolveAttachmentsOf(
   attachments: AttachmentRepositoryPort,
   orgId: string,
   threadId: string,
   ids: string[] | undefined,
   threadDir: string,
-): Attachment[] {
+): Promise<Attachment[]> {
   if (!ids?.length) {
     return [];
   }
   const out: Attachment[] = [];
   for (const id of ids) {
-    const row = attachments.findById(orgId, id);
+    const row = await attachments.findById(orgId, id);
     if (!row || row.threadId !== threadId || !row.path) {
       throw new ThreadValidationException(`attachment not found: ${id}`);
     }

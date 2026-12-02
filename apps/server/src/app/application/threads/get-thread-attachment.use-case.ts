@@ -26,7 +26,7 @@ export class GetThreadAttachmentUseCase {
   ) {}
 
   async execute(request: ReadThreadAttachmentRequest): Promise<ThreadAttachmentPayload> {
-    const meta = this.attachments.findById(request.orgId, request.attachmentId);
+    const meta = await this.attachments.findById(request.orgId, request.attachmentId);
     if (!meta || meta.threadId !== request.threadId || !meta.path) {
       throw new ThreadValidationException(`attachment not found: ${request.attachmentId}`);
     }

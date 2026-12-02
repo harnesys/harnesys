@@ -1,6 +1,4 @@
 import { Injectable } from '@harnesys/brix';
-import { eq } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
   type ThreadExportEvent,
   type ThreadExportPlan,
@@ -8,100 +6,102 @@ import {
   type ThreadExportRun,
   type ThreadExportSnapshot,
 } from '../../domain/thread/thread-export-reader.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  runEventsTable,
-  runSnapshotsTable,
-  runsTable,
-  threadPlansTable,
-} from '../org-sqlite/schema/index.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 
 @Injectable()
 export class ThreadExportReaderAdapter extends ThreadExportReaderPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  readEvents(orgId: string, threadId: string): Promise<ThreadExportEvent[]> {
-    const rows = withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(runEventsTable)
-        .where(eq(runEventsTable.threadId, threadId))
-        .orderBy(runEventsTable.threadSeq)
-        .all(),
-    );
-    return Promise.resolve(
-      rows.map((row) => ({
-        threadSeq: row.threadSeq,
-        runId: row.runId,
-        seq: row.seq,
-        type: row.type,
-        timestamp: row.timestamp,
-        metadata: row.metadata,
-        conversational: row.conversational === 1,
-        clientEventId: row.clientEventId,
-      })),
-    );
+  async readEvents(orgId: string, threadId: string): Promise<ThreadExportEvent[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await kyselyExecutorFor(orgId, session)
+      .selectFrom('run_events')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .orderBy('thread_seq', 'asc')
+      .execute();
+    return rows.map((row) => ({
+      threadSeq: row.thread_seq,
+      runId: row.run_id,
+      seq: row.seq,
+      type: row.type,
+      timestamp: row.timestamp,
+      metadata: row.metadata,
+      conversational: row.conversational === 1,
+      clientEventId: row.client_event_id,
+    }));
   }
 
-  readRuns(orgId: string, threadId: string): Promise<ThreadExportRun[]> {
-    const rows = withOrgSqlite(this.layout, orgId, (db) =>
-      db.select().from(runsTable).where(eq(runsTable.threadId, threadId)).all(),
-    );
-    return Promise.resolve(
-      rows.map((row) => ({
-        runId: row.runId,
-        threadId: row.threadId,
-        agentId: row.agentId,
-        agentName: row.agentName,
-        status: row.status,
-        interruptId: row.interruptId,
-        waitFireAt: row.waitFireAt,
-        parentRunId: row.parentRunId,
-        attempt: row.attempt,
-        leaseInstanceId: row.leaseInstanceId,
-        leaseExpiresAt: row.leaseExpiresAt,
-        leaseEpoch: row.leaseEpoch,
-        lastSeq: row.lastSeq,
-        startedByUserId: row.startedByUserId,
-        via: row.via,
-        onNodeId: row.onNodeId,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      })),
-    );
+  async readRuns(orgId: string, threadId: string): Promise<ThreadExportRun[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await kyselyExecutorFor(orgId, session)
+      .selectFrom('runs')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .execute();
+    return rows.map((row) => ({
+      runId: row.run_id,
+      threadId: row.thread_id,
+      agentId: row.agent_id,
+      agentName: row.agent_name,
+      status: row.status,
+      interruptId: row.interrupt_id,
+      waitFireAt: row.wait_fire_at,
+      parentRunId: row.parent_run_id,
+      attempt: row.attempt,
+      leaseInstanceId: row.lease_instance_id,
+      leaseExpiresAt: row.lease_expires_at,
+      leaseEpoch: row.lease_epoch,
+      lastSeq: row.last_seq,
+      startedByUserId: row.started_by_user_id,
+      via: row.via,
+      onNodeId: row.on_node_id,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
   }
 
-  readSnapshots(orgId: string, threadId: string): Promise<ThreadExportSnapshot[]> {
-    const rows = withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select({ snapshot: runSnapshotsTable })
-        .from(runSnapshotsTable)
-        .innerJoin(runsTable, eq(runsTable.runId, runSnapshotsTable.runId))
-        .where(eq(runsTable.threadId, threadId))
-        .all(),
-    );
-    return Promise.resolve(
-      rows.map(({ snapshot }) => ({
-        runId: snapshot.runId,
-        sessionId: snapshot.sessionId,
-        status: snapshot.status,
-        runtimeVersion: snapshot.runtimeVersion,
-        updatedAt: snapshot.updatedAt,
-        snapshot: snapshot.snapshot,
-      })),
-    );
+  async readSnapshots(orgId: string, threadId: string): Promise<ThreadExportSnapshot[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await kyselyExecutorFor(orgId, session)
+      .selectFrom('run_snapshots as snapshot')
+      .innerJoin('runs', 'runs.run_id', 'snapshot.run_id')
+      .select([
+        'snapshot.run_id',
+        'snapshot.session_id',
+        'snapshot.status',
+        'snapshot.runtime_version',
+        'snapshot.updated_at',
+        'snapshot.snapshot',
+      ])
+      .where('runs.org_id', '=', orgId)
+      .where('runs.thread_id', '=', threadId)
+      .execute();
+    return rows.map((row) => ({
+      runId: row.run_id,
+      sessionId: row.session_id,
+      status: row.status,
+      runtimeVersion: row.runtime_version,
+      updatedAt: row.updated_at,
+      snapshot: row.snapshot,
+    }));
   }
 
-  readPlan(orgId: string, threadId: string): Promise<ThreadExportPlan | null> {
-    const row = withOrgSqlite(this.layout, orgId, (db) =>
-      db.select().from(threadPlansTable).where(eq(threadPlansTable.threadId, threadId)).get(),
-    );
-    return Promise.resolve(
-      row
-        ? { snapshot: row.snapshotJson, createdAt: row.createdAt, updatedAt: row.updatedAt }
-        : null,
-    );
+  async readPlan(orgId: string, threadId: string): Promise<ThreadExportPlan | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await kyselyExecutorFor(orgId, session)
+      .selectFrom('thread_plans')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .executeTakeFirst();
+    return row === undefined
+      ? null
+      : { snapshot: row.snapshot_json, createdAt: row.created_at, updatedAt: row.updated_at };
   }
 }

@@ -123,7 +123,7 @@ function harness(active: RunRecord | null): Harness {
         return Promise.resolve(runRecordOf(run.runId, 'queued'));
       },
     },
-    threadAgentIds: () => ['agent-1'],
+    threadAgentIds: async () => ['agent-1'],
     findThreadRecord: async (threadId) => (threadId === THREAD_ID ? threadRecord() : undefined),
     agentNameOf: () => 'Agent One',
     kick: () => {

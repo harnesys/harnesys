@@ -126,8 +126,8 @@ describe('attachment adapters', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test('repository stores and lists attachment rows', () => {
-    const repo = new AttachmentRepositoryAdapter(layout);
+  test('repository stores and lists attachment rows', async () => {
+    const repo = new AttachmentRepositoryAdapter(new SqlitePersistenceProvider(layout));
     const rec = {
       id: crypto.randomUUID(),
       threadId,
@@ -138,12 +138,12 @@ describe('attachment adapters', () => {
       path: `attachments/a1/notes.txt`,
       createdAt: new Date().toISOString(),
     };
-    repo.insert(orgId, rec);
-    const found = repo.findById(orgId, rec.id);
+    await repo.insert(orgId, rec);
+    const found = await repo.findById(orgId, rec.id);
     expect(found?.name).toBe('notes.txt');
     expect(found?.threadId).toBe(threadId);
     expect(found?.path).toBe('attachments/a1/notes.txt');
-    const list = repo.listByThread(orgId, threadId);
+    const list = await repo.listByThread(orgId, threadId);
     expect(list).toHaveLength(1);
   });
 
@@ -179,8 +179,8 @@ describe('attachment adapters', () => {
     expect(existsSync(threadDir)).toBe(false);
   });
 
-  test('repository.removeByThread cascades over rows', () => {
-    const repo = new AttachmentRepositoryAdapter(layout);
+  test('repository.removeByThread cascades over rows', async () => {
+    const repo = new AttachmentRepositoryAdapter(new SqlitePersistenceProvider(layout));
     const rec = {
       id: crypto.randomUUID(),
       threadId,
@@ -191,8 +191,8 @@ describe('attachment adapters', () => {
       path: null,
       createdAt: new Date().toISOString(),
     };
-    repo.insert(orgId, rec);
-    repo.removeByThread(orgId, threadId);
-    expect(repo.listByThread(orgId, threadId)).toHaveLength(0);
+    await repo.insert(orgId, rec);
+    await repo.removeByThread(orgId, threadId);
+    expect(await repo.listByThread(orgId, threadId)).toHaveLength(0);
   });
 });

@@ -27,7 +27,7 @@ export class RemoveThreadParticipantUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    this.participants.remove(request.orgId, thread.id, request.participantId);
+    await this.participants.remove(request.orgId, thread.id, request.participantId);
     const deps = {
       threadAgents: this.threadAgents,
       participants: this.participants,
@@ -35,8 +35,8 @@ export class RemoveThreadParticipantUseCase {
     };
     return toThreadSummary({
       thread,
-      members: membersOf(deps, request.orgId, thread.id),
-      participants: participantsOf(deps, request.orgId, thread.id),
+      members: await membersOf(deps, request.orgId, thread.id),
+      participants: await participantsOf(deps, request.orgId, thread.id),
       active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
       bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });

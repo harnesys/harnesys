@@ -48,8 +48,8 @@ export class UpdateThreadIssueUseCase {
     };
     return toThreadSummary({
       thread: updated,
-      members: membersOf(deps, request.orgId, thread.id),
-      participants: participantsOf(deps, request.orgId, thread.id),
+      members: await membersOf(deps, request.orgId, thread.id),
+      participants: await participantsOf(deps, request.orgId, thread.id),
       active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
       bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });

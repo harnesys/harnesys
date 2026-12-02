@@ -483,12 +483,13 @@ CREATE INDEX IF NOT EXISTS threads_org_idx ON threads(org_id);
 
 export const CREATE_THREAD_AGENTS_SQL = `
 CREATE TABLE IF NOT EXISTS thread_agents (
+  org_id TEXT NOT NULL,
   thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
   agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL,
   PRIMARY KEY (thread_id, agent_id)
 );
-CREATE INDEX IF NOT EXISTS thread_agents_agent_idx ON thread_agents(agent_id);
+CREATE INDEX IF NOT EXISTS thread_agents_agent_idx ON thread_agents(org_id, agent_id);
 `;
 
 export const CREATE_THREADS_ISSUE_IDX_SQL = `
@@ -677,6 +678,7 @@ CREATE INDEX IF NOT EXISTS compaction_requests_thread_idx
 export const CREATE_ATTACHMENTS_SQL = `
 CREATE TABLE IF NOT EXISTS attachments (
   id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
   thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   media_type TEXT NOT NULL,
@@ -685,7 +687,7 @@ CREATE TABLE IF NOT EXISTS attachments (
   path TEXT,
   created_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS attachments_thread_idx ON attachments(thread_id);
+CREATE INDEX IF NOT EXISTS attachments_thread_idx ON attachments(org_id, thread_id);
 `;
 
 export const CREATE_APPROVALS_SQL = `

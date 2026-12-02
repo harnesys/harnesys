@@ -37,7 +37,7 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
     if (!thread) {
       return null;
     }
-    const agentId = this.threadAgents.listByThread(input.orgId, input.threadId)[0]?.agentId;
+    const agentId = (await this.threadAgents.listByThread(input.orgId, input.threadId))[0]?.agentId;
     if (!agentId) {
       return null;
     }

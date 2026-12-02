@@ -39,6 +39,7 @@ import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-r
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { ExecutionProfileAdapter } from '../../execution-profile/execution-profile.adapter.ts';
 import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
+import type { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import { requireHostToolScope } from '../host-tool-scope.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import type { BrowserLoginRuntimeDeps, OrgRuntimeDeps } from '../org-runtime.types.ts';
@@ -56,6 +57,7 @@ import type { SignalToolsDeps } from './signal-tools.holder.ts';
 export interface WireOrgPacksDeps {
   orgId: string;
   layout?: HostFsLayoutPort;
+  persistence?: PersistenceProvider;
   agents: AgentRegistryPort;
   providers: LlmProviderPort;
   models: LlmModelPort;
@@ -137,6 +139,7 @@ export function orgPackInputs(
     ...(dashboards === undefined ? {} : { dashboards }),
     ...(engineSnapshot !== undefined ? { engineSnapshot } : {}),
     layout: deps.layout,
+    persistence: deps.persistence,
     agents: deps.agents,
     threads: deps.threads,
     threadAgents: deps.threadAgents,

@@ -3,12 +3,14 @@ import { ThreadAttachmentPort } from 'harnesys';
 import { UploadThreadAttachmentUseCase } from '../../../application/threads/upload-thread-attachment.use-case.ts';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
+import { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import { AttachmentRepositoryAdapter } from '../../thread/attachment-repository.adapter.ts';
 import { AttachmentStorageAdapter } from '../../thread/attachment-storage.adapter.ts';
 
 export interface OrgThreadAttachmentPortDeps {
   threads: ThreadRepositoryPort;
   layout: HostFsLayoutPort;
+  persistence: PersistenceProvider;
 }
 
 export class OrgThreadAttachmentPort extends ThreadAttachmentPort {
@@ -18,7 +20,7 @@ export class OrgThreadAttachmentPort extends ThreadAttachmentPort {
     super();
     this.useCase = new UploadThreadAttachmentUseCase(
       deps.threads,
-      new AttachmentRepositoryAdapter(deps.layout),
+      new AttachmentRepositoryAdapter(deps.persistence),
       new AttachmentStorageAdapter(),
       deps.layout,
     );

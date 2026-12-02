@@ -15,6 +15,6 @@ export class ListThreadAttachmentsUseCase {
     if (!(await this.threads.findById(orgId, threadId))) {
       throw new ThreadNotFoundException(threadId);
     }
-    return this.attachments.listByThread(orgId, threadId);
+    return await this.attachments.listByThread(orgId, threadId);
   }
 }

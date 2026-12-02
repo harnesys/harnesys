@@ -9,6 +9,7 @@ import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts
 import { isHostWired, orgPackNames } from '../../../domain/runtime/org-pack-list.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
+import { SqlitePersistenceProvider } from '../../persistence/sqlite/sqlite-persistence-provider.ts';
 import type { OrgIssueDeps } from './org-issue.port.ts';
 import type { OrgManagerDeps } from './org-manager.port.ts';
 import type { OrgSkillsDeps } from './org-skills.pack.port.ts';
@@ -70,6 +71,7 @@ function fullDeps(): WireOrgPacksDeps {
     lsp: {} as LspPort,
     secrets: {} as SecretStorePort,
     layout: {} as HostFsLayoutPort,
+    persistence: new SqlitePersistenceProvider({} as HostFsLayoutPort),
     knowledge: { search: new FakeKnowledgeSearch(), store: new FakeKnowledgeStore(), sources },
     sources,
     planDb: memoryDb(),

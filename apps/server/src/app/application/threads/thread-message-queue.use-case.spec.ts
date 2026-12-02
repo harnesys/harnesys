@@ -150,7 +150,7 @@ describe('thread message queue enqueue', () => {
     const { useCase, threads, members } = queueUseCase(layout, new StubExecutor(stub));
     seedThread(layout, 'org-fifo', 'thread-fifo');
     threads.seed(memoryThread({ id: 'thread-fifo', orgId: 'org-fifo' }));
-    members.ensure('org-fifo', 'thread-fifo', 'agent-1');
+    await members.ensure('org-fifo', 'thread-fifo', 'agent-1');
 
     await useCase.enqueue({
       orgId: 'org-fifo',

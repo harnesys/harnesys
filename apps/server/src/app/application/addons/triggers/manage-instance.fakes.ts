@@ -124,7 +124,7 @@ export function build(
       lastReadAt: 't0',
     }),
   );
-  threadAgents.ensure(ORG, THREAD_ID, AGENT_ID);
+  void threadAgents.ensure(ORG, THREAD_ID, AGENT_ID);
   const automationEvents = new FakeAutomationEvents();
   const channelCatalog = new FakeChannelCatalog();
   const useCase = new ManageTriggerInstanceUseCase(

@@ -32,7 +32,7 @@ describe('skills service', () => {
     const threads = new MemoryThreads();
     threads.seed(memoryThread({ id: 't1', orgId: 'org1' }));
     const members = new MemoryThreadMembers();
-    members.ensure('org1', 't1', 'a1');
+    await members.ensure('org1', 't1', 'a1');
     const effective = stubEffectiveSkills([SKILL]);
     const svc = new SkillsHostService(threads, members, effective, stubOrgSkills([]));
     await expect(svc.methods[0]?.handle(callCtx(), { threadId: 't1' })).resolves.toEqual({

@@ -5,6 +5,7 @@ export const attachmentsTable = sqliteTable(
   'attachments',
   {
     id: text('id').primaryKey(),
+    orgId: text('org_id').notNull(),
     threadId: text('thread_id')
       .notNull()
       .references((): AnySQLiteColumn => threadsTable.id, { onDelete: 'cascade' }),
@@ -16,7 +17,7 @@ export const attachmentsTable = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (table) => ({
-    threadIdx: index('attachments_thread_idx').on(table.threadId),
+    threadIdx: index('attachments_thread_idx').on(table.orgId, table.threadId),
   }),
 );
 

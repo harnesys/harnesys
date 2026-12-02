@@ -79,6 +79,18 @@ export interface ThreadsTable {
   last_read_at: string;
 }
 
+export interface AttachmentsTable {
+  id: string;
+  org_id: string;
+  thread_id: string;
+  name: string;
+  media_type: string;
+  kind: Generated<string>;
+  size_bytes: Generated<number>;
+  path: string | null;
+  created_at: string;
+}
+
 export interface ThreadLogDeletionsTable {
   org_id: string;
   thread_id: string;
@@ -105,10 +117,33 @@ export interface ThreadMessageQueueTable {
 }
 
 export interface ThreadAgentsTable {
-  org_id: Generated<string>;
+  org_id: string;
   thread_id: string;
   agent_id: string;
   created_at: string;
+}
+
+export interface ThreadParticipantsTable {
+  id: string;
+  org_id: string;
+  thread_id: string;
+  provider: string;
+  provider_user_id: string;
+  display_name: string;
+  username: string | null;
+  role: Generated<string>;
+  first_seen_at: string;
+  last_seen_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ThreadPlansTable {
+  org_id: string;
+  thread_id: string;
+  snapshot_json: Generated<string>;
+  created_at: Generated<string>;
+  updated_at: string;
 }
 
 export interface SourceMaterializationsTable {
@@ -131,7 +166,10 @@ export interface OrgDB {
   event_claims: EventClaimsTable;
   run_snapshots: RunSnapshotsTable;
   threads: ThreadsTable;
+  attachments: AttachmentsTable;
   thread_agents: ThreadAgentsTable;
+  thread_participants: ThreadParticipantsTable;
+  thread_plans: ThreadPlansTable;
   thread_log_deletions: ThreadLogDeletionsTable;
   thread_message_queue: ThreadMessageQueueTable;
   source_materializations: SourceMaterializationsTable;

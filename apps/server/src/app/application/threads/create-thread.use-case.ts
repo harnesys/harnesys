@@ -101,8 +101,8 @@ export class CreateThreadUseCase {
     };
     return toThreadPublic({
       thread,
-      members: membersOf(deps, request.orgId, thread.id),
-      participants: participantsOf(deps, request.orgId, thread.id),
+      members: await membersOf(deps, request.orgId, thread.id),
+      participants: await participantsOf(deps, request.orgId, thread.id),
       active: null,
       events: [],
       inheritedEventCount: fork.inheritedEventCount,
@@ -145,10 +145,10 @@ export class CreateThreadUseCase {
       lastReadAt: now,
     });
     for (const agentId of input.agentIds) {
-      this.threadAgents.ensure(orgId, created.id, agentId);
+      await this.threadAgents.ensure(orgId, created.id, agentId);
     }
     for (const row of input.participantRows) {
-      this.participants.ensure(row);
+      await this.participants.ensure(row);
     }
     return created;
   }

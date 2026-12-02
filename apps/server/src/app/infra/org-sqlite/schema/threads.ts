@@ -60,6 +60,7 @@ export const threadsTable = sqliteTable(
 export const threadAgentsTable = sqliteTable(
   'thread_agents',
   {
+    orgId: text('org_id').notNull(),
     threadId: text('thread_id')
       .notNull()
       .references((): AnySQLiteColumn => threadsTable.id, { onDelete: 'cascade' }),
@@ -70,7 +71,7 @@ export const threadAgentsTable = sqliteTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.threadId, table.agentId] }),
-    agentIdx: index('thread_agents_agent_idx').on(table.agentId),
+    agentIdx: index('thread_agents_agent_idx').on(table.orgId, table.agentId),
   }),
 );
 

@@ -64,9 +64,9 @@ export class ExportThreadUseCase {
     const bundle = createThreadExportBundle({
       orgId: request.orgId,
       thread,
-      members: membersOf(deps, request.orgId, request.threadId),
-      participants: participantsOf(deps, request.orgId, request.threadId),
-      attachments: this.attachments.listByThread(request.orgId, request.threadId),
+      members: await membersOf(deps, request.orgId, request.threadId),
+      participants: await participantsOf(deps, request.orgId, request.threadId),
+      attachments: await this.attachments.listByThread(request.orgId, request.threadId),
       events,
       runs,
       snapshots,

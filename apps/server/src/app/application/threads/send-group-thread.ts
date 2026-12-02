@@ -25,7 +25,7 @@ export async function sendGroupThread(
   request: SendThreadRunRequest,
   thread: ThreadRecord,
 ): Promise<AcceptedRunResponse> {
-  const members = deps.threadAgents.listByThread(request.orgId, thread.id).map((row) => ({
+  const members = (await deps.threadAgents.listByThread(request.orgId, thread.id)).map((row) => ({
     id: row.agentId,
     name: deps.agents.findById(request.orgId, row.agentId)?.name ?? row.agentId,
   }));
@@ -37,7 +37,7 @@ export async function sendGroupThread(
     allowMentions: allowsMentions(thread.policy),
     autoFallback: responderModeOf(thread.policy, thread.kind) === 'auto',
   });
-  const attachments = resolveAttachmentsOf(
+  const attachments = await resolveAttachmentsOf(
     deps.attachments,
     request.orgId,
     thread.id,

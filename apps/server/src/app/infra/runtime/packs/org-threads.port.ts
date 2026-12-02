@@ -43,7 +43,7 @@ export class OrgThreadsPort implements ThreadsPort {
   async list(scope: CapabilityScope): Promise<ThreadSummary[]> {
     const rows = await this.deps.threads.listByOrg(scope.orgId);
     const agentIdByThread = new Map<string, string>();
-    for (const member of this.deps.threadAgents.listByThreads(
+    for (const member of await this.deps.threadAgents.listByThreads(
       scope.orgId,
       rows.map((row) => row.id),
     )) {
@@ -110,7 +110,9 @@ export class OrgThreadsPort implements ThreadsPort {
     if (this.deps.executor === undefined) {
       throw new Error('threads_wake is unavailable: executor is not wired');
     }
-    const agentId = this.deps.threadAgents.listByThread(scope.orgId, threadId).at(0)?.agentId;
+    const agentId = (await this.deps.threadAgents.listByThread(scope.orgId, threadId)).at(
+      0,
+    )?.agentId;
     if (agentId === undefined) {
       throw new Error(`thread ${threadId} has no agent to wake`);
     }

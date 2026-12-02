@@ -90,9 +90,9 @@ export class UpdateThreadPolicyUseCase {
     }
     const { autoReplyAgentId } = request.body;
     if (autoReplyAgentId) {
-      const member = this.threadAgents
-        .listByThread(request.orgId, thread.id)
-        .some((row) => row.agentId === autoReplyAgentId);
+      const member = (await this.threadAgents.listByThread(request.orgId, thread.id)).some(
+        (row) => row.agentId === autoReplyAgentId,
+      );
       if (!member) {
         throw new ThreadValidationException('auto-reply agent must be a thread member');
       }
@@ -109,8 +109,8 @@ export class UpdateThreadPolicyUseCase {
     };
     return toThreadSummary({
       thread: updated,
-      members: membersOf(deps, request.orgId, thread.id),
-      participants: participantsOf(deps, request.orgId, thread.id),
+      members: await membersOf(deps, request.orgId, thread.id),
+      participants: await participantsOf(deps, request.orgId, thread.id),
       active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
       bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });

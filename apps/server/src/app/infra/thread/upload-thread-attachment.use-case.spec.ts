@@ -203,7 +203,7 @@ describe('UploadThreadAttachmentUseCase', () => {
     layout = createLayout(home);
     layout.ensureOrgDir(ORG_ID);
     await seedThreadRow();
-    attachments = new AttachmentRepositoryAdapter(layout);
+    attachments = new AttachmentRepositoryAdapter(new SqlitePersistenceProvider(layout));
     storage = new AttachmentStorageAdapter();
   });
 
@@ -234,7 +234,7 @@ describe('UploadThreadAttachmentUseCase', () => {
     expect(meta.path).toStartWith('attachments/');
     const bytes = await storage.read(layout.threadDir(ORG_ID, threadId), meta.path ?? '');
     expect(new TextDecoder().decode(bytes)).toBe('hello attachments');
-    const row = attachments.findById(ORG_ID, meta.id);
+    const row = await attachments.findById(ORG_ID, meta.id);
     expect(row?.threadId).toBe(threadId);
   });
 

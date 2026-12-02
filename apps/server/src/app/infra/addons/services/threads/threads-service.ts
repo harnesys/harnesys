@@ -47,7 +47,7 @@ export class ThreadsHostService implements HostServiceModule {
     if (thread === undefined) {
       return {};
     }
-    const agents = this.threadAgents.listByThread(ctx.orgId, thread.id).map((row) => ({
+    const agents = (await this.threadAgents.listByThread(ctx.orgId, thread.id)).map((row) => ({
       id: row.agentId,
       name: this.agents.findById(ctx.orgId, row.agentId)?.name ?? row.agentId,
     }));

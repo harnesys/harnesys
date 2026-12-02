@@ -32,11 +32,11 @@ export async function groupMembersOf(
     seen.add(handle);
     members.push({ name, handle, isSelf });
   };
-  for (const row of deps.threadAgents.listByThread(deps.orgId, threadId)) {
+  for (const row of await deps.threadAgents.listByThread(deps.orgId, threadId)) {
     const name = deps.agents.findById(deps.orgId, row.agentId)?.name ?? row.agentId;
     add(name, row.agentId === selfAgentId);
   }
-  for (const participant of deps.participants.listByThread(deps.orgId, threadId)) {
+  for (const participant of await deps.participants.listByThread(deps.orgId, threadId)) {
     add(participant.displayName, false, participant.username ?? participant.displayName);
   }
   return members;

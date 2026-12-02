@@ -223,11 +223,11 @@ export function knowledgeRegistration(ctx: WireOrgPackContext) {
 export function threadAttachmentPortOf(
   ctx: WireOrgPackContext,
 ): OrgThreadAttachmentPort | undefined {
-  const { threads, layout } = ctx.deps;
-  if (!threads || !layout) {
+  const { threads, layout, persistence } = ctx.deps;
+  if (!threads || !layout || !persistence) {
     return undefined;
   }
-  return new OrgThreadAttachmentPort({ threads, layout });
+  return new OrgThreadAttachmentPort({ threads, layout, persistence });
 }
 
 export function threadFileLinkPortOf(ctx: WireOrgPackContext): OrgThreadFileLinkPort | undefined {

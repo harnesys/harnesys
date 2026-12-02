@@ -1,83 +1,106 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq, inArray } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import type { Kysely, Selectable, Transaction } from 'kysely';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { ThreadAgentRecord } from '../../domain/thread/thread.ts';
 import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { type ThreadAgentRow, threadAgentsTable } from '../org-sqlite/schema/index.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB, ThreadAgentsTable } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type ThreadAgentRow = Selectable<ThreadAgentsTable>;
 
 function toRecord(row: ThreadAgentRow): ThreadAgentRecord {
   return {
-    threadId: row.threadId,
-    agentId: row.agentId,
-    createdAt: row.createdAt,
+    threadId: row.thread_id,
+    agentId: row.agent_id,
+    createdAt: row.created_at,
   };
 }
 
-function listRows(db: OrgSqliteDb, threadIds: string[]): ThreadAgentRow[] {
+async function listRows(
+  executor: OrgExecutor,
+  orgId: string,
+  threadIds: string[],
+): Promise<ThreadAgentRow[]> {
   if (threadIds.length === 0) {
     return [];
   }
-  return db
-    .select()
-    .from(threadAgentsTable)
-    .where(inArray(threadAgentsTable.threadId, threadIds))
-    .all();
+  return executor
+    .selectFrom('thread_agents')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('thread_id', 'in', threadIds)
+    .execute();
 }
 
 @Injectable()
 export class ThreadAgentRepositoryAdapter extends ThreadAgentRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  listByThread(orgId: string, threadId: string): ThreadAgentRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) => listRows(db, [threadId]).map(toRecord));
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 
-  listByThreads(orgId: string, threadIds: string[]): ThreadAgentRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) => listRows(db, threadIds).map(toRecord));
+  async listByThread(orgId: string, threadId: string): Promise<ThreadAgentRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await listRows(kyselyExecutorFor(orgId, session), orgId, [threadId]);
+    return rows.map(toRecord);
   }
 
-  ensure(orgId: string, threadId: string, agentId: string): ThreadAgentRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      db.insert(threadAgentsTable)
-        .values({ threadId, agentId, createdAt: new Date().toISOString() })
-        .onConflictDoNothing()
-        .run();
-      const row = db
-        .select()
-        .from(threadAgentsTable)
-        .where(
-          and(eq(threadAgentsTable.threadId, threadId), eq(threadAgentsTable.agentId, agentId)),
-        )
-        .get();
-      if (!row) {
-        throw new ThreadValidationException(`thread not found: ${threadId}`);
-      }
-      return toRecord(row);
-    });
+  async listByThreads(orgId: string, threadIds: string[]): Promise<ThreadAgentRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await listRows(kyselyExecutorFor(orgId, session), orgId, threadIds);
+    return rows.map(toRecord);
   }
 
-  remove(orgId: string, threadId: string, agentId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(threadAgentsTable)
-        .where(
-          and(eq(threadAgentsTable.threadId, threadId), eq(threadAgentsTable.agentId, agentId)),
-        )
-        .run();
-    });
+  async ensure(orgId: string, threadId: string, agentId: string): Promise<ThreadAgentRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    await executor
+      .insertInto('thread_agents')
+      .values({
+        org_id: orgId,
+        thread_id: threadId,
+        agent_id: agentId,
+        created_at: new Date().toISOString(),
+      })
+      .onConflict((conflict) => conflict.doNothing())
+      .execute();
+    const row = await executor
+      .selectFrom('thread_agents')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .where('agent_id', '=', agentId)
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new ThreadValidationException(`thread not found: ${threadId}`);
+    }
+    return toRecord(row);
   }
 
-  listThreadIdsByAgent(orgId: string, agentId: string): string[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select({ threadId: threadAgentsTable.threadId })
-        .from(threadAgentsTable)
-        .where(eq(threadAgentsTable.agentId, agentId))
-        .all()
-        .map((row) => row.threadId),
-    );
+  async remove(orgId: string, threadId: string, agentId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .deleteFrom('thread_agents')
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .where('agent_id', '=', agentId)
+      .execute();
+  }
+
+  async listThreadIdsByAgent(orgId: string, agentId: string): Promise<string[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await kyselyExecutorFor(orgId, session)
+      .selectFrom('thread_agents')
+      .select('thread_id')
+      .where('org_id', '=', orgId)
+      .where('agent_id', '=', agentId)
+      .execute();
+    return rows.map((row) => row.thread_id);
   }
 }

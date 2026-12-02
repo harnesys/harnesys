@@ -34,7 +34,7 @@ export class AddThreadParticipantUseCase {
       throw new ThreadNotFoundException(request.body.userId);
     }
     const now = new Date().toISOString();
-    this.participants.ensure({
+    await this.participants.ensure({
       id: crypto.randomUUID(),
       orgId: request.orgId,
       threadId: thread.id,
@@ -55,8 +55,8 @@ export class AddThreadParticipantUseCase {
     };
     return toThreadSummary({
       thread,
-      members: membersOf(deps, request.orgId, thread.id),
-      participants: participantsOf(deps, request.orgId, thread.id),
+      members: await membersOf(deps, request.orgId, thread.id),
+      participants: await participantsOf(deps, request.orgId, thread.id),
       active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
       bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });

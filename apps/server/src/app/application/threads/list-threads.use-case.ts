@@ -35,7 +35,7 @@ export class ListThreadsUseCase {
         participants: this.participants,
         agents: this.agents,
       };
-      const memberMap = membersByThread(
+      const memberMap = await membersByThread(
         deps,
         request.orgId,
         rows.map((thread) => thread.id),
@@ -48,16 +48,18 @@ export class ListThreadsUseCase {
       const names = runAttributionNamesOf(this.users, this.nodes, request.orgId);
       const ranThreadIds = await this.threads.threadIdsWithRuns(request.orgId);
       return {
-        items: rows.map((thread) =>
-          toThreadSummary({
-            thread,
-            members: memberMap.get(thread.id) ?? [],
-            participants: participantsOf(deps, request.orgId, thread.id),
-            active: activeByThread.get(thread.id) ?? null,
-            names,
-            bindingLocked: ranThreadIds.has(thread.id),
-            userId: request.userId ?? null,
-          }),
+        items: await Promise.all(
+          rows.map(async (thread) =>
+            toThreadSummary({
+              thread,
+              members: memberMap.get(thread.id) ?? [],
+              participants: await participantsOf(deps, request.orgId, thread.id),
+              active: activeByThread.get(thread.id) ?? null,
+              names,
+              bindingLocked: ranThreadIds.has(thread.id),
+              userId: request.userId ?? null,
+            }),
+          ),
         ),
       };
     });

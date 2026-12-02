@@ -50,7 +50,7 @@ export class SkillsHostService implements HostServiceModule {
     if (!thread) {
       throw new AddonError('not_found', { detail: `thread ${params.threadId} not found` });
     }
-    const agentId = this.threadAgents.listByThread(ctx.orgId, params.threadId)[0]?.agentId;
+    const agentId = (await this.threadAgents.listByThread(ctx.orgId, params.threadId))[0]?.agentId;
     if (!agentId) {
       return { skills: [] };
     }

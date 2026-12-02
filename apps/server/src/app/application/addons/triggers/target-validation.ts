@@ -88,7 +88,7 @@ async function assertThreadTarget(
       `target.workspace is not supported for ${thread.kind} threads`,
     );
   }
-  const members = deps.threadAgents.listByThread(orgId, thread.id);
+  const members = await deps.threadAgents.listByThread(orgId, thread.id);
   if (!members.some((member) => member.agentId === target.agentId)) {
     throw new AddonException(
       'invalid_params',

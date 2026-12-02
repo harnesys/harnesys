@@ -30,7 +30,7 @@ export class MarkThreadReadUseCase {
       new Date().toISOString(),
     );
     if (thread.kind === 'group' && request.userId) {
-      this.participants.touchSeen(
+      await this.participants.touchSeen(
         request.orgId,
         thread.id,
         request.userId,
