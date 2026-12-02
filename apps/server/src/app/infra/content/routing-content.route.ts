@@ -8,19 +8,19 @@ export type ContentRouteTarget =
   | { kind: 'fleet'; hostId: string }
   | { kind: 'ssh'; connectionId: string; remotePath: string };
 
-export function findSourceForContentRoute(input: {
+export async function findSourceForContentRoute(input: {
   orgId: string;
   sourceId: string;
   local: SourceRecord | null;
   snapshot: OrgExecutionSnapshot | null;
-}): SourceRecord | null {
+}): Promise<SourceRecord | null> {
   if (input.local) {
     return input.local;
   }
   if (!input.snapshot) {
     return null;
   }
-  return createSnapshotSourceRegistry(input.snapshot).findById(input.orgId, input.sourceId);
+  return await createSnapshotSourceRegistry(input.snapshot).findById(input.orgId, input.sourceId);
 }
 
 export function contentRouteTarget(input: {

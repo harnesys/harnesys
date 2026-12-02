@@ -36,14 +36,18 @@ export function pickReusableWorktree(rows: RepositoryWorktree[]): RepositoryWork
   return rows.find((row) => row.state === 'ready' || row.state === 'creating') ?? null;
 }
 
-export function pickReadyHost(input: {
+export async function pickReadyHost(input: {
   orgId: string;
   sourceId: string;
   materializations: SourceMaterializationPort;
   localHostId: string;
-}): string | null {
-  const localMat = input.materializations.find(input.orgId, input.sourceId, input.localHostId);
-  const localProj = input.materializations.findProjection(
+}): Promise<string | null> {
+  const localMat = await input.materializations.find(
+    input.orgId,
+    input.sourceId,
+    input.localHostId,
+  );
+  const localProj = await input.materializations.findProjection(
     input.orgId,
     input.sourceId,
     input.localHostId,
@@ -51,15 +55,15 @@ export function pickReadyHost(input: {
   if (localMat?.state === 'ready' || localProj?.state === 'ready') {
     return input.localHostId;
   }
-  const readyMat = input.materializations
-    .listForSource(input.orgId, input.sourceId)
-    .find((row) => row.state === 'ready');
+  const readyMat = (await input.materializations.listForSource(input.orgId, input.sourceId)).find(
+    (row) => row.state === 'ready',
+  );
   if (readyMat) {
     return readyMat.hostId;
   }
-  const readyProj = input.materializations
-    .listProjectionsForSource(input.orgId, input.sourceId)
-    .find((row) => row.state === 'ready');
+  const readyProj = (
+    await input.materializations.listProjectionsForSource(input.orgId, input.sourceId)
+  ).find((row) => row.state === 'ready');
   return readyProj?.hostId ?? null;
 }
 

@@ -36,9 +36,9 @@ export interface ShellRulePatterns {
 }
 
 export abstract class PermissionRuleStorePort {
-  abstract record(orgId: string, input: PermissionRuleWriteInput): PermissionRuleRecord;
-  abstract list(orgId: string, filter?: PermissionRuleFilter): PermissionRuleRecord[];
-  abstract revoke(orgId: string, ruleId: string): boolean;
-  abstract hasOperation(orgId: string, agentId: string, operation: string): boolean;
-  abstract shellPatterns(orgId: string, agentId: string): ShellRulePatterns;
+  abstract record(orgId: string, input: PermissionRuleWriteInput): Promise<PermissionRuleRecord>;
+  abstract list(orgId: string, filter?: PermissionRuleFilter): Promise<PermissionRuleRecord[]>;
+  abstract revoke(orgId: string, ruleId: string): Promise<boolean>;
+  abstract hasOperation(orgId: string, agentId: string, operation: string): Promise<boolean>;
+  abstract shellPatterns(orgId: string, agentId: string): Promise<ShellRulePatterns>;
 }

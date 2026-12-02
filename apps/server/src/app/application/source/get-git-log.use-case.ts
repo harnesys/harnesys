@@ -24,7 +24,7 @@ export class GetGitLogUseCase {
   ) {}
 
   async execute(input: GetGitLogInput): Promise<GetGitLogResult> {
-    const { cwd } = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });

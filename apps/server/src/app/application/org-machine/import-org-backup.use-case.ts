@@ -124,7 +124,7 @@ export class ImportOrgBackupUseCase {
 
   private async registerOrg(orgId: string, name: string, userId: string): Promise<MachineOrgEntry> {
     await this.orgDb.bootstrap(orgId, name);
-    this.ensureWorkspace.execute(orgId);
+    await this.ensureWorkspace.execute(orgId);
     const host = this.machineConfig.get();
     this.profiles.ensureLocalDefault(orgId, host.id);
     const entry: MachineOrgEntry = { orgId, name, description: '', role: 'relay' };

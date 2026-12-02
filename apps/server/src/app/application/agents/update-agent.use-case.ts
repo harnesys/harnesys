@@ -42,12 +42,12 @@ export class UpdateAgentUseCase {
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
-  execute(request: UpdateAgentRequest): AgentPublic {
+  async execute(request: UpdateAgentRequest): Promise<AgentPublic> {
     const agent = requireAgent(this.agents, request.orgId, request.agentId);
     if (request.body.departmentId !== undefined && request.body.departmentId !== null) {
       requireDepartment(this.departments, request.orgId, request.body.departmentId);
     }
-    const patch = buildUpdatePatch(
+    const patch = await buildUpdatePatch(
       this.agents,
       this.modePresets,
       this.profiles,
@@ -87,13 +87,13 @@ function assignHooksPatch(
   }
 }
 
-function buildUpdatePatch(
+async function buildUpdatePatch(
   agents: AgentRegistryPort,
   modePresets: ModePresetRegistryPort,
   profiles: ExecutionProfilePort,
   workspace: AgentWorkspaceRefDeps,
   request: UpdateAgentRequest,
-): AgentPatch {
+): Promise<AgentPatch> {
   const body = request.body;
   const patch: AgentPatch = {};
   assignIdentityPatch({
@@ -116,7 +116,10 @@ function buildUpdatePatch(
     patch.defaultRunDirectory = validateDefaultRunDirectory(body.defaultRunDirectory);
   }
   if (body.defaultWorkspaceRef !== undefined) {
-    patch.defaultWorkspaceRef = validateAgentWorkspaceRef(workspace, body.defaultWorkspaceRef);
+    patch.defaultWorkspaceRef = await validateAgentWorkspaceRef(
+      workspace,
+      body.defaultWorkspaceRef,
+    );
   }
   return patch;
 }

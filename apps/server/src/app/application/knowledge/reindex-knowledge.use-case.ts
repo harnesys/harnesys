@@ -25,8 +25,8 @@ export class ReindexKnowledgeUseCase {
     private readonly connections: HostConnectionRepositoryPort,
   ) {}
 
-  execute(request: ReindexKnowledgeRequest): Promise<KnowledgeIndexState> {
-    const source = this.sources.findById(request.orgId, request.sourceId);
+  async execute(request: ReindexKnowledgeRequest): Promise<KnowledgeIndexState> {
+    const source = await this.sources.findById(request.orgId, request.sourceId);
     if (!source) {
       return Promise.reject(new KnowledgeSourceNotFoundException(request.sourceId));
     }
@@ -36,8 +36,8 @@ export class ReindexKnowledgeUseCase {
     if (!capabilities.knowledge) {
       const name =
         source.distribution.kind === 'ssh'
-          ? (this.connections.findById(request.orgId, source.distribution.connectionId)?.name ??
-            null)
+          ? ((await this.connections.findById(request.orgId, source.distribution.connectionId))
+              ?.name ?? null)
           : null;
       return Promise.reject(
         new SourceCapabilityUnavailableException(

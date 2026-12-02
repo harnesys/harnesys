@@ -62,9 +62,9 @@ export async function resolveRunPlacement(
   const profileNodeIds = new Set(profile.nodeIds);
   const nodeIds = new Set<string>([...profile.nodeIds, ...presence.map((node) => node.id)]);
   const anchor = input.environment?.anchor ?? null;
-  const pinnedHostId = pinnedHostIdOf(input, anchor);
+  const pinnedHostId = await pinnedHostIdOf(input, anchor);
   const requiredSources = requiredSourcesOf(anchor);
-  const readyHosts = readyHostsOf(input, requiredSources);
+  const readyHosts = await readyHostsOf(input, requiredSources);
   const nodeIdList = [...nodeIds];
   const activeClaims = new Map(
     await Promise.all(
@@ -105,7 +105,7 @@ export async function resolveRunPlacement(
       ...(isolation ? { isolation } : {}),
     },
     nodes,
-    sourceConstraints: sourceConstraints(input.orgId, pinnedHostId, anchor, input.sources),
+    sourceConstraints: await sourceConstraints(input.orgId, pinnedHostId, anchor, input.sources),
     labels,
   });
 }
@@ -139,10 +139,10 @@ function isolationOf(profile: { isolation: 'host' | 'container'; dockerImage: st
     : undefined;
 }
 
-function pinnedHostIdOf(
+async function pinnedHostIdOf(
   input: ResolveRunPlacementInput,
   anchor: RunEnvironmentAnchor | null,
-): string | null {
+): Promise<string | null> {
   if (input.environment === undefined && anchor === null) {
     return input.worktreeHostId ?? null;
   }
@@ -155,7 +155,7 @@ function pinnedHostIdOf(
   if (anchor.worktreeId === undefined) {
     return null;
   }
-  const worktree = input.worktrees?.findById(input.orgId, anchor.worktreeId);
+  const worktree = await input.worktrees?.findById(input.orgId, anchor.worktreeId);
   return worktree?.hostId ?? input.worktreeHostId ?? null;
 }
 
@@ -166,22 +166,21 @@ function requiredSourcesOf(anchor: RunEnvironmentAnchor | null): RequiredSource[
   return [{ sourceId: anchor.sourceId, access: 'write' }];
 }
 
-function readyHostsOf(
+async function readyHostsOf(
   input: ResolveRunPlacementInput,
   requiredSources: RequiredSource[],
-): Set<string> | null {
+): Promise<Set<string> | null> {
   const sourceId = requiredSources[0]?.sourceId;
   if (sourceId === undefined || input.materializations === undefined) {
     return null;
   }
-  const hosts = input.materializations
-    .listForSource(input.orgId, sourceId)
+  const hosts = (await input.materializations.listForSource(input.orgId, sourceId))
     .filter((record) => record.state === 'ready')
     .map((record) => record.hostId);
   return new Set(hosts);
 }
 
-function sourceConstraints(
+async function sourceConstraints(
   orgId: string,
   hostId: string | null,
   anchor: RunEnvironmentAnchor | null,
@@ -196,7 +195,7 @@ function sourceConstraints(
         },
       ]
     : [];
-  const source = requiredSourceOf(orgId, anchor, sources);
+  const source = await requiredSourceOf(orgId, anchor, sources);
   if (source === undefined) {
     return constraints;
   }
@@ -208,13 +207,13 @@ function sourceConstraints(
   return constraints;
 }
 
-function requiredSourceOf(
+async function requiredSourceOf(
   orgId: string,
   anchor: RunEnvironmentAnchor | null,
   sources: Pick<SourceRegistryPort, 'findById'> | undefined,
-): SourceRecord | undefined {
+): Promise<SourceRecord | undefined> {
   if (anchor?.kind !== 'source' || anchor.worktreeId !== undefined || sources === undefined) {
     return undefined;
   }
-  return sources.findById(orgId, anchor.sourceId) ?? undefined;
+  return (await sources.findById(orgId, anchor.sourceId)) ?? undefined;
 }

@@ -15,9 +15,8 @@ export class ListAddonCloudSourcesUseCase {
     private readonly sourceView: SourceViewMapper,
   ) {}
 
-  execute(request: ListAddonCloudSourcesRequest): Source[] {
-    return this.sources
-      .list(request.orgId)
+  async execute(request: ListAddonCloudSourcesRequest): Promise<Source[]> {
+    return (await this.sources.list(request.orgId))
       .filter(
         (row) =>
           row.distribution.kind === 'addon-cloud' && row.distribution.addonId === request.addonId,

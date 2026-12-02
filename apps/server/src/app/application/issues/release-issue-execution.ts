@@ -23,14 +23,14 @@ export function budgetDeathOf(events: SessionEvent[]): IssueBudgetExhaustion | u
   return undefined;
 }
 
-export function releaseIssueExecution(
+export async function releaseIssueExecution(
   deps: ReleaseIssueExecutionDeps,
   runId: string,
   at: string,
   budgetExhaustion?: IssueBudgetExhaustion,
-): IssueExecution | null {
+): Promise<IssueExecution | null> {
   const released = deps.issueExecutions?.releaseByRunId(deps.orgId, runId, at) ?? null;
-  deps.worktrees?.clearActiveRun(deps.orgId, runId, at);
+  await deps.worktrees?.clearActiveRun(deps.orgId, runId, at);
   if (released !== null) {
     deps.events?.emit(deps.orgId, {
       type: 'issue-execution-settled',

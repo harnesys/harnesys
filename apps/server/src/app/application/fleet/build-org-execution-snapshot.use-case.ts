@@ -32,9 +32,9 @@ export class BuildOrgExecutionSnapshotUseCase {
     private readonly fileRules: FileAccessRulePort,
   ) {}
 
-  execute(orgId: string): OrgExecutionSnapshot {
+  async execute(orgId: string): Promise<OrgExecutionSnapshot> {
     const agents = this.agents.list(orgId).map(toAgentPublic);
-    const sources = this.sources.list(orgId).map((source) => ({
+    const sources = (await this.sources.list(orgId)).map((source) => ({
       id: source.id,
       orgId: source.orgId,
       name: source.name,
@@ -69,7 +69,7 @@ export class BuildOrgExecutionSnapshotUseCase {
       })),
     );
     const settings = this.orgSettings.get(orgId);
-    const fileAccessRules = this.fileRules.list(orgId);
+    const fileAccessRules = await this.fileRules.list(orgId);
     const contentHash = hashSnapshotContent({
       agents,
       sources,
@@ -105,8 +105,8 @@ export class BuildOrgExecutionSnapshotUseCase {
     return snapshot;
   }
 
-  pushToNode(orgId: string, nodeId: string): OrgExecutionSnapshot {
-    const snapshot = this.execute(orgId);
+  async pushToNode(orgId: string, nodeId: string): Promise<OrgExecutionSnapshot> {
+    const snapshot = await this.execute(orgId);
     this.hub.sendToPeer(nodeId, JSON.stringify({ kind: 'SNAPSHOT', snapshot }));
     return snapshot;
   }

@@ -97,7 +97,10 @@ export interface ToolGateContext {
   fileAccess?: FileAccessPolicy;
 }
 export type ToolExposure = 'direct' | 'deferred';
-export type ToolGate = (input: unknown, ctx: ToolGateContext) => ToolCallGate | undefined;
+export type ToolGate = (
+  input: unknown,
+  ctx: ToolGateContext,
+) => ToolCallGate | undefined | Promise<ToolCallGate | undefined>;
 export interface ToolDefinition {
   name: string;
   description: string;

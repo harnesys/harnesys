@@ -16,8 +16,8 @@ export class GetKnowledgeStatsUseCase {
     private readonly sources: SourceRegistryPort,
   ) {}
 
-  execute(request: GetKnowledgeStatsRequest): KnowledgeStats {
-    if (!this.sources.findById(request.orgId, request.sourceId)) {
+  async execute(request: GetKnowledgeStatsRequest): Promise<KnowledgeStats> {
+    if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
     return this.knowledge.getStats(request.orgId, request.sourceId);

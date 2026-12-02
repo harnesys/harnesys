@@ -1,104 +1,114 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
-import { and, eq, isNull, or, type SQL } from 'drizzle-orm';
+import { type Kysely, type Transaction } from 'kysely';
 import { FileRuleNotFoundException } from '../../domain/file-access/file-access.error.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import type { FileRuleInsert, FileRuleRecord } from '../../domain/file-access/file-access-rule.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  type PermissionRuleRow,
-  permissionRulesTable,
-} from '../org-sqlite/schema/permission-rules.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
-/**
- * File-path slice of the unified permission_rules store. Every durable exception
- * (fs-path, shell-cmd, op) lives in one table; this port keeps the file gate API.
- */
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
 @Injectable()
 export class FileAccessRuleAdapter extends FileAccessRulePort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  list(orgId: string): FileRuleRecord[] {
-    return this.read(orgId, and(eq(permissionRulesTable.orgId, orgId)));
+  async list(orgId: string): Promise<FileRuleRecord[]> {
+    return this.read(orgId);
   }
 
-  listForAgent(orgId: string, agentId: string): FileRuleRecord[] {
-    return this.read(
-      orgId,
-      and(
-        eq(permissionRulesTable.orgId, orgId),
-        or(eq(permissionRulesTable.agentId, agentId), isNull(permissionRulesTable.agentId)),
-      ),
-    );
+  async listForAgent(orgId: string, agentId: string): Promise<FileRuleRecord[]> {
+    return this.read(orgId, agentId);
   }
 
-  insert(rule: FileRuleInsert): FileRuleRecord {
-    return withOrgSqlite(this.layout, rule.orgId, (db) => {
-      const now = new Date().toISOString();
-      const row = db
-        .insert(permissionRulesTable)
-        .values({
-          id: randomUUID(),
-          orgId: rule.orgId,
-          agentId: rule.agentId,
-          hostId: rule.hostId,
-          kind: 'fs-path',
-          pattern: rule.pathPattern,
-          action: rule.action,
-          effect: rule.effect,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning()
-        .get();
-      return toRecord(row);
-    });
+  async insert(rule: FileRuleInsert): Promise<FileRuleRecord> {
+    const session = await this.provider.openOrg(rule.orgId);
+    const now = new Date().toISOString();
+    const row = await this.writer(rule.orgId, session)
+      .insertInto('permission_rules')
+      .values({
+        id: randomUUID(),
+        org_id: rule.orgId,
+        agent_id: rule.agentId,
+        host_id: rule.hostId,
+        kind: 'fs-path',
+        pattern: rule.pathPattern,
+        action: rule.action,
+        effect: rule.effect,
+        created_at: now,
+        updated_at: now,
+      })
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new Error(`file rule for ${rule.pathPattern} was not stored`);
+    }
+    return toRecord(row);
   }
 
-  remove(orgId: string, ruleId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      const scope = and(
-        eq(permissionRulesTable.orgId, orgId),
-        eq(permissionRulesTable.id, ruleId),
-        eq(permissionRulesTable.kind, 'fs-path'),
+  async remove(orgId: string, ruleId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const removed = await this.writer(orgId, session)
+      .deleteFrom('permission_rules')
+      .where('org_id', '=', orgId)
+      .where('id', '=', ruleId)
+      .where('kind', '=', 'fs-path')
+      .returning('id')
+      .executeTakeFirst();
+    if (removed === undefined) {
+      throw new FileRuleNotFoundException(ruleId);
+    }
+  }
+
+  private async read(orgId: string, agentId?: string): Promise<FileRuleRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    let query = this.reader(orgId, session)
+      .selectFrom('permission_rules')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('kind', '=', 'fs-path');
+    if (agentId !== undefined) {
+      query = query.where((eb) =>
+        eb.or([eb('agent_id', '=', agentId), eb('agent_id', 'is', null)]),
       );
-      const existing = db
-        .select({ id: permissionRulesTable.id })
-        .from(permissionRulesTable)
-        .where(scope)
-        .get();
-      if (!existing) {
-        throw new FileRuleNotFoundException(ruleId);
-      }
-      db.delete(permissionRulesTable).where(scope).run();
-    });
+    }
+    const rows = await query.execute();
+    return rows.map(toRecord);
   }
 
-  private read(orgId: string, where: SQL | undefined): FileRuleRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(permissionRulesTable)
-        .where(and(where, eq(permissionRulesTable.kind, 'fs-path')))
-        .all()
-        .map(toRecord),
-    );
+  private reader(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writer(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
-function toRecord(row: PermissionRuleRow): FileRuleRecord {
+function toRecord(row: {
+  id: string;
+  org_id: string;
+  agent_id: string | null;
+  host_id: string | null;
+  pattern: string;
+  action: string | null;
+  effect: string;
+  created_at: string;
+  updated_at: string;
+}): FileRuleRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
-    agentId: row.agentId ?? null,
-    hostId: row.hostId ?? null,
+    orgId: row.org_id,
+    agentId: row.agent_id ?? null,
+    hostId: row.host_id ?? null,
     pathPattern: row.pattern,
     action: (row.action ?? 'read') as 'read' | 'edit',
     effect: row.effect as 'allow' | 'deny',
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }

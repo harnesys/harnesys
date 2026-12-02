@@ -36,8 +36,8 @@ export class DetachSourceUseCase {
     this.log = logger.child('detach-source');
   }
 
-  execute(input: DetachSourceInput): void {
-    const row = this.sources.findById(input.orgId, input.sourceId);
+  async execute(input: DetachSourceInput): Promise<void> {
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
@@ -45,12 +45,12 @@ export class DetachSourceUseCase {
       throw new ManagedSourceDetachForbiddenException(input.sourceId);
     }
     if (row.distribution.kind === 'ssh') {
-      this.sources.remove(input.orgId, input.sourceId);
+      await this.sources.remove(input.orgId, input.sourceId);
       this.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });
       return;
     }
     const hostId = this.machineConfig.get().id;
-    const materialization = this.materializations.find(input.orgId, input.sourceId, hostId);
+    const materialization = await this.materializations.find(input.orgId, input.sourceId, hostId);
     if (
       materialization?.origin === 'managed' &&
       (hasGitVcs(row) || row.distribution.kind === 'addon-cloud')
@@ -59,8 +59,8 @@ export class DetachSourceUseCase {
       this.releaseContainer(input.orgId, input.sourceId, hostId);
     }
     this.knowledge.deleteForSource(input.orgId, input.sourceId);
-    this.materializations.removeForSource(input.orgId, input.sourceId);
-    this.sources.remove(input.orgId, input.sourceId);
+    await this.materializations.removeForSource(input.orgId, input.sourceId);
+    await this.sources.remove(input.orgId, input.sourceId);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });
   }
 

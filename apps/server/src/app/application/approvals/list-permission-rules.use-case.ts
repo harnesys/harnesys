@@ -16,11 +16,11 @@ export interface ListPermissionRulesRequest {
 export class ListPermissionRulesUseCase {
   constructor(private readonly rules: PermissionRuleStorePort) {}
 
-  execute(request: ListPermissionRulesRequest): ListPermissionRulesResponse {
+  async execute(request: ListPermissionRulesRequest): Promise<ListPermissionRulesResponse> {
     const filter: PermissionRuleFilter = {
       ...(request.agentId === undefined ? {} : { agentId: request.agentId }),
       ...(request.kind === undefined ? {} : { kind: request.kind }),
     };
-    return { items: this.rules.list(request.orgId, filter) };
+    return { items: await this.rules.list(request.orgId, filter) };
   }
 }

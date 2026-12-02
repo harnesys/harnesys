@@ -18,8 +18,8 @@ export class SearchKnowledgeUseCase {
     private readonly sources: SourceRegistryPort,
   ) {}
 
-  execute(request: SearchKnowledgeRequest): Promise<KnowledgeHit[]> {
-    if (!this.sources.findById(request.orgId, request.sourceId)) {
+  async execute(request: SearchKnowledgeRequest): Promise<KnowledgeHit[]> {
+    if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       return Promise.reject(new KnowledgeSourceNotFoundException(request.sourceId));
     }
     return this.search.search(request.orgId, request.sourceId, request.query, request.limit);

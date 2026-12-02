@@ -18,7 +18,7 @@ export class SetIssueArchiveUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: SetIssueArchiveRequest): { issue: IssuePublic } {
+  async execute(request: SetIssueArchiveRequest): Promise<{ issue: IssuePublic }> {
     const issue = this.issues.findById(request.orgId, request.issueId);
     if (!issue) {
       throw new IssueNotFoundException(request.issueId);
@@ -29,6 +29,6 @@ export class SetIssueArchiveUseCase {
       updatedAt: now,
     });
     this.events.emit(request.orgId, { type: 'issue', issue: updated });
-    return { issue: toIssuePublic(updated) };
+    return { issue: await toIssuePublic(updated) };
   }
 }

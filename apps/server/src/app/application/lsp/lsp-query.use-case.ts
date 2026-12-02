@@ -32,13 +32,13 @@ export class LspQueryUseCase {
     private readonly connections: HostConnectionRepositoryPort,
   ) {}
 
-  diagnostics(query: LspSourceQuery): Promise<unknown> {
-    const { cwd, absPath } = this.sourcePaths(query);
+  async diagnostics(query: LspSourceQuery): Promise<unknown> {
+    const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.diagnostics(query.orgId, { cwd, path: absPath });
   }
 
-  hover(query: LspSourceQuery): Promise<unknown> {
-    const { cwd, absPath } = this.sourcePaths(query);
+  async hover(query: LspSourceQuery): Promise<unknown> {
+    const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.hover(query.orgId, {
       cwd,
       path: absPath,
@@ -47,8 +47,8 @@ export class LspQueryUseCase {
     });
   }
 
-  definition(query: LspSourceQuery): Promise<unknown> {
-    const { cwd, absPath } = this.sourcePaths(query);
+  async definition(query: LspSourceQuery): Promise<unknown> {
+    const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.definition(query.orgId, {
       cwd,
       path: absPath,
@@ -57,8 +57,8 @@ export class LspQueryUseCase {
     });
   }
 
-  references(query: LspSourceQuery): Promise<unknown> {
-    const { cwd, absPath } = this.sourcePaths(query);
+  async references(query: LspSourceQuery): Promise<unknown> {
+    const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.references(query.orgId, {
       cwd,
       path: absPath,
@@ -67,8 +67,8 @@ export class LspQueryUseCase {
     });
   }
 
-  sourceRoot(query: Pick<LspSourceQuery, 'orgId' | 'sourceId'>): string {
-    const source = this.sources.findById(query.orgId, query.sourceId);
+  async sourceRoot(query: Pick<LspSourceQuery, 'orgId' | 'sourceId'>): Promise<string> {
+    const source = await this.sources.findById(query.orgId, query.sourceId);
     if (source === null) {
       throw new SourceNotFoundException(query.sourceId);
     }
@@ -78,7 +78,8 @@ export class LspQueryUseCase {
     if (!capabilities.lsp) {
       const name =
         source.distribution.kind === 'ssh'
-          ? (this.connections.findById(query.orgId, source.distribution.connectionId)?.name ?? null)
+          ? ((await this.connections.findById(query.orgId, source.distribution.connectionId))
+              ?.name ?? null)
           : null;
       throw new SourceCapabilityUnavailableException(
         query.sourceId,
@@ -86,15 +87,17 @@ export class LspQueryUseCase {
         sourceCapabilityRemedy(source.distribution, 'lsp', name),
       );
     }
-    return this.sourceLocation.resolve({
-      orgId: query.orgId,
-      sourceId: query.sourceId,
-      hostId: this.machine.get().id,
-    }).absoluteRoot;
+    return (
+      await this.sourceLocation.resolve({
+        orgId: query.orgId,
+        sourceId: query.sourceId,
+        hostId: this.machine.get().id,
+      })
+    ).absoluteRoot;
   }
 
-  private sourcePaths(query: LspSourceQuery): { cwd: string; absPath: string } {
-    const root = this.sourceRoot(query);
+  private async sourcePaths(query: LspSourceQuery): Promise<{ cwd: string; absPath: string }> {
+    const root = await this.sourceRoot(query);
     const absPath = resolveInsideSource(root, query.path);
     return { cwd: root, absPath };
   }

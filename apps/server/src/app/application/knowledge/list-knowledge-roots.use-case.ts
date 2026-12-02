@@ -16,8 +16,8 @@ export class ListKnowledgeRootsUseCase {
     private readonly sources: SourceRegistryPort,
   ) {}
 
-  execute(request: ListKnowledgeRootsRequest): KnowledgeRootRecord[] {
-    if (!this.sources.findById(request.orgId, request.sourceId)) {
+  async execute(request: ListKnowledgeRootsRequest): Promise<KnowledgeRootRecord[]> {
+    if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
     return this.knowledge.listRoots(request.orgId, request.sourceId);

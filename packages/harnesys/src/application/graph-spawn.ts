@@ -627,7 +627,7 @@ async function runOneChild(input: {
     process: parent.process,
     ...(parent.permissionGrants !== undefined ? { permissionGrants: parent.permissionGrants } : {}),
     models: parent.models,
-    fileAccess: parent.fileAccessFor?.(childDef) ?? parent.fileAccess,
+    fileAccess: (await parent.fileAccessFor?.(childDef)) ?? parent.fileAccess,
     toolRegistry: runRegistry,
     plan,
     toolMessages: parent.toolMessages,

@@ -44,8 +44,8 @@ export class PutKnowledgeSettingsUseCase {
     private readonly sources: SourceRegistryPort,
   ) {}
 
-  execute(request: PutKnowledgeSettingsRequest): KnowledgeSettings {
-    if (!this.sources.findById(request.orgId, request.sourceId)) {
+  async execute(request: PutKnowledgeSettingsRequest): Promise<KnowledgeSettings> {
+    if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
     const before = this.knowledge.getSettings(request.orgId, request.sourceId);

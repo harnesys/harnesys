@@ -62,11 +62,11 @@ export class SourcesController {
   ) {}
 
   @Get()
-  list(
+  async list(
     @Param('orgId') orgId: string,
     @SurfaceHostIdHeader() surfaceHostId: string | null,
-  ): SourcesListResponse {
-    return this.listSources.execute({ orgId, surfaceHostId });
+  ): Promise<SourcesListResponse> {
+    return await this.listSources.execute({ orgId, surfaceHostId });
   }
 
   @Post('git')
@@ -106,30 +106,30 @@ export class SourcesController {
   }
 
   @Get(':sourceId')
-  get(
+  async get(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @SurfaceHostIdHeader() surfaceHostId: string | null,
-  ): Source {
-    return this.getSource.execute({ orgId, sourceId, surfaceHostId });
+  ): Promise<Source> {
+    return await this.getSource.execute({ orgId, sourceId, surfaceHostId });
   }
 
   @Get(':sourceId/host-status')
-  hostStatus(
+  async hostStatus(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @SurfaceHostIdHeader() surfaceHostId: string | null,
-  ): SourceHostStatusResponse {
-    return this.getSourceHostStatus.execute({ orgId, sourceId, surfaceHostId });
+  ): Promise<SourceHostStatusResponse> {
+    return await this.getSourceHostStatus.execute({ orgId, sourceId, surfaceHostId });
   }
 
   @Get(':sourceId/location')
-  location(
+  async location(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Query(SourceLocationQuerySchema) query: SourceLocationQuery,
-  ): SourceLocationResponse {
-    return this.getSourceLocation.execute({ orgId, sourceId, hostId: query.hostId });
+  ): Promise<SourceLocationResponse> {
+    return await this.getSourceLocation.execute({ orgId, sourceId, hostId: query.hostId });
   }
 
   @Post(':sourceId/git/refresh')
@@ -186,17 +186,17 @@ export class SourcesController {
 
   @Delete(':sourceId')
   @HttpCode(204)
-  detach(@Param('orgId') orgId: string, @Param('sourceId') sourceId: string): void {
-    this.detachSource.execute({ orgId, sourceId });
+  async detach(@Param('orgId') orgId: string, @Param('sourceId') sourceId: string): Promise<void> {
+    await this.detachSource.execute({ orgId, sourceId });
   }
 
   @Patch(':sourceId/visibility')
-  setSourceVisibility(
+  async setSourceVisibility(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(SetSourceVisibilityBodySchema) body: SetSourceVisibilityBody,
-  ): Source {
-    return this.setVisibility.execute({
+  ): Promise<Source> {
+    return await this.setVisibility.execute({
       orgId,
       sourceId,
       uiVisibility: body.uiVisibility,
@@ -204,12 +204,12 @@ export class SourcesController {
   }
 
   @Patch(':sourceId')
-  rename(
+  async rename(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(RenameSourceBodySchema) body: RenameSourceBody,
-  ): Source {
-    return this.renameSource.execute({
+  ): Promise<Source> {
+    return await this.renameSource.execute({
       orgId,
       sourceId,
       name: body.name,

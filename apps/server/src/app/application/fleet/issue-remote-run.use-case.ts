@@ -80,7 +80,7 @@ export class IssueRemoteRunUseCase {
 
   async execute(input: IssueRemoteRunInput): Promise<RunAcceptedResponse> {
     this.validateMode(input.orgId, input.mode);
-    const snapshot = this.buildSnapshot.execute(input.orgId);
+    const snapshot = await this.buildSnapshot.execute(input.orgId);
     if (!this.snapshotAcks.isReadyForRevision(input.orgId, input.nodeId, snapshot.revision)) {
       return await this.deferUntilSnapshotReady(input, snapshot.revision);
     }
@@ -183,7 +183,7 @@ export class IssueRemoteRunUseCase {
       );
     }
     if (online) {
-      this.buildSnapshot.pushToNode(input.orgId, input.nodeId);
+      await this.buildSnapshot.pushToNode(input.orgId, input.nodeId);
     }
     const placement = input.placement;
     const profileId = placement && 'request' in placement ? placement.request.profileId : 'default';

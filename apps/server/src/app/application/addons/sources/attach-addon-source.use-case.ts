@@ -79,7 +79,7 @@ export class AttachAddonSourceUseCase {
       ...(accountId === undefined ? {} : { accountId }),
       remoteFolderId,
     };
-    this.sources.insert({
+    await this.sources.insert({
       id,
       orgId: request.orgId,
       name,
@@ -89,12 +89,14 @@ export class AttachAddonSourceUseCase {
       createdAt: now,
       updatedAt: now,
     });
-    const record = this.sources.findById(request.orgId, id);
+    const record = await this.sources.findById(request.orgId, id);
     if (!record) {
       throw new AddonException('internal', 500, `source ${id} was not persisted`);
     }
     await this.materializer.materialize(record, hostId);
-    return this.sourceView.toPublicSource(this.sources.findById(request.orgId, id) ?? record);
+    return this.sourceView.toPublicSource(
+      (await this.sources.findById(request.orgId, id)) ?? record,
+    );
   }
 
   private async attachGitSource(

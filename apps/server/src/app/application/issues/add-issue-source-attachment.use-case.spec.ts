@@ -221,16 +221,16 @@ function createSources(): SourceRegistryPort {
     updatedAt: NOW,
   };
   const port: Pick<SourceRegistryPort, 'findById' | 'list' | 'findManagedWorkspace'> = {
-    findById: (_orgId, id) => (id === 'src-1' ? source : null),
-    list: () => [source],
-    findManagedWorkspace: () => null,
+    findById: async (_orgId, id) => (id === 'src-1' ? source : null),
+    list: async () => [source],
+    findManagedWorkspace: async () => null,
   };
   return port as SourceRegistryPort;
 }
 
 function createLocation(absoluteRoot: string): SourceLocationPort {
   const port: Pick<SourceLocationPort, 'resolve'> = {
-    resolve: () => ({ sourceId: 'src-1', hostId: HOST_ID, absoluteRoot }),
+    resolve: async () => ({ sourceId: 'src-1', hostId: HOST_ID, absoluteRoot }),
   };
   return port as SourceLocationPort;
 }

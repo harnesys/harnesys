@@ -66,6 +66,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     selector?: RunTargetSelector,
   ) {
     const { deps, plugin } = ctx;
+    await ctx.agentsResolve.refresh();
     const modeOverride = ctx.requestedModes.get(threadId);
     const agentId = await resolveAgentId(ctx, selector);
     if (agentId === undefined) {
@@ -83,11 +84,11 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     if (!prepared) {
       return null;
     }
-    const agentDef = agentDefFor(ctx, threadId, prepared.agentDef);
+    const agentDef = await agentDefFor(ctx, threadId, prepared.agentDef);
     const skills = await composeRunSkills({
       orgSkills: plugin.skills,
       discovery: deps.sourceSkills,
-      sources: resolveRunSourceRefs(deps, prepared.scope.sourceIds),
+      sources: await resolveRunSourceRefs(deps, prepared.scope.sourceIds),
       autoLoad: deps.orgSettings.get(deps.orgId).skillsSourceAutoLoad,
     });
     const universe: CapabilityUniverse = {
@@ -136,13 +137,13 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       ...targetHookReport({ deps, events: ctx.events }),
       binDirs: plugin.view.binDirsFor(agentDef),
       scope: prepared.scope,
-      fileAccess: runTargetFileAccess(deps, prepared),
+      fileAccess: await runTargetFileAccess(deps, prepared),
       fileAccessFor: (agent: AgentDefinition) =>
         runTargetFileAccessForAgent(deps, prepared, agent.id),
       ...(deps.permissionRules !== undefined
         ? { permissionGrants: runTargetPermissionGrants(deps.permissionRules, deps.orgId) }
         : {}),
-      runtime: runRuntimePromptInfo(deps, prepared, environment, container),
+      runtime: await runRuntimePromptInfo(deps, prepared, environment, container),
       steerMessages: () => ctx.steering.steer(threadId),
       steerFor: (spawnId: string) => ctx.steering.steerRun(threadId, spawnId),
       ackSteerMessages: (itemIds: string[]) => ctx.steering.ack(itemIds),
@@ -236,11 +237,11 @@ function withThreadHistory(
   return registry;
 }
 
-function agentDefFor(
+async function agentDefFor(
   ctx: RunTargetResolverContext,
   threadId: string,
   agentDef: AgentDefinition,
-): AgentDefinition {
+): Promise<AgentDefinition> {
   const requested = ctx.sessionRequested.get(threadId) ?? [];
   const withSkills =
     requested.length > 0
@@ -249,7 +250,10 @@ function agentDefFor(
           skills: [...new Set([...(agentDef.skills ?? []), ...requested])],
         }
       : agentDef;
-  const shellPatterns = ctx.deps.permissionRules?.shellPatterns(ctx.deps.orgId, withSkills.id);
+  const shellPatterns = await ctx.deps.permissionRules?.shellPatterns(
+    ctx.deps.orgId,
+    withSkills.id,
+  );
   return shellPatterns === undefined
     ? withSkills
     : applyShellRulePatterns(withSkills, shellPatterns);

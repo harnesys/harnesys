@@ -19,8 +19,8 @@ export class DeleteKnowledgeRootUseCase {
     private readonly sources: SourceRegistryPort,
   ) {}
 
-  execute(request: DeleteKnowledgeRootRequest): void {
-    if (!this.sources.findById(request.orgId, request.sourceId)) {
+  async execute(request: DeleteKnowledgeRootRequest): Promise<void> {
+    if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
     if (!request.path.trim()) {

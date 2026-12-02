@@ -18,13 +18,13 @@ export class GetOrgGitFileStatusUseCase {
   ) {}
 
   async execute(input: GetOrgGitFileStatusInput): Promise<GitOrgFileStatus[]> {
-    const records = this.sources.list(input.orgId).filter((record) => hasGitVcs(record));
+    const records = (await this.sources.list(input.orgId)).filter((record) => hasGitVcs(record));
     return Promise.all(records.map((record) => this.fileStatusOne(input.orgId, record.id)));
   }
 
   private async fileStatusOne(orgId: string, sourceId: string): Promise<GitOrgFileStatus> {
     try {
-      const { cwd } = this.worktrees.resolve(orgId, sourceId);
+      const { cwd } = await this.worktrees.resolve(orgId, sourceId);
       const { map, truncated } = await this.git.getFileStatus(cwd);
       return { sourceId, map, truncated };
     } catch {

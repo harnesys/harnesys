@@ -23,7 +23,7 @@ export class RevertGitUseCase {
   ) {}
 
   async execute(input: RevertGitInput): Promise<RevertGitResult> {
-    const { cwd } = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });

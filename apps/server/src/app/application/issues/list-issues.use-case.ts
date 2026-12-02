@@ -25,7 +25,7 @@ export class ListIssuesUseCase {
     private readonly layout: HostFsLayoutPort,
   ) {}
 
-  execute(request: ListIssuesRequest): ListIssuesResponse {
+  async execute(request: ListIssuesRequest): Promise<ListIssuesResponse> {
     const counts = new Map(
       this.attachments.countsByIssue(request.orgId).map((row) => [row.issueId, row.count]),
     );
@@ -37,15 +37,17 @@ export class ListIssuesUseCase {
       layout: this.layout,
       hostId: this.machineConfig.get().id,
     };
-    const items = this.issues
-      .listByOrg(request.orgId)
-      .filter((issue) => (request.includeArchived ? true : issue.archivedAt === null))
-      .filter((issue) => (request.boardId ? issue.boardId === request.boardId : true))
-      .map((issue) => ({
-        ...toIssuePublic(issue, publicDeps),
-        attachmentCount: counts.get(issue.id) ?? 0,
-        commentCount: commentCounts.get(issue.id) ?? 0,
-      }));
+    const items = await Promise.all(
+      this.issues
+        .listByOrg(request.orgId)
+        .filter((issue) => (request.includeArchived ? true : issue.archivedAt === null))
+        .filter((issue) => (request.boardId ? issue.boardId === request.boardId : true))
+        .map(async (issue) => ({
+          ...(await toIssuePublic(issue, publicDeps)),
+          attachmentCount: counts.get(issue.id) ?? 0,
+          commentCount: commentCounts.get(issue.id) ?? 0,
+        })),
+    );
     return { items };
   }
 }

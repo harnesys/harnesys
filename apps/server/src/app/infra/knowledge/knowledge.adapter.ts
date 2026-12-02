@@ -9,6 +9,7 @@ import type {
   KnowledgeStats,
   UpsertKnowledgeSettingsRequest,
 } from '@harnesys/studio-shared';
+import { and, eq } from 'drizzle-orm';
 import type { KnowledgeHit, KnowledgeReadResult } from 'harnesys';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { FilesWatcherPort } from '../../domain/knowledge/files-watcher.port.ts';
@@ -24,14 +25,16 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
-import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { trace } from '../../libs/trace.ts';
+import { resolveContentRoot as resolveExistingContentRoot } from '../content/content-root.ts';
+import { sourceMaterializations } from '../org-sqlite/org.schema.ts';
 import {
   openOrgSqlite,
   registerOrgTeardownHook,
   withOrgSqlite,
   withOrgSqliteAsync,
 } from '../org-sqlite/org-sqlite-session.ts';
+import { materializedRootOf } from '../source/source-location.adapter.ts';
 import { deleteKnowledgeForSource } from './knowledge-delete.ts';
 import { modelRefFromSettings } from './knowledge-embeddings.ts';
 import { SqliteKnowledgeIndexRepo } from './knowledge-index-repo.ts';
@@ -67,7 +70,6 @@ export class KnowledgeAdapter
 
   constructor(
     private readonly layout: HostFsLayoutPort,
-    private readonly sourceLocation: SourceLocationPort,
     private readonly machine: MachineConfigPort,
     private readonly providers: LlmProviderPort,
     private readonly models: LlmModelPort,
@@ -229,12 +231,33 @@ export class KnowledgeAdapter
   }
 
   private resolveContentRoot(orgId: string, sourceId: string): string | undefined {
+    const hostId = this.machine.get().id;
     try {
-      return this.sourceLocation.resolve({
-        orgId,
-        sourceId,
-        hostId: this.machine.get().id,
-      }).absoluteRoot;
+      const root = withOrgSqlite(this.layout, orgId, (db) => {
+        const row = db
+          .select()
+          .from(sourceMaterializations)
+          .where(
+            and(
+              eq(sourceMaterializations.orgId, orgId),
+              eq(sourceMaterializations.sourceId, sourceId),
+              eq(sourceMaterializations.hostId, hostId),
+            ),
+          )
+          .get();
+        if (!row) {
+          return null;
+        }
+        return materializedRootOf(
+          {
+            state: row.state,
+            localPath: row.localPath,
+            origin: row.origin,
+          },
+          this.layout.orgSourceDir(orgId, sourceId),
+        );
+      });
+      return root === null ? undefined : resolveExistingContentRoot(root);
     } catch (err) {
       trace('knowledge', 'content root unresolved', {
         orgId,

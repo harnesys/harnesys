@@ -60,7 +60,7 @@ export class GetIssueUseCase {
     private readonly layout: HostFsLayoutPort,
   ) {}
 
-  execute(request: GetIssueRequest): GetIssueResponse {
+  async execute(request: GetIssueRequest): Promise<GetIssueResponse> {
     const { orgId, issueId } = request;
     const issue = this.issues.findById(orgId, issueId);
     if (!issue) {
@@ -69,8 +69,8 @@ export class GetIssueUseCase {
     const board = this.boards.findById(orgId, issue.boardId);
     const execution = this.executions.findActiveByIssue(orgId, issueId);
     const worktreeRow =
-      this.pickWorktree(orgId, issueId, execution?.worktreeId ?? null) ??
-      this.worktrees.listForIssue(orgId, issueId).find((row) => row.state !== 'removing') ??
+      (await this.pickWorktree(orgId, issueId, execution?.worktreeId ?? null)) ??
+      (await this.worktrees.listForIssue(orgId, issueId)).find((row) => row.state !== 'removing') ??
       null;
     const publicDeps = {
       worktrees: this.worktrees,
@@ -78,11 +78,11 @@ export class GetIssueUseCase {
       hostId: this.machineConfig.get().id,
     };
     return {
-      issue: toIssuePublic(issue, publicDeps),
+      issue: await toIssuePublic(issue, publicDeps),
       comments: this.comments.listByIssue(orgId, issueId).map(toCommentPublic),
-      subtasks: this.issues
-        .listChildren(orgId, issueId)
-        .map((row) => toIssuePublic(row, publicDeps)),
+      subtasks: await Promise.all(
+        this.issues.listChildren(orgId, issueId).map((row) => toIssuePublic(row, publicDeps)),
+      ),
       dependencies: this.dependencies.listByIssue(orgId, issueId).map(toDependencyPublic),
       dependents: this.dependencies.listDependents(orgId, issueId).map(toDependencyPublic),
       attachments: this.attachments.listByIssue(orgId, issueId).map(toAttachmentPublic),
@@ -101,14 +101,14 @@ export class GetIssueUseCase {
     };
   }
 
-  private pickWorktree(orgId: string, issueId: string, worktreeId: string | null) {
+  private async pickWorktree(orgId: string, issueId: string, worktreeId: string | null) {
     if (worktreeId) {
-      return this.worktrees.findById(orgId, worktreeId);
+      return await this.worktrees.findById(orgId, worktreeId);
     }
     return (
-      this.worktrees
-        .listForIssue(orgId, issueId)
-        .find((row) => row.state === 'ready' || row.state === 'creating') ?? null
+      (await this.worktrees.listForIssue(orgId, issueId)).find(
+        (row) => row.state === 'ready' || row.state === 'creating',
+      ) ?? null
     );
   }
 

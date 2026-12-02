@@ -26,7 +26,10 @@ export interface IssueWorktreeRefDeps {
   hostId: string;
 }
 
-export function toIssuePublic(record: IssueRecord, deps?: IssueWorktreeRefDeps): IssuePublic {
+export async function toIssuePublic(
+  record: IssueRecord,
+  deps?: IssueWorktreeRefDeps,
+): Promise<IssuePublic> {
   return {
     id: record.id,
     boardId: record.boardId,
@@ -48,21 +51,26 @@ export function toIssuePublic(record: IssueRecord, deps?: IssueWorktreeRefDeps):
     branch: record.branch,
     worktreeOnStatus: record.worktreeOnStatus,
     archivedAt: record.archivedAt,
-    worktree: deps ? issueWorktreeRef(record, deps) : null,
+    worktree: deps ? await issueWorktreeRef(record, deps) : null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
 }
 
-function issueWorktreeRef(
+async function issueWorktreeRef(
   record: IssueRecord,
   deps: IssueWorktreeRefDeps,
-): IssueWorktreeRef | null {
+): Promise<IssueWorktreeRef | null> {
   const branch = record.branch?.trim();
   if (!record.sourceId || !branch) {
     return null;
   }
-  const row = deps.worktrees.findActiveByBranch(record.orgId, record.sourceId, deps.hostId, branch);
+  const row = await deps.worktrees.findActiveByBranch(
+    record.orgId,
+    record.sourceId,
+    deps.hostId,
+    branch,
+  );
   if (!row || (row.state !== 'ready' && row.state !== 'creating')) {
     return null;
   }

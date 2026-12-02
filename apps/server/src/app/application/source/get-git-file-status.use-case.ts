@@ -24,14 +24,14 @@ export class GetGitFileStatusUseCase {
   ) {}
 
   async execute(input: GetGitFileStatusInput): Promise<GitFileStatusResponse> {
-    const record = this.sources.findById(input.orgId, input.sourceId);
+    const record = await this.sources.findById(input.orgId, input.sourceId);
     if (!record) {
       throw new SourceNotFoundException(input.sourceId);
     }
     if (!hasGitVcs(record)) {
       return { map: {}, truncated: false };
     }
-    const { cwd } = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       ...(input.hostId ? { hostId: input.hostId } : {}),
       ...(input.worktreeId ? { worktreeId: input.worktreeId } : {}),
     });

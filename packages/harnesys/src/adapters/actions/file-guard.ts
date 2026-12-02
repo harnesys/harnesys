@@ -1,12 +1,12 @@
 import type { FileAction } from '../../ports/file-access.ts';
-import type { ToolCallGate, ToolContext, ToolGate, ToolGateContext } from '../../ports/tools.ts';
+import type { ToolCallGate, ToolContext, ToolGate } from '../../ports/tools.ts';
 import type { FilesOptions } from './files-options.ts';
 import { canonicalizePath, resolveAllowedPath } from './path-resolve.ts';
 
 export function fileAccessGate(
   action: FileAction,
   pathOf: (input: unknown) => string | undefined,
-): (input: unknown, ctx: ToolGateContext) => ToolCallGate | undefined {
+): ToolGate {
   return fileAccessGateAll(action, [pathOf]);
 }
 

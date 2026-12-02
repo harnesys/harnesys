@@ -52,11 +52,11 @@ export class AgentsController {
 
   @Post()
   @HttpCode(201)
-  create(
+  async create(
     @Param('orgId') orgId: string,
     @Body(CreateAgentBodySchema) body: CreateAgentBody,
-  ): AgentPublic {
-    return this.createAgent.execute({ orgId, body });
+  ): Promise<AgentPublic> {
+    return await this.createAgent.execute({ orgId, body });
   }
 
   @Post('from-preset')
@@ -69,12 +69,12 @@ export class AgentsController {
   }
 
   @Patch(':agentId')
-  update(
+  async update(
     @Param('orgId') orgId: string,
     @Param('agentId') agentId: string,
     @Body(UpdateAgentBodySchema) body: UpdateAgentBody,
-  ): AgentPublic {
-    return this.updateAgent.execute({ orgId, agentId, body });
+  ): Promise<AgentPublic> {
+    return await this.updateAgent.execute({ orgId, agentId, body });
   }
 
   @Delete(':agentId')

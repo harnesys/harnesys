@@ -58,7 +58,7 @@ export async function syncBackCloudFile(
   path: string,
 ): Promise<SyncBackResult | null> {
   assertSafeCloudPath(path);
-  const record = deps.sources.findById(orgId, sourceId);
+  const record = await deps.sources.findById(orgId, sourceId);
   if (!record) {
     return null;
   }
@@ -70,7 +70,7 @@ export async function syncBackCloudFile(
   const hostId = deps.machine.get().id;
   let mirrorRoot: string;
   try {
-    mirrorRoot = deps.sourceLocation.resolve({ orgId, sourceId, hostId }).absoluteRoot;
+    mirrorRoot = (await deps.sourceLocation.resolve({ orgId, sourceId, hostId })).absoluteRoot;
   } catch (err) {
     trace('cloud-sync-back', 'mirror root unresolved', {
       orgId,
@@ -105,11 +105,13 @@ export async function syncBackCloudPath(deps: CloudSyncPathInput): Promise<SyncB
   const { orgId, source, path } = deps;
   assertSafeCloudPath(path);
   const hostId = deps.machine.get().id;
-  const mirrorRoot = deps.sourceLocation.resolve({
-    orgId,
-    sourceId: source.id,
-    hostId,
-  }).absoluteRoot;
+  const mirrorRoot = (
+    await deps.sourceLocation.resolve({
+      orgId,
+      sourceId: source.id,
+      hostId,
+    })
+  ).absoluteRoot;
   const abs = join(mirrorRoot, path);
   if (pathHasSymlink(mirrorRoot, path)) {
     return null;
@@ -218,11 +220,13 @@ export interface CloudSyncFlushInput {
 export async function flushCloudMirror(input: CloudSyncFlushInput): Promise<SyncBackResult[]> {
   let mirrorRoot: string;
   try {
-    mirrorRoot = input.sourceLocation.resolve({
-      orgId: input.orgId,
-      sourceId: input.source.id,
-      hostId: input.machine.get().id,
-    }).absoluteRoot;
+    mirrorRoot = (
+      await input.sourceLocation.resolve({
+        orgId: input.orgId,
+        sourceId: input.source.id,
+        hostId: input.machine.get().id,
+      })
+    ).absoluteRoot;
   } catch {
     return [];
   }

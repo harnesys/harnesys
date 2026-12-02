@@ -30,12 +30,15 @@ export function shellRulePatternsOf(rule: CommandApprovalRule): string[] {
   return segmentProgramPatternsOf(pattern);
 }
 
-export function persistShellRule(deps: PersistShellRuleDeps, input: PersistShellRuleInput): void {
+export async function persistShellRule(
+  deps: PersistShellRuleDeps,
+  input: PersistShellRuleInput,
+): Promise<void> {
   const patterns = shellRulePatternsOf(input.rule);
   const targetAgentId =
     input.rule.target === 'global' && input.defaultModeId ? null : input.agentId;
   for (const pattern of patterns) {
-    deps.rules.record(input.orgId, {
+    await deps.rules.record(input.orgId, {
       kind: 'shell-cmd',
       pattern,
       effect: 'allow',

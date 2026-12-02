@@ -12,17 +12,17 @@ export interface CreatePermissionRuleRequest {
 export class CreatePermissionRuleUseCase {
   constructor(private readonly rules: PermissionRuleStorePort) {}
 
-  execute(request: CreatePermissionRuleRequest): void {
+  async execute(request: CreatePermissionRuleRequest): Promise<void> {
     const { body, orgId } = request;
     const scope = body.agentId === undefined ? {} : { agentId: body.agentId };
     const hostScope = body.hostId === undefined ? {} : { hostId: body.hostId };
     if (body.kind === 'shell-cmd' && body.effect === 'allow') {
       for (const pattern of shellRulePatternsOf(commandRuleOf(body.pattern))) {
-        this.rules.record(orgId, { kind: 'shell-cmd', pattern, effect: 'allow', ...scope });
+        await this.rules.record(orgId, { kind: 'shell-cmd', pattern, effect: 'allow', ...scope });
       }
       return;
     }
-    this.rules.record(orgId, {
+    await this.rules.record(orgId, {
       kind: body.kind,
       pattern: body.pattern,
       effect: body.effect,

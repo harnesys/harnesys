@@ -11,8 +11,8 @@ export interface RevokePermissionRuleRequest {
 export class RevokePermissionRuleUseCase {
   constructor(private readonly rules: PermissionRuleStorePort) {}
 
-  execute(request: RevokePermissionRuleRequest): void {
-    const removed = this.rules.revoke(request.orgId, request.ruleId);
+  async execute(request: RevokePermissionRuleRequest): Promise<void> {
+    const removed = await this.rules.revoke(request.orgId, request.ruleId);
     if (!removed) {
       throw new PermissionRuleNotFoundException(request.ruleId);
     }

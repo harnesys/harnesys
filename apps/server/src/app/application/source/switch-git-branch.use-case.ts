@@ -30,7 +30,7 @@ export class SwitchGitBranchUseCase {
     if (!branch) {
       throw new SourcePathInvalidException('branch is required');
     }
-    const resolved = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const resolved = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });
@@ -44,8 +44,8 @@ export class SwitchGitBranchUseCase {
       resolved.config.worktreeId,
       branch,
     );
-    const existing = this.materializations.find(input.orgId, input.sourceId, input.hostId);
-    this.materializations.upsert({
+    const existing = await this.materializations.find(input.orgId, input.sourceId, input.hostId);
+    await this.materializations.upsert({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,

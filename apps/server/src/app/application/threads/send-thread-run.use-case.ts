@@ -134,7 +134,7 @@ export class SendThreadRunUseCase {
       agent,
       timezone: this.orgSettings.get(request.orgId).timezone,
     });
-    const explicit = this.workspaceIntent(request, thread);
+    const explicit = await this.workspaceIntent(request, thread);
     const runEnvironmentDeps = this.runEnvironmentDeps(request.orgId);
     const { decision, environment } = await this.prepareDispatch(
       request,
@@ -196,7 +196,7 @@ export class SendThreadRunUseCase {
       const worktreeId =
         environment.anchor?.kind === 'source' ? environment.anchor.worktreeId : undefined;
       if (worktreeId !== undefined) {
-        this.worktrees.setActiveRunId(
+        await this.worktrees.setActiveRunId(
           request.orgId,
           worktreeId,
           accepted.runId,
@@ -235,22 +235,27 @@ export class SendThreadRunUseCase {
     };
   }
 
-  private workspaceIntent(
+  private async workspaceIntent(
     request: SendThreadRunRequest,
     thread: ThreadRecord,
-  ): WorkspaceRef | undefined {
-    return explicitWorkspaceRef(request.body) ?? this.issueWorkspaceRef(request.orgId, thread);
+  ): Promise<WorkspaceRef | undefined> {
+    return (
+      explicitWorkspaceRef(request.body) ?? (await this.issueWorkspaceRef(request.orgId, thread))
+    );
   }
 
-  private issueWorkspaceRef(orgId: string, thread: ThreadRecord): WorkspaceRef | undefined {
+  private async issueWorkspaceRef(
+    orgId: string,
+    thread: ThreadRecord,
+  ): Promise<WorkspaceRef | undefined> {
     if (thread.kind !== 'issue' || thread.issueId === null || thread.issueId === undefined) {
       return undefined;
     }
-    const issue = this.issues.findById(orgId, thread.issueId);
+    const issue = await this.issues.findById(orgId, thread.issueId);
     if (!issue) {
       return undefined;
     }
-    const sourceId = issue.sourceId ?? this.sources.findManagedWorkspace(orgId)?.id ?? null;
+    const sourceId = issue.sourceId ?? (await this.sources.findManagedWorkspace(orgId))?.id ?? null;
     if (sourceId === null) {
       return undefined;
     }
@@ -259,7 +264,7 @@ export class SendThreadRunUseCase {
     if (!branch) {
       return { kind: 'source', sourceId, ...subpath };
     }
-    const worktree = this.worktrees.findActiveByBranch(
+    const worktree = await this.worktrees.findActiveByBranch(
       orgId,
       sourceId,
       this.machineConfig.get().id,

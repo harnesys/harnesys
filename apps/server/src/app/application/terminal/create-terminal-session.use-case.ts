@@ -44,7 +44,7 @@ export class CreateTerminalSessionUseCase {
     if (!authorize(input.principal, 'terminal.open', { orgId: input.orgId })) {
       throw new ForbiddenException('terminal.open capability is required');
     }
-    const source = this.sources.findById(input.orgId, input.projectId);
+    const source = await this.sources.findById(input.orgId, input.projectId);
     if (!source) {
       throw new SourceNotFoundException(input.projectId);
     }
@@ -58,7 +58,9 @@ export class CreateTerminalSessionUseCase {
       );
     }
     if (source.distribution.kind === 'ssh') {
-      if (this.connections.findById(input.orgId, source.distribution.connectionId) === null) {
+      if (
+        (await this.connections.findById(input.orgId, source.distribution.connectionId)) === null
+      ) {
         throw new SourceCapabilityUnavailableException(
           source.id,
           'terminal',
@@ -73,11 +75,13 @@ export class CreateTerminalSessionUseCase {
         projectId: input.projectId,
       });
     }
-    const root = this.sourceLocation.resolve({
-      orgId: input.orgId,
-      sourceId: input.projectId,
-      hostId: localHostId,
-    }).absoluteRoot;
+    const root = (
+      await this.sourceLocation.resolve({
+        orgId: input.orgId,
+        sourceId: input.projectId,
+        hostId: localHostId,
+      })
+    ).absoluteRoot;
     const cwd = resolveTerminalCwd(root, input.cwd);
     return this.sessions.create({ projectId: input.projectId, cwd, orgId: input.orgId });
   }

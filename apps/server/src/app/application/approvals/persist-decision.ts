@@ -50,19 +50,22 @@ export interface DecisionPersistInput {
   decidedBy: string | undefined;
 }
 
-export function persistDecision(deps: ApprovalPersistDeps, input: DecisionPersistInput): void {
+export async function persistDecision(
+  deps: ApprovalPersistDeps,
+  input: DecisionPersistInput,
+): Promise<void> {
   if (input.decision === 'block_path') {
-    persistDeniedFile(deps, input);
+    await persistDeniedFile(deps, input);
     return;
   }
-  if (persistOperationRules(deps, input)) {
+  if (await persistOperationRules(deps, input)) {
     return;
   }
   if (input.decision !== 'approve' || !scopePersistsRule(input.scope, input.rule)) {
     return;
   }
   if (input.file) {
-    persistFileDecision(deps, {
+    await persistFileDecision(deps, {
       agentId: input.agentId,
       file: input.file,
       blockPath: false,
@@ -72,7 +75,7 @@ export function persistDecision(deps: ApprovalPersistDeps, input: DecisionPersis
     return;
   }
   if (input.rule !== undefined && input.rule.kind !== 'file-path') {
-    persistShellDecision(deps, {
+    await persistShellDecision(deps, {
       agentId: input.agentId,
       rule: input.rule,
       ...(input.decidedBy === undefined ? {} : { decidedBy: input.decidedBy }),
@@ -80,11 +83,14 @@ export function persistDecision(deps: ApprovalPersistDeps, input: DecisionPersis
   }
 }
 
-function persistDeniedFile(deps: ApprovalPersistDeps, input: DecisionPersistInput): void {
+async function persistDeniedFile(
+  deps: ApprovalPersistDeps,
+  input: DecisionPersistInput,
+): Promise<void> {
   if (input.file === undefined) {
     return;
   }
-  persistFileDecision(deps, {
+  await persistFileDecision(deps, {
     agentId: input.agentId,
     file: input.file,
     blockPath: true,
@@ -93,7 +99,10 @@ function persistDeniedFile(deps: ApprovalPersistDeps, input: DecisionPersistInpu
   });
 }
 
-function persistOperationRules(deps: ApprovalPersistDeps, input: DecisionPersistInput): boolean {
+async function persistOperationRules(
+  deps: ApprovalPersistDeps,
+  input: DecisionPersistInput,
+): Promise<boolean> {
   const accepted =
     input.decision === 'approve' &&
     input.file === undefined &&
@@ -104,7 +113,7 @@ function persistOperationRules(deps: ApprovalPersistDeps, input: DecisionPersist
     return false;
   }
   if (input.scope === 'always' && input.ops !== undefined && input.ops.length > 0) {
-    recordOperationRules(deps.rules, deps.orgId, {
+    await recordOperationRules(deps.rules, deps.orgId, {
       agentId: input.agentId,
       ops: input.ops,
       ...(input.decidedBy === undefined ? {} : { decidedBy: input.decidedBy }),
@@ -123,12 +132,12 @@ export function scopePersistsRule(
   return scope === undefined && rule !== undefined;
 }
 
-export function persistFileDecision(
+export async function persistFileDecision(
   deps: ApprovalPersistDeps,
   input: PersistFileDecisionInput,
-): void {
+): Promise<void> {
   if (input.blockPath) {
-    persistFileRule(
+    await persistFileRule(
       { fileRules: deps.fileRules, machineConfig: deps.machineConfig },
       {
         orgId: deps.orgId,
@@ -141,7 +150,7 @@ export function persistFileDecision(
     return;
   }
   if (input.rule?.kind === 'file-path') {
-    persistFileRule(
+    await persistFileRule(
       { fileRules: deps.fileRules, machineConfig: deps.machineConfig },
       {
         orgId: deps.orgId,
@@ -156,10 +165,10 @@ export function persistFileDecision(
   if (input.scope !== 'always') {
     return;
   }
-  if (upgradeSourceLevel(deps, input.agentId, input.file)) {
+  if (await upgradeSourceLevel(deps, input.agentId, input.file)) {
     return;
   }
-  persistFileRule(
+  await persistFileRule(
     { fileRules: deps.fileRules, machineConfig: deps.machineConfig },
     {
       orgId: deps.orgId,
@@ -171,15 +180,15 @@ export function persistFileDecision(
   );
 }
 
-export function persistShellDecision(
+export async function persistShellDecision(
   deps: ApprovalPersistDeps,
   input: PersistShellDecisionInput,
-): void {
+): Promise<void> {
   if (input.rule.kind === 'file-path') {
     return;
   }
   const agent = deps.agents.findById(deps.orgId, input.agentId);
-  persistShellRule(
+  await persistShellRule(
     { rules: deps.rules },
     {
       orgId: deps.orgId,
@@ -191,11 +200,11 @@ export function persistShellDecision(
   );
 }
 
-function upgradeSourceLevel(
+async function upgradeSourceLevel(
   deps: ApprovalPersistDeps,
   agentId: string,
   file: ApprovalFileContext,
-): boolean {
+): Promise<boolean> {
   const agent = deps.agents.findById(deps.orgId, agentId);
   if (!agent) {
     return false;
@@ -204,7 +213,8 @@ function upgradeSourceLevel(
   for (const sourceId of agent.sharedSourceIds) {
     let root: string;
     try {
-      root = deps.sourceLocation.resolve({ orgId: deps.orgId, sourceId, hostId }).absoluteRoot;
+      root = (await deps.sourceLocation.resolve({ orgId: deps.orgId, sourceId, hostId }))
+        .absoluteRoot;
     } catch {
       continue;
     }

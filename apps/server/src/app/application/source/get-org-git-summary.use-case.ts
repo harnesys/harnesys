@@ -24,7 +24,7 @@ export class GetOrgGitSummaryUseCase {
   ) {}
 
   async execute(input: GetOrgGitSummaryInput): Promise<GitSourceSummary[]> {
-    const records = this.sources.list(input.orgId).filter((r) => hasGitVcs(r));
+    const records = (await this.sources.list(input.orgId)).filter((r) => hasGitVcs(r));
     const results = await Promise.all(
       records.map((record) => this.summarizeOne(input.orgId, record.id)),
     );
@@ -34,7 +34,7 @@ export class GetOrgGitSummaryUseCase {
   private async summarizeOne(orgId: string, sourceId: string): Promise<GitSourceSummary> {
     let cwd: string;
     try {
-      ({ cwd } = this.worktrees.resolve(orgId, sourceId));
+      ({ cwd } = await this.worktrees.resolve(orgId, sourceId));
     } catch {
       return { sourceId, isGit: false, skipped: 'git-error' };
     }

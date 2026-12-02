@@ -164,7 +164,7 @@ export async function runSkillsOf(
   deps: WorkExecutorDeps,
   plugin: OrgPluginWiring | undefined,
   orgId: string,
-  prepared: ReturnType<typeof prepareWorkerTarget>,
+  prepared: Awaited<ReturnType<typeof prepareWorkerTarget>>,
 ) {
   let skills = plugin?.skills;
   if (plugin !== undefined && deps.sourceSkills !== undefined && deps.orgSettings !== undefined) {

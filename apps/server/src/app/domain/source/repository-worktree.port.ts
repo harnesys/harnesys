@@ -17,19 +17,26 @@ export interface UpsertRepositoryWorktreeInput {
 }
 
 export abstract class RepositoryWorktreePort {
-  abstract findById(orgId: string, worktreeId: string): RepositoryWorktree | null;
-  abstract findByOperationId(orgId: string, operationId: string): RepositoryWorktree | null;
+  abstract findById(orgId: string, worktreeId: string): Promise<RepositoryWorktree | null>;
+  abstract findByOperationId(
+    orgId: string,
+    operationId: string,
+  ): Promise<RepositoryWorktree | null>;
   abstract findActiveByBranch(
     orgId: string,
     sourceId: string,
     hostId: string,
     branch: string,
-  ): RepositoryWorktree | null;
-  abstract listCreating(orgId: string): RepositoryWorktree[];
-  abstract listForSource(orgId: string, sourceId: string): RepositoryWorktree[];
-  abstract listForHost(orgId: string, sourceId: string, hostId: string): RepositoryWorktree[];
-  abstract listForIssue(orgId: string, issueId: string): RepositoryWorktree[];
-  abstract upsert(input: UpsertRepositoryWorktreeInput): RepositoryWorktree;
+  ): Promise<RepositoryWorktree | null>;
+  abstract listCreating(orgId: string): Promise<RepositoryWorktree[]>;
+  abstract listForSource(orgId: string, sourceId: string): Promise<RepositoryWorktree[]>;
+  abstract listForHost(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+  ): Promise<RepositoryWorktree[]>;
+  abstract listForIssue(orgId: string, issueId: string): Promise<RepositoryWorktree[]>;
+  abstract upsert(input: UpsertRepositoryWorktreeInput): Promise<RepositoryWorktree>;
   abstract setState(
     orgId: string,
     worktreeId: string,
@@ -39,13 +46,13 @@ export abstract class RepositoryWorktreePort {
       lastErrorCode?: string | null;
       updatedAt: string;
     },
-  ): void;
+  ): Promise<void>;
   abstract setActiveRunId(
     orgId: string,
     worktreeId: string,
     activeRunId: string | null,
     updatedAt: string,
-  ): void;
-  abstract clearActiveRun(orgId: string, runId: string, updatedAt: string): void;
-  abstract remove(orgId: string, worktreeId: string): void;
+  ): Promise<void>;
+  abstract clearActiveRun(orgId: string, runId: string, updatedAt: string): Promise<void>;
+  abstract remove(orgId: string, worktreeId: string): Promise<void>;
 }

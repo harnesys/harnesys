@@ -23,7 +23,7 @@ export class StageGitUseCase {
   ) {}
 
   async execute(input: StageGitInput): Promise<StageGitResult> {
-    const { cwd } = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });

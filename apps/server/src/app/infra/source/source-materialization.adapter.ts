@@ -1,8 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { MaterializationOrigin, MaterializationState } from '@harnesys/contracts';
 import { MaterializationOriginSchema, MaterializationStateSchema } from '@harnesys/contracts';
-import { and, eq } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { type Kysely, type SqlBool, sql, type Transaction } from 'kysely';
 import {
   decideMaterializationRevision,
   type MaterializationProjectionRecord,
@@ -11,256 +10,240 @@ import {
   SourceMaterializationPort,
   type UpsertMaterializationInput,
 } from '../../domain/source/source-materialization.port.ts';
-import {
-  sourceMaterializationProjections,
-  sourceMaterializations,
-} from '../org-sqlite/org.schema.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class SourceMaterializationAdapter extends SourceMaterializationPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  find(orgId: string, sourceId: string, hostId: string): MaterializationRecord | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(sourceMaterializations)
-        .where(
-          and(
-            eq(sourceMaterializations.orgId, orgId),
-            eq(sourceMaterializations.sourceId, sourceId),
-            eq(sourceMaterializations.hostId, hostId),
-          ),
-        )
-        .get();
-      return row ? mapMaterialization(row) : null;
-    });
-  }
-
-  listForSource(orgId: string, sourceId: string): MaterializationRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(sourceMaterializations)
-        .where(
-          and(
-            eq(sourceMaterializations.orgId, orgId),
-            eq(sourceMaterializations.sourceId, sourceId),
-          ),
-        )
-        .all()
-        .map(mapMaterialization),
-    );
-  }
-
-  upsert(input: UpsertMaterializationInput): void {
-    withOrgSqlite(this.layout, input.orgId, (db) => {
-      const existing = db
-        .select()
-        .from(sourceMaterializations)
-        .where(
-          and(
-            eq(sourceMaterializations.orgId, input.orgId),
-            eq(sourceMaterializations.sourceId, input.sourceId),
-            eq(sourceMaterializations.hostId, input.hostId),
-          ),
-        )
-        .get();
-      const values = {
-        orgId: input.orgId,
-        sourceId: input.sourceId,
-        hostId: input.hostId,
-        origin: input.origin,
-        localPath: input.localPath ?? null,
-        state: input.state,
-        lastError: input.lastError ?? null,
-        revision: input.revision,
-        updatedAt: input.updatedAt,
-        lastConflictPaths: JSON.stringify(
-          input.lastConflictPaths ?? existingConflictPaths(existing),
-        ),
-        refreshRequired: (input.refreshRequired ?? existingRefreshRequired(existing)) ? 1 : 0,
-      };
-      if (existing) {
-        db.update(sourceMaterializations)
-          .set(values)
-          .where(
-            and(
-              eq(sourceMaterializations.orgId, input.orgId),
-              eq(sourceMaterializations.sourceId, input.sourceId),
-              eq(sourceMaterializations.hostId, input.hostId),
-            ),
-          )
-          .run();
-        return;
-      }
-      db.insert(sourceMaterializations).values(values).run();
-    });
-  }
-
-  removeForSource(orgId: string, sourceId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(sourceMaterializations)
-        .where(
-          and(
-            eq(sourceMaterializations.orgId, orgId),
-            eq(sourceMaterializations.sourceId, sourceId),
-          ),
-        )
-        .run();
-      db.delete(sourceMaterializationProjections)
-        .where(
-          and(
-            eq(sourceMaterializationProjections.orgId, orgId),
-            eq(sourceMaterializationProjections.sourceId, sourceId),
-          ),
-        )
-        .run();
-    });
-  }
-
-  findProjection(
+  async find(
     orgId: string,
     sourceId: string,
     hostId: string,
-  ): MaterializationProjectionRecord | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(sourceMaterializationProjections)
-        .where(
-          and(
-            eq(sourceMaterializationProjections.orgId, orgId),
-            eq(sourceMaterializationProjections.sourceId, sourceId),
-            eq(sourceMaterializationProjections.hostId, hostId),
-          ),
-        )
-        .get();
-      return row ? mapProjection(row) : null;
-    });
+  ): Promise<MaterializationRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('source_materializations')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .where('host_id', '=', hostId)
+      .executeTakeFirst();
+    return row ? mapMaterialization(row) : null;
   }
 
-  listProjectionsForSource(orgId: string, sourceId: string): MaterializationProjectionRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(sourceMaterializationProjections)
-        .where(
-          and(
-            eq(sourceMaterializationProjections.orgId, orgId),
-            eq(sourceMaterializationProjections.sourceId, sourceId),
-          ),
-        )
-        .all()
-        .map(mapProjection),
-    );
+  async listForSource(orgId: string, sourceId: string): Promise<MaterializationRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('source_materializations')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .execute();
+    return rows.map(mapMaterialization);
   }
 
-  upsertProjection(input: MaterializationProjectionRecord): MaterializationRevisionDecision {
-    return withOrgSqlite(this.layout, input.orgId, (db) => {
-      const existing = db
-        .select()
-        .from(sourceMaterializationProjections)
-        .where(
-          and(
-            eq(sourceMaterializationProjections.orgId, input.orgId),
-            eq(sourceMaterializationProjections.sourceId, input.sourceId),
-            eq(sourceMaterializationProjections.hostId, input.hostId),
-          ),
-        )
-        .get();
-      const decision = decideMaterializationRevision(
-        existing ? existing.revision : null,
-        input.revision,
-      );
-      if (decision === 'ignored') {
-        return decision;
-      }
-      const values = {
-        orgId: input.orgId,
-        sourceId: input.sourceId,
-        hostId: input.hostId,
+  async upsert(input: UpsertMaterializationInput): Promise<void> {
+    const session = await this.provider.openOrg(input.orgId);
+    const conflictPaths =
+      input.lastConflictPaths === undefined ? undefined : JSON.stringify(input.lastConflictPaths);
+    const refreshRequired =
+      input.refreshRequired === undefined ? undefined : Number(input.refreshRequired);
+    await this.writer(input.orgId, session)
+      .insertInto('source_materializations')
+      .values({
+        org_id: input.orgId,
+        source_id: input.sourceId,
+        host_id: input.hostId,
+        origin: input.origin,
+        local_path: input.localPath ?? null,
+        state: input.state,
+        last_error: input.lastError ?? null,
+        revision: input.revision,
+        updated_at: input.updatedAt,
+        ...(conflictPaths === undefined ? {} : { last_conflict_paths: conflictPaths }),
+        ...(refreshRequired === undefined ? {} : { refresh_required: refreshRequired }),
+      })
+      .onConflict((conflict) =>
+        conflict
+          .columns(['org_id', 'source_id', 'host_id'])
+          .doUpdateSet({
+            origin: input.origin,
+            local_path: input.localPath ?? null,
+            state: input.state,
+            last_error: input.lastError ?? null,
+            revision: input.revision,
+            updated_at: input.updatedAt,
+            ...(conflictPaths === undefined
+              ? { last_conflict_paths: sql`source_materializations.last_conflict_paths` }
+              : { last_conflict_paths: conflictPaths }),
+            ...(refreshRequired === undefined
+              ? { refresh_required: sql`source_materializations.refresh_required` }
+              : { refresh_required: refreshRequired }),
+          })
+          .where(sql<SqlBool>`excluded.revision >= source_materializations.revision`),
+      )
+      .execute();
+  }
+
+  async removeForSource(orgId: string, sourceId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writer(orgId, session);
+    await executor
+      .deleteFrom('source_materialization_projections')
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .execute();
+    await executor
+      .deleteFrom('source_materializations')
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .execute();
+  }
+
+  async findProjection(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+  ): Promise<MaterializationProjectionRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('source_materialization_projections')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .where('host_id', '=', hostId)
+      .executeTakeFirst();
+    return row ? mapProjection(row) : null;
+  }
+
+  async listProjectionsForSource(
+    orgId: string,
+    sourceId: string,
+  ): Promise<MaterializationProjectionRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('source_materialization_projections')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .execute();
+    return rows.map(mapProjection);
+  }
+
+  async upsertProjection(
+    input: MaterializationProjectionRecord,
+  ): Promise<MaterializationRevisionDecision> {
+    const session = await this.provider.openOrg(input.orgId);
+    const executor = this.writer(input.orgId, session);
+    const conflictPaths = JSON.stringify(input.lastConflictPaths);
+    const refreshRequired = input.refreshRequired ? 1 : 0;
+    const applied = await executor
+      .insertInto('source_materialization_projections')
+      .values({
+        org_id: input.orgId,
+        source_id: input.sourceId,
+        host_id: input.hostId,
         state: input.state,
         revision: input.revision,
-        lastConfirmedAt: input.lastConfirmedAt,
-        lastErrorCode: input.lastErrorCode,
-        lastConflictPaths: JSON.stringify(input.lastConflictPaths),
-        refreshRequired: input.refreshRequired ? 1 : 0,
-      };
-      if (existing) {
-        if (decision === 'idempotent') {
-          return decision;
-        }
-        db.update(sourceMaterializationProjections)
-          .set(values)
-          .where(
-            and(
-              eq(sourceMaterializationProjections.orgId, input.orgId),
-              eq(sourceMaterializationProjections.sourceId, input.sourceId),
-              eq(sourceMaterializationProjections.hostId, input.hostId),
-            ),
-          )
-          .run();
-        return decision;
-      }
-      db.insert(sourceMaterializationProjections).values(values).run();
-      return decision;
-    });
+        last_confirmed_at: input.lastConfirmedAt,
+        last_error_code: input.lastErrorCode,
+        last_conflict_paths: conflictPaths,
+        refresh_required: refreshRequired,
+      })
+      .onConflict((conflict) =>
+        conflict
+          .columns(['org_id', 'source_id', 'host_id'])
+          .doUpdateSet({
+            state: input.state,
+            revision: input.revision,
+            last_confirmed_at: input.lastConfirmedAt,
+            last_error_code: input.lastErrorCode,
+            last_conflict_paths: conflictPaths,
+            refresh_required: refreshRequired,
+          })
+          .where(sql<SqlBool>`excluded.revision > source_materialization_projections.revision`),
+      )
+      .returning('revision')
+      .executeTakeFirst();
+    if (applied !== undefined) {
+      return 'applied';
+    }
+    const current = await executor
+      .selectFrom('source_materialization_projections')
+      .select('revision')
+      .where('org_id', '=', input.orgId)
+      .where('source_id', '=', input.sourceId)
+      .where('host_id', '=', input.hostId)
+      .executeTakeFirst();
+    return decideMaterializationRevision(current?.revision ?? null, input.revision);
+  }
+
+  private reader(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writer(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
 function mapMaterialization(row: {
-  orgId: string;
-  sourceId: string;
-  hostId: string;
+  org_id: string;
+  source_id: string;
+  host_id: string;
   origin: string;
-  localPath: string | null;
+  local_path: string | null;
   state: string;
-  lastError: string | null;
+  last_error: string | null;
   revision: number;
-  updatedAt: string;
-  lastConflictPaths?: string | null;
-  refreshRequired?: number | null;
+  updated_at: string;
+  last_conflict_paths: string;
+  refresh_required: number;
 }): MaterializationRecord {
   return {
-    orgId: row.orgId,
-    sourceId: row.sourceId,
-    hostId: row.hostId,
+    orgId: row.org_id,
+    sourceId: row.source_id,
+    hostId: row.host_id,
     origin: asOrigin(row.origin),
-    localPath: row.localPath,
+    localPath: row.local_path,
     state: asState(row.state),
-    lastError: row.lastError,
+    lastError: row.last_error,
     revision: row.revision,
-    updatedAt: row.updatedAt,
-    lastConflictPaths: parseConflictPaths(row.lastConflictPaths),
-    refreshRequired: row.refreshRequired === 1,
+    updatedAt: row.updated_at,
+    lastConflictPaths: parseConflictPaths(row.last_conflict_paths),
+    refreshRequired: row.refresh_required === 1,
   };
 }
 
 function mapProjection(row: {
-  orgId: string;
-  sourceId: string;
-  hostId: string;
+  org_id: string;
+  source_id: string;
+  host_id: string;
   state: string;
   revision: number;
-  lastConfirmedAt: string;
-  lastErrorCode: string | null;
-  lastConflictPaths?: string | null;
-  refreshRequired?: number | null;
+  last_confirmed_at: string;
+  last_error_code: string | null;
+  last_conflict_paths: string;
+  refresh_required: number;
 }): MaterializationProjectionRecord {
   return {
-    orgId: row.orgId,
-    sourceId: row.sourceId,
-    hostId: row.hostId,
+    orgId: row.org_id,
+    sourceId: row.source_id,
+    hostId: row.host_id,
     state: asState(row.state),
     revision: row.revision,
-    lastConfirmedAt: row.lastConfirmedAt,
-    lastErrorCode: row.lastErrorCode,
-    lastConflictPaths: parseConflictPaths(row.lastConflictPaths),
-    refreshRequired: row.refreshRequired === 1,
+    lastConfirmedAt: row.last_confirmed_at,
+    lastErrorCode: row.last_error_code,
+    lastConflictPaths: parseConflictPaths(row.last_conflict_paths),
+    refreshRequired: row.refresh_required === 1,
   };
 }
 
@@ -287,12 +270,4 @@ function parseConflictPaths(raw: string | null | undefined): string[] {
   } catch {
     return [];
   }
-}
-
-function existingConflictPaths(row: { lastConflictPaths?: string | null } | undefined): string[] {
-  return parseConflictPaths(row?.lastConflictPaths);
-}
-
-function existingRefreshRequired(row: { refreshRequired?: number | null } | undefined): boolean {
-  return row?.refreshRequired === 1;
 }

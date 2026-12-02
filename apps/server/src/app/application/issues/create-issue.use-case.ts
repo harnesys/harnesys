@@ -76,7 +76,7 @@ export class CreateIssueUseCase {
 
   async execute(request: CreateIssueRequest): Promise<CreateIssueResponse> {
     const { orgId, body } = request;
-    const { board, labels } = this.validateCreate(request);
+    const { board, labels } = await this.validateCreate(request);
     const statusKey = this.initialStatusKey(board, body);
     const now = new Date().toISOString();
     const category = board.statuses.find((status) => status.key === statusKey)?.category;
@@ -110,11 +110,11 @@ export class CreateIssueUseCase {
     const issue = this.issues.insert(record);
     this.insertDependencies(request, issue);
     if (body.deferRules === true) {
-      return this.publicIssue(issue);
+      return await this.publicIssue(issue);
     }
     const fired = await this.fireRules(orgId, issue, board, body.assigneeAgentId ?? null);
     this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
-    return this.publicIssue(fired.issue, fired.fireSuppressed);
+    return await this.publicIssue(fired.issue, fired.fireSuppressed);
   }
 
   async commit(request: {
@@ -134,7 +134,7 @@ export class CreateIssueUseCase {
     const issue = this.applyCommitStatus(orgId, found, board, request.statusKey);
     const fired = await this.fireRules(orgId, issue, board, issue.assigneeAgentId);
     this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
-    return this.publicIssue(fired.issue, fired.fireSuppressed);
+    return await this.publicIssue(fired.issue, fired.fireSuppressed);
   }
 
   private applyCommitStatus(
@@ -159,12 +159,12 @@ export class CreateIssueUseCase {
     });
   }
 
-  private publicIssue(
+  private async publicIssue(
     issue: IssueRecord,
     fireSuppressed: IssueFireSuppression | null = null,
-  ): CreateIssueResponse {
+  ): Promise<CreateIssueResponse> {
     return {
-      issue: toIssuePublic(issue, {
+      issue: await toIssuePublic(issue, {
         worktrees: this.worktrees,
         layout: this.layout,
         hostId: this.machineConfig.get().id,
@@ -184,7 +184,7 @@ export class CreateIssueUseCase {
     return board.statuses.find((status) => status.isEntry)?.key ?? board.statuses[0]?.key ?? 'todo';
   }
 
-  private validateCreate(request: CreateIssueRequest): ValidatedIssueCreate {
+  private async validateCreate(request: CreateIssueRequest): Promise<ValidatedIssueCreate> {
     const { orgId, body } = request;
     const board = this.boards.findById(orgId, body.boardId);
     if (!board) {
@@ -202,11 +202,11 @@ export class CreateIssueUseCase {
         throw new IssueDepthException();
       }
     }
-    if (body.assigneeAgentId && !this.agents.findById(orgId, body.assigneeAgentId)) {
+    if (body.assigneeAgentId && !(await this.agents.findById(orgId, body.assigneeAgentId))) {
       throw new IssueValidationException(`unknown assignee agent: ${body.assigneeAgentId}`);
     }
     const labels = resolveIssueLabels(this.labels, orgId, body.labels ?? []);
-    if (body.sourceId !== undefined && !this.sources.findById(orgId, body.sourceId)) {
+    if (body.sourceId !== undefined && !(await this.sources.findById(orgId, body.sourceId))) {
       throw new IssueValidationException(`unknown source: ${body.sourceId}`);
     }
     return { board, labels };

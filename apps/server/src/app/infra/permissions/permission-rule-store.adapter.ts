@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
-import { and, eq, isNull, or, type SQL } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { type Kysely, sql, type Transaction } from 'kysely';
 import type {
   PermissionRuleEffect,
   PermissionRuleFilter,
@@ -13,157 +12,141 @@ import {
   PermissionRuleStorePort,
   type PermissionRuleWriteInput,
 } from '../../domain/permissions/permission-rule-store.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  type PermissionRuleRow,
-  permissionRulesTable,
-} from '../org-sqlite/schema/permission-rules.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+interface PermissionRuleRow {
+  id: string;
+  org_id: string;
+  agent_id: string | null;
+  host_id: string | null;
+  kind: string;
+  pattern: string;
+  action: string | null;
+  effect: string;
+  decided_by: string | null;
+  created_at: string;
+}
 
 @Injectable()
 export class PermissionRuleStoreAdapter extends PermissionRuleStorePort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  record(orgId: string, input: PermissionRuleWriteInput): PermissionRuleRecord {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db.transaction((tx): PermissionRuleRecord => {
-        const existing = tx
-          .select()
-          .from(permissionRulesTable)
-          .where(
-            and(
-              eq(permissionRulesTable.kind, input.kind),
-              eq(permissionRulesTable.pattern, input.pattern),
-              eq(permissionRulesTable.effect, input.effect),
-              input.agentId === null || input.agentId === undefined
-                ? isNull(permissionRulesTable.agentId)
-                : eq(permissionRulesTable.agentId, input.agentId),
-              input.action === undefined
-                ? isNull(permissionRulesTable.action)
-                : eq(permissionRulesTable.action, input.action),
-            ),
-          )
-          .get();
-        if (existing) {
-          return rowToRecord(existing);
-        }
-        const now = new Date().toISOString();
-        const row = {
-          id: randomUUID(),
-          orgId,
-          agentId: input.agentId ?? null,
-          hostId: input.hostId ?? null,
-          kind: input.kind,
-          pattern: input.pattern,
-          action: input.action ?? null,
-          effect: input.effect,
-          decidedBy: input.decidedBy ?? null,
-          createdAt: now,
-          updatedAt: now,
-        };
-        tx.insert(permissionRulesTable).values(row).run();
-        return rowToRecord(row);
-      }),
-    );
+  async record(orgId: string, input: PermissionRuleWriteInput): Promise<PermissionRuleRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    const conflictTarget =
+      session.dialect === 'postgres'
+        ? sql`org_id, kind, pattern, (coalesce(agent_id, '')), (coalesce(action, '')), effect, (coalesce(host_id, ''))`
+        : sql`kind, pattern, coalesce(agent_id, ''), coalesce(action, ''), effect, coalesce(host_id, '')`;
+    const result = await sql<PermissionRuleRow>`
+      insert into permission_rules
+        (id, org_id, agent_id, host_id, kind, pattern, action, effect, decided_by, created_at, updated_at)
+      values
+        (${id}, ${orgId}, ${input.agentId ?? null}, ${input.hostId ?? null}, ${input.kind}, ${input.pattern}, ${input.action ?? null}, ${input.effect}, ${input.decidedBy ?? null}, ${now}, ${now})
+      on conflict (${conflictTarget}) do update set updated_at = permission_rules.updated_at
+      returning id, org_id, agent_id, host_id, kind, pattern, action, effect, decided_by, created_at
+    `.execute(this.writer(orgId, session));
+    const row = result.rows[0];
+    if (row === undefined) {
+      throw new Error(`permission rule ${id} was not stored`);
+    }
+    return rowToRecord(row);
   }
 
-  list(orgId: string, filter?: PermissionRuleFilter): PermissionRuleRecord[] {
-    const agentScope = agentScopeOf(filter);
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const rows = db
-        .select()
-        .from(permissionRulesTable)
-        .where(
-          and(
-            eq(permissionRulesTable.orgId, orgId),
-            filter?.kind === undefined ? undefined : eq(permissionRulesTable.kind, filter.kind),
-            agentScope,
-          ),
-        )
-        .all();
-      return rows.map(rowToRecord);
-    });
+  async list(orgId: string, filter?: PermissionRuleFilter): Promise<PermissionRuleRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    let query = this.reader(orgId, session)
+      .selectFrom('permission_rules')
+      .selectAll()
+      .where('org_id', '=', orgId);
+    if (filter?.kind !== undefined) {
+      query = query.where('kind', '=', filter.kind);
+    }
+    if (filter?.agentId === null) {
+      query = query.where('agent_id', 'is', null);
+    } else if (filter?.agentId !== undefined) {
+      const agentId = filter.agentId;
+      query = query.where((eb) =>
+        eb.or([eb('agent_id', '=', agentId), eb('agent_id', 'is', null)]),
+      );
+    }
+    const rows = await query.execute();
+    return rows.map(rowToRecord);
   }
 
-  revoke(orgId: string, ruleId: string): boolean {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const deleted = db
-        .delete(permissionRulesTable)
-        .where(and(eq(permissionRulesTable.orgId, orgId), eq(permissionRulesTable.id, ruleId)))
-        .returning({ id: permissionRulesTable.id })
-        .all();
-      return deleted.length > 0;
-    });
+  async revoke(orgId: string, ruleId: string): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    const deleted = await this.writer(orgId, session)
+      .deleteFrom('permission_rules')
+      .where('org_id', '=', orgId)
+      .where('id', '=', ruleId)
+      .returning('id')
+      .executeTakeFirst();
+    return deleted !== undefined;
   }
 
-  hasOperation(orgId: string, agentId: string, operation: string): boolean {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select({ id: permissionRulesTable.id })
-        .from(permissionRulesTable)
-        .where(
-          and(
-            eq(permissionRulesTable.kind, 'op'),
-            eq(permissionRulesTable.pattern, operation),
-            eq(permissionRulesTable.effect, 'allow'),
-            eq(permissionRulesTable.agentId, agentId),
-          ),
-        )
-        .get();
-      return row !== undefined;
-    });
+  async hasOperation(orgId: string, agentId: string, operation: string): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('permission_rules')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .where('kind', '=', 'op')
+      .where('pattern', '=', operation)
+      .where('effect', '=', 'allow')
+      .where('agent_id', '=', agentId)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
-  shellPatterns(orgId: string, agentId: string): ShellRulePatterns {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const rows = db
-        .select({
-          pattern: permissionRulesTable.pattern,
-          effect: permissionRulesTable.effect,
-        })
-        .from(permissionRulesTable)
-        .where(
-          and(
-            eq(permissionRulesTable.kind, 'shell-cmd'),
-            or(eq(permissionRulesTable.agentId, agentId), isNull(permissionRulesTable.agentId)),
-          ),
-        )
-        .all();
-      const patterns: ShellRulePatterns = { allow: [], deny: [] };
-      for (const row of rows) {
-        if (row.effect === 'allow') {
-          patterns.allow.push(row.pattern);
-        } else {
-          patterns.deny.push(row.pattern);
-        }
+  async shellPatterns(orgId: string, agentId: string): Promise<ShellRulePatterns> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('permission_rules')
+      .select(['pattern', 'effect'])
+      .where('org_id', '=', orgId)
+      .where('kind', '=', 'shell-cmd')
+      .where((eb) => eb.or([eb('agent_id', '=', agentId), eb('agent_id', 'is', null)]))
+      .execute();
+    const patterns: ShellRulePatterns = { allow: [], deny: [] };
+    for (const row of rows) {
+      if (row.effect === 'allow') {
+        patterns.allow.push(row.pattern);
+      } else {
+        patterns.deny.push(row.pattern);
       }
-      return patterns;
-    });
+    }
+    return patterns;
   }
-}
 
-function agentScopeOf(filter: PermissionRuleFilter | undefined): SQL | undefined {
-  if (filter?.agentId === undefined) {
-    return undefined;
+  private reader(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
   }
-  if (filter.agentId === null) {
-    return isNull(permissionRulesTable.agentId);
+
+  private writer(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
-  return or(eq(permissionRulesTable.agentId, filter.agentId), isNull(permissionRulesTable.agentId));
 }
 
 function rowToRecord(row: PermissionRuleRow): PermissionRuleRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
-    agentId: row.agentId ?? null,
-    hostId: row.hostId ?? null,
+    orgId: row.org_id,
+    agentId: row.agent_id ?? null,
+    hostId: row.host_id ?? null,
     kind: row.kind as PermissionRuleKind,
     pattern: row.pattern,
     action: row.action === null ? null : (row.action as 'read' | 'edit'),
     effect: row.effect as PermissionRuleEffect,
-    decidedBy: row.decidedBy ?? null,
-    createdAt: row.createdAt,
+    decidedBy: row.decided_by ?? null,
+    createdAt: row.created_at,
   };
 }

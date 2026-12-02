@@ -172,26 +172,26 @@ export class MemoryThreads extends ThreadRepositoryPort {
 }
 
 export class FakeSources extends SourceRegistryPort {
-  list(): never[] {
+  async list(): Promise<never[]> {
     return [];
   }
-  findById(): null {
+  async findById(): Promise<null> {
     return null;
   }
-  findBySourceId(): null {
+  async findBySourceId(): Promise<null> {
     return null;
   }
-  findManagedWorkspace(): null {
+  async findManagedWorkspace(): Promise<null> {
     return null;
   }
-  insert(): void {}
-  updateVisibility(): void {}
-  updateName(): void {}
-  updateDistribution(): void {}
-  updateVcs(): void {}
-  updateAvailability(): void {}
-  updateLspJson(): void {}
-  remove(): void {}
+  async insert(): Promise<void> {}
+  async updateVisibility(): Promise<void> {}
+  async updateName(): Promise<void> {}
+  async updateDistribution(): Promise<void> {}
+  async updateVcs(): Promise<void> {}
+  async updateAvailability(): Promise<void> {}
+  async updateLspJson(): Promise<void> {}
+  async remove(): Promise<void> {}
 }
 
 export class FakeKnowledgeSearch extends KnowledgeSearchPort {

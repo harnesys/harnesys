@@ -74,7 +74,7 @@ export class UpdateIssueUseCase {
     if (board.status === 'archived') {
       throw new IssueBoardArchivedException(board.id);
     }
-    const patch = this.buildPatch(request, issue);
+    const patch = await this.buildPatch(request, issue);
     if (this.assignConflicts(board, issue, patch)) {
       const active = this.executions.findActiveByIssue(orgId, issue.id);
       if (active) {
@@ -86,7 +86,7 @@ export class UpdateIssueUseCase {
       updated = await this.fireAssignee(request, updated, board);
     }
     this.events.emit(orgId, { type: 'issue', issue: updated });
-    return toIssuePublic(updated, {
+    return await toIssuePublic(updated, {
       worktrees: this.worktrees,
       layout: this.layout,
       hostId: this.machineConfig.get().id,
@@ -167,7 +167,7 @@ export class UpdateIssueUseCase {
     return this.issues.findById(orgId, updated.id) ?? updated;
   }
 
-  private buildPatch(request: UpdateIssueRequest, issue: IssueRecord): IssuePatch {
+  private async buildPatch(request: UpdateIssueRequest, issue: IssueRecord): Promise<IssuePatch> {
     const { body } = request;
     const patch: IssuePatch = { updatedAt: new Date().toISOString() };
     if (body.boardId !== undefined && body.boardId !== issue.boardId) {
@@ -198,21 +198,21 @@ export class UpdateIssueUseCase {
       patch.workspaceSubpath =
         body.workspaceSubpath === null ? null : validateWorkspaceSubpath(body.workspaceSubpath);
     }
-    this.applyWorktreeFields(request, issue, body, patch);
+    await this.applyWorktreeFields(request, issue, body, patch);
     patch.assigneeAgentId = this.validatedAssignee(request, body.assigneeAgentId);
     return patch;
   }
 
-  private applyWorktreeFields(
+  private async applyWorktreeFields(
     request: UpdateIssueRequest,
     issue: IssueRecord,
     body: UpdateIssueBody,
     patch: IssuePatch,
-  ): void {
+  ): Promise<void> {
     if (body.sourceId === undefined && body.branch === undefined) {
       return;
     }
-    const worktrees = this.worktrees.listForIssue(request.orgId, issue.id);
+    const worktrees = await this.worktrees.listForIssue(request.orgId, issue.id);
     const bound = worktrees.find(
       (row): row is RepositoryWorktree & { state: 'ready' | 'creating' } =>
         row.state === 'ready' || row.state === 'creating',

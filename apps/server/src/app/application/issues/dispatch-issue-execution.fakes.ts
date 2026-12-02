@@ -191,15 +191,15 @@ export function sourceRecord(id: string): SourceRecord {
 
 export function createSources(byId: SourceRecord | null): SourceRegistryPort {
   const port: Pick<SourceRegistryPort, 'findById' | 'findManagedWorkspace'> = {
-    findById: (_orgId, sourceId) => (byId?.id === sourceId ? byId : null),
-    findManagedWorkspace: () => null,
+    findById: async (_orgId, sourceId) => (byId?.id === sourceId ? byId : null),
+    findManagedWorkspace: async () => null,
   };
   return port as SourceRegistryPort;
 }
 
 export function createMaterializations(): SourceMaterializationPort {
   const port: Pick<SourceMaterializationPort, 'find'> = {
-    find: () => ({
+    find: async () => ({
       orgId: 'org-1',
       sourceId: 'src-1',
       hostId: 'host-1',
@@ -218,7 +218,7 @@ export function createMaterializations(): SourceMaterializationPort {
 
 export function createWorktrees(active: RepositoryWorktree | null): RepositoryWorktreePort {
   const port: Pick<RepositoryWorktreePort, 'findActiveByBranch'> = {
-    findActiveByBranch: () => active,
+    findActiveByBranch: async () => active,
   };
   return port as RepositoryWorktreePort;
 }

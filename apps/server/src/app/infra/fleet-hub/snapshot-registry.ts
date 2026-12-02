@@ -159,11 +159,11 @@ export function createSnapshotModelPort(snapshot: OrgExecutionSnapshot): LlmMode
 export function createSnapshotSourceRegistry(snapshot: OrgExecutionSnapshot): SourceRegistryPort {
   const sources = snapshot.sources.map(sourceFromSnapshot);
   return {
-    list: (orgId) => sources.filter((source) => source.orgId === orgId),
-    findById: (orgId, sourceId) =>
+    list: async (orgId) => sources.filter((source) => source.orgId === orgId),
+    findById: async (orgId, sourceId) =>
       sources.find((source) => source.orgId === orgId && source.id === sourceId) ?? null,
-    findBySourceId: (sourceId) => sources.find((source) => source.id === sourceId) ?? null,
-    findManagedWorkspace: (orgId) =>
+    findBySourceId: async (sourceId) => sources.find((source) => source.id === sourceId) ?? null,
+    findManagedWorkspace: async (orgId) =>
       sources.find((source) => source.orgId === orgId && source.managed) ?? null,
     insert: () => {
       throw new Error('org execution replica is read-only');
@@ -209,8 +209,8 @@ class SnapshotSourceLocation extends SourceLocationPort {
     super();
   }
 
-  resolve(input: ResolveSourceLocationInput): ResolvedSourceLocation {
-    return resolveSourceLocation(
+  async resolve(input: ResolveSourceLocationInput): Promise<ResolvedSourceLocation> {
+    return await resolveSourceLocation(
       {
         findSource: (orgId, sourceId) => this.sources.findById(orgId, sourceId),
         findMaterialization: (orgId, sourceId, hostId) =>
@@ -245,8 +245,8 @@ export function createSnapshotOrgSettings(snapshot: OrgExecutionSnapshot): OrgSe
 export function createSnapshotFileRules(snapshot: OrgExecutionSnapshot): FileAccessRulePort {
   const rules = snapshot.fileAccessRules;
   return {
-    list: (orgId) => rules.filter((rule) => rule.orgId === orgId),
-    listForAgent: (orgId, agentId) =>
+    list: async (orgId) => rules.filter((rule) => rule.orgId === orgId),
+    listForAgent: async (orgId, agentId) =>
       rules.filter(
         (rule) => rule.orgId === orgId && (rule.agentId === agentId || rule.agentId === null),
       ),

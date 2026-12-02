@@ -64,7 +64,7 @@ export class UpdateThreadBindingUseCase {
     }
     const workspaceRef =
       request.body.workspaceRef !== undefined
-        ? this.resolveWorkspaceRef(request.orgId, request.body.workspaceRef)
+        ? await this.resolveWorkspaceRef(request.orgId, request.body.workspaceRef)
         : undefined;
     const { updated, locked } = await this.transactions.runInTransaction(
       request.orgId,
@@ -108,7 +108,7 @@ export class UpdateThreadBindingUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    const workspaceRef = this.resolveWorkspaceRef(request.orgId, request.workspace);
+    const workspaceRef = await this.resolveWorkspaceRef(request.orgId, request.workspace);
     if (workspaceRef === null || workspaceRefEquals(workspaceRef, thread.workspaceRef)) {
       return false;
     }
@@ -122,18 +122,21 @@ export class UpdateThreadBindingUseCase {
     }
   }
 
-  private resolveWorkspaceRef(orgId: string, ref: WorkspaceRef | null): WorkspaceRef | null {
+  private async resolveWorkspaceRef(
+    orgId: string,
+    ref: WorkspaceRef | null,
+  ): Promise<WorkspaceRef | null> {
     if (ref === null || ref.kind === 'inherit' || ref.kind === 'thread') {
       return ref;
     }
     if (ref.kind === 'folder') {
       return this.folderRef(orgId, ref);
     }
-    this.assertSource(orgId, ref.sourceId);
+    await this.assertSource(orgId, ref.sourceId);
     if (ref.kind === 'source') {
       return ref;
     }
-    const row = this.worktrees.findById(orgId, ref.worktreeId);
+    const row = await this.worktrees.findById(orgId, ref.worktreeId);
     if (!row || row.sourceId !== ref.sourceId) {
       throw new WorktreeNotFoundException(ref.worktreeId);
     }
@@ -160,8 +163,8 @@ export class UpdateThreadBindingUseCase {
     return { ...ref, hostId: ref.hostId ?? localHostId };
   }
 
-  private assertSource(orgId: string, sourceId: string): void {
-    if (!this.sources.findById(orgId, sourceId)) {
+  private async assertSource(orgId: string, sourceId: string): Promise<void> {
+    if (!(await this.sources.findById(orgId, sourceId))) {
       throw new ThreadValidationException(`workspace source not found: ${sourceId}`);
     }
   }

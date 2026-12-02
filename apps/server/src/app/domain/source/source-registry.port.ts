@@ -35,24 +35,28 @@ export interface InsertSourceInput {
 }
 
 export abstract class SourceRegistryPort {
-  abstract list(orgId: string): SourceRecord[];
-  abstract findById(orgId: string, sourceId: string): SourceRecord | null;
-  abstract findBySourceId(sourceId: string): SourceRecord | null;
-  abstract findManagedWorkspace(orgId: string): SourceRecord | null;
-  abstract insert(input: InsertSourceInput): void;
-  abstract updateVisibility(orgId: string, sourceId: string, uiVisibility: UiVisibility): void;
-  abstract updateName(orgId: string, sourceId: string, name: string): void;
+  abstract list(orgId: string): Promise<SourceRecord[]>;
+  abstract findById(orgId: string, sourceId: string): Promise<SourceRecord | null>;
+  abstract findBySourceId(sourceId: string): Promise<SourceRecord | null>;
+  abstract findManagedWorkspace(orgId: string): Promise<SourceRecord | null>;
+  abstract insert(input: InsertSourceInput): Promise<void>;
+  abstract updateVisibility(
+    orgId: string,
+    sourceId: string,
+    uiVisibility: UiVisibility,
+  ): Promise<void>;
+  abstract updateName(orgId: string, sourceId: string, name: string): Promise<void>;
   abstract updateDistribution(
     orgId: string,
     sourceId: string,
     distribution: SourceDistribution,
-  ): void;
-  abstract updateVcs(orgId: string, sourceId: string, vcs: SourceVcs | null): void;
+  ): Promise<void>;
+  abstract updateVcs(orgId: string, sourceId: string, vcs: SourceVcs | null): Promise<void>;
   abstract updateAvailability(
     orgId: string,
     sourceId: string,
     availability: SourceAvailability,
-  ): void;
-  abstract updateLspJson(orgId: string, sourceId: string, lspJson: string | null): void;
-  abstract remove(orgId: string, sourceId: string): void;
+  ): Promise<void>;
+  abstract updateLspJson(orgId: string, sourceId: string, lspJson: string | null): Promise<void>;
+  abstract remove(orgId: string, sourceId: string): Promise<void>;
 }

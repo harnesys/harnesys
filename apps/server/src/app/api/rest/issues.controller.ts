@@ -83,11 +83,11 @@ export class IssuesController {
   ) {}
 
   @Get()
-  list(
+  async list(
     @Param('orgId') orgId: string,
     @Query(ListIssuesQuerySchema) query: ListIssuesQuery,
-  ): { items: IssuePublic[] } {
-    return this.listIssues.execute({
+  ): Promise<{ items: IssuePublic[] }> {
+    return await this.listIssues.execute({
       orgId,
       boardId: query.boardId ?? null,
       includeArchived: query.includeArchived === 'true',
@@ -113,8 +113,11 @@ export class IssuesController {
   }
 
   @Get(':issueId')
-  get(@Param('orgId') orgId: string, @Param('issueId') issueId: string): GetIssueResponse {
-    return this.getIssue.execute({ orgId, issueId });
+  async get(
+    @Param('orgId') orgId: string,
+    @Param('issueId') issueId: string,
+  ): Promise<GetIssueResponse> {
+    return await this.getIssue.execute({ orgId, issueId });
   }
 
   @Patch(':issueId')
@@ -136,19 +139,19 @@ export class IssuesController {
   }
 
   @Patch(':issueId/archive')
-  archive(
+  async archive(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
-  ): { issue: IssuePublic } {
-    return this.setIssueArchive.execute({ orgId, issueId, archived: true });
+  ): Promise<{ issue: IssuePublic }> {
+    return await this.setIssueArchive.execute({ orgId, issueId, archived: true });
   }
 
   @Patch(':issueId/unarchive')
-  unarchive(
+  async unarchive(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
-  ): { issue: IssuePublic } {
-    return this.setIssueArchive.execute({ orgId, issueId, archived: false });
+  ): Promise<{ issue: IssuePublic }> {
+    return await this.setIssueArchive.execute({ orgId, issueId, archived: false });
   }
 
   @Post(':issueId/nudge')
@@ -215,11 +218,11 @@ export class IssuesController {
   }
 
   @Get(':issueId/attachments')
-  listAttachments(
+  async listAttachments(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
-  ): { items: IssueAttachmentPublic[] } {
-    return { items: this.getIssue.execute({ orgId, issueId }).attachments };
+  ): Promise<{ items: IssueAttachmentPublic[] }> {
+    return { items: (await this.getIssue.execute({ orgId, issueId })).attachments };
   }
 
   @Post(':issueId/attachments')

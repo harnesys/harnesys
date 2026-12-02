@@ -131,12 +131,10 @@ export async function runMigrateSources(
     failStep(context, step.id, 'The fleet node id is unknown; sources cannot be migrated.');
   }
   const nodeId = state.nodeId;
-  const sources = context.sources
-    .list(context.orgId)
-    .filter(
-      (source) =>
-        source.distribution.kind === 'ssh' && source.distribution.connectionId === context.hostId,
-    );
+  const sources = (await context.sources.list(context.orgId)).filter(
+    (source) =>
+      source.distribution.kind === 'ssh' && source.distribution.connectionId === context.hostId,
+  );
   if (sources.length === 0) {
     skipStep(context.control, step.id, 'No SSH sources are attached to this host.');
     return;
@@ -148,11 +146,11 @@ export async function runMigrateSources(
     }
     const remotePath = source.distribution.remotePath;
     const now = new Date().toISOString();
-    context.sources.updateDistribution(context.orgId, source.id, {
+    await context.sources.updateDistribution(context.orgId, source.id, {
       kind: 'host-bound',
       hostId: nodeId,
     });
-    context.materializations.upsert({
+    await context.materializations.upsert({
       orgId: context.orgId,
       sourceId: source.id,
       hostId: nodeId,
@@ -162,7 +160,7 @@ export async function runMigrateSources(
       revision: 1,
       updatedAt: now,
     });
-    context.materializations.upsertProjection({
+    await context.materializations.upsertProjection({
       orgId: context.orgId,
       sourceId: source.id,
       hostId: nodeId,

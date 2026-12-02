@@ -126,7 +126,7 @@ export class RedispatchIssueUseCase {
     await this.reconciler.reconcileIssue(orgId, issue.id);
     const final = this.issues.findById(orgId, issue.id) ?? cleared;
     this.events.emit(orgId, { type: 'issue', issue: final });
-    return toIssuePublic(final, {
+    return await toIssuePublic(final, {
       worktrees: this.worktrees,
       layout: this.layout,
       hostId: this.machineConfig.get().id,

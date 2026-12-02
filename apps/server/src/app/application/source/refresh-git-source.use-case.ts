@@ -43,12 +43,12 @@ export class RefreshGitSourceUseCase {
   ) {}
 
   async execute(input: RefreshGitSourceInput): Promise<Source> {
-    const row = this.sources.findById(input.orgId, input.sourceId);
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
     const localHostId = this.machineConfig.get().id;
-    this.assertGitCapability(input.orgId, row, localHostId);
+    await this.assertGitCapability(input.orgId, row, localHostId);
     if (!hasGitVcs(row)) {
       throw new SourceDriverMismatchException(input.sourceId, 'git', 'no-vcs');
     }
@@ -57,7 +57,11 @@ export class RefreshGitSourceUseCase {
         'git refresh on a remote host must use SOURCE_REFRESH prepare flow',
       );
     }
-    const materialization = this.materializations.find(input.orgId, input.sourceId, input.hostId);
+    const materialization = await this.materializations.find(
+      input.orgId,
+      input.sourceId,
+      input.hostId,
+    );
     if (!materialization || materialization.state === 'absent') {
       throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
     }
@@ -70,7 +74,7 @@ export class RefreshGitSourceUseCase {
       }
       await refreshSourceVcs(this.deps(), input.orgId, input.sourceId);
       return this.sourceView.toPublicSource(
-        this.sources.findById(input.orgId, input.sourceId) ?? row,
+        (await this.sources.findById(input.orgId, input.sourceId)) ?? row,
       );
     }
     const gitLayout = {
@@ -87,7 +91,7 @@ export class RefreshGitSourceUseCase {
     await this.driver.refresh(gitLayout, worktreeId, activeBranch);
     const contentRoot = this.driver.resolveContentRoot(gitLayout, worktreeId);
     const updatedAt = new Date().toISOString();
-    this.materializations.upsert({
+    await this.materializations.upsert({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,
@@ -100,14 +104,18 @@ export class RefreshGitSourceUseCase {
     return this.sourceView.toPublicSource(row, updatedAt);
   }
 
-  private assertGitCapability(orgId: string, source: SourceRecord, localHostId: string): void {
+  private async assertGitCapability(
+    orgId: string,
+    source: SourceRecord,
+    localHostId: string,
+  ): Promise<void> {
     const capabilities = sourceCapabilities(source.distribution, { localHostId });
     if (capabilities.git) {
       return;
     }
     const name =
       source.distribution.kind === 'ssh'
-        ? (this.connections.findById(orgId, source.distribution.connectionId)?.name ?? null)
+        ? ((await this.connections.findById(orgId, source.distribution.connectionId))?.name ?? null)
         : null;
     throw new SourceCapabilityUnavailableException(
       source.id,

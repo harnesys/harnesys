@@ -11,7 +11,7 @@ export interface ListFileRulesRequest {
 export class ListFileRulesUseCase {
   constructor(private readonly rules: FileAccessRulePort) {}
 
-  execute(request: ListFileRulesRequest): ListFileRulesResponse {
-    return { items: this.rules.list(request.orgId).map(toFileRulePublic) };
+  async execute(request: ListFileRulesRequest): Promise<ListFileRulesResponse> {
+    return { items: (await this.rules.list(request.orgId)).map(toFileRulePublic) };
   }
 }

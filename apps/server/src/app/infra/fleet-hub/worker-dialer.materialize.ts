@@ -28,11 +28,11 @@ interface SourceCommand {
   secretName?: string;
 }
 
-export function runSourceAttach(
+export async function runSourceAttach(
   deps: Pick<WorkerMaterializeDeps, 'machineConfig' | 'materializations'>,
   session: DialerSession,
   command: { sourceId: string; localPath: string; revision: number },
-): void {
+): Promise<void> {
   const hostId = deps.machineConfig.get().id;
   const absolutePath = command.localPath.trim();
   if (!absolutePath.startsWith('/')) {
@@ -45,7 +45,7 @@ export function runSourceAttach(
     });
     return;
   }
-  deps.materializations.upsert({
+  await deps.materializations.upsert({
     orgId: session.identity.orgId,
     sourceId: command.sourceId,
     hostId,
@@ -64,10 +64,10 @@ export function runSourceAttach(
   });
 }
 
-export function replayMaterializationStates(
+export async function replayMaterializationStates(
   deps: WorkerMaterializeDeps,
   session: DialerSession,
-): void {
+): Promise<void> {
   const hostId = deps.machineConfig.get().id;
   const snapshot = deps.replica.get(session.identity.orgId);
   if (!snapshot) {
@@ -77,7 +77,7 @@ export function replayMaterializationStates(
     if (!hasGitVcs(source)) {
       continue;
     }
-    const mat = deps.materializations.find(session.identity.orgId, source.id, hostId);
+    const mat = await deps.materializations.find(session.identity.orgId, source.id, hostId);
     if (!mat || mat.state === 'absent') {
       continue;
     }
@@ -206,7 +206,11 @@ export async function runSourceRefresh(
     });
     return;
   }
-  const existing = deps.materializations.find(session.identity.orgId, command.sourceId, hostId);
+  const existing = await deps.materializations.find(
+    session.identity.orgId,
+    command.sourceId,
+    hostId,
+  );
   if (existing?.state !== 'ready') {
     await runSourceMaterialize(deps, session, command);
     return;
@@ -240,7 +244,7 @@ export async function runSourceRefresh(
     await deps.driver.refresh(gitLayout, worktreeId, branch);
     const contentRoot = deps.driver.resolveContentRoot(gitLayout, worktreeId);
     const revision = Math.max(existing.revision + 1, failRevision);
-    deps.materializations.upsert({
+    await deps.materializations.upsert({
       orgId: session.identity.orgId,
       sourceId: command.sourceId,
       hostId,
@@ -261,7 +265,7 @@ export async function runSourceRefresh(
     const revision = Math.max(existing.revision + 1, failRevision);
     const errorCode =
       err instanceof Error ? sanitizeGitText(err.message).slice(0, 200) : 'refresh_failed';
-    deps.materializations.upsert({
+    await deps.materializations.upsert({
       orgId: session.identity.orgId,
       sourceId: command.sourceId,
       hostId,

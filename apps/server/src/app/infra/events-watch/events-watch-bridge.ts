@@ -87,7 +87,9 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
 
   onModuleInit(): void {
     this.unsubscribers = [
-      this.indexEvents.subscribeAll((sourceId, state) => this.publishIndexState(sourceId, state)),
+      this.indexEvents.subscribeAll((sourceId, state) => {
+        void this.publishIndexState(sourceId, state);
+      }),
       this.approvalEvents.subscribe((orgId, event) => this.publishApproval(orgId, event)),
       this.planEvents.subscribe((orgId, event) => this.publishPlan(orgId, event)),
       this.issueEvents.subscribe((orgId, event) => this.publishIssue(orgId, event)),
@@ -118,8 +120,8 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
     this.unsubscribers = [];
   }
 
-  private publishIndexState(sourceId: string, state: KnowledgeIndexState): void {
-    const source = this.sources.findBySourceId(sourceId);
+  private async publishIndexState(sourceId: string, state: KnowledgeIndexState): Promise<void> {
+    const source = await this.sources.findBySourceId(sourceId);
     if (!source) {
       return;
     }

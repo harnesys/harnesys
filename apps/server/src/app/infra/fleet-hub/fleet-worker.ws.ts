@@ -116,7 +116,7 @@ function handleFrame(input: {
     return;
   }
   if (frame.kind === 'CONNECT') {
-    handleConnect({ frame, ws, link, hub, fleetEvents, nodes, buildSnapshot });
+    void handleConnect({ frame, ws, link, hub, fleetEvents, nodes, buildSnapshot });
     return;
   }
   if (frame.kind === 'SNAPSHOT_ACK') {
@@ -136,15 +136,15 @@ function handleFrame(input: {
     return;
   }
   if (frame.kind === 'SOURCE_MATERIALIZATION') {
-    handleSourceMaterialization(frame, ws, link, materializations, materializationEvents);
+    void handleSourceMaterialization(frame, ws, link, materializations, materializationEvents);
     return;
   }
   if (frame.kind === 'SOURCE_WORKTREE') {
-    handleSourceWorktree(frame, ws, link, worktrees);
+    void handleSourceWorktree(frame, ws, link, worktrees);
   }
 }
 
-function handleConnect(input: {
+async function handleConnect(input: {
   frame: Record<string, unknown>;
   ws: WSContext;
   link: PeerLink;
@@ -152,7 +152,7 @@ function handleConnect(input: {
   fleetEvents: FleetEventsPort;
   nodes: NodeRepository;
   buildSnapshot: BuildOrgExecutionSnapshotUseCase;
-}): void {
+}): Promise<void> {
   const { frame, ws, link, hub, fleetEvents, nodes, buildSnapshot } = input;
   if (
     typeof frame.orgId !== 'string' ||
@@ -178,7 +178,7 @@ function handleConnect(input: {
     nodeId: row.id,
     dockerAvailable: readDockerAvailable(frame.dockerAvailable),
   });
-  const snapshot = buildSnapshot.execute(frame.orgId);
+  const snapshot = await buildSnapshot.execute(frame.orgId);
   ws.send(JSON.stringify({ kind: 'CONNECTED', nodeId: row.id, snapshot }));
   fleetEvents.emit(frame.orgId);
 }

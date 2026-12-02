@@ -13,11 +13,11 @@ export interface PrimaryTarget {
   requireDirectory: boolean;
 }
 
-export function primaryTargetOf(
+export async function primaryTargetOf(
   input: WorkerTargetInput,
   threadDir: string,
   worktreeRoot: string | undefined,
-): PrimaryTarget {
+): Promise<PrimaryTarget> {
   const environment = input.environment;
   if (environment === undefined) {
     if (input.directory !== undefined) {
@@ -34,11 +34,13 @@ export function primaryTargetOf(
   }
   const root =
     worktreeRoot ??
-    input.sourceLocation.resolve({
-      orgId: input.orgId,
-      sourceId: anchor.sourceId,
-      hostId: input.machineConfig.get().id,
-    }).absoluteRoot;
+    (
+      await input.sourceLocation.resolve({
+        orgId: input.orgId,
+        sourceId: anchor.sourceId,
+        hostId: input.machineConfig.get().id,
+      })
+    ).absoluteRoot;
   const primary = materializePrimary(environment, {
     anchorRoot: root,
     threadDir,
@@ -63,12 +65,12 @@ export function worktreeSelectionOf(
     : null;
 }
 
-export function resolveWorktreeRoot(
+export async function resolveWorktreeRoot(
   input: WorkerTargetInput,
   localHostId: string,
   worktree: WorktreeSelection,
-): string {
-  const location = input.sourceLocation.resolve({
+): Promise<string> {
+  const location = await input.sourceLocation.resolve({
     orgId: input.orgId,
     sourceId: worktree.sourceId,
     hostId: localHostId,

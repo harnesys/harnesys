@@ -42,41 +42,41 @@ class FakeMachineConfig extends MachineConfigPort {
 }
 
 class FakeSources extends SourceRegistryPort {
-  list(): SourceRecord[] {
+  async list(): Promise<SourceRecord[]> {
     return [SOURCE];
   }
 
-  findById(_orgId: string, sourceId: string): SourceRecord | null {
+  async findById(_orgId: string, sourceId: string): Promise<SourceRecord | null> {
     return sourceId === SOURCE_ID ? SOURCE : null;
   }
 
-  findBySourceId(): SourceRecord | null {
+  async findBySourceId(): Promise<SourceRecord | null> {
     return null;
   }
 
-  findManagedWorkspace(): SourceRecord | null {
+  async findManagedWorkspace(): Promise<SourceRecord | null> {
     return null;
   }
 
-  insert(): void {}
+  async insert(): Promise<void> {}
 
-  updateVisibility(): void {}
+  async updateVisibility(): Promise<void> {}
 
-  updateName(): void {}
+  async updateName(): Promise<void> {}
 
-  updateDistribution(): void {}
+  async updateDistribution(): Promise<void> {}
 
-  updateVcs(): void {}
+  async updateVcs(): Promise<void> {}
 
-  updateAvailability(): void {}
+  async updateAvailability(): Promise<void> {}
 
-  updateLspJson(): void {}
+  async updateLspJson(): Promise<void> {}
 
-  remove(): void {}
+  async remove(): Promise<void> {}
 }
 
 class FakeSourceLocation extends SourceLocationPort {
-  resolve(input: ResolveSourceLocationInput): ResolvedSourceLocation {
+  async resolve(input: ResolveSourceLocationInput): Promise<ResolvedSourceLocation> {
     return {
       sourceId: input.sourceId,
       hostId: input.hostId,
@@ -95,87 +95,91 @@ interface WorkerTargetOverride {
   worktreeId?: string;
 }
 
-function primaryCwd(override: WorkerTargetOverride): string {
-  return prepareWorkerTarget({
-    layout: new FakeLayout(),
-    machineConfig: new FakeMachineConfig(),
-    sources: new FakeSources(),
-    sourceLocation: new FakeSourceLocation(),
-    orgId: ORG,
-    threadId: THREAD_ID,
-    agent: { sharedSourceIds: [SOURCE_ID], config: {} },
-    ...override,
-  }).paths.cwd;
+async function primaryCwd(override: WorkerTargetOverride): Promise<string> {
+  return (
+    await prepareWorkerTarget({
+      layout: new FakeLayout(),
+      machineConfig: new FakeMachineConfig(),
+      sources: new FakeSources(),
+      sourceLocation: new FakeSourceLocation(),
+      orgId: ORG,
+      threadId: THREAD_ID,
+      agent: { sharedSourceIds: [SOURCE_ID], config: {} },
+      ...override,
+    })
+  ).paths.cwd;
 }
 
 const THREAD = '/tmp/harnesys-test/org-1/threads/thread-1';
 
 describe('workspace envelope roundtrip', () => {
-  test('worktree anchor keeps the same cwd on old nodes when no subpath is set', () => {
+  test('worktree anchor keeps the same cwd on old nodes when no subpath is set', async () => {
     const environment: RunEnvironment = {
       anchor: { kind: 'source', sourceId: SOURCE_ID, worktreeId: 'wt-1' },
       cwd: 'anchor',
       provenance: 'run',
     };
-    const modern = primaryCwd({ environment });
+    const modern = await primaryCwd({ environment });
     expect(modern).toBe('/tmp/harnesys-test/org-1/sources/src-1.worktrees/wt-1');
-    expect(primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(modern);
+    expect(await primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(modern);
   });
 
-  test('worktree subpath applies on the environment path and degrades on legacy fields', () => {
+  test('worktree subpath applies on the environment path and degrades on legacy fields', async () => {
     const environment: RunEnvironment = {
       anchor: { kind: 'source', sourceId: SOURCE_ID, worktreeId: 'wt-1' },
       subpath: 'packages/app',
       cwd: 'anchor',
       provenance: 'run',
     };
-    expect(primaryCwd({ environment })).toBe(
+    expect(await primaryCwd({ environment })).toBe(
       '/tmp/harnesys-test/org-1/sources/src-1.worktrees/wt-1/packages/app',
     );
-    expect(primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(
+    expect(await primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(
       '/tmp/harnesys-test/org-1/sources/src-1.worktrees/wt-1',
     );
   });
 
-  test('folder anchor materializes at the folder path for old and new nodes', () => {
+  test('folder anchor materializes at the folder path for old and new nodes', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'hn-envelope-'));
     const environment: RunEnvironment = {
       anchor: { kind: 'folder', hostId: 'node-a', path: folder },
       cwd: 'anchor',
       provenance: 'thread',
     };
-    expect(primaryCwd({ environment })).toBe(folder);
-    expect(primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(folder);
+    expect(await primaryCwd({ environment })).toBe(folder);
+    expect(await primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(folder);
   });
 
-  test('source anchor keeps its subpath only on the environment path', () => {
+  test('source anchor keeps its subpath only on the environment path', async () => {
     const environment: RunEnvironment = {
       anchor: { kind: 'source', sourceId: SOURCE_ID },
       subpath: 'apps/web',
       cwd: 'anchor',
       provenance: 'agent',
     };
-    expect(primaryCwd({ environment })).toBe('/tmp/harnesys-test/org-1/sources/src-1/apps/web');
-    expect(primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(THREAD);
+    expect(await primaryCwd({ environment })).toBe(
+      '/tmp/harnesys-test/org-1/sources/src-1/apps/web',
+    );
+    expect(await primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(THREAD);
   });
 
-  test('thread environment materializes in the thread dir for either envelope shape', () => {
+  test('thread environment materializes in the thread dir for either envelope shape', async () => {
     const environment: RunEnvironment = {
       anchor: null,
       cwd: 'thread',
       provenance: 'fallback',
     };
-    expect(primaryCwd({ environment })).toBe(THREAD);
-    expect(primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(THREAD);
+    expect(await primaryCwd({ environment })).toBe(THREAD);
+    expect(await primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(THREAD);
   });
 
-  test('missing folder path fails with an actionable message', () => {
+  test('missing folder path fails with an actionable message', async () => {
     const environment: RunEnvironment = {
       anchor: { kind: 'folder', path: '/tmp/hn-envelope-missing-folder' },
       cwd: 'anchor',
       provenance: 'thread',
     };
-    expect(() => primaryCwd({ environment })).toThrow(
+    await expect(primaryCwd({ environment })).rejects.toThrow(
       'run directory not found on host: /tmp/hn-envelope-missing-folder',
     );
   });

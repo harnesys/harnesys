@@ -29,7 +29,7 @@ describe('EnsureWorkspaceUseCase on postgres', () => {
 
   afterEach(unbindStorageMode);
 
-  test('skips the default workspace and logs the SQLite/Postgres choice', () => {
+  test('skips the default workspace and logs the SQLite/Postgres choice', async () => {
     const calls: string[] = [];
     const sources = {
       findManagedWorkspace: () => {
@@ -61,10 +61,13 @@ describe('EnsureWorkspaceUseCase on postgres', () => {
       materializations,
       machineConfig,
       new DeploymentStorageAdapter(),
+      {
+        runInTransaction: async (_orgId: string, work: () => boolean | Promise<boolean>) => work(),
+      } as never,
       logger,
     );
 
-    const ready = useCase.execute('org-1', { localPath: '/workspace' });
+    const ready = await useCase.execute('org-1', { localPath: '/workspace' });
 
     expect(ready).toBe(false);
     expect(calls).toEqual([]);

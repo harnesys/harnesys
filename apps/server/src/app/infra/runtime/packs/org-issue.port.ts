@@ -77,33 +77,31 @@ export class OrgIssuePort implements IssueTrackerPort {
     return Promise.resolve(this.deps.listBoards.execute(scope.orgId).items);
   }
 
-  listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]> {
-    const res = this.deps.listSources.execute({ orgId: scope.orgId, surfaceHostId: null });
-    return Promise.resolve(res.sources.map(issueSourceSummaryOf));
+  async listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]> {
+    const res = await this.deps.listSources.execute({ orgId: scope.orgId, surfaceHostId: null });
+    return res.sources.map(issueSourceSummaryOf);
   }
 
-  list(scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> {
-    const res = this.deps.listIssues.execute({
+  async list(scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> {
+    const res = await this.deps.listIssues.execute({
       orgId: scope.orgId,
       ...(filter?.boardId ? { boardId: filter.boardId } : {}),
     });
     const limit = Math.min(filter?.limit ?? LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX);
-    return Promise.resolve(
-      res.items
-        .filter((issue) => (filter?.statusKey ? issue.statusKey === filter.statusKey : true))
-        .filter((issue) =>
-          filter?.assigneeAgentId ? issue.assigneeAgentId === filter.assigneeAgentId : true,
-        )
-        .filter((issue) => (filter?.labelId ? issue.labels.includes(filter.labelId) : true))
-        .filter((issue) => (filter?.priority ? issue.priority === filter.priority : true))
-        .filter((issue) => (filter?.type ? issue.type === filter.type : true))
-        .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
-        .slice(0, limit),
-    );
+    return res.items
+      .filter((issue) => (filter?.statusKey ? issue.statusKey === filter.statusKey : true))
+      .filter((issue) =>
+        filter?.assigneeAgentId ? issue.assigneeAgentId === filter.assigneeAgentId : true,
+      )
+      .filter((issue) => (filter?.labelId ? issue.labels.includes(filter.labelId) : true))
+      .filter((issue) => (filter?.priority ? issue.priority === filter.priority : true))
+      .filter((issue) => (filter?.type ? issue.type === filter.type : true))
+      .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
+      .slice(0, limit);
   }
 
-  get(scope: CapabilityScope, issueId: string): Promise<IssueDetail> {
-    return Promise.resolve(this.deps.getIssue.execute({ orgId: scope.orgId, issueId }));
+  async get(scope: CapabilityScope, issueId: string): Promise<IssueDetail> {
+    return this.deps.getIssue.execute({ orgId: scope.orgId, issueId });
   }
 
   async create(scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
@@ -166,7 +164,7 @@ export class OrgIssuePort implements IssueTrackerPort {
   }
 
   async archive(scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
-    const res = this.deps.setIssueArchive.execute({ orgId: scope.orgId, issueId, archived });
+    const res = await this.deps.setIssueArchive.execute({ orgId: scope.orgId, issueId, archived });
     return res.issue;
   }
 

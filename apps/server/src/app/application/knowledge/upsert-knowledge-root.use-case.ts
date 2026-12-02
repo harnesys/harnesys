@@ -21,8 +21,8 @@ export class UpsertKnowledgeRootUseCase {
     private readonly sources: SourceRegistryPort,
   ) {}
 
-  execute(request: UpsertKnowledgeRootRequest): KnowledgeRootRecord {
-    if (!this.sources.findById(request.orgId, request.sourceId)) {
+  async execute(request: UpsertKnowledgeRootRequest): Promise<KnowledgeRootRecord> {
+    if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
     if (!request.path.trim()) {

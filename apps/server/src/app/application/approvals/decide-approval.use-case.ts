@@ -116,7 +116,7 @@ export class DecideApprovalUseCase {
       return { winner: false, status: result.status, resumed: false, resumeState: 'decided' };
     }
     const decided = this.store.get(request.orgId, request.approvalId) ?? row;
-    this.persistRule(request.orgId, decided, decision, rule, scope);
+    await this.persistRule(request.orgId, decided, decision, rule, scope);
     this.events.emit(request.orgId, { type: 'decided', approval: decided });
     const resumeState = await this.resume(request.orgId, {
       row: decided,
@@ -126,13 +126,13 @@ export class DecideApprovalUseCase {
     return { winner: true, status: result.status, resumed: resumeState === 'applied', resumeState };
   }
 
-  private persistRule(
+  private async persistRule(
     orgId: string,
     decided: ApprovalRecord,
     decision: ApprovalOption,
     rule: ApprovalRule | undefined,
     scope: ApprovalDecisionScope | undefined,
-  ): void {
+  ): Promise<void> {
     const deps: ApprovalPersistDeps = {
       orgId,
       agents: this.agents,
@@ -142,7 +142,7 @@ export class DecideApprovalUseCase {
       machineConfig: this.machineConfig,
       sourceLocation: this.sourceLocation,
     };
-    persistDecision(deps, {
+    await persistDecision(deps, {
       agentId: decided.agentId,
       decision,
       rule,

@@ -29,7 +29,7 @@ export interface MaterializeGitSourceResult {
 export async function materializeGitSourceOnHost(
   input: MaterializeGitSourceInput,
 ): Promise<MaterializeGitSourceResult> {
-  const existing = input.materializations.find(input.orgId, input.sourceId, input.hostId);
+  const existing = await input.materializations.find(input.orgId, input.sourceId, input.hostId);
   if (existing?.state === 'ready') {
     if (input.accountId && input.credentialUrl) {
       await input.driver
@@ -51,7 +51,7 @@ export async function materializeGitSourceOnHost(
   }
   const nextRevision = (existing?.revision ?? 0) + 1;
   const now = new Date().toISOString();
-  input.materializations.upsert({
+  await input.materializations.upsert({
     orgId: input.orgId,
     sourceId: input.sourceId,
     hostId: input.hostId,
@@ -86,7 +86,7 @@ export async function materializeGitSourceOnHost(
     });
     const readyAt = new Date().toISOString();
     const readyRevision = nextRevision + 1;
-    input.materializations.upsert({
+    await input.materializations.upsert({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,
@@ -106,7 +106,7 @@ export async function materializeGitSourceOnHost(
     const failedAt = new Date().toISOString();
     const errorCode = sanitizeMaterializeError(err);
     const failedRevision = nextRevision + 1;
-    input.materializations.upsert({
+    await input.materializations.upsert({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,

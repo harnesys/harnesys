@@ -164,7 +164,7 @@ export class FilesWatcherAdapter extends FilesWatcherPort {
   private handleGitChange(sourceId: string): void {
     void (async () => {
       const memo = this.vcsOrgBySource.get(sourceId);
-      const orgId = memo ?? this.resolveOrgId(sourceId);
+      const orgId = memo ?? (await this.resolveOrgId(sourceId));
       if (orgId === null) {
         return;
       }
@@ -184,9 +184,9 @@ export class FilesWatcherAdapter extends FilesWatcherPort {
     });
   }
 
-  private resolveOrgId(sourceId: string): string | null {
+  private async resolveOrgId(sourceId: string): Promise<string | null> {
     for (const org of this.orgs.list()) {
-      if (this.sources.findById(org.orgId, sourceId) !== null) {
+      if ((await this.sources.findById(org.orgId, sourceId)) !== null) {
         return org.orgId;
       }
     }

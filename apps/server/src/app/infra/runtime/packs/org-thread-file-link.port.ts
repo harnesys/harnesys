@@ -75,7 +75,7 @@ export class OrgThreadFileLinkPort extends ThreadFileLinkPort {
     if (bound !== null) {
       return bound;
     }
-    return this.scannedSourceTarget(scope, absolute);
+    return await this.scannedSourceTarget(scope, absolute);
   }
 
   private async boundWorkspaceTarget(
@@ -87,7 +87,7 @@ export class OrgThreadFileLinkPort extends ThreadFileLinkPort {
     if (ref?.kind !== 'source' && ref?.kind !== 'worktree') {
       return null;
     }
-    const root = this.sourceRoot(
+    const root = await this.sourceRoot(
       scope,
       ref.sourceId,
       ref.kind === 'worktree' ? ref.worktreeId : undefined,
@@ -108,13 +108,13 @@ export class OrgThreadFileLinkPort extends ThreadFileLinkPort {
     };
   }
 
-  private scannedSourceTarget(
+  private async scannedSourceTarget(
     scope: CapabilityScope,
     absolute: string,
-  ): ThreadFileLinkTarget | null {
+  ): Promise<ThreadFileLinkTarget | null> {
     let best: { sourceId: string; root: string } | null = null;
-    for (const source of this.deps.sources.list(scope.orgId)) {
-      const root = this.sourceRoot(scope, source.id);
+    for (const source of await this.deps.sources.list(scope.orgId)) {
+      const root = await this.sourceRoot(scope, source.id);
       if (root === null || !insideRoot(absolute, root)) {
         continue;
       }
@@ -129,15 +129,15 @@ export class OrgThreadFileLinkPort extends ThreadFileLinkPort {
     return rel === null ? null : { source: 'project', projectId: best.sourceId, path: rel };
   }
 
-  private sourceRoot(
+  private async sourceRoot(
     scope: CapabilityScope,
     sourceId: string,
     worktreeId?: string,
     subpath?: string,
-  ): string | null {
+  ): Promise<string | null> {
     const hostId = this.deps.machineConfig.get().id;
     try {
-      const location = this.deps.sourceLocation.resolve({
+      const location = await this.deps.sourceLocation.resolve({
         orgId: scope.orgId,
         sourceId,
         hostId,

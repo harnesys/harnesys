@@ -5,7 +5,6 @@ import type {
   ContentStat,
   ContentTreeResult,
 } from '@harnesys/contracts';
-import { ContentHostNotLocalException } from '../../domain/content/content.error.ts';
 import {
   type ContentDownload,
   type ContentReadResult,
@@ -14,10 +13,6 @@ import {
   type ContentWriteResult,
   OrgContentPort,
 } from '../../domain/content/org-content.port.ts';
-import type {
-  WorkerContentOp,
-  WorkerContentRequest,
-} from '../../domain/content/worker-content.protocol.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import { OrgExecutionReplicaPort } from '../../domain/fleet/org-execution-replica.port.ts';
 import { HostNotFoundException } from '../../domain/host/host.error.ts';
@@ -28,15 +23,13 @@ import { SourceNotFoundException } from '../../domain/source/source.error.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { LocalFsContentAdapter } from './local-fs.adapter.ts';
+import { fleetContentPort } from './routing-content.fleet.ts';
 import {
   contentRouteTarget,
   findSourceForContentRoute,
   readyContentHostIds,
 } from './routing-content.route.ts';
-import { proxyDownload, proxyRead } from './routing-content-read.ts';
-import { proxyReplace, proxySearch } from './routing-content-search.ts';
 import { SshContentAdapter } from './ssh/ssh-content.adapter.ts';
-import { proxyWorkerJson } from './worker-content-proxy.ts';
 
 @Injectable()
 export class RoutingContentAdapter extends OrgContentPort {
@@ -60,7 +53,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     worktreeId?: string,
     options?: { includeIgnored?: boolean; depth?: number },
   ): Promise<ContentTreeResult> {
-    return await this.backend(orgId, sourceId).listTree(
+    return await (await this.backend(orgId, sourceId)).listTree(
       orgId,
       sourceId,
       relPath,
@@ -75,7 +68,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentReadResult> {
-    return await this.backend(orgId, sourceId).read(orgId, sourceId, relPath, worktreeId);
+    return await (await this.backend(orgId, sourceId)).read(orgId, sourceId, relPath, worktreeId);
   }
 
   async write(
@@ -85,7 +78,13 @@ export class RoutingContentAdapter extends OrgContentPort {
     bytes: Uint8Array,
     options?: { ifMatch?: string | null; worktreeId?: string },
   ): Promise<ContentWriteResult> {
-    return await this.backend(orgId, sourceId).write(orgId, sourceId, relPath, bytes, options);
+    return await (await this.backend(orgId, sourceId)).write(
+      orgId,
+      sourceId,
+      relPath,
+      bytes,
+      options,
+    );
   }
 
   async mkdir(
@@ -94,7 +93,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.backend(orgId, sourceId).mkdir(orgId, sourceId, relPath, worktreeId);
+    await (await this.backend(orgId, sourceId)).mkdir(orgId, sourceId, relPath, worktreeId);
   }
 
   async remove(
@@ -103,7 +102,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.backend(orgId, sourceId).remove(orgId, sourceId, relPath, worktreeId);
+    await (await this.backend(orgId, sourceId)).remove(orgId, sourceId, relPath, worktreeId);
   }
 
   async move(
@@ -113,7 +112,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.backend(orgId, sourceId).move(orgId, sourceId, fromRel, toRel, worktreeId);
+    await (await this.backend(orgId, sourceId)).move(orgId, sourceId, fromRel, toRel, worktreeId);
   }
 
   async copy(
@@ -123,7 +122,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.backend(orgId, sourceId).copy(orgId, sourceId, fromRel, toRel, worktreeId);
+    await (await this.backend(orgId, sourceId)).copy(orgId, sourceId, fromRel, toRel, worktreeId);
   }
 
   async importPaths(
@@ -133,7 +132,13 @@ export class RoutingContentAdapter extends OrgContentPort {
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.backend(orgId, sourceId).importPaths(orgId, sourceId, fromAbs, toRel, worktreeId);
+    await (await this.backend(orgId, sourceId)).importPaths(
+      orgId,
+      sourceId,
+      fromAbs,
+      toRel,
+      worktreeId,
+    );
   }
 
   async stat(
@@ -142,7 +147,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentStat> {
-    return await this.backend(orgId, sourceId).stat(orgId, sourceId, relPath, worktreeId);
+    return await (await this.backend(orgId, sourceId)).stat(orgId, sourceId, relPath, worktreeId);
   }
 
   async duplicate(
@@ -151,7 +156,12 @@ export class RoutingContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentStat> {
-    return await this.backend(orgId, sourceId).duplicate(orgId, sourceId, relPath, worktreeId);
+    return await (await this.backend(orgId, sourceId)).duplicate(
+      orgId,
+      sourceId,
+      relPath,
+      worktreeId,
+    );
   }
 
   async reveal(
@@ -160,7 +170,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.backend(orgId, sourceId).reveal(orgId, sourceId, relPath, worktreeId);
+    await (await this.backend(orgId, sourceId)).reveal(orgId, sourceId, relPath, worktreeId);
   }
 
   async download(
@@ -169,7 +179,12 @@ export class RoutingContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentDownload> {
-    return await this.backend(orgId, sourceId).download(orgId, sourceId, relPath, worktreeId);
+    return await (await this.backend(orgId, sourceId)).download(
+      orgId,
+      sourceId,
+      relPath,
+      worktreeId,
+    );
   }
 
   async search(
@@ -179,7 +194,13 @@ export class RoutingContentAdapter extends OrgContentPort {
     options: ContentSearchOptions,
     worktreeId?: string,
   ): Promise<ContentSearchSourceResult> {
-    return await this.backend(orgId, sourceId).search(orgId, sourceId, query, options, worktreeId);
+    return await (await this.backend(orgId, sourceId)).search(
+      orgId,
+      sourceId,
+      query,
+      options,
+      worktreeId,
+    );
   }
 
   async replace(
@@ -188,14 +209,19 @@ export class RoutingContentAdapter extends OrgContentPort {
     request: ContentReplaceRequest,
     worktreeId?: string,
   ): Promise<ContentReplaceSourceResult> {
-    return await this.backend(orgId, sourceId).replace(orgId, sourceId, request, worktreeId);
-  }
-
-  private backend(orgId: string, sourceId: string): OrgContentPort {
-    const source = findSourceForContentRoute({
+    return await (await this.backend(orgId, sourceId)).replace(
       orgId,
       sourceId,
-      local: this.sources.findById(orgId, sourceId),
+      request,
+      worktreeId,
+    );
+  }
+
+  private async backend(orgId: string, sourceId: string): Promise<OrgContentPort> {
+    const source = await findSourceForContentRoute({
+      orgId,
+      sourceId,
+      local: await this.sources.findById(orgId, sourceId),
       snapshot: this.replica.get(orgId),
     });
     if (!source) {
@@ -207,12 +233,13 @@ export class RoutingContentAdapter extends OrgContentPort {
       distribution: source.distribution,
       readyHostIds: readyContentHostIds({
         localHostId,
-        localReady: this.materializations.find(orgId, sourceId, localHostId)?.state === 'ready',
+        localReady:
+          (await this.materializations.find(orgId, sourceId, localHostId))?.state === 'ready',
         projectionReadyHostIds: readyRowHostIds(
-          this.materializations.listProjectionsForSource(orgId, sourceId),
+          await this.materializations.listProjectionsForSource(orgId, sourceId),
         ),
         materializationReadyHostIds: readyRowHostIds(
-          this.materializations.listForSource(orgId, sourceId),
+          await this.materializations.listForSource(orgId, sourceId),
         ),
       }),
     });
@@ -237,96 +264,4 @@ export class RoutingContentAdapter extends OrgContentPort {
 
 function readyRowHostIds(rows: readonly { hostId: string; state: string }[]): string[] {
   return rows.filter((row) => row.state === 'ready').map((row) => row.hostId);
-}
-
-function pathOp(
-  op: WorkerContentOp,
-  sourceId: string,
-  relPath: string,
-  worktreeId?: string,
-): WorkerContentRequest {
-  return { op, sourceId, relPath, ...(worktreeId ? { worktreeId } : {}) };
-}
-
-function pairOp(
-  op: WorkerContentOp,
-  sourceId: string,
-  fromRel: string,
-  toRel: string,
-  worktreeId?: string,
-): WorkerContentRequest {
-  return {
-    op,
-    sourceId,
-    relPath: fromRel,
-    relPathTo: toRel,
-    ...(worktreeId ? { worktreeId } : {}),
-  };
-}
-
-function fleetContentPort(proxy: FleetContentProxyPort, hostId: string): OrgContentPort {
-  return {
-    listTree: (_orgId, sourceId, relPath, worktreeId, options) =>
-      proxyWorkerJson<ContentTreeResult>(proxy, hostId, {
-        op: 'tree',
-        sourceId,
-        relPath,
-        ...(worktreeId ? { worktreeId } : {}),
-        ...(options?.includeIgnored === true ? { includeIgnored: true } : {}),
-        ...(options?.depth !== undefined ? { depth: options.depth } : {}),
-      }),
-    read: (_orgId, sourceId, relPath, worktreeId) =>
-      proxyRead(proxy, hostId, sourceId, relPath, worktreeId),
-    write: (_orgId, sourceId, relPath, bytes, options) =>
-      proxyWorkerJson<ContentWriteResult>(proxy, hostId, {
-        op: 'write',
-        sourceId,
-        relPath,
-        bytesBase64: Buffer.from(bytes).toString('base64'),
-        ifMatch: options?.ifMatch ?? null,
-        ...(options?.worktreeId ? { worktreeId: options.worktreeId } : {}),
-      }),
-    mkdir: (_orgId, sourceId, relPath, worktreeId) =>
-      proxyWorkerJson(proxy, hostId, pathOp('mkdir', sourceId, relPath, worktreeId)).then(
-        () => undefined,
-      ),
-    remove: (_orgId, sourceId, relPath, worktreeId) =>
-      proxyWorkerJson(proxy, hostId, pathOp('remove', sourceId, relPath, worktreeId)).then(
-        () => undefined,
-      ),
-    move: (_orgId, sourceId, fromRel, toRel, worktreeId) =>
-      proxyWorkerJson(proxy, hostId, pairOp('move', sourceId, fromRel, toRel, worktreeId)).then(
-        () => undefined,
-      ),
-    copy: (_orgId, sourceId, fromRel, toRel, worktreeId) =>
-      proxyWorkerJson(proxy, hostId, pairOp('copy', sourceId, fromRel, toRel, worktreeId)).then(
-        () => undefined,
-      ),
-    importPaths: () => Promise.reject(new ContentHostNotLocalException(hostId)),
-    stat: (_orgId, sourceId, relPath, worktreeId) =>
-      proxyWorkerJson<ContentStat>(proxy, hostId, pathOp('stat', sourceId, relPath, worktreeId)),
-    duplicate: (_orgId, sourceId, relPath, worktreeId) =>
-      proxyWorkerJson<ContentStat>(
-        proxy,
-        hostId,
-        pathOp('duplicate', sourceId, relPath, worktreeId),
-      ),
-    reveal: (_orgId, sourceId, relPath, worktreeId) =>
-      proxyWorkerJson(proxy, hostId, pathOp('reveal', sourceId, relPath, worktreeId)).then(
-        () => undefined,
-      ),
-    download: (_orgId, sourceId, relPath, worktreeId) =>
-      proxyDownload(proxy, hostId, sourceId, relPath, worktreeId),
-    search: (_orgId, sourceId, query, options, worktreeId) =>
-      proxySearch({
-        proxy,
-        hostId,
-        sourceId,
-        query,
-        options,
-        ...(worktreeId ? { worktreeId } : {}),
-      }),
-    replace: (_orgId, sourceId, request, worktreeId) =>
-      proxyReplace({ proxy, hostId, sourceId, request, ...(worktreeId ? { worktreeId } : {}) }),
-  };
 }

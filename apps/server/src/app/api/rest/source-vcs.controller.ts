@@ -48,12 +48,12 @@ export class SourceVcsController {
   }
 
   @Patch(':sourceId/availability')
-  setAvailability(
+  async setAvailability(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(SetSourceAvailabilityBodySchema) body: SetSourceAvailabilityBody,
-  ): Source {
-    return this.sourceAvailability.execute({ orgId, sourceId, hostIds: body.hostIds });
+  ): Promise<Source> {
+    return await this.sourceAvailability.execute({ orgId, sourceId, hostIds: body.hostIds });
   }
 
   @Post(':sourceId/refresh-vcs')

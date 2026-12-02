@@ -41,7 +41,7 @@ export interface MaterializeCloudSourceResult {
 export async function materializeCloudSourceOnHost(
   input: MaterializeCloudSourceInput,
 ): Promise<MaterializeCloudSourceResult> {
-  const existing = input.materializations.find(input.orgId, input.sourceId, input.hostId);
+  const existing = await input.materializations.find(input.orgId, input.sourceId, input.hostId);
   if (existing?.state === 'ready' && !existing.refreshRequired && !input.force) {
     return {
       state: 'ready',
@@ -51,7 +51,7 @@ export async function materializeCloudSourceOnHost(
   }
   const nextRevision = (existing?.revision ?? 0) + 1;
   const now = new Date().toISOString();
-  input.materializations.upsert({
+  await input.materializations.upsert({
     orgId: input.orgId,
     sourceId: input.sourceId,
     hostId: input.hostId,
@@ -73,7 +73,7 @@ export async function materializeCloudSourceOnHost(
     pruneRemovedRemoteEntries(mirror, remotePaths);
     const readyRevision = nextRevision + 1;
     const readyAt = new Date().toISOString();
-    input.materializations.upsert({
+    await input.materializations.upsert({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,
@@ -94,7 +94,7 @@ export async function materializeCloudSourceOnHost(
   } catch (err) {
     const failedRevision = nextRevision + 1;
     const errorCode = classifyCloudError(err);
-    input.materializations.upsert({
+    await input.materializations.upsert({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,

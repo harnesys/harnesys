@@ -73,7 +73,7 @@ export interface RunTargetOpts {
   contextEntries?: ContextFileRunEntry[];
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
-  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy;
+  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy | Promise<FileAccessPolicy>;
   permissionGrants?: PermissionGrantsPort;
   runtime?: RuntimePromptInfo;
   steerMessages?: () => Promise<SteerMessage[]>;

@@ -225,7 +225,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
           // ignore
         }
       });
-      replayMaterializationStates(this.matDeps(), session);
+      void replayMaterializationStates(this.matDeps(), session);
       flushDeferredPlaces({
         session,
         log: this.log,

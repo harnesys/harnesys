@@ -22,17 +22,17 @@ describe('observeRunTerminal', () => {
 
   function stubWorktrees(cleared: string[]): RepositoryWorktreePort {
     const port: Pick<RepositoryWorktreePort, 'clearActiveRun'> = {
-      clearActiveRun: (_orgId: string, runId: string): void => {
+      clearActiveRun: async (_orgId: string, runId: string): Promise<void> => {
         cleared.push(runId);
       },
     };
     return port as RepositoryWorktreePort;
   }
 
-  test('releases execution and worktree active-run on terminal event', () => {
+  test('releases execution and worktree active-run on terminal event', async () => {
     const released: string[] = [];
     const cleared: string[] = [];
-    observeRunTerminal(
+    await observeRunTerminal(
       {
         orgId: 'org-1',
         issueExecutions: stubExecutions(released),
@@ -45,12 +45,13 @@ describe('observeRunTerminal', () => {
     expect(cleared).toEqual(['run-1']);
   });
 
-  test('keeps reservation on non-terminal events', () => {
+  test('keeps reservation on non-terminal events', async () => {
     const released: string[] = [];
-    observeRunTerminal({ orgId: 'org-1', issueExecutions: stubExecutions(released) }, 'run-1', [
-      event('tool'),
-      event('text-delta'),
-    ]);
+    await observeRunTerminal(
+      { orgId: 'org-1', issueExecutions: stubExecutions(released) },
+      'run-1',
+      [event('tool'), event('text-delta')],
+    );
     expect(released).toEqual([]);
   });
 

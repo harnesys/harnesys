@@ -40,12 +40,12 @@ export class CreateIssueWorktreeUseCase {
   async execute(request: CreateIssueWorktreeRequest): Promise<RepositoryWorktree> {
     const { orgId, issueId, body } = request;
     const issue = this.loadActiveIssue(orgId, issueId);
-    const sourceId = this.gitSourceId(orgId, issue);
-    const existing = pickReusableWorktree(this.worktrees.listForIssue(orgId, issueId));
+    const sourceId = await this.gitSourceId(orgId, issue);
+    const existing = pickReusableWorktree(await this.worktrees.listForIssue(orgId, issueId));
     if (existing) {
       return toPublicWorktree(existing, null);
     }
-    const hostId = pickReadyHost({
+    const hostId = await pickReadyHost({
       orgId,
       sourceId,
       materializations: this.materializations,
@@ -60,7 +60,7 @@ export class CreateIssueWorktreeUseCase {
     if (!branch) {
       throw new IssueValidationException('issue has no branch to create a worktree for');
     }
-    const shared = this.worktrees.findActiveByBranch(orgId, sourceId, hostId, branch);
+    const shared = await this.worktrees.findActiveByBranch(orgId, sourceId, hostId, branch);
     if (shared && (shared.state === 'ready' || shared.state === 'creating')) {
       return toPublicWorktree(shared, null);
     }
@@ -95,7 +95,7 @@ export class CreateIssueWorktreeUseCase {
       ...(createBranch && base ? { from: base } : {}),
       issueId,
     });
-    const row = this.worktrees.findById(orgId, created.id);
+    const row = await this.worktrees.findById(orgId, created.id);
     if (!row) {
       throw new IssueValidationException(`worktree missing after create: ${created.id}`);
     }
@@ -117,11 +117,11 @@ export class CreateIssueWorktreeUseCase {
     return issue;
   }
 
-  private gitSourceId(orgId: string, issue: IssueRecord): string {
+  private async gitSourceId(orgId: string, issue: IssueRecord): Promise<string> {
     if (!issue.sourceId) {
       throw new IssueValidationException('issue has no source');
     }
-    const source = this.sources.findById(orgId, issue.sourceId);
+    const source = await this.sources.findById(orgId, issue.sourceId);
     if (!source || !hasGitVcs(source)) {
       throw new IssueValidationException(`git source required: ${issue.sourceId}`);
     }

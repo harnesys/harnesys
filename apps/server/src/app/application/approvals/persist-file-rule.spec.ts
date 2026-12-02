@@ -3,17 +3,17 @@ import { StubFileRules, StubMachineConfig } from './approval-fakes.ts';
 import { denyFileRuleOf, persistFileRule } from './persist-file-rule.ts';
 
 describe('persistFileRule', () => {
-  test('defaults to the canonical path on this host and honors a global target', () => {
+  test('defaults to the canonical path on this host and honors a global target', async () => {
     const fileRules = new StubFileRules();
     const deps = { fileRules, machineConfig: new StubMachineConfig() };
-    persistFileRule(deps, {
+    await persistFileRule(deps, {
       orgId: 'org-1',
       agentId: 'agent-1',
       rule: { kind: 'file-path', target: 'agent', effect: 'allow' },
       requestedPath: '/w/keep.ts',
       action: 'edit',
     });
-    persistFileRule(deps, {
+    await persistFileRule(deps, {
       orgId: 'org-1',
       agentId: 'agent-1',
       rule: { kind: 'file-path', target: 'global', effect: 'deny', hostId: 'host-9' },

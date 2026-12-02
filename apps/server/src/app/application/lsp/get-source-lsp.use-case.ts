@@ -23,7 +23,7 @@ export class GetSourceLspUseCase {
   ) {}
 
   async execute(request: GetSourceLspRequest): Promise<OrgLspListResponse> {
-    const source = this.sources.findById(request.orgId, request.sourceId);
+    const source = await this.sources.findById(request.orgId, request.sourceId);
     if (!source) {
       throw new SourceNotFoundException(request.sourceId);
     }

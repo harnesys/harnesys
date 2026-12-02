@@ -28,11 +28,13 @@ export class SetGitRemoteUseCase {
   ) {}
 
   async execute(input: SetGitRemoteInput): Promise<Source> {
-    const row = this.sources.findById(input.orgId, input.sourceId);
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
-    const resolved = this.worktrees.resolve(input.orgId, input.sourceId, { hostId: input.hostId });
+    const resolved = await this.worktrees.resolve(input.orgId, input.sourceId, {
+      hostId: input.hostId,
+    });
     if (resolved.kind !== 'inplace') {
       throw new SourcePathInvalidException('git remote is only supported for host-bound sources');
     }
@@ -47,7 +49,7 @@ export class SetGitRemoteUseCase {
       credRef: input.credRef ?? row.vcs?.credRef ?? null,
       defaultBranch: row.vcs?.defaultBranch ?? null,
     };
-    this.sources.updateVcs(input.orgId, input.sourceId, vcs);
+    await this.sources.updateVcs(input.orgId, input.sourceId, vcs);
     return this.sourceView.toPublicSource({ ...row, vcs }, new Date().toISOString());
   }
 }

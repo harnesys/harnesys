@@ -59,20 +59,24 @@ export function decideMaterializationRevision(
 }
 
 export abstract class SourceMaterializationPort {
-  abstract find(orgId: string, sourceId: string, hostId: string): MaterializationRecord | null;
-  abstract listForSource(orgId: string, sourceId: string): MaterializationRecord[];
-  abstract upsert(input: UpsertMaterializationInput): void;
-  abstract removeForSource(orgId: string, sourceId: string): void;
+  abstract find(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+  ): Promise<MaterializationRecord | null>;
+  abstract listForSource(orgId: string, sourceId: string): Promise<MaterializationRecord[]>;
+  abstract upsert(input: UpsertMaterializationInput): Promise<void>;
+  abstract removeForSource(orgId: string, sourceId: string): Promise<void>;
   abstract findProjection(
     orgId: string,
     sourceId: string,
     hostId: string,
-  ): MaterializationProjectionRecord | null;
+  ): Promise<MaterializationProjectionRecord | null>;
   abstract listProjectionsForSource(
     orgId: string,
     sourceId: string,
-  ): MaterializationProjectionRecord[];
+  ): Promise<MaterializationProjectionRecord[]>;
   abstract upsertProjection(
     input: MaterializationProjectionRecord,
-  ): MaterializationRevisionDecision;
+  ): Promise<MaterializationRevisionDecision>;
 }

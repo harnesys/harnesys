@@ -81,31 +81,31 @@ class FakeLayout extends StubLayout {
 class FakeMaterializations extends SourceMaterializationPort {
   readonly records: UpsertMaterializationInput[] = [];
 
-  find(): null {
+  async find(): Promise<null> {
     return null;
   }
 
-  upsert(record: UpsertMaterializationInput): void {
+  async upsert(record: UpsertMaterializationInput): Promise<void> {
     this.records.push(record);
   }
 
-  listForSource(): MaterializationRecord[] {
+  async listForSource(): Promise<MaterializationRecord[]> {
     throw new Error('not used');
   }
 
-  removeForSource(): void {
+  async removeForSource(): Promise<void> {
     throw new Error('not used');
   }
 
-  findProjection(): null {
+  async findProjection(): Promise<null> {
     return null;
   }
 
-  listProjectionsForSource(): MaterializationProjectionRecord[] {
+  async listProjectionsForSource(): Promise<MaterializationProjectionRecord[]> {
     throw new Error('not used');
   }
 
-  upsertProjection(): 'applied' {
+  async upsertProjection(): Promise<'applied'> {
     throw new Error('not used');
   }
 }

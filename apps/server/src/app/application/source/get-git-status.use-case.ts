@@ -23,14 +23,14 @@ export class GetGitStatusUseCase {
   ) {}
 
   async execute(input: GetGitStatusInput): Promise<GitStatusResponse> {
-    const record = this.sources.findById(input.orgId, input.sourceId);
+    const record = await this.sources.findById(input.orgId, input.sourceId);
     if (!record) {
       throw new SourceNotFoundException(input.sourceId);
     }
     if (!hasGitVcs(record)) {
       return { isGit: false };
     }
-    const { cwd } = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });

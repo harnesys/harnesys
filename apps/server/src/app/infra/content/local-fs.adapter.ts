@@ -44,7 +44,11 @@ export class LocalFsContentAdapter extends OrgContentPort {
     worktreeId?: string,
     options?: { includeIgnored?: boolean; depth?: number },
   ): Promise<ContentTreeResult> {
-    return await this.engine.tree(this.contentRoot(orgId, sourceId, worktreeId), relPath, options);
+    return await this.engine.tree(
+      await this.contentRoot(orgId, sourceId, worktreeId),
+      relPath,
+      options,
+    );
   }
 
   async read(
@@ -53,7 +57,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentReadResult> {
-    return await this.engine.read(this.contentRoot(orgId, sourceId, worktreeId), relPath);
+    return await this.engine.read(await this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
   async write(
@@ -64,7 +68,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     options?: { ifMatch?: string | null; worktreeId?: string },
   ): Promise<ContentWriteResult> {
     return await this.engine.write(
-      this.contentRoot(orgId, sourceId, options?.worktreeId),
+      await this.contentRoot(orgId, sourceId, options?.worktreeId),
       relPath,
       bytes,
       options?.ifMatch,
@@ -77,7 +81,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.engine.mkdir(this.contentRoot(orgId, sourceId, worktreeId), relPath);
+    await this.engine.mkdir(await this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
   async remove(
@@ -86,7 +90,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.engine.remove(this.contentRoot(orgId, sourceId, worktreeId), relPath);
+    await this.engine.remove(await this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
   async move(
@@ -96,7 +100,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.engine.move(this.contentRoot(orgId, sourceId, worktreeId), fromRel, toRel);
+    await this.engine.move(await this.contentRoot(orgId, sourceId, worktreeId), fromRel, toRel);
   }
 
   async copy(
@@ -106,7 +110,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    await this.engine.copy(this.contentRoot(orgId, sourceId, worktreeId), fromRel, toRel);
+    await this.engine.copy(await this.contentRoot(orgId, sourceId, worktreeId), fromRel, toRel);
   }
 
   async importPaths(
@@ -116,7 +120,12 @@ export class LocalFsContentAdapter extends OrgContentPort {
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    await importContent(this.fs, this.contentRoot(orgId, sourceId, worktreeId), fromAbs, toRel);
+    await importContent(
+      this.fs,
+      await this.contentRoot(orgId, sourceId, worktreeId),
+      fromAbs,
+      toRel,
+    );
   }
 
   async stat(
@@ -125,7 +134,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentStat> {
-    return await this.engine.stat(this.contentRoot(orgId, sourceId, worktreeId), relPath);
+    return await this.engine.stat(await this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
   async duplicate(
@@ -134,7 +143,10 @@ export class LocalFsContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentStat> {
-    return await this.engine.duplicate(this.contentRoot(orgId, sourceId, worktreeId), relPath);
+    return await this.engine.duplicate(
+      await this.contentRoot(orgId, sourceId, worktreeId),
+      relPath,
+    );
   }
 
   async reveal(
@@ -143,7 +155,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<void> {
-    await revealContent(this.fs, this.contentRoot(orgId, sourceId, worktreeId), relPath);
+    await revealContent(this.fs, await this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
   async download(
@@ -152,7 +164,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     relPath: string,
     worktreeId?: string,
   ): Promise<ContentDownload> {
-    return await this.engine.download(this.contentRoot(orgId, sourceId, worktreeId), relPath);
+    return await this.engine.download(await this.contentRoot(orgId, sourceId, worktreeId), relPath);
   }
 
   async search(
@@ -164,7 +176,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
   ): Promise<ContentSearchSourceResult> {
     return await this.engine.search(
       sourceId,
-      this.contentRoot(orgId, sourceId, worktreeId),
+      await this.contentRoot(orgId, sourceId, worktreeId),
       options.dir ?? '',
       query,
       options,
@@ -178,7 +190,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
     worktreeId?: string,
   ): Promise<ContentReplaceSourceResult> {
     return await this.engine.replace(
-      this.contentRoot(orgId, sourceId, worktreeId),
+      await this.contentRoot(orgId, sourceId, worktreeId),
       request.options.dir ?? '',
       request.query,
       request.replacement,
@@ -186,17 +198,19 @@ export class LocalFsContentAdapter extends OrgContentPort {
     );
   }
 
-  contentRoot(orgId: string, sourceId: string, worktreeId?: string): string {
+  async contentRoot(orgId: string, sourceId: string, worktreeId?: string): Promise<string> {
     if (worktreeId !== undefined) {
       return resolveWorktreeContentRoot(
         this.layout.sourceWorktreesDir(orgId, sourceId),
         worktreeId,
       );
     }
-    return this.sourceLocation.resolve({
-      orgId,
-      sourceId,
-      hostId: this.machineConfig.get().id,
-    }).absoluteRoot;
+    return (
+      await this.sourceLocation.resolve({
+        orgId,
+        sourceId,
+        hostId: this.machineConfig.get().id,
+      })
+    ).absoluteRoot;
   }
 }

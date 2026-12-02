@@ -60,11 +60,11 @@ function materialization(
 }
 
 describe('resolveSourceLocation', () => {
-  test('resolves attached ready materialization', () => {
-    const result = resolveSourceLocation(
+  test('resolves attached ready materialization', async () => {
+    const result = await resolveSourceLocation(
       {
-        findSource: () => hostBoundSource('host-a'),
-        findMaterialization: () =>
+        findSource: async () => hostBoundSource('host-a'),
+        findMaterialization: async () =>
           materialization({
             state: 'ready',
             origin: 'attached',
@@ -82,39 +82,39 @@ describe('resolveSourceLocation', () => {
     });
   });
 
-  test('throws SOURCE_HOST_MISMATCH for host-bound on other host', () => {
-    expect(() =>
+  test('throws SOURCE_HOST_MISMATCH for host-bound on other host', async () => {
+    await expect(
       resolveSourceLocation(
         {
-          findSource: () => hostBoundSource('host-a'),
-          findMaterialization: () => null,
+          findSource: async () => hostBoundSource('host-a'),
+          findMaterialization: async () => null,
           managedRoot: () => '/managed/source-1',
         },
         { orgId: 'org-1', sourceId: 'source-1', hostId: 'host-b' },
         (path) => path,
       ),
-    ).toThrow(/bound to host/);
+    ).rejects.toThrow(/bound to host/);
   });
 
-  test('throws SOURCE_MATERIALIZATION_ABSENT when materialization missing', () => {
-    expect(() =>
+  test('throws SOURCE_MATERIALIZATION_ABSENT when materialization missing', async () => {
+    await expect(
       resolveSourceLocation(
         {
-          findSource: () => gitVcsSource(),
-          findMaterialization: () => null,
+          findSource: async () => gitVcsSource(),
+          findMaterialization: async () => null,
           managedRoot: () => '/managed/source-1',
         },
         { orgId: 'org-1', sourceId: 'source-1', hostId: 'host-a' },
         (path) => path,
       ),
-    ).toThrow(/no materialization/);
+    ).rejects.toThrow(/no materialization/);
   });
 
-  test('resolves ready attached mat when source registry miss (worker replica gap)', () => {
-    const result = resolveSourceLocation(
+  test('resolves ready attached mat when source registry miss (worker replica gap)', async () => {
+    const result = await resolveSourceLocation(
       {
-        findSource: () => null,
-        findMaterialization: () =>
+        findSource: async () => null,
+        findMaterialization: async () =>
           materialization({
             state: 'ready',
             origin: 'attached',
@@ -128,12 +128,12 @@ describe('resolveSourceLocation', () => {
     expect(result.absoluteRoot).toBe('/Users/me/ws');
   });
 
-  test('throws SOURCE_MATERIALIZATION_FAILED when state is failed', () => {
-    expect(() =>
+  test('throws SOURCE_MATERIALIZATION_FAILED when state is failed', async () => {
+    await expect(
       resolveSourceLocation(
         {
-          findSource: () => gitVcsSource(),
-          findMaterialization: () =>
+          findSource: async () => gitVcsSource(),
+          findMaterialization: async () =>
             materialization({
               state: 'failed',
               origin: 'managed',
@@ -144,14 +144,14 @@ describe('resolveSourceLocation', () => {
         { orgId: 'org-1', sourceId: 'source-1', hostId: 'host-a' },
         (path) => path,
       ),
-    ).toThrow(/materialization failed/);
+    ).rejects.toThrow(/materialization failed/);
   });
 
-  test('uses managed layout path when ready without localPath', () => {
-    const result = resolveSourceLocation(
+  test('uses managed layout path when ready without localPath', async () => {
+    const result = await resolveSourceLocation(
       {
-        findSource: () => hostBoundSource('host-a'),
-        findMaterialization: () =>
+        findSource: async () => hostBoundSource('host-a'),
+        findMaterialization: async () =>
           materialization({
             state: 'ready',
             origin: 'managed',

@@ -87,7 +87,7 @@ function buildHarness(options?: {
 }
 
 function stubSources(): SourceRegistryPort {
-  const port: Pick<SourceRegistryPort, 'findById'> = { findById: () => null };
+  const port: Pick<SourceRegistryPort, 'findById'> = { findById: async () => null };
   return port as SourceRegistryPort;
 }
 

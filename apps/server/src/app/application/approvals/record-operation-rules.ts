@@ -6,13 +6,13 @@ export interface RecordOperationRulesInput {
   decidedBy?: string;
 }
 
-export function recordOperationRules(
+export async function recordOperationRules(
   rules: PermissionRuleStorePort,
   orgId: string,
   input: RecordOperationRulesInput,
-): void {
+): Promise<void> {
   for (const op of input.ops) {
-    rules.record(orgId, {
+    await rules.record(orgId, {
       agentId: input.agentId,
       kind: 'op',
       pattern: op,

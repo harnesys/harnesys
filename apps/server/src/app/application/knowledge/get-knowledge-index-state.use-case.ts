@@ -16,8 +16,8 @@ export class GetKnowledgeIndexStateUseCase {
     private readonly sources: SourceRegistryPort,
   ) {}
 
-  execute(request: GetKnowledgeIndexStateRequest): KnowledgeIndexState {
-    if (!this.sources.findById(request.orgId, request.sourceId)) {
+  async execute(request: GetKnowledgeIndexStateRequest): Promise<KnowledgeIndexState> {
+    if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
     return this.indexer.getState(request.orgId, request.sourceId);

@@ -159,7 +159,7 @@ async function runPlaced(
     ...placedWireDeps(deps, orgId, orgSession.db),
     ...(plugin !== undefined ? { baseRegistry: () => plugin.makeRegistry() } : {}),
   });
-  const prepared = prepareWorkerTargetOf(deps, orgId, envelope, agent);
+  const prepared = await prepareWorkerTargetOf(deps, orgId, envelope, agent);
   const process = await ensurePlacedProcessHandled({
     deps,
     runInput: input,

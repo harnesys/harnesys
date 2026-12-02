@@ -503,7 +503,7 @@ export interface GraphOpts {
   contextEntries?: ContextFileRunEntry[];
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
-  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy;
+  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy | Promise<FileAccessPolicy>;
   runtime?: RuntimePromptInfo;
   modelQuota?: ModelQuotaPort;
 }

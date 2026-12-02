@@ -18,9 +18,11 @@ export class ListSourcesUseCase {
     private readonly sourceView: SourceViewMapper,
   ) {}
 
-  execute(input: ListSourcesInput): SourcesListResponse {
-    this.ensureWorkspace.execute(input.orgId);
-    const all = this.sources.list(input.orgId).map((row) => this.sourceView.toPublicSource(row));
+  async execute(input: ListSourcesInput): Promise<SourcesListResponse> {
+    await this.ensureWorkspace.execute(input.orgId);
+    const all = (await this.sources.list(input.orgId)).map((row) =>
+      this.sourceView.toPublicSource(row),
+    );
     return {
       sources: filterSourcesByVisibility(all, input.surfaceHostId),
     };

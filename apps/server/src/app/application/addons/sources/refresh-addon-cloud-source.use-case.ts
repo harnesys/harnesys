@@ -23,7 +23,7 @@ export class RefreshAddonCloudSourceUseCase {
   ) {}
 
   async execute(input: RefreshAddonCloudSourceRequest): Promise<RefreshAddonCloudSourceResult> {
-    const record = this.materializer.requireSource(input.orgId, input.sourceId);
+    const record = await this.materializer.requireSource(input.orgId, input.sourceId);
     this.materializer.requireLocalHost(input.hostId);
     const conflicts = await this.materializer.flushLocalEdits(record);
     const outcome = await this.materializer.materialize(record, input.hostId, { force: true });

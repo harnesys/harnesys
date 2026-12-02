@@ -103,7 +103,7 @@ export function handleWorkerCommand(input: {
   } else if (isSourceMaterializeCommand(frame.command)) {
     void runSourceMaterialize(input.matDeps, session, frame.command);
   } else if (isSourceAttachCommand(frame.command)) {
-    runSourceAttach(input.matDeps, session, frame.command);
+    void runSourceAttach(input.matDeps, session, frame.command);
   } else if (isSourceRefreshCommand(frame.command)) {
     void runSourceRefresh(input.matDeps, session, frame.command);
   } else if (isSourceWorktreeCreateCommand(frame.command)) {

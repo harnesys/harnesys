@@ -159,51 +159,51 @@ class FakeClaims extends EventClaimPort {
 }
 
 class FakeWorktrees extends RepositoryWorktreePort {
-  findById(_orgId: string, worktreeId: string): RepositoryWorktree | null {
+  async findById(_orgId: string, worktreeId: string): Promise<RepositoryWorktree | null> {
     return worktreeId === WORKTREE.id ? WORKTREE : null;
   }
 
-  findByOperationId(): null {
+  async findByOperationId(): Promise<null> {
     return null;
   }
 
-  findActiveByBranch(): null {
+  async findActiveByBranch(): Promise<null> {
     return null;
   }
 
-  listCreating(): [] {
+  async listCreating(): Promise<[]> {
     return [];
   }
 
-  listForSource(): [] {
+  async listForSource(): Promise<[]> {
     return [];
   }
 
-  listForHost(): [] {
+  async listForHost(): Promise<[]> {
     return [];
   }
 
-  listForIssue(): [] {
+  async listForIssue(): Promise<[]> {
     return [];
   }
 
-  upsert(): never {
+  async upsert(): Promise<never> {
     throw new Error('not used');
   }
 
-  setState(): never {
+  async setState(): Promise<never> {
     throw new Error('not used');
   }
 
-  setActiveRunId(): never {
+  async setActiveRunId(): Promise<never> {
     throw new Error('not used');
   }
 
-  clearActiveRun(): never {
+  async clearActiveRun(): Promise<never> {
     throw new Error('not used');
   }
 
-  remove(): never {
+  async remove(): Promise<never> {
     throw new Error('not used');
   }
 }
@@ -213,31 +213,31 @@ class FakeMaterializations extends SourceMaterializationPort {
     super();
   }
 
-  find(): null {
+  async find(): Promise<null> {
     return null;
   }
 
-  listForSource(): MaterializationRecord[] {
+  async listForSource(): Promise<MaterializationRecord[]> {
     return this.records;
   }
 
-  upsert(): never {
+  async upsert(): Promise<never> {
     throw new Error('not used');
   }
 
-  removeForSource(): never {
+  async removeForSource(): Promise<never> {
     throw new Error('not used');
   }
 
-  findProjection(): null {
+  async findProjection(): Promise<null> {
     return null;
   }
 
-  listProjectionsForSource(): [] {
+  async listProjectionsForSource(): Promise<[]> {
     return [];
   }
 
-  upsertProjection(): never {
+  async upsertProjection(): Promise<never> {
     throw new Error('not used');
   }
 }

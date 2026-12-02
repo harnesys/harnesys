@@ -59,11 +59,11 @@ describe('move_file', () => {
     expect(existsSync(join(root, 'vault/keep.txt'))).toBe(false);
   });
 
-  test('gate asks when either path is outside the grant', () => {
+  test('gate asks when either path is outside the grant', async () => {
     const mixed: FileAccessPolicy = ({ path }) =>
       path.endsWith('out.txt') ? { decision: 'ask' } : { decision: 'allow' };
     const def = moveFileTool();
-    const gate = def.gate?.(
+    const gate = await def.gate?.(
       { from: 'in.txt', to: 'out.txt' },
       { cwd: root, paths: {}, fileAccess: mixed },
     );
@@ -92,11 +92,11 @@ describe('move_file', () => {
     expect(readFileSync(join(root, 'taken.txt'), 'utf8')).toBe('x\n');
   });
 
-  test('moves batch gate denies if any pair path is denied', () => {
+  test('moves batch gate denies if any pair path is denied', async () => {
     const denyVault: FileAccessPolicy = ({ path }) =>
       path.includes('vault') ? { decision: 'deny', reason: 'test rule' } : { decision: 'allow' };
     const def = moveFileTool();
-    const gate = def.gate?.(
+    const gate = await def.gate?.(
       {
         moves: [
           { from: 'a.txt', to: 'b.txt' },

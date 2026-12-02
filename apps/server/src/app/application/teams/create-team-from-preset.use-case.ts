@@ -59,14 +59,14 @@ export class CreateTeamFromPresetUseCase {
       name: request.body.name?.trim() || detail.name,
       models: request.body.models,
     });
-    return this.createTeam(request, plan, agentBodies);
+    return await this.createTeam(request, plan, agentBodies);
   }
 
-  private createTeam(
+  private async createTeam(
     request: CreateTeamFromPresetRequest,
     plan: TeamPlan,
     agentBodies: Map<string, AgentPresetBody>,
-  ): CreateTeamResponse {
+  ): Promise<CreateTeamResponse> {
     const createdAgents: AgentPublic[] = [];
     const agentIdByRoleKey = new Map<string, string>();
     let boardId: string | null = null;
@@ -76,7 +76,7 @@ export class CreateTeamFromPresetUseCase {
         if (!agentBody) {
           throw new TeamValidationException(`preset is missing for role ${planAgent.roleKey}`);
         }
-        const agent = this.createAgent.execute({
+        const agent = await this.createAgent.execute({
           orgId: request.orgId,
           body: this.buildBody(request.orgId, planAgent, agentBody),
         });

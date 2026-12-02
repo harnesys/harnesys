@@ -69,8 +69,8 @@ export class PlacePendingRunUseCase {
     if (input.decision.nodeId === this.machineConfig.get().id) {
       return this.placeLocally(input);
     }
-    const snapshot = this.buildSnapshot.execute(input.orgId);
-    if (!this.ensureRemoteReady(input, snapshot.revision)) {
+    const snapshot = await this.buildSnapshot.execute(input.orgId);
+    if (!(await this.ensureRemoteReady(input, snapshot.revision))) {
       return 'skipped';
     }
     return this.placeRemotely(input, agent, snapshot.revision);
@@ -92,12 +92,12 @@ export class PlacePendingRunUseCase {
     return 'placed';
   }
 
-  private ensureRemoteReady(input: PlacePendingRunInput, revision: number): boolean {
+  private async ensureRemoteReady(input: PlacePendingRunInput, revision: number): Promise<boolean> {
     if (this.snapshotAcks.isReadyForRevision(input.orgId, input.decision.nodeId, revision)) {
       return true;
     }
     if (this.hub.hasPeer(input.decision.nodeId)) {
-      this.buildSnapshot.pushToNode(input.orgId, input.decision.nodeId);
+      await this.buildSnapshot.pushToNode(input.orgId, input.decision.nodeId);
     }
     return false;
   }

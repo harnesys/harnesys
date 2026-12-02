@@ -284,7 +284,7 @@ describe('DecideApprovalUseCase operation persistence', () => {
       body: { decision: 'approve', surface: 'web', scope: 'always' },
     });
     expect(result.winner).toBe(true);
-    expect(rules.hasOperation('org-1', 'agent-1', 'network')).toBe(true);
+    expect(await rules.hasOperation('org-1', 'agent-1', 'network')).toBe(true);
     expect(rules.rows[0]?.decidedBy).toBe('web');
     expect(agents.updates).toHaveLength(0);
   });
