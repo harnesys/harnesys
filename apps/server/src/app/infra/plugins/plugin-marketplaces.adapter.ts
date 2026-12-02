@@ -1,7 +1,6 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq, like, or } from 'drizzle-orm';
 import type { CatalogEntry, RegistryKind } from 'harnesys/plugins-catalog';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { sql } from 'kysely';
 import {
   PluginConflictException,
   PluginValidationException,
@@ -10,58 +9,60 @@ import {
   PluginRegistriesPort,
   type PluginRegistryRecord,
 } from '../../domain/plugin/plugin-registries.port.ts';
-import { withMachineSqlite } from './machine-sqlite-session.ts';
 import {
-  type PluginCatalogEntryRow,
-  type PluginRegistryRow,
-  pluginCatalogEntriesTable,
-  pluginRegistriesTable,
-} from './plugin-marketplaces.schema.ts';
+  runMachineTransaction,
+  withMachineExecutor,
+} from '../machine-sqlite/machine-transaction.store.ts';
+import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
+import type {
+  PluginCatalogEntriesTable,
+  PluginRegistriesTable,
+} from '../persistence/schema/machine-db.ts';
 
 @Injectable()
 export class PluginMarketplacesAdapter extends PluginRegistriesPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly machine: MachinePersistenceProvider) {
     super();
   }
 
-  list(): PluginRegistryRecord[] {
-    return withMachineSqlite(this.layout, (db) =>
-      db
-        .select()
-        .from(pluginRegistriesTable)
-        .orderBy(pluginRegistriesTable.name)
-        .all()
-        .map(toRegistryRecord),
-    );
+  async list(): Promise<PluginRegistryRecord[]> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const rows = await executor
+        .selectFrom('plugin_registries')
+        .selectAll()
+        .orderBy('name')
+        .execute();
+      return rows.map(toRegistryRecord);
+    });
   }
 
-  findById(id: string): PluginRegistryRecord | undefined {
-    return withMachineSqlite(this.layout, (db) => {
-      const row = db
-        .select()
-        .from(pluginRegistriesTable)
-        .where(eq(pluginRegistriesTable.id, id))
-        .get();
+  async findById(id: string): Promise<PluginRegistryRecord | undefined> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const row = await executor
+        .selectFrom('plugin_registries')
+        .selectAll()
+        .where('id', '=', id)
+        .executeTakeFirst();
       return row ? toRegistryRecord(row) : undefined;
     });
   }
 
-  findByName(name: string): PluginRegistryRecord | undefined {
-    return withMachineSqlite(this.layout, (db) => {
-      const row = db
-        .select()
-        .from(pluginRegistriesTable)
-        .where(eq(pluginRegistriesTable.name, name))
-        .get();
+  async findByName(name: string): Promise<PluginRegistryRecord | undefined> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const row = await executor
+        .selectFrom('plugin_registries')
+        .selectAll()
+        .where('name', '=', name)
+        .executeTakeFirst();
       return row ? toRegistryRecord(row) : undefined;
     });
   }
 
-  upsert(rec: PluginRegistryRecord): PluginRegistryRecord {
-    return withMachineSqlite(this.layout, (db) => {
+  async upsert(rec: PluginRegistryRecord): Promise<PluginRegistryRecord> {
+    return withMachineExecutor(this.machine, async (executor) => {
       try {
-        const row = db
-          .insert(pluginRegistriesTable)
+        const row = await executor
+          .insertInto('plugin_registries')
           .values({
             id: rec.id,
             name: rec.name,
@@ -69,93 +70,78 @@ export class PluginMarketplacesAdapter extends PluginRegistriesPort {
             source: rec.source,
             path: rec.path,
             revision: rec.revision ?? null,
-            lastSyncAt: rec.lastSyncAt ?? null,
-            lastError: rec.lastError ?? null,
-            createdAt: rec.createdAt,
-            updatedAt: rec.updatedAt,
+            last_sync_at: rec.lastSyncAt ?? null,
+            last_error: rec.lastError ?? null,
+            created_at: rec.createdAt,
+            updated_at: rec.updatedAt,
           })
-          .onConflictDoUpdate({
-            target: pluginRegistriesTable.id,
-            set: {
+          .onConflict((conflict) =>
+            conflict.column('id').doUpdateSet({
               name: rec.name,
               kind: rec.kind,
               source: rec.source,
               path: rec.path,
               revision: rec.revision ?? null,
-              lastSyncAt: rec.lastSyncAt ?? null,
-              lastError: rec.lastError ?? null,
-              updatedAt: rec.updatedAt,
-            },
-          })
-          .returning()
-          .get();
+              last_sync_at: rec.lastSyncAt ?? null,
+              last_error: rec.lastError ?? null,
+              updated_at: rec.updatedAt,
+            }),
+          )
+          .returningAll()
+          .executeTakeFirstOrThrow();
         return toRegistryRecord(row);
       } catch (err) {
-        throw mapMarketplaceSqliteError(err);
+        throw mapMarketplaceError(err);
       }
     });
   }
 
-  delete(id: string): void {
-    withMachineSqlite(this.layout, (db) => {
-      db.delete(pluginCatalogEntriesTable)
-        .where(eq(pluginCatalogEntriesTable.registryId, id))
-        .run();
-      db.delete(pluginRegistriesTable).where(eq(pluginRegistriesTable.id, id)).run();
+  async delete(id: string): Promise<void> {
+    await withMachineExecutor(this.machine, async (executor) => {
+      await executor.deleteFrom('plugin_catalog_entries').where('registry_id', '=', id).execute();
+      await executor.deleteFrom('plugin_registries').where('id', '=', id).execute();
     });
   }
 
-  replaceCatalog(registryId: string, entries: CatalogEntry[]): void {
-    withMachineSqlite(this.layout, (db) => {
+  async replaceCatalog(registryId: string, entries: CatalogEntry[]): Promise<void> {
+    await runMachineTransaction(this.machine, async (trx) => {
       const now = new Date().toISOString();
-      db.delete(pluginCatalogEntriesTable)
-        .where(eq(pluginCatalogEntriesTable.registryId, registryId))
-        .run();
-      for (const entry of entries) {
-        db.insert(pluginCatalogEntriesTable)
-          .values({
-            id: `${registryId}:${entry.pluginName}`,
-            registryId,
-            pluginName: entry.pluginName,
-            payload: JSON.stringify({ ...entry, registryId }),
-            updatedAt: now,
-          })
-          .run();
+      await trx
+        .deleteFrom('plugin_catalog_entries')
+        .where('registry_id', '=', registryId)
+        .execute();
+      if (entries.length === 0) {
+        return;
       }
+      await trx
+        .insertInto('plugin_catalog_entries')
+        .values(
+          entries.map((entry) => ({
+            id: `${registryId}:${entry.pluginName}`,
+            registry_id: registryId,
+            plugin_name: entry.pluginName,
+            payload: JSON.stringify({ ...entry, registryId }),
+            updated_at: now,
+          })),
+        )
+        .execute();
     });
   }
 
-  listCatalog(filter: { registryId?: string; q?: string } = {}): CatalogEntry[] {
-    return withMachineSqlite(this.layout, (db) => {
-      const conditions = [];
+  async listCatalog(filter: { registryId?: string; q?: string } = {}): Promise<CatalogEntry[]> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      let query = executor.selectFrom('plugin_catalog_entries').selectAll();
       if (filter.registryId) {
-        conditions.push(eq(pluginCatalogEntriesTable.registryId, filter.registryId));
+        query = query.where('registry_id', '=', filter.registryId);
       }
-      if (filter.q && filter.q.trim().length > 0) {
-        const pattern = `%${filter.q.trim().toLowerCase()}%`;
-        conditions.push(
-          or(
-            like(pluginCatalogEntriesTable.pluginName, pattern),
-            like(pluginCatalogEntriesTable.payload, pattern),
-          ),
+      const trimmed = filter.q?.trim().toLowerCase();
+      if (trimmed !== undefined && trimmed.length > 0) {
+        const pattern = `%${trimmed}%`;
+        query = query.where(
+          sql<boolean>`(lower(plugin_name) like ${pattern} or lower(payload) like ${pattern})`,
         );
       }
-      let rows: PluginCatalogEntryRow[];
-      if (conditions.length === 0) {
-        rows = db.select().from(pluginCatalogEntriesTable).all();
-      } else if (conditions.length === 1) {
-        const only = conditions[0];
-        rows =
-          only === undefined
-            ? db.select().from(pluginCatalogEntriesTable).all()
-            : db.select().from(pluginCatalogEntriesTable).where(only).all();
-      } else {
-        rows = db
-          .select()
-          .from(pluginCatalogEntriesTable)
-          .where(and(...conditions))
-          .all();
-      }
+      const rows = await query.execute();
       return rows
         .map(toCatalogEntry)
         .filter((entry): entry is CatalogEntry => entry !== undefined)
@@ -163,46 +149,45 @@ export class PluginMarketplacesAdapter extends PluginRegistriesPort {
     });
   }
 
-  findCatalogEntry(registryId: string, pluginName: string): CatalogEntry | undefined {
-    return withMachineSqlite(this.layout, (db) => {
-      const row = db
-        .select()
-        .from(pluginCatalogEntriesTable)
-        .where(
-          and(
-            eq(pluginCatalogEntriesTable.registryId, registryId),
-            eq(pluginCatalogEntriesTable.pluginName, pluginName),
-          ),
-        )
-        .get();
+  async findCatalogEntry(
+    registryId: string,
+    pluginName: string,
+  ): Promise<CatalogEntry | undefined> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const row = await executor
+        .selectFrom('plugin_catalog_entries')
+        .selectAll()
+        .where('registry_id', '=', registryId)
+        .where('plugin_name', '=', pluginName)
+        .executeTakeFirst();
       return row ? toCatalogEntry(row) : undefined;
     });
   }
 }
 
-function toRegistryRecord(row: PluginRegistryRow): PluginRegistryRecord {
+function toRegistryRecord(row: PluginRegistriesTable): PluginRegistryRecord {
   const record: PluginRegistryRecord = {
     id: row.id,
     name: row.name,
     kind: row.kind as RegistryKind,
     source: row.source,
     path: row.path,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
   if (row.revision) {
     record.revision = row.revision;
   }
-  if (row.lastSyncAt) {
-    record.lastSyncAt = row.lastSyncAt;
+  if (row.last_sync_at) {
+    record.lastSyncAt = row.last_sync_at;
   }
-  if (row.lastError) {
-    record.lastError = row.lastError;
+  if (row.last_error) {
+    record.lastError = row.last_error;
   }
   return record;
 }
 
-function toCatalogEntry(row: PluginCatalogEntryRow): CatalogEntry | undefined {
+function toCatalogEntry(row: PluginCatalogEntriesTable): CatalogEntry | undefined {
   try {
     const parsed: unknown = JSON.parse(row.payload);
     if (typeof parsed !== 'object' || parsed === null) {
@@ -214,9 +199,9 @@ function toCatalogEntry(row: PluginCatalogEntryRow): CatalogEntry | undefined {
   }
 }
 
-function mapMarketplaceSqliteError(err: unknown): never {
+function mapMarketplaceError(err: unknown): never {
   const message = err instanceof Error ? err.message : String(err);
-  if (/UNIQUE|constraint/i.test(message)) {
+  if (/UNIQUE|constraint|duplicate/i.test(message)) {
     throw new PluginConflictException('plugin registry exists');
   }
   throw new PluginValidationException(message);

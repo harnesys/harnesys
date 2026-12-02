@@ -8,11 +8,11 @@ export class RemovePluginMarketplaceUseCase {
   constructor(private readonly registries: PluginRegistriesPort) {}
 
   async execute(registryId: string): Promise<void> {
-    const current = this.registries.findById(registryId);
+    const current = await this.registries.findById(registryId);
     if (!current) {
       throw new PluginRegistryNotFoundException(registryId);
     }
-    this.registries.delete(registryId);
+    await this.registries.delete(registryId);
     await removePluginPath(current.path).catch(() => undefined);
   }
 }

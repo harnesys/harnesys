@@ -7,7 +7,7 @@ const serverSrc = join(repoRoot, 'apps/server/src');
 const databaseOwners = new Set([
   'apps/server/src/app/infra/org-sqlite/org-sqlite-session.ts',
   'apps/server/src/app/infra/identity-sqlite/identity-sqlite-session.ts',
-  'apps/server/src/app/infra/plugins/machine-sqlite-session.ts',
+  'apps/server/src/app/infra/machine-sqlite/machine-sqlite-session.ts',
   'apps/server/src/app/infra/addons/storage/addon-db.ts',
   'apps/server/src/app/infra/addons/storage/addon-migrations.ts',
 ]);

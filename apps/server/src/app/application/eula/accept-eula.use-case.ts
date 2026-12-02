@@ -11,11 +11,11 @@ export interface AcceptEulaRequest {
 export class AcceptEulaUseCase {
   constructor(private readonly eula: EulaPort) {}
 
-  execute(request: AcceptEulaRequest): EulaStatus {
+  async execute(request: AcceptEulaRequest): Promise<EulaStatus> {
     if (request.agreementId !== EULA_CURRENT_AGREEMENT.id) {
       throw new EulaVersionMismatchException();
     }
-    const consent = this.eula.recordConsent({
+    const consent = await this.eula.recordConsent({
       agreementId: request.agreementId,
       acceptedAt: new Date().toISOString(),
     });

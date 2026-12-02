@@ -34,10 +34,10 @@ export interface PresetSaveInput {
 }
 
 export abstract class PresetLibraryPort {
-  abstract findAnyById(id: string): PresetRecord | null;
-  abstract findById(kind: PresetKind, id: string): PresetRecord | null;
-  abstract save(input: PresetSaveInput): PresetRecord;
-  abstract delete(kind: PresetKind, id: string): void;
-  abstract listByOrigin(origin: PresetOrigin): PresetRecord[];
-  abstract deleteSystemRowsExcept(ids: string[]): void;
+  abstract findAnyById(id: string): Promise<PresetRecord | null>;
+  abstract findById(kind: PresetKind, id: string): Promise<PresetRecord | null>;
+  abstract save(input: PresetSaveInput): Promise<PresetRecord>;
+  abstract delete(kind: PresetKind, id: string): Promise<void>;
+  abstract listByOrigin(origin: PresetOrigin): Promise<PresetRecord[]>;
+  abstract deleteSystemRowsExcept(ids: string[]): Promise<void>;
 }

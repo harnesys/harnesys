@@ -29,7 +29,7 @@ export class SyncPluginMarketplaceUseCase {
   ) {}
 
   async execute(registryId: string): Promise<PluginRegistryRecord> {
-    const current = this.registries.findById(registryId);
+    const current = await this.registries.findById(registryId);
     if (!current) {
       throw new PluginRegistryNotFoundException(registryId);
     }
@@ -51,9 +51,9 @@ export class SyncPluginMarketplaceUseCase {
         ...entry,
         registryId: current.id,
       }));
-      this.registries.replaceCatalog(current.id, entries);
+      await this.registries.replaceCatalog(current.id, entries);
       const now = new Date().toISOString();
-      return this.registries.upsert({
+      return await this.registries.upsert({
         ...current,
         name: parsed.name || current.name,
         path: synced.path,
@@ -65,7 +65,7 @@ export class SyncPluginMarketplaceUseCase {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const now = new Date().toISOString();
-      this.registries.upsert({
+      await this.registries.upsert({
         ...current,
         lastError: message,
         updatedAt: now,

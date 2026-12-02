@@ -1,5 +1,10 @@
 import { Injectable } from '@harnesys/brix';
-import type { CatalogItem, PresetEnvelope } from '@harnesys/contracts';
+import type {
+  CatalogItem,
+  EnvelopePreset,
+  PresetEnvelope,
+  TeamPresetBody,
+} from '@harnesys/contracts';
 import {
   PresetConflictException,
   PresetValidationException,
@@ -21,7 +26,7 @@ const RESERVED_OWNER = 'harnesys';
 export class ImportPresetsUseCase {
   constructor(private readonly library: PresetLibraryPort) {}
 
-  execute(request: ImportPresetsRequest): { items: CatalogItem[] } {
+  async execute(request: ImportPresetsRequest): Promise<{ items: CatalogItem[] }> {
     const { envelope } = request;
     const duplicates = duplicateEnvelopeIds(envelope);
     if (duplicates.length > 0) {
@@ -30,11 +35,11 @@ export class ImportPresetsUseCase {
         duplicates,
       );
     }
-    this.assertImportable(envelope);
+    await this.assertImportable(envelope);
     const items: CatalogItem[] = [];
     for (const preset of envelope.presets) {
-      const existing = this.library.findAnyById(preset.id);
-      const record = this.library.save({
+      const existing = await this.library.findAnyById(preset.id);
+      const record = await this.library.save({
         id: preset.id,
         kind: preset.kind,
         origin: 'user',
@@ -51,34 +56,65 @@ export class ImportPresetsUseCase {
     return { items };
   }
 
-  private assertImportable(envelope: PresetEnvelope): void {
+  private async assertImportable(envelope: PresetEnvelope): Promise<void> {
+    const storedAgentRefs = await this.storedAgentRefs(envelope);
     for (const preset of envelope.presets) {
-      if (ownerOf(preset.id) === RESERVED_OWNER) {
-        throw new PresetValidationException(
-          `the harnesys namespace is reserved for system presets: ${preset.id}`,
-          { id: preset.id },
-        );
-      }
-      const existing = this.library.findAnyById(preset.id);
-      if (existing !== null && existing.kind !== preset.kind) {
-        throw new PresetConflictException(`preset id is taken by another kind: ${preset.id}`, {
-          id: preset.id,
-        });
-      }
-      if (existing !== null && comparePresetVersions(existing.version, preset.version) > 0) {
-        throw new PresetConflictException(
-          `preset version is older than the stored one: ${preset.version} < ${existing.version}`,
-          { id: preset.id, current: existing.version, incoming: preset.version },
-        );
-      }
-      if (preset.kind === 'team') {
-        validateTeamBody(preset.body, (ref) => this.agentExists(ref, envelope));
-      }
+      await this.assertImportablePreset(preset, envelope, storedAgentRefs);
     }
   }
 
-  private agentExists(ref: string, envelope: PresetEnvelope): boolean {
-    if (this.library.findById('agent', ref) !== null) {
+  private async storedAgentRefs(envelope: PresetEnvelope): Promise<Set<string>> {
+    const refs = new Set<string>();
+    for (const preset of envelope.presets) {
+      if (preset.kind === 'team') {
+        for (const role of (preset.body as TeamPresetBody).roles) {
+          refs.add(role.agentRef);
+        }
+      }
+    }
+    const stored = new Set<string>();
+    for (const ref of refs) {
+      if ((await this.library.findById('agent', ref)) !== null) {
+        stored.add(ref);
+      }
+    }
+    return stored;
+  }
+
+  private async assertImportablePreset(
+    preset: EnvelopePreset,
+    envelope: PresetEnvelope,
+    storedAgentRefs: Set<string>,
+  ): Promise<void> {
+    if (ownerOf(preset.id) === RESERVED_OWNER) {
+      throw new PresetValidationException(
+        `the harnesys namespace is reserved for system presets: ${preset.id}`,
+        { id: preset.id },
+      );
+    }
+    const existing = await this.library.findAnyById(preset.id);
+    if (existing !== null && existing.kind !== preset.kind) {
+      throw new PresetConflictException(`preset id is taken by another kind: ${preset.id}`, {
+        id: preset.id,
+      });
+    }
+    if (existing !== null && comparePresetVersions(existing.version, preset.version) > 0) {
+      throw new PresetConflictException(
+        `preset version is older than the stored one: ${preset.version} < ${existing.version}`,
+        { id: preset.id, current: existing.version, incoming: preset.version },
+      );
+    }
+    if (preset.kind === 'team') {
+      validateTeamBody(preset.body, (ref) => this.agentExists(ref, envelope, storedAgentRefs));
+    }
+  }
+
+  private agentExists(
+    ref: string,
+    envelope: PresetEnvelope,
+    storedAgentRefs: Set<string>,
+  ): boolean {
+    if (storedAgentRefs.has(ref)) {
       return true;
     }
     return envelope.presets.some((preset) => preset.kind === 'agent' && preset.id === ref);

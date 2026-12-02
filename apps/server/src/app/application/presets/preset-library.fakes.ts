@@ -14,30 +14,30 @@ import { toCatalogItem, toPresetDetail } from '../../domain/presets/preset-view.
 export class FakePresetStore extends PresetLibraryPort implements PresetCatalogPort {
   readonly records = new Map<string, PresetRecord>();
 
-  list(filter?: PresetCatalogFilter): CatalogItem[] {
+  async list(filter?: PresetCatalogFilter): Promise<CatalogItem[]> {
     return [...this.records.values()]
       .filter((record) => filter?.kind === undefined || record.kind === filter.kind)
       .filter((record) => filter?.origin === undefined || record.origin === filter.origin)
       .map(toCatalogItem);
   }
 
-  listDetailed(filter?: PresetCatalogFilter): PresetDetail[] {
+  async listDetailed(filter?: PresetCatalogFilter): Promise<PresetDetail[]> {
     return [...this.records.values()]
       .filter((record) => filter?.kind === undefined || record.kind === filter.kind)
       .filter((record) => filter?.origin === undefined || record.origin === filter.origin)
       .map(toPresetDetail);
   }
 
-  get(kind: PresetKind, id: string): PresetDetail | null {
-    const record = this.findById(kind, id);
+  async get(kind: PresetKind, id: string): Promise<PresetDetail | null> {
+    const record = await this.findById(kind, id);
     return record === null ? null : toPresetDetail(record);
   }
 
-  findAnyById(id: string): PresetRecord | null {
+  async findAnyById(id: string): Promise<PresetRecord | null> {
     return this.records.get(id) ?? null;
   }
 
-  findById(kind: PresetKind, id: string): PresetRecord | null {
+  async findById(kind: PresetKind, id: string): Promise<PresetRecord | null> {
     const record = this.records.get(id);
     if (record === undefined || record.kind !== kind) {
       return null;
@@ -45,7 +45,7 @@ export class FakePresetStore extends PresetLibraryPort implements PresetCatalogP
     return record;
   }
 
-  save(input: PresetSaveInput): PresetRecord {
+  async save(input: PresetSaveInput): Promise<PresetRecord> {
     const existing = this.records.get(input.id);
     if (existing !== undefined && existing.kind !== input.kind) {
       throw new PresetConflictException(`preset id is taken by another kind: ${input.id}`);
@@ -69,18 +69,18 @@ export class FakePresetStore extends PresetLibraryPort implements PresetCatalogP
     return record;
   }
 
-  delete(kind: PresetKind, id: string): void {
+  async delete(kind: PresetKind, id: string): Promise<void> {
     const record = this.records.get(id);
     if (record !== undefined && record.kind === kind) {
       this.records.delete(id);
     }
   }
 
-  listByOrigin(origin: PresetOrigin): PresetRecord[] {
+  async listByOrigin(origin: PresetOrigin): Promise<PresetRecord[]> {
     return [...this.records.values()].filter((record) => record.origin === origin);
   }
 
-  deleteSystemRowsExcept(ids: string[]): void {
+  async deleteSystemRowsExcept(ids: string[]): Promise<void> {
     for (const record of this.records.values()) {
       if (record.origin === 'system' && !ids.includes(record.id)) {
         this.records.delete(record.id);

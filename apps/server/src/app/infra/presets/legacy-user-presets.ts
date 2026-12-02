@@ -4,8 +4,7 @@ import type { Logger } from '@harnesys/brix';
 import { AgentPresetBodySchema } from '@harnesys/contracts';
 import { PRESET_ID_RE, systemPresetsPath } from '../../../const.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import type { PresetRecord } from '../../domain/presets/preset-library.port.ts';
-import { PresetRepositoryAdapter } from './preset-repository.adapter.ts';
+import { PresetLibraryPort, type PresetRecord } from '../../domain/presets/preset-library.port.ts';
 
 export const LEGACY_IMPORT_MARKER = '.legacy-agents-imported';
 
@@ -45,17 +44,17 @@ export function parseLegacyAgentPreset(fileName: string, text: string): PresetRe
   };
 }
 
-export function importLegacyUserPresets(opts: {
+export async function importLegacyUserPresets(opts: {
   layout: HostFsLayoutPort;
+  library: PresetLibraryPort;
   log: Logger;
-}): LegacyImportResult {
+}): Promise<LegacyImportResult> {
   const home = opts.layout.home();
   const marker = join(home, 'presets', LEGACY_IMPORT_MARKER);
   if (existsSync(marker)) {
     return { imported: 0, skipped: true };
   }
   const dir = systemPresetsPath('agents', home);
-  const repository = new PresetRepositoryAdapter(opts.layout);
   let imported = 0;
   for (const file of listLegacyFiles(dir)) {
     const record = parseLegacyAgentPreset(file, readFileSync(join(dir, file), 'utf8'));
@@ -64,7 +63,7 @@ export function importLegacyUserPresets(opts: {
       continue;
     }
     try {
-      repository.save({
+      await opts.library.save({
         id: record.id,
         kind: record.kind,
         origin: record.origin,

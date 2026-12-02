@@ -1,7 +1,11 @@
 import { Logger, Module } from '@harnesys/brix';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { bindOrgTransactions } from '../../domain/persistence/transaction-context.ts';
-import { IdentityPersistenceProvider, PersistenceProvider } from './persistence-provider.ts';
+import {
+  IdentityPersistenceProvider,
+  MachinePersistenceProvider,
+  PersistenceProvider,
+} from './persistence-provider.ts';
 import { SqlitePersistenceProvider } from './sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
 
@@ -16,6 +20,11 @@ import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
     },
     {
       provide: IdentityPersistenceProvider,
+      useFactory: (provider: SqlitePersistenceProvider) => provider,
+      inject: [SqlitePersistenceProvider],
+    },
+    {
+      provide: MachinePersistenceProvider,
       useFactory: (provider: SqlitePersistenceProvider) => provider,
       inject: [SqlitePersistenceProvider],
     },
@@ -37,6 +46,7 @@ import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
   exports: [
     PersistenceProvider,
     IdentityPersistenceProvider,
+    MachinePersistenceProvider,
     OrgTransactionStore,
     OrgTransactionPort,
   ],

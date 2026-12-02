@@ -14,12 +14,15 @@ export interface PluginRegistryRecord {
 }
 
 export abstract class PluginRegistriesPort {
-  abstract list(): PluginRegistryRecord[];
-  abstract findById(id: string): PluginRegistryRecord | undefined;
-  abstract findByName(name: string): PluginRegistryRecord | undefined;
-  abstract upsert(rec: PluginRegistryRecord): PluginRegistryRecord;
-  abstract delete(id: string): void;
-  abstract replaceCatalog(registryId: string, entries: CatalogEntry[]): void;
-  abstract listCatalog(filter?: { registryId?: string; q?: string }): CatalogEntry[];
-  abstract findCatalogEntry(registryId: string, pluginName: string): CatalogEntry | undefined;
+  abstract list(): Promise<PluginRegistryRecord[]>;
+  abstract findById(id: string): Promise<PluginRegistryRecord | undefined>;
+  abstract findByName(name: string): Promise<PluginRegistryRecord | undefined>;
+  abstract upsert(rec: PluginRegistryRecord): Promise<PluginRegistryRecord>;
+  abstract delete(id: string): Promise<void>;
+  abstract replaceCatalog(registryId: string, entries: CatalogEntry[]): Promise<void>;
+  abstract listCatalog(filter?: { registryId?: string; q?: string }): Promise<CatalogEntry[]>;
+  abstract findCatalogEntry(
+    registryId: string,
+    pluginName: string,
+  ): Promise<CatalogEntry | undefined>;
 }

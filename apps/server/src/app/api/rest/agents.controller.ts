@@ -61,10 +61,10 @@ export class AgentsController {
 
   @Post('from-preset')
   @HttpCode(201)
-  fromPreset(
+  async fromPreset(
     @Param('orgId') orgId: string,
     @Body(CreateAgentFromPresetBodySchema) body: CreateAgentFromPresetBody,
-  ): AgentPublic {
+  ): Promise<AgentPublic> {
     return this.createFromPreset.execute({ orgId, body });
   }
 

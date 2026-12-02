@@ -22,13 +22,13 @@ export class AddPluginMarketplaceUseCase {
     }
     const kind: RegistryKind = body.kind ?? 'claude-marketplace';
     const id = slugFromSource(source);
-    if (this.registries.findById(id) || this.registries.findByName(id)) {
+    if ((await this.registries.findById(id)) || (await this.registries.findByName(id))) {
       throw new PluginValidationException(`registry already exists: ${id}`);
     }
     this.layout.ensureMarketplacesDir();
     const path = this.layout.marketplaceInstallPath(id);
     const now = new Date().toISOString();
-    const record = this.registries.upsert({
+    const record = await this.registries.upsert({
       id,
       name: id,
       kind,
@@ -40,7 +40,7 @@ export class AddPluginMarketplaceUseCase {
     try {
       return await this.sync.execute(record.id);
     } catch (err) {
-      this.registries.delete(record.id);
+      await this.registries.delete(record.id);
       await removePluginPath(path).catch(() => undefined);
       throw err;
     }

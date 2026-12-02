@@ -1,10 +1,13 @@
 import { Injectable } from '@harnesys/brix';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import { identitySqliteHandle } from '../../identity-sqlite/identity-sqlite-session.ts';
+import { machineSqliteHandle } from '../../machine-sqlite/machine-sqlite-session.ts';
 import { orgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 import type {
   IdentityPersistenceProvider,
   IdentitySession,
+  MachinePersistenceProvider,
+  MachineSession,
   SqliteOrgSession,
 } from '../persistence-provider.ts';
 import { PersistenceProvider } from '../persistence-provider.ts';
@@ -12,7 +15,7 @@ import { PersistenceProvider } from '../persistence-provider.ts';
 @Injectable()
 export class SqlitePersistenceProvider
   extends PersistenceProvider
-  implements IdentityPersistenceProvider
+  implements IdentityPersistenceProvider, MachinePersistenceProvider
 {
   constructor(private readonly layout: HostFsLayoutPort) {
     super();
@@ -38,5 +41,9 @@ export class SqlitePersistenceProvider
       dialect: 'sqlite',
       kysely: handle.kysely,
     };
+  }
+
+  async openMachine(): Promise<MachineSession> {
+    return machineSqliteHandle(this.layout).session;
   }
 }

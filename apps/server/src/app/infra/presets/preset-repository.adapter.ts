@@ -1,8 +1,6 @@
 import { SQLiteError } from 'bun:sqlite';
 import { Injectable } from '@harnesys/brix';
 import type { CatalogItem, PresetDetail, PresetKind, PresetOrigin } from '@harnesys/contracts';
-import { and, eq } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
   PresetConflictException,
   PresetValidationException,
@@ -17,74 +15,70 @@ import {
   type PresetSaveInput,
 } from '../../domain/presets/preset-library.port.ts';
 import { toCatalogItem, toPresetDetail } from '../../domain/presets/preset-view.ts';
-import { withMachineSqlite } from '../plugins/machine-sqlite-session.ts';
-import { toPresetRecord, toPresetRow } from './preset-rows.ts';
-import { type PresetRow, presetsTable } from './presets.schema.ts';
+import { withMachineExecutor } from '../machine-sqlite/machine-transaction.store.ts';
+import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
+import { toPresetRecord, toPresetValues } from './preset-rows.ts';
 
 @Injectable()
 export class PresetRepositoryAdapter extends PresetLibraryPort implements PresetCatalogPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly machine: MachinePersistenceProvider) {
     super();
   }
 
-  list(filter?: PresetCatalogFilter): CatalogItem[] {
-    return withMachineSqlite(this.layout, (db) =>
-      db
-        .select()
-        .from(presetsTable)
-        .all()
-        .filter((row) => filter?.kind === undefined || row.kind === filter.kind)
-        .filter((row) => filter?.origin === undefined || row.origin === filter.origin)
-        .map(toRecord)
-        .map(toCatalogItem),
-    );
+  async list(filter?: PresetCatalogFilter): Promise<CatalogItem[]> {
+    const records = await this.listRecords(filter);
+    return records.map(toCatalogItem);
   }
 
-  listDetailed(filter?: PresetCatalogFilter): PresetDetail[] {
-    return withMachineSqlite(this.layout, (db) =>
-      db
-        .select()
-        .from(presetsTable)
-        .all()
-        .filter((row) => filter?.kind === undefined || row.kind === filter.kind)
-        .filter((row) => filter?.origin === undefined || row.origin === filter.origin)
-        .map(toRecord)
-        .map((record) => toPresetDetail(record)),
-    );
+  async listDetailed(filter?: PresetCatalogFilter): Promise<PresetDetail[]> {
+    const records = await this.listRecords(filter);
+    return records.map((record) => toPresetDetail(record));
   }
 
-  get(kind: PresetKind, id: string): PresetDetail | null {
-    const record = this.findById(kind, id);
+  async get(kind: PresetKind, id: string): Promise<PresetDetail | null> {
+    const record = await this.findById(kind, id);
     return record === null ? null : toPresetDetail(record);
   }
 
-  findAnyById(id: string): PresetRecord | null {
-    return withMachineSqlite(this.layout, (db) => {
-      const row = db.select().from(presetsTable).where(eq(presetsTable.id, id)).get();
-      return row === undefined ? null : toRecord(row);
+  async findAnyById(id: string): Promise<PresetRecord | null> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const row = await executor
+        .selectFrom('presets')
+        .selectAll()
+        .where('id', '=', id)
+        .executeTakeFirst();
+      return row === undefined ? null : toPresetRecord(row);
     });
   }
 
-  findById(kind: PresetKind, id: string): PresetRecord | null {
-    return withMachineSqlite(this.layout, (db) => {
-      const row = db.select().from(presetsTable).where(eq(presetsTable.id, id)).get();
+  async findById(kind: PresetKind, id: string): Promise<PresetRecord | null> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const row = await executor
+        .selectFrom('presets')
+        .selectAll()
+        .where('id', '=', id)
+        .executeTakeFirst();
       if (row === undefined || row.kind !== kind) {
         return null;
       }
-      return toRecord(row);
+      return toPresetRecord(row);
     });
   }
 
-  save(input: PresetSaveInput): PresetRecord {
-    return withMachineSqlite(this.layout, (db) => {
-      const existing = db.select().from(presetsTable).where(eq(presetsTable.id, input.id)).get();
+  async save(input: PresetSaveInput): Promise<PresetRecord> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const existing = await executor
+        .selectFrom('presets')
+        .selectAll()
+        .where('id', '=', input.id)
+        .executeTakeFirst();
       if (existing !== undefined && existing.kind !== input.kind) {
         throw new PresetConflictException(`preset id is taken by another kind: ${input.id}`, {
           id: input.id,
         });
       }
       const now = new Date().toISOString();
-      const values = toPresetRow({
+      const values = toPresetValues({
         id: input.id,
         kind: input.kind,
         origin: input.origin,
@@ -95,15 +89,15 @@ export class PresetRepositoryAdapter extends PresetLibraryPort implements Preset
         author: input.author ?? null,
         installedFrom: input.installedFrom ?? null,
         tags: input.tags ?? [],
-        createdAt: existing?.createdAt ?? now,
+        createdAt: existing?.created_at ?? now,
         updatedAt: now,
       });
       try {
-        db.insert(presetsTable)
+        await executor
+          .insertInto('presets')
           .values(values)
-          .onConflictDoUpdate({
-            target: presetsTable.id,
-            set: {
+          .onConflict((conflict) =>
+            conflict.column('id').doUpdateSet({
               kind: values.kind,
               origin: values.origin,
               version: values.version,
@@ -111,45 +105,65 @@ export class PresetRepositoryAdapter extends PresetLibraryPort implements Preset
               description: values.description,
               body: values.body,
               author: values.author,
-              installedFrom: values.installedFrom,
+              installed_from: values.installed_from,
               tags: values.tags,
-              updatedAt: values.updatedAt,
-            },
-          })
-          .run();
+              updated_at: values.updated_at,
+            }),
+          )
+          .execute();
       } catch (err) {
         throw mapPresetSqliteError(err);
       }
-      const saved = db.select().from(presetsTable).where(eq(presetsTable.id, input.id)).get();
+      const saved = await executor
+        .selectFrom('presets')
+        .selectAll()
+        .where('id', '=', input.id)
+        .executeTakeFirst();
       if (saved === undefined) {
         throw new PresetValidationException(`preset save failed: ${input.id}`);
       }
-      return toRecord(saved);
+      return toPresetRecord(saved);
     });
   }
 
-  delete(kind: PresetKind, id: string): void {
-    withMachineSqlite(this.layout, (db) => {
-      db.delete(presetsTable)
-        .where(and(eq(presetsTable.id, id), eq(presetsTable.kind, kind)))
-        .run();
+  async delete(kind: PresetKind, id: string): Promise<void> {
+    await withMachineExecutor(this.machine, async (executor) => {
+      await executor.deleteFrom('presets').where('id', '=', id).where('kind', '=', kind).execute();
     });
   }
 
-  listByOrigin(origin: PresetOrigin): PresetRecord[] {
-    return withMachineSqlite(this.layout, (db) =>
-      db.select().from(presetsTable).where(eq(presetsTable.origin, origin)).all().map(toRecord),
-    );
+  async listByOrigin(origin: PresetOrigin): Promise<PresetRecord[]> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const rows = await executor
+        .selectFrom('presets')
+        .selectAll()
+        .where('origin', '=', origin)
+        .execute();
+      return rows.map(toPresetRecord);
+    });
   }
 
-  deleteSystemRowsExcept(ids: string[]): void {
-    withMachineSqlite(this.layout, (db) => {
-      const rows = db.select().from(presetsTable).where(eq(presetsTable.origin, 'system')).all();
-      for (const row of rows) {
-        if (!ids.includes(row.id)) {
-          db.delete(presetsTable).where(eq(presetsTable.id, row.id)).run();
-        }
+  async deleteSystemRowsExcept(ids: string[]): Promise<void> {
+    await withMachineExecutor(this.machine, async (executor) => {
+      if (ids.length === 0) {
+        await executor.deleteFrom('presets').where('origin', '=', 'system').execute();
+        return;
       }
+      await executor
+        .deleteFrom('presets')
+        .where('origin', '=', 'system')
+        .where('id', 'not in', ids)
+        .execute();
+    });
+  }
+
+  private async listRecords(filter?: PresetCatalogFilter): Promise<PresetRecord[]> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const rows = await executor.selectFrom('presets').selectAll().execute();
+      return rows
+        .filter((row) => filter?.kind === undefined || row.kind === filter.kind)
+        .filter((row) => filter?.origin === undefined || row.origin === filter.origin)
+        .map(toPresetRecord);
     });
   }
 }
@@ -165,8 +179,4 @@ function mapPresetSqliteError(err: unknown): never {
     throw new PresetValidationException(err.message);
   }
   throw err;
-}
-
-function toRecord(row: PresetRow): PresetRecord {
-  return toPresetRecord(row);
 }

@@ -9,13 +9,13 @@ import { type PresetPathInput, parsePresetPath } from './preset-path.ts';
 export class ExportPresetUseCase {
   constructor(private readonly library: PresetLibraryPort) {}
 
-  execute(input: PresetPathInput): PresetEnvelope {
+  async execute(input: PresetPathInput): Promise<PresetEnvelope> {
     const path = parsePresetPath(input);
-    const record = this.library.findById(path.kind, path.id);
+    const record = await this.library.findById(path.kind, path.id);
     if (record === null) {
       throw new PresetNotFoundException(path.id);
     }
-    const embeds = resolveEmbeds(record, (ref) => this.library.findById('agent', ref));
+    const embeds = await resolveEmbeds(record, (ref) => this.library.findById('agent', ref));
     return buildEnvelope(record, embeds);
   }
 }

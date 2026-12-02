@@ -7,8 +7,10 @@ import { InitOwnerUseCase } from './app/application/identity/init-owner.use-case
 import { RefreshAllSourceVcsUseCase } from './app/application/source/refresh-all-source-vcs.use-case.ts';
 import { OwnerAlreadyInitializedException } from './app/domain/identity/identity.error.ts';
 import { HostFsLayoutPort } from './app/domain/machine/host-fs-layout.port.ts';
+import { PresetLibraryPort } from './app/domain/presets/preset-library.port.ts';
 import { runCredentialPluginMode } from './app/infra/browser/credential-plugin-mode.ts';
 import { fleetWorkerWebsocket, registerFleetWorkerWs } from './app/infra/fleet-hub/fleet-worker.ws';
+import { MachinePersistenceProvider } from './app/infra/persistence/persistence-provider.ts';
 import { importLegacyUserPresets } from './app/infra/presets/legacy-user-presets.ts';
 import { systemPresetsSeed } from './app/infra/presets/system-presets-seed.ts';
 import { seedSystemSkills } from './app/infra/skills/system-skills-seed.ts';
@@ -66,9 +68,11 @@ try {
 const presetSeedLogger = app.container.resolve<Logger>(Logger).child('presets-seed');
 try {
   const layout = app.container.resolve<HostFsLayoutPort>(HostFsLayoutPort);
-  const seeded = systemPresetsSeed({ layout, log: presetSeedLogger });
+  const machine = app.container.resolve<MachinePersistenceProvider>(MachinePersistenceProvider);
+  const library = app.container.resolve<PresetLibraryPort>(PresetLibraryPort);
+  const seeded = await systemPresetsSeed({ machine, log: presetSeedLogger });
   presetSeedLogger.info({ ...seeded }, 'system presets seed complete');
-  const legacy = importLegacyUserPresets({ layout, log: presetSeedLogger });
+  const legacy = await importLegacyUserPresets({ layout, library, log: presetSeedLogger });
   presetSeedLogger.info({ ...legacy }, 'legacy user presets import complete');
 } catch (error) {
   presetSeedLogger.warn({ error }, 'presets seed failed');

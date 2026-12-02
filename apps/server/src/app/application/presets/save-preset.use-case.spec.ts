@@ -38,9 +38,9 @@ const teamBody: TeamPresetBody = {
 };
 
 describe('SavePresetUseCase', () => {
-  test('rejects mutating a system preset', () => {
+  test('rejects mutating a system preset', async () => {
     const store = new FakePresetStore();
-    store.save({
+    await store.save({
       id: 'harnesys/coder',
       kind: 'agent',
       origin: 'system',
@@ -49,16 +49,16 @@ describe('SavePresetUseCase', () => {
       body: agentBody,
     });
     const useCase = new SavePresetUseCase(store);
-    expect(() =>
+    await expect(
       useCase.execute({
         body: { kind: 'agent', id: 'harnesys/coder', name: 'Coder', body: agentBody },
       }),
-    ).toThrow(/PRESET_IMMUTABLE|system presets are immutable/);
+    ).rejects.toThrow(/PRESET_IMMUTABLE|system presets are immutable/);
   });
 
-  test('rejects the same id with another kind', () => {
+  test('rejects the same id with another kind', async () => {
     const store = new FakePresetStore();
-    store.save({
+    await store.save({
       id: 'local/thing',
       kind: 'agent',
       origin: 'user',
@@ -67,7 +67,7 @@ describe('SavePresetUseCase', () => {
       body: agentBody,
     });
     const useCase = new SavePresetUseCase(store);
-    expect(() =>
+    await expect(
       useCase.execute({
         body: {
           kind: 'team',
@@ -76,38 +76,38 @@ describe('SavePresetUseCase', () => {
           body: { ...teamBody, roles: [] } as TeamPresetBody,
         },
       }),
-    ).toThrow(/PRESET_CONFLICT|taken by another kind/);
+    ).rejects.toThrow(/PRESET_CONFLICT|taken by another kind/);
   });
 
-  test('rejects the reserved harnesys namespace', () => {
+  test('rejects the reserved harnesys namespace', async () => {
     const useCase = new SavePresetUseCase(new FakePresetStore());
-    expect(() =>
+    await expect(
       useCase.execute({
         body: { kind: 'agent', id: 'harnesys/mine', name: 'Mine', body: agentBody },
       }),
-    ).toThrow(/PRESET_VALIDATION|reserved for system presets/);
+    ).rejects.toThrow(/PRESET_VALIDATION|reserved for system presets/);
   });
 
-  test('bumps the version on every save', () => {
+  test('bumps the version on every save', async () => {
     const store = new FakePresetStore();
     const useCase = new SavePresetUseCase(store);
-    const first = useCase.execute({
+    const first = await useCase.execute({
       body: { kind: 'agent', id: 'local/coder', name: 'Coder', body: agentBody },
     });
     expect(first.version).toBe('1.0.0');
-    const second = useCase.execute({
+    const second = await useCase.execute({
       body: { kind: 'agent', id: 'local/coder', name: 'Coder', body: agentBody },
     });
     expect(second.version).toBe('1.0.1');
   });
 
-  test('rejects an explicit lower version', () => {
+  test('rejects an explicit lower version', async () => {
     const store = new FakePresetStore();
     const useCase = new SavePresetUseCase(store);
-    useCase.execute({
+    await useCase.execute({
       body: { kind: 'agent', id: 'local/coder', name: 'Coder', body: agentBody, version: '2.0.0' },
     });
-    expect(() =>
+    await expect(
       useCase.execute({
         body: {
           kind: 'agent',
@@ -117,13 +117,13 @@ describe('SavePresetUseCase', () => {
           version: '1.9.0',
         },
       }),
-    ).toThrow(/PRESET_CONFLICT|must increase/);
+    ).rejects.toThrow(/PRESET_CONFLICT|must increase/);
   });
 
-  test('rejects a team preset with a single board status', () => {
+  test('rejects a team preset with a single board status', async () => {
     const store = new FakePresetStore();
     const useCase = new SavePresetUseCase(store);
-    expect(() =>
+    await expect(
       useCase.execute({
         body: {
           kind: 'team',
@@ -135,13 +135,13 @@ describe('SavePresetUseCase', () => {
           },
         },
       }),
-    ).toThrow(/PRESET_VALIDATION|invalid statuses/);
+    ).rejects.toThrow(/PRESET_VALIDATION|invalid statuses/);
   });
 
-  test('rejects a rule that assigns an unknown role', () => {
+  test('rejects a rule that assigns an unknown role', async () => {
     const store = new FakePresetStore();
     const useCase = new SavePresetUseCase(store);
-    expect(() =>
+    await expect(
       useCase.execute({
         body: {
           kind: 'team',
@@ -164,6 +164,6 @@ describe('SavePresetUseCase', () => {
           },
         },
       }),
-    ).toThrow(/PRESET_VALIDATION|unknown role/);
+    ).rejects.toThrow(/PRESET_VALIDATION|unknown role/);
   });
 });

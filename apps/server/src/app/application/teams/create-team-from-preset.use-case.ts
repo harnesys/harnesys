@@ -45,14 +45,14 @@ export class CreateTeamFromPresetUseCase {
     private readonly saveBoardRule: SaveBoardRuleUseCase,
   ) {}
 
-  execute(request: CreateTeamFromPresetRequest): CreateTeamResponse {
-    const detail = this.catalog.get('team', request.body.presetId);
+  async execute(request: CreateTeamFromPresetRequest): Promise<CreateTeamResponse> {
+    const detail = await this.catalog.get('team', request.body.presetId);
     if (detail?.kind !== 'team') {
       throw new PresetNotFoundException(request.body.presetId);
     }
     const preset = detail.body;
     this.assertBoard(preset);
-    const agentBodies = this.loadAgentBodies(preset);
+    const agentBodies = await this.loadAgentBodies(preset);
     this.assertModels(request.orgId, preset, request.body.models);
     const plan = composeTeamPlan({
       preset,
@@ -126,10 +126,10 @@ export class CreateTeamFromPresetUseCase {
     }
   }
 
-  private loadAgentBodies(preset: TeamPresetBody): Map<string, AgentPresetBody> {
+  private async loadAgentBodies(preset: TeamPresetBody): Promise<Map<string, AgentPresetBody>> {
     const byRoleKey = new Map<string, AgentPresetBody>();
     for (const role of preset.roles) {
-      const detail = this.catalog.get('agent', role.agentRef);
+      const detail = await this.catalog.get('agent', role.agentRef);
       if (detail?.kind !== 'agent') {
         throw new TeamValidationException(
           `unknown agent preset ${role.agentRef} for role ${role.roleKey}`,

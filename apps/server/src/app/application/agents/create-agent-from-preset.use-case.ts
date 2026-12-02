@@ -20,8 +20,8 @@ export class CreateAgentFromPresetUseCase {
     private readonly createAgent: CreateAgentUseCase,
   ) {}
 
-  execute(request: CreateAgentFromPresetRequest): AgentPublic {
-    const preset = this.loadPreset(request.body.presetId);
+  async execute(request: CreateAgentFromPresetRequest): Promise<AgentPublic> {
+    const preset = await this.loadPreset(request.body.presetId);
 
     const parentId = request.body.parentId ?? null;
     return this.createAgent.execute({
@@ -30,8 +30,8 @@ export class CreateAgentFromPresetUseCase {
     });
   }
 
-  private loadPreset(presetId: string): AgentPresetBody {
-    const detail = this.catalog.get('agent', presetId);
+  private async loadPreset(presetId: string): Promise<AgentPresetBody> {
+    const detail = await this.catalog.get('agent', presetId);
     if (detail?.kind !== 'agent') {
       throw new PresetNotFoundException(presetId);
     }

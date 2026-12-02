@@ -63,10 +63,10 @@ export function missingAgentRefs(
   return missing;
 }
 
-export function resolveEmbeds(
+export async function resolveEmbeds(
   main: PresetRecord,
-  getAgent: (id: string) => PresetRecord | null,
-): PresetRecord[] {
+  getAgent: (id: string) => Promise<PresetRecord | null>,
+): Promise<PresetRecord[]> {
   if (main.kind !== 'team') {
     return [];
   }
@@ -78,7 +78,7 @@ export function resolveEmbeds(
     if (ownerOf(ref) === SYSTEM_OWNER || seen.has(ref)) {
       continue;
     }
-    const agent = getAgent(ref);
+    const agent = await getAgent(ref);
     if (agent === null) {
       throw new PresetValidationException(`agent preset not found: ${ref}`, { ref });
     }

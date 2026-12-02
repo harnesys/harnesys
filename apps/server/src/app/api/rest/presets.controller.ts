@@ -32,54 +32,54 @@ export class PresetsController {
   ) {}
 
   @Get()
-  list(
+  async list(
     @Query(ListPresetsQuerySchema) query: ListPresetsQuery,
-  ): ListPresetsResponse | ListPresetDetailsResponse {
+  ): Promise<ListPresetsResponse | ListPresetDetailsResponse> {
     return this.listPresets.execute(query);
   }
 
   @Get(':kind/:owner/:name')
-  get(
+  async get(
     @Param('kind') kind: string,
     @Param('owner') owner: string,
     @Param('name') name: string,
-  ): PresetDetail {
+  ): Promise<PresetDetail> {
     return this.getPreset.execute({ kind, id: `${owner}/${name}` });
   }
 
   @Post()
   @HttpCode(201)
-  save(@Body(SavePresetBodySchema) body: SavePresetBody): PresetDetail {
+  async save(@Body(SavePresetBodySchema) body: SavePresetBody): Promise<PresetDetail> {
     return this.savePreset.execute({ body });
   }
 
   @Patch(':kind/:owner/:name')
-  replace(
+  async replace(
     @Param('kind') kind: string,
     @Param('owner') owner: string,
     @Param('name') name: string,
     @Body(SavePresetBodySchema) body: SavePresetBody,
-  ): PresetDetail {
+  ): Promise<PresetDetail> {
     return this.savePreset.execute({ body, path: { kind, id: `${owner}/${name}` } });
   }
 
   @Delete(':kind/:owner/:name')
   @HttpCode(204)
-  remove(
+  async remove(
     @Param('kind') kind: string,
     @Param('owner') owner: string,
     @Param('name') name: string,
-  ): void {
-    this.deletePreset.execute({ kind, id: `${owner}/${name}` });
+  ): Promise<void> {
+    await this.deletePreset.execute({ kind, id: `${owner}/${name}` });
   }
 
   @Get(':kind/:owner/:name/export')
-  download(
+  async download(
     @Param('kind') kind: string,
     @Param('owner') owner: string,
     @Param('name') name: string,
-  ): Response {
-    const envelope = this.exportPreset.execute({ kind, id: `${owner}/${name}` });
+  ): Promise<Response> {
+    const envelope = await this.exportPreset.execute({ kind, id: `${owner}/${name}` });
     return new Response(JSON.stringify(envelope, null, 2), {
       headers: {
         'content-type': 'application/json',
@@ -89,7 +89,9 @@ export class PresetsController {
   }
 
   @Post('import')
-  importEnvelopes(@Body(ImportPresetsBodySchema) body: ImportPresetsBody): ImportPresetsResponse {
+  async importEnvelopes(
+    @Body(ImportPresetsBodySchema) body: ImportPresetsBody,
+  ): Promise<ImportPresetsResponse> {
     return this.importPresets.execute({ envelope: body.envelope });
   }
 }

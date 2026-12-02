@@ -23,7 +23,7 @@ export class CheckCatalogEntryUseCase {
 
   async execute(params: CheckCatalogEntryParams): Promise<PluginCatalogEntry> {
     const { orgId, registryId, pluginName } = params;
-    const entry = this.registries.findCatalogEntry(registryId, pluginName);
+    const entry = await this.registries.findCatalogEntry(registryId, pluginName);
     if (entry === undefined) {
       throw new PluginNotFoundException(pluginName);
     }
@@ -45,8 +45,8 @@ export class CheckCatalogEntryUseCase {
         inertComponents: collectComponentKinds(loaded.ir, 'inert'),
         droppedComponents: collectComponentKinds(loaded.ir, 'dropped'),
       };
-      const all = this.registries.listCatalog({ registryId });
-      this.registries.replaceCatalog(
+      const all = await this.registries.listCatalog({ registryId });
+      await this.registries.replaceCatalog(
         registryId,
         all.map((item) => (item.pluginName === pluginName ? patched : item)),
       );

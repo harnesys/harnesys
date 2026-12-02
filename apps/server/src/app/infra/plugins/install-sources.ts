@@ -107,7 +107,7 @@ async function stageFromCatalog(
   layout: HostFsLayoutPort,
   orgId: string,
 ): Promise<StagedInstallSource> {
-  const entry = findCatalogEntryWithRenames(registries, registryId, pluginName);
+  const entry = await findCatalogEntryWithRenames(registries, registryId, pluginName);
   if (entry === undefined) {
     throw new PluginNotFoundException(`catalog plugin not found: ${pluginName}`);
   }
@@ -116,7 +116,7 @@ async function stageFromCatalog(
       `plugin ${pluginName} is not installable: ${entry.unsupportedReason ?? 'unsupported source'}`,
     );
   }
-  const registry = registries.findById(registryId);
+  const registry = await registries.findById(registryId);
   if (registry === undefined) {
     throw new PluginNotFoundException(`marketplace not found: ${registryId}`);
   }
@@ -233,16 +233,16 @@ function resolveInsideRoot(root: string, relPath: string): string {
   return candidate;
 }
 
-export function findCatalogEntryWithRenames(
+export async function findCatalogEntryWithRenames(
   registries: PluginRegistriesPort,
   registryId: string,
   pluginName: string,
-): CatalogEntry | undefined {
-  const direct = registries.findCatalogEntry(registryId, pluginName);
+): Promise<CatalogEntry | undefined> {
+  const direct = await registries.findCatalogEntry(registryId, pluginName);
   if (direct !== undefined) {
     return direct;
   }
-  const registry = registries.findById(registryId);
+  const registry = await registries.findById(registryId);
   const renames = readMarketplaceRenames(registry);
   if (renames === undefined) {
     return undefined;
@@ -254,7 +254,7 @@ export function findCatalogEntryWithRenames(
       return undefined;
     }
     current = next;
-    const entry = registries.findCatalogEntry(registryId, current);
+    const entry = await registries.findCatalogEntry(registryId, current);
     if (entry !== undefined) {
       return entry;
     }

@@ -8,9 +8,9 @@ import { type PresetPathInput, parsePresetPath } from './preset-path.ts';
 export class GetPresetUseCase {
   constructor(private readonly catalog: PresetCatalogPort) {}
 
-  execute(input: PresetPathInput): PresetDetail {
+  async execute(input: PresetPathInput): Promise<PresetDetail> {
     const path = parsePresetPath(input);
-    const detail = this.catalog.get(path.kind, path.id);
+    const detail = await this.catalog.get(path.kind, path.id);
     if (detail === null) {
       throw new PresetNotFoundException(path.id);
     }

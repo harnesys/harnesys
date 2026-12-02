@@ -9,9 +9,9 @@ import {
 } from '@harnesys/contracts';
 import { PresetValidationException } from '../../domain/presets/preset.error.ts';
 import type { PresetRecord } from '../../domain/presets/preset-library.port.ts';
-import { type PresetRow } from './presets.schema.ts';
+import type { PresetsTable } from '../persistence/schema/machine-db.ts';
 
-export function toPresetRecord(row: PresetRow): PresetRecord {
+export function toPresetRecord(row: PresetsTable): PresetRecord {
   const kind = PresetKindSchema.safeParse(row.kind);
   if (!kind.success) {
     throw new PresetValidationException(`unknown preset kind: ${row.kind}`, kind.error.issues);
@@ -32,14 +32,14 @@ export function toPresetRecord(row: PresetRow): PresetRecord {
     description: row.description,
     body: parsePresetBody(kind.data, row.body),
     author: row.author,
-    installedFrom: row.installedFrom,
+    installedFrom: row.installed_from,
     tags: parsePresetTags(row.tags),
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
-export function toPresetRow(record: PresetRecord): PresetRow {
+export function toPresetValues(record: PresetRecord): PresetsTable {
   return {
     id: record.id,
     kind: record.kind,
@@ -49,10 +49,10 @@ export function toPresetRow(record: PresetRecord): PresetRow {
     description: record.description,
     body: JSON.stringify(record.body),
     author: record.author,
-    installedFrom: record.installedFrom,
+    installed_from: record.installedFrom,
     tags: JSON.stringify(record.tags),
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
+    created_at: record.createdAt,
+    updated_at: record.updatedAt,
   };
 }
 

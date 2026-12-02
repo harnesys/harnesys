@@ -12,14 +12,14 @@ export class EulaController {
 
   @Public()
   @Get()
-  status(): EulaStatus {
+  async status(): Promise<EulaStatus> {
     return this.getEulaStatus.execute();
   }
 
   @Public()
   @Post('accept')
   @HttpCode(200)
-  accept(@Body(EulaAcceptBodySchema) body: EulaAcceptBody): EulaStatus {
+  async accept(@Body(EulaAcceptBodySchema) body: EulaAcceptBody): Promise<EulaStatus> {
     return this.acceptEula.execute({ agreementId: body.agreementId });
   }
 }

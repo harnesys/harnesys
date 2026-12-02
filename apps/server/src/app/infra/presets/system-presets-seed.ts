@@ -8,14 +8,16 @@ import {
   type TeamPresetBody,
   TeamPresetBodySchema,
 } from '@harnesys/contracts';
-import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { bundledAssetsRoot, bundledPresetsPath, PRESET_ID_RE } from '../../../const.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { PresetRecord } from '../../domain/presets/preset-library.port.ts';
-import { withMachineSqlite } from '../plugins/machine-sqlite-session.ts';
-import { toPresetRecord, toPresetRow } from './preset-rows.ts';
-import { type PresetRow, presetsTable } from './presets.schema.ts';
+import {
+  runMachineTransaction,
+  withMachineExecutor,
+} from '../machine-sqlite/machine-transaction.store.ts';
+import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { PresetsTable } from '../persistence/schema/machine-db.ts';
+import { toPresetRecord, toPresetValues } from './preset-rows.ts';
 
 const SYSTEM_OWNER = 'harnesys';
 const SYSTEM_VERSION = '1.0.0';
@@ -55,55 +57,55 @@ export function planSystemPresets(
   };
 }
 
-export function systemPresetsSeed(opts: {
-  layout: HostFsLayoutPort;
+export async function systemPresetsSeed(opts: {
+  machine: MachinePersistenceProvider;
   log: Logger;
-}): SystemPresetSeedResult {
+}): Promise<SystemPresetSeedResult> {
   const bundle = readBundledPresets(opts.log);
-  return withMachineSqlite(opts.layout, (db) => {
-    const existingRows = db
-      .select()
-      .from(presetsTable)
-      .where(eq(presetsTable.origin, 'system'))
-      .all();
-    const plan = planSystemPresets(bundle, existingRows.map(toExistingRecord));
-    const now = new Date().toISOString();
-    db.transaction((tx) => {
-      for (const record of plan.upserts) {
-        const existing = tx.select().from(presetsTable).where(eq(presetsTable.id, record.id)).get();
-        const values = toPresetRow({
-          ...record,
-          origin: 'system',
-          version: SYSTEM_VERSION,
-          installedFrom: null,
-          createdAt: existing?.createdAt ?? now,
-          updatedAt: now,
-        });
-        tx.insert(presetsTable)
-          .values(values)
-          .onConflictDoUpdate({
-            target: presetsTable.id,
-            set: {
-              kind: values.kind,
-              origin: values.origin,
-              version: values.version,
-              name: values.name,
-              description: values.description,
-              body: values.body,
-              author: values.author,
-              installedFrom: values.installedFrom,
-              tags: values.tags,
-              updatedAt: values.updatedAt,
-            },
-          })
-          .run();
-      }
-      for (const id of plan.deletes) {
-        tx.delete(presetsTable).where(eq(presetsTable.id, id)).run();
-      }
-    });
-    return { upserted: plan.upserts.length, deleted: plan.deletes.length, skipped: 0 };
+  const existingRows = await withMachineExecutor(opts.machine, (executor) =>
+    executor.selectFrom('presets').selectAll().where('origin', '=', 'system').execute(),
+  );
+  const plan = planSystemPresets(bundle, existingRows.map(toExistingRecord));
+  const now = new Date().toISOString();
+  await runMachineTransaction(opts.machine, async (trx) => {
+    for (const record of plan.upserts) {
+      const existing = await trx
+        .selectFrom('presets')
+        .selectAll()
+        .where('id', '=', record.id)
+        .executeTakeFirst();
+      const values = toPresetValues({
+        ...record,
+        origin: 'system',
+        version: SYSTEM_VERSION,
+        installedFrom: null,
+        createdAt: existing?.created_at ?? now,
+        updatedAt: now,
+      });
+      await trx
+        .insertInto('presets')
+        .values(values)
+        .onConflict((conflict) =>
+          conflict.column('id').doUpdateSet({
+            kind: values.kind,
+            origin: values.origin,
+            version: values.version,
+            name: values.name,
+            description: values.description,
+            body: values.body,
+            author: values.author,
+            installed_from: values.installed_from,
+            tags: values.tags,
+            updated_at: values.updated_at,
+          }),
+        )
+        .execute();
+    }
+    for (const id of plan.deletes) {
+      await trx.deleteFrom('presets').where('id', '=', id).execute();
+    }
   });
+  return { upserted: plan.upserts.length, deleted: plan.deletes.length, skipped: 0 };
 }
 
 export function readBundledPresets(log: Logger): PresetRecord[] {
@@ -218,7 +220,7 @@ function stemOf(file: string): string {
   return file.slice(0, -'.json'.length);
 }
 
-function toExistingRecord(row: PresetRow): PresetRecord {
+function toExistingRecord(row: PresetsTable): PresetRecord {
   try {
     return toPresetRecord(row);
   } catch {
@@ -232,10 +234,10 @@ function toExistingRecord(row: PresetRow): PresetRecord {
       description: row.description,
       body: { name: row.name, role: 'unknown', instructions: 'unknown' },
       author: row.author,
-      installedFrom: row.installedFrom,
+      installedFrom: row.installed_from,
       tags: [],
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
     };
   }
 }

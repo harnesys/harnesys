@@ -721,7 +721,7 @@ Debt found while migrating, to close by P4:
 
 | Debt | Where | Close in |
 |---|---|---|
-| Five session patterns for identity, machine, plugins, addons | `infra/*-session.ts`, `infra/addons/storage/*` | P4 |
+| ~~Five session patterns for identity, machine, plugins, addons~~ machine moved onto `MachinePersistenceProvider`; addon storage remains | `infra/*-session.ts`, `infra/addons/storage/*` | P4 / D1 |
 | Raw `openOrgSqlite` adapters that bypass the handle, reader, and transaction seam | addon repos, model quota, work executor | P4 |
 | `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
 | ~~`org_id` is missing on `usage`~~ closed in section 11.15 | schema | done |
@@ -1153,11 +1153,11 @@ against the dev Postgres and proves the same key in two orgs returns each value 
 overwrite, list, or delete the other. No provider is wired into `PersistenceModule`; there is no
 feature gate or 503 path.
 
-Still open: machine, presets, issues, knowledge, and addons are not part of the Postgres schema or
-run-path proofs; identity now has its ten tables and `openIdentity` on Postgres (section 11.18);
-provider selection and 503 gates are not wired; and
-`STORAGE=postgres` still opens SQLite until the wiring slice. The identity store runs on one
-Kysely implementation per dialect (section 11.18).
+Still open: issues, knowledge, and addons are not part of the Postgres schema or run-path proofs;
+identity has its ten tables and `openIdentity` on Postgres (section 11.18); the four machine globals
+have `openMachine` on Postgres and a migration (section 11.19); provider selection and 503 gates are
+not wired; and `STORAGE=postgres` still opens SQLite until the wiring slice. The identity and machine
+stores each run on one Kysely implementation per dialect.
 
 ### 11.15 P4 usage and notifications: async side stores
 
@@ -1308,6 +1308,47 @@ adds the lifecycle flow and the races: concurrent owner init (one row and one
 for the loser), concurrent invite acceptance (one membership, one `used_at`, and `INVITE_INVALID`
 for the loser), and concurrent ticket ensure (one key). No provider is wired into
 `PersistenceModule`; there is no feature gate or 503 path.
+
+### 11.19 P5 machine globals: presets, EULA, plugin catalog on Kysely (D1)
+
+D1 moves the four global machine tables onto one Kysely store. `MachineDB` in
+`infra/persistence/schema/machine-db.ts` types `presets`, `eula_consents`, `plugin_registries`, and
+`plugin_catalog_entries`; none carries an `org_id`. `persistence-provider.ts` adds `MachineSession`
+(`dialect: 'sqlite' | 'postgres'`, `kysely`) and `MachinePersistenceProvider.openMachine()`. The SQLite
+provider opens `machine.db` through `infra/machine-sqlite/machine-sqlite-session.ts`, which keeps the
+existing DDL from `infra/machine-sqlite/machine-sql.ts`, `configureSqlite`, and one cached `Database`
+plus one Kysely handle per path. The Postgres provider opens the same pool with its own
+`Kysely<MachineDB>` and runs `postgres-machine-migrations.ts`: migration `0012_machine_global` creates
+the four tables with the SQLite primary keys, the two unique indexes
+(`plugin_registries_name_unique`, `plugin_catalog_entries_registry_plugin_unique`), and the
+`plugin_catalog_entries.registry_id` cascade, serialized through the shared
+`postgres-migration-runner.ts` and the `machine_schema_migrations` ledger.
+
+`PresetCatalogPort` (3), `PresetLibraryPort` (6), `EulaPort` (2), and `PluginRegistriesPort` (8) are
+async. `PresetRepositoryAdapter`, `EulaAdapter`, and `PluginMarketplacesAdapter` run Kysely through
+`withMachineExecutor`; `runMachineTransaction` owns `replaceCatalog` and the system-preset seed, and
+the SQLite path serializes every machine statement on the handle mutex so catalog replacement cannot
+interleave with another write. Row mapping keeps camelCase records, null fields, insert order, list
+ordering, search filters, default `tags = '[]'`, and the existing conflict errors. `replaceCatalog`
+deletes and inserts in one transaction; a duplicate plugin name rolls the replacement back.
+`EnsureDefaultPluginMarketplacesUseCase` keeps the lazy default registry seed, and `main.ts` awaits
+`systemPresetsSeed` and `importLegacyUserPresets` before `app.serve`.
+
+The SQLite machine session spec covers handle reuse and the four tables without `org_id`.
+`machine-sqlite.postgres.integration.spec.ts` runs only with `DATABASE_URL` and uses a disposable
+Postgres schema: migration and ledger idempotence, preset CRUD/list, EULA status/accept/re-accept,
+plugin registry CRUD, catalog replace and rollback, default marketplace seeding, and a second provider
+proving the rows are global rather than org-scoped.
+
+D1 is not wired: `PersistenceModule` still binds the SQLite provider under
+`MachinePersistenceProvider`, `STORAGE=postgres` still opens SQLite, and there is no provider switch
+or 503 gate. D2 leaves the orgs/nodes registry and `machine.json`/`config.json` node-local by the
+user decision; E remains the provider-selection wiring and deployment gates.
+
+The D1 bench (`scripts/p2-bench.ts --minutes 1 --agents 10`, 2026-12-02) passes: `append` p95
+10.79 ms (< 11.4 ms), event-loop delay p99 5.12 ms (< 10 ms), zero rejected appends, 23,106 events
+sent = returned = rows, integrity ok. The read loop flags Kysely p95 0.739 ms against raw 0.444 ms
+(+67%), which is the existing read-overhead flag and not a D1 path.
 
 Provider selection and the boot-time switch remain for the wiring slice.
 

@@ -57,15 +57,17 @@ describe('preset envelope', () => {
     expect(parsed.presets).toHaveLength(2);
   });
 
-  test('resolveEmbeds keeps only non-system agent refs', () => {
+  test('resolveEmbeds keeps only non-system agent refs', async () => {
     const main = teamRecord();
-    const embeds = resolveEmbeds(main, (id) => (id === 'local/coder' ? agentRecord() : null));
+    const embeds = await resolveEmbeds(main, async (id) =>
+      id === 'local/coder' ? agentRecord() : null,
+    );
     expect(embeds.map((record) => record.id)).toEqual(['local/coder']);
   });
 
-  test('resolveEmbeds fails on a missing non-system agent', () => {
+  test('resolveEmbeds fails on a missing non-system agent', async () => {
     const main = teamRecord();
-    expect(() => resolveEmbeds(main, () => null)).toThrow(PresetValidationException);
+    await expect(resolveEmbeds(main, async () => null)).rejects.toThrow(PresetValidationException);
   });
 
   test('parseEnvelope rejects a foreign format version', () => {

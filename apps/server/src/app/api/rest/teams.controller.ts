@@ -12,11 +12,11 @@ export class TeamsController {
 
   @Post()
   @HttpCode(201)
-  create(
+  async create(
     @Param('orgId') orgId: string,
     @SessionPrincipal() principal: Principal,
     @Body(CreateTeamBodySchema) body: CreateTeamBody,
-  ): CreateTeamResponse {
+  ): Promise<CreateTeamResponse> {
     return this.createTeam.execute({
       orgId,
       actorUserId: principalUserId(principal),

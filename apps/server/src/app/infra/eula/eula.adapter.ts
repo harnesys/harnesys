@@ -1,37 +1,35 @@
 import { Injectable } from '@harnesys/brix';
 import type { EulaConsent } from '@harnesys/contracts';
-import { eq } from 'drizzle-orm';
 import { EulaPort } from '../../domain/eula/eula.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withMachineSqlite } from '../plugins/machine-sqlite-session.ts';
-import { eulaConsentsTable } from './eula.schema.ts';
+import { withMachineExecutor } from '../machine-sqlite/machine-transaction.store.ts';
+import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
 
 @Injectable()
 export class EulaAdapter extends EulaPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly machine: MachinePersistenceProvider) {
     super();
   }
 
-  getConsent(agreementId: string): EulaConsent | null {
-    return withMachineSqlite(this.layout, (db) => {
-      const row = db
-        .select()
-        .from(eulaConsentsTable)
-        .where(eq(eulaConsentsTable.id, agreementId))
-        .get();
-      return row ? { agreementId: row.id, acceptedAt: row.acceptedAt } : null;
+  async getConsent(agreementId: string): Promise<EulaConsent | null> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      const row = await executor
+        .selectFrom('eula_consents')
+        .selectAll()
+        .where('id', '=', agreementId)
+        .executeTakeFirst();
+      return row ? { agreementId: row.id, acceptedAt: row.accepted_at } : null;
     });
   }
 
-  recordConsent(consent: EulaConsent): EulaConsent {
-    return withMachineSqlite(this.layout, (db) => {
-      db.insert(eulaConsentsTable)
-        .values({ id: consent.agreementId, acceptedAt: consent.acceptedAt })
-        .onConflictDoUpdate({
-          target: eulaConsentsTable.id,
-          set: { acceptedAt: consent.acceptedAt },
-        })
-        .run();
+  async recordConsent(consent: EulaConsent): Promise<EulaConsent> {
+    return withMachineExecutor(this.machine, async (executor) => {
+      await executor
+        .insertInto('eula_consents')
+        .values({ id: consent.agreementId, accepted_at: consent.acceptedAt })
+        .onConflict((conflict) =>
+          conflict.column('id').doUpdateSet({ accepted_at: consent.acceptedAt }),
+        )
+        .execute();
       return consent;
     });
   }

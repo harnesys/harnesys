@@ -23,10 +23,10 @@ export interface SavePresetRequest {
 export class SavePresetUseCase {
   constructor(private readonly library: PresetLibraryPort) {}
 
-  execute(request: SavePresetRequest): PresetDetail {
+  async execute(request: SavePresetRequest): Promise<PresetDetail> {
     const { body } = request;
     this.assertPathMatches(request);
-    const existing = this.library.findAnyById(body.id);
+    const existing = await this.library.findAnyById(body.id);
     if (existing !== null && existing.kind !== body.kind) {
       throw new PresetConflictException(`preset id is taken by another kind: ${body.id}`, {
         id: body.id,
@@ -43,9 +43,9 @@ export class SavePresetUseCase {
       });
     }
     if (body.kind === 'team') {
-      validateTeamBody(body.body, (ref) => this.library.findById('agent', ref) !== null);
+      await this.assertTeamBody(body.body);
     }
-    const record = this.library.save({
+    const record = await this.library.save({
       id: body.id,
       kind: body.kind,
       origin: 'user',
@@ -58,6 +58,15 @@ export class SavePresetUseCase {
       body: body.body,
     });
     return toPresetDetail(record);
+  }
+
+  private async assertTeamBody(body: TeamPresetBody): Promise<void> {
+    const refs = [...new Set(body.roles.map((role) => role.agentRef))];
+    const exists = new Map<string, boolean>();
+    for (const ref of refs) {
+      exists.set(ref, (await this.library.findById('agent', ref)) !== null);
+    }
+    validateTeamBody(body, (ref) => exists.get(ref) ?? false);
   }
 
   private assertPathMatches(request: SavePresetRequest): void {

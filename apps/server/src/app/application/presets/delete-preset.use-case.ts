@@ -10,9 +10,9 @@ import { type PresetPathInput, parsePresetPath } from './preset-path.ts';
 export class DeletePresetUseCase {
   constructor(private readonly library: PresetLibraryPort) {}
 
-  execute(input: PresetPathInput): void {
+  async execute(input: PresetPathInput): Promise<void> {
     const path = parsePresetPath(input);
-    const record = this.library.findById(path.kind, path.id);
+    const record = await this.library.findById(path.kind, path.id);
     if (record === null) {
       throw new PresetNotFoundException(path.id);
     }
@@ -21,6 +21,6 @@ export class DeletePresetUseCase {
         id: path.id,
       });
     }
-    this.library.delete(path.kind, path.id);
+    await this.library.delete(path.kind, path.id);
   }
 }

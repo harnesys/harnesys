@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import type { AgentPresetBody, TeamPresetBody } from '@harnesys/contracts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PresetConflictException } from '../../domain/presets/preset.error.ts';
+import { closeMachineSqlite } from '../machine-sqlite/machine-sqlite-session.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { PresetRepositoryAdapter } from './preset-repository.adapter.ts';
 
 const agentBody: AgentPresetBody = {
@@ -35,15 +37,16 @@ const teamBody: TeamPresetBody = {
 };
 
 describe('PresetRepositoryAdapter', () => {
-  afterEach(() => {
+  afterEach(async () => {
     if (home && existsSync(home)) {
+      await closeMachineSqlite(createLayout(home));
       rmSync(home, { recursive: true, force: true });
     }
   });
 
-  test('save then findById roundtrips body and tags', () => {
+  test('save then findById roundtrips body and tags', async () => {
     const repo = createRepo();
-    const saved = repo.save({
+    const saved = await repo.save({
       id: 'local/coder',
       kind: 'agent',
       origin: 'user',
@@ -56,15 +59,15 @@ describe('PresetRepositoryAdapter', () => {
     expect(saved.id).toBe('local/coder');
     expect(saved.tags).toEqual(['dev', 'code']);
 
-    const found = repo.findById('agent', 'local/coder');
+    const found = await repo.findById('agent', 'local/coder');
     expect(found?.body).toEqual(agentBody);
     expect(found?.description).toBe('my coder');
-    expect(repo.get('agent', 'local/coder')?.kind).toBe('agent');
+    expect((await repo.get('agent', 'local/coder'))?.kind).toBe('agent');
   });
 
-  test('findAnyById finds a row regardless of kind', () => {
+  test('findAnyById finds a row regardless of kind', async () => {
     const repo = createRepo();
-    repo.save({
+    await repo.save({
       id: 'local/team',
       kind: 'team',
       origin: 'user',
@@ -72,14 +75,14 @@ describe('PresetRepositoryAdapter', () => {
       name: 'Team',
       body: teamBody,
     });
-    expect(repo.findAnyById('local/team')?.kind).toBe('team');
-    expect(repo.findById('agent', 'local/team')).toBeNull();
-    expect(repo.findAnyById('local/missing')).toBeNull();
+    expect((await repo.findAnyById('local/team'))?.kind).toBe('team');
+    expect(await repo.findById('agent', 'local/team')).toBeNull();
+    expect(await repo.findAnyById('local/missing')).toBeNull();
   });
 
-  test('saving the same id with another kind conflicts', () => {
+  test('saving the same id with another kind conflicts', async () => {
     const repo = createRepo();
-    repo.save({
+    await repo.save({
       id: 'local/thing',
       kind: 'agent',
       origin: 'user',
@@ -87,7 +90,7 @@ describe('PresetRepositoryAdapter', () => {
       name: 'Thing',
       body: agentBody,
     });
-    expect(() =>
+    await expect(
       repo.save({
         id: 'local/thing',
         kind: 'team',
@@ -96,12 +99,12 @@ describe('PresetRepositoryAdapter', () => {
         name: 'Thing',
         body: teamBody,
       }),
-    ).toThrow(PresetConflictException);
+    ).rejects.toThrow(PresetConflictException);
   });
 
-  test('list filters by kind and origin', () => {
+  test('list filters by kind and origin', async () => {
     const repo = createRepo();
-    repo.save({
+    await repo.save({
       id: 'harnesys/coder',
       kind: 'agent',
       origin: 'system',
@@ -109,7 +112,7 @@ describe('PresetRepositoryAdapter', () => {
       name: 'Coder',
       body: agentBody,
     });
-    repo.save({
+    await repo.save({
       id: 'local/team',
       kind: 'team',
       origin: 'user',
@@ -117,15 +120,15 @@ describe('PresetRepositoryAdapter', () => {
       name: 'Team',
       body: teamBody,
     });
-    expect(repo.list()).toHaveLength(2);
-    expect(repo.list({ kind: 'agent' }).map((item) => item.id)).toEqual(['harnesys/coder']);
-    expect(repo.list({ origin: 'user' }).map((item) => item.id)).toEqual(['local/team']);
-    expect(repo.list({ kind: 'team' })[0]?.kind).toBe('team');
+    expect(await repo.list()).toHaveLength(2);
+    expect((await repo.list({ kind: 'agent' })).map((item) => item.id)).toEqual(['harnesys/coder']);
+    expect((await repo.list({ origin: 'user' })).map((item) => item.id)).toEqual(['local/team']);
+    expect((await repo.list({ kind: 'team' }))[0]?.kind).toBe('team');
   });
 
-  test('delete removes the row', () => {
+  test('delete removes the row', async () => {
     const repo = createRepo();
-    repo.save({
+    await repo.save({
       id: 'local/coder',
       kind: 'agent',
       origin: 'user',
@@ -133,13 +136,13 @@ describe('PresetRepositoryAdapter', () => {
       name: 'Coder',
       body: agentBody,
     });
-    repo.delete('agent', 'local/coder');
-    expect(repo.findById('agent', 'local/coder')).toBeNull();
+    await repo.delete('agent', 'local/coder');
+    expect(await repo.findById('agent', 'local/coder')).toBeNull();
   });
 
-  test('deleteSystemRowsExcept keeps listed system rows only', () => {
+  test('deleteSystemRowsExcept keeps listed system rows only', async () => {
     const repo = createRepo();
-    repo.save({
+    await repo.save({
       id: 'harnesys/keep',
       kind: 'agent',
       origin: 'system',
@@ -147,7 +150,7 @@ describe('PresetRepositoryAdapter', () => {
       name: 'Keep',
       body: agentBody,
     });
-    repo.save({
+    await repo.save({
       id: 'harnesys/drop',
       kind: 'agent',
       origin: 'system',
@@ -155,7 +158,7 @@ describe('PresetRepositoryAdapter', () => {
       name: 'Drop',
       body: agentBody,
     });
-    repo.save({
+    await repo.save({
       id: 'local/mine',
       kind: 'agent',
       origin: 'user',
@@ -163,10 +166,10 @@ describe('PresetRepositoryAdapter', () => {
       name: 'Mine',
       body: agentBody,
     });
-    repo.deleteSystemRowsExcept(['harnesys/keep']);
-    expect(repo.listByOrigin('system').map((row) => row.id)).toEqual(['harnesys/keep']);
-    expect(repo.findAnyById('harnesys/drop')).toBeNull();
-    expect(repo.findAnyById('local/mine')).not.toBeNull();
+    await repo.deleteSystemRowsExcept(['harnesys/keep']);
+    expect((await repo.listByOrigin('system')).map((row) => row.id)).toEqual(['harnesys/keep']);
+    expect(await repo.findAnyById('harnesys/drop')).toBeNull();
+    expect(await repo.findAnyById('local/mine')).not.toBeNull();
   });
 });
 
@@ -174,7 +177,8 @@ let home = '';
 
 function createRepo(): PresetRepositoryAdapter {
   home = mkdtempSync(join(tmpdir(), 'harnesys-presets-'));
-  return new PresetRepositoryAdapter(createLayout(home));
+  const layout = createLayout(home);
+  return new PresetRepositoryAdapter(new SqlitePersistenceProvider(layout));
 }
 
 function createLayout(home: string): HostFsLayoutPort {

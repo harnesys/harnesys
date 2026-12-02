@@ -19,15 +19,15 @@ import { LlmModelPort } from '../../domain/provider/llm-provider.port.ts';
 export class FakePresetCatalog extends PresetCatalogPort {
   readonly items = new Map<string, PresetDetail>();
 
-  list(): CatalogItem[] {
+  async list(): Promise<CatalogItem[]> {
     return [...this.items.values()].map((detail) => detail);
   }
 
-  listDetailed(): PresetDetail[] {
+  async listDetailed(): Promise<PresetDetail[]> {
     return [...this.items.values()];
   }
 
-  get(kind: PresetKind, id: string): PresetDetail | null {
+  async get(kind: PresetKind, id: string): Promise<PresetDetail | null> {
     const found = this.items.get(id);
     return found && found.kind === kind ? found : null;
   }

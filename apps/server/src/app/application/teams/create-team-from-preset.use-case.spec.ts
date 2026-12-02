@@ -120,9 +120,9 @@ function withTeamBody(catalog: FakePresetCatalog, body: typeof TEAM_BODY): void 
 }
 
 describe('CreateTeamFromPresetUseCase', () => {
-  test('creates agents and board with rules', () => {
+  test('creates agents and board with rules', async () => {
     const h = buildHarness();
-    const response = h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } });
+    const response = await h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } });
     expect(response.agents).toHaveLength(3);
     const lead = response.agents.find((agent) => agent.name === 'Lead');
     const coder = response.agents.find((agent) => agent.name === 'Coder');
@@ -156,22 +156,26 @@ describe('CreateTeamFromPresetUseCase', () => {
     });
   });
 
-  test('rejects unknown model without creating anything', () => {
+  test('rejects unknown model without creating anything', async () => {
     const h = buildHarness();
     const body = { ...BODY, models: { ...BODY.models, coder: 'missing-model' } };
-    expect(() => h.useCase.execute({ orgId: ORG_ID, body })).toThrow(TeamValidationException);
+    await expect(h.useCase.execute({ orgId: ORG_ID, body })).rejects.toThrow(
+      TeamValidationException,
+    );
     expect(h.agents.items.size).toBe(0);
     expect(h.boards.items.size).toBe(0);
   });
 
-  test('rejects stub model', () => {
+  test('rejects stub model', async () => {
     const h = buildHarness();
     const body = { ...BODY, models: { ...BODY.models, reviewer: 'stub' } };
-    expect(() => h.useCase.execute({ orgId: ORG_ID, body })).toThrow(TeamValidationException);
+    await expect(h.useCase.execute({ orgId: ORG_ID, body })).rejects.toThrow(
+      TeamValidationException,
+    );
     expect(h.agents.items.size).toBe(0);
   });
 
-  test('creates model-less agent for role with requiresModel false', () => {
+  test('creates model-less agent for role with requiresModel false', async () => {
     const catalog = defaultCatalog();
     withTeamBody(catalog, {
       ...TEAM_BODY,
@@ -180,7 +184,7 @@ describe('CreateTeamFromPresetUseCase', () => {
       ),
     });
     const h = buildHarness({ catalog });
-    const response = h.useCase.execute({
+    const response = await h.useCase.execute({
       orgId: ORG_ID,
       body: { ...BODY, models: { lead: 'model-a', coder: 'model-b' } },
     });
@@ -189,9 +193,9 @@ describe('CreateTeamFromPresetUseCase', () => {
     expect(h.agents.items.size).toBe(3);
   });
 
-  test('rolls back created agents and board when board creation fails', () => {
+  test('rolls back created agents and board when board creation fails', async () => {
     const h = buildHarness({ failBoardInsert: true });
-    expect(() => h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } })).toThrow(
+    await expect(h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } })).rejects.toThrow(
       'board insert failed',
     );
     expect(h.agents.items.size).toBe(0);
@@ -199,36 +203,36 @@ describe('CreateTeamFromPresetUseCase', () => {
     expect(h.boards.rules.size).toBe(0);
   });
 
-  test('re-creating the same preset does not conflict on names', () => {
+  test('re-creating the same preset does not conflict on names', async () => {
     const h = buildHarness();
-    h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } });
-    const second = h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } });
+    await h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } });
+    const second = await h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } });
     expect(second.agents.map((agent) => agent.name)).toEqual(['Lead 2', 'Coder 2', 'Reviewer 2']);
     expect(h.agents.list(ORG_ID)).toHaveLength(6);
   });
 
-  test('rejects a preset that violates the role contract', () => {
+  test('rejects a preset that violates the role contract', async () => {
     const catalog = defaultCatalog();
     catalog.items.set(
       'harnesys/coder',
       agentDetail('harnesys/coder', { ...CODER_BODY, budget: { maxSteps: 999 } }),
     );
     const h = buildHarness({ catalog });
-    expect(() => h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } })).toThrow(
+    await expect(h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } })).rejects.toThrow(
       TeamValidationException,
     );
     expect(h.agents.items.size).toBe(0);
     expect(h.boards.items.size).toBe(0);
   });
 
-  test('rejects unknown team preset', () => {
+  test('rejects unknown team preset', async () => {
     const h = buildHarness();
-    expect(() =>
+    await expect(
       h.useCase.execute({ orgId: ORG_ID, body: { ...BODY, presetId: 'local/nope' } }),
-    ).toThrow(PresetNotFoundException);
+    ).rejects.toThrow(PresetNotFoundException);
   });
 
-  test('rejects unknown agent preset reference', () => {
+  test('rejects unknown agent preset reference', async () => {
     const catalog = defaultCatalog();
     withTeamBody(catalog, {
       ...TEAM_BODY,
@@ -237,13 +241,13 @@ describe('CreateTeamFromPresetUseCase', () => {
       ),
     });
     const h = buildHarness({ catalog });
-    expect(() => h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } })).toThrow(
+    await expect(h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } })).rejects.toThrow(
       /unknown agent preset local\/ghost for role coder/,
     );
     expect(h.agents.items.size).toBe(0);
   });
 
-  test('rejects a rule referencing an unknown role', () => {
+  test('rejects a rule referencing an unknown role', async () => {
     const catalog = defaultCatalog();
     withTeamBody(catalog, {
       ...TEAM_BODY,
@@ -261,7 +265,7 @@ describe('CreateTeamFromPresetUseCase', () => {
       },
     });
     const h = buildHarness({ catalog });
-    expect(() => h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } })).toThrow(
+    await expect(h.useCase.execute({ orgId: ORG_ID, body: { ...BODY } })).rejects.toThrow(
       TeamValidationException,
     );
     expect(h.agents.items.size).toBe(0);

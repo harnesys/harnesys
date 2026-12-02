@@ -6,7 +6,7 @@ export interface PresetCatalogFilter {
 }
 
 export abstract class PresetCatalogPort {
-  abstract list(filter?: PresetCatalogFilter): CatalogItem[];
-  abstract listDetailed(filter?: PresetCatalogFilter): PresetDetail[];
-  abstract get(kind: PresetKind, id: string): PresetDetail | null;
+  abstract list(filter?: PresetCatalogFilter): Promise<CatalogItem[]>;
+  abstract listDetailed(filter?: PresetCatalogFilter): Promise<PresetDetail[]>;
+  abstract get(kind: PresetKind, id: string): Promise<PresetDetail | null>;
 }

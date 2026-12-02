@@ -13,15 +13,15 @@ export class EnsureDefaultPluginMarketplacesUseCase {
   ) {}
 
   async execute(): Promise<void> {
-    if (this.registries.list().length > 0) {
+    if ((await this.registries.list()).length > 0) {
       return;
     }
     const id = slugFromSource(DEFAULT_PLUGIN_REGISTRY_SOURCE);
-    if (this.registries.findById(id)) {
+    if (await this.registries.findById(id)) {
       return;
     }
     const now = new Date().toISOString();
-    this.registries.upsert({
+    await this.registries.upsert({
       id,
       name: id,
       kind: 'claude-marketplace',

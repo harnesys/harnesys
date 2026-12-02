@@ -6,10 +6,10 @@ import { EulaPort } from '../../domain/eula/eula.port.ts';
 export class GetEulaStatusUseCase {
   constructor(private readonly eula: EulaPort) {}
 
-  execute(): EulaStatus {
+  async execute(): Promise<EulaStatus> {
     return {
       agreement: EULA_CURRENT_AGREEMENT,
-      consent: this.eula.getConsent(EULA_CURRENT_AGREEMENT.id),
+      consent: await this.eula.getConsent(EULA_CURRENT_AGREEMENT.id),
     };
   }
 }
