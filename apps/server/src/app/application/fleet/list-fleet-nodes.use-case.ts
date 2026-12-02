@@ -30,7 +30,7 @@ export class ListFleetNodesUseCase {
     const now = new Date().toISOString();
     const targetRevision = this.revisions.get(orgId).revision;
     const nodes = await Promise.all(
-      this.hub.listPresence(orgId).map((node) =>
+      (await this.hub.listPresence(orgId)).map((node) =>
         enrichNode({
           node,
           claims: this.claims,

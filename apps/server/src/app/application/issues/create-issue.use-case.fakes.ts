@@ -206,45 +206,45 @@ export class MemorySources extends SourceRegistryPort {
 }
 
 export class StubProfiles extends ExecutionProfilePort {
-  list(): [] {
+  async list(): Promise<[]> {
     return [];
   }
 
-  findById(): undefined {
+  async findById(): Promise<undefined> {
     return undefined;
   }
 
-  findByName(): undefined {
+  async findByName(): Promise<undefined> {
     return undefined;
   }
 
-  insert(): never {
+  async insert(): Promise<never> {
     throw new Error('not used');
   }
 
-  update(): never {
+  async update(): Promise<never> {
     throw new Error('not used');
   }
 
-  setNodes(): never {
+  async setNodes(): Promise<never> {
     throw new Error('not used');
   }
 
-  removeNodeFromAll(): void {}
+  async removeNodeFromAll(): Promise<void> {}
 
-  getDefault(): undefined {
+  async getDefault(): Promise<undefined> {
     return undefined;
   }
 
-  setDefault(): void {}
+  async setDefault(): Promise<void> {}
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 
-  ensureLocalDefault(): never {
+  async ensureLocalDefault(): Promise<never> {
     throw new Error('not used');
   }
 
-  countUsage(): never {
+  async countUsage(): Promise<never> {
     throw new Error('not used');
   }
 }

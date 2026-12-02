@@ -22,6 +22,7 @@ import { EgressProxyPort } from '../../domain/browser/egress-proxy.port.ts';
 import { BrowserLoginAttemptPort } from '../../domain/browser/login-attempt.port.ts';
 import { PackRegistryPort } from '../../domain/capabilities/pack-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
+import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
@@ -71,6 +72,7 @@ import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { browserLoginDepsOf, engineSnapshotDepsOf } from './browser-login-runtime.deps.ts';
 import { sendInputOf } from './local-executor-send.ts';
+import { ModelCatalog } from './model-catalog.ts';
 import { openOrgRuntime } from './org-runtime.ts';
 import type { OrgRuntime } from './org-runtime.types.ts';
 import {
@@ -103,6 +105,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     private readonly materializations: SourceMaterializationPort,
     private readonly providers: LlmProviderPort,
     private readonly models: LlmModelPort,
+    private readonly profiles: ExecutionProfilePort,
     private readonly secrets: SecretStorePort,
     private readonly plugins: PluginRuntimePort,
     private readonly packRegistry: PackRegistryPort,
@@ -185,6 +188,8 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       sourceDriver: this.sourceDriver,
       providers: this.providers,
       models: this.models,
+      catalog: new ModelCatalog(orgId, this.providers, this.models),
+      profiles: this.profiles,
       secrets: this.secrets,
       fileRules: this.fileRules,
       permissionRules: this.permissionRules,
@@ -232,23 +237,19 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     storeRuntime(this.runtimes, orgId, pending, revision);
     return pending;
   }
-
   async lifecycle(orgId: string): Promise<RunLifecycleStore> {
     return (await this.ensure(orgId)).lifecycle;
   }
   async events(orgId: string): Promise<RunEventStore> {
     return (await this.ensure(orgId)).events;
   }
-
   async sessionFor(orgId: string, threadId: string, agentId: string): Promise<SessionHandle> {
     return (await this.ensure(orgId)).sessionFor(threadId, agentId);
   }
-
   async send(input: SendLocalRunInput): Promise<RunAcceptedResponse> {
     const rt = await this.ensure(input.orgId);
     return rt.send(sendInputOf(input));
   }
-
   async enqueueThreadMessage(
     orgId: string,
     input: EnqueueLocalThreadMessageInput,
@@ -256,7 +257,6 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     const rt = await this.ensure(orgId);
     return rt.enqueueMessage(input);
   }
-
   async compact(
     orgId: string,
     threadId: string,

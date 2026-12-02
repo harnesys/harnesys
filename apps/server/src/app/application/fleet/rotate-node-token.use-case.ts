@@ -28,12 +28,12 @@ export class RotateNodeTokenUseCase {
     if (!authorize(input.principal, 'fleet.manage', { orgId: input.orgId })) {
       throw new ForbiddenException('fleet.manage capability is required');
     }
-    const node = this.nodes.findById(input.orgId, input.nodeId);
+    const node = await this.nodes.findById(input.orgId, input.nodeId);
     if (!node) {
       throw new FleetNodeMissingException(input.nodeId);
     }
     const token = randomBytes(32).toString('base64url');
-    this.nodes.updateRoleAndToken(input.orgId, input.nodeId, {
+    await this.nodes.updateRoleAndToken(input.orgId, input.nodeId, {
       role: node.role,
       tokenHash: hashNodeToken(token),
     });

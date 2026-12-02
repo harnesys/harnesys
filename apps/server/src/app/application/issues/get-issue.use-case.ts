@@ -204,7 +204,7 @@ export class GetIssueUseCase {
     const effective = resolveEffectiveProfile({
       issueRuleProfileId: ruleDriven?.executionProfileId ?? null,
       agentProfileId: agent?.executionProfileId ?? null,
-      orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
+      orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
     return {
       agentId,

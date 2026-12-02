@@ -29,17 +29,17 @@ export class ImportProvidersUseCase {
       modelsUpdated: 0,
     };
     for (const entry of request.providers) {
-      const existing = this.providers.findByName(request.orgId, entry.name);
+      const existing = await this.providers.findByName(request.orgId, entry.name);
       let provider = existing
-        ? this.mergeProvider(request.orgId, existing.id, entry)
-        : this.createProvider(request.orgId, entry);
+        ? await this.mergeProvider(request.orgId, existing.id, entry)
+        : await this.createProvider(request.orgId, entry);
       provider = await this.applyApiKey(request.orgId, provider, entry);
       if (existing) {
         summary.providersUpdated += 1;
       } else {
         summary.providersCreated += 1;
       }
-      this.importModels(request.orgId, provider, entry, summary);
+      await this.importModels(request.orgId, provider, entry, summary);
     }
     return summary;
   }
@@ -64,22 +64,22 @@ export class ImportProvidersUseCase {
     return this.providers.update(orgId, provider.id, { apiKey: apiKeyColumn });
   }
 
-  private importModels(
+  private async importModels(
     orgId: string,
     provider: LlmProvider,
     entry: ProviderExportEntry,
     summary: ImportProvidersSummary,
-  ): void {
+  ): Promise<void> {
     for (const model of entry.models) {
-      const existingModel = this.models.findByProviderAndName(orgId, provider.id, model.name);
+      const existingModel = await this.models.findByProviderAndName(orgId, provider.id, model.name);
       if (existingModel) {
-        this.models.update(orgId, existingModel.id, {
+        await this.models.update(orgId, existingModel.id, {
           kind: model.kind,
           metadata: model.metadata,
         });
         summary.modelsUpdated += 1;
       } else {
-        this.models.insert(orgId, {
+        await this.models.insert(orgId, {
           id: crypto.randomUUID(),
           providerId: provider.id,
           name: model.name,
@@ -93,7 +93,11 @@ export class ImportProvidersUseCase {
     }
   }
 
-  private mergeProvider(orgId: string, id: string, entry: ProviderExportEntry): LlmProvider {
+  private mergeProvider(
+    orgId: string,
+    id: string,
+    entry: ProviderExportEntry,
+  ): Promise<LlmProvider> {
     return this.providers.update(orgId, id, {
       driver: entry.driver,
       apiUrl: entry.apiUrl ?? null,
@@ -102,7 +106,7 @@ export class ImportProvidersUseCase {
     });
   }
 
-  private createProvider(orgId: string, entry: ProviderExportEntry): LlmProvider {
+  private createProvider(orgId: string, entry: ProviderExportEntry): Promise<LlmProvider> {
     const now = new Date().toISOString();
     return this.providers.insert({
       id: crypto.randomUUID(),

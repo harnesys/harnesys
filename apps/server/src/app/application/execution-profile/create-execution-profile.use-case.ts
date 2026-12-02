@@ -12,7 +12,7 @@ export interface CreateExecutionProfileRequest {
 export class CreateExecutionProfileUseCase {
   constructor(private readonly profiles: ExecutionProfilePort) {}
 
-  execute(request: CreateExecutionProfileRequest): ExecutionProfile {
+  async execute(request: CreateExecutionProfileRequest): Promise<ExecutionProfile> {
     const name = request.body.name.trim();
     if (!name) {
       throw new ExecutionProfileValidationException('profile name cannot be empty');

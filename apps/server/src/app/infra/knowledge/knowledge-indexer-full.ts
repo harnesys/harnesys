@@ -16,7 +16,7 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
   const settings = host.repo.getSettingsOrDefault(sourceId);
   const wantVector = settings.backend === 'vector';
   const embeddings = host.resolveEmbeddings(sourceId, settings);
-  if (wantVector && !embeddings?.available()) {
+  if (wantVector && !(await embeddings?.available())) {
     const message =
       'knowledge vector backend needs an embeddings model; use backend "fts" or configure embed model';
     host.upsertState(sourceId, {
@@ -46,7 +46,7 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
     embedModel: settings.embedModel,
     entireSource: settings.entireSource,
     wantVector,
-    embeddingsAvailable: embeddings?.available() ?? false,
+    embeddingsAvailable: (await embeddings?.available()) ?? false,
   });
   try {
     const roots = settings.entireSource ? ['.'] : host.options.listEnabledRoots(sourceId);

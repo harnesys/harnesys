@@ -106,7 +106,7 @@ async function buildUpdatePatch(
   assignPolicyPatch(body, patch);
   await assignCatalogPatch(modePresets, request.orgId, body, patch);
   if (body.executionProfileId !== undefined) {
-    patch.executionProfileId = validateExecutionProfileId(
+    patch.executionProfileId = await validateExecutionProfileId(
       profiles,
       request.orgId,
       body.executionProfileId,

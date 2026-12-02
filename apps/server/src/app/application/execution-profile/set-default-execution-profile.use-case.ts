@@ -12,11 +12,11 @@ export interface SetDefaultExecutionProfileRequest {
 export class SetDefaultExecutionProfileUseCase {
   constructor(private readonly profiles: ExecutionProfilePort) {}
 
-  execute(request: SetDefaultExecutionProfileRequest): void {
-    const existing = this.profiles.findById(request.orgId, request.body.profileId);
+  async execute(request: SetDefaultExecutionProfileRequest): Promise<void> {
+    const existing = await this.profiles.findById(request.orgId, request.body.profileId);
     if (!existing) {
       throw new ExecutionProfileNotFoundException(request.body.profileId);
     }
-    this.profiles.setDefault(request.orgId, request.body.profileId);
+    await this.profiles.setDefault(request.orgId, request.body.profileId);
   }
 }

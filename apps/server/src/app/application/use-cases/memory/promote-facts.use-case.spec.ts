@@ -76,7 +76,7 @@ describe('PromoteFactsUseCase', () => {
       logger: NOOP_LOGGER,
       triageRubric: 'Only durable conventions qualify.',
       models: failingModels,
-      decisionCoords: () => ({ provider: 'test', model: 'decision' }),
+      decisionCoords: async () => ({ provider: 'test', model: 'decision' }),
     });
   });
 

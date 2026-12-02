@@ -7,6 +7,7 @@ import { AppConfigSchema } from '../../../config.schema.ts';
 import { CreateRelayOrgUseCase } from '../../application/org-machine/create-relay-org.use-case.ts';
 import { DeleteOrgUseCase } from '../../application/org-machine/delete-org.use-case.ts';
 import { ListOrgsUseCase } from '../../application/org-machine/list-orgs.use-case.ts';
+import { ExecutionProfileAdapter } from '../execution-profile/execution-profile.adapter.ts';
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
 import { MachineConfigAdapter } from '../machine-json/machine-config.adapter.ts';
 import { OrgMachineStoreAdapter } from '../machine-json/org-machine-store.adapter.ts';
@@ -18,6 +19,7 @@ import {
 } from '../persistence/postgres/postgres-run-path.fixture.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { NodeRepositoryAdapter } from './node-repository.adapter.ts';
 import { OrgDbAdapter } from './org-db.adapter.ts';
 import { reconcileOrgRegistry } from './org-registry.reconciler.ts';
 
@@ -42,6 +44,7 @@ describePostgres('org registry on Postgres', () => {
   let machineConfig: MachineConfigAdapter;
   let store: OrgMachineStoreAdapter;
   let orgDb: OrgDbAdapter;
+  let profiles: ExecutionProfileAdapter;
   let logger: RecordingLogger;
 
   beforeAll(async () => {
@@ -60,7 +63,14 @@ describePostgres('org registry on Postgres', () => {
     store = new OrgMachineStoreAdapter(layout);
     logger = new RecordingLogger();
     const transactions = new OrgTransactionStore(provider, logger);
-    orgDb = new OrgDbAdapter(layout, machineConfig, provider, transactions);
+    orgDb = new OrgDbAdapter(
+      layout,
+      machineConfig,
+      provider,
+      transactions,
+      new NodeRepositoryAdapter(layout, provider),
+    );
+    profiles = new ExecutionProfileAdapter(provider, transactions);
   });
 
   afterAll(async () => {
@@ -77,7 +87,7 @@ describePostgres('org registry on Postgres', () => {
       store,
       orgDb,
       { execute: () => undefined } as never,
-      { ensureLocalDefault: () => undefined } as never,
+      profiles,
       machineConfig,
       { upsert: async () => undefined } as never,
     );
@@ -97,6 +107,10 @@ describePostgres('org registry on Postgres', () => {
       .where('org_id', '=', entry.orgId)
       .execute();
     expect(nodes).toHaveLength(1);
+    const seeded = await profiles.list(entry.orgId);
+    expect(seeded).toHaveLength(1);
+    expect(seeded[0]).toMatchObject({ id: 'local', nodeIds: [host.id] });
+    expect(await profiles.getDefault(entry.orgId)).toBe('local');
     expect(nodes[0]).toMatchObject({
       org_id: entry.orgId,
       id: host.id,

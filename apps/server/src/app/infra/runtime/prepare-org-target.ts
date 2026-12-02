@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import type { RunEnvironment } from '@harnesys/contracts';
 import type { CapabilityScope, RunTarget } from 'harnesys';
 import { runModeOf } from '../../application/threads/thread.helpers.ts';
-import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -26,7 +25,6 @@ import {
   type PrimarySourceRef,
   threadRuntimeContextOf,
 } from '../../domain/thread/thread-runtime-context.ts';
-import { toAgentDefinition } from './agent-definition.mapper.ts';
 import { resolveContextFiles } from './context-files-note.ts';
 import { groupChannelFacts, groupChannelPrompt } from './group-note.ts';
 import {
@@ -70,12 +68,6 @@ export function runtimeOptionsOf(
   groupMembers?: GroupChannelMember[],
 ): PrepareTargetOptions {
   return { environment, mode, groupHistory, groupMembers };
-}
-
-export function definitionOf(deps: PrepareOrgTargetDeps, agent: AgentRecord) {
-  const model = deps.models.findById(deps.orgId, agent.modelId);
-  const provider = model ? deps.providers.findById(deps.orgId, model.providerId) : undefined;
-  return toAgentDefinition(agent, { model, provider });
 }
 
 export function scopeOf(orgId: string, target: RunTarget): CapabilityScope {

@@ -26,6 +26,7 @@ import { EgressProxyPort } from '../../domain/browser/egress-proxy.port.ts';
 import { BrowserLoginAttemptPort } from '../../domain/browser/login-attempt.port.ts';
 import { PackRegistryPort } from '../../domain/capabilities/pack-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
+import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
@@ -70,6 +71,7 @@ import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-part
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { ModelCatalog } from './model-catalog.ts';
 import type { OrgIssueDeps } from './packs/org-issue.port.ts';
 import type { OrgKnowledgeDeps } from './packs/org-knowledge.port.ts';
 import type { OrgManagerDeps } from './packs/org-manager.port.ts';
@@ -150,6 +152,8 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   sourceDriver?: SourceDriverPort;
   providers: LlmProviderPort;
   models: LlmModelPort;
+  catalog: ModelCatalog;
+  profiles: ExecutionProfilePort;
   secrets: SecretStorePort;
   fileRules: FileAccessRulePort;
   permissionRules?: PermissionRuleStorePort;

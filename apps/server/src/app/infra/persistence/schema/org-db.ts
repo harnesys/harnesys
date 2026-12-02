@@ -10,7 +10,15 @@ import type {
   IssueLabelsTable,
   IssuesTable,
 } from './org-db.issues.ts';
+import type { NodesTable, OrgsTable, OrgTicketKeysTable } from './org-db.machine.ts';
 import type { ApprovalsTable, ModePresetsTable } from './org-db.plans.ts';
+import type {
+  ExecutionProfileNodesTable,
+  ExecutionProfilesTable,
+  LlmModelsTable,
+  LlmProvidersTable,
+  OrgExecutionSettingsTable,
+} from './org-db.providers.ts';
 import type {
   PermissionRulesTable,
   RepositoryWorktreesTable,
@@ -23,6 +31,8 @@ export type {
   ApprovalsTable,
   BoardRulesTable,
   BoardStatusesTable,
+  ExecutionProfileNodesTable,
+  ExecutionProfilesTable,
   IssueAttachmentsTable,
   IssueBoardsTable,
   IssueCommentsTable,
@@ -30,7 +40,13 @@ export type {
   IssueExecutionsTable,
   IssueLabelsTable,
   IssuesTable,
+  LlmModelsTable,
+  LlmProvidersTable,
   ModePresetsTable,
+  NodesTable,
+  OrgExecutionSettingsTable,
+  OrgsTable,
+  OrgTicketKeysTable,
   PermissionRulesTable,
   RepositoryWorktreesTable,
   SourceMaterializationProjectionsTable,
@@ -241,13 +257,6 @@ export interface NotificationsTable {
   source_instance_id: string | null;
 }
 
-export interface OrgTicketKeysTable {
-  org_id: string;
-  key: string;
-  created_at: string;
-  rotated_at: string | null;
-}
-
 export interface AgentsTable {
   org_id: string;
   id: string;
@@ -277,27 +286,6 @@ export interface DepartmentsTable {
   updated_at: string;
 }
 
-export interface OrgsTable {
-  id: string;
-  name: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface NodesTable {
-  org_id: string;
-  id: string;
-  name: string;
-  role: string;
-  token_hash: string | null;
-  last_seen_at: string | null;
-  status: Generated<string>;
-  enrolled_at: string;
-  disk_free_bytes: number | null;
-  disk_total_bytes: number | null;
-  docker_available: boolean | null;
-}
-
 export interface OrgDB {
   runs: RunsTable;
   run_events: RunEventsTable;
@@ -325,6 +313,11 @@ export interface OrgDB {
   agents: AgentsTable;
   departments: DepartmentsTable;
   org_ticket_keys: OrgTicketKeysTable;
+  llm_providers: LlmProvidersTable;
+  llm_models: LlmModelsTable;
+  execution_profiles: ExecutionProfilesTable;
+  execution_profile_nodes: ExecutionProfileNodesTable;
+  org_execution_settings: OrgExecutionSettingsTable;
   orgs: OrgsTable;
   nodes: NodesTable;
   issue_boards: IssueBoardsTable;

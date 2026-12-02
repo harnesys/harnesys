@@ -37,7 +37,7 @@ export class ProbeProviderModelUseCase {
     if (!isModelKind(kind)) {
       throw new ProviderValidationException(`unknown model kind "${kind}"`);
     }
-    const provider = requireProvider(this.providers, request.orgId, request.providerId);
+    const provider = await requireProvider(this.providers, request.orgId, request.providerId);
     const apiKey = await this.keys.resolveApiKey(request.orgId, provider.id, provider.apiKey);
     const record = { name, ...(plainObject(request.metadata) ?? {}), kind };
     const binding = toBinding(

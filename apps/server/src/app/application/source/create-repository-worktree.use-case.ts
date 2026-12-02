@@ -160,7 +160,7 @@ export class CreateRepositoryWorktreeUseCase {
       ...(input.from ? { from: input.from } : {}),
     };
     this.commands.enqueue(input.orgId, input.hostId, command);
-    this.hub.routeCommand(input.hostId, command);
+    await this.hub.routeCommand(input.hostId, command);
     return toPublicWorktree(creating, null);
   }
 

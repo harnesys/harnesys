@@ -114,11 +114,11 @@ export class SaveBoardRuleUseCase {
     action: RuleAction,
   ): Promise<void> {
     if (action.type === 'assign_agent') {
-      this.validateAgentAction(orgId, action);
+      await this.validateAgentAction(orgId, action);
       return;
     }
     if (action.type === 'wake_agent') {
-      if (!this.agents.findById(orgId, action.agentId)) {
+      if (!(await this.agents.findById(orgId, action.agentId))) {
         throw new RuleValidationException(`unknown rule agent: ${action.agentId}`);
       }
       return;
@@ -134,15 +134,15 @@ export class SaveBoardRuleUseCase {
     }
   }
 
-  private validateAgentAction(orgId: string, action: AssignAgentAction): void {
-    if (!this.agents.findById(orgId, action.agentId)) {
+  private async validateAgentAction(orgId: string, action: AssignAgentAction): Promise<void> {
+    if (!(await this.agents.findById(orgId, action.agentId))) {
       throw new RuleValidationException(`unknown rule agent: ${action.agentId}`);
     }
     const profileId = action.executionProfileId;
     if (profileId === undefined || profileId === LOCAL_EXECUTION_PROFILE_ID) {
       return;
     }
-    if (!this.profiles.findById(orgId, profileId)) {
+    if (!(await this.profiles.findById(orgId, profileId))) {
       throw new RuleValidationException(`unknown execution profile: ${profileId}`);
     }
   }

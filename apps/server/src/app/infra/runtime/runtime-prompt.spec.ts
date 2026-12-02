@@ -294,9 +294,8 @@ describe('runRuntimePromptInfo', () => {
       isolation: { mode: 'container', image: 'workspace:latest' },
     });
     expect(container.environment).toBe('container');
-    expect((await runRuntimePromptInfo(deps, prepared(HOST_LOCAL), undefined)).environment).toBe(
-      'host',
-    );
+    const host = await runRuntimePromptInfo(deps, prepared(HOST_LOCAL), undefined);
+    expect(host.environment).toBe('host');
   });
 
   test('active worktree renders worktree block with repository and branch', async () => {
@@ -336,9 +335,8 @@ describe('runRuntimePromptInfo', () => {
       provenance: 'run',
     });
     expect(git.primarySource).toEqual({ name: 'harnesys', kind: 'git', branch: 'feat/x' });
-    expect(
-      (await runRuntimePromptInfo(gitDeps, sourcePrepared('git'), undefined)).primarySource,
-    ).toEqual({ name: 'harnesys', kind: 'git' });
+    const unbound = await runRuntimePromptInfo(gitDeps, sourcePrepared('git'), undefined);
+    expect(unbound.primarySource).toEqual({ name: 'harnesys', kind: 'git' });
     const folder = await runRuntimePromptInfo(
       { ...base, sources: new FakeSources(null) },
       sourcePrepared('folder'),

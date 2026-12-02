@@ -54,7 +54,7 @@ export class UpdateThreadBindingUseCase {
       throw new ThreadNotFoundException(request.threadId);
     }
     if (request.body.runProfileId) {
-      this.assertProfile(request.orgId, request.body.runProfileId);
+      await this.assertProfile(request.orgId, request.body.runProfileId);
     }
     if (request.body.runDirectory && request.body.workspaceRef) {
       throw new ThreadValidationException('runDirectory and workspaceRef are mutually exclusive');
@@ -116,8 +116,8 @@ export class UpdateThreadBindingUseCase {
     return true;
   }
 
-  private assertProfile(orgId: string, profileId: string): void {
-    if (!this.profiles.findById(orgId, profileId)) {
+  private async assertProfile(orgId: string, profileId: string): Promise<void> {
+    if (!(await this.profiles.findById(orgId, profileId))) {
       throw new ThreadValidationException(`execution profile not found: ${profileId}`);
     }
   }

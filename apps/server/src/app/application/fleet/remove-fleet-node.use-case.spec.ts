@@ -38,7 +38,7 @@ class FakeStore extends OrgMachineStore {
     return this.entries;
   }
   upsert(): void {}
-  remove(): void {}
+  async remove(): Promise<void> {}
   getActive(): string | null {
     return this.entries[0]?.orgId ?? null;
   }
@@ -47,33 +47,32 @@ class FakeStore extends OrgMachineStore {
     return this.entries.find((entry) => entry.orgId === orgId);
   }
 }
-
 class FakeNodes extends NodeRepository {
   removed: string[] = [];
   cleared: string[] = [];
   constructor(private node: NodeRecord | null) {
     super();
   }
-  insert(_orgId: string, _node: InsertNodeInput): void {}
-  findById(): NodeRecord | null {
+  async insert(_orgId: string, _node: InsertNodeInput): Promise<void> {}
+  async findById(): Promise<NodeRecord | null> {
     return this.node;
   }
-  findByName(): NodeRecord | null {
+  async findByName(): Promise<NodeRecord | null> {
     return this.node;
   }
-  findByTokenHash(): NodeRecord | null {
+  async findByTokenHash(): Promise<NodeRecord | null> {
     return this.node;
   }
-  list(): NodeRecord[] {
+  async list(): Promise<NodeRecord[]> {
     return this.node ? [this.node] : [];
   }
-  updatePresence(): void {}
-  setStatus(): void {}
-  updateRoleAndToken(
+  async updatePresence(): Promise<void> {}
+  async setStatus(): Promise<void> {}
+  async updateRoleAndToken(
     _orgId: string,
     nodeId: string,
     patch: { role: 'relay' | 'worker'; tokenHash: string | null },
-  ): void {
+  ): Promise<void> {
     if (patch.tokenHash === null) {
       this.cleared.push(nodeId);
     }
@@ -81,19 +80,18 @@ class FakeNodes extends NodeRepository {
       this.node = { ...this.node, tokenHash: patch.tokenHash, role: patch.role };
     }
   }
-  remove(_orgId: string, nodeId: string): void {
+  async remove(_orgId: string, nodeId: string): Promise<void> {
     this.removed.push(nodeId);
     this.node = null;
   }
-  readOrgName(): string | null {
+  async readOrgName(): Promise<string | null> {
     return null;
   }
-  exportDbBytes(): Uint8Array {
+  async exportDbBytes(): Promise<Uint8Array> {
     return new Uint8Array();
   }
-  importDbBytes(): void {}
+  async importDbBytes(): Promise<void> {}
 }
-
 function profileRecord(profileId: string, nodeIds: string[]): ExecutionProfileRecord {
   return {
     id: profileId,
@@ -105,40 +103,46 @@ function profileRecord(profileId: string, nodeIds: string[]): ExecutionProfileRe
     dockerImage: null,
   };
 }
-
 class FakeProfiles extends ExecutionProfilePort {
   stripped: string[] = [];
   constructor(private readonly membership: Map<string, string[]>) {
     super();
   }
-  list(): ExecutionProfileRecord[] {
+  async list(): Promise<ExecutionProfileRecord[]> {
     return [...this.membership.entries()].map(([id, nodeIds]) => profileRecord(id, nodeIds));
   }
-  findById(_orgId: string, profileId: string): ExecutionProfileRecord | undefined {
+  async findById(_orgId: string, profileId: string): Promise<ExecutionProfileRecord | undefined> {
     const nodeIds = this.membership.get(profileId);
     if (!nodeIds) {
       return undefined;
     }
     return profileRecord(profileId, nodeIds);
   }
-  findByName(): ExecutionProfileRecord | undefined {
+  async findByName(): Promise<ExecutionProfileRecord | undefined> {
     return undefined;
   }
-  insert(_orgId: string, _input: CreateExecutionProfileInput): ExecutionProfileRecord {
+  async insert(
+    _orgId: string,
+    _input: CreateExecutionProfileInput,
+  ): Promise<ExecutionProfileRecord> {
     throw new Error('unused');
   }
   update(
     _orgId: string,
     _profileId: string,
     _input: UpdateExecutionProfileInput,
-  ): ExecutionProfileRecord {
+  ): Promise<ExecutionProfileRecord> {
     throw new Error('unused');
   }
-  setNodes(_orgId: string, profileId: string, nodeIds: string[]): ExecutionProfileRecord {
+  async setNodes(
+    _orgId: string,
+    profileId: string,
+    nodeIds: string[],
+  ): Promise<ExecutionProfileRecord> {
     this.membership.set(profileId, nodeIds);
     return profileRecord(profileId, nodeIds);
   }
-  removeNodeFromAll(_orgId: string, nodeId: string): void {
+  async removeNodeFromAll(_orgId: string, nodeId: string): Promise<void> {
     this.stripped.push(nodeId);
     for (const [profileId, nodeIds] of this.membership) {
       this.membership.set(
@@ -147,19 +151,18 @@ class FakeProfiles extends ExecutionProfilePort {
       );
     }
   }
-  getDefault(): string | undefined {
+  async getDefault(): Promise<string | undefined> {
     return undefined;
   }
-  setDefault(): void {}
-  delete(): void {}
-  ensureLocalDefault(): ExecutionProfileRecord {
+  async setDefault(): Promise<void> {}
+  async delete(): Promise<void> {}
+  async ensureLocalDefault(): Promise<ExecutionProfileRecord> {
     throw new Error('unused');
   }
-  countUsage(): ProfileUsage {
+  async countUsage(): Promise<ProfileUsage> {
     return { orgDefault: false, agents: 0, boardRules: 0 };
   }
 }
-
 class FakePending extends PendingPlacementPort {
   upsert(row: PendingPlacement): PendingPlacement {
     return row;
@@ -173,20 +176,19 @@ class FakePending extends PendingPlacementPort {
   listByProfile(): PendingPlacement[] {
     return [];
   }
-  remove(): void {}
+  async remove(): Promise<void> {}
   updateReason(): void {}
 }
-
 class FakeHub extends FleetHubPort {
   detached: string[] = [];
   commands: Array<{ nodeId: string; command: WorkerCommand }> = [];
-  listPresence(): FleetPresenceNode[] {
+  async listPresence(): Promise<FleetPresenceNode[]> {
     return [];
   }
-  notePing(): NodeStatus | null {
+  async notePing(): Promise<NodeStatus | null> {
     return null;
   }
-  sweepOffline(): void {}
+  async sweepOffline(): Promise<void> {}
   start(): void {}
   stop(): void {}
   attachPeer(): void {}
@@ -205,7 +207,7 @@ class FakeHub extends FleetHubPort {
   sendToPeer(): boolean {
     return false;
   }
-  routeCommand(nodeId: string, command: WorkerCommand): void {
+  async routeCommand(nodeId: string, command: WorkerCommand): Promise<void> {
     this.commands.push({ nodeId, command });
   }
   requestHttpProxy(): Promise<{ status: number; body: string; contentType: string | null }> {
@@ -334,7 +336,7 @@ describe('RemoveFleetNodeUseCase', () => {
       nodeId: 'worker-1',
     });
     expect(profiles.stripped).toEqual(['worker-1']);
-    expect(profiles.findById('org-1', 'profile-a')?.nodeIds).toEqual(['worker-2']);
+    expect((await profiles.findById('org-1', 'profile-a'))?.nodeIds).toEqual(['worker-2']);
     expect(nodes.cleared).toEqual(['worker-1']);
     expect(nodes.removed).toEqual(['worker-1']);
     expect(hub.detached).toEqual(['worker-1']);

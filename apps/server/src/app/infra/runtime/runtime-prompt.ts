@@ -61,19 +61,19 @@ export async function runRuntimePromptInfo(
     primaryKind: prepared.runtime.primaryKind,
     threadDir: prepared.runtime.threadDir,
     sharedSources: await promptSourcesOf(deps, prepared),
-    host: hostOf(deps, container, remoteHost, isContainerEnvironment(environment)),
+    host: await hostOf(deps, container, remoteHost, isContainerEnvironment(environment)),
     ...(prepared.thread ? { thread: prepared.thread } : {}),
     ...(worktree ? { worktree } : {}),
     ...(primarySource ? { primarySource } : {}),
   };
 }
 
-function hostOf(
+async function hostOf(
   deps: RuntimePromptDeps,
   container: RuntimePromptContainer | undefined,
   remoteHost: string | undefined,
   isolated: boolean,
-): RuntimePromptHost {
+): Promise<RuntimePromptHost> {
   const local = detectLocalHost();
   return {
     os: local.os,
@@ -83,25 +83,25 @@ function hostOf(
     shell: local.shell,
     addresses: local.addresses,
     desktop: local.desktop,
-    docker: dockerStatusOf(deps, isolated, container, local),
+    docker: await dockerStatusOf(deps, isolated, container, local),
     container: container ?? null,
     remoteHost: remoteHost ?? null,
   };
 }
 
-function dockerStatusOf(
+async function dockerStatusOf(
   deps: RuntimePromptDeps,
   isolated: boolean,
   container: RuntimePromptContainer | undefined,
   local: LocalHostFacts,
-): RuntimePromptDockerStatus {
+): Promise<RuntimePromptDockerStatus> {
   if (isolated) {
     return 'unavailable';
   }
   if (container !== undefined) {
     return local.socketAvailable ? 'available' : 'unavailable';
   }
-  const node = deps.nodes?.findById(deps.orgId, deps.machineConfig.get().id);
+  const node = await deps.nodes?.findById(deps.orgId, deps.machineConfig.get().id);
   if (node?.dockerAvailable === true) {
     return 'available';
   }

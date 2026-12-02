@@ -27,11 +27,15 @@ class RecordingEmbeddings implements EmbeddingsPort {
 
   constructor(private readonly sqlite: Database) {}
 
-  available(): boolean {
-    return true;
+  available(): Promise<boolean> {
+    return Promise.resolve(true);
   }
 
-  resolvedModel(): EmbeddingModelRef {
+  resolvedModel(): Promise<EmbeddingModelRef> {
+    return Promise.resolve({ provider: 'test', model: 'embed' });
+  }
+
+  configuredModelRef(): EmbeddingModelRef {
     return { provider: 'test', model: 'embed' };
   }
 

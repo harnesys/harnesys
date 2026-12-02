@@ -7,7 +7,8 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 (section 11.14), P4 usage and notifications (section 11.15), P4 one Kysely identity store
 (section 11.18), P4 plans, approvals and mode presets (section 11.25), E1 provider selection (section 11.21), E2 SQLite domain gates
 (section 11.22), E3 the Postgres scale bench (section 11.23), P3b dialect-aware transaction
-ownership (section 11.23), and P4.2b agents and departments (section 11.24) are implemented on this branch, including the Postgres identity schema and
+ownership (section 11.23), P4.2b agents and departments (section 11.24), and P4.2c providers,
+execution profiles and node presence (section 11.24a) are implemented on this branch, including the Postgres identity schema and
 `openIdentity`. P4, P5, P6, and later are proposals.
 Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
@@ -1724,6 +1725,70 @@ with the P4 import. Validate them after the import with
 The unknown-source prune reads `sources` through a typed query. It is covered on SQLite now; the
 Postgres assertion is deferred until the parallel sources migration (`0014`) lands, and the
 packed-source integration fixture keeps its source lists empty until then.
+
+### 11.24a P4.2c: providers, execution profiles and node presence on Kysely
+
+`LlmProviderPort` (6), `LlmModelPort` (6), `ExecutionProfilePort` (12), and `NodeRepository` (12)
+are async. `LlmProviderAdapter`, `LlmModelAdapter`, `ExecutionProfileAdapter`, and
+`NodeRepositoryAdapter` run Kysely through `PersistenceProvider`; reads use
+`kyselyExecutorFor`, single writes use `transactionExecutorOf(orgId) ?? session.kysely`, and
+multi-statement profile edits use `OrgTransactionPort.runInTransaction`. The three deleted
+`sqlite-*` provider/model adapters and `execution-profile-sqlite.ts` have no replacements; pure
+profile rules live in `domain/execution-profile/execution-profile.rules.ts` and query helpers in
+`infra/execution-profile/execution-profile.queries.ts`.
+
+The model cross-org defect is closed. Postgres migration `0018_llm_providers_models` creates
+`llm_providers` (`PRIMARY KEY (org_id, id)`, unique `(org_id, name)`, FK `org_id -> orgs`) and
+`llm_models` (`PRIMARY KEY (org_id, id)`, unique `(org_id, provider_id, name)`, composite FK
+`(org_id, provider_id) -> llm_providers`). SQLite `llm_models` gains `org_id` from the fresh DDL and
+the idempotent open-time migration `migrateLlmModelsOrgId` backfills the opening org. Every model
+query filters or supplies `org_id`, including the run-event usage pricing lookup; the same model id
+in two orgs is a separate row and cannot be read, updated, or deleted across the boundary.
+
+Postgres migration `0019_execution_profiles` creates `execution_profiles`
+(`PRIMARY KEY (org_id, id)`, unique `(org_id, normalized_name)`), `execution_profile_nodes`
+(`PRIMARY KEY (org_id, profile_id, node_id)`, FK to the profile), and `org_execution_settings`
+(`org_id` primary key). `setDefault` is one `INSERT ... ON CONFLICT (org_id) DO UPDATE`;
+`ensureLocalDefault` inserts the system profile and relay node with `ON CONFLICT DO NOTHING` and
+then one conditional settings upsert that only fills a null default. Concurrent calls leave exactly
+one profile row, one node row, and one settings row. `CreateRelayOrgUseCase` calls
+`ensureLocalDefault` unconditionally after the org bootstrap, so a Postgres org gets its local
+default even when `EnsureWorkspaceUseCase` skips the SQLite source workspace; the Postgres
+workspace skip stays.
+
+`NodeRepository` is the node CRUD owner. Its adapter moved to the global `MachineHomeModule`;
+`OrgDbAdapter.bootstrap` uses it for the self node instead of a parallel insert. Reads and writes
+branch only where the schemas differ: Postgres filters `nodes.org_id`, SQLite uses the per-org file.
+`FleetHub.listPresence`, `notePing`, `sweepOffline`, and `routeCommand` are async, and placement,
+run attribution, provisioning, worker handshake, and promote paths await them. `MachineHomeModule`
+now provides the single node owner; `FleetHubModule` consumes it.
+
+`exportDbBytes`/`importDbBytes` remain SQLite file operations: they are the relay-promotion byte
+transfer and a logical whole-org Postgres export does not exist yet. Both call
+`assertSqliteStorage('Relay promotion')`, so Postgres returns the explicit 503 gate instead of
+stubbing a different payload.
+
+Runtime code that needs model names synchronously (agent definitions, embedding pins, decision
+auto-route) reads a per-runtime `ModelCatalog`; the catalog is refreshed at runtime open and before
+each run target. Async call sites use the ports directly. `StudioEmbeddings.available` and
+`resolvedModel` are async; knowledge stale detection uses the configured model ref
+synchronously.
+
+Tests: provider/model CRUD, conflicts, disabled and unknown provider errors, same-id isolation and
+cross-org rejection on SQLite and Postgres; profile CRUD, normalized names, node membership,
+default, concurrent `ensureLocalDefault`, and `countUsage` against `agents`/`board_rules` on both
+dialects; node CRUD/presence/list/name and cross-org isolation on SQLite and Postgres plus a fleet
+presence read; org create seeds one local profile; the `llm_models` org-id migration.
+`create-relay-org` now runs the real profile adapter. Deferred to integration: Postgres default
+workspace/source seeding and the run-event prepare hook, which still needs an async conversion
+before `usage-price-source` can leave Drizzle.
+
+Gates (2026-12-02): `bun test` 3909 pass, 142 skip, 0 fail without `DATABASE_URL`; provider,
+model, profile, node, org-registry and run-path Postgres specs 99 pass, 0 fail against
+`harnesys_p42c`; `bun run --cwd apps/server typecheck`; `bunx biome check .`; SQLite DI boot on
+`SERVER_PORT=48027` with a temp `HARNESYS_HOME` answered `/api/health` and created the full route
+table. The Postgres integration specs leave no rows after cleanup; the dedicated
+`harnesys_p42c` database applied migrations 0014 through 0019.
 
 ## 12. Acceptance
 

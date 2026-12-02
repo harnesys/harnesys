@@ -43,6 +43,7 @@ function seedCatalog(db: ReturnType<typeof createDb>): { modelId: string; modelN
   db.insert(llmModelsTable)
     .values({
       id: modelId,
+      orgId: ORG_ID,
       providerId: 'provider-1',
       name: 'openai/gpt-4o',
       kind: 'chat',

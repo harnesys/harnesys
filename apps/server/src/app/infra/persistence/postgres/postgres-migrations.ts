@@ -799,6 +799,80 @@ const ORG_AGENTS_DEPARTMENTS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_LLM_PROVIDERS_MODELS_MIGRATION: PostgresMigration = {
+  version: '0018_llm_providers_models',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS llm_providers (
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  id text NOT NULL,
+  name text NOT NULL,
+  driver text NOT NULL,
+  api_url text,
+  api_key text,
+  headers text NOT NULL DEFAULT '{}',
+  enabled boolean NOT NULL DEFAULT true,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS llm_providers_org_name_unique
+  ON llm_providers(org_id, name)`,
+    `CREATE TABLE IF NOT EXISTS llm_models (
+  org_id text NOT NULL,
+  id text NOT NULL,
+  provider_id text NOT NULL,
+  name text NOT NULL,
+  kind text NOT NULL,
+  metadata text NOT NULL DEFAULT '{}',
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id),
+  FOREIGN KEY (org_id, provider_id)
+    REFERENCES llm_providers(org_id, id) ON DELETE CASCADE
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS llm_models_org_provider_name_unique
+  ON llm_models(org_id, provider_id, name)`,
+    `CREATE INDEX IF NOT EXISTS llm_models_org_provider_idx
+  ON llm_models(org_id, provider_id)`,
+  ],
+};
+
+const ORG_EXECUTION_PROFILES_MIGRATION: PostgresMigration = {
+  version: '0019_execution_profiles',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS execution_profiles (
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  id text NOT NULL,
+  name text NOT NULL,
+  system boolean NOT NULL DEFAULT false,
+  normalized_name text NOT NULL,
+  isolation text NOT NULL DEFAULT 'host',
+  docker_image text,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS execution_profiles_org_normalized_name_unique
+  ON execution_profiles(org_id, normalized_name)`,
+    `CREATE TABLE IF NOT EXISTS execution_profile_nodes (
+  org_id text NOT NULL,
+  profile_id text NOT NULL,
+  node_id text NOT NULL,
+  created_at text NOT NULL,
+  PRIMARY KEY (org_id, profile_id, node_id),
+  FOREIGN KEY (org_id, profile_id)
+    REFERENCES execution_profiles(org_id, id) ON DELETE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS execution_profile_nodes_org_node_idx
+  ON execution_profile_nodes(org_id, node_id)`,
+    `CREATE TABLE IF NOT EXISTS org_execution_settings (
+  org_id text PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+  default_profile_id text,
+  updated_at text NOT NULL
+)`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -816,8 +890,9 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ISSUES_BOARDS_MIGRATION,
   ORG_PLANS_APPROVALS_MODE_PRESETS_MIGRATION,
   ORG_AGENTS_DEPARTMENTS_MIGRATION,
+  ORG_LLM_PROVIDERS_MODELS_MIGRATION,
+  ORG_EXECUTION_PROFILES_MIGRATION,
 ];
-
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(
     database,

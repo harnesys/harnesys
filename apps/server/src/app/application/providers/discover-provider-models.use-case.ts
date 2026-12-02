@@ -17,7 +17,7 @@ export class DiscoverProviderModelsUseCase {
   ) {}
 
   async execute(request: DiscoverProviderModelsRequest): Promise<DiscoveredModel[]> {
-    const provider = requireProvider(this.providers, request.orgId, request.id);
+    const provider = await requireProvider(this.providers, request.orgId, request.id);
     const apiKey = await this.keys.resolveApiKey(request.orgId, provider.id, provider.apiKey);
     return discoverModels({
       driver: provider.driver,

@@ -36,7 +36,7 @@ export class AddIssueCommentUseCase {
       throw new IssueNotFoundException(request.issueId);
     }
     const authorAgentId = request.authorAgentId ?? null;
-    if (authorAgentId && !this.agents.findById(request.orgId, authorAgentId)) {
+    if (authorAgentId && !(await this.agents.findById(request.orgId, authorAgentId))) {
       throw new IssueValidationException(`unknown comment author: ${authorAgentId}`);
     }
     const record: IssueCommentInsert = {

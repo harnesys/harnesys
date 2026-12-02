@@ -34,12 +34,12 @@ export type LlmProviderPatch = Partial<{
 }>;
 
 export abstract class LlmProviderPort {
-  abstract list(orgId: string): LlmProvider[];
-  abstract findById(orgId: string, id: string): LlmProvider | undefined;
-  abstract findByName(orgId: string, name: string): LlmProvider | undefined;
-  abstract insert(rec: LlmProviderInsert): LlmProvider;
-  abstract update(orgId: string, id: string, patch: LlmProviderPatch): LlmProvider;
-  abstract delete(orgId: string, id: string): void;
+  abstract list(orgId: string): Promise<LlmProvider[]>;
+  abstract findById(orgId: string, id: string): Promise<LlmProvider | undefined>;
+  abstract findByName(orgId: string, name: string): Promise<LlmProvider | undefined>;
+  abstract insert(rec: LlmProviderInsert): Promise<LlmProvider>;
+  abstract update(orgId: string, id: string, patch: LlmProviderPatch): Promise<LlmProvider>;
+  abstract delete(orgId: string, id: string): Promise<void>;
 }
 
 export type LlmProviderRepository = LlmProviderPort;
@@ -71,16 +71,16 @@ export type LlmModelPatch = Partial<{
 }>;
 
 export abstract class LlmModelPort {
-  abstract listByProvider(orgId: string, providerId: string): LlmModel[];
-  abstract findById(orgId: string, id: string): LlmModel | undefined;
+  abstract listByProvider(orgId: string, providerId: string): Promise<LlmModel[]>;
+  abstract findById(orgId: string, id: string): Promise<LlmModel | undefined>;
   abstract findByProviderAndName(
     orgId: string,
     providerId: string,
     name: string,
-  ): LlmModel | undefined;
-  abstract insert(orgId: string, rec: LlmModelInsert): LlmModel;
-  abstract update(orgId: string, id: string, patch: LlmModelPatch): LlmModel;
-  abstract delete(orgId: string, id: string): void;
+  ): Promise<LlmModel | undefined>;
+  abstract insert(orgId: string, rec: LlmModelInsert): Promise<LlmModel>;
+  abstract update(orgId: string, id: string, patch: LlmModelPatch): Promise<LlmModel>;
+  abstract delete(orgId: string, id: string): Promise<void>;
 }
 
 export type LlmModelRepository = LlmModelPort;

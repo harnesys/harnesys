@@ -36,9 +36,9 @@ export interface FleetPresenceNode {
 }
 
 export abstract class FleetHubPort {
-  abstract listPresence(orgId: string): FleetPresenceNode[];
-  abstract notePing(input: PresencePingInput): NodeStatus | null;
-  abstract sweepOffline(nowIso?: string): void;
+  abstract listPresence(orgId: string): Promise<FleetPresenceNode[]>;
+  abstract notePing(input: PresencePingInput): Promise<NodeStatus | null>;
+  abstract sweepOffline(nowIso?: string): Promise<void>;
   abstract start(): void;
   abstract stop(): void;
   abstract attachPeer(orgId: string, nodeId: string, send: (data: string) => void): void;
@@ -47,7 +47,7 @@ export abstract class FleetHubPort {
   abstract peerNodeIds(orgId: string): string[];
   abstract broadcastToOrg(orgId: string, payload: string): number;
   abstract sendToPeer(nodeId: string, payload: string): boolean;
-  abstract routeCommand(nodeId: string, command: WorkerCommand): void;
+  abstract routeCommand(nodeId: string, command: WorkerCommand): Promise<void>;
   abstract requestHttpProxy(
     nodeId: string,
     input: ProxyHttpRequest,

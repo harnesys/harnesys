@@ -140,29 +140,29 @@ class FakePromoteSessions extends PromoteSessionStore {
 
 class FakeNodes extends NodeRepository {
   async insert(): Promise<void> {}
-  findById(): null {
+  async findById(): Promise<null> {
     return null;
   }
-  findByName(): null {
+  async findByName(): Promise<null> {
     return null;
   }
-  findByTokenHash(): null {
+  async findByTokenHash(): Promise<null> {
     return null;
   }
-  list(): never[] {
+  async list(): Promise<never[]> {
     return [];
   }
-  updatePresence(): void {}
-  setStatus(): void {}
-  updateRoleAndToken(): void {}
+  async updatePresence(): Promise<void> {}
+  async setStatus(): Promise<void> {}
+  async updateRoleAndToken(): Promise<void> {}
   async remove(): Promise<void> {}
-  readOrgName(): null {
+  async readOrgName(): Promise<null> {
     return null;
   }
-  exportDbBytes(): Uint8Array {
+  async exportDbBytes(): Promise<Uint8Array> {
     return new Uint8Array();
   }
-  importDbBytes(_orgId: string, _bytes: Uint8Array): void {}
+  async importDbBytes(_orgId: string, _bytes: Uint8Array): Promise<void> {}
 }
 
 class FakeIdentities extends NodeIdentityStore {

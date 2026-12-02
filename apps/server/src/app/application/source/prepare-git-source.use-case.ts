@@ -131,7 +131,7 @@ export class PrepareGitSourceUseCase {
       worktreeId,
     };
     this.commands.enqueue(input.orgId, input.hostId, command);
-    this.hub.routeCommand(input.hostId, command);
+    await this.hub.routeCommand(input.hostId, command);
     return {
       sourceId: input.sourceId,
       hostId: input.hostId,

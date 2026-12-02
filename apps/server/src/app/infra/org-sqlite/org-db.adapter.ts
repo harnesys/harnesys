@@ -1,5 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import { sql } from 'kysely';
+import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
@@ -16,6 +16,7 @@ export class OrgDbAdapter extends OrgDbPort {
     private readonly machineConfig: MachineConfigPort,
     private readonly persistence: PersistenceProvider,
     private readonly transactions: OrgTransactionPort,
+    private readonly nodes: NodeRepository,
   ) {
     super();
   }
@@ -37,46 +38,19 @@ export class OrgDbAdapter extends OrgDbPort {
           .execute();
       }
       const host = this.machineConfig.get();
-      const selfNode = await (session.dialect === 'postgres'
-        ? executor
-            .selectFrom('nodes')
-            .select('id')
-            .where('org_id', '=', orgId)
-            .where('id', '=', host.id)
-        : executor.selectFrom('nodes').select('id').where('id', '=', host.id)
-      ).executeTakeFirst();
+      const selfNode = await this.nodes.findById(orgId, host.id);
       if (selfNode) {
         return;
       }
-      if (session.dialect === 'postgres') {
-        await executor
-          .insertInto('nodes')
-          .values({
-            org_id: orgId,
-            id: host.id,
-            name: host.name,
-            role: 'relay',
-            token_hash: null,
-            last_seen_at: now,
-            status: 'online',
-            enrolled_at: now,
-            disk_free_bytes: null,
-            disk_total_bytes: null,
-            docker_available: null,
-          })
-          .execute();
-        return;
-      }
-      await sql`
-        INSERT INTO nodes (
-          id, name, role, token_hash, last_seen_at, status, enrolled_at,
-          disk_free_bytes, disk_total_bytes, docker_available
-        )
-        VALUES (
-          ${host.id}, ${host.name}, 'relay', NULL, ${now}, 'online', ${now},
-          NULL, NULL, NULL
-        )
-      `.execute(executor);
+      await this.nodes.insert(orgId, {
+        id: host.id,
+        name: host.name,
+        role: 'relay',
+        tokenHash: null,
+        lastSeenAt: now,
+        status: 'online',
+        enrolledAt: now,
+      });
     });
   }
 
@@ -96,10 +70,8 @@ export class OrgDbAdapter extends OrgDbPort {
     await this.transactions.runInTransaction(orgId, async () => {
       const session = await this.persistence.openOrg(orgId);
       const executor = transactionExecutorOf(orgId) ?? session.kysely;
-      if (session.dialect === 'postgres') {
-        await executor.deleteFrom('nodes').where('org_id', '=', orgId).execute();
-      } else {
-        await executor.deleteFrom('nodes').execute();
+      for (const node of await this.nodes.list(orgId)) {
+        await this.nodes.remove(orgId, node.id);
       }
       await executor.deleteFrom('orgs').where('id', '=', orgId).execute();
     });

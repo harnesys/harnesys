@@ -17,7 +17,7 @@ export class ListProvidersUseCase {
   ) {}
 
   async execute(request: ListProvidersRequest): Promise<ProviderPublic[]> {
-    const allProviders = this.providers.list(request.orgId);
+    const allProviders = await this.providers.list(request.orgId);
     const result: ProviderPublic[] = [];
     for (const provider of allProviders) {
       const migratedRef = await this.keys.migrateLegacyIfNeeded(
@@ -28,9 +28,9 @@ export class ListProvidersUseCase {
       );
       let row = provider;
       if (migratedRef !== provider.apiKey) {
-        row = this.providers.update(request.orgId, provider.id, { apiKey: migratedRef });
+        row = await this.providers.update(request.orgId, provider.id, { apiKey: migratedRef });
       }
-      const models = this.models.listByProvider(request.orgId, row.id);
+      const models = await this.models.listByProvider(request.orgId, row.id);
       result.push(
         toProviderPublic(
           row,

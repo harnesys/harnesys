@@ -16,13 +16,13 @@ export class GetExecutionProfileUseCase {
     private readonly hub: FleetHubPort,
   ) {}
 
-  execute(request: GetExecutionProfileRequest): ExecutionProfileDetail {
-    const profile = this.profiles.findById(request.orgId, request.profileId);
+  async execute(request: GetExecutionProfileRequest): Promise<ExecutionProfileDetail> {
+    const profile = await this.profiles.findById(request.orgId, request.profileId);
     if (!profile) {
       throw new ExecutionProfileNotFoundException(request.profileId);
     }
-    const defaultProfileId = this.profiles.getDefault(request.orgId) ?? null;
-    const nodes = this.hub.listPresence(request.orgId);
+    const defaultProfileId = (await this.profiles.getDefault(request.orgId)) ?? null;
+    const nodes = await this.hub.listPresence(request.orgId);
     const nodeMap = new Map(nodes.map((node) => [node.id, node]));
     return {
       id: profile.id,

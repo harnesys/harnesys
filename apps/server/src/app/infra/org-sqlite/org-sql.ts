@@ -193,36 +193,11 @@ export function ensureSourcesSchema(
   }
   return migrateRepositoryWorktreeBranchUniqueIndex(exec, all);
 }
-export const CREATE_LLM_PROVIDERS_SQL = `
-CREATE TABLE IF NOT EXISTS llm_providers (
-  id TEXT PRIMARY KEY,
-  org_id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  driver TEXT NOT NULL,
-  api_url TEXT,
-  api_key TEXT,
-  headers TEXT NOT NULL DEFAULT '{}',
-  enabled INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS llm_providers_org_id_name_unique
-  ON llm_providers(org_id, name);
-`;
-
-export const CREATE_LLM_MODELS_SQL = `
-CREATE TABLE IF NOT EXISTS llm_models (
-  id TEXT PRIMARY KEY,
-  provider_id TEXT NOT NULL REFERENCES llm_providers(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  metadata TEXT NOT NULL DEFAULT '{}',
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS llm_models_provider_id_name_unique
-  ON llm_models(provider_id, name);
-`;
+export {
+  CREATE_LLM_MODELS_SQL,
+  CREATE_LLM_PROVIDERS_SQL,
+  migrateLlmModelsOrgId,
+} from './org-sql-llm.ts';
 
 export const CREATE_AGENTS_SQL = `
 CREATE TABLE IF NOT EXISTS agents (

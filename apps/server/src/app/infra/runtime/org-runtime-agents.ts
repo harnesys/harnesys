@@ -1,9 +1,10 @@
 import type { AgentDefinition } from 'harnesys';
+import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { ShellRulePatterns } from '../../domain/permissions/permission-rule-store.port.ts';
+import { toAgentDefinition } from './agent-definition.mapper.ts';
 import type { OrgPluginWiring } from './org-plugin-wiring.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import { applyShellRulePatterns } from './org-runtime-permission-rules.ts';
-import { definitionOf } from './prepare-org-target.ts';
 
 export async function createAgentsResolve(deps: OrgRuntimeDeps, plugin: OrgPluginWiring) {
   let agents = await deps.agents.list(deps.orgId);
@@ -18,6 +19,7 @@ export async function createAgentsResolve(deps: OrgRuntimeDeps, plugin: OrgPlugi
   const refresh = async (): Promise<void> => {
     agents = await deps.agents.list(deps.orgId);
     agentsById = new Map(agents.map((agent) => [agent.id, agent] as const));
+    await deps.catalog.refresh();
     shellPatterns.clear();
     if (deps.permissionRules === undefined) {
       return;
@@ -37,6 +39,11 @@ export async function createAgentsResolve(deps: OrgRuntimeDeps, plugin: OrgPlugi
     },
     list: (parent?: AgentDefinition) => [...hostRoster(), ...plugin.view.roster(parent)],
   };
+}
+
+function definitionOf(deps: OrgRuntimeDeps, agent: AgentRecord): AgentDefinition {
+  const lookup = deps.catalog.lookup(agent.modelId);
+  return toAgentDefinition(agent, lookup ?? { model: undefined, provider: undefined });
 }
 
 function withDurableShellRules(

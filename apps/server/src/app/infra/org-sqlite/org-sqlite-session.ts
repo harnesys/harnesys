@@ -26,6 +26,7 @@ import { configureSqlite, configureSqliteReader } from '../sqlite/configure-sqli
 import { migrateApprovalsOrgId } from './org-sql-approvals.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
 import { migrateBoardStatusesOrgId } from './org-sql-issue-migrations.ts';
+import { migrateLlmModelsOrgId } from './org-sql-llm.ts';
 import { migrateRunPathOrgId } from './org-sql-run-org.ts';
 import { migrateSecretsOrgId } from './org-sql-secrets.ts';
 import { migrateThreadLogDeletionsOrgId } from './org-sql-thread-log-deletions.ts';
@@ -73,6 +74,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): voi
   };
   const all = (sql: string): { name: string }[] => sqlite.query(sql).all() as { name: string }[];
   migrateRunPathOrgId(exec, all, orgId);
+  migrateLlmModelsOrgId(exec, all, orgId);
   migrateSecretsOrgId(exec, all, orgId);
   migrateApprovalsOrgId(exec, all, orgId);
   migrateThreadLogDeletionsOrgId(exec, all, orgId);

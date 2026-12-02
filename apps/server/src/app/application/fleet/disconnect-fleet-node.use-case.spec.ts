@@ -20,7 +20,7 @@ class FakeStore extends OrgMachineStore {
     return this.entries;
   }
   upsert(): void {}
-  remove(): void {}
+  async remove(): Promise<void> {}
   getActive(): string | null {
     return this.entries[0]?.orgId ?? null;
   }
@@ -35,32 +35,32 @@ class FakeNodes extends NodeRepository {
   constructor(private readonly node: NodeRecord | null) {
     super();
   }
-  insert(_orgId: string, _node: InsertNodeInput): void {}
-  findById(): NodeRecord | null {
+  async insert(_orgId: string, _node: InsertNodeInput): Promise<void> {}
+  async findById(): Promise<NodeRecord | null> {
     return this.node;
   }
-  findByName(): NodeRecord | null {
+  async findByName(): Promise<NodeRecord | null> {
     return this.node;
   }
-  findByTokenHash(): NodeRecord | null {
+  async findByTokenHash(): Promise<NodeRecord | null> {
     return this.node;
   }
-  list(): NodeRecord[] {
+  async list(): Promise<NodeRecord[]> {
     return this.node ? [this.node] : [];
   }
-  updatePresence(): void {}
-  setStatus(_orgId: string, nodeId: string, status: NodeStatus): void {
+  async updatePresence(): Promise<void> {}
+  async setStatus(_orgId: string, nodeId: string, status: NodeStatus): Promise<void> {
     this.statuses.set(nodeId, status);
   }
-  updateRoleAndToken(): void {}
-  remove(): void {}
-  readOrgName(): string | null {
+  async updateRoleAndToken(): Promise<void> {}
+  async remove(): Promise<void> {}
+  async readOrgName(): Promise<string | null> {
     return null;
   }
-  exportDbBytes(): Uint8Array {
+  async exportDbBytes(): Promise<Uint8Array> {
     return new Uint8Array();
   }
-  importDbBytes(): void {}
+  async importDbBytes(): Promise<void> {}
 }
 
 class FakeHub extends FleetHubPort {
@@ -69,13 +69,13 @@ class FakeHub extends FleetHubPort {
   constructor(private readonly online: Set<string> = new Set()) {
     super();
   }
-  listPresence(): FleetPresenceNode[] {
+  async listPresence(): Promise<FleetPresenceNode[]> {
     return [];
   }
-  notePing(): NodeStatus | null {
+  async notePing(): Promise<NodeStatus | null> {
     return null;
   }
-  sweepOffline(): void {}
+  async sweepOffline(): Promise<void> {}
   start(): void {}
   stop(): void {}
   attachPeer(): void {}
@@ -94,7 +94,7 @@ class FakeHub extends FleetHubPort {
   sendToPeer(): boolean {
     return false;
   }
-  routeCommand(nodeId: string, command: WorkerCommand): void {
+  async routeCommand(nodeId: string, command: WorkerCommand): Promise<void> {
     this.commands.push({ nodeId, command });
   }
   requestHttpProxy(): Promise<{ status: number; body: string; contentType: string | null }> {
@@ -134,7 +134,7 @@ function workerNode(overrides: Partial<NodeRecord> = {}): NodeRecord {
 }
 
 describe('DisconnectFleetNodeUseCase', () => {
-  test('sets draining and detaches peer', () => {
+  test('sets draining and detaches peer', async () => {
     const nodes = new FakeNodes(workerNode());
     const hub = new FakeHub(new Set(['worker-1']));
     const useCase = new DisconnectFleetNodeUseCase(
@@ -143,20 +143,20 @@ describe('DisconnectFleetNodeUseCase', () => {
       hub,
       new FakeEvents(),
     );
-    useCase.execute({ orgId: 'org-1', nodeId: 'worker-1' });
+    await useCase.execute({ orgId: 'org-1', nodeId: 'worker-1' });
     expect(nodes.statuses.get('worker-1')).toBe('draining');
     expect(hub.detached).toEqual(['worker-1']);
     expect(hub.commands).toEqual([{ nodeId: 'worker-1', command: { type: 'NODE_DRAIN' } }]);
   });
 
-  test('cannot disconnect relay node', () => {
+  test('cannot disconnect relay node', async () => {
     const useCase = new DisconnectFleetNodeUseCase(
       new FakeStore([relayOrg]),
       new FakeNodes(workerNode({ id: 'relay-1', role: 'relay' })),
       new FakeHub(),
       new FakeEvents(),
     );
-    expect(() => useCase.execute({ orgId: 'org-1', nodeId: 'relay-1' })).toThrow(
+    await expect(useCase.execute({ orgId: 'org-1', nodeId: 'relay-1' })).rejects.toThrow(
       CannotRemoveRelayException,
     );
   });

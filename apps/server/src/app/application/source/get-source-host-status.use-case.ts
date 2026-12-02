@@ -40,7 +40,7 @@ export class GetSourceHostStatusUseCase {
       return { statuses: [await this.sshHostStatus(input.orgId, row.distribution.connectionId)] };
     }
     const presence = new Map(
-      this.hub.listPresence(input.orgId).map((node) => [node.id, node.status] as const),
+      (await this.hub.listPresence(input.orgId)).map((node) => [node.id, node.status] as const),
     );
     const projections = await this.materializations.listProjectionsForSource(
       input.orgId,

@@ -3,7 +3,6 @@ import type { RunEventStore, RunLifecycleStore, RunRecord } from 'harnesys';
 import { CONSOLE_LOGGER } from 'harnesys';
 import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/consolidate-thread.use-case.ts';
 import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-facts.use-case.ts';
-import { findDecisionModelCoords } from '../../application/use-cases/memory/promote-triage.ts';
 import { ReflectThreadUseCase } from '../../application/use-cases/memory/reflect-thread.use-case.ts';
 import { observeCancelledRun } from '../../domain/approval/cancelled-run-approvals.ts';
 import type { ParkFileRuntime } from '../../domain/approval/park-observer.ts';
@@ -232,19 +231,12 @@ function pinnedEmbeddingRef(
   if (!modelId) {
     return undefined;
   }
-  const model = deps.models.findById(deps.orgId, modelId);
-  const provider = model ? deps.providers.findById(deps.orgId, model.providerId) : undefined;
-  return model && provider ? { provider: provider.name, model: model.name } : undefined;
+  const coords = deps.catalog.coordsOf(modelId);
+  return coords ? { provider: coords.provider, model: coords.model } : undefined;
 }
 
 function modelCoordsOf(deps: OrgRuntimeDeps) {
-  return (agent: { modelId: string }) => {
-    const model = deps.models.findById(deps.orgId, agent.modelId);
-    const provider = model ? deps.providers.findById(deps.orgId, model.providerId) : undefined;
-    return model && provider
-      ? { provider: provider.name, model: model.name, modelId: model.id }
-      : undefined;
-  };
+  return async (agent: { modelId: string }) => deps.catalog.coordsOf(agent.modelId);
 }
 
 function buildConsolidationUseCase(
@@ -265,13 +257,7 @@ function buildConsolidationUseCase(
   const quota = deps.modelQuotaFactory?.forOrg(deps.orgId);
   const memory = new AgentMemoryPassAdapter(deps.layout, deps.transactions, embeddings);
   const promotions = new AgentPromotionAdapter(deps.layout, deps.transactions);
-  const consolidateModelCoords = (modelId: string) => {
-    const model = deps.models.findById(deps.orgId, modelId);
-    const provider = model ? deps.providers.findById(deps.orgId, model.providerId) : undefined;
-    return model && provider
-      ? { provider: provider.name, model: model.name, modelId: model.id }
-      : undefined;
-  };
+  const consolidateModelCoords = async (modelId: string) => deps.catalog.coordsOf(modelId);
   return new ConsolidateThreadUseCase({
     memory,
     models: modelsPort,
@@ -297,13 +283,8 @@ function buildConsolidationUseCase(
       triageRubric: triageRubricOf(session.db, deps.orgId) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
       models: modelsPort,
       ...(quota ? { quota } : {}),
-      decisionCoords: () =>
-        findDecisionModelCoords({
-          orgId: deps.orgId,
-          providers: deps.providers,
-          models: deps.models,
-          decisionModelId: decisionModelIdOf(session.db, deps.orgId),
-        }),
+      decisionCoords: async () =>
+        deps.catalog.decisionCoords(decisionModelIdOf(session.db, deps.orgId)),
     }),
   });
 }

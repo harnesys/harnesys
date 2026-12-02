@@ -167,7 +167,7 @@ export async function fireIssueRules(
   const effective = resolveEffectiveProfile({
     issueRuleProfileId: resolved.executionProfileId,
     agentProfileId: agent?.executionProfileId ?? null,
-    orgDefaultProfileId: deps.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
+    orgDefaultProfileId: (await deps.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
   });
   let updated: IssueRecord | null = null;
   const dispatch = await dispatchIssueExecution({

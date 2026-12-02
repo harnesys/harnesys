@@ -88,31 +88,31 @@ export class FakeModels extends LlmModelPort {
     super();
   }
 
-  list(): LlmModel[] {
+  async list(): Promise<LlmModel[]> {
     return this.ids.map(toModel);
   }
 
-  listByProvider(): LlmModel[] {
+  async listByProvider(): Promise<LlmModel[]> {
     return this.list();
   }
 
-  findById(_orgId: string, id: string): LlmModel | undefined {
+  async findById(_orgId: string, id: string): Promise<LlmModel | undefined> {
     return this.ids.includes(id) ? toModel(id) : undefined;
   }
 
-  findByProviderAndName(): LlmModel | undefined {
+  async findByProviderAndName(): Promise<LlmModel | undefined> {
     return undefined;
   }
 
-  insert(): LlmModel {
+  async insert(): Promise<LlmModel> {
     throw new Error('not implemented');
   }
 
-  update(): LlmModel {
+  async update(): Promise<LlmModel> {
     throw new Error('not implemented');
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 function toModel(id: string): LlmModel {
@@ -128,43 +128,43 @@ function toModel(id: string): LlmModel {
 }
 
 export class FakeProfiles extends ExecutionProfilePort {
-  list(): ExecutionProfileRecord[] {
+  async list(): Promise<ExecutionProfileRecord[]> {
     return [];
   }
 
-  findById(): ExecutionProfileRecord | undefined {
+  async findById(): Promise<ExecutionProfileRecord | undefined> {
     return undefined;
   }
 
-  findByName(): ExecutionProfileRecord | undefined {
+  async findByName(): Promise<ExecutionProfileRecord | undefined> {
     return undefined;
   }
 
-  insert(): ExecutionProfileRecord {
+  async insert(): Promise<ExecutionProfileRecord> {
     throw new Error('not implemented');
   }
 
-  update(): ExecutionProfileRecord {
+  async update(): Promise<ExecutionProfileRecord> {
     throw new Error('not implemented');
   }
 
-  setNodes(): ExecutionProfileRecord {
+  async setNodes(): Promise<ExecutionProfileRecord> {
     throw new Error('not implemented');
   }
 
-  removeNodeFromAll(): void {}
-  getDefault(): string | undefined {
+  async removeNodeFromAll(): Promise<void> {}
+  async getDefault(): Promise<string | undefined> {
     return undefined;
   }
 
-  setDefault(): void {}
-  delete(): void {}
+  async setDefault(): Promise<void> {}
+  async delete(): Promise<void> {}
 
-  ensureLocalDefault(): ExecutionProfileRecord {
+  async ensureLocalDefault(): Promise<ExecutionProfileRecord> {
     throw new Error('not implemented');
   }
 
-  countUsage(): ProfileUsage {
+  async countUsage(): Promise<ProfileUsage> {
     throw new Error('not implemented');
   }
 }

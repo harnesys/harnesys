@@ -57,21 +57,21 @@ export class MemoryAgents extends AgentRegistryPort {
 
 export class MemoryProviders extends LlmProviderPort {
   rows: LlmProvider[] = [];
-  list(orgId: string): LlmProvider[] {
+  async list(orgId: string): Promise<LlmProvider[]> {
     return this.rows.filter((row) => row.orgId === orgId);
   }
-  findById(orgId: string, id: string): LlmProvider | undefined {
+  async findById(orgId: string, id: string): Promise<LlmProvider | undefined> {
     return this.rows.find((row) => row.orgId === orgId && row.id === id);
   }
-  findByName(orgId: string, name: string): LlmProvider | undefined {
+  async findByName(orgId: string, name: string): Promise<LlmProvider | undefined> {
     return this.rows.find((row) => row.orgId === orgId && row.name === name);
   }
-  insert(rec: LlmProviderInsert): LlmProvider {
+  async insert(rec: LlmProviderInsert): Promise<LlmProvider> {
     this.rows.push(rec);
     return rec;
   }
-  update(orgId: string, id: string, patch: LlmProviderPatch): LlmProvider {
-    const current = this.findById(orgId, id);
+  async update(orgId: string, id: string, patch: LlmProviderPatch): Promise<LlmProvider> {
+    const current = await this.findById(orgId, id);
     if (!current) {
       throw new Error(`missing provider ${id}`);
     }
@@ -84,27 +84,31 @@ export class MemoryProviders extends LlmProviderPort {
 
 export class MemoryModels extends LlmModelPort {
   rows: LlmModel[] = [];
-  listByProvider(_orgId: string, providerId: string): LlmModel[] {
+  async listByProvider(_orgId: string, providerId: string): Promise<LlmModel[]> {
     return this.rows.filter((row) => row.providerId === providerId);
   }
-  findById(_orgId: string, id: string): LlmModel | undefined {
+  async findById(_orgId: string, id: string): Promise<LlmModel | undefined> {
     return this.rows.find((row) => row.id === id);
   }
-  findByProviderAndName(_orgId: string, providerId: string, name: string): LlmModel | undefined {
+  async findByProviderAndName(
+    _orgId: string,
+    providerId: string,
+    name: string,
+  ): Promise<LlmModel | undefined> {
     return this.rows.find((row) => row.providerId === providerId && row.name === name);
   }
-  insert(_orgId: string, rec: LlmModelInsert): LlmModel {
+  async insert(_orgId: string, rec: LlmModelInsert): Promise<LlmModel> {
     this.rows.push(rec);
     return rec;
   }
-  update(_orgId: string, id: string, patch: LlmModelPatch): LlmModel {
-    const current = this.findById(_orgId, id);
+  async update(_orgId: string, id: string, patch: LlmModelPatch): Promise<LlmModel> {
+    const current = await this.findById(_orgId, id);
     if (!current) {
       throw new Error(`missing model ${id}`);
     }
     return { ...current, ...patch };
   }
-  delete(_orgId: string, id: string): void {
+  async delete(_orgId: string, id: string): Promise<void> {
     this.rows = this.rows.filter((row) => row.id !== id);
   }
 }

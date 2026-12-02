@@ -74,41 +74,47 @@ export async function runStepCommand(input: RunStepCommandInput): Promise<HostEx
 export interface WaitForPeerInput {
   orgId: string;
   nodeId: string | null;
-  resolveNodeId(): string | null;
+  resolveNodeId(): Promise<string | null>;
   hub: FleetHubPort;
   events: FleetEventsPort;
   timeoutMs: number;
 }
 
-export function waitForPeer(input: WaitForPeerInput): Promise<string> {
-  let nodeId = input.nodeId ?? input.resolveNodeId();
+export async function waitForPeer(input: WaitForPeerInput): Promise<string> {
+  let nodeId = input.nodeId ?? (await input.resolveNodeId());
   if (nodeId !== null && input.hub.hasPeer(nodeId)) {
-    return Promise.resolve(nodeId);
+    return nodeId;
   }
   return new Promise<string>((resolve, reject) => {
     let settled = false;
+    let checking = false;
     const cleanup = (): void => {
       clearTimeout(timeout);
       clearInterval(poll);
       unsubscribe();
     };
-    const check = (): void => {
-      if (settled) {
+    const check = async (): Promise<void> => {
+      if (settled || checking) {
         return;
       }
-      nodeId = nodeId ?? input.resolveNodeId();
-      if (nodeId !== null && input.hub.hasPeer(nodeId)) {
-        settled = true;
-        cleanup();
-        resolve(nodeId);
+      checking = true;
+      try {
+        nodeId = nodeId ?? (await input.resolveNodeId());
+        if (nodeId !== null && input.hub.hasPeer(nodeId)) {
+          settled = true;
+          cleanup();
+          resolve(nodeId);
+        }
+      } finally {
+        checking = false;
       }
     };
     const unsubscribe = input.events.subscribe((orgId) => {
       if (orgId === input.orgId) {
-        check();
+        void check();
       }
     });
-    const poll = setInterval(check, 1000);
+    const poll = setInterval(() => void check(), 1000);
     const timeout = setTimeout(() => {
       if (settled) {
         return;
@@ -121,7 +127,7 @@ export function waitForPeer(input: WaitForPeerInput): Promise<string> {
         ),
       );
     }, input.timeoutMs);
-    check();
+    void check();
   });
 }
 

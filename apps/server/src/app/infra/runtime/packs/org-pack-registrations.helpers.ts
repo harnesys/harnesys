@@ -143,9 +143,8 @@ function pinnedEmbeddingRef(
   if (!modelId) {
     return undefined;
   }
-  const model = deps.models.findById(deps.orgId, modelId);
-  const provider = model ? deps.providers.findById(deps.orgId, model.providerId) : undefined;
-  return model && provider ? { provider: provider.name, model: model.name } : undefined;
+  const coords = deps.catalog.coordsOf(modelId);
+  return coords ? { provider: coords.provider, model: coords.model } : undefined;
 }
 
 export function memoryRegistration(packName: string, ctx: WireOrgPackContext) {

@@ -17,27 +17,27 @@ import {
   ProviderValidationException,
 } from '../../domain/provider/provider.error.ts';
 
-export function requireProvider(
+export async function requireProvider(
   providers: LlmProviderPort,
   orgId: string,
   providerId: string,
-): LlmProvider {
-  const provider = providers.findById(orgId, providerId);
+): Promise<LlmProvider> {
+  const provider = await providers.findById(orgId, providerId);
   if (!provider) {
     throw new ProviderNotFoundException(providerId);
   }
   return provider;
 }
 
-export function requireModel(
+export async function requireModel(
   models: {
-    findById(orgId: string, id: string): LlmModel | undefined;
+    findById(orgId: string, id: string): Promise<LlmModel | undefined>;
   },
   orgId: string,
   providerId: string,
   modelId: string,
-): LlmModel {
-  const model = models.findById(orgId, modelId);
+): Promise<LlmModel> {
+  const model = await models.findById(orgId, modelId);
   if (!model || model.providerId !== providerId) {
     throw new ProviderModelNotFoundException(modelId);
   }

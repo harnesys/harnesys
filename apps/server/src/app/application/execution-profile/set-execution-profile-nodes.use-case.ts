@@ -21,20 +21,24 @@ export class SetExecutionProfileNodesUseCase {
     private readonly fleetEvents: FleetEventsPort,
   ) {}
 
-  execute(request: SetExecutionProfileNodesRequest): ExecutionProfile {
-    const existing = this.profiles.findById(request.orgId, request.profileId);
+  async execute(request: SetExecutionProfileNodesRequest): Promise<ExecutionProfile> {
+    const existing = await this.profiles.findById(request.orgId, request.profileId);
     if (!existing) {
       throw new ExecutionProfileNotFoundException(request.profileId);
     }
     if (existing.system && request.profileId === LOCAL_EXECUTION_PROFILE_ID) {
-      const defaultProfileId = this.profiles.getDefault(request.orgId);
+      const defaultProfileId = await this.profiles.getDefault(request.orgId);
       if (defaultProfileId === LOCAL_EXECUTION_PROFILE_ID && request.body.nodeIds.length === 0) {
         throw new ExecutionProfileSystemException(
           'local profile cannot be emptied while it is the organization default',
         );
       }
     }
-    const updated = this.profiles.setNodes(request.orgId, request.profileId, request.body.nodeIds);
+    const updated = await this.profiles.setNodes(
+      request.orgId,
+      request.profileId,
+      request.body.nodeIds,
+    );
     this.fleetEvents.emit(request.orgId);
     return updated;
   }

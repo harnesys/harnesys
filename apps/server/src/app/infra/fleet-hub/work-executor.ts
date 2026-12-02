@@ -12,6 +12,7 @@ import {
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { wireOrgPlugins } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPacks } from '../runtime/packs/wire-org-packs.ts';
 import { providerApiKeySecretNames } from '../runtime/secret-resolver.adapter.ts';
@@ -134,7 +135,8 @@ async function runPlaced(
   if (!agent) {
     throw new Error(`agent ${envelope.agentId} not found on worker`);
   }
-  const agentDef = agentDefinitionOf(deps, orgId, agent);
+  const catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
+  const agentDef = agentDefinitionOf(catalog, agent);
   applyEnvelopeShellSpec(agentDef, agent, envelope);
   const { resolved, secretValues, modelsPort } = await resolvePlacedSecrets({
     deps,
@@ -156,7 +158,7 @@ async function runPlaced(
   const orgSession = openOrgSqlite(deps.layout, orgId);
   const plugin = deps.plugins === undefined ? undefined : await wireOrgPlugins(deps.plugins, orgId);
   const { registrations: packRegistrations } = wireOrgPacks({
-    ...placedWireDeps(deps, orgId, orgSession.db),
+    ...placedWireDeps(deps, orgId, orgSession.db, catalog),
     ...(plugin !== undefined ? { baseRegistry: () => plugin.makeRegistry() } : {}),
   });
   const prepared = await prepareWorkerTargetOf(deps, orgId, envelope, agent);
@@ -256,7 +258,7 @@ export async function resolvePlacedSecrets(args: {
   const names = uniqueNames([
     ...envelope.secretNames,
     ...envelope.varNames,
-    ...providerApiKeySecretNames(orgId, agent, deps.providers, deps.models),
+    ...(await providerApiKeySecretNames(orgId, agent, deps.providers, deps.models)),
   ]);
   const resolved = await fleetResolver.resolve(names, {
     runId: envelope.runId,

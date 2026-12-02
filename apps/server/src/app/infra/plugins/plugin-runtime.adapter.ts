@@ -44,6 +44,7 @@ import type {
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { SkillsTierCache } from '../skills/skills-tier-cache.ts';
 
 @Injectable()
@@ -135,7 +136,11 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
       entries,
       skills: await composeSkills(this.layout.skillsDir(orgId), entries, this.tiers),
       mcpJson: resolvedVault.mcpJson,
-      agents: composeAgents(orgId, entries, onDiagnostic, this.providers, this.models),
+      agents: composeAgents(
+        entries,
+        onDiagnostic,
+        await ModelCatalog.load(orgId, this.providers, this.models),
+      ),
       lspServers: collectLspServers(entries, disabled),
     };
   }
@@ -268,16 +273,14 @@ function substituteLspSpec(
 }
 
 function composeAgents(
-  orgId: string,
   entries: LoadedOrgPlugin[],
   onDiagnostic: BindDiagnosticSink,
-  providers: LlmProviderPort,
-  models: LlmModelPort,
+  catalog: ModelCatalog,
 ): PluginAgentEntry[] {
   const out: PluginAgentEntry[] = [];
   for (const entry of entries) {
     const bound = bindAgentComponents(entry.ir, {
-      resolveModel: (ref: string) => resolvePluginModel(orgId, ref, providers, models),
+      resolveModel: (ref: string) => resolvePluginModel(ref, catalog),
       onDiagnostic,
       userConfig: entry.userConfig,
       packIndex: undefined,
@@ -296,22 +299,17 @@ function composeAgents(
 
 type ReactAgentGraph = ReactGraph & AgentGraph;
 
-function resolvePluginModel(
-  orgId: string,
-  ref: string,
-  providers: LlmProviderPort,
-  models: LlmModelPort,
-): AgentModelRef | null {
+function resolvePluginModel(ref: string, catalog: ModelCatalog): AgentModelRef | null {
   const separator = ref.indexOf('/');
   const modelName = separator === -1 ? ref : ref.slice(separator + 1);
   const provider =
     separator === -1
-      ? providers.list(orgId).find((row) => models.findByProviderAndName(orgId, row.id, modelName))
-      : providers.findByName(orgId, ref.slice(0, separator));
+      ? catalog.listProviders().find((row) => catalog.modelOf(row.id, modelName) !== undefined)
+      : catalog.providerByName(ref.slice(0, separator));
   if (provider === undefined) {
     return null;
   }
-  const model = models.findByProviderAndName(orgId, provider.id, modelName);
+  const model = catalog.modelOf(provider.id, modelName);
   return model === undefined ? null : { provider: provider.name, model: model.name };
 }
 

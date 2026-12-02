@@ -270,7 +270,7 @@ export class RespondRunUseCase {
       ...(resume.action === 'respond' ? { payload: resume.payload } : { note: resume.note }),
       ...(resume.clientEventId !== undefined ? { clientEventId: resume.clientEventId } : {}),
     };
-    this.hub.routeCommand(claim.nodeId, command);
+    await this.hub.routeCommand(claim.nodeId, command);
     return true;
   }
 }

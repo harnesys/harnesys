@@ -36,7 +36,7 @@ export class FetchRunAttachmentUseCase {
     if (!token) {
       throw new UnauthorizedException('node token required');
     }
-    const row = this.nodes.findByTokenHash(input.orgId, hashNodeToken(token));
+    const row = await this.nodes.findByTokenHash(input.orgId, hashNodeToken(token));
     if (!row) {
       throw new UnauthorizedException('node unauthorized');
     }

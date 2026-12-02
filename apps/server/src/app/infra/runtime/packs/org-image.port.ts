@@ -11,11 +11,13 @@ import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-prov
 import { createOrgModelsPort } from '../../../domain/provider/org-models.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { SdkImageAdapter } from '../../model-execution/sdk-image.adapter.ts';
+import type { ModelCatalog } from '../model-catalog.ts';
 
 interface OrgImageGenerationPortDeps {
   orgId: string;
   providers: LlmProviderPort;
   models: LlmModelPort;
+  catalog: ModelCatalog;
   secrets: SecretStorePort;
   attachments: ThreadAttachmentPort;
 }
@@ -47,7 +49,7 @@ export class OrgImageGenerationPort extends ImageGenerationPort {
       providerName = request.provider;
       modelName = request.model;
     } else {
-      const model = this.findImageModel(scope.orgId);
+      const model = this.findImageModel();
       if (!model) {
         throw new Error(`no image model is attached to org ${scope.orgId}`);
       }
@@ -69,7 +71,7 @@ export class OrgImageGenerationPort extends ImageGenerationPort {
   }
 
   capabilities(
-    scope: CapabilityScope,
+    _scope: CapabilityScope,
     selection?: Pick<ImageGenerationRequest, 'provider' | 'model'>,
   ): ImageParameterCapabilities {
     const pinnedProvider = selection?.provider;
@@ -77,25 +79,23 @@ export class OrgImageGenerationPort extends ImageGenerationPort {
     const target =
       pinnedProvider !== undefined && pinnedModel !== undefined
         ? { providerName: pinnedProvider, modelName: pinnedModel }
-        : this.findImageModel(scope.orgId);
+        : this.findImageModel();
     if (target === undefined) {
       return imageCapabilities('', '');
     }
-    const provider = this.deps.providers.findByName(scope.orgId, target.providerName);
+    const provider = this.deps.catalog.providerByName(target.providerName);
     if (provider === undefined) {
       return imageCapabilities('', '');
     }
     return imageCapabilities(provider.driver, target.modelName);
   }
 
-  private findImageModel(orgId: string): { providerName: string; modelName: string } | undefined {
-    for (const provider of this.deps.providers.list(orgId)) {
+  private findImageModel(): { providerName: string; modelName: string } | undefined {
+    for (const provider of this.deps.catalog.listProviders()) {
       if (!provider.enabled) {
         continue;
       }
-      const model = this.deps.models
-        .listByProvider(orgId, provider.id)
-        .find((entry) => entry.kind === 'image');
+      const model = this.deps.catalog.modelsOf(provider.id).find((entry) => entry.kind === 'image');
       if (model) {
         return { providerName: provider.name, modelName: model.name };
       }

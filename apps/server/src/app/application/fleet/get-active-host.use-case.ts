@@ -23,14 +23,14 @@ export class GetActiveHostUseCase {
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
-  execute(request: ActiveHostRequest): ActiveHostResponse {
+  async execute(request: ActiveHostRequest): Promise<ActiveHostResponse> {
     if (!authorize(request.principal, 'org.read', { orgId: request.orgId })) {
       throw new OrgNotFoundException(request.orgId);
     }
     if (!this.store.get(request.orgId)) {
       throw new OrgNotFoundException(request.orgId);
     }
-    const rows = this.nodes.list(request.orgId);
+    const rows = await this.nodes.list(request.orgId);
     const relay = rows.find((node) => node.role === 'relay');
     if (relay) {
       return { hostId: relay.id };

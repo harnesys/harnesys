@@ -91,7 +91,7 @@ export class AttachLocalFolderUseCase {
       lastConflictPaths: [],
       refreshRequired: false,
     });
-    this.pushAttachToWorker({
+    await this.pushAttachToWorker({
       orgId: input.orgId,
       sourceId: id,
       hostId,
@@ -103,14 +103,14 @@ export class AttachLocalFolderUseCase {
     return this.sourceView.toPublicSource(record);
   }
 
-  private pushAttachToWorker(input: {
+  private async pushAttachToWorker(input: {
     orgId: string;
     sourceId: string;
     hostId: string;
     localHostId: string;
     absolutePath: string;
     revision: number;
-  }): void {
+  }): Promise<void> {
     if (input.hostId === input.localHostId) {
       return;
     }
@@ -123,7 +123,7 @@ export class AttachLocalFolderUseCase {
     };
     this.commands.enqueue(input.orgId, input.hostId, command);
     if (this.hub.hasPeer(input.hostId)) {
-      this.hub.routeCommand(input.hostId, command);
+      await this.hub.routeCommand(input.hostId, command);
     }
   }
 
@@ -135,7 +135,7 @@ export class AttachLocalFolderUseCase {
     if (hostId === localHostId) {
       return this.probeLocalDir(input.absolutePath);
     }
-    if (this.callerIsTargetHost(input.orgId, hostId, input.callerBearerToken)) {
+    if (await this.callerIsTargetHost(input.orgId, hostId, input.callerBearerToken)) {
       return { absolutePath: resolveAttestedRemotePath(input.absolutePath), vcs: null };
     }
     return this.assertRemoteDir(input.orgId, hostId, input.absolutePath);
@@ -155,16 +155,16 @@ export class AttachLocalFolderUseCase {
     return { absolutePath: resolved, vcs };
   }
 
-  private callerIsTargetHost(
+  private async callerIsTargetHost(
     orgId: string,
     hostId: string,
     callerBearerToken: string | undefined,
-  ): boolean {
+  ): Promise<boolean> {
     const token = callerBearerToken?.trim();
     if (!token) {
       return false;
     }
-    const row = this.nodes.findByTokenHash(orgId, hashNodeToken(token));
+    const row = await this.nodes.findByTokenHash(orgId, hashNodeToken(token));
     if (!row) {
       return false;
     }
@@ -180,7 +180,7 @@ export class AttachLocalFolderUseCase {
     hostId: string,
     absolutePath: string,
   ): Promise<{ absolutePath: string; vcs: SourceVcs | null }> {
-    const node = this.nodes.findById(orgId, hostId);
+    const node = await this.nodes.findById(orgId, hostId);
     if (node?.role !== 'worker') {
       throw new SourcePathInvalidException(`unknown worker host: ${hostId}`);
     }

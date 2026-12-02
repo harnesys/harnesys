@@ -12,11 +12,7 @@ import type {
   PackRegistration,
   ToolDefinition,
 } from 'harnesys';
-import {
-  stripHookConfig,
-  validateDefaultModeId,
-  validateExecutionProfileId,
-} from '../../../application/agents/agent.helpers.ts';
+import { validateExecutionProfileId } from '../../../application/agents/agent.helpers.ts';
 import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
@@ -26,16 +22,8 @@ import type { PluginAgentEntry } from '../../../domain/plugin/plugin-runtime.por
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { toAgentDefinition } from '../agent-definition.mapper.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
+import { assignRegistryValidated, buildConfigPatch } from './org-agent-patch.ts';
 import { packInventoryOf } from './pack-inventory.ts';
-
-const PERMISSIONS_CONFIG_KEYS = ['permissionsJson', 'permissions'] as const;
-
-function assertNoPermissionsInConfig(config: Record<string, unknown>): void {
-  const offender = PERMISSIONS_CONFIG_KEYS.find((key) => config[key] !== undefined);
-  if (offender !== undefined) {
-    throw new Error(`permissions must be set via the permissions field, not config.${offender}`);
-  }
-}
 
 export interface OrgAgentsCatalogDeps {
   orgId: string;
@@ -84,7 +72,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
   async get(scope: CapabilityScope, id: string): Promise<AgentDefinition | null> {
     const agent = await this.deps.agents.findById(scope.orgId, id);
     if (agent !== undefined) {
-      return definitionOf(this.deps, agent);
+      return await definitionOf(this.deps, agent);
     }
     if (!id.includes(':')) {
       return null;
@@ -99,7 +87,12 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     );
     const plugin = await this.enabledPluginAgents(scope);
     return [
-      ...visible.map((row) => ({ id: row.id, definition: definitionOf(this.deps, row) })),
+      ...(await Promise.all(
+        visible.map(async (row) => ({
+          id: row.id,
+          definition: await definitionOf(this.deps, row),
+        })),
+      )),
       ...plugin.map((entry) => ({ id: entry.id, definition: entry.definition })),
     ];
   }
@@ -109,7 +102,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     input: AgentCatalogCreateInput,
   ): Promise<AgentCatalogCreated> {
     const created = await this.deps.createAgent(input, scope);
-    const def = definitionOf(this.deps, created);
+    const def = await definitionOf(this.deps, created);
     const packsConfig = Object.fromEntries(
       Object.entries(def.packs ?? {}).filter(
         (entry): entry is [string, PackOverride] => entry[1] !== false && entry[1] !== null,
@@ -135,7 +128,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       scope?.agentId !== undefined
         ? await this.deps.agents.findById(orgId, scope.agentId)
         : undefined;
-    const def = agent === undefined ? undefined : definitionOf(this.deps, agent);
+    const def = agent === undefined ? undefined : await definitionOf(this.deps, agent);
     return packInventoryOf(this.deps, def);
   }
 
@@ -144,23 +137,28 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     if (!agent) {
       throw new Error(`agent "${id}" not found`);
     }
-    const next = await this.buildPatch(agent, patch);
+    let executionProfileId = patch.executionProfileId;
+    if (executionProfileId !== undefined) {
+      if (!this.deps.profiles) {
+        throw new Error('execution profiles are not available in this host');
+      }
+      executionProfileId = await validateExecutionProfileId(
+        this.deps.profiles,
+        this.deps.orgId,
+        executionProfileId,
+      );
+    }
+    const next = await this.buildPatch(agent, patch, executionProfileId);
     await this.deps.agents.update(scope.orgId, id, next);
   }
 
-  private async buildPatch(agent: AgentRecord, patch: AgentCatalogPatch): Promise<AgentPatch> {
+  private async buildPatch(
+    agent: AgentRecord,
+    patch: AgentCatalogPatch,
+    executionProfileId: string | null | undefined,
+  ): Promise<AgentPatch> {
     const next: AgentPatch & { config?: Record<string, unknown> } = {};
-    if (patch.name !== undefined) {
-      const name = patch.name.trim();
-      if (!name) {
-        throw new Error('agent name cannot be empty');
-      }
-      const existing = await this.deps.agents.findByName(this.deps.orgId, name);
-      if (existing && existing.id !== agent.id) {
-        throw new Error('agent name taken in org');
-      }
-      next.name = name;
-    }
+    await this.assignName(agent, patch, next);
     if (patch.role !== undefined) {
       next.role = patch.role.trim() || 'Operator';
     }
@@ -168,7 +166,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       next.instructions = patch.instructions.trim();
     }
     if (patch.model !== undefined) {
-      next.modelId = this.resolveModelId(patch.model);
+      next.modelId = await this.resolveModelId(patch.model);
     }
     if (patch.parentId !== undefined) {
       next.parentId = patch.parentId;
@@ -177,11 +175,14 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     if (patch.hooks !== undefined) {
       await this.assignHooks(agent.id, agent.mcpServers, patch.hooks, next);
     }
-    const config = this.buildConfigPatch(agent, patch);
+    if (executionProfileId !== undefined) {
+      next.executionProfileId = executionProfileId;
+    }
+    const config = buildConfigPatch(agent, patch);
     if (config !== undefined) {
       next.config = config;
     }
-    await this.assignRegistryValidated(patch, next);
+    await assignRegistryValidated(patch, next, this.deps.modes, this.deps.orgId);
     return next;
   }
 
@@ -198,85 +199,35 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     });
   }
 
-  private buildConfigPatch(
+  private async assignName(
     agent: AgentRecord,
     patch: AgentCatalogPatch,
-  ): Record<string, unknown> | undefined {
-    let config: Record<string, unknown> | undefined;
-    if (patch.model !== undefined) {
-      config = { ...agent.config };
-      if (patch.model.effort !== undefined) {
-        config.effort = patch.model.effort;
-      } else {
-        delete config.effort;
-      }
+    next: AgentPatch,
+  ): Promise<void> {
+    if (patch.name === undefined) {
+      return;
     }
-    if (patch.budget !== undefined) {
-      config = { ...(config ?? agent.config), budgetJson: patch.budget };
+    const name = patch.name.trim();
+    if (!name) {
+      throw new Error('agent name cannot be empty');
     }
-    if (patch.permissions !== undefined) {
-      config = { ...(config ?? agent.config), permissionsJson: patch.permissions };
+    const existing = await this.deps.agents.findByName(this.deps.orgId, name);
+    if (existing && existing.id !== agent.id) {
+      throw new Error('agent name taken in org');
     }
-    if (patch.config !== undefined) {
-      assertNoPermissionsInConfig(patch.config);
-      config = {
-        ...(config ?? agent.config),
-        ...stripHookConfig(patch.config),
-      };
-    }
-    return config;
+    next.name = name;
   }
 
-  private async assignRegistryValidated(patch: AgentCatalogPatch, next: AgentPatch): Promise<void> {
-    if (patch.budgetUsdDaily !== undefined) {
-      next.budgetUsdDaily = patch.budgetUsdDaily;
-    }
-    if (patch.status !== undefined) {
-      next.status = patch.status;
-    }
-    if (patch.sharedSourceIds !== undefined) {
-      next.sharedSourceIds = patch.sharedSourceIds;
-    }
-    if (patch.sourceLevels !== undefined) {
-      next.sourceLevels = patch.sourceLevels;
-    }
-    if (patch.secretNames !== undefined) {
-      next.secretNames = patch.secretNames;
-    }
-    if (patch.skills !== undefined) {
-      next.skills = patch.skills;
-    }
-    if (patch.mcpServers !== undefined) {
-      next.mcpServers = patch.mcpServers;
-    }
-    if (patch.enabledPlugins !== undefined) {
-      next.enabledPlugins = patch.enabledPlugins;
-    }
-    if (patch.executionProfileId !== undefined) {
-      if (!this.deps.profiles) {
-        throw new Error('execution profiles are not available in this host');
-      }
-      next.executionProfileId = validateExecutionProfileId(
-        this.deps.profiles,
-        this.deps.orgId,
-        patch.executionProfileId,
-      );
-    }
-    if (patch.defaultModeId !== undefined) {
-      if (!this.deps.modes) {
-        throw new Error('mode presets are not available in this host');
-      }
-      await validateDefaultModeId(this.deps.modes, this.deps.orgId, patch.defaultModeId);
-      next.defaultModeId = patch.defaultModeId;
-    }
-  }
-
-  private resolveModelId(model: { provider: string; model: string }): string {
-    const provider = this.deps.providers.findByName(this.deps.orgId, model.provider);
+  private async resolveModelId(model: { provider: string; model: string }): Promise<string> {
+    const provider = await this.deps.providers.findByName(this.deps.orgId, model.provider);
     if (!provider) {
       throw new Error(`model provider not found: ${model.provider}`);
     }
-    const found = this.deps.models.findByProviderAndName(this.deps.orgId, provider.id, model.model);
+    const found = await this.deps.models.findByProviderAndName(
+      this.deps.orgId,
+      provider.id,
+      model.model,
+    );
     if (!found) {
       throw new Error(`model not found: ${model.provider}/${model.model}`);
     }
@@ -286,10 +237,10 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
   async remove(scope: CapabilityScope, id: string): Promise<{ ok: true } | { error: string }> {
     const agent = await this.deps.agents.findById(scope.orgId, id);
     if (!agent) {
-      return Promise.resolve({ error: 'agent not found' });
+      return { error: 'agent not found' };
     }
     if (agent.parentId !== scope.agentId) {
-      return Promise.resolve({ error: 'not your delegate' });
+      return { error: 'not your delegate' };
     }
     await this.deps.agents.delete(scope.orgId, id);
     return { ok: true };
@@ -329,8 +280,11 @@ function toPluginSummary(entry: PluginAgentEntry): AgentCatalogSummary {
   };
 }
 
-function definitionOf(deps: OrgAgentsCatalogDeps, agent: AgentRecord): AgentDefinition {
-  const model = agent.modelId ? deps.models.findById(deps.orgId, agent.modelId) : undefined;
-  const provider = model ? deps.providers.findById(deps.orgId, model.providerId) : undefined;
+async function definitionOf(
+  deps: OrgAgentsCatalogDeps,
+  agent: AgentRecord,
+): Promise<AgentDefinition> {
+  const model = agent.modelId ? await deps.models.findById(deps.orgId, agent.modelId) : undefined;
+  const provider = model ? await deps.providers.findById(deps.orgId, model.providerId) : undefined;
   return toAgentDefinition(agent, { model, provider });
 }

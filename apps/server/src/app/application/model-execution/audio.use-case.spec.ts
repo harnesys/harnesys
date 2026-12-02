@@ -31,27 +31,27 @@ class FakeProviders extends LlmProviderPort {
     super();
   }
 
-  list(): LlmProvider[] {
+  async list(): Promise<LlmProvider[]> {
     return [this.provider()];
   }
 
-  findById(): LlmProvider {
+  async findById(): Promise<LlmProvider> {
     return this.provider();
   }
 
-  findByName(): LlmProvider {
+  async findByName(): Promise<LlmProvider> {
     return this.provider();
   }
 
-  insert(): LlmProvider {
+  async insert(): Promise<LlmProvider> {
     return this.provider();
   }
 
-  update(): LlmProvider {
+  async update(): Promise<LlmProvider> {
     return this.provider();
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 
   private provider(): LlmProvider {
     return {
@@ -70,27 +70,27 @@ class FakeProviders extends LlmProviderPort {
 }
 
 class FakeModels extends LlmModelPort {
-  listByProvider(): LlmModel[] {
+  async listByProvider(): Promise<LlmModel[]> {
     return [MODEL];
   }
 
-  findById(): LlmModel {
+  async findById(): Promise<LlmModel> {
     return MODEL;
   }
 
-  findByProviderAndName(): LlmModel {
+  async findByProviderAndName(): Promise<LlmModel> {
     return MODEL;
   }
 
-  insert(_orgId: string, rec: LlmModel): LlmModel {
+  async insert(_orgId: string, rec: LlmModel): Promise<LlmModel> {
     return rec;
   }
 
-  update(_orgId: string, _id: string, patch: Partial<LlmModel>): LlmModel {
+  async update(_orgId: string, _id: string, patch: Partial<LlmModel>): Promise<LlmModel> {
     return { ...MODEL, ...patch };
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 class FakeSecrets extends SecretStorePort {

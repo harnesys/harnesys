@@ -14,7 +14,7 @@ export interface UpdateExecutionProfileRequest {
 export class UpdateExecutionProfileUseCase {
   constructor(private readonly profiles: ExecutionProfilePort) {}
 
-  execute(request: UpdateExecutionProfileRequest): ExecutionProfile {
+  async execute(request: UpdateExecutionProfileRequest): Promise<ExecutionProfile> {
     const name = request.body.name?.trim();
     if (name === '') {
       throw new ExecutionProfileValidationException('profile name cannot be empty');

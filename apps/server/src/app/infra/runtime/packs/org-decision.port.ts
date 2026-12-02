@@ -93,7 +93,7 @@ export class OrgDecisionPort extends DecisionEvaluationPort {
     const coords =
       provider !== undefined && model !== undefined
         ? { provider, model }
-        : this.decisionCoordsOf(scope.orgId);
+        : await this.decisionCoordsOf(scope.orgId);
     const modelsPort = createOrgModelsPort(
       scope.orgId,
       this.deps.providers,
@@ -110,8 +110,8 @@ export class OrgDecisionPort extends DecisionEvaluationPort {
     return binding;
   }
 
-  private decisionCoordsOf(orgId: string): { provider: string; model: string } {
-    const coords = findDecisionModelCoords({
+  private async decisionCoordsOf(orgId: string): Promise<{ provider: string; model: string }> {
+    const coords = await findDecisionModelCoords({
       orgId,
       providers: this.deps.providers,
       models: this.deps.models,

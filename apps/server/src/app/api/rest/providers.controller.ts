@@ -158,7 +158,7 @@ export class ProvidersController {
     @Param('id') id: string,
     @Param('modelId') modelId: string,
     @Body(updateProviderModelBody) body: z.infer<typeof updateProviderModelBody>,
-  ): ProviderModelPublic {
+  ): Promise<ProviderModelPublic> {
     return this.updateModel.execute({
       orgId,
       providerId: id,
@@ -175,7 +175,7 @@ export class ProvidersController {
     @Param('orgId') orgId: string,
     @Param('id') id: string,
     @Param('modelId') modelId: string,
-  ): void {
-    this.deleteModel.execute({ orgId, providerId: id, modelId });
+  ): Promise<void> {
+    return this.deleteModel.execute({ orgId, providerId: id, modelId });
   }
 }
