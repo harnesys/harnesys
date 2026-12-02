@@ -1,4 +1,5 @@
 import type { Generated } from 'kysely';
+import type { AddonTables } from './org-db.addons.ts';
 import type {
   BoardRulesTable,
   BoardStatusesTable,
@@ -286,7 +287,7 @@ export interface DepartmentsTable {
   updated_at: string;
 }
 
-export interface OrgDB {
+export interface OrgDB extends AddonTables {
   runs: RunsTable;
   run_events: RunEventsTable;
   event_claims: EventClaimsTable;
