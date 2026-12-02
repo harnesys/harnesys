@@ -182,20 +182,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
       new RuntimeStateStore(deps.orgId, threadId, runId, { kysely: session.kysely }),
   });
   let sessionFor!: (threadId: string, agentId: string) => Promise<SessionHandle>;
-  const resumeSweep: ApprovalResumeSweep | undefined =
-    deps.approvals && deps.claims && deps.commands
-      ? createApprovalResumeSweep({
-          provider: deps.persistence,
-          orgId: deps.orgId,
-          approvals: deps.approvals,
-          claims: deps.claims,
-          commands: deps.commands,
-          lifecycle: runLifecycle,
-          sessionFor,
-          ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
-          ...(deps.logger === undefined ? {} : { logger: deps.logger }),
-        })
-      : undefined;
+  let resumeSweep: ApprovalResumeSweep | undefined;
   claimer = createRunClaimer({
     lifecycle: runLifecycle,
     engine,
@@ -241,6 +228,21 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   });
 
   sessionFor = createRuntimeSessionFor(deps, runtime, branchSeed, targetCache, threadSessions);
+
+  resumeSweep =
+    deps.approvals && deps.claims && deps.commands
+      ? createApprovalResumeSweep({
+          provider: deps.persistence,
+          orgId: deps.orgId,
+          approvals: deps.approvals,
+          claims: deps.claims,
+          commands: deps.commands,
+          lifecycle: runLifecycle,
+          sessionFor,
+          ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
+          ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+        })
+      : undefined;
 
   const waitTicker = createOrgWaitTicker(deps, session, runLifecycle, runEvents, () =>
     claimer?.kick(),
