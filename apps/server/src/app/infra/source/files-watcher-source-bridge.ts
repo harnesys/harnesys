@@ -36,7 +36,9 @@ export class SourceWatchBridge extends SourceWatchGatePort {
     const count = (this.refs.get(orgId) ?? 0) + 1;
     this.refs.set(orgId, count);
     if (count === 1) {
-      void this.startWatches(orgId);
+      void this.startWatches(orgId).catch((err: unknown) => {
+        trace('source-watch', 'start failed', { orgId, error: eventMessage(err) });
+      });
     }
     return () => this.release(orgId);
   }
@@ -76,9 +78,13 @@ export class SourceWatchBridge extends SourceWatchGatePort {
         });
       }
     }
-    if (this.refs.has(orgId)) {
-      this.stops.set(orgId, stops);
+    if (!this.refs.has(orgId)) {
+      for (const stop of stops.values()) {
+        stop();
+      }
+      return;
     }
+    this.stops.set(orgId, stops);
   }
 
   private release(orgId: string): void {
