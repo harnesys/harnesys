@@ -123,14 +123,16 @@ export class FakeBindings extends BindingsReader {
   constructor(private readonly bindings: Record<string, string[]>) {
     super();
   }
-  override accountsFor(
+  override async accountsFor(
     orgId: string,
     addonId: string,
     connectionId: string,
-  ): Array<{ accountId: string }> {
-    return (this.bindings[`${orgId}:${addonId}:${connectionId}`] ?? []).map((accountId) => ({
-      accountId,
-    }));
+  ): Promise<Array<{ accountId: string }>> {
+    return Promise.resolve(
+      (this.bindings[`${orgId}:${addonId}:${connectionId}`] ?? []).map((accountId) => ({
+        accountId,
+      })),
+    );
   }
 }
 
@@ -212,22 +214,22 @@ export class FakeTriggerRepo extends TriggerInstanceRepositoryPort {
     createdAt: '',
     updatedAt: '',
   };
-  override find(_orgId: string, instanceId: string): TriggerInstanceRow | null {
+  override async find(_orgId: string, instanceId: string): Promise<TriggerInstanceRow | null> {
     return this.row.id === instanceId ? this.row : null;
   }
-  override list(): TriggerInstanceRow[] {
+  override async list(): Promise<TriggerInstanceRow[]> {
     return [this.row];
   }
-  override create(row: TriggerInstanceRow): TriggerInstanceRow {
+  override async create(row: TriggerInstanceRow): Promise<TriggerInstanceRow> {
     return row;
   }
-  override update(): void {}
-  override remove(): void {}
-  override removeAddon(): void {}
-  override recordFire(): boolean {
+  override async update(): Promise<void> {}
+  override async remove(): Promise<void> {}
+  override async removeAddon(): Promise<void> {}
+  override async recordFire(): Promise<boolean> {
     return true;
   }
-  override cleanupFires(): void {}
+  override async cleanupFires(): Promise<void> {}
 }
 
 export class FakeTriggerSink extends TriggerFireSink {

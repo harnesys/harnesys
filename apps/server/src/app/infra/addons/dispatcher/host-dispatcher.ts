@@ -46,7 +46,7 @@ export class HostDispatcher {
   async dispatch(target: DispatchTarget, method: string, params: unknown): Promise<unknown> {
     const spec = this.lookupSpec(method);
     this.assertCurrentGeneration(target, method);
-    const grants = this.readGrants(target);
+    const grants = await this.readGrants(target);
     const controller = new AbortController();
     const ctx = this.buildContext(target, grants, controller);
     const startedAt = this.clock.now();
@@ -81,8 +81,8 @@ export class HostDispatcher {
     }
   }
 
-  private readGrants(target: DispatchTarget): EffectiveGrants {
-    const row = this.orgAddons.find(target.orgId, target.addonId);
+  private async readGrants(target: DispatchTarget): Promise<EffectiveGrants> {
+    const row = await this.orgAddons.find(target.orgId, target.addonId);
     if (!row) {
       throw new AddonError('not_found', { detail: `add-on ${target.addonId} is not enabled` });
     }
@@ -135,6 +135,9 @@ export class HostDispatcher {
     const timeoutMs = configured === undefined ? DEFAULT_TIMEOUT_MS : configured;
     const onOuterAbort = () => controller.abort();
     target.signal?.addEventListener('abort', onOuterAbort, { once: true });
+    if (target.signal?.aborted) {
+      controller.abort();
+    }
     // Local to this invocation (§6.6): concurrent calls must not clear each
     // other's timeout timers.
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined;

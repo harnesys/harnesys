@@ -35,7 +35,7 @@ function account(id: string, kind: string, scopes: string[]): AccountView {
   };
 }
 
-function build(cardinality: 'one' | 'many' = 'many') {
+async function build(cardinality: 'one' | 'many' = 'many') {
   const { pkg } = testManifest({
     connections: [
       {
@@ -50,7 +50,7 @@ function build(cardinality: 'one' | 'many' = 'many') {
   const catalog = new InMemoryCatalog();
   catalog.packages.set(`acme.tool@1.0.0`, pkg);
   const orgAddons = new InMemoryOrgAddons();
-  orgAddons.upsert({
+  await orgAddons.upsert({
     orgId: 'org1',
     addonId: 'acme.tool',
     version: '1.0.0',
@@ -92,36 +92,35 @@ async function run(useCase: SetBindingsUseCase, accountIds: string[], connection
 
 describe('SetBindingsUseCase', () => {
   test('binds accounts matching kind and scopes', async () => {
-    const { useCase, bindings } = build();
+    const { useCase, bindings } = await build();
     await run(useCase, ['a1', 'a2']);
-    expect(bindings.accountsFor('org1', 'acme.tool', 'main').map((row) => row.accountId)).toEqual([
-      'a1',
-      'a2',
-    ]);
+    expect(
+      (await bindings.accountsFor('org1', 'acme.tool', 'main')).map((row) => row.accountId),
+    ).toEqual(['a1', 'a2']);
   });
 
   test('rejects account from another organization', async () => {
-    const { useCase } = build();
+    const { useCase } = await build();
     await expect(run(useCase, ['ghost'])).rejects.toThrow('does not belong');
   });
 
   test('rejects wrong account kind', async () => {
-    const { useCase } = build();
+    const { useCase } = await build();
     await expect(run(useCase, ['a4'])).rejects.toThrow(AddonException);
   });
 
   test('rejects missing scopes', async () => {
-    const { useCase } = build();
+    const { useCase } = await build();
     await expect(run(useCase, ['a3'])).rejects.toThrow('lacks scopes');
   });
 
   test('rejects multiple accounts for one-cardinality connection', async () => {
-    const { useCase } = build('one');
+    const { useCase } = await build('one');
     await expect(run(useCase, ['a1', 'a2'])).rejects.toThrow('binds one account');
   });
 
   test('rejects unknown connection id', async () => {
-    const { useCase } = build();
+    const { useCase } = await build();
     await expect(run(useCase, ['a1'], 'nope')).rejects.toThrow('not declared');
   });
 });

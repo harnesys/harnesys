@@ -54,7 +54,7 @@ describe('HostDispatcher pipeline', () => {
     await expect(dispatcher.dispatch(target(), 'test.echo', { value: 5 })).resolves.toEqual({
       value: 5,
     });
-    repo.updateGrants('org1', 'acme.test', '[]');
+    await repo.updateGrants('org1', 'acme.test', '[]');
     await expect(dispatcher.dispatch(target(), 'test.echo', { value: 5 })).rejects.toMatchObject({
       reason: 'permission_denied',
     });
@@ -259,7 +259,7 @@ describe('HostDispatcher pipeline', () => {
         }),
       ]),
     );
-    repo.setEnabled('org1', 'acme.test', false);
+    await repo.setEnabled('org1', 'acme.test', false);
     await expect(dispatcher.dispatch(target(), 'test.echo', { value: 1 })).rejects.toMatchObject({
       reason: 'unavailable',
     });

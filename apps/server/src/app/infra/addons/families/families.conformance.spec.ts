@@ -67,9 +67,9 @@ describe('family modules conformance', () => {
     }
   });
 
-  test('register then dispose leaves every registry equal to the pre-activate snapshot', () => {
+  test('register then dispose leaves every registry equal to the pre-activate snapshot', async () => {
     const bundle = buildFamilyBundle();
-    const before = snapshotOf(bundle);
+    const before = await snapshotOf(bundle);
     const disposables = [
       bundle.toolPack.register(OWNER, {
         name: 'github',
@@ -127,12 +127,12 @@ describe('family modules conformance', () => {
       bundle.mcp.register(OWNER, { id: 'server', title: 'MCP' }),
       bundle.lsp.register(OWNER, { id: 'lsp', title: 'LSP' }),
     ];
-    const during = snapshotOf(bundle);
+    const during = await snapshotOf(bundle);
     expect(during).not.toBe(before);
     for (const disposable of [...disposables].reverse()) {
       disposable.dispose();
     }
-    expect(snapshotOf(bundle)).toBe(before);
+    expect(await snapshotOf(bundle)).toBe(before);
     for (const disposable of disposables) {
       expect(() => disposable.dispose()).not.toThrow();
     }

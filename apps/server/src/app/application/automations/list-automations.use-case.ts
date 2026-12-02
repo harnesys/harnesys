@@ -10,7 +10,7 @@ export interface ListAutomationsRequest {
 export class ListAutomationsUseCase {
   constructor(private readonly automations: AutomationCatalogPort) {}
 
-  execute(request: ListAutomationsRequest): ListAutomationsResponse {
-    return { items: this.automations.items(request.orgId) };
+  async execute(request: ListAutomationsRequest): Promise<ListAutomationsResponse> {
+    return { items: await this.automations.items(request.orgId) };
   }
 }

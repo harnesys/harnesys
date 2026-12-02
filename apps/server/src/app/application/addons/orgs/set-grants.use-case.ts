@@ -34,7 +34,7 @@ export class SetGrantsUseCase {
   }
 
   async execute(request: SetGrantsRequest): Promise<OrgAddonRow> {
-    const row = requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
+    const row = await requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
     const pkg = requirePackage(this.catalog, request.addonId, row.version);
     const declared = new Set(pkg.manifest.permissions.map((entry) => entry.id));
     const unknown = request.grants
@@ -49,7 +49,7 @@ export class SetGrantsUseCase {
       );
     }
     const digest = grantDigest(pkg.manifest.permissions);
-    this.orgAddons.updateGrants(
+    await this.orgAddons.updateGrants(
       request.orgId,
       request.addonId,
       JSON.stringify(request.grants),
@@ -60,7 +60,12 @@ export class SetGrantsUseCase {
       .filter((entry) => !request.grants.some((grant) => grant.id === entry.id));
     if (revokedMandatory.length > 0 && row.enabled) {
       await this.supervisor.stop(request.orgId, request.addonId, 'permission_revoked');
-      this.orgAddons.updateHealth(request.orgId, request.addonId, 'stopped', 'permission_revoked');
+      await this.orgAddons.updateHealth(
+        request.orgId,
+        request.addonId,
+        'stopped',
+        'permission_revoked',
+      );
     }
     this.events.publish(request.orgId, 'platform:permissions:changed', {
       orgId: request.orgId,

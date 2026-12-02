@@ -40,7 +40,7 @@ describe('hook queue drop-oldest', () => {
 });
 
 function enableOwner(bundle: FamilyBundle): void {
-  bundle.orgAddons.upsert({
+  void bundle.orgAddons.upsert({
     orgId: OWNER.orgId,
     addonId: OWNER.addonId,
     version: OWNER.version,
@@ -56,7 +56,7 @@ function enableOwner(bundle: FamilyBundle): void {
 }
 
 describe('trigger contributor unavailable-state semantics', () => {
-  test('kind disconnected when addon disabled or required connection unbound', () => {
+  test('kind disconnected when addon disabled or required connection unbound', async () => {
     const bundle = buildFamilyBundle();
     enableOwner(bundle);
     const disposable = bundle.trigger.register(OWNER, {
@@ -66,21 +66,21 @@ describe('trigger contributor unavailable-state semantics', () => {
       configFields: [],
       connection: 'github',
     });
-    const addonKinds = bundle.triggerContributor
-      .kinds(OWNER.orgId)
-      .filter((kind) => kind.integrationId !== PLATFORM_TRIGGER_OWNER);
+    const addonKinds = (await bundle.triggerContributor.kinds(OWNER.orgId)).filter(
+      (kind) => kind.integrationId !== PLATFORM_TRIGGER_OWNER,
+    );
     expect(addonKinds).toHaveLength(1);
     expect(addonKinds[0]?.requiresConnection).toBe(true);
     expect(addonKinds[0]?.connected).toBe(false);
     disposable.dispose();
     expect(
-      bundle.triggerContributor
-        .kinds(OWNER.orgId)
-        .filter((kind) => kind.integrationId !== PLATFORM_TRIGGER_OWNER),
+      (await bundle.triggerContributor.kinds(OWNER.orgId)).filter(
+        (kind) => kind.integrationId !== PLATFORM_TRIGGER_OWNER,
+      ),
     ).toHaveLength(0);
   });
 
-  test('kind connected when binding exists and addon enabled', () => {
+  test('kind connected when binding exists and addon enabled', async () => {
     const bundle = buildFamilyBundle();
     enableOwner(bundle);
     bundle.bindings.rows.push(bindingRow('github', 'acc-1'));
@@ -92,9 +92,9 @@ describe('trigger contributor unavailable-state semantics', () => {
       connection: 'github',
     });
     expect(
-      bundle.triggerContributor
-        .kinds(OWNER.orgId)
-        .find((kind) => kind.integrationId === OWNER.addonId)?.connected,
+      (await bundle.triggerContributor.kinds(OWNER.orgId)).find(
+        (kind) => kind.integrationId === OWNER.addonId,
+      )?.connected,
     ).toBe(true);
   });
 });
@@ -134,7 +134,7 @@ describe('job scheduler', () => {
 
   test('catchUp once fires one missed run at registration', async () => {
     const bundle = buildFamilyBundle();
-    bundle.jobState.upsert({
+    await bundle.jobState.upsert({
       orgId: OWNER.orgId,
       addonId: OWNER.addonId,
       jobId: 'sync',
@@ -143,6 +143,7 @@ describe('job scheduler', () => {
       lastStatus: null,
       enabled: true,
     });
+    await bundle.jobScheduler.start();
     bundle.job.register(OWNER, {
       id: 'sync',
       title: 'Sync',
@@ -166,7 +167,9 @@ describe('job scheduler', () => {
     };
     bundle.job.register(OWNER, descriptor);
     await bundle.jobScheduler.fire(OWNER, descriptor);
-    expect(bundle.jobState.find(OWNER.orgId, OWNER.addonId, 'sync')?.lastStatus).toBe('boom');
+    expect((await bundle.jobState.find(OWNER.orgId, OWNER.addonId, 'sync'))?.lastStatus).toBe(
+      'boom',
+    );
   });
 });
 describe('provider event routing (apps-bridge inbound)', () => {

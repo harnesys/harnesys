@@ -50,25 +50,25 @@ export class FakeScriptRuns extends TriggerScriptRunRepositoryPort {
   pending = new Map<string, TriggerScriptPendingPost>();
   deferred = new Map<string, string>();
 
-  record(input: TriggerScriptRunInput): void {
+  async record(input: TriggerScriptRunInput): Promise<void> {
     this.recorded.push(input);
   }
 
-  list(_orgId: string, _instanceId: string, _limit: number): TriggerScriptRunRow[] {
+  async list(_orgId: string, _instanceId: string, _limit: number): Promise<TriggerScriptRunRow[]> {
     return [];
   }
 
-  savePending(input: TriggerScriptPendingPost): void {
+  async savePending(input: TriggerScriptPendingPost): Promise<void> {
     this.pending.set(input.runId, input);
   }
 
-  takePending(_orgId: string, runId: string): TriggerScriptPendingPost | null {
+  async takePending(_orgId: string, runId: string): Promise<TriggerScriptPendingPost | null> {
     const pending = this.pending.get(runId) ?? null;
     this.pending.delete(runId);
     return pending;
   }
 
-  removePendingForInstance(_orgId: string, instanceId: string): void {
+  async removePendingForInstance(_orgId: string, instanceId: string): Promise<void> {
     for (const [runId, pending] of this.pending) {
       if (pending.instanceId === instanceId) {
         this.pending.delete(runId);
@@ -76,15 +76,15 @@ export class FakeScriptRuns extends TriggerScriptRunRepositoryPort {
     }
   }
 
-  saveDeferred(_orgId: string, itemId: string, inputJson: string): void {
+  async saveDeferred(_orgId: string, itemId: string, inputJson: string): Promise<void> {
     this.deferred.set(itemId, inputJson);
   }
 
-  peekDeferred(_orgId: string, itemId: string): string | null {
+  async peekDeferred(_orgId: string, itemId: string): Promise<string | null> {
     return this.deferred.get(itemId) ?? null;
   }
 
-  dropDeferred(_orgId: string, itemId: string): void {
+  async dropDeferred(_orgId: string, itemId: string): Promise<void> {
     this.deferred.delete(itemId);
   }
 }

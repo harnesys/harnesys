@@ -140,21 +140,24 @@ class FakeRepo extends OrgAddonRepositoryPort {
       updatedAt: '',
     };
   }
-  override find(): OrgAddonRow | null {
+  override async find(): Promise<OrgAddonRow | null> {
     return this.row;
   }
-  override list(): OrgAddonRow[] {
+  override async findForUpdate(): Promise<OrgAddonRow | null> {
+    return this.row;
+  }
+  override async list(): Promise<OrgAddonRow[]> {
     return [this.row];
   }
-  override listAll(): OrgAddonRow[] {
+  override async listAll(): Promise<OrgAddonRow[]> {
     return [this.row];
   }
-  override upsert(): void {}
-  override setEnabled(): void {}
-  override updateGrants(): void {}
-  override updateConfig(): void {}
-  override updateHealth(): void {}
-  override remove(): void {}
+  override async upsert(): Promise<void> {}
+  override async setEnabled(): Promise<void> {}
+  override async updateGrants(): Promise<void> {}
+  override async updateConfig(): Promise<void> {}
+  override async updateHealth(): Promise<void> {}
+  override async remove(): Promise<void> {}
 }
 
 function specTarget(): {

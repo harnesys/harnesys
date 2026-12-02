@@ -47,19 +47,19 @@ export interface TriggerScriptPendingPost {
 }
 
 export abstract class TriggerScriptRunRepositoryPort {
-  abstract record(input: TriggerScriptRunInput): void;
+  abstract record(input: TriggerScriptRunInput): Promise<void>;
 
-  abstract list(orgId: string, instanceId: string, limit: number): TriggerScriptRunRow[];
+  abstract list(orgId: string, instanceId: string, limit: number): Promise<TriggerScriptRunRow[]>;
 
-  abstract savePending(input: TriggerScriptPendingPost): void;
+  abstract savePending(input: TriggerScriptPendingPost): Promise<void>;
 
-  abstract takePending(orgId: string, runId: string): TriggerScriptPendingPost | null;
+  abstract takePending(orgId: string, runId: string): Promise<TriggerScriptPendingPost | null>;
 
-  abstract removePendingForInstance(orgId: string, instanceId: string): void;
+  abstract removePendingForInstance(orgId: string, instanceId: string): Promise<void>;
 
-  abstract saveDeferred(orgId: string, itemId: string, inputJson: string): void;
+  abstract saveDeferred(orgId: string, itemId: string, inputJson: string): Promise<void>;
 
-  abstract peekDeferred(orgId: string, itemId: string): string | null;
+  abstract peekDeferred(orgId: string, itemId: string): Promise<string | null>;
 
-  abstract dropDeferred(orgId: string, itemId: string): void;
+  abstract dropDeferred(orgId: string, itemId: string): Promise<void>;
 }

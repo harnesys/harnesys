@@ -25,13 +25,13 @@ export class AddonsOrgJobsController {
   ) {}
 
   @Get()
-  list(
+  async list(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
-  ): { items: AddonJobView[] } {
-    this.assertRow(orgId, addonId);
+  ): Promise<{ items: AddonJobView[] }> {
+    await this.assertRow(orgId, addonId);
     const descriptors = this.descriptorsOf(orgId, addonId);
-    const items = this.jobs.list(orgId, addonId).flatMap((row) => {
+    const items = (await this.jobs.list(orgId, addonId)).flatMap((row) => {
       const descriptor = descriptors.get(row.jobId);
       if (!descriptor) {
         return [];
@@ -58,14 +58,14 @@ export class AddonsOrgJobsController {
 
   @UseGuards(AddonOrgAdminGuard)
   @Patch(':jobId')
-  patch(
+  async patch(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
     @Param('jobId') jobId: string,
     @Body(PatchBodySchema) body: z.infer<typeof PatchBodySchema>,
-  ): void {
-    this.assertRow(orgId, addonId);
-    this.scheduler.patch(orgId, addonId, jobId, body.enabled);
+  ): Promise<void> {
+    await this.assertRow(orgId, addonId);
+    await this.scheduler.patch(orgId, addonId, jobId, body.enabled);
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -75,7 +75,7 @@ export class AddonsOrgJobsController {
     @Param('addonId') addonId: string,
     @Param('jobId') jobId: string,
   ): Promise<{ status: string | null }> {
-    this.assertRow(orgId, addonId);
+    await this.assertRow(orgId, addonId);
     return await this.runJob.execute({ orgId, addonId, jobId });
   }
 
@@ -96,8 +96,8 @@ export class AddonsOrgJobsController {
     return descriptors;
   }
 
-  private assertRow(orgId: string, addonId: string): void {
-    if (!this.orgAddons.find(orgId, addonId)) {
+  private async assertRow(orgId: string, addonId: string): Promise<void> {
+    if (!(await this.orgAddons.find(orgId, addonId))) {
       throw new AddonException('not_found', 404, `Addon is not installed here: ${addonId}`);
     }
   }

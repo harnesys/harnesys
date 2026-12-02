@@ -58,9 +58,9 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     super();
   }
 
-  listKinds(orgId: string): AutomationTriggerKind[] {
+  async listKinds(orgId: string): Promise<AutomationTriggerKind[]> {
     const kinds: AutomationTriggerKind[] = [];
-    for (const row of this.orgAddons.list(orgId)) {
+    for (const row of await this.orgAddons.list(orgId)) {
       if (!row.enabled) {
         continue;
       }
@@ -72,13 +72,14 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     return kinds;
   }
 
-  list(orgId: string): AutomationInstance[] {
-    return this.triggers.list(orgId).map((row) => this.decorate(row));
+  async list(orgId: string): Promise<AutomationInstance[]> {
+    const rows = await this.triggers.list(orgId);
+    return await Promise.all(rows.map((row) => this.decorate(row)));
   }
 
-  get(orgId: string, instanceId: string): AutomationInstance | null {
-    const row = this.triggers.find(orgId, instanceId);
-    return row === null ? null : this.decorate(row);
+  async get(orgId: string, instanceId: string): Promise<AutomationInstance | null> {
+    const row = await this.triggers.find(orgId, instanceId);
+    return row === null ? null : await this.decorate(row);
   }
 
   async create(orgId: string, input: AutomationCreateInput): Promise<AutomationInstance> {
@@ -91,8 +92,8 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     }
     const addonId = input.addonId ?? PLATFORM_TRIGGER_OWNER;
     const kind = input.kind ?? PLATFORM_SUBSCRIPTION_DESCRIPTOR.kind;
-    const descriptor = this.requireDescriptor(orgId, addonId, kind);
-    this.assertConnection(orgId, addonId, descriptor);
+    const descriptor = await this.requireDescriptor(orgId, addonId, kind);
+    await this.assertConnection(orgId, addonId, descriptor);
     const target = normalizeTargetScripts(input.target);
     assertScriptsAllowed(descriptor, target);
     const config = mergeTriggerConfig(descriptor, {}, input.config ?? {});
@@ -108,13 +109,13 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
       actor: { kind: 'system', id: 'automations-pack' },
       actorUserId: null,
     });
-    return this.decorate(created);
+    return await this.decorate(created);
   }
 
   async update(orgId: string, input: AutomationUpdateInput): Promise<AutomationInstance> {
-    const current = this.require(orgId, input.instanceId);
-    const descriptor = this.requireDescriptor(orgId, current.addonId, current.triggerId);
-    this.assertConnection(orgId, current.addonId, descriptor);
+    const current = await this.require(orgId, input.instanceId);
+    const descriptor = await this.requireDescriptor(orgId, current.addonId, current.triggerId);
+    await this.assertConnection(orgId, current.addonId, descriptor);
     const patch: TriggerInstancePatch = {};
     if (input.label !== undefined) {
       patch.label = input.label;
@@ -142,11 +143,11 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
       patch.targetJson = JSON.stringify(target);
     }
     await this.manage.patch(orgId, input.instanceId, patch);
-    return this.decorate(this.require(orgId, input.instanceId));
+    return await this.decorate(await this.require(orgId, input.instanceId));
   }
 
   async setEnabled(orgId: string, instanceId: string, enabled: boolean): Promise<void> {
-    this.require(orgId, instanceId);
+    await this.require(orgId, instanceId);
     if (enabled) {
       await this.manage.enable({ orgId, instanceId });
       return;
@@ -155,7 +156,7 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
   }
 
   async remove(orgId: string, instanceId: string): Promise<void> {
-    this.require(orgId, instanceId);
+    await this.require(orgId, instanceId);
     await this.manage.delete({ orgId, instanceId });
   }
 
@@ -165,8 +166,8 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     actionId: string,
     input?: Record<string, unknown>,
   ): Promise<unknown> {
-    const row = this.require(orgId, instanceId);
-    const descriptor = this.requireDescriptor(orgId, row.addonId, row.triggerId);
+    const row = await this.require(orgId, instanceId);
+    const descriptor = await this.requireDescriptor(orgId, row.addonId, row.triggerId);
     const action = descriptor.actions?.find((entry) => entry.id === actionId);
     if (action === undefined) {
       throw new AddonException(
@@ -195,9 +196,9 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     });
   }
 
-  scriptRuns(orgId: string, instanceId: string, limit: number) {
-    const row = this.require(orgId, instanceId);
-    return this.scriptRunList.execute({
+  async scriptRuns(orgId: string, instanceId: string, limit: number) {
+    const row = await this.require(orgId, instanceId);
+    return await this.scriptRunList.execute({
       orgId,
       addonId: row.addonId,
       instanceId,
@@ -205,18 +206,18 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     });
   }
 
-  override fires(orgId: string, input: AutomationFiresInput): Promise<TriggerFireLogEntry[]> {
-    return Promise.resolve(this.triggers.listFires(orgId, input.instanceId, input.limit ?? 20));
+  override async fires(orgId: string, input: AutomationFiresInput): Promise<TriggerFireLogEntry[]> {
+    return await this.triggers.listFires(orgId, input.instanceId, input.limit ?? 20);
   }
 
-  override events(orgId: string): Promise<EventCatalogEntry[]> {
-    return Promise.resolve(this.eventCatalog.list(orgId));
+  override async events(orgId: string): Promise<EventCatalogEntry[]> {
+    return await this.eventCatalog.list(orgId);
   }
 
   async testScript(orgId: string, instanceId: string, input: AutomationScriptTestInput) {
-    const row = this.require(orgId, instanceId);
+    const row = await this.require(orgId, instanceId);
     const body = TriggerScriptTestRequestSchema.parse(input);
-    return this.scriptTest.execute({
+    return await this.scriptTest.execute({
       orgId,
       addonId: row.addonId,
       instanceId,
@@ -224,23 +225,27 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     });
   }
 
-  private require(orgId: string, instanceId: string): TriggerInstanceRow {
-    const row = this.triggers.find(orgId, instanceId);
+  private async require(orgId: string, instanceId: string): Promise<TriggerInstanceRow> {
+    const row = await this.triggers.find(orgId, instanceId);
     if (row === null) {
       throw new AddonException('not_found', 404, `Trigger instance not found: ${instanceId}`);
     }
     return row;
   }
 
-  private requireDescriptor(orgId: string, addonId: string, kind: string): TriggerDescriptor {
+  private async requireDescriptor(
+    orgId: string,
+    addonId: string,
+    kind: string,
+  ): Promise<TriggerDescriptor> {
     if (addonId === PLATFORM_TRIGGER_OWNER) {
       return platformSubscriptionDescriptor(kind);
     }
-    const installed = this.orgAddons.find(orgId, addonId);
+    const installed = await this.orgAddons.find(orgId, addonId);
     if (installed === null || !installed.enabled) {
       throw new AddonException('not_found', 404, `Addon is not enabled: ${addonId}`);
     }
-    const descriptor = this.findDescriptor(orgId, addonId, kind);
+    const descriptor = await this.findDescriptor(orgId, addonId, kind);
     if (descriptor === null) {
       throw new AddonException(
         'not_found',
@@ -251,13 +256,17 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     return descriptor;
   }
 
-  private findDescriptor(orgId: string, addonId: string, kind: string): TriggerDescriptor | null {
+  private async findDescriptor(
+    orgId: string,
+    addonId: string,
+    kind: string,
+  ): Promise<TriggerDescriptor | null> {
     if (addonId === PLATFORM_TRIGGER_OWNER) {
       return kind === PLATFORM_SUBSCRIPTION_DESCRIPTOR.kind
         ? PLATFORM_SUBSCRIPTION_DESCRIPTOR
         : null;
     }
-    const installed = this.orgAddons.find(orgId, addonId);
+    const installed = await this.orgAddons.find(orgId, addonId);
     if (installed === null) {
       return null;
     }
@@ -266,18 +275,22 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     );
   }
 
-  private decorate(row: TriggerInstanceRow): AutomationInstance {
+  private async decorate(row: TriggerInstanceRow): Promise<AutomationInstance> {
     const instance = toInstance(row);
-    const descriptor = this.findDescriptor(row.orgId, row.addonId, row.triggerId);
+    const descriptor = await this.findDescriptor(row.orgId, row.addonId, row.triggerId);
     const actions = descriptor === null ? [] : actionsOf(descriptor);
     return actions.length === 0 ? instance : { ...instance, actions };
   }
 
-  private assertConnection(orgId: string, addonId: string, descriptor: TriggerDescriptor): void {
+  private async assertConnection(
+    orgId: string,
+    addonId: string,
+    descriptor: TriggerDescriptor,
+  ): Promise<void> {
     if (descriptor.connection === undefined) {
       return;
     }
-    const accounts = this.bindings.accountsFor(orgId, addonId, descriptor.connection);
+    const accounts = await this.bindings.accountsFor(orgId, addonId, descriptor.connection);
     if (accounts.length === 0) {
       throw new AddonException(
         'invalid_params',

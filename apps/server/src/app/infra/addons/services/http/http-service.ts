@@ -130,7 +130,7 @@ export class HttpHostService implements HostServiceModule {
         detail: `permission 'accounts.use' covering connection '${auth.connection}' is required for http.fetch auth`,
       });
     }
-    const rows = this.bindings.accountsFor(ctx.orgId, ctx.addonId, auth.connection);
+    const rows = await this.bindings.accountsFor(ctx.orgId, ctx.addonId, auth.connection);
     const accountId = resolveBoundAccountId(rows, auth.accountId);
     const { credentials } = await this.accounts.access(ctx.orgId, accountId);
     return credentials;
@@ -191,7 +191,7 @@ export class HttpHostService implements HostServiceModule {
       return;
     }
     try {
-      const rows = this.bindings.accountsFor(ctx.orgId, ctx.addonId, auth.connection);
+      const rows = await this.bindings.accountsFor(ctx.orgId, ctx.addonId, auth.connection);
       const accountId = resolveBoundAccountId(rows, auth.accountId);
       await this.accounts.report(
         ctx.orgId,

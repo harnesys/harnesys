@@ -62,11 +62,13 @@ export class AddonsOrgTriggersController {
     private readonly testScript: TestTriggerScriptUseCase,
   ) {}
   @Get()
-  list(
+  async list(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
-  ): { items: TriggerInstanceView[] } {
-    return { items: this.instances.list(orgId, addonId).map((row) => this.viewOf(row)) };
+  ): Promise<{ items: TriggerInstanceView[] }> {
+    return {
+      items: (await this.instances.list(orgId, addonId)).map((row) => this.viewOf(row)),
+    };
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -101,7 +103,7 @@ export class AddonsOrgTriggersController {
     @Body(PatchBodySchema) body: z.infer<typeof PatchBodySchema>,
   ): Promise<TriggerInstanceView> {
     if (addonId !== PLATFORM_TRIGGER_OWNER) {
-      this.assertRow(orgId, addonId);
+      await this.assertRow(orgId, addonId);
     }
     const patch: TriggerInstancePatch = {};
     if (body.label !== undefined) {
@@ -120,7 +122,7 @@ export class AddonsOrgTriggersController {
       patch.enabled = body.enabled;
     }
     await this.manage.patch(orgId, tid, patch);
-    const row = this.instances.find(orgId, tid);
+    const row = await this.instances.find(orgId, tid);
     if (!row) {
       throw new AddonException('not_found', 404, `Trigger instance not found: ${tid}`);
     }
@@ -147,51 +149,60 @@ export class AddonsOrgTriggersController {
 
   @UseGuards(AddonOrgAdminGuard)
   @Get(':tid/script-runs')
-  scriptRuns(
+  async scriptRuns(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
     @Param('tid') tid: string,
     @Query(TriggerPageQuerySchema) query: z.infer<typeof TriggerPageQuerySchema>,
-  ): TriggerScriptRunList {
+  ): Promise<TriggerScriptRunList> {
     if (addonId !== PLATFORM_TRIGGER_OWNER) {
-      this.assertRow(orgId, addonId);
+      await this.assertRow(orgId, addonId);
     }
-    return this.scriptRunList.execute({ orgId, addonId, instanceId: tid, limit: query.limit });
+    return await this.scriptRunList.execute({
+      orgId,
+      addonId,
+      instanceId: tid,
+      limit: query.limit,
+    });
   }
 
   @Get(':tid/fires')
-  fires(
+  async fires(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
     @Param('tid') tid: string,
     @Query(TriggerPageQuerySchema) query: z.infer<typeof TriggerPageQuerySchema>,
-  ): TriggerFireListResponse {
-    this.assertInstanceOwner(orgId, addonId, tid);
-    return { items: this.instances.listFires(orgId, tid, query.limit) };
+  ): Promise<TriggerFireListResponse> {
+    await this.assertInstanceOwner(orgId, addonId, tid);
+    return { items: await this.instances.listFires(orgId, tid, query.limit) };
   }
 
   @UseGuards(AddonOrgAdminGuard)
   @Post(':tid/scripts/test')
-  testScriptRoute(
+  async testScriptRoute(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
     @Param('tid') tid: string,
     @Body(TriggerScriptTestRequestSchema) body: z.infer<typeof TriggerScriptTestRequestSchema>,
   ) {
     if (addonId !== PLATFORM_TRIGGER_OWNER) {
-      this.assertRow(orgId, addonId);
+      await this.assertRow(orgId, addonId);
     }
-    return this.testScript.execute({ orgId, addonId, instanceId: tid, body });
+    return await this.testScript.execute({ orgId, addonId, instanceId: tid, body });
   }
 
-  private assertRow(orgId: string, addonId: string): void {
-    if (!this.orgAddons.find(orgId, addonId)) {
+  private async assertRow(orgId: string, addonId: string): Promise<void> {
+    if (!(await this.orgAddons.find(orgId, addonId))) {
       throw new AddonException('not_found', 404, `Addon is not installed here: ${addonId}`);
     }
   }
 
-  private assertInstanceOwner(orgId: string, addonId: string, instanceId: string): void {
-    const row = this.instances.find(orgId, instanceId);
+  private async assertInstanceOwner(
+    orgId: string,
+    addonId: string,
+    instanceId: string,
+  ): Promise<void> {
+    const row = await this.instances.find(orgId, instanceId);
     if (row === null || row.addonId !== addonId) {
       throw new AddonException('not_found', 404, `Trigger instance not found: ${instanceId}`);
     }

@@ -94,14 +94,16 @@ describe('AddonPackageStoreAdapter', () => {
     const plan = await builtin.stage({ source: 'harnesys.test-addon' });
     store.install(installRequest(plan, { trust: 'local', source: 'dev' }));
     const pinned = new FakeOrgAddons([pinRow('org-1', 'harnesys.test-addon', '1.0.0')]);
-    expect(new AddonPackagePruner(store, pinned, layout).prune(['org-1'])).toEqual([]);
+    expect(await new AddonPackagePruner(store, pinned, layout).prune(['org-1'])).toEqual([]);
     expect(store.find('harnesys.test-addon', '1.0.0')).toBeDefined();
-    const removed = new AddonPackagePruner(store, new FakeOrgAddons([]), layout).prune(['org-1']);
+    const removed = await new AddonPackagePruner(store, new FakeOrgAddons([]), layout).prune([
+      'org-1',
+    ]);
     expect(removed.join(',')).toContain('harnesys.test-addon@1.0.0');
     expect(store.readLock().entries.length).toBe(0);
   });
 
-  test('prune removes stale version dirs missing from the lock but keeps pinned orphans', () => {
+  test('prune removes stale version dirs missing from the lock but keeps pinned orphans', async () => {
     const home = layout.home();
     const staleDir = addonPackageDir(home, 'harnesys.stale-addon', '0.9.0');
     mkdirSync(staleDir, { recursive: true });
@@ -110,7 +112,7 @@ describe('AddonPackageStoreAdapter', () => {
     mkdirSync(orphanPinnedDir, { recursive: true });
     writeFileSync(join(orphanPinnedDir, 'leftover.txt'), 'orphan');
     const pinned = new FakeOrgAddons([pinRow('org-1', 'harnesys.orphan-addon', '0.1.0')]);
-    const removed = new AddonPackagePruner(store, pinned, layout).prune(['org-1']);
+    const removed = await new AddonPackagePruner(store, pinned, layout).prune(['org-1']);
     expect(removed).toContain('harnesys.stale-addon@0.9.0');
     expect(existsSync(staleDir)).toBe(false);
     expect(existsSync(join(addonsHomeDir(home), 'harnesys.stale-addon'))).toBe(false);
@@ -190,27 +192,30 @@ class FakeOrgAddons extends OrgAddonRepositoryPort {
     super();
   }
 
-  override list(orgId: string): OrgAddonRow[] {
+  override async list(orgId: string): Promise<OrgAddonRow[]> {
     return this.rows.filter((row) => row.orgId === orgId);
   }
 
-  override listAll(): OrgAddonRow[] {
+  override async listAll(): Promise<OrgAddonRow[]> {
     return this.rows;
   }
 
-  override find(): OrgAddonRow | null {
+  override async find(): Promise<OrgAddonRow | null> {
+    return null;
+  }
+  override async findForUpdate(): Promise<OrgAddonRow | null> {
     return null;
   }
 
-  override upsert(): void {}
+  override async upsert(): Promise<void> {}
 
-  override setEnabled(): void {}
+  override async setEnabled(): Promise<void> {}
 
-  override updateGrants(): void {}
+  override async updateGrants(): Promise<void> {}
 
-  override updateConfig(): void {}
+  override async updateConfig(): Promise<void> {}
 
-  override updateHealth(): void {}
+  override async updateHealth(): Promise<void> {}
 
-  override remove(): void {}
+  override async remove(): Promise<void> {}
 }

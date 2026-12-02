@@ -10,22 +10,22 @@ import {
 } from './event-trigger.engine.fixtures.ts';
 
 describe('EventTriggerEngine.rescan', () => {
-  test('diff-subscribes bus patterns on rescan', () => {
+  test('diff-subscribes bus patterns on rescan', async () => {
     const { engine, bus, instances } = fixture();
     instances.rows.set(`${ORG}/i1`, platformRow('platform:issues:*'));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(bus.subs.has(`${ORG}::platform:issues:*`)).toBe(true);
     expect(bus.subscribeCount).toBe(1);
     instances.rows.set(`${ORG}/i1`, platformRow('platform:runs:failed'));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(bus.subs.has(`${ORG}::platform:issues:*`)).toBe(false);
     expect(bus.subs.has(`${ORG}::platform:runs:failed`)).toBe(true);
     expect(bus.subscribeCount).toBe(2);
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(bus.subscribeCount).toBe(2);
   });
 
-  test('skips disabled instances, foreign platform kinds, and broken configs', () => {
+  test('skips disabled instances, foreign platform kinds, and broken configs', async () => {
     const { engine, bus, instances } = fixture();
     instances.rows.set(
       `${ORG}/i1`,
@@ -36,11 +36,11 @@ describe('EventTriggerEngine.rescan', () => {
       instanceRow({ id: 'i2', triggerId: 'other', configJson: '{"events":"a:b:c"}' }),
     );
     instances.rows.set(`${ORG}/i3`, instanceRow({ id: 'i3', configJson: 'nope' }));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(bus.subs.size).toBe(0);
   });
 
-  test('subscribes addon source kinds via descriptor pattern and patternField', () => {
+  test('subscribes addon source kinds via descriptor pattern and patternField', async () => {
     const { engine, bus, fires, instances, contributor } = fixture();
     instances.rows.set(
       `${ORG}/a1`,
@@ -65,7 +65,7 @@ describe('EventTriggerEngine.rescan', () => {
     );
     contributor.add(owner('acme.blog'), triggerKind('post', { patternField: 'events' }));
     contributor.add(owner('acme.plain'), triggerKind('kind'));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(bus.subs.has(`${ORG}::acme.feed:entries:created`)).toBe(true);
     expect(bus.subs.has(`${ORG}::acme.blog:posts:new`)).toBe(true);
     expect(bus.subs.has(`${ORG}::acme.plain:kind`)).toBe(false);
@@ -73,41 +73,42 @@ describe('EventTriggerEngine.rescan', () => {
     expect(fires.inputs.map((input) => input.instanceId)).toEqual(['a1']);
   });
 
-  test('deactivating an addon kind drops its subscription on change frame', () => {
+  test('deactivating an addon kind drops its subscription on change frame', async () => {
     const { engine, bus, contributor, instances, registry } = fixture();
     instances.rows.set(
       `${ORG}/a1`,
       instanceRow({ id: 'a1', addonId: 'acme.feed', triggerId: 'feed' }),
     );
     contributor.add(owner('acme.feed'), triggerKind('feed', { pattern: 'acme.feed:e:c' }));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(bus.subs.size).toBe(1);
     contributor.removeOwner(owner('acme.feed'));
     registry.change(ORG, 'trigger', 'deactivated');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(bus.subs.size).toBe(0);
   });
 
-  test('registers the bare platform subscription kind without package or connection', () => {
+  test('registers the bare platform subscription kind without package or connection', async () => {
     const { engine, contributor } = fixture();
-    engine.rescan(ORG);
-    const kinds = contributor.kinds(ORG);
+    await engine.rescan(ORG);
+    const kinds = await contributor.kinds(ORG);
     const subscription = kinds.find((kind) => kind.kind === 'subscription');
     expect(subscription).toBeDefined();
     expect(subscription?.connected).toBe(true);
     expect(subscription?.requiresConnection).toBe(false);
   });
 
-  test('lists platform instances with bare kind', () => {
+  test('lists platform instances with bare kind', async () => {
     const { engine, contributor, instances } = fixture();
     instances.rows.set(`${ORG}/i1`, platformRow('platform:issues:*'));
-    engine.rescan(ORG);
-    const items = contributor.items(ORG);
+    await engine.rescan(ORG);
+    const items = await contributor.items(ORG);
     expect(items.map((item) => [item.kind, item.id])).toEqual([['subscription', 'i1']]);
   });
 });
 
 describe('EventTriggerEngine.onEvent', () => {
-  test('applies equality, membership, and glob filters', () => {
+  test('applies equality, membership, and glob filters', async () => {
     const { engine, bus, fires, instances } = fixture();
     instances.rows.set(
       `${ORG}/eq`,
@@ -132,7 +133,7 @@ describe('EventTriggerEngine.onEvent', () => {
           '{"events":"platform:issues:*","filters":"{\\"file.path\\": {\\"glob\\": \\"src/*.ts\\"}}"}',
       }),
     );
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     bus.emit(ORG, envelope('platform:issues:changed', { issue: { id: 'i-9' } }));
     bus.emit(ORG, envelope('platform:issues:changed', { issue: { id: 'i-1' } }));
     bus.emit(ORG, envelope('platform:issues:changed', { change: 'closed' }));
@@ -142,23 +143,23 @@ describe('EventTriggerEngine.onEvent', () => {
     expect(fires.inputs.map((input) => input.instanceId)).toEqual(['eq', 'in', 'glob']);
   });
 
-  test('invalid filters JSON matches nothing and does not throw', () => {
+  test('invalid filters JSON matches nothing and does not throw', async () => {
     const { engine, bus, fires, instances } = fixture();
     instances.rows.set(`${ORG}/i1`, platformRow('platform:issues:*', 'not-json'));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(() => bus.emit(ORG, envelope('platform:issues:changed', {}))).not.toThrow();
     expect(fires.inputs).toEqual([]);
   });
 
-  test('one fire per instance across multiple matching patterns', () => {
+  test('one fire per instance across multiple matching patterns', async () => {
     const { engine, bus, fires, instances } = fixture();
     instances.rows.set(`${ORG}/i1`, platformRow('platform:issues:*, platform:issues:changed'));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     bus.emit(ORG, envelope('platform:issues:changed', {}));
     expect(fires.inputs).toHaveLength(1);
   });
 
-  test('runKey uses declared dedup fields, occurrence, and fallbacks', () => {
+  test('runKey uses declared dedup fields, occurrence, and fallbacks', async () => {
     const { engine, bus, catalog, fires, instances } = fixture();
     catalog.entries = [
       { name: 'platform:runs:failed', source: 'platform', dedup: { fields: ['runId'] } },
@@ -173,7 +174,7 @@ describe('EventTriggerEngine.onEvent', () => {
       `${ORG}/i1`,
       platformRow('platform:runs:failed, platform:sources:changed, platform:approvals:decided'),
     );
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     bus.emit(ORG, envelope('platform:runs:failed', { runId: 'r-1' }, '2026-01-01T00:00:00.000Z'));
     bus.emit(ORG, envelope('platform:runs:failed', { runId: 'r-1' }, '2026-01-01T00:05:00.000Z'));
     bus.emit(ORG, envelope('platform:runs:failed', { runId: 'r-2' }, '2026-01-01T00:05:00.000Z'));
@@ -199,10 +200,10 @@ describe('EventTriggerEngine.onEvent', () => {
     ]);
   });
 
-  test('maps title, text, and flattened scalar fields from the payload', () => {
+  test('maps title, text, and flattened scalar fields from the payload', async () => {
     const { engine, bus, fires, instances } = fixture();
     instances.rows.set(`${ORG}/i1`, platformRow('platform:issues:changed'));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     bus.emit(
       ORG,
       envelope('platform:issues:changed', {
@@ -226,21 +227,21 @@ describe('EventTriggerEngine.onEvent', () => {
 });
 
 describe('EventTriggerEngine.watch gate', () => {
-  test('acquires while a source pattern is active and releases when it goes away', () => {
+  test('acquires while a source pattern is active and releases when it goes away', async () => {
     const { engine, gate, instances } = fixture();
     instances.rows.set(`${ORG}/i1`, platformRow('platform:runs:failed'));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(gate.acquires).toEqual([]);
     instances.rows.set(`${ORG}/i1`, platformRow('platform:sources:*'));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(gate.acquires).toEqual([ORG]);
     expect(gate.releases).toBe(0);
     instances.rows.set(`${ORG}/i1`, platformRow('platform:runs:failed'));
-    engine.rescan(ORG);
+    await engine.rescan(ORG);
     expect(gate.releases).toBe(1);
   });
 
-  test('boot scan subscribes existing orgs and automation frames trigger rescan', () => {
+  test('boot scan subscribes existing orgs and automation frames trigger rescan', async () => {
     const { automation, bus, contributor, instances, orgs, engine } = fixture();
     orgs.upsert({ orgId: 'org-a', name: 'Org A', description: '', role: 'relay' });
     orgs.upsert({ orgId: 'org-b', name: 'Org B', description: '', role: 'relay' });
@@ -252,15 +253,20 @@ describe('EventTriggerEngine.watch gate', () => {
         configJson: '{"events":"platform:threads:created"}',
       }),
     );
-    engine.onModuleInit();
+    await engine.onModuleInit();
     expect(bus.subs.has('org-a::platform:threads:created')).toBe(true);
-    expect(contributor.kinds('org-a').some((kind) => kind.kind === 'subscription')).toBe(true);
-    expect(contributor.kinds('org-b').some((kind) => kind.kind === 'subscription')).toBe(true);
+    expect((await contributor.kinds('org-a')).some((kind) => kind.kind === 'subscription')).toBe(
+      true,
+    );
+    expect((await contributor.kinds('org-b')).some((kind) => kind.kind === 'subscription')).toBe(
+      true,
+    );
     instances.rows.set(
       'org-a/s1',
       instanceRow({ orgId: 'org-a', id: 's1', configJson: '{"events":"platform:issues:*"}' }),
     );
     automation.frame('org-a');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(bus.subs.has('org-a::platform:issues:*')).toBe(true);
     engine.onModuleDestroy();
     expect(bus.subs.size).toBe(0);

@@ -13,14 +13,14 @@ import { SetGrantsUseCase } from './set-grants.use-case.ts';
 
 const ACTOR = { kind: 'user' as const, id: 'admin' };
 
-function build() {
+async function build() {
   const { pkg } = testManifest({
     permissions: [{ id: 'http.fetch', reason: 'network' }],
   });
   const catalog = new InMemoryCatalog();
   catalog.packages.set(`acme.tool@1.0.0`, pkg);
   const orgAddons = new InMemoryOrgAddons();
-  orgAddons.upsert({
+  await orgAddons.upsert({
     orgId: 'org1',
     addonId: 'acme.tool',
     version: '1.0.0',
@@ -56,7 +56,7 @@ function build() {
 
 describe('SetGrantsUseCase', () => {
   test('stores grants and digest', async () => {
-    const { setGrants, orgAddons } = build();
+    const { setGrants, orgAddons } = await build();
     const row = await setGrants.execute({
       orgId: 'org1',
       addonId: 'acme.tool',
@@ -66,11 +66,11 @@ describe('SetGrantsUseCase', () => {
     expect(JSON.parse(row.grantsJson)).toEqual([
       { id: 'http.fetch', scope: { hosts: ['api.acme.dev'] } },
     ]);
-    expect(orgAddons.find('org1', 'acme.tool')?.grantsDigest).toBe(row.grantsDigest);
+    expect((await orgAddons.find('org1', 'acme.tool'))?.grantsDigest).toBe(row.grantsDigest);
   });
 
   test('rejects grants not declared by the version', async () => {
-    const { setGrants } = build();
+    const { setGrants } = await build();
     await expect(
       setGrants.execute({
         orgId: 'org1',
@@ -82,7 +82,7 @@ describe('SetGrantsUseCase', () => {
   });
 
   test('revoking a mandatory permission stops the addon with permission_revoked', async () => {
-    const { setGrants, supervisor, orgAddons, events } = build();
+    const { setGrants, supervisor, orgAddons, events } = await build();
     await setGrants.execute({
       orgId: 'org1',
       addonId: 'acme.tool',
@@ -90,7 +90,7 @@ describe('SetGrantsUseCase', () => {
       actor: ACTOR,
     });
     expect(supervisor.stopped).toContain('org1/acme.tool');
-    expect(orgAddons.find('org1', 'acme.tool')?.lastError).toBe('permission_revoked');
+    expect((await orgAddons.find('org1', 'acme.tool'))?.lastError).toBe('permission_revoked');
     expect(events.published.some((entry) => entry.name === 'platform:permissions:changed')).toBe(
       true,
     );

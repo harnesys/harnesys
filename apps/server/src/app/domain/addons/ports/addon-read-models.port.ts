@@ -17,5 +17,5 @@ export abstract class AddonDataExportPort {
 }
 
 export abstract class AddonConfigReadPort {
-  abstract values(orgId: string, addonId: string): Record<string, unknown>;
+  abstract values(orgId: string, addonId: string): Promise<Record<string, unknown>>;
 }

@@ -1,46 +1,75 @@
 import { Injectable } from '@harnesys/brix';
 import type { AddonTransportBindingRow } from '../../domain/addons/ports/transport-binding-repository.port.ts';
 import { AddonTransportBindingRepositoryPort } from '../../domain/addons/ports/transport-binding-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { AddonTransportBindingStore } from './addon-transport-binding.store.ts';
-import { openOrgSqlite } from './org-sqlite-session.ts';
+import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
 export class AddonTransportBindingRepositoryAdapter extends AddonTransportBindingRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  override find(
+  override async find(
     orgId: string,
     addonId: string,
     provider: string,
     externalChatId: string,
-  ): AddonTransportBindingRow | null {
-    return this.withStore(orgId, (store) => store.find(orgId, addonId, provider, externalChatId));
+  ): Promise<AddonTransportBindingRow | null> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTransportBindingStore(readExecutorFor(orgId, session)).find(
+      orgId,
+      addonId,
+      provider,
+      externalChatId,
+    );
   }
 
-  override findByThread(orgId: string, threadId: string): AddonTransportBindingRow[] {
-    return this.withStore(orgId, (store) => store.findByThread(orgId, threadId));
+  override async findByThread(
+    orgId: string,
+    threadId: string,
+  ): Promise<AddonTransportBindingRow[]> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTransportBindingStore(readExecutorFor(orgId, session)).findByThread(
+      orgId,
+      threadId,
+    );
   }
 
-  override listByAddon(orgId: string, addonId: string): AddonTransportBindingRow[] {
-    return this.withStore(orgId, (store) => store.listByAddon(orgId, addonId));
+  override async listByAddon(orgId: string, addonId: string): Promise<AddonTransportBindingRow[]> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTransportBindingStore(readExecutorFor(orgId, session)).listByAddon(
+      orgId,
+      addonId,
+    );
   }
 
-  override add(row: AddonTransportBindingRow): void {
-    this.withStore(row.orgId, (store) => store.add(row));
+  override async add(row: AddonTransportBindingRow): Promise<void> {
+    const session = await this.provider.openOrg(row.orgId);
+    await new AddonTransportBindingStore(writeExecutorFor(row.orgId, session)).add(row);
   }
 
-  override remove(orgId: string, addonId: string, provider: string, externalChatId: string): void {
-    this.withStore(orgId, (store) => store.remove(orgId, addonId, provider, externalChatId));
+  override async remove(
+    orgId: string,
+    addonId: string,
+    provider: string,
+    externalChatId: string,
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonTransportBindingStore(writeExecutorFor(orgId, session)).remove(
+      orgId,
+      addonId,
+      provider,
+      externalChatId,
+    );
   }
 
-  override removeAddon(orgId: string, addonId: string): void {
-    this.withStore(orgId, (store) => store.removeAddon(orgId, addonId));
-  }
-
-  private withStore<T>(orgId: string, fn: (store: AddonTransportBindingStore) => T): T {
-    return fn(new AddonTransportBindingStore(openOrgSqlite(this.layout, orgId).sqlite));
+  override async removeAddon(orgId: string, addonId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonTransportBindingStore(writeExecutorFor(orgId, session)).removeAddon(
+      orgId,
+      addonId,
+    );
   }
 }

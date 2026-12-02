@@ -38,7 +38,7 @@ export class RollbackAddonUseCase {
   }
 
   async execute(request: RollbackAddonRequest): Promise<OrgAddonRow> {
-    const row = requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
+    const row = await requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
     if (row.version === request.version) {
       return row;
     }
@@ -59,14 +59,14 @@ export class RollbackAddonUseCase {
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.orgAddons.updateHealth(request.orgId, request.addonId, 'failed', message);
+      await this.orgAddons.updateHealth(request.orgId, request.addonId, 'failed', message);
       throw error;
     }
     try {
       this.registry.swap(oldOwner, newOwner, target.manifest);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.orgAddons.updateHealth(request.orgId, request.addonId, 'failed', message);
+      await this.orgAddons.updateHealth(request.orgId, request.addonId, 'failed', message);
       throw error;
     }
     const updated: OrgAddonRow = {
@@ -77,7 +77,7 @@ export class RollbackAddonUseCase {
       lastError: null,
       updatedAt: new Date().toISOString(),
     };
-    this.orgAddons.upsert(updated);
+    await this.orgAddons.upsert(updated);
     if (wasRunning) {
       try {
         await this.supervisor.ensureRunning(request.orgId, request.addonId, 'rollback');
@@ -121,7 +121,7 @@ export class RollbackAddonUseCase {
         'registry swap back to the previous version failed',
       );
     }
-    this.orgAddons.updateHealth(request.orgId, request.addonId, 'failed', message);
+    await this.orgAddons.updateHealth(request.orgId, request.addonId, 'failed', message);
     try {
       await this.supervisor.ensureRunning(request.orgId, request.addonId, 'rollback-restore');
     } catch (restartError) {

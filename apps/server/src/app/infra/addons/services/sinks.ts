@@ -79,7 +79,11 @@ export interface BoundAccountRef {
 }
 
 export abstract class BindingsReader {
-  abstract accountsFor(orgId: string, addonId: string, connectionId: string): BoundAccountRef[];
+  abstract accountsFor(
+    orgId: string,
+    addonId: string,
+    connectionId: string,
+  ): Promise<BoundAccountRef[]>;
 }
 
 export interface TriggerFireInput {

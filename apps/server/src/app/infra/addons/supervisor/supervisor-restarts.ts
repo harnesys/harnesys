@@ -45,7 +45,9 @@ export class SupervisorRestartPolicy {
     this.clearIdleTimer(key);
     const timer = this.timers.setTimeout(() => {
       this.idleTimers.delete(key);
-      this.idleCheck(orgId, addonId);
+      void this.idleCheck(orgId, addonId).catch((error: unknown) => {
+        this.logger.warn({ orgId, addonId, error: String(error) }, 'idle check failed');
+      });
     }, this.settings.config.idleTimeoutMs);
     this.idleTimers.set(key, timer);
   }
@@ -64,7 +66,7 @@ export class SupervisorRestartPolicy {
     return breaker;
   }
 
-  scheduleRestart(orgId: string, addonId: string, reason: string): void {
+  async scheduleRestart(orgId: string, addonId: string, reason: string): Promise<void> {
     const key = `${orgId}/${addonId}`;
     const restarts = this.registry.get(orgId, addonId)?.restarts ?? 1;
     const delay = backoffDelayMs(
@@ -72,7 +74,7 @@ export class SupervisorRestartPolicy {
       this.settings.config.backoffInitialMs,
       this.settings.config.backoffMaxMs,
     );
-    if (!this.hooks.reasonsToLive.hasReason(orgId, addonId)) {
+    if (!(await this.hooks.reasonsToLive.hasReason(orgId, addonId))) {
       this.logger.info(
         { orgId, addonId, reason },
         'no reason to live, waiting for next ensureRunning',
@@ -90,12 +92,12 @@ export class SupervisorRestartPolicy {
     this.backoffTimers.set(key, timer);
   }
 
-  private idleCheck(orgId: string, addonId: string): void {
+  private async idleCheck(orgId: string, addonId: string): Promise<void> {
     const runtime = this.runtimes.get(`${orgId}/${addonId}`);
     if (!runtime || runtime.isStopped) {
       return;
     }
-    if (this.hooks.reasonsToLive.hasReason(orgId, addonId) || runtime.inFlightCalls > 0) {
+    if ((await this.hooks.reasonsToLive.hasReason(orgId, addonId)) || runtime.inFlightCalls > 0) {
       this.resetIdleTimer(orgId, addonId);
       return;
     }

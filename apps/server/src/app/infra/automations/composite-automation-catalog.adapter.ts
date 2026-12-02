@@ -9,11 +9,11 @@ export class CompositeAutomationCatalogAdapter extends AutomationCatalogPort {
     super();
   }
 
-  override items(orgId: string): AutomationItem[] {
+  override async items(orgId: string): Promise<AutomationItem[]> {
     const seen = new Set<string>();
     const items: AutomationItem[] = [];
     for (const contributor of this.contributors.contributors) {
-      for (const item of contributor.items(orgId)) {
+      for (const item of await contributor.items(orgId)) {
         if (seen.has(item.id)) {
           continue;
         }
@@ -24,11 +24,11 @@ export class CompositeAutomationCatalogAdapter extends AutomationCatalogPort {
     return items;
   }
 
-  override kinds(orgId: string): AutomationKind[] {
+  override async kinds(orgId: string): Promise<AutomationKind[]> {
     const seen = new Set<string>();
     const kinds: AutomationKind[] = [];
     for (const contributor of this.contributors.contributors) {
-      for (const kind of contributor.kinds(orgId)) {
+      for (const kind of await contributor.kinds(orgId)) {
         if (seen.has(kind.kind)) {
           continue;
         }

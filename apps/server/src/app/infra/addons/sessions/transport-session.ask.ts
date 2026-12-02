@@ -59,7 +59,7 @@ export class TransportSessionAsk {
           { timeoutMs: CALL_TIMEOUT_MS } satisfies AddonCallOptions,
         );
         if (sent.messageId !== undefined) {
-          this.repo.rememberOutbound(orgId, binding.addonId, sent.messageId);
+          await this.repo.rememberOutbound(orgId, binding.addonId, sent.messageId);
         }
       } catch (error) {
         this.logger.warn(
@@ -75,7 +75,7 @@ export class TransportSessionAsk {
       session.row.askId = approval.interruptId;
       session.row.askOptionsJson = JSON.stringify(options);
       session.row.updatedAt = new Date().toISOString();
-      this.repo.patch(orgId, binding.threadId, runId, binding.addonId, {
+      await this.repo.patch(orgId, binding.threadId, runId, binding.addonId, {
         status: 'parked',
         askId: approval.interruptId,
         askOptionsJson: session.row.askOptionsJson,
@@ -85,7 +85,7 @@ export class TransportSessionAsk {
   }
 
   async tryAnswer(reply: TransportAskReply): Promise<boolean> {
-    const row = this.repo.findParked(reply.orgId, reply.addonId, reply.channel);
+    const row = await this.repo.findParked(reply.orgId, reply.addonId, reply.channel);
     if (row === null || row.askId === null) {
       return false;
     }
@@ -116,7 +116,7 @@ export class TransportSessionAsk {
       );
       return false;
     }
-    this.repo.patch(row.orgId, row.threadId, row.runId, row.addonId, {
+    await this.repo.patch(row.orgId, row.threadId, row.runId, row.addonId, {
       status: 'streaming',
       askId: null,
       askOptionsJson: null,

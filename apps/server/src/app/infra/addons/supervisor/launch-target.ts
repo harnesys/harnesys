@@ -24,20 +24,20 @@ export interface LaunchTargetDeps {
   readonly repository: OrgAddonRepositoryPort;
 }
 
-export function resolvePinnedVersion(
+export async function resolvePinnedVersion(
   deps: LaunchTargetDeps,
   orgId: string,
   addonId: string,
-): string {
-  return deps.repository.find(orgId, addonId)?.version ?? 'latest';
+): Promise<string> {
+  return (await deps.repository.find(orgId, addonId))?.version ?? 'latest';
 }
 
-export function buildLaunchTarget(
+export async function buildLaunchTarget(
   deps: LaunchTargetDeps,
   orgId: string,
   addonId: string,
-): LaunchTarget {
-  const version = resolvePinnedVersion(deps, orgId, addonId);
+): Promise<LaunchTarget> {
+  const version = await resolvePinnedVersion(deps, orgId, addonId);
   const installed = deps.catalog.find(addonId, version);
   if (!installed) {
     throw new Error(`addon package not installed: ${addonId}@${version}`);

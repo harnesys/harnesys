@@ -21,9 +21,10 @@ export type BridgeInboundOutcome = z.infer<typeof BridgeInboundOutcomeSchema>;
 export abstract class BridgeInboundPort {
   abstract execute(request: BridgeInboundRequest): Promise<BridgeInboundOutcome>;
 
-  recordOutbound(orgId: string, addonId: string, messageId: string | undefined): void {
+  recordOutbound(orgId: string, addonId: string, messageId: string | undefined): Promise<void> {
     void orgId;
     void addonId;
     void messageId;
+    return Promise.resolve();
   }
 }

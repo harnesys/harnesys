@@ -48,13 +48,13 @@ export class EnableAddonUseCase {
     this.logger = logger.child('addons-enable');
   }
 
-  execute(request: EnableAddonRequest): OrgAddonRow {
+  async execute(request: EnableAddonRequest): Promise<OrgAddonRow> {
     const pkg = requirePackage(this.catalog, request.addonId, request.version);
     const compat = checkPackageCompatibility(pkg);
     if (compat.outcome === 'incompatible') {
       throw new AddonIncompatibleException(compat.reasons);
     }
-    const existing = this.orgAddons.find(request.orgId, request.addonId);
+    const existing = await this.orgAddons.find(request.orgId, request.addonId);
     this.assertMandatoryGranted(
       request.orgId,
       request.addonId,
@@ -73,7 +73,7 @@ export class EnableAddonUseCase {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (existing) {
-        this.orgAddons.updateHealth(request.orgId, request.addonId, 'failed', message);
+        await this.orgAddons.updateHealth(request.orgId, request.addonId, 'failed', message);
       }
       throw error;
     }
@@ -93,7 +93,7 @@ export class EnableAddonUseCase {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
-    this.orgAddons.upsert(row);
+    await this.orgAddons.upsert(row);
     this.registry.activate(
       { orgId: request.orgId, addonId: request.addonId, version: pkg.version },
       pkg.manifest,

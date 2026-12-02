@@ -25,7 +25,7 @@ export class BrowseAddonCloudFolderUseCase {
   ) {}
 
   async execute(request: BrowseAddonCloudFolderRequest): Promise<CloudRemoteEntry[]> {
-    const row = this.orgAddons.find(request.orgId, request.addonId);
+    const row = await this.orgAddons.find(request.orgId, request.addonId);
     if (!row?.enabled) {
       throw new AddonException('unavailable', 409, `add-on ${request.addonId} is not enabled`);
     }
@@ -37,7 +37,7 @@ export class BrowseAddonCloudFolderUseCase {
         `add-on ${request.addonId} declares no source kind '${request.sourceKindId}'`,
       );
     }
-    const accountId = resolveAddonAccount({
+    const accountId = await resolveAddonAccount({
       bindings: this.bindings,
       orgId: request.orgId,
       addonId: request.addonId,

@@ -12,32 +12,32 @@ export interface DeferredPostPayload {
 export interface DeferredPostDeps {
   runs: TriggerScriptRunRepositoryPort;
   logger: Logger;
-  registerPost: (input: RegisterPostScriptInput) => void;
+  registerPost: (input: RegisterPostScriptInput) => Promise<void>;
 }
 
-export function deliverDeferred(
+export async function deliverDeferred(
   orgId: string,
   itemId: string,
   runId: string,
   deps: DeferredPostDeps,
-): void {
-  const raw = deps.runs.peekDeferred(orgId, itemId);
+): Promise<void> {
+  const raw = await deps.runs.peekDeferred(orgId, itemId);
   if (raw === null) {
     return;
   }
   const payload = parseDeferredInput(raw);
   if (payload === null) {
     deps.logger.warn({ orgId, itemId, runId }, 'deferred trigger post payload invalid');
-    deps.runs.dropDeferred(orgId, itemId);
+    await deps.runs.dropDeferred(orgId, itemId);
     return;
   }
-  deps.registerPost({
+  await deps.registerPost({
     context: payload.context,
     post: payload.post,
     cwd: payload.cwd,
     runId,
   });
-  deps.runs.dropDeferred(orgId, itemId);
+  await deps.runs.dropDeferred(orgId, itemId);
 }
 
 function parseDeferredInput(raw: string): DeferredPostPayload | null {

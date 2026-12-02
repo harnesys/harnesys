@@ -5,49 +5,71 @@ import type {
   TriggerScriptRunRow,
 } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import { TriggerScriptRunRepositoryPort } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { openOrgSqlite } from './org-sqlite-session.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 import { TriggerScriptRunStore } from './trigger-script-run.store.ts';
 
 @Injectable()
 export class TriggerScriptRunRepositoryAdapter extends TriggerScriptRunRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  override record(input: TriggerScriptRunInput): void {
-    this.withStore(input.orgId, (store) => store.record(input));
+  override async record(input: TriggerScriptRunInput): Promise<void> {
+    const session = await this.provider.openOrg(input.orgId);
+    await new TriggerScriptRunStore(writeExecutorFor(input.orgId, session)).record(input);
   }
 
-  override list(orgId: string, instanceId: string, limit: number): TriggerScriptRunRow[] {
-    return this.withStore(orgId, (store) => store.list(orgId, instanceId, limit));
+  override async list(
+    orgId: string,
+    instanceId: string,
+    limit: number,
+  ): Promise<TriggerScriptRunRow[]> {
+    const session = await this.provider.openOrg(orgId);
+    return new TriggerScriptRunStore(readExecutorFor(orgId, session)).list(
+      orgId,
+      instanceId,
+      limit,
+    );
   }
 
-  override savePending(input: TriggerScriptPendingPost): void {
-    this.withStore(input.orgId, (store) => store.savePending(input));
+  override async savePending(input: TriggerScriptPendingPost): Promise<void> {
+    const session = await this.provider.openOrg(input.orgId);
+    await new TriggerScriptRunStore(writeExecutorFor(input.orgId, session)).savePending(input);
   }
 
-  override takePending(orgId: string, runId: string): TriggerScriptPendingPost | null {
-    return this.withStore(orgId, (store) => store.takePending(orgId, runId));
+  override async takePending(
+    orgId: string,
+    runId: string,
+  ): Promise<TriggerScriptPendingPost | null> {
+    const session = await this.provider.openOrg(orgId);
+    return new TriggerScriptRunStore(writeExecutorFor(orgId, session)).takePending(orgId, runId);
   }
 
-  override removePendingForInstance(orgId: string, instanceId: string): void {
-    this.withStore(orgId, (store) => store.removePendingForInstance(orgId, instanceId));
+  override async removePendingForInstance(orgId: string, instanceId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new TriggerScriptRunStore(writeExecutorFor(orgId, session)).removePendingForInstance(
+      orgId,
+      instanceId,
+    );
   }
 
-  override saveDeferred(orgId: string, itemId: string, inputJson: string): void {
-    this.withStore(orgId, (store) => store.saveDeferred(itemId, inputJson));
+  override async saveDeferred(orgId: string, itemId: string, inputJson: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new TriggerScriptRunStore(writeExecutorFor(orgId, session)).saveDeferred(
+      orgId,
+      itemId,
+      inputJson,
+    );
   }
 
-  override peekDeferred(orgId: string, itemId: string): string | null {
-    return this.withStore(orgId, (store) => store.peekDeferred(itemId));
+  override async peekDeferred(orgId: string, itemId: string): Promise<string | null> {
+    const session = await this.provider.openOrg(orgId);
+    return new TriggerScriptRunStore(readExecutorFor(orgId, session)).peekDeferred(orgId, itemId);
   }
 
-  override dropDeferred(orgId: string, itemId: string): void {
-    this.withStore(orgId, (store) => store.dropDeferred(itemId));
-  }
-
-  private withStore<T>(orgId: string, fn: (store: TriggerScriptRunStore) => T): T {
-    return fn(new TriggerScriptRunStore(openOrgSqlite(this.layout, orgId).sqlite));
+  override async dropDeferred(orgId: string, itemId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new TriggerScriptRunStore(writeExecutorFor(orgId, session)).dropDeferred(orgId, itemId);
   }
 }

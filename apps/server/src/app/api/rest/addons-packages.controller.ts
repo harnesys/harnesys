@@ -88,13 +88,13 @@ export class AddonsPackagesController {
   }
 
   @Delete('packages/:id/:version')
-  remove(@Param('id') id: string, @Param('version') version: string): void {
-    this.removePackage.execute({ id, version, actor: { kind: 'user', id: 'host-admin' } });
+  async remove(@Param('id') id: string, @Param('version') version: string): Promise<void> {
+    await this.removePackage.execute({ id, version, actor: { kind: 'user', id: 'host-admin' } });
   }
 
   @Post('packages/prune')
-  prune(): PruneResult {
-    return this.prunePackages.execute({ kind: 'user', id: 'host-admin' });
+  async prune(): Promise<PruneResult> {
+    return await this.prunePackages.execute({ kind: 'user', id: 'host-admin' });
   }
 
   @Get('policy')

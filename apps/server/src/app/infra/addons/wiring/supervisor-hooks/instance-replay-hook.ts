@@ -38,11 +38,11 @@ export class InstanceReplayHook implements SupervisorReplayHook {
   }
 
   async replay(orgId: string, addonId: string): Promise<void> {
-    const row = this.orgAddons.find(orgId, addonId);
+    const row = await this.orgAddons.find(orgId, addonId);
     if (!row?.enabled) {
       return;
     }
-    for (const instance of this.triggers.list(orgId, addonId)) {
+    for (const instance of await this.triggers.list(orgId, addonId)) {
       if (!instance.enabled) {
         continue;
       }

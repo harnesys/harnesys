@@ -116,7 +116,7 @@ export class TransportSessionService {
           );
           return;
         case 'parked':
-          await this.ask.park(orgId, this.bindingsOf(orgId, event.threadId), event.runId);
+          await this.ask.park(orgId, await this.bindingsOf(orgId, event.threadId), event.runId);
           return;
         case 'cleared':
           this.drafts.dropThread(orgId, event.threadId);
@@ -139,7 +139,7 @@ export class TransportSessionService {
     threadId: string,
     events: readonly SessionEvent[],
   ): Promise<void> {
-    const bindings = this.bindingsOf(orgId, threadId);
+    const bindings = await this.bindingsOf(orgId, threadId);
     if (bindings.length === 0) {
       return;
     }
@@ -177,7 +177,7 @@ export class TransportSessionService {
     suffix: string,
   ): Promise<void> {
     const draft = await this.authoritativeDraft(orgId, runId);
-    for (const binding of this.bindingsOf(orgId, threadId)) {
+    for (const binding of await this.bindingsOf(orgId, threadId)) {
       await this.drafts.close(orgId, binding, runId, suffix, draft ?? undefined);
     }
   }
@@ -209,13 +209,13 @@ export class TransportSessionService {
     }
   }
 
-  private bindingsOf(orgId: string, threadId: string): AddonTransportBindingRow[] {
+  private async bindingsOf(orgId: string, threadId: string): Promise<AddonTransportBindingRow[]> {
     const key = `${orgId}/${threadId}`;
     const cached = this.bindingsCache.get(key);
     if (cached !== undefined) {
       return cached;
     }
-    const rows = this.bindings.findByThread(orgId, threadId);
+    const rows = await this.bindings.findByThread(orgId, threadId);
     if (rows.length > 0) {
       this.bindingsCache.set(key, rows);
     }
@@ -257,7 +257,7 @@ export class TransportSessionService {
           { timeoutMs: USER_RELAY_TIMEOUT_MS },
         );
         if (sent.messageId !== undefined) {
-          this.repo.rememberOutbound(orgId, binding.addonId, sent.messageId);
+          await this.repo.rememberOutbound(orgId, binding.addonId, sent.messageId);
         }
       } catch (error) {
         this.logger.warn(
@@ -276,7 +276,7 @@ export class TransportSessionService {
   private async resumeOpenSessions(): Promise<void> {
     let rows: TransportSessionRow[];
     try {
-      rows = this.repo.listOpen();
+      rows = await this.repo.listOpen();
     } catch (error) {
       this.logger.warn(
         { error: error instanceof Error ? error.message : String(error) },

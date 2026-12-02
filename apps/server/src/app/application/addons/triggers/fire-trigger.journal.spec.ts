@@ -17,14 +17,14 @@ import { FireWindowTracker } from './trigger-limits.ts';
 class JournalingTriggers extends InMemoryTriggers {
   readonly completions: TriggerFireCompletion[] = [];
 
-  override completeFire(completion: TriggerFireCompletion): void {
+  override async completeFire(completion: TriggerFireCompletion): Promise<void> {
     this.completions.push(completion);
   }
 }
 
 function build(limits?: Record<string, number>, target?: Record<string, unknown>) {
   const triggers = new JournalingTriggers();
-  triggers.create({
+  void triggers.create({
     id: 'inst1',
     orgId: 'org1',
     addonId: 'acme.tool',
@@ -129,7 +129,7 @@ describe('FireTriggerUseCase fire journal', () => {
     await fire(useCase, 'k1');
     expect(triggers.completions).toEqual(afterFirst);
     const second = build();
-    second.triggers.update('org1', 'inst1', { enabled: false });
+    await second.triggers.update('org1', 'inst1', { enabled: false });
     await fire(second.useCase, 'k9');
     expect(second.triggers.completions).toEqual([]);
   });

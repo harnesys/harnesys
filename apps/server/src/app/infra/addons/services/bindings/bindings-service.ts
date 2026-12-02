@@ -28,7 +28,7 @@ export class BindingsHostService implements HostServiceModule {
   ): Promise<{
     channels: Array<{ provider: string; channel: string; threadId: string; createdAt: string }>;
   }> {
-    const rows = this.bindings.listByAddon(ctx.orgId, ctx.addonId);
+    const rows = await this.bindings.listByAddon(ctx.orgId, ctx.addonId);
     const channels = rows
       .filter((row) => provider === undefined || row.provider === provider)
       .map((row) => ({
@@ -44,8 +44,8 @@ export class BindingsHostService implements HostServiceModule {
     ctx: HostCallContext,
     params: { provider: string; channel: string; threadId: string },
   ): Promise<{ ok: true }> {
-    this.bindings.remove(ctx.orgId, ctx.addonId, params.provider, params.channel);
-    this.bindings.add({
+    await this.bindings.remove(ctx.orgId, ctx.addonId, params.provider, params.channel);
+    await this.bindings.add({
       orgId: ctx.orgId,
       addonId: ctx.addonId,
       provider: params.provider,
@@ -60,7 +60,7 @@ export class BindingsHostService implements HostServiceModule {
     ctx: HostCallContext,
     params: { provider: string; channel: string },
   ): Promise<{ ok: true }> {
-    this.bindings.remove(ctx.orgId, ctx.addonId, params.provider, params.channel);
+    await this.bindings.remove(ctx.orgId, ctx.addonId, params.provider, params.channel);
     return { ok: true };
   }
 }

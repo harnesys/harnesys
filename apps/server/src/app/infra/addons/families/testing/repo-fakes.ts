@@ -24,56 +24,63 @@ import { EventBusPort } from '../../../../domain/events/event-bus.port.ts';
 
 export class FakeBindingRepository extends BindingRepositoryPort {
   rows: AddonBindingRow[] = [];
-  override list(): AddonBindingRow[] {
+  override async list(): Promise<AddonBindingRow[]> {
     return [...this.rows];
   }
-  override accountsFor(orgId: string, addonId: string, connectionId: string): AddonBindingRow[] {
+  override async accountsFor(
+    orgId: string,
+    addonId: string,
+    connectionId: string,
+  ): Promise<AddonBindingRow[]> {
     return this.rows.filter(
       (row) => row.orgId === orgId && row.addonId === addonId && row.connectionId === connectionId,
     );
   }
-  override byAccount(orgId: string, accountId: string): AddonBindingRow[] {
+  override async byAccount(orgId: string, accountId: string): Promise<AddonBindingRow[]> {
     return this.rows.filter((row) => row.orgId === orgId && row.accountId === accountId);
   }
-  override add(row: AddonBindingRow): void {
+  override async add(row: AddonBindingRow): Promise<void> {
     this.rows.push(row);
   }
-  override remove(): void {}
-  override setBindings(): void {}
-  override removeAddon(orgId: string, addonId: string): void {
+  override async remove(): Promise<void> {}
+  override async setBindings(): Promise<void> {}
+  override async removeAddon(orgId: string, addonId: string): Promise<void> {
     this.rows = this.rows.filter((row) => !(row.orgId === orgId && row.addonId === addonId));
   }
 }
 
 export class FakeOrgAddonRepository extends OrgAddonRepositoryPort {
   rows = new Map<string, OrgAddonRow>();
-  override list(): OrgAddonRow[] {
+  override async list(): Promise<OrgAddonRow[]> {
     return [...this.rows.values()];
   }
-  override listAll(): OrgAddonRow[] {
+  override async listAll(): Promise<OrgAddonRow[]> {
     return [...this.rows.values()];
   }
-  override find(orgId: string, addonId: string): OrgAddonRow | null {
+  override async find(orgId: string, addonId: string): Promise<OrgAddonRow | null> {
     return this.rows.get(`${orgId}/${addonId}`) ?? null;
   }
-  override upsert(row: OrgAddonRow): void {
+  override async findForUpdate(orgId: string, addonId: string): Promise<OrgAddonRow | null> {
+    return this.rows.get(`${orgId}/${addonId}`) ?? null;
+  }
+  override async upsert(row: OrgAddonRow): Promise<void> {
     this.rows.set(`${row.orgId}/${row.addonId}`, row);
   }
-  override setEnabled(orgId: string, addonId: string, enabled: boolean): void {
+  override async setEnabled(orgId: string, addonId: string, enabled: boolean): Promise<void> {
     const row = this.rows.get(`${orgId}/${addonId}`);
     if (row !== undefined) {
       row.enabled = enabled;
     }
   }
-  override updateGrants(): void {}
-  override updateConfig(orgId: string, addonId: string, configJson: string): void {
+  override async updateGrants(): Promise<void> {}
+  override async updateConfig(orgId: string, addonId: string, configJson: string): Promise<void> {
     const row = this.rows.get(`${orgId}/${addonId}`);
     if (row !== undefined) {
       row.configJson = configJson;
     }
   }
-  override updateHealth(): void {}
-  override remove(orgId: string, addonId: string): void {
+  override async updateHealth(): Promise<void> {}
+  override async remove(orgId: string, addonId: string): Promise<void> {
     this.rows.delete(`${orgId}/${addonId}`);
   }
 }
@@ -81,29 +88,37 @@ export class FakeOrgAddonRepository extends OrgAddonRepositoryPort {
 export class FakeTriggerInstanceRepository extends TriggerInstanceRepositoryPort {
   rows = new Map<string, TriggerInstanceRow>();
   fires = new Set<string>();
-  override list(orgId: string, addonId?: string): TriggerInstanceRow[] {
+  override async list(orgId: string, addonId?: string): Promise<TriggerInstanceRow[]> {
     return [...this.rows.values()].filter(
       (row) => row.orgId === orgId && (addonId === undefined || row.addonId === addonId),
     );
   }
-  override find(orgId: string, instanceId: string): TriggerInstanceRow | null {
+  override async find(orgId: string, instanceId: string): Promise<TriggerInstanceRow | null> {
     return this.rows.get(`${orgId}/${instanceId}`) ?? null;
   }
-  override create(row: TriggerInstanceRow): TriggerInstanceRow {
+  override async create(row: TriggerInstanceRow): Promise<TriggerInstanceRow> {
     this.rows.set(`${row.orgId}/${row.id}`, row);
     return row;
   }
-  override update(orgId: string, instanceId: string, patch: TriggerInstancePatch): void {
+  override async update(
+    orgId: string,
+    instanceId: string,
+    patch: TriggerInstancePatch,
+  ): Promise<void> {
     const row = this.rows.get(`${orgId}/${instanceId}`);
     if (row !== undefined) {
       Object.assign(row, patch);
     }
   }
-  override remove(orgId: string, instanceId: string): void {
+  override async remove(orgId: string, instanceId: string): Promise<void> {
     this.rows.delete(`${orgId}/${instanceId}`);
   }
-  override removeAddon(): void {}
-  override recordFire(instanceId: string, runKey: string, _firedAt: number): boolean {
+  override async removeAddon(): Promise<void> {}
+  override async recordFire(
+    instanceId: string,
+    runKey: string,
+    _firedAt: number,
+  ): Promise<boolean> {
     const key = `${instanceId}/${runKey}`;
     if (this.fires.has(key)) {
       return false;
@@ -111,43 +126,48 @@ export class FakeTriggerInstanceRepository extends TriggerInstanceRepositoryPort
     this.fires.add(key);
     return true;
   }
-  override cleanupFires(): void {}
+  override async cleanupFires(): Promise<void> {}
 }
 
 export class FakeJobStateRepository extends JobStateRepositoryPort {
   rows = new Map<string, JobStateRow>();
-  override list(): JobStateRow[] {
+  override async list(): Promise<JobStateRow[]> {
     return [...this.rows.values()];
   }
-  override listAll(): JobStateRow[] {
+  override async listAll(): Promise<JobStateRow[]> {
     return [...this.rows.values()];
   }
-  override find(orgId: string, addonId: string, jobId: string): JobStateRow | null {
+  override async find(orgId: string, addonId: string, jobId: string): Promise<JobStateRow | null> {
     return this.rows.get(`${orgId}/${addonId}/${jobId}`) ?? null;
   }
-  override upsert(row: JobStateRow): void {
+  override async upsert(row: JobStateRow): Promise<void> {
     this.rows.set(`${row.orgId}/${row.addonId}/${row.jobId}`, row);
   }
-  override recordRun(
+  override async recordRun(
     orgId: string,
     addonId: string,
     jobId: string,
     ranAt: number,
     status: string | null,
-  ): void {
+  ): Promise<void> {
     const row = this.rows.get(`${orgId}/${addonId}/${jobId}`);
     if (row !== undefined) {
       row.lastRunAt = ranAt;
       row.lastStatus = status;
     }
   }
-  override setEnabled(orgId: string, addonId: string, jobId: string, enabled: boolean): void {
+  override async setEnabled(
+    orgId: string,
+    addonId: string,
+    jobId: string,
+    enabled: boolean,
+  ): Promise<void> {
     const row = this.rows.get(`${orgId}/${addonId}/${jobId}`);
     if (row !== undefined) {
       row.enabled = enabled;
     }
   }
-  override removeAddon(orgId: string, addonId: string): void {
+  override async removeAddon(orgId: string, addonId: string): Promise<void> {
     for (const key of this.rows.keys()) {
       if (key.startsWith(`${orgId}/${addonId}/`)) {
         this.rows.delete(key);

@@ -52,13 +52,13 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
     return undefined;
   }
 
-  override kinds(orgId: string): AutomationKind[] {
+  override async kinds(orgId: string): Promise<AutomationKind[]> {
     const kinds: AutomationKind[] = [this.platformKind()];
     for (const entry of this.entries.values()) {
       if (entry.owner.orgId !== orgId || entry.owner.addonId === PLATFORM_TRIGGER_OWNER) {
         continue;
       }
-      const connected = this.connectionConnected(entry.owner, entry.descriptor);
+      const connected = await this.connectionConnected(entry.owner, entry.descriptor);
       const pkg = this.catalog.find(entry.owner.addonId);
       kinds.push({
         kind: globalTriggerKind(entry.owner.addonId, entry.descriptor.kind),
@@ -75,13 +75,13 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
     return kinds;
   }
 
-  override items(orgId: string): AutomationItem[] {
-    const items: AutomationItem[] = this.itemsForEntry(orgId, this.platformEntry(orgId));
+  override async items(orgId: string): Promise<AutomationItem[]> {
+    const items: AutomationItem[] = await this.itemsForEntry(orgId, this.platformEntry(orgId));
     for (const entry of this.entries.values()) {
       if (entry.owner.orgId !== orgId || entry.owner.addonId === PLATFORM_TRIGGER_OWNER) {
         continue;
       }
-      items.push(...this.itemsForEntry(orgId, entry));
+      items.push(...(await this.itemsForEntry(orgId, entry)));
     }
     return items;
   }
@@ -107,12 +107,11 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
     };
   }
 
-  private itemsForEntry(orgId: string, entry: KindEntry): AutomationItem[] {
+  private async itemsForEntry(orgId: string, entry: KindEntry): Promise<AutomationItem[]> {
     const connected =
       entry.owner.addonId === PLATFORM_TRIGGER_OWNER ||
-      this.connectionConnected(entry.owner, entry.descriptor);
-    return this.instances
-      .list(orgId, entry.owner.addonId)
+      (await this.connectionConnected(entry.owner, entry.descriptor));
+    return (await this.instances.list(orgId, entry.owner.addonId))
       .filter((row) => row.triggerId === entry.descriptor.kind)
       .map((row) => this.itemOfRow(orgId, entry, row, connected));
   }
@@ -147,15 +146,15 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
     };
   }
 
-  private connectionConnected(owner: OwnerKey, descriptor: TriggerSchema): boolean {
+  private async connectionConnected(owner: OwnerKey, descriptor: TriggerSchema): Promise<boolean> {
     return (
-      channelConnectionState(
+      (await channelConnectionState(
         owner.orgId,
         owner.addonId,
         descriptor.connection,
         this.orgAddons,
         this.bindings,
-      ) === 'connected'
+      )) === 'connected'
     );
   }
 

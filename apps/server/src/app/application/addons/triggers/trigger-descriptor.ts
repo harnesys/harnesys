@@ -22,12 +22,12 @@ export interface TriggerDescriptorRequest {
   requireEnabled: boolean;
 }
 
-export function descriptorFor(request: TriggerDescriptorRequest): TriggerDescriptor {
+export async function descriptorFor(request: TriggerDescriptorRequest): Promise<TriggerDescriptor> {
   const { orgAddons, catalog, orgId, addonId, triggerId, requireEnabled } = request;
   if (addonId === PLATFORM_TRIGGER_OWNER) {
     return platformSubscriptionDescriptor(triggerId);
   }
-  const row = orgAddons.find(orgId, addonId);
+  const row = await orgAddons.find(orgId, addonId);
   if (row === null) {
     throw new AddonException(
       'conflict',

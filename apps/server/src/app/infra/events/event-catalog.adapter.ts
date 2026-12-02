@@ -18,7 +18,7 @@ export class EventCatalogAdapter extends EventCatalogPort {
     super();
   }
 
-  override list(orgId: string): EventCatalogEntry[] {
+  override async list(orgId: string): Promise<EventCatalogEntry[]> {
     const entries: EventCatalogEntry[] = HOST_EVENT_CATALOG.map((definition) => {
       const entry: EventCatalogEntry = { name: definition.name, source: 'platform' };
       if (definition.title !== undefined) {
@@ -34,7 +34,7 @@ export class EventCatalogAdapter extends EventCatalogPort {
     });
     const seen = new Set(entries.map((entry) => entry.name));
     for (const pkg of this.packages.listInstalled()) {
-      const available = this.isEnabled(orgId, pkg.id);
+      const available = await this.isEnabled(orgId, pkg.id);
       for (const descriptor of eventContributions(pkg.manifest)) {
         const name = addonEventName(pkg.id, descriptor.domain, descriptor.name);
         if (seen.has(name)) {
@@ -47,15 +47,12 @@ export class EventCatalogAdapter extends EventCatalogPort {
     return entries;
   }
 
-  override accepts(orgId: string, name: string): boolean {
+  override accepts(_orgId: string, name: string): boolean {
     if (hostEventDefinition(name)) {
       return true;
     }
     const addonId = namespaceOf(name);
     if (addonId === null || addonId === PLATFORM_NAMESPACE) {
-      return false;
-    }
-    if (!this.isEnabled(orgId, addonId)) {
       return false;
     }
     const pkg = this.packages.find(addonId);
@@ -67,8 +64,8 @@ export class EventCatalogAdapter extends EventCatalogPort {
     );
   }
 
-  private isEnabled(orgId: string, addonId: string): boolean {
-    return this.orgAddons.find(orgId, addonId)?.enabled === true;
+  private async isEnabled(orgId: string, addonId: string): Promise<boolean> {
+    return (await this.orgAddons.find(orgId, addonId))?.enabled === true;
   }
 }
 

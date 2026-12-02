@@ -1,27 +1,4 @@
 export {
-  type AddonConfigRow,
-  type AddonInsert,
-  type AddonRow,
-  addonConfigTable,
-  addonsTable,
-} from './addons.ts';
-export {
-  type AddonBindingInsert,
-  type AddonJobStateInsert,
-  type AddonTransportBindingInsert,
-  type AddonTriggerFireInsert,
-  type AddonTriggerInstanceInsert,
-  addonBindingsTable,
-  addonJobStateTable,
-  addonTransportBindingsTable,
-  addonTriggerDeferredPostsTable,
-  addonTriggerFiresTable,
-  addonTriggerInstancesTable,
-  type OrgAddonInsert,
-  type OrgAddonRowRecord,
-  orgAddonsTable,
-} from './addons-platform.ts';
-export {
   type MemoryConsolidationInsert,
   type MemoryConsolidationRow,
   type MemoryFactInsert,

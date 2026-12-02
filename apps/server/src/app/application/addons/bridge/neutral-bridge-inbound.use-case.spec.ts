@@ -23,9 +23,9 @@ function build() {
   const bindings = Object.create(
     AddonTransportBindingRepositoryPort.prototype,
   ) as AddonTransportBindingRepositoryPort;
-  bindings.find = () => BINDING;
-  bindings.remove = () => {};
-  bindings.add = () => {};
+  bindings.find = async () => BINDING;
+  bindings.remove = async () => {};
+  bindings.add = async () => {};
 
   const threads = new FakeThreads();
   threads.items.set('thread-1', memoryThread({ id: 'thread-1', autoReplyAgentId: null }));
@@ -34,7 +34,7 @@ function build() {
   const outbound = Object.create(
     AddonTransportSessionRepositoryPort.prototype,
   ) as AddonTransportSessionRepositoryPort;
-  outbound.isOutbound = () => false;
+  outbound.isOutbound = async () => false;
   const uploads = Object.create(
     UploadThreadAttachmentUseCase.prototype,
   ) as UploadThreadAttachmentUseCase;

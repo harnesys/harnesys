@@ -6,67 +6,101 @@ import type {
   TriggerInstanceRow,
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { AddonTriggerInstanceStore, orgIdOfInstanceKey } from './addon-trigger-instance.store.ts';
-import { openOrgSqlite } from './org-sqlite-session.ts';
+import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
 export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceRepositoryPort {
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly provider: PersistenceProvider,
     private readonly orgs: OrgMachineStore,
   ) {
     super();
   }
 
-  override list(orgId: string, addonId?: string): TriggerInstanceRow[] {
-    return this.withStore(orgId, (store) => store.list(orgId, addonId));
+  override async list(orgId: string, addonId?: string): Promise<TriggerInstanceRow[]> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTriggerInstanceStore(readExecutorFor(orgId, session)).list(orgId, addonId);
   }
 
-  override find(orgId: string, instanceId: string): TriggerInstanceRow | null {
-    return this.withStore(orgId, (store) => store.find(orgId, instanceId));
+  override async find(orgId: string, instanceId: string): Promise<TriggerInstanceRow | null> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTriggerInstanceStore(readExecutorFor(orgId, session)).find(orgId, instanceId);
   }
 
-  override create(row: TriggerInstanceRow): TriggerInstanceRow {
-    return this.withStore(row.orgId, (store) => store.create(row));
+  override async create(row: TriggerInstanceRow): Promise<TriggerInstanceRow> {
+    const session = await this.provider.openOrg(row.orgId);
+    return new AddonTriggerInstanceStore(writeExecutorFor(row.orgId, session)).create(row);
   }
 
-  override update(orgId: string, instanceId: string, patch: TriggerInstancePatch): void {
-    this.withStore(orgId, (store) => store.update(orgId, instanceId, patch));
+  override async update(
+    orgId: string,
+    instanceId: string,
+    patch: TriggerInstancePatch,
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonTriggerInstanceStore(writeExecutorFor(orgId, session)).update(
+      orgId,
+      instanceId,
+      patch,
+    );
   }
 
-  override remove(orgId: string, instanceId: string): void {
-    this.withStore(orgId, (store) => store.remove(orgId, instanceId));
+  override async remove(orgId: string, instanceId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonTriggerInstanceStore(writeExecutorFor(orgId, session)).remove(orgId, instanceId);
   }
 
-  override removeAddon(orgId: string, addonId: string): void {
-    this.withStore(orgId, (store) => store.removeAddon(orgId, addonId));
+  override async removeAddon(orgId: string, addonId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonTriggerInstanceStore(writeExecutorFor(orgId, session)).removeAddon(
+      orgId,
+      addonId,
+    );
   }
 
-  override recordFire(instanceId: string, runKey: string, firedAt: number): boolean {
+  override async recordFire(instanceId: string, runKey: string, firedAt: number): Promise<boolean> {
     const orgId = orgIdOfInstanceKey(instanceId);
     if (!orgId) {
       return false;
     }
-    return this.withStore(orgId, (store) => store.recordFire(instanceId, runKey, firedAt));
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTriggerInstanceStore(writeExecutorFor(orgId, session)).recordFire(
+      instanceId,
+      runKey,
+      firedAt,
+    );
   }
 
-  override completeFire(completion: TriggerFireCompletion): void {
-    this.withStore(completion.orgId, (store) => store.completeFire(completion));
+  override async completeFire(completion: TriggerFireCompletion): Promise<void> {
+    const session = await this.provider.openOrg(completion.orgId);
+    await new AddonTriggerInstanceStore(writeExecutorFor(completion.orgId, session)).completeFire(
+      completion,
+    );
   }
 
-  override listFires(orgId: string, instanceId?: string, limit?: number): TriggerFireLogEntry[] {
-    return this.withStore(orgId, (store) => store.listFires(orgId, instanceId, limit));
+  override async listFires(
+    orgId: string,
+    instanceId?: string,
+    limit?: number,
+  ): Promise<TriggerFireLogEntry[]> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTriggerInstanceStore(readExecutorFor(orgId, session)).listFires(
+      orgId,
+      instanceId,
+      limit,
+    );
   }
 
-  override cleanupFires(olderThan: number): void {
+  override async cleanupFires(olderThan: number): Promise<void> {
     for (const org of this.orgs.list()) {
-      this.withStore(org.orgId, (store) => store.cleanupFires(olderThan));
+      const session = await this.provider.openOrg(org.orgId);
+      await new AddonTriggerInstanceStore(writeExecutorFor(org.orgId, session)).cleanupFires(
+        org.orgId,
+        olderThan,
+      );
     }
-  }
-
-  private withStore<T>(orgId: string, fn: (store: AddonTriggerInstanceStore) => T): T {
-    return fn(new AddonTriggerInstanceStore(openOrgSqlite(this.layout, orgId).sqlite));
   }
 }

@@ -9,7 +9,7 @@ export class EventsCatalogController {
   constructor(private readonly catalog: EventCatalogPort) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): EventCatalogListResponse {
-    return { items: this.catalog.list(orgId) };
+  async list(@Param('orgId') orgId: string): Promise<EventCatalogListResponse> {
+    return { items: await this.catalog.list(orgId) };
   }
 }

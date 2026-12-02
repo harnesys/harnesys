@@ -81,7 +81,7 @@ export class TransportSessionDrafts {
     if (live !== undefined) {
       return live;
     }
-    const existing = this.repo.find(orgId, binding.threadId, runId, binding.addonId);
+    const existing = await this.repo.find(orgId, binding.threadId, runId, binding.addonId);
     const now = new Date().toISOString();
     const row: TransportSessionRow = existing ?? {
       orgId,
@@ -100,7 +100,7 @@ export class TransportSessionDrafts {
       updatedAt: now,
     };
     if (existing === null) {
-      this.repo.open(row);
+      await this.repo.open(row);
     }
     const session: LiveSession = {
       row,
@@ -128,7 +128,8 @@ export class TransportSessionDrafts {
   ): Promise<void> {
     const key = sessionKey(orgId, binding.threadId, runId, binding.addonId);
     const live = this.sessions.get(key);
-    const existing = live?.row ?? this.repo.find(orgId, binding.threadId, runId, binding.addonId);
+    const existing =
+      live?.row ?? (await this.repo.find(orgId, binding.threadId, runId, binding.addonId));
     if (existing === null || existing.status === 'closed') {
       return;
     }
@@ -139,7 +140,7 @@ export class TransportSessionDrafts {
     session.row.status = 'closed';
     await this.flush(orgId, session);
     await this.setTyping(orgId, session, false);
-    this.repo.patch(orgId, binding.threadId, runId, binding.addonId, {
+    await this.repo.patch(orgId, binding.threadId, runId, binding.addonId, {
       draft: session.row.draft,
       lastSeq: session.row.lastSeq,
       status: 'closed',
@@ -169,7 +170,7 @@ export class TransportSessionDrafts {
         session.lastSent = text;
         session.flushedLength = session.row.draft.length;
         session.failures = 0;
-        this.persist(session);
+        await this.persist(session);
       } catch (error) {
         session.failures += 1;
         this.logger.warn(
@@ -273,7 +274,7 @@ export class TransportSessionDrafts {
       );
       if (sent.messageId !== undefined) {
         session.row.messageId = sent.messageId;
-        this.repo.rememberOutbound(orgId, addonId, sent.messageId);
+        await this.repo.rememberOutbound(orgId, addonId, sent.messageId);
       }
       return;
     }
@@ -285,9 +286,9 @@ export class TransportSessionDrafts {
     );
   }
 
-  private persist(session: LiveSession): void {
+  private async persist(session: LiveSession): Promise<void> {
     const { row } = session;
-    this.repo.patch(row.orgId, row.threadId, row.runId, row.addonId, {
+    await this.repo.patch(row.orgId, row.threadId, row.runId, row.addonId, {
       draft: row.draft,
       lastSeq: row.lastSeq,
       messageId: row.messageId,

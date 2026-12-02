@@ -51,15 +51,15 @@ export class AddonReconciler {
   }
 
   async reconcile(): Promise<void> {
-    this.triggers.cleanupFires(this.clock.now() - FIRE_TTL_MS);
-    for (const row of this.orgAddons.listAll()) {
+    await this.triggers.cleanupFires(this.clock.now() - FIRE_TTL_MS);
+    for (const row of await this.orgAddons.listAll()) {
       await this.reconcileRow(row);
     }
   }
 
   private async reconcileRow(row: OrgAddonRow): Promise<void> {
     this.publishUpdateAvailable(row);
-    this.reactivateMissingContributions(row);
+    await this.reactivateMissingContributions(row);
     const snapshot = this.supervisor.snapshot(row.orgId, row.addonId);
     if (!row.enabled) {
       if (snapshot && (snapshot.state === 'running' || snapshot.state === 'starting')) {
@@ -67,7 +67,7 @@ export class AddonReconciler {
       }
       return;
     }
-    if (snapshot?.state === 'quarantined' || !this.needsProcess(row)) {
+    if (snapshot?.state === 'quarantined' || !(await this.needsProcess(row))) {
       return;
     }
     try {
@@ -82,8 +82,8 @@ export class AddonReconciler {
     }
   }
 
-  private needsProcess(row: { orgId: string; addonId: string }): boolean {
-    return this.reasons.hasReason(row.orgId, row.addonId);
+  private async needsProcess(row: { orgId: string; addonId: string }): Promise<boolean> {
+    return await this.reasons.hasReason(row.orgId, row.addonId);
   }
 
   /**
@@ -93,7 +93,7 @@ export class AddonReconciler {
    * restart. The pinned package is required; on registration failure the row
    * keeps its health marker so the card surfaces the error.
    */
-  private reactivateMissingContributions(row: OrgAddonRow): void {
+  private async reactivateMissingContributions(row: OrgAddonRow): Promise<void> {
     if (!row.enabled || this.registry.isActive(row)) {
       return;
     }
@@ -113,7 +113,7 @@ export class AddonReconciler {
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.orgAddons.updateHealth(
+      await this.orgAddons.updateHealth(
         row.orgId,
         row.addonId,
         row.health,

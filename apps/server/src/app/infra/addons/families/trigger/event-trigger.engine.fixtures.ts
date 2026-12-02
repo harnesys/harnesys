@@ -89,7 +89,7 @@ export class CountingGate extends SourceWatchGatePort {
 export class StubCatalog extends EventCatalogPort {
   entries: EventCatalogEntry[] = [];
 
-  override list(): EventCatalogEntry[] {
+  override async list(): Promise<EventCatalogEntry[]> {
     return this.entries;
   }
 

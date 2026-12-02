@@ -11,7 +11,7 @@ export interface EventCatalogEntry {
 }
 
 export abstract class EventCatalogPort {
-  abstract list(orgId: string): EventCatalogEntry[];
+  abstract list(orgId: string): Promise<EventCatalogEntry[]>;
 
   abstract accepts(orgId: string, name: string): boolean;
 }

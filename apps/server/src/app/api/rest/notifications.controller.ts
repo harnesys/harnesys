@@ -53,7 +53,7 @@ export class NotificationChannelsController {
   constructor(private readonly channelCatalog: NotificationChannelCatalogPort) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): NotificationChannelListResponse {
-    return { items: this.channelCatalog.channels(orgId) };
+  async list(@Param('orgId') orgId: string): Promise<NotificationChannelListResponse> {
+    return { items: await this.channelCatalog.channels(orgId) };
   }
 }

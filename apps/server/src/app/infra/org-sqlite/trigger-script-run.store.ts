@@ -1,158 +1,152 @@
-import type { Database } from 'bun:sqlite';
 import {
   HookRunStatusSchema,
   TriggerGateVerdictSchema,
   TriggerScriptStageSchema,
 } from '@harnesys/contracts';
+import type { Selectable } from 'kysely';
 import type {
   TriggerScriptPendingPost,
   TriggerScriptRunInput,
   TriggerScriptRunRow,
 } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
+import type {
+  AddonTriggerPendingPostsTable,
+  AddonTriggerScriptRunsTable,
+} from '../persistence/schema/org-db.addons.ts';
+import type { OrgExecutor } from './org-executor.ts';
 
-interface ScriptRunRecord {
-  id: string;
-  org_id: string;
-  instance_id: string;
-  addon_id: string;
-  stage: string;
-  run_id: string | null;
-  status: string;
-  exit_code: number | null;
-  duration_ms: number;
-  cwd: string;
-  gate_verdict: string | null;
-  summary: string | null;
-  stdout_tail: string;
-  stderr_tail: string;
-  created_at: string;
-}
-
-interface PendingPostRecord {
-  run_id: string;
-  org_id: string;
-  instance_id: string;
-  addon_id: string;
-  cwd: string;
-  post_json: string;
-  context_json: string;
-  created_at: string;
-}
-
-interface DeferredPostRecord {
-  input_json: string;
-}
+type ScriptRunRecord = Selectable<AddonTriggerScriptRunsTable>;
+type PendingPostRecord = Selectable<AddonTriggerPendingPostsTable>;
 
 export class TriggerScriptRunStore {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: OrgExecutor) {}
 
-  record(input: TriggerScriptRunInput): void {
-    this.db
-      .query(
-        `INSERT INTO addon_trigger_script_runs
-           (id, org_id, instance_id, addon_id, stage, run_id, status, exit_code, duration_ms,
-            cwd, gate_verdict, summary, stdout_tail, stderr_tail, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        crypto.randomUUID(),
-        input.orgId,
-        input.instanceId,
-        input.addonId,
-        input.stage,
-        input.runId,
-        input.status,
-        input.exitCode,
-        input.durationMs,
-        input.cwd,
-        input.gateVerdict,
-        input.summary,
-        input.stdout,
-        input.stderr,
-        input.createdAt,
-      );
+  async record(input: TriggerScriptRunInput): Promise<void> {
+    await this.db
+      .insertInto('addon_trigger_script_runs')
+      .values({
+        id: crypto.randomUUID(),
+        org_id: input.orgId,
+        instance_id: input.instanceId,
+        addon_id: input.addonId,
+        stage: input.stage,
+        run_id: input.runId,
+        status: input.status,
+        exit_code: input.exitCode,
+        duration_ms: input.durationMs,
+        cwd: input.cwd,
+        gate_verdict: input.gateVerdict,
+        summary: input.summary,
+        stdout_tail: input.stdout,
+        stderr_tail: input.stderr,
+        created_at: input.createdAt,
+      })
+      .execute();
   }
 
-  list(orgId: string, instanceId: string, limit: number): TriggerScriptRunRow[] {
-    const records = this.db
-      .query(
-        `SELECT * FROM addon_trigger_script_runs
-         WHERE org_id = ? AND instance_id = ?
-         ORDER BY created_at DESC, id DESC LIMIT ?`,
-      )
-      .all(orgId, instanceId, limit) as ScriptRunRecord[];
+  async list(orgId: string, instanceId: string, limit: number): Promise<TriggerScriptRunRow[]> {
+    const records = await this.db
+      .selectFrom('addon_trigger_script_runs')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('instance_id', '=', instanceId)
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(limit)
+      .execute();
     return records.flatMap((record) => {
       const row = toRow(record);
       return row === undefined ? [] : [row];
     });
   }
 
-  savePending(input: TriggerScriptPendingPost): void {
-    this.db
-      .query(
-        `INSERT OR REPLACE INTO addon_trigger_pending_posts
-           (run_id, org_id, instance_id, addon_id, cwd, post_json, context_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  async savePending(input: TriggerScriptPendingPost): Promise<void> {
+    await this.db
+      .insertInto('addon_trigger_pending_posts')
+      .values({
+        run_id: input.runId,
+        org_id: input.orgId,
+        instance_id: input.instanceId,
+        addon_id: input.addonId,
+        cwd: input.cwd,
+        post_json: input.postJson,
+        context_json: input.contextJson,
+        created_at: input.createdAt,
+      })
+      .onConflict((oc) =>
+        oc.columns(['org_id', 'run_id']).doUpdateSet({
+          instance_id: input.instanceId,
+          addon_id: input.addonId,
+          cwd: input.cwd,
+          post_json: input.postJson,
+          context_json: input.contextJson,
+          created_at: input.createdAt,
+        }),
       )
-      .run(
-        input.runId,
-        input.orgId,
-        input.instanceId,
-        input.addonId,
-        input.cwd,
-        input.postJson,
-        input.contextJson,
-        input.createdAt,
-      );
+      .execute();
   }
 
-  takePending(orgId: string, runId: string): TriggerScriptPendingPost | null {
-    const record = this.db
-      .query('SELECT * FROM addon_trigger_pending_posts WHERE org_id = ? AND run_id = ?')
-      .get(orgId, runId) as PendingPostRecord | null;
-    if (record === null) {
-      return null;
-    }
-    this.db
-      .query('DELETE FROM addon_trigger_pending_posts WHERE org_id = ? AND run_id = ?')
-      .run(orgId, runId);
-    return {
-      runId: record.run_id,
-      orgId: record.org_id,
-      instanceId: record.instance_id,
-      addonId: record.addon_id,
-      cwd: record.cwd,
-      postJson: record.post_json,
-      contextJson: record.context_json,
-      createdAt: record.created_at,
-    };
+  async takePending(orgId: string, runId: string): Promise<TriggerScriptPendingPost | null> {
+    const record = await this.db
+      .deleteFrom('addon_trigger_pending_posts')
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', runId)
+      .returningAll()
+      .executeTakeFirst();
+    return record === undefined ? null : toPending(record);
   }
 
-  removePendingForInstance(orgId: string, instanceId: string): void {
-    this.db
-      .query('DELETE FROM addon_trigger_pending_posts WHERE org_id = ? AND instance_id = ?')
-      .run(orgId, instanceId);
+  async removePendingForInstance(orgId: string, instanceId: string): Promise<void> {
+    await this.db
+      .deleteFrom('addon_trigger_pending_posts')
+      .where('org_id', '=', orgId)
+      .where('instance_id', '=', instanceId)
+      .execute();
   }
 
-  saveDeferred(itemId: string, inputJson: string): void {
-    this.db
-      .query(
-        `INSERT OR REPLACE INTO addon_trigger_deferred_posts (item_id, input_json, created_at)
-         VALUES (?, ?, ?)`,
+  async saveDeferred(orgId: string, itemId: string, inputJson: string): Promise<void> {
+    const createdAt = new Date().toISOString();
+    await this.db
+      .insertInto('addon_trigger_deferred_posts')
+      .values({ item_id: itemId, org_id: orgId, input_json: inputJson, created_at: createdAt })
+      .onConflict((oc) =>
+        oc
+          .columns(['org_id', 'item_id'])
+          .doUpdateSet({ input_json: inputJson, created_at: createdAt }),
       )
-      .run(itemId, inputJson, new Date().toISOString());
+      .execute();
   }
 
-  peekDeferred(itemId: string): string | null {
-    const record = this.db
-      .query('SELECT input_json FROM addon_trigger_deferred_posts WHERE item_id = ?')
-      .get(itemId) as DeferredPostRecord | null;
-    return record === null ? null : record.input_json;
+  async peekDeferred(orgId: string, itemId: string): Promise<string | null> {
+    const record = await this.db
+      .selectFrom('addon_trigger_deferred_posts')
+      .select('input_json')
+      .where('org_id', '=', orgId)
+      .where('item_id', '=', itemId)
+      .executeTakeFirst();
+    return record === undefined ? null : record.input_json;
   }
 
-  dropDeferred(itemId: string): void {
-    this.db.query('DELETE FROM addon_trigger_deferred_posts WHERE item_id = ?').run(itemId);
+  async dropDeferred(orgId: string, itemId: string): Promise<void> {
+    await this.db
+      .deleteFrom('addon_trigger_deferred_posts')
+      .where('org_id', '=', orgId)
+      .where('item_id', '=', itemId)
+      .execute();
   }
+}
+
+function toPending(record: PendingPostRecord): TriggerScriptPendingPost {
+  return {
+    runId: record.run_id,
+    orgId: record.org_id,
+    instanceId: record.instance_id,
+    addonId: record.addon_id,
+    cwd: record.cwd,
+    postJson: record.post_json,
+    contextJson: record.context_json,
+    createdAt: record.created_at,
+  };
 }
 
 function toRow(record: ScriptRunRecord): TriggerScriptRunRow | undefined {

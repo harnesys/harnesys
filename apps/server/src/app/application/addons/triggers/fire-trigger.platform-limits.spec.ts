@@ -18,18 +18,18 @@ import { FireWindowTracker } from './trigger-limits.ts';
 class JournalingTriggers extends InMemoryTriggers {
   readonly reasons = new Map<string, string>();
 
-  override completeFire(completion: TriggerFireCompletion): void {
+  override async completeFire(completion: TriggerFireCompletion): Promise<void> {
     if (completion.outcome === 'suppressed' && completion.reason !== undefined) {
       this.reasons.set(completion.runKey, completion.reason);
     }
-    super.completeFire(completion);
+    await super.completeFire(completion);
   }
 }
 
 describe('FireTriggerUseCase platform subscription limits', () => {
   test('a platform instance is suppressed with reason limits when the window is exhausted', async () => {
     const triggers = new JournalingTriggers();
-    triggers.create({
+    void triggers.create({
       id: 'inst-p',
       orgId: 'org1',
       addonId: PLATFORM_TRIGGER_OWNER,
@@ -74,7 +74,7 @@ describe('FireTriggerUseCase platform subscription limits', () => {
 
   test('a script-only platform fire is gated by limits before the script runs', async () => {
     const triggers = new JournalingTriggers();
-    triggers.create({
+    void triggers.create({
       id: 'inst-s',
       orgId: 'org1',
       addonId: PLATFORM_TRIGGER_OWNER,

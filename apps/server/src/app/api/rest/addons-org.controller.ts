@@ -63,34 +63,32 @@ export class AddonsOrgController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): OrgAddonListResponse {
-    const items = this.orgAddons
-      .list(orgId)
-      .map((row) =>
-        orgAddonSummaryOf(
-          { definitions: this.definitions },
-          row,
-          this.catalog.find(row.addonId, row.version),
-          latestVersionOf(this.catalog, row.addonId),
-        ),
-      );
+  async list(@Param('orgId') orgId: string): Promise<OrgAddonListResponse> {
+    const items = (await this.orgAddons.list(orgId)).map((row) =>
+      orgAddonSummaryOf(
+        { definitions: this.definitions },
+        row,
+        this.catalog.find(row.addonId, row.version),
+        latestVersionOf(this.catalog, row.addonId),
+      ),
+    );
     return { items };
   }
 
   @Get(':id')
-  detail(@Param('orgId') orgId: string, @Param('id') id: string): OrgAddonDetail {
+  async detail(@Param('orgId') orgId: string, @Param('id') id: string): Promise<OrgAddonDetail> {
     if (id === PLATFORM_TRIGGER_OWNER) {
       return platformAddonDetailOf(orgId);
     }
-    const row = this.orgAddons.find(orgId, id);
+    const row = await this.orgAddons.find(orgId, id);
     if (row) {
       return orgAddonDetailOf({
         deps: { definitions: this.definitions },
         row,
         pkg: this.catalog.find(id, row.version),
         latest: this.catalog.find(id),
-        bindings: this.accountBindings.list(orgId, id),
-        configValues: this.configReadModel.values(orgId, id),
+        bindings: await this.accountBindings.list(orgId, id),
+        configValues: await this.configReadModel.values(orgId, id),
       });
     }
     const available = this.catalog.find(id);

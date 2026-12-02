@@ -3,21 +3,23 @@ import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repo
 
 export type ChannelConnectionState = 'connected' | 'disabled' | 'unbound';
 
-export function channelConnectionState(
+export async function channelConnectionState(
   orgId: string,
   addonId: string,
   connection: string | undefined,
   orgAddons: OrgAddonRepositoryPort,
   bindings: BindingRepositoryPort,
-): ChannelConnectionState {
-  const addon = orgAddons.find(orgId, addonId);
+): Promise<ChannelConnectionState> {
+  const addon = await orgAddons.find(orgId, addonId);
   if (addon === null || !addon.enabled) {
     return 'disabled';
   }
   if (connection === undefined) {
     return 'connected';
   }
-  return bindings.accountsFor(orgId, addonId, connection).length > 0 ? 'connected' : 'unbound';
+  return (await bindings.accountsFor(orgId, addonId, connection)).length > 0
+    ? 'connected'
+    : 'unbound';
 }
 
 export function channelConnectionFix(

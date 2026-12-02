@@ -20,7 +20,7 @@ export class ConfigHostService implements HostServiceModule {
     ctx: HostCallContext,
     params: { keys?: string[] },
   ): Promise<{ values: Record<string, unknown> }> {
-    const row = this.repo.find(ctx.orgId, ctx.addonId);
+    const row = await this.repo.find(ctx.orgId, ctx.addonId);
     const all = parseConfig(row?.configJson);
     const values = params.keys ? pickKeys(all, params.keys) : all;
     return { values };

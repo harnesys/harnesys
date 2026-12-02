@@ -32,7 +32,7 @@ export class SetBindingsUseCase {
   }
 
   async execute(request: SetBindingsRequest): Promise<OrgAddonRow> {
-    const row = requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
+    const row = await requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
     const pkg = requirePackage(this.catalog, request.addonId, row.version);
     const connection = pkg.manifest.connections.find((entry) => entry.id === request.connectionId);
     if (!connection) {
@@ -52,7 +52,7 @@ export class SetBindingsUseCase {
     for (const accountId of request.accountIds) {
       await this.assertAccountBindable(request, connection, accountId);
     }
-    this.bindings.setBindings(
+    await this.bindings.setBindings(
       request.orgId,
       request.addonId,
       request.connectionId,

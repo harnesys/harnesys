@@ -39,17 +39,17 @@ export async function assertStoredTarget(
     );
   }
   if (parsed.data.kind === 'notify') {
-    return assertNotifyTarget(deps, orgId, parsed.data);
+    return await assertNotifyTarget(deps, orgId, parsed.data);
   }
   return assertThreadTarget(deps, orgId, parsed.data, exceptInstanceId);
 }
 
-function assertNotifyTarget(
+async function assertNotifyTarget(
   deps: TargetValidationDeps,
   orgId: string,
   target: NotifyTriggerTarget,
-): NotifyTriggerTarget {
-  const channels = deps.channels.channels(orgId);
+): Promise<NotifyTriggerTarget> {
+  const channels = await deps.channels.channels(orgId);
   const channel = channels.find((entry) => entry.kind === target.channel);
   if (channel === undefined) {
     throw new AddonException(
@@ -102,14 +102,12 @@ async function assertThreadTarget(
       },
     );
   }
-  const conflicting = deps.triggers
-    .list(orgId)
-    .find(
-      (instance) =>
-        instance.id !== exceptInstanceId &&
-        triggerInstanceThreadId(instance) === thread.id &&
-        !sameWorkspace(workspaceOf(instance.targetJson), target.workspace),
-    );
+  const conflicting = (await deps.triggers.list(orgId)).find(
+    (instance) =>
+      instance.id !== exceptInstanceId &&
+      triggerInstanceThreadId(instance) === thread.id &&
+      !sameWorkspace(workspaceOf(instance.targetJson), target.workspace),
+  );
   if (conflicting) {
     throw new AddonException(
       'invalid_params',

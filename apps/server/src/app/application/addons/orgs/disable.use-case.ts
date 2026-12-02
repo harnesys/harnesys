@@ -5,6 +5,7 @@ import { ContributionRegistryPort } from '../../../domain/addons/ports/contribut
 import { InstanceSupervisorPort } from '../../../domain/addons/ports/instance-supervisor.port.ts';
 import { OrgAddonRepositoryPort } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { appendAudit, requireOrgAddon } from './org-addon.helpers.ts';
 
 export interface DisableAddonRequest {
@@ -24,13 +25,14 @@ export class DisableAddonUseCase {
     private readonly triggers: TriggerInstanceRepositoryPort,
     private readonly calls: AddonCallPort,
     private readonly audit: AddonAuditPort,
+    private readonly transactions: OrgTransactionPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addons-disable');
   }
 
   async execute(request: DisableAddonRequest): Promise<void> {
-    const row = requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
+    const row = await requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
     if (!row.enabled) {
       return;
     }
@@ -41,8 +43,10 @@ export class DisableAddonUseCase {
       addonId: request.addonId,
       version: row.version,
     });
-    this.orgAddons.setEnabled(request.orgId, request.addonId, false);
-    this.orgAddons.updateHealth(request.orgId, request.addonId, 'stopped');
+    await this.transactions.runInTransaction(request.orgId, async () => {
+      await this.orgAddons.setEnabled(request.orgId, request.addonId, false);
+      await this.orgAddons.updateHealth(request.orgId, request.addonId, 'stopped');
+    });
     appendAudit(this.audit, request.orgId, request.actor, {
       action: 'addon.disable',
       target: `${request.addonId}@${row.version}`,
@@ -52,7 +56,7 @@ export class DisableAddonUseCase {
   }
 
   private async stopTriggerInstances(orgId: string, addonId: string): Promise<void> {
-    for (const instance of this.triggers.list(orgId, addonId)) {
+    for (const instance of await this.triggers.list(orgId, addonId)) {
       if (!instance.enabled) {
         continue;
       }

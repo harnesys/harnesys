@@ -18,12 +18,12 @@ export class ListTriggerScriptRunsUseCase {
     private readonly runs: TriggerScriptRunRepositoryPort,
   ) {}
 
-  execute(input: ListTriggerScriptRunsInput): TriggerScriptRunList {
-    const instance = this.triggers.find(input.orgId, input.instanceId);
+  async execute(input: ListTriggerScriptRunsInput): Promise<TriggerScriptRunList> {
+    const instance = await this.triggers.find(input.orgId, input.instanceId);
     if (instance === null || instance.addonId !== input.addonId) {
       throw new AddonException('not_found', 404, `Trigger instance not found: ${input.instanceId}`);
     }
-    const rows = this.runs.list(input.orgId, input.instanceId, input.limit);
+    const rows = await this.runs.list(input.orgId, input.instanceId, input.limit);
     return {
       items: rows.map((row) => ({
         id: row.id,

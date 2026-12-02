@@ -4,75 +4,116 @@ import type {
   TransportSessionPatch,
   TransportSessionRow,
 } from '../../domain/addons/transport-session.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
-import { sqliteClient } from '../knowledge/sqlite-client.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { AddonTransportSessionStore } from './addon-transport-session.store.ts';
-import { withOrgSqlite } from './org-sqlite-session.ts';
+import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
 export class AddonTransportSessionRepositoryAdapter extends AddonTransportSessionRepositoryPort {
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly provider: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
     private readonly orgs: OrgMachineStore,
   ) {
     super();
   }
 
-  override find(
+  override async find(
     orgId: string,
     threadId: string,
     runId: string,
     addonId: string,
-  ): TransportSessionRow | null {
-    return this.withStore(orgId, (store) => store.find(orgId, threadId, runId, addonId));
+  ): Promise<TransportSessionRow | null> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTransportSessionStore(readExecutorFor(orgId, session)).find(
+      orgId,
+      threadId,
+      runId,
+      addonId,
+    );
   }
 
-  override findParked(
+  override async findParked(
     orgId: string,
     addonId: string,
     externalChatId: string,
-  ): TransportSessionRow | null {
-    return this.withStore(orgId, (store) => store.findParked(orgId, addonId, externalChatId));
+  ): Promise<TransportSessionRow | null> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTransportSessionStore(readExecutorFor(orgId, session)).findParked(
+      orgId,
+      addonId,
+      externalChatId,
+    );
   }
 
-  override open(row: TransportSessionRow): void {
-    this.withStore(row.orgId, (store) => store.open(row));
+  override async open(row: TransportSessionRow): Promise<void> {
+    const session = await this.provider.openOrg(row.orgId);
+    await new AddonTransportSessionStore(writeExecutorFor(row.orgId, session)).open(row);
   }
 
-  override listOpen(): TransportSessionRow[] {
+  override async listOpen(): Promise<TransportSessionRow[]> {
     const rows: TransportSessionRow[] = [];
-    for (const entry of this.orgs.list()) {
-      rows.push(...this.withStore(entry.orgId, (store) => store.listOpen()));
+    for (const org of this.orgs.list()) {
+      const session = await this.provider.openOrg(org.orgId);
+      rows.push(
+        ...(await new AddonTransportSessionStore(readExecutorFor(org.orgId, session)).listOpen(
+          org.orgId,
+        )),
+      );
     }
     return rows;
   }
 
-  override patch(
+  override async patch(
     orgId: string,
     threadId: string,
     runId: string,
     addonId: string,
     patch: TransportSessionPatch,
-  ): void {
-    this.withStore(orgId, (store) => store.patch(orgId, threadId, runId, addonId, patch));
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonTransportSessionStore(writeExecutorFor(orgId, session)).patch(
+      orgId,
+      threadId,
+      runId,
+      addonId,
+      patch,
+    );
   }
 
-  override removeAddon(orgId: string, addonId: string): void {
-    this.withStore(orgId, (store) => store.removeAddon(orgId, addonId));
+  override async removeAddon(orgId: string, addonId: string): Promise<void> {
+    await this.transactions.runInTransaction(orgId, async () => {
+      const session = await this.provider.openOrg(orgId);
+      await new AddonTransportSessionStore(writeExecutorFor(orgId, session)).removeAddon(
+        orgId,
+        addonId,
+      );
+    });
   }
 
-  override rememberOutbound(orgId: string, addonId: string, messageId: string): void {
-    this.withStore(orgId, (store) => store.rememberOutbound(orgId, addonId, messageId));
+  override async rememberOutbound(
+    orgId: string,
+    addonId: string,
+    messageId: string,
+  ): Promise<void> {
+    await this.transactions.runInTransaction(orgId, async () => {
+      const session = await this.provider.openOrg(orgId);
+      await new AddonTransportSessionStore(writeExecutorFor(orgId, session)).rememberOutbound(
+        orgId,
+        addonId,
+        messageId,
+      );
+    });
   }
 
-  override isOutbound(orgId: string, addonId: string, messageId: string): boolean {
-    return this.withStore(orgId, (store) => store.isOutbound(orgId, addonId, messageId));
-  }
-
-  private withStore<T>(orgId: string, fn: (store: AddonTransportSessionStore) => T): T {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      fn(new AddonTransportSessionStore(sqliteClient(db))),
+  override async isOutbound(orgId: string, addonId: string, messageId: string): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTransportSessionStore(readExecutorFor(orgId, session)).isOutbound(
+      orgId,
+      addonId,
+      messageId,
     );
   }
 }

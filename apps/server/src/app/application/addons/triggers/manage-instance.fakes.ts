@@ -43,7 +43,7 @@ export class FakeEventCatalog extends EventCatalogPort {
     { name: 'platform:runs:failed', source: 'platform' },
     { name: 'platform:sources:changed', source: 'platform' },
   ];
-  override list(): EventCatalogEntry[] {
+  override async list(): Promise<EventCatalogEntry[]> {
     return this.entries;
   }
   override accepts(_orgId: string, name: string): boolean {
@@ -88,7 +88,7 @@ export function build(
   const catalog = new InMemoryCatalog();
   catalog.packages.set(`acme.tool@1.0.0`, pkg);
   const orgAddons = new InMemoryOrgAddons();
-  orgAddons.upsert({
+  void orgAddons.upsert({
     orgId: ORG,
     addonId: 'acme.tool',
     version: '1.0.0',

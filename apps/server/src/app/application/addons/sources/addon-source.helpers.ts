@@ -29,13 +29,13 @@ export function addonCloudBackendRefOf(
   };
 }
 
-export function resolveAddonAccount(input: {
+export async function resolveAddonAccount(input: {
   bindings: BindingRepositoryPort;
   orgId: string;
   addonId: string;
   connection?: string;
   accountId?: string;
-}): string | undefined {
+}): Promise<string | undefined> {
   if (input.connection === undefined) {
     if (input.accountId !== undefined) {
       throw new AddonException(
@@ -46,7 +46,7 @@ export function resolveAddonAccount(input: {
     }
     return undefined;
   }
-  const bound = input.bindings.accountsFor(input.orgId, input.addonId, input.connection);
+  const bound = await input.bindings.accountsFor(input.orgId, input.addonId, input.connection);
   if (bound.length === 0) {
     throw new AddonException(
       'conflict',

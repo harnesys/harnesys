@@ -19,7 +19,7 @@ class RecordingLogger extends Logger {
 }
 
 class RejectingPendingRuns extends FakeScriptRuns {
-  override savePending(): void {
+  override async savePending(): Promise<void> {
     throw new Error('db down');
   }
 }
@@ -54,10 +54,10 @@ function build(runs: FakeScriptRuns = new FakeScriptRuns()) {
 }
 
 describe('RunTriggerScriptsUseCase deferred post delivery', () => {
-  test('delivery registers the post against the real run id and consumes the row', () => {
+  test('delivery registers the post against the real run id and consumes the row', async () => {
     const { useCase, runs } = build();
-    runs.saveDeferred('org1', 'item-1', deferredPayload());
-    useCase.deliverDeferredPost('org1', 'item-1', 'run-9');
+    await runs.saveDeferred('org1', 'item-1', deferredPayload());
+    await useCase.deliverDeferredPost('org1', 'item-1', 'run-9');
     expect(runs.pending.get('run-9')).toMatchObject({
       runId: 'run-9',
       instanceId: 'inst1',
@@ -66,10 +66,10 @@ describe('RunTriggerScriptsUseCase deferred post delivery', () => {
     expect(runs.deferred.has('item-1')).toBe(false);
   });
 
-  test('an invalid payload warns, consumes the row and registers nothing', () => {
+  test('an invalid payload warns, consumes the row and registers nothing', async () => {
     const { useCase, runs, logger } = build();
-    runs.saveDeferred('org1', 'item-1', 'not-json');
-    useCase.deliverDeferredPost('org1', 'item-1', 'run-9');
+    await runs.saveDeferred('org1', 'item-1', 'not-json');
+    await useCase.deliverDeferredPost('org1', 'item-1', 'run-9');
     expect(logger.warnings.map((entry) => entry.msg)).toEqual([
       'deferred trigger post payload invalid',
     ]);
@@ -77,17 +77,17 @@ describe('RunTriggerScriptsUseCase deferred post delivery', () => {
     expect(runs.deferred.has('item-1')).toBe(false);
   });
 
-  test('delivery without a stored row is a no-op', () => {
+  test('delivery without a stored row is a no-op', async () => {
     const { useCase, runs, logger } = build();
-    useCase.deliverDeferredPost('org1', 'item-missing', 'run-9');
+    await useCase.deliverDeferredPost('org1', 'item-missing', 'run-9');
     expect(runs.pending.size).toBe(0);
     expect(logger.warnings).toHaveLength(0);
   });
 
-  test('a failing post registration keeps the deferred row instead of losing the post', () => {
+  test('a failing post registration keeps the deferred row instead of losing the post', async () => {
     const { useCase, runs } = build(new RejectingPendingRuns());
-    runs.saveDeferred('org1', 'item-1', deferredPayload());
-    expect(() => useCase.deliverDeferredPost('org1', 'item-1', 'run-9')).toThrow('db down');
+    await runs.saveDeferred('org1', 'item-1', deferredPayload());
+    await expect(useCase.deliverDeferredPost('org1', 'item-1', 'run-9')).rejects.toThrow('db down');
     expect(runs.deferred.has('item-1')).toBe(true);
   });
 });

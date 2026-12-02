@@ -1,183 +1,204 @@
-import type { Database } from 'bun:sqlite';
+import type { Selectable } from 'kysely';
 import type {
   TransportSessionPatch,
   TransportSessionRow,
   TransportSessionStatus,
 } from '../../domain/addons/transport-session.ts';
+import type { AddonTransportSessionsTable } from '../persistence/schema/org-db.addons.ts';
+import type { OrgExecutor } from './org-executor.ts';
 
 const OUTBOUND_KEEP = 256;
 
-interface SessionRecord {
-  org_id: string;
-  addon_id: string;
-  provider: string;
-  external_chat_id: string;
-  thread_id: string;
-  run_id: string;
-  draft: string;
-  last_seq: number;
-  message_id: string | null;
-  status: TransportSessionStatus;
-  ask_id: string | null;
-  ask_options_json: string | null;
-  created_at: string;
+type SessionRecord = Selectable<AddonTransportSessionsTable>;
+
+interface SessionUpdate {
+  provider?: string;
+  external_chat_id?: string;
+  draft?: string;
+  last_seq?: number;
+  message_id?: string | null;
+  status?: string;
+  ask_id?: string | null;
+  ask_options_json?: string | null;
   updated_at: string;
 }
 
 export class AddonTransportSessionStore {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: OrgExecutor) {}
 
-  find(
+  async find(
     orgId: string,
     threadId: string,
     runId: string,
     addonId: string,
-  ): TransportSessionRow | null {
-    const row = this.db
-      .query(
-        `SELECT * FROM addon_transport_sessions
-         WHERE org_id = ? AND thread_id = ? AND run_id = ? AND addon_id = ?`,
-      )
-      .get(orgId, threadId, runId, addonId) as SessionRecord | null;
-    return row ? toRow(row) : null;
+  ): Promise<TransportSessionRow | null> {
+    const row = await this.db
+      .selectFrom('addon_transport_sessions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .where('run_id', '=', runId)
+      .where('addon_id', '=', addonId)
+      .executeTakeFirst();
+    return row === undefined ? null : toRow(row);
   }
 
-  findParked(orgId: string, addonId: string, externalChatId: string): TransportSessionRow | null {
-    const row = this.db
-      .query(
-        `SELECT * FROM addon_transport_sessions
-         WHERE org_id = ? AND addon_id = ? AND external_chat_id = ? AND status = 'parked'
-         ORDER BY updated_at DESC LIMIT 1`,
-      )
-      .get(orgId, addonId, externalChatId) as SessionRecord | null;
-    return row ? toRow(row) : null;
+  async findParked(
+    orgId: string,
+    addonId: string,
+    externalChatId: string,
+  ): Promise<TransportSessionRow | null> {
+    const row = await this.db
+      .selectFrom('addon_transport_sessions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('external_chat_id', '=', externalChatId)
+      .where('status', '=', 'parked')
+      .orderBy('updated_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return row === undefined ? null : toRow(row);
   }
 
-  open(row: TransportSessionRow): void {
-    this.db
-      .query(
-        `INSERT INTO addon_transport_sessions
-           (org_id, addon_id, provider, external_chat_id, thread_id, run_id, draft, last_seq,
-            message_id, status, ask_id, ask_options_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (org_id, thread_id, run_id, addon_id) DO UPDATE SET
-           provider = excluded.provider,
-           external_chat_id = excluded.external_chat_id,
-           draft = excluded.draft,
-           last_seq = excluded.last_seq,
-           message_id = excluded.message_id,
-           status = excluded.status,
-           ask_id = excluded.ask_id,
-           ask_options_json = excluded.ask_options_json,
-           updated_at = excluded.updated_at`,
+  async open(row: TransportSessionRow): Promise<void> {
+    await this.db
+      .insertInto('addon_transport_sessions')
+      .values({
+        org_id: row.orgId,
+        addon_id: row.addonId,
+        provider: row.provider,
+        external_chat_id: row.externalChatId,
+        thread_id: row.threadId,
+        run_id: row.runId,
+        draft: row.draft,
+        last_seq: row.lastSeq,
+        message_id: row.messageId,
+        status: row.status,
+        ask_id: row.askId,
+        ask_options_json: row.askOptionsJson,
+        created_at: row.createdAt,
+        updated_at: row.updatedAt,
+      })
+      .onConflict((oc) =>
+        oc.columns(['org_id', 'thread_id', 'run_id', 'addon_id']).doUpdateSet({
+          provider: row.provider,
+          external_chat_id: row.externalChatId,
+          draft: row.draft,
+          last_seq: row.lastSeq,
+          message_id: row.messageId,
+          status: row.status,
+          ask_id: row.askId,
+          ask_options_json: row.askOptionsJson,
+          updated_at: row.updatedAt,
+        }),
       )
-      .run(
-        row.orgId,
-        row.addonId,
-        row.provider,
-        row.externalChatId,
-        row.threadId,
-        row.runId,
-        row.draft,
-        row.lastSeq,
-        row.messageId,
-        row.status,
-        row.askId,
-        row.askOptionsJson,
-        row.createdAt,
-        row.updatedAt,
-      );
+      .execute();
   }
 
-  listOpen(): TransportSessionRow[] {
-    const rows = this.db
-      .query(
-        `SELECT * FROM addon_transport_sessions
-         WHERE status <> 'closed' ORDER BY updated_at ASC`,
-      )
-      .all() as SessionRecord[];
+  async listOpen(orgId: string): Promise<TransportSessionRow[]> {
+    const rows = await this.db
+      .selectFrom('addon_transport_sessions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('status', '<>', 'closed')
+      .orderBy('updated_at', 'asc')
+      .execute();
     return rows.map(toRow);
   }
 
-  patch(
+  async patch(
     orgId: string,
     threadId: string,
     runId: string,
     addonId: string,
     patch: TransportSessionPatch,
-  ): void {
-    const fields: string[] = [];
-    const values: Array<string | number | null> = [];
+  ): Promise<void> {
+    const update: SessionUpdate = {
+      updated_at: patch.updatedAt ?? new Date().toISOString(),
+    };
     if (patch.draft !== undefined) {
-      fields.push('draft = ?');
-      values.push(patch.draft);
+      update.draft = patch.draft;
     }
     if (patch.lastSeq !== undefined) {
-      fields.push('last_seq = ?');
-      values.push(patch.lastSeq);
+      update.last_seq = patch.lastSeq;
     }
     if (patch.messageId !== undefined) {
-      fields.push('message_id = ?');
-      values.push(patch.messageId);
+      update.message_id = patch.messageId;
     }
     if (patch.status !== undefined) {
-      fields.push('status = ?');
-      values.push(patch.status);
+      update.status = patch.status;
     }
     if (patch.askId !== undefined) {
-      fields.push('ask_id = ?');
-      values.push(patch.askId);
+      update.ask_id = patch.askId;
     }
     if (patch.askOptionsJson !== undefined) {
-      fields.push('ask_options_json = ?');
-      values.push(patch.askOptionsJson);
+      update.ask_options_json = patch.askOptionsJson;
     }
-    fields.push('updated_at = ?');
-    values.push(patch.updatedAt ?? new Date().toISOString());
-    this.db
-      .query(
-        `UPDATE addon_transport_sessions SET ${fields.join(', ')}
-         WHERE org_id = ? AND thread_id = ? AND run_id = ? AND addon_id = ?`,
-      )
-      .run(...values, orgId, threadId, runId, addonId);
+    await this.db
+      .updateTable('addon_transport_sessions')
+      .set(update)
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .where('run_id', '=', runId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 
-  removeAddon(orgId: string, addonId: string): void {
-    this.db
-      .query('DELETE FROM addon_transport_sessions WHERE org_id = ? AND addon_id = ?')
-      .run(orgId, addonId);
-    this.db
-      .query('DELETE FROM addon_transport_outbound WHERE org_id = ? AND addon_id = ?')
-      .run(orgId, addonId);
+  async removeAddon(orgId: string, addonId: string): Promise<void> {
+    await this.db
+      .deleteFrom('addon_transport_sessions')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
+    await this.db
+      .deleteFrom('addon_transport_outbound')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 
-  rememberOutbound(orgId: string, addonId: string, messageId: string): void {
-    this.db
-      .query(
-        `INSERT INTO addon_transport_outbound (org_id, addon_id, message_id, created_at)
-         VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+  async rememberOutbound(orgId: string, addonId: string, messageId: string): Promise<void> {
+    await this.db
+      .insertInto('addon_transport_outbound')
+      .values({
+        org_id: orgId,
+        addon_id: addonId,
+        message_id: messageId,
+        created_at: new Date().toISOString(),
+      })
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+    const keep = await this.db
+      .selectFrom('addon_transport_outbound')
+      .select('message_id')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .orderBy('created_at', 'desc')
+      .orderBy('message_id', 'desc')
+      .limit(OUTBOUND_KEEP)
+      .execute();
+    await this.db
+      .deleteFrom('addon_transport_outbound')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where(
+        'message_id',
+        'not in',
+        keep.map((row) => row.message_id),
       )
-      .run(orgId, addonId, messageId, new Date().toISOString());
-    this.db
-      .query(
-        `DELETE FROM addon_transport_outbound
-         WHERE org_id = ? AND addon_id = ? AND message_id NOT IN (
-           SELECT message_id FROM addon_transport_outbound
-           WHERE org_id = ? AND addon_id = ?
-           ORDER BY created_at DESC, rowid DESC LIMIT ${OUTBOUND_KEEP}
-         )`,
-      )
-      .run(orgId, addonId, orgId, addonId);
+      .execute();
   }
 
-  isOutbound(orgId: string, addonId: string, messageId: string): boolean {
-    const row = this.db
-      .query(
-        `SELECT 1 AS present FROM addon_transport_outbound
-         WHERE org_id = ? AND addon_id = ? AND message_id = ?`,
-      )
-      .get(orgId, addonId, messageId) as { present: number } | null;
-    return row !== null;
+  async isOutbound(orgId: string, addonId: string, messageId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('addon_transport_outbound')
+      .select('message_id')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('message_id', '=', messageId)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 }
 
@@ -192,7 +213,7 @@ function toRow(record: SessionRecord): TransportSessionRow {
     draft: record.draft,
     lastSeq: record.last_seq,
     messageId: record.message_id,
-    status: record.status,
+    status: record.status as TransportSessionStatus,
     askId: record.ask_id,
     askOptionsJson: record.ask_options_json,
     createdAt: record.created_at,

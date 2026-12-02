@@ -92,7 +92,7 @@ function build() {
     new FakeLogger(),
   );
   const catalog = new NotificationChannelCatalogAdapter(registry, orgAddons, bindings);
-  orgAddons.upsert({
+  void orgAddons.upsert({
     orgId: OWNER.orgId,
     addonId: OWNER.addonId,
     version: OWNER.version,
@@ -171,7 +171,7 @@ describe('NotificationDispatchAdapter', () => {
   test('a channel whose binding is connected delivers via RPC', async () => {
     const { adapter, registry, calls, bindings } = build();
     registry.register(OWNER, TELEGRAM_DESCRIPTOR);
-    bindings.add({
+    void bindings.add({
       orgId: OWNER.orgId,
       addonId: OWNER.addonId,
       connectionId: 'telegram-bot',
@@ -226,11 +226,11 @@ describe('NotificationDispatchAdapter', () => {
 });
 
 describe('NotificationChannelCatalogAdapter', () => {
-  test('lists inbox always plus registry channels with connection state', () => {
+  test('lists inbox always plus registry channels with connection state', async () => {
     const { catalog, registry } = build();
     registry.register(OWNER, TELEGRAM_DESCRIPTOR);
     registry.register(OWNER, WEBHOOK_DESCRIPTOR);
-    const channels = catalog.channels(OWNER.orgId);
+    const channels = await catalog.channels(OWNER.orgId);
     expect(channels.map((channel) => channel.kind)).toEqual(['inbox', 'telegram', 'webhook']);
     const inbox = channels[0];
     expect(inbox?.connection).toEqual({ required: false, connected: true });

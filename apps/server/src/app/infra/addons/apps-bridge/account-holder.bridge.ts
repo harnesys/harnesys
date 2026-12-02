@@ -24,7 +24,7 @@ export class AccountHolderBridge {
   }
 
   async lookup(orgId: string, accountId: string): Promise<AccountHolderRef[]> {
-    return this.bindings.byAccount(orgId, accountId).map((binding) => ({
+    return (await this.bindings.byAccount(orgId, accountId)).map((binding) => ({
       holderType: 'addon',
       holderId: binding.addonId,
       label: binding.addonId,

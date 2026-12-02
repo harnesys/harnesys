@@ -36,7 +36,7 @@ describe('trigger fire service', () => {
     const instances = new FakeTriggerInstanceRepository();
     const runs = new FakeRunDispatchPort();
     const service = buildFireService(instances, runs);
-    instances.create({
+    await instances.create({
       id: 'inst-1',
       orgId: OWNER.orgId,
       addonId: OWNER.addonId,

@@ -5,25 +5,23 @@ import type {
   WorkerLeaseState,
 } from '../../domain/addons/ports/worker-lease.port.ts';
 import { AddonWorkerLeasePort } from '../../domain/addons/ports/worker-lease.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { AddonWorkerLeaseStore } from './addon-worker-lease.store.ts';
-import { openOrgSqlite } from './org-sqlite-session.ts';
+import { writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
 export class AddonWorkerLeaseAdapter extends AddonWorkerLeasePort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  override claim(input: WorkerLeaseClaim): WorkerLeaseState {
-    return this.withStore(input.orgId, (store) => store.claim(input));
+  override async claim(input: WorkerLeaseClaim): Promise<WorkerLeaseState> {
+    const session = await this.provider.openOrg(input.orgId);
+    return new AddonWorkerLeaseStore(writeExecutorFor(input.orgId, session)).claim(input);
   }
 
-  override release(input: WorkerLeaseRelease): boolean {
-    return this.withStore(input.orgId, (store) => store.release(input));
-  }
-
-  private withStore<T>(orgId: string, fn: (store: AddonWorkerLeaseStore) => T): T {
-    return fn(new AddonWorkerLeaseStore(openOrgSqlite(this.layout, orgId).sqlite));
+  override async release(input: WorkerLeaseRelease): Promise<boolean> {
+    const session = await this.provider.openOrg(input.orgId);
+    return new AddonWorkerLeaseStore(writeExecutorFor(input.orgId, session)).release(input);
   }
 }

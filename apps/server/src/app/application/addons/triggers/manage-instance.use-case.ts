@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
-import { type JsonObject } from '@harnesys/sdk';
+import type { JsonObject, TriggerDescriptor } from '@harnesys/sdk';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import { PLATFORM_TRIGGER_OWNER } from '../../../domain/addons/platform-trigger.ts';
 import type { TriggerStopReason } from '../../../domain/addons/ports/addon-call.port.ts';
@@ -67,15 +67,15 @@ export class ManageTriggerInstanceUseCase {
   }
 
   async create(input: CreateTriggerInstanceInput): Promise<TriggerInstanceRow> {
-    const descriptor = this.descriptor(input.orgId, input.addonId, input.triggerId, true);
+    const descriptor = await this.descriptor(input.orgId, input.addonId, input.triggerId, true);
     const target = await this.assertTarget(input.orgId, input.target);
     if (target.kind === 'thread') {
       await this.applyTargetWorkspace(input.orgId, target);
     }
     const config = mergeTriggerConfig(descriptor, {}, input.config);
-    assertSubscriptionConfig(input.addonId, config, this.eventCatalog.list(input.orgId));
+    assertSubscriptionConfig(input.addonId, config, await this.eventCatalog.list(input.orgId));
     const now = new Date().toISOString();
-    const created = this.triggers.create({
+    const created = await this.triggers.create({
       id: randomUUID(),
       orgId: input.orgId,
       addonId: input.addonId,
@@ -94,7 +94,7 @@ export class ManageTriggerInstanceUseCase {
         await this.start(created);
       } catch (error) {
         await this.stop(created.id, input.orgId, input.addonId, 'removed');
-        this.triggers.remove(input.orgId, created.id);
+        await this.triggers.remove(input.orgId, created.id);
         throw error;
       }
     }
@@ -111,12 +111,12 @@ export class ManageTriggerInstanceUseCase {
   }
 
   async enable(input: TriggerInstanceActionInput): Promise<void> {
-    const instance = this.require(input.orgId, input.instanceId);
-    this.triggers.update(input.orgId, input.instanceId, { enabled: true });
+    const instance = await this.require(input.orgId, input.instanceId);
+    await this.triggers.update(input.orgId, input.instanceId, { enabled: true });
     try {
       await this.start({ ...instance, enabled: true });
     } catch (error) {
-      this.triggers.update(input.orgId, input.instanceId, { enabled: false });
+      await this.triggers.update(input.orgId, input.instanceId, { enabled: false });
       this.emitChanged(input.orgId, instance.addonId, instance.triggerId, 'changed');
       throw error;
     }
@@ -124,26 +124,26 @@ export class ManageTriggerInstanceUseCase {
   }
 
   async disable(input: TriggerInstanceActionInput): Promise<void> {
-    const instance = this.require(input.orgId, input.instanceId);
+    const instance = await this.require(input.orgId, input.instanceId);
     await this.stop(instance.id, input.orgId, instance.addonId, 'paused');
-    this.triggers.update(input.orgId, input.instanceId, { enabled: false });
+    await this.triggers.update(input.orgId, input.instanceId, { enabled: false });
     this.emitChanged(input.orgId, instance.addonId, instance.triggerId, 'changed');
   }
 
   async delete(input: TriggerInstanceActionInput): Promise<void> {
-    const instance = this.require(input.orgId, input.instanceId);
+    const instance = await this.require(input.orgId, input.instanceId);
     await this.stop(instance.id, input.orgId, instance.addonId, 'removed');
-    this.triggers.remove(input.orgId, input.instanceId);
-    this.scriptRuns.removePendingForInstance(input.orgId, input.instanceId);
+    await this.triggers.remove(input.orgId, input.instanceId);
+    await this.scriptRuns.removePendingForInstance(input.orgId, input.instanceId);
     this.emitChanged(input.orgId, instance.addonId, instance.triggerId, 'removed');
   }
 
   async patch(orgId: string, instanceId: string, patch: TriggerInstancePatch): Promise<void> {
-    const current = this.require(orgId, instanceId);
+    const current = await this.require(orgId, instanceId);
     const effective: TriggerInstancePatch =
       patch.configJson === undefined
         ? patch
-        : { ...patch, configJson: this.mergedConfigJson(orgId, current, patch.configJson) };
+        : { ...patch, configJson: await this.mergedConfigJson(orgId, current, patch.configJson) };
     const patchedTarget =
       effective.targetJson === undefined
         ? undefined
@@ -164,8 +164,8 @@ export class ManageTriggerInstanceUseCase {
       patchedTarget === undefined
         ? effective
         : { ...effective, targetJson: JSON.stringify(patchedTarget) };
-    this.triggers.update(orgId, instanceId, nextPatch);
-    const resynced = this.require(orgId, instanceId);
+    await this.triggers.update(orgId, instanceId, nextPatch);
+    const resynced = await this.require(orgId, instanceId);
     const contentChanged =
       effective.label !== undefined ||
       effective.configJson !== undefined ||
@@ -174,7 +174,7 @@ export class ManageTriggerInstanceUseCase {
       try {
         await this.start(resynced);
       } catch (error) {
-        this.triggers.update(orgId, instanceId, { enabled: false });
+        await this.triggers.update(orgId, instanceId, { enabled: false });
         await this.stop(instanceId, orgId, current.addonId, 'paused');
         this.emitChanged(orgId, current.addonId, current.triggerId, 'changed');
         throw error;
@@ -233,8 +233,8 @@ export class ManageTriggerInstanceUseCase {
     }
   }
 
-  private require(orgId: string, instanceId: string): TriggerInstanceRow {
-    const instance = this.triggers.find(orgId, instanceId);
+  private async require(orgId: string, instanceId: string): Promise<TriggerInstanceRow> {
+    const instance = await this.triggers.find(orgId, instanceId);
     if (!instance) {
       throw new AddonException('not_found', 404, `Trigger instance not found: ${instanceId}`);
     }
@@ -250,18 +250,23 @@ export class ManageTriggerInstanceUseCase {
     this.automationEvents.publish(orgId, { kind: `${addonId}.${triggerId}`, action });
   }
 
-  private mergedConfigJson(
+  private async mergedConfigJson(
     orgId: string,
     instance: TriggerInstanceRow,
     configJson: string,
-  ): string {
+  ): Promise<string> {
     const parsed = parseTriggerConfigJson(configJson);
-    const descriptor = this.descriptor(orgId, instance.addonId, instance.triggerId, false);
+    const descriptor = await this.descriptor(orgId, instance.addonId, instance.triggerId, false);
     const config = mergeTriggerConfig(descriptor, this.configOf(instance), parsed);
-    assertSubscriptionConfig(instance.addonId, config, this.eventCatalog.list(orgId));
+    assertSubscriptionConfig(instance.addonId, config, await this.eventCatalog.list(orgId));
     return JSON.stringify(config);
   }
-  private descriptor(orgId: string, addonId: string, triggerId: string, strict: boolean) {
+  private descriptor(
+    orgId: string,
+    addonId: string,
+    triggerId: string,
+    strict: boolean,
+  ): Promise<TriggerDescriptor> {
     return descriptorFor({
       orgAddons: this.orgAddons,
       catalog: this.catalog,

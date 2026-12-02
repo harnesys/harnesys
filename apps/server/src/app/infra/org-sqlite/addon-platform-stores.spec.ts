@@ -1,23 +1,37 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { afterEach, describe, expect, test } from 'bun:test';
+import type { Kysely } from 'kysely';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { AddonBindingStore } from './addon-binding.store.ts';
 import { AddonJobStateStore } from './addon-job-state.store.ts';
 import { AddonTriggerInstanceStore, instanceKey } from './addon-trigger-instance.store.ts';
 import { OrgAddonStore } from './org-addon.store.ts';
-import { ensureAddonsPlatformSchema } from './org-sql-addons-platform.ts';
+import {
+  ensureAddonsPlatformSchema,
+  migrateAddonTriggerOrgIdentity,
+  migrateTriggerFireJournalColumns,
+} from './org-sql-addons-platform.ts';
+import { TriggerScriptRunStore } from './trigger-script-run.store.ts';
 
-const home = mkdtempSync(join(tmpdir(), 'addons-platform-'));
-afterAll(() => {
-  rmSync(home, { recursive: true, force: true });
+let open: { db: Kysely<OrgDB>; sqlite: Database } | null = null;
+
+afterEach(async () => {
+  if (open !== null) {
+    await open.db.destroy();
+    open.sqlite.close();
+    open = null;
+  }
 });
 
-function openDb(): Database {
+function openDb(): { db: Kysely<OrgDB>; sqlite: Database } {
   const sqlite = new Database(':memory:');
+  const all = (sql: string) => sqlite.query(sql).all() as { name: string }[];
   ensureAddonsPlatformSchema((sql) => sqlite.exec(sql));
-  return sqlite;
+  migrateTriggerFireJournalColumns((sql) => sqlite.exec(sql), all);
+  migrateAddonTriggerOrgIdentity((sql) => sqlite.exec(sql), all);
+  open = { db: createBunSqliteKysely<OrgDB>(sqlite), sqlite };
+  return open;
 }
 
 function orgAddonRow(overrides: Record<string, unknown> = {}) {
@@ -37,168 +51,217 @@ function orgAddonRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+describe('schema migration', () => {
+  test('backfills org_id on legacy fire and deferred tables', async () => {
+    const sqlite = new Database(':memory:');
+    sqlite.exec(`CREATE TABLE addon_trigger_fires (
+      instance_id TEXT NOT NULL,
+      run_key TEXT NOT NULL,
+      fired_at INTEGER NOT NULL,
+      outcome TEXT,
+      reason TEXT,
+      run_id TEXT,
+      PRIMARY KEY (instance_id, run_key)
+    )`);
+    sqlite.exec(`CREATE TABLE addon_trigger_deferred_posts (
+      item_id TEXT PRIMARY KEY NOT NULL,
+      input_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`);
+    sqlite
+      .query('INSERT INTO addon_trigger_fires (instance_id, run_key, fired_at) VALUES (?, ?, ?)')
+      .run('org-1/inst-1', 'legacy', 1000);
+    sqlite
+      .query(
+        'INSERT INTO addon_trigger_deferred_posts (item_id, input_json, created_at) VALUES (?, ?, ?)',
+      )
+      .run('item-1', '{"context":{"orgId":"org-1"}}', '2026-01-01T00:00:00.000Z');
+    const all = (sql: string) => sqlite.query(sql).all() as { name: string }[];
+    ensureAddonsPlatformSchema((sql) => sqlite.exec(sql), all);
+    const db = createBunSqliteKysely<OrgDB>(sqlite);
+    try {
+      const store = new AddonTriggerInstanceStore(db);
+      expect(await store.recordFire('org-1/inst-1', 'legacy', 2000)).toBe(false);
+      expect((await store.listFires('org-1', 'org-1/inst-1')).map((fire) => fire.runKey)).toEqual([
+        'legacy',
+      ]);
+      const runs = new TriggerScriptRunStore(db);
+      expect(await runs.peekDeferred('org-1', 'item-1')).toBe('{"context":{"orgId":"org-1"}}');
+    } finally {
+      await db.destroy();
+      sqlite.close();
+    }
+  });
+});
+
 describe('OrgAddonStore', () => {
-  test('upsert and find round-trip with grants and config', () => {
-    const db = openDb();
-    try {
-      const store = new OrgAddonStore(db);
-      store.upsert(orgAddonRow({ grantsJson: '[{"id":"db"}]' }));
-      const found = store.find('org-1', 'harnesys.test-addon');
-      expect(found?.version).toBe('1.0.0');
-      expect(found?.grantsJson).toBe('[{"id":"db"}]');
-      expect(found?.enabled).toBe(false);
-      expect(found?.health).toBe('stopped');
-    } finally {
-      db.close();
-    }
+  test('upsert and find round-trip with grants and config', async () => {
+    const { db } = openDb();
+    const store = new OrgAddonStore(db);
+    await store.upsert(orgAddonRow({ grantsJson: '[{"id":"db"}]' }));
+    const found = await store.find('org-1', 'harnesys.test-addon');
+    expect(found?.version).toBe('1.0.0');
+    expect(found?.grantsJson).toBe('[{"id":"db"}]');
+    expect(found?.enabled).toBe(false);
+    expect(found?.health).toBe('stopped');
   });
 
-  test('setEnabled, grants, config, health and remove update single row', () => {
-    const db = openDb();
-    try {
-      const store = new OrgAddonStore(db);
-      store.upsert(orgAddonRow());
-      store.setEnabled('org-1', 'harnesys.test-addon', true);
-      store.updateGrants('org-1', 'harnesys.test-addon', '[{"id":"log"}]', 'digest-2');
-      store.updateConfig('org-1', 'harnesys.test-addon', '{"a":1}');
-      store.updateHealth('org-1', 'harnesys.test-addon', 'failed', 'timeout');
-      const row = store.find('org-1', 'harnesys.test-addon');
-      expect(row?.enabled).toBe(true);
-      expect(row?.grantsDigest).toBe('digest-2');
-      expect(row?.configJson).toBe('{"a":1}');
-      expect(row?.health).toBe('failed');
-      expect(row?.lastError).toBe('timeout');
-      store.remove('org-1', 'harnesys.test-addon');
-      expect(store.find('org-1', 'harnesys.test-addon')).toBeNull();
-    } finally {
-      db.close();
-    }
+  test('setEnabled, grants, config, health and remove update single row', async () => {
+    const { db } = openDb();
+    const store = new OrgAddonStore(db);
+    await store.upsert(orgAddonRow());
+    await store.setEnabled('org-1', 'harnesys.test-addon', true);
+    await store.updateGrants('org-1', 'harnesys.test-addon', '[{"id":"log"}]', 'digest-2');
+    await store.updateConfig('org-1', 'harnesys.test-addon', '{"a":1}');
+    await store.updateHealth('org-1', 'harnesys.test-addon', 'failed', 'timeout');
+    const row = await store.find('org-1', 'harnesys.test-addon');
+    expect(row?.enabled).toBe(true);
+    expect(row?.grantsDigest).toBe('digest-2');
+    expect(row?.configJson).toBe('{"a":1}');
+    expect(row?.health).toBe('failed');
+    expect(row?.lastError).toBe('timeout');
+    await store.remove('org-1', 'harnesys.test-addon');
+    expect(await store.find('org-1', 'harnesys.test-addon')).toBeNull();
   });
 
-  test('rejects health outside the CHECK constraint', () => {
-    const db = openDb();
-    try {
-      expect(() => new OrgAddonStore(db).upsert(orgAddonRow({ health: 'deleted' }))).toThrow();
-    } finally {
-      db.close();
-    }
+  test('rejects health outside the CHECK constraint', async () => {
+    const { db } = openDb();
+    await expect(
+      new OrgAddonStore(db).upsert(orgAddonRow({ health: 'deleted' })),
+    ).rejects.toThrow();
+  });
+
+  test('keeps equal addon ids apart across organizations', async () => {
+    const { db } = openDb();
+    const store = new OrgAddonStore(db);
+    await store.upsert(orgAddonRow());
+    await store.upsert(orgAddonRow({ orgId: 'org-2', version: '2.0.0' }));
+    expect((await store.find('org-1', 'harnesys.test-addon'))?.version).toBe('1.0.0');
+    expect((await store.find('org-2', 'harnesys.test-addon'))?.version).toBe('2.0.0');
   });
 });
 
 describe('AddonBindingStore', () => {
-  test('add, accountsFor, byAccount and setBindings reconcile', () => {
-    const db = openDb();
-    try {
-      const store = new AddonBindingStore(db);
-      store.add({
-        orgId: 'org-1',
-        addonId: 'a',
-        connectionId: 'cal',
-        accountId: 'acc-1',
-        createdAt: '2026-11-10T00:00:00.000Z',
-      });
-      store.add({
-        orgId: 'org-1',
-        addonId: 'a',
-        connectionId: 'cal',
-        accountId: 'acc-2',
-        createdAt: '2026-11-10T00:00:00.000Z',
-      });
-      store.add({
-        orgId: 'org-1',
-        addonId: 'a',
-        connectionId: 'mail',
-        accountId: 'acc-1',
-        createdAt: '2026-11-10T00:00:00.000Z',
-      });
-      expect(store.accountsFor('org-1', 'a', 'cal').length).toBe(2);
-      expect(store.byAccount('org-1', 'acc-1').length).toBe(2);
-      store.setBindings('org-1', 'a', 'cal', ['acc-2']);
-      expect(store.accountsFor('org-1', 'a', 'cal').map((row) => row.accountId)).toEqual(['acc-2']);
-      expect(store.byAccount('org-1', 'acc-1').length).toBe(1);
-      store.removeAddon('org-1', 'a');
-      expect(store.list('org-1').length).toBe(0);
-    } finally {
-      db.close();
-    }
+  test('add, accountsFor, byAccount and setBindings reconcile', async () => {
+    const { db } = openDb();
+    const store = new AddonBindingStore(db);
+    await store.add({
+      orgId: 'org-1',
+      addonId: 'a',
+      connectionId: 'cal',
+      accountId: 'acc-1',
+      createdAt: '2026-11-10T00:00:00.000Z',
+    });
+    await store.add({
+      orgId: 'org-1',
+      addonId: 'a',
+      connectionId: 'cal',
+      accountId: 'acc-2',
+      createdAt: '2026-11-10T00:00:00.000Z',
+    });
+    await store.add({
+      orgId: 'org-1',
+      addonId: 'a',
+      connectionId: 'mail',
+      accountId: 'acc-1',
+      createdAt: '2026-11-10T00:00:00.000Z',
+    });
+    expect((await store.accountsFor('org-1', 'a', 'cal')).length).toBe(2);
+    expect((await store.byAccount('org-1', 'acc-1')).length).toBe(2);
+    await store.setBindings('org-1', 'a', 'cal', ['acc-2']);
+    expect((await store.accountsFor('org-1', 'a', 'cal')).map((row) => row.accountId)).toEqual([
+      'acc-2',
+    ]);
+    expect((await store.byAccount('org-1', 'acc-1')).length).toBe(1);
+    await store.removeAddon('org-1', 'a');
+    expect((await store.list('org-1')).length).toBe(0);
   });
 });
 
 describe('AddonTriggerInstanceStore', () => {
-  test('create scopes instance id by org, update and removeAddon work', () => {
-    const db = openDb();
-    try {
-      const store = new AddonTriggerInstanceStore(db);
-      const created = store.create({
-        id: 'inst-1',
-        orgId: 'org-1',
-        addonId: 'a',
-        triggerId: 'trg',
-        label: 'L',
-        configJson: '{}',
-        instructions: '',
-        targetJson: '{}',
-        enabled: true,
-        createdByUserId: null,
-        createdAt: '2026-11-10T00:00:00.000Z',
-        updatedAt: '2026-11-10T00:00:00.000Z',
-      });
-      expect(created.id).toBe(instanceKey('org-1', 'inst-1'));
-      expect(store.find('org-1', created.id)?.label).toBe('L');
-      store.update('org-1', created.id, { label: 'L2', enabled: false });
-      const updated = store.find('org-1', created.id);
-      expect(updated?.label).toBe('L2');
-      expect(updated?.enabled).toBe(false);
-      expect(updated?.createdAt).toBe('2026-11-10T00:00:00.000Z');
-      store.removeAddon('org-1', 'a');
-      expect(store.list('org-1').length).toBe(0);
-    } finally {
-      db.close();
-    }
+  test('create scopes instance id by org, update and removeAddon work', async () => {
+    const { db } = openDb();
+    const store = new AddonTriggerInstanceStore(db);
+    const created = await store.create({
+      id: 'inst-1',
+      orgId: 'org-1',
+      addonId: 'a',
+      triggerId: 'trg',
+      label: 'L',
+      configJson: '{}',
+      instructions: '',
+      targetJson: '{}',
+      enabled: true,
+      createdByUserId: null,
+      createdAt: '2026-11-10T00:00:00.000Z',
+      updatedAt: '2026-11-10T00:00:00.000Z',
+    });
+    expect(created.id).toBe(instanceKey('org-1', 'inst-1'));
+    expect((await store.find('org-1', created.id))?.label).toBe('L');
+    await store.update('org-1', created.id, { label: 'L2', enabled: false });
+    const updated = await store.find('org-1', created.id);
+    expect(updated?.label).toBe('L2');
+    expect(updated?.enabled).toBe(false);
+    expect(updated?.createdAt).toBe('2026-11-10T00:00:00.000Z');
+    await store.removeAddon('org-1', 'a');
+    expect((await store.list('org-1')).length).toBe(0);
   });
 
-  test('recordFire deduplicates on (instance, runKey) and cleanupFires removes by TTL', () => {
-    const db = openDb();
-    try {
-      const store = new AddonTriggerInstanceStore(db);
-      expect(store.recordFire('org-1/inst-1', 'run-1', 1000)).toBe(true);
-      expect(store.recordFire('org-1/inst-1', 'run-1', 2000)).toBe(false);
-      expect(store.recordFire('org-1/inst-1', 'run-2', 2000)).toBe(true);
-      store.cleanupFires(1500);
-      expect(store.listFires('org-1', 'org-1/inst-1').map((fire) => fire.runKey)).toEqual([
-        'run-2',
-      ]);
-    } finally {
-      db.close();
-    }
+  test('recordFire deduplicates on (instance, runKey) and cleanupFires removes by TTL', async () => {
+    const { db } = openDb();
+    const store = new AddonTriggerInstanceStore(db);
+    expect(await store.recordFire('org-1/inst-1', 'run-1', 1000)).toBe(true);
+    expect(await store.recordFire('org-1/inst-1', 'run-1', 2000)).toBe(false);
+    expect(await store.recordFire('org-1/inst-1', 'run-2', 2000)).toBe(true);
+    await store.cleanupFires('org-1', 1500);
+    expect((await store.listFires('org-1', 'org-1/inst-1')).map((fire) => fire.runKey)).toEqual([
+      'run-2',
+    ]);
+  });
+
+  test('completeFire is conditional: the first completion wins', async () => {
+    const { db } = openDb();
+    const store = new AddonTriggerInstanceStore(db);
+    expect(await store.recordFire('org-1/inst-1', 'run-1', 1000)).toBe(true);
+    await store.completeFire({
+      orgId: 'org-1',
+      instanceId: 'org-1/inst-1',
+      runKey: 'run-1',
+      outcome: 'fired',
+      runId: 'run-7',
+    });
+    await store.completeFire({
+      orgId: 'org-1',
+      instanceId: 'org-1/inst-1',
+      runKey: 'run-1',
+      outcome: 'suppressed',
+      reason: 'late',
+    });
+    expect((await store.listFires('org-1', 'org-1/inst-1'))[0]?.outcome).toBe('fired');
   });
 });
 
 describe('AddonJobStateStore', () => {
-  test('upsert, recordRun and setEnabled round-trip epoch-ms integers', () => {
-    const db = openDb();
-    try {
-      const store = new AddonJobStateStore(db);
-      store.upsert({
-        orgId: 'org-1',
-        addonId: 'a',
-        jobId: 'job-1',
-        nextRunAt: 5000,
-        lastRunAt: null,
-        lastStatus: null,
-        enabled: true,
-      });
-      store.recordRun('org-1', 'a', 'job-1', 9000, 'ok');
-      const row = store.find('org-1', 'a', 'job-1');
-      expect(row?.nextRunAt).toBeNull();
-      expect(row?.lastRunAt).toBe(9000);
-      expect(row?.lastStatus).toBe('ok');
-      store.setEnabled('org-1', 'a', 'job-1', false);
-      expect(store.find('org-1', 'a', 'job-1')?.enabled).toBe(false);
-      store.removeAddon('org-1', 'a');
-      expect(store.list('org-1').length).toBe(0);
-    } finally {
-      db.close();
-    }
+  test('upsert, recordRun and setEnabled round-trip epoch-ms integers', async () => {
+    const { db } = openDb();
+    const store = new AddonJobStateStore(db);
+    await store.upsert({
+      orgId: 'org-1',
+      addonId: 'a',
+      jobId: 'job-1',
+      nextRunAt: 5000,
+      lastRunAt: null,
+      lastStatus: null,
+      enabled: true,
+    });
+    await store.recordRun('org-1', 'a', 'job-1', 9000, 'ok');
+    const row = await store.find('org-1', 'a', 'job-1');
+    expect(row?.nextRunAt).toBeNull();
+    expect(row?.lastRunAt).toBe(9000);
+    expect(row?.lastStatus).toBe('ok');
+    await store.setEnabled('org-1', 'a', 'job-1', false);
+    expect((await store.find('org-1', 'a', 'job-1'))?.enabled).toBe(false);
+    await store.removeAddon('org-1', 'a');
+    expect((await store.list('org-1')).length).toBe(0);
   });
 });

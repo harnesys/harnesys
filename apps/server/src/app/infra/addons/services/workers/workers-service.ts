@@ -26,7 +26,7 @@ export class WorkersHostService implements HostServiceModule {
           .then(() => ({})),
       ),
       serviceMethod('workers.lease', { timeoutMs: 5000 }, async (ctx, params) => {
-        const state = this.leases.claim({
+        const state = await this.leases.claim({
           orgId: ctx.orgId,
           addonId: ctx.addonId,
           workerId: params.workerId,
@@ -37,7 +37,7 @@ export class WorkersHostService implements HostServiceModule {
         return { held: state.held, epoch: state.epoch, expiresAt: state.expiresAt };
       }),
       serviceMethod('workers.release', { timeoutMs: 5000 }, async (ctx, params) => {
-        this.leases.release({
+        await this.leases.release({
           orgId: ctx.orgId,
           addonId: ctx.addonId,
           workerId: params.workerId,

@@ -1,98 +1,99 @@
-import type { Database } from 'bun:sqlite';
+import type { Selectable } from 'kysely';
 import type { JobStateRow } from '../../domain/addons/ports/job-state-repository.port.ts';
+import type { AddonJobStateTable } from '../persistence/schema/org-db.addons.ts';
+import type { OrgExecutor } from './org-executor.ts';
 
-interface JobStateRecord {
-  org_id: string;
-  addon_id: string;
-  job_id: string;
-  next_run_at: number | null;
-  last_run_at: number | null;
-  last_status: string | null;
-  enabled: number;
-}
+type JobStateRecord = Selectable<AddonJobStateTable>;
 
 export class AddonJobStateStore {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: OrgExecutor) {}
 
-  list(orgId: string, addonId?: string): JobStateRow[] {
-    if (addonId === undefined) {
-      const records = this.db
-        .query('SELECT * FROM addon_job_state WHERE org_id = ? ORDER BY addon_id, job_id')
-        .all(orgId) as JobStateRecord[];
-      return records.map(toRow);
+  async list(orgId: string, addonId?: string): Promise<JobStateRow[]> {
+    let query = this.db.selectFrom('addon_job_state').selectAll().where('org_id', '=', orgId);
+    if (addonId !== undefined) {
+      query = query.where('addon_id', '=', addonId);
     }
-    const records = this.db
-      .query('SELECT * FROM addon_job_state WHERE org_id = ? AND addon_id = ? ORDER BY job_id')
-      .all(orgId, addonId) as JobStateRecord[];
+    const records = await query.orderBy('addon_id').orderBy('job_id').execute();
     return records.map(toRow);
   }
 
-  listAll(): JobStateRow[] {
-    const records = this.db
-      .query('SELECT * FROM addon_job_state ORDER BY org_id, addon_id, job_id')
-      .all() as JobStateRecord[];
+  async listAll(orgId: string): Promise<JobStateRow[]> {
+    const records = await this.db
+      .selectFrom('addon_job_state')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .orderBy('addon_id')
+      .orderBy('job_id')
+      .execute();
     return records.map(toRow);
   }
 
-  find(orgId: string, addonId: string, jobId: string): JobStateRow | null {
-    const record = this.db
-      .query('SELECT * FROM addon_job_state WHERE org_id = ? AND addon_id = ? AND job_id = ?')
-      .get(orgId, addonId, jobId) as JobStateRecord | null;
-    return record ? toRow(record) : null;
+  async find(orgId: string, addonId: string, jobId: string): Promise<JobStateRow | null> {
+    const record = await this.db
+      .selectFrom('addon_job_state')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('job_id', '=', jobId)
+      .executeTakeFirst();
+    return record === undefined ? null : toRow(record);
   }
 
-  upsert(row: JobStateRow): void {
-    this.db
-      .query(
-        `INSERT INTO addon_job_state
-           (org_id, addon_id, job_id, next_run_at, last_run_at, last_status, enabled)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (org_id, addon_id, job_id) DO UPDATE SET
-           next_run_at = excluded.next_run_at,
-           last_run_at = excluded.last_run_at,
-           last_status = excluded.last_status,
-           enabled = excluded.enabled`,
+  async upsert(row: JobStateRow): Promise<void> {
+    await this.db
+      .insertInto('addon_job_state')
+      .values({
+        org_id: row.orgId,
+        addon_id: row.addonId,
+        job_id: row.jobId,
+        next_run_at: row.nextRunAt,
+        last_run_at: row.lastRunAt,
+        last_status: row.lastStatus,
+        enabled: row.enabled ? 1 : 0,
+      })
+      .onConflict((oc) =>
+        oc.columns(['org_id', 'addon_id', 'job_id']).doUpdateSet((eb) => ({
+          next_run_at: eb.ref('excluded.next_run_at'),
+          last_run_at: eb.ref('excluded.last_run_at'),
+          last_status: eb.ref('excluded.last_status'),
+          enabled: eb.ref('excluded.enabled'),
+        })),
       )
-      .run(
-        row.orgId,
-        row.addonId,
-        row.jobId,
-        row.nextRunAt,
-        row.lastRunAt,
-        row.lastStatus,
-        row.enabled ? 1 : 0,
-      );
+      .execute();
   }
 
-  recordRun(
+  async recordRun(
     orgId: string,
     addonId: string,
     jobId: string,
     ranAt: number,
     status: string | null,
-  ): void {
-    this.db
-      .query(
-        `UPDATE addon_job_state
-         SET last_run_at = ?, last_status = ?, next_run_at = NULL
-         WHERE org_id = ? AND addon_id = ? AND job_id = ?`,
-      )
-      .run(ranAt, status, orgId, addonId, jobId);
+  ): Promise<void> {
+    await this.db
+      .updateTable('addon_job_state')
+      .set({ last_run_at: ranAt, last_status: status, next_run_at: null })
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('job_id', '=', jobId)
+      .execute();
   }
 
-  setEnabled(orgId: string, addonId: string, jobId: string, enabled: boolean): void {
-    this.db
-      .query(
-        `UPDATE addon_job_state SET enabled = ?
-         WHERE org_id = ? AND addon_id = ? AND job_id = ?`,
-      )
-      .run(enabled ? 1 : 0, orgId, addonId, jobId);
+  async setEnabled(orgId: string, addonId: string, jobId: string, enabled: boolean): Promise<void> {
+    await this.db
+      .updateTable('addon_job_state')
+      .set({ enabled: enabled ? 1 : 0 })
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('job_id', '=', jobId)
+      .execute();
   }
 
-  removeAddon(orgId: string, addonId: string): void {
-    this.db
-      .query('DELETE FROM addon_job_state WHERE org_id = ? AND addon_id = ?')
-      .run(orgId, addonId);
+  async removeAddon(orgId: string, addonId: string): Promise<void> {
+    await this.db
+      .deleteFrom('addon_job_state')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 }
 

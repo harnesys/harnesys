@@ -5,5 +5,5 @@ export interface NotificationChannelDescriptor extends NotificationChannel {
 }
 
 export abstract class NotificationChannelCatalogPort {
-  abstract channels(orgId: string): NotificationChannelDescriptor[];
+  abstract channels(orgId: string): Promise<NotificationChannelDescriptor[]>;
 }

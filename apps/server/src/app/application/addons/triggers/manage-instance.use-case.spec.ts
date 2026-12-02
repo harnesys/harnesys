@@ -24,7 +24,7 @@ describe('ManageTriggerInstanceUseCase', () => {
       actor: ACTOR,
     });
     expect(row.enabled).toBe(true);
-    expect(triggers.find(ORG, row.id)?.label).toBe('Feed');
+    expect((await triggers.find(ORG, row.id))?.label).toBe('Feed');
     expect(calls.calls).toContain(`trigger.start:${row.id}`);
   });
 
@@ -99,7 +99,7 @@ describe('ManageTriggerInstanceUseCase', () => {
     });
     await useCase.disable({ orgId: ORG, instanceId: row.id });
     expect(calls.calls).toContain(`trigger.stop:${row.id}`);
-    expect(triggers.find(ORG, row.id)?.enabled).toBe(false);
+    expect((await triggers.find(ORG, row.id))?.enabled).toBe(false);
   });
 
   test('delete stops enabled instance and removes the row', async () => {
@@ -115,7 +115,7 @@ describe('ManageTriggerInstanceUseCase', () => {
     });
     await useCase.delete({ orgId: ORG, instanceId: row.id });
     expect(calls.calls).toContain(`trigger.stop:${row.id}`);
-    expect(triggers.find(ORG, row.id)).toBeNull();
+    expect(await triggers.find(ORG, row.id)).toBeNull();
   });
 
   test('enable restarts a disabled instance', async () => {
@@ -147,7 +147,7 @@ describe('ManageTriggerInstanceUseCase', () => {
       actor: ACTOR,
     });
     await useCase.patch(ORG, row.id, { targetJson: JSON.stringify(TARGET) });
-    expect(JSON.parse(triggers.find(ORG, row.id)?.targetJson ?? '{}')).toMatchObject({
+    expect(JSON.parse((await triggers.find(ORG, row.id))?.targetJson ?? '{}')).toMatchObject({
       threadId: THREAD_ID,
     });
   });
@@ -172,7 +172,7 @@ describe('ManageTriggerInstanceUseCase', () => {
       target: TARGET,
       actor: ACTOR,
     });
-    expect(triggers.list(ORG)).toHaveLength(2);
+    expect(await triggers.list(ORG)).toHaveLength(2);
   });
 
   test('accepts a second instance on the same thread with the same workspace', async () => {
@@ -196,7 +196,7 @@ describe('ManageTriggerInstanceUseCase', () => {
       target: { ...TARGET, workspace },
       actor: ACTOR,
     });
-    expect(triggers.list(ORG)).toHaveLength(2);
+    expect(await triggers.list(ORG)).toHaveLength(2);
   });
 
   test('rejects a second instance whose workspace diverges from the thread binding', async () => {
@@ -275,7 +275,7 @@ describe('ManageTriggerInstanceUseCase platform subscriptions', () => {
     await useCase.disable({ orgId: ORG, instanceId: row.id });
     await useCase.delete({ orgId: ORG, instanceId: row.id });
     expect(calls.calls).toEqual([]);
-    expect(triggers.find(ORG, row.id)).toBeNull();
+    expect(await triggers.find(ORG, row.id)).toBeNull();
   });
 
   test('rejects unknown platform trigger kinds', async () => {
@@ -329,13 +329,13 @@ describe('ManageTriggerInstanceUseCase platform subscriptions', () => {
     await expect(
       useCase.patch(ORG, row.id, { configJson: JSON.stringify({ events: 'platform:nope:*' }) }),
     ).rejects.toThrow('matches no catalog event');
-    expect(JSON.parse(String(triggers.find(ORG, row.id)?.configJson)).events).toBe(
+    expect(JSON.parse(String((await triggers.find(ORG, row.id))?.configJson)).events).toBe(
       'platform:issues:*',
     );
     await useCase.patch(ORG, row.id, {
       configJson: JSON.stringify({ events: 'platform:runs:failed' }),
     });
-    expect(JSON.parse(String(triggers.find(ORG, row.id)?.configJson)).events).toBe(
+    expect(JSON.parse(String((await triggers.find(ORG, row.id))?.configJson)).events).toBe(
       'platform:runs:failed',
     );
   });

@@ -168,13 +168,10 @@ export function buildFamilyBundle(): FamilyBundle {
   };
 }
 
-export function snapshotOf(bundle: FamilyBundle): string {
+export async function snapshotOf(bundle: FamilyBundle): Promise<string> {
   return JSON.stringify({
     packs: [...bundle.packs.map.keys()].sort(),
-    triggerKinds: bundle.triggerContributor
-      .kinds('org-1')
-      .map((kind) => kind.kind)
-      .sort(),
+    triggerKinds: (await bundle.triggerContributor.kinds('org-1')).map((kind) => kind.kind).sort(),
     routes: bundle.routeTable
       .list('org-1', 'acme.test')
       .map((entry) => entry.routeId)

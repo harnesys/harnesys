@@ -87,6 +87,9 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0024_apps_browser',
       '0025_plugins',
       '0026_dashboards_hooks',
+      '0027_addons_org',
+      '0028_addon_triggers',
+      '0029_addon_transport',
       '0030_node_commands_acks',
       '0031_pending_placement_run_events',
       '0032_execution_replica_invites',
@@ -99,7 +102,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(30);
+    expect(second.rows).toHaveLength(33);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -162,11 +165,36 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'dashboards',
           'dashboard_widgets',
           'dashboard_widget_state',
-          'hook_runs'
+          'hook_runs',
+          'org_addons',
+          'addon_config',
+          'addon_bindings',
+          'addon_job_state',
+          'addon_trigger_instances',
+          'addon_trigger_fires',
+          'addon_trigger_script_runs',
+          'addon_trigger_pending_posts',
+          'addon_trigger_deferred_posts',
+          'addon_transport_bindings',
+          'addon_transport_sessions',
+          'addon_transport_outbound',
+          'addon_worker_leases'
         )
       ORDER BY table_name
     `.execute(session.kysely);
     expect(tables.rows.map((row) => row.table_name)).toEqual([
+      'addon_bindings',
+      'addon_config',
+      'addon_job_state',
+      'addon_transport_bindings',
+      'addon_transport_outbound',
+      'addon_transport_sessions',
+      'addon_trigger_deferred_posts',
+      'addon_trigger_fires',
+      'addon_trigger_instances',
+      'addon_trigger_pending_posts',
+      'addon_trigger_script_runs',
+      'addon_worker_leases',
       'agents',
       'app_accounts',
       'apps',
@@ -196,6 +224,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'model_quota_windows',
       'node_commands',
       'node_snapshot_acks',
+      'org_addons',
       'org_audit',
       'org_config_revisions',
       'org_execution_replica',
@@ -296,11 +325,17 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'browser_login_attempts_active_idx',
           'plugins_org_id_name_unique',
           'dashboard_widgets_org_dashboard_idx',
-          'hook_runs_agent_created_idx'
+          'hook_runs_agent_created_idx',
+          'addon_bindings_account',
+          'addon_trigger_instances_addon',
+          'addon_trigger_script_runs_instance',
+          'addon_trigger_pending_posts_instance',
+          'addon_transport_sessions_open',
+          'addon_transport_sessions_chat'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(70);
+    expect(indexes.rows).toHaveLength(76);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

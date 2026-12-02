@@ -19,10 +19,10 @@ export class NotificationChannelCatalogAdapter extends NotificationChannelCatalo
     super();
   }
 
-  override channels(orgId: string): NotificationChannelDescriptor[] {
+  override async channels(orgId: string): Promise<NotificationChannelDescriptor[]> {
     const channels: NotificationChannelDescriptor[] = [inboxChannel()];
     for (const entry of this.registry.list(orgId)) {
-      const state = channelConnectionState(
+      const state = await channelConnectionState(
         orgId,
         entry.owner.addonId,
         entry.descriptor.connection,

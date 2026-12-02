@@ -94,7 +94,7 @@ export class AddonPublicRoutesController {
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   ): Promise<Response> {
     const request = ctx.req.raw;
-    const row = this.orgAddons.find(orgId, addonId);
+    const row = await this.orgAddons.find(orgId, addonId);
     if (!row?.enabled) {
       throw new AddonException('not_found', 404, `Addon is not enabled: ${addonId}`);
     }

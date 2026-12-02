@@ -26,8 +26,11 @@ export class AddonsDiagnosticsController {
   ) {}
 
   @Get('logs')
-  logsTail(@Param('orgId') orgId: string, @Param('addonId') addonId: string): LogLineListResponse {
-    this.assertRow(orgId, addonId);
+  async logsTail(
+    @Param('orgId') orgId: string,
+    @Param('addonId') addonId: string,
+  ): Promise<LogLineListResponse> {
+    await this.assertRow(orgId, addonId);
     const lines: AddonLogLineView[] = this.logs.tail(orgId, addonId, 0);
     const last = lines.at(-1);
     return {
@@ -43,8 +46,11 @@ export class AddonsDiagnosticsController {
   }
 
   @Get('logs/stream')
-  stream(@Param('orgId') orgId: string, @Param('addonId') addonId: string): Response {
-    this.assertRow(orgId, addonId);
+  async stream(
+    @Param('orgId') orgId: string,
+    @Param('addonId') addonId: string,
+  ): Promise<Response> {
+    await this.assertRow(orgId, addonId);
     let cursor = this.logs.tail(orgId, addonId, 0).at(-1)?.seq ?? 0;
     let interval: ReturnType<typeof setInterval> | undefined;
     const cleanup = () => {
@@ -92,8 +98,8 @@ export class AddonsDiagnosticsController {
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
   ): Promise<MetricsView> {
-    this.assertRow(orgId, addonId);
-    const row = this.orgAddons.find(orgId, addonId);
+    await this.assertRow(orgId, addonId);
+    const row = await this.orgAddons.find(orgId, addonId);
     const counters: AddonMetricPoint[] = [];
     if (row) {
       counters.push({
@@ -128,7 +134,7 @@ export class AddonsDiagnosticsController {
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
   ): Promise<Record<string, unknown>> {
-    this.assertRow(orgId, addonId);
+    await this.assertRow(orgId, addonId);
     const tables = await this.exporter.export(orgId, addonId);
     return { addonId, exportedAt: new Date().toISOString(), tables };
   }
@@ -153,17 +159,17 @@ export class AddonsDiagnosticsController {
     }));
   }
 
-  private assertRow(orgId: string, addonId: string): void {
-    assertAddonRow(this.orgAddons, orgId, addonId);
+  private async assertRow(orgId: string, addonId: string): Promise<void> {
+    await assertAddonRow(this.orgAddons, orgId, addonId);
   }
 }
 
-export function assertAddonRow(
+export async function assertAddonRow(
   orgAddons: OrgAddonRepositoryPort,
   orgId: string,
   addonId: string,
-): void {
-  if (!orgAddons.find(orgId, addonId)) {
+): Promise<void> {
+  if (!(await orgAddons.find(orgId, addonId))) {
     throw new AddonException('not_found', 404, `Addon is not installed here: ${addonId}`);
   }
 }

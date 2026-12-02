@@ -65,25 +65,28 @@ export class FakeRepo extends OrgAddonRepositoryPort {
     };
   }
 
-  override find(orgId: string, addonId: string): OrgAddonRow | null {
+  override async find(orgId: string, addonId: string): Promise<OrgAddonRow | null> {
     return orgId === this.row.orgId && addonId === this.row.addonId ? this.row : null;
   }
-  override list(): OrgAddonRow[] {
+  override async findForUpdate(orgId: string, addonId: string): Promise<OrgAddonRow | null> {
+    return this.find(orgId, addonId);
+  }
+  override async list(): Promise<OrgAddonRow[]> {
     return [this.row];
   }
-  override listAll(): OrgAddonRow[] {
+  override async listAll(): Promise<OrgAddonRow[]> {
     return [this.row];
   }
-  override setEnabled(_o: string, _a: string, enabled: boolean): void {
+  override async setEnabled(_o: string, _a: string, enabled: boolean): Promise<void> {
     this.row.enabled = enabled;
   }
-  override updateGrants(_o: string, _a: string, grantsJson: string): void {
+  override async updateGrants(_o: string, _a: string, grantsJson: string): Promise<void> {
     this.row.grantsJson = grantsJson;
   }
-  override upsert(): void {}
-  override updateConfig(): void {}
-  override updateHealth(): void {}
-  override remove(): void {}
+  override async upsert(): Promise<void> {}
+  override async updateConfig(): Promise<void> {}
+  override async updateHealth(): Promise<void> {}
+  override async remove(): Promise<void> {}
 }
 
 export class FakeGrantPolicy extends GrantPolicyPort {

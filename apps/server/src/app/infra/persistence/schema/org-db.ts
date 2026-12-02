@@ -1,3 +1,19 @@
+import type {
+  AddonBindingsTable,
+  AddonConfigTable,
+  AddonJobStateTable,
+  AddonTables,
+  AddonTransportBindingsTable,
+  AddonTransportOutboundTable,
+  AddonTransportSessionsTable,
+  AddonTriggerDeferredPostsTable,
+  AddonTriggerFiresTable,
+  AddonTriggerInstancesTable,
+  AddonTriggerPendingPostsTable,
+  AddonTriggerScriptRunsTable,
+  AddonWorkerLeasesTable,
+  OrgAddonsTable,
+} from './org-db.addons.ts';
 import type { AgentsTable, DepartmentsTable } from './org-db.agents.ts';
 import type {
   AppAccountsTable,
@@ -83,6 +99,19 @@ import type {
 } from './org-db.usage.ts';
 
 export type {
+  AddonBindingsTable,
+  AddonConfigTable,
+  AddonJobStateTable,
+  AddonTables,
+  AddonTransportBindingsTable,
+  AddonTransportOutboundTable,
+  AddonTransportSessionsTable,
+  AddonTriggerDeferredPostsTable,
+  AddonTriggerFiresTable,
+  AddonTriggerInstancesTable,
+  AddonTriggerPendingPostsTable,
+  AddonTriggerScriptRunsTable,
+  AddonWorkerLeasesTable,
   AgentsTable,
   AppAccountsTable,
   ApprovalsTable,
@@ -121,6 +150,7 @@ export type {
   NodeSnapshotAcksTable,
   NodesTable,
   NotificationsTable,
+  OrgAddonsTable,
   OrgAuditTable,
   OrgConfigRevisionsTable,
   OrgExecutionReplicaTable,
@@ -155,7 +185,7 @@ export type {
   WorkerOrgOperationReceiptsTable,
 };
 
-export interface OrgDB {
+export interface OrgDB extends AddonTables {
   runs: RunsTable;
   run_events: RunEventsTable;
   event_claims: EventClaimsTable;

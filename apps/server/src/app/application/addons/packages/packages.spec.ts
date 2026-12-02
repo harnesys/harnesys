@@ -109,21 +109,21 @@ describe('ConfirmInstallUseCase', () => {
 });
 
 describe('RemovePackageUseCase', () => {
-  test('removes unpinned version and lock entry', () => {
+  test('removes unpinned version and lock entry', async () => {
     const { remove, catalog } = build();
     const { pkg } = testManifest();
     catalog.packages.set(`acme.tool@1.0.0`, pkg);
     catalog.writeLock({ entries: [{ ...pkg, installedAt: pkg.installedAt }] });
-    remove.execute({ id: 'acme.tool', version: '1.0.0', actor: HOST });
+    await remove.execute({ id: 'acme.tool', version: '1.0.0', actor: HOST });
     expect(catalog.find('acme.tool', '1.0.0')).toBeUndefined();
     expect(catalog.readLock().entries).toHaveLength(0);
   });
 
-  test('rejects removal while an organization pins the version', () => {
+  test('rejects removal while an organization pins the version', async () => {
     const { remove, catalog, orgAddons } = build();
     const { pkg } = testManifest();
     catalog.packages.set(`acme.tool@1.0.0`, pkg);
-    orgAddons.upsert({
+    await orgAddons.upsert({
       orgId: 'org1',
       addonId: 'acme.tool',
       version: '1.0.0',
@@ -136,15 +136,15 @@ describe('RemovePackageUseCase', () => {
       createdAt: 't0',
       updatedAt: 't0',
     });
-    expect(() => remove.execute({ id: 'acme.tool', version: '1.0.0', actor: HOST })).toThrow(
-      AddonInUseException,
-    );
+    await expect(
+      remove.execute({ id: 'acme.tool', version: '1.0.0', actor: HOST }),
+    ).rejects.toThrow(AddonInUseException);
     expect(catalog.find('acme.tool', '1.0.0')).toBeDefined();
   });
 });
 
 describe('PrunePackagesUseCase', () => {
-  test('removes versions not pinned by any organization, keeps builtin', () => {
+  test('removes versions not pinned by any organization, keeps builtin', async () => {
     const { prune, catalog, orgAddons } = build();
     const builtin = testManifest();
     const local = testManifest({ id: 'acme.local', version: '2.0.0' });
@@ -158,7 +158,7 @@ describe('PrunePackagesUseCase', () => {
         { ...local.pkg, installedAt: local.pkg.installedAt },
       ],
     });
-    orgAddons.upsert({
+    await orgAddons.upsert({
       orgId: 'org1',
       addonId: 'acme.tool',
       version: '1.0.0',
@@ -171,10 +171,10 @@ describe('PrunePackagesUseCase', () => {
       createdAt: 't0',
       updatedAt: 't0',
     });
-    const result = prune.execute(HOST);
+    const result = await prune.execute(HOST);
     expect(result.removed).toEqual([{ id: 'acme.local', version: '2.0.0' }]);
     expect(catalog.find('acme.tool', '1.0.0')).toBeDefined();
     expect(catalog.find('acme.local', '2.0.0')).toBeUndefined();
-    expect(orgAddons.listAll()).toHaveLength(1);
+    expect(await orgAddons.listAll()).toHaveLength(1);
   });
 });

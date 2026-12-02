@@ -17,7 +17,7 @@ describe('ManageTriggerInstanceUseCase config validation', () => {
         actor: ACTOR,
       }),
     ).rejects.toThrow('token: required');
-    expect(triggers.list(ORG)).toEqual([]);
+    expect(await triggers.list(ORG)).toEqual([]);
   });
 
   test('create fills descriptor defaults into the stored config', async () => {
@@ -61,7 +61,7 @@ describe('ManageTriggerInstanceUseCase config validation', () => {
       useCase.patch(ORG, row.id, { configJson: JSON.stringify({ token: 'UPPER' }) }),
     ).rejects.toThrow('lowercase letters only');
     await useCase.patch(ORG, row.id, { configJson: JSON.stringify({ token: 'xyz' }) });
-    const stored = JSON.parse(triggers.find(ORG, row.id)?.configJson ?? '{}');
+    const stored = JSON.parse((await triggers.find(ORG, row.id))?.configJson ?? '{}');
     expect(stored).toEqual({ token: 'xyz', note: 'keep me' });
   });
 
@@ -78,7 +78,7 @@ describe('ManageTriggerInstanceUseCase config validation', () => {
         actor: ACTOR,
       }),
     ).rejects.toThrow('invalid cron: "nonsense"');
-    expect(triggers.list(ORG)).toEqual([]);
+    expect(await triggers.list(ORG)).toEqual([]);
     expect(calls.calls.some((line) => line.startsWith('trigger.stop:'))).toBe(true);
   });
 
@@ -100,7 +100,7 @@ describe('ManageTriggerInstanceUseCase config validation', () => {
     await expect(useCase.enable({ orgId: ORG, instanceId: row.id })).rejects.toThrow(
       'invalid cron',
     );
-    expect(triggers.find(ORG, row.id)?.enabled).toBe(false);
+    expect((await triggers.find(ORG, row.id))?.enabled).toBe(false);
   });
 
   test('patch disables the instance when the addon rejects the restart', async () => {
@@ -120,6 +120,6 @@ describe('ManageTriggerInstanceUseCase config validation', () => {
     await expect(
       useCase.patch(ORG, row.id, { configJson: JSON.stringify({ cron: 'nonsense' }) }),
     ).rejects.toThrow('invalid cron');
-    expect(triggers.find(ORG, row.id)?.enabled).toBe(false);
+    expect((await triggers.find(ORG, row.id))?.enabled).toBe(false);
   });
 });

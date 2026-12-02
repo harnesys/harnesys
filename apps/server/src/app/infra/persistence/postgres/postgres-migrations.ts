@@ -1,5 +1,6 @@
 import type { Kysely } from 'kysely';
 import type { OrgDB } from '../schema/org-db.ts';
+import { ORG_ADDONS_MIGRATIONS } from './postgres-addons-migrations.ts';
 import { ORG_FLEET_MIGRATIONS } from './postgres-fleet-migrations.ts';
 import { type PostgresMigration, runPostgresMigrations } from './postgres-migration-runner.ts';
 import { ORG_SURFACE_MIGRATIONS } from './postgres-surfaces-migrations.ts';
@@ -838,7 +839,6 @@ const ORG_LLM_PROVIDERS_MODELS_MIGRATION: PostgresMigration = {
   ON llm_models(org_id, provider_id)`,
   ],
 };
-
 const ORG_EXECUTION_PROFILES_MIGRATION: PostgresMigration = {
   version: '0019_execution_profiles',
   statements: [
@@ -874,7 +874,6 @@ const ORG_EXECUTION_PROFILES_MIGRATION: PostgresMigration = {
 )`,
   ],
 };
-
 const ORG_RUN_SNAPSHOTS_AUDIT_MIGRATION: PostgresMigration = {
   version: '0020_run_snapshots_org_audit',
   statements: [
@@ -1014,6 +1013,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_MODEL_QUOTA_USAGE_MIGRATION,
   ORG_RUNTIME_AUX_MIGRATION,
   ...ORG_SURFACE_MIGRATIONS,
+  ...ORG_ADDONS_MIGRATIONS,
   ...ORG_FLEET_MIGRATIONS,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

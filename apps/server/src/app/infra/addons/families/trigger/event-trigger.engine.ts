@@ -71,19 +71,17 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
     this.log = logger.child('event-trigger-engine');
   }
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
     const listener: AutomationChangedListener = (frame) => {
-      try {
-        this.rescan(frame.orgId);
-      } catch (error) {
+      void this.rescan(frame.orgId).catch((error: unknown) => {
         this.log.warn({ orgId: frame.orgId, err: errorText(error) }, 'subscription rescan failed');
-      }
+      });
     };
     this.unsubscribeAutomation = this.automationEvents.subscribe(listener);
     for (const org of this.machineOrgs.list()) {
       const orgId = org.orgId;
       try {
-        this.rescan(orgId);
+        await this.rescan(orgId);
       } catch (error) {
         this.log.warn({ orgId, err: errorText(error) }, 'subscription boot rescan failed');
       }
@@ -99,10 +97,10 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
     }
   }
 
-  rescan(orgId: string): void {
+  async rescan(orgId: string): Promise<void> {
     this.ensureChangeSubscription(orgId);
     const index = new Map<string, SubscriptionEntry[]>();
-    for (const row of this.triggers.list(orgId)) {
+    for (const row of await this.triggers.list(orgId)) {
       if (!row.enabled) {
         continue;
       }
@@ -140,7 +138,7 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
         state.gateReleases.set(pattern, this.watchGate.acquire(orgId));
       }
     }
-    this.refreshDedupCache(state, orgId);
+    await this.refreshDedupCache(state, orgId);
     state.index = index;
     this.orgs.set(orgId, state);
   }
@@ -163,14 +161,12 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
     this.changeReleases.set(
       orgId,
       this.registry.onChange(orgId, 'trigger', () => {
-        try {
-          this.rescan(orgId);
-        } catch (error) {
+        void this.rescan(orgId).catch((error: unknown) => {
           this.log.warn(
             { orgId, err: errorText(error) },
             'subscription rescan after contribution change failed',
           );
-        }
+        });
       }),
     );
   }
@@ -294,10 +290,10 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
       );
   }
 
-  private refreshDedupCache(state: OrgEngineState, orgId: string): void {
+  private async refreshDedupCache(state: OrgEngineState, orgId: string): Promise<void> {
     try {
       const dedupByName = new Map<string, EventDedup | undefined>();
-      for (const entry of this.catalog.list(orgId)) {
+      for (const entry of await this.catalog.list(orgId)) {
         dedupByName.set(entry.name, entry.dedup);
       }
       state.dedupByName = dedupByName;
