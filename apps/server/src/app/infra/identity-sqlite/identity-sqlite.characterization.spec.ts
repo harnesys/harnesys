@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { asc } from 'drizzle-orm';
-import { identityAudit } from './identity.schema.ts';
 import { IdentityAuditAdapter } from './identity-audit.adapter.ts';
 import {
   createIdentityDbFixture,
@@ -16,7 +14,6 @@ import {
   USER_A,
   USER_B,
 } from './identity-sqlite.characterization.fixture.ts';
-import { withIdentitySqlite } from './identity-sqlite-session.ts';
 import { MembershipRepositoryAdapter } from './membership-repository.adapter.ts';
 import { LoginAttemptStoreAdapter, UserRepositoryAdapter } from './user-repository.adapter.ts';
 
@@ -26,13 +23,13 @@ beforeEach(() => {
   fixture = createIdentityDbFixture();
 });
 
-afterEach(() => {
-  fixture.dispose();
+afterEach(async () => {
+  await fixture.dispose();
 });
 
 describe('users', () => {
   test('insert roundtrips exact fields with null profile defaults', async () => {
-    const users = new UserRepositoryAdapter(fixture.layout);
+    const users = new UserRepositoryAdapter(fixture.provider);
     await users.insert({
       id: USER_A,
       login: 'ann',
@@ -59,7 +56,7 @@ describe('users', () => {
   });
 
   test('updatePasswordHash and updateProfile touch only their columns', async () => {
-    const users = new UserRepositoryAdapter(fixture.layout);
+    const users = new UserRepositoryAdapter(fixture.provider);
     await users.insert({
       id: USER_A,
       login: 'ann',
@@ -112,7 +109,7 @@ describe('users', () => {
   });
 
   test('count reflects rows and duplicate login is rejected', async () => {
-    const users = new UserRepositoryAdapter(fixture.layout);
+    const users = new UserRepositoryAdapter(fixture.provider);
     expect(await users.count()).toBe(0);
     await users.insert({ id: USER_A, login: 'ann', name: 'Ann', passwordHash: 'h', createdAt: T0 });
     await users.insert({ id: USER_B, login: 'bob', name: 'Bob', passwordHash: 'h', createdAt: T0 });
@@ -127,7 +124,7 @@ describe('users', () => {
   });
 
   test('upsertSync inserts, updates only newer rows and keeps equal timestamps', async () => {
-    const users = new UserRepositoryAdapter(fixture.layout);
+    const users = new UserRepositoryAdapter(fixture.provider);
     const synced = {
       id: USER_A,
       login: 'ann',
@@ -155,8 +152,8 @@ describe('users', () => {
 
 describe('memberships', () => {
   test('upsert stores capabilities and replaces the composite row', async () => {
-    await seedUser(fixture.layout, USER_A);
-    const memberships = new MembershipRepositoryAdapter(fixture.layout);
+    await seedUser(fixture.provider, USER_A);
+    const memberships = new MembershipRepositoryAdapter(fixture.provider);
 
     await memberships.upsert({
       userId: USER_A,
@@ -188,9 +185,9 @@ describe('memberships', () => {
   });
 
   test('composite identity separates users and orgs in list results', async () => {
-    await seedUser(fixture.layout, USER_A);
-    await seedUser(fixture.layout, USER_B);
-    const memberships = new MembershipRepositoryAdapter(fixture.layout);
+    await seedUser(fixture.provider, USER_A);
+    await seedUser(fixture.provider, USER_B);
+    const memberships = new MembershipRepositoryAdapter(fixture.provider);
     await memberships.upsert({ userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T0 });
     await memberships.upsert({ userId: USER_A, orgId: ORG_2, capabilities: ['b'], updatedAt: T1 });
     await memberships.upsert({ userId: USER_B, orgId: ORG_1, capabilities: ['c'], updatedAt: T2 });
@@ -210,8 +207,8 @@ describe('memberships', () => {
   });
 
   test('upsertSync skips equal or older rows and applies newer ones', async () => {
-    await seedUser(fixture.layout, USER_A);
-    const memberships = new MembershipRepositoryAdapter(fixture.layout);
+    await seedUser(fixture.provider, USER_A);
+    const memberships = new MembershipRepositoryAdapter(fixture.provider);
     const record = { userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T1 };
 
     await memberships.upsertSync(record);
@@ -232,9 +229,9 @@ describe('memberships', () => {
   });
 
   test('remove deletes exactly one composite pair and is idempotent', async () => {
-    await seedUser(fixture.layout, USER_A);
-    await seedUser(fixture.layout, USER_B);
-    const memberships = new MembershipRepositoryAdapter(fixture.layout);
+    await seedUser(fixture.provider, USER_A);
+    await seedUser(fixture.provider, USER_B);
+    const memberships = new MembershipRepositoryAdapter(fixture.provider);
     await memberships.upsert({ userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T0 });
     await memberships.upsert({ userId: USER_A, orgId: ORG_2, capabilities: ['b'], updatedAt: T0 });
     await memberships.upsert({ userId: USER_B, orgId: ORG_1, capabilities: ['c'], updatedAt: T0 });
@@ -254,7 +251,7 @@ describe('memberships', () => {
 
 describe('login attempts', () => {
   test('listSince filters strictly after the bound and orders by time', async () => {
-    const attempts = new LoginAttemptStoreAdapter(fixture.layout);
+    const attempts = new LoginAttemptStoreAdapter(fixture.provider);
     await attempts.record('ann', T2);
     await attempts.record('ann', T0);
     await attempts.record('ann', T3);
@@ -274,7 +271,7 @@ describe('login attempts', () => {
   });
 
   test('clear removes every attempt for one login only', async () => {
-    const attempts = new LoginAttemptStoreAdapter(fixture.layout);
+    const attempts = new LoginAttemptStoreAdapter(fixture.provider);
     await attempts.record('ann', T0);
     await attempts.record('ann', T1);
     await attempts.record('bob', T0);
@@ -289,7 +286,7 @@ describe('login attempts', () => {
 
 describe('identity audit', () => {
   test('append persists the exact row shape including a null reason', async () => {
-    const audit = new IdentityAuditAdapter(fixture.layout);
+    const audit = new IdentityAuditAdapter(fixture.provider);
     await audit.append({
       id: 'audit-1',
       at: T0,
@@ -309,9 +306,18 @@ describe('identity audit', () => {
       reason: 'scheduled',
     });
 
-    const rows = withIdentitySqlite(fixture.layout, (db) =>
-      db.select().from(identityAudit).orderBy(asc(identityAudit.id)).all(),
-    );
+    const { kysely } = await fixture.provider.openIdentity();
+    const rows = (
+      await kysely.selectFrom('identity_audit').selectAll().orderBy('id', 'asc').execute()
+    ).map((row) => ({
+      id: row.id,
+      at: row.at,
+      actorKind: row.actor_kind,
+      actorId: row.actor_id,
+      action: row.action,
+      result: row.result,
+      reason: row.reason,
+    }));
     expect(rows).toEqual([
       {
         id: 'audit-1',

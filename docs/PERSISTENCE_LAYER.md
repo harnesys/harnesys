@@ -4,8 +4,8 @@ Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5
 section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1b
 (section 11.8), threads phase 1 (section 11.9), threads phase 2b (section 11.10), threads phase 3a
 (section 11.11), threads phase 3b (section 11.12), P3c3a (section 11.13), P4 secrets
-(section 11.14), and P4 usage and notifications (section 11.15) are implemented
-on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
+(section 11.14), P4 usage and notifications (section 11.15), and P4 one Kysely identity store
+(section 11.18) are implemented on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
 plus an import of the exported org database, with no in-place migration (section 10.1).
@@ -726,7 +726,7 @@ Debt found while migrating, to close by P4:
 | SQLite `secrets` keeps the `key` primary key after the org_id migration while Postgres uses `(org_id, key)`; each SQLite file is single-org and every adapter statement filters `org_id` | `org-sql-secrets.ts`, `postgres-migrations.ts` | accepted |
 | `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources` | `postgres-migrations.ts` | agent-registry async slice |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
-| Identity invite, link, and ticket-key ports are async, but their SQLite adapters still run the synchronous body on the event loop; invite accept and ticket-key ensure are not atomic across statements | `infra/identity-sqlite`, `infra/org-sqlite/ticket-key.adapter.ts` | I2 |
+| Ticket-key stays on the raw `org.db` client, and identity rotate, owner-init, and invite accept remain separate statements; atomic concurrency waits for Postgres identity | `infra/org-sqlite/ticket-key.adapter.ts`, `infra/identity-sqlite` | I2b |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
 
 Three memory debts are closed in P2: consolidation and reflection read their snapshot through
@@ -1143,8 +1143,8 @@ feature gate or 503 path.
 
 Still open: identity, machine, presets, issues, knowledge, and addons are not part of the
 Postgres schema or run-path proofs; provider selection and 503 gates are not wired; and
-`STORAGE=postgres` still opens SQLite until the wiring slice. The identity auth core is async
-(section 11.16), but its adapters still open SQLite and no identity table is in Postgres.
+`STORAGE=postgres` still opens SQLite until the wiring slice. The identity store runs on one
+Kysely SQLite session (section 11.18); no identity table is in Postgres.
 
 ### 11.15 P4 usage and notifications: async side stores
 
@@ -1191,8 +1191,8 @@ usage member names, and thread attribution names await the ports.
 inside it. `UsageAdapter.memberNames` is async and awaited by `report`.
 
 The identity characterization suite (`identity-sqlite.*.characterization.spec.ts`, 32 tests) keeps
-its SQL and assertions and adds only `await`. No identity table is in Postgres, `openIdentity` is
-unchanged, and no provider gate is wired.
+its SQL and assertions and adds only `await`. No identity table is in Postgres, the session is
+still the Drizzle one, and no provider gate is wired.
 
 ### 11.17 P4 identity invites, links, ticket keys: async ports
 
@@ -1206,7 +1206,45 @@ file-backed consumed-ticket store, not the ticket-key store.
 The invite and link characterization specs keep their assertions and add only `await`; the
 ticket-key adapter gains a characterization spec for `ensure`/`get`/`rotate` and the persisted row
 fields. Invite accept and ticket ensure still read and write in separate statements; making them
-atomic is I2, together with the Postgres identity tables and `openIdentity`.
+atomic is I2b, together with the Postgres identity tables.
+
+### 11.18 P4 identity store: one Kysely implementation on SQLite
+
+`IdentityDB` in `infra/persistence/schema/identity-db.ts` types the global tables `users`,
+`memberships`, `sessions`, `consumed_refreshes`, `login_attempts`, `identity_audit`,
+`identity_links`, `identity_link_codes`, and `user_invites`; `memberships` and `user_invites` carry
+`org_id`. Ticket keys stay in the per-org database. `persistence-provider.ts` adds
+`IdentitySession` (`dialect: 'sqlite'`, `kysely: Kysely<IdentityDB>`) and the narrow
+`IdentityPersistenceProvider` with `openIdentity()`. `SqlitePersistenceProvider` implements it,
+and `PersistenceModule` binds the same instance under both `PersistenceProvider` and
+`IdentityPersistenceProvider`. The unwired Postgres provider is unchanged; no fake SQLite session
+or forced Postgres implementation is added.
+
+`identity-sqlite-session.ts` owns the single `identity.db` connection. It keeps `PRAGMA`
+configuration, the existing `identity-sql.ts` DDL, and the legacy `users`, `user_invites`, and
+`identity_links` column migrations; it caches one `Database` plus one Kysely handle per path and
+closes both through `closeIdentitySqlite`. The Drizzle `identity.schema.ts` and the raw/Drizzle
+session helpers are deleted.
+
+`UserRepositoryAdapter`, `LoginAttemptStoreAdapter`, `MembershipRepositoryAdapter`,
+`SessionStoreAdapter`, `UserInviteRepositoryAdapter`, `IdentityAuditAdapter`, and
+`IdentityLinkAdapter` run Kysely over `openIdentity`; `PasswordHasherAdapter` has no store. The
+row mappers preserve camelCase records, null fields, ordering, duplicate-key errors, and conflict
+behavior. Membership upsert keeps `ON CONFLICT (user_id, org_id) DO UPDATE`; session and consumed
+refresh inserts keep `ON CONFLICT DO NOTHING`; identity link and link-code writes keep their
+transactions. Statements filter or supply `org_id` wherever the port carries an org: membership
+upsert/find/remove/listByOrg, invite insert/remove/listByOrg. Session authentication resolves by
+globally unique hashes and family, and `listByUser` has no org parameter.
+
+The 32 identity characterization tests keep their assertions; the fixture now builds every adapter
+from `SqlitePersistenceProvider`, and the audit inspection reads through `openIdentity`. The two
+adapter specs add nine more cases on the same fixture. All 41 identity specs pass.
+
+Still open for I2b: Postgres identity tables, migrations, and a Postgres `openIdentity`
+implementation behind provider selection; moving ticket keys out of `org.db`; and making rotate,
+owner-init, and invite accept atomic. The current SQLite rotate and invite accept keep their
+multi-statement order, so a concurrent reader can still observe the gap; the two link-code
+transactions are unchanged.
 
 ## 12. Acceptance
 

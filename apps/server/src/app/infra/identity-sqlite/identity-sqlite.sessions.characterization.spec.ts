@@ -24,11 +24,11 @@ let sessions: SessionStoreAdapter;
 
 beforeEach(() => {
   fixture = createIdentityDbFixture();
-  sessions = new SessionStoreAdapter(fixture.layout);
+  sessions = new SessionStoreAdapter(fixture.provider);
 });
 
-afterEach(() => {
-  fixture.dispose();
+afterEach(async () => {
+  await fixture.dispose();
 });
 
 interface FamilySeed {

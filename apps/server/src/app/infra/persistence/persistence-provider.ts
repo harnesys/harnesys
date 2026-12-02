@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import type { Kysely } from 'kysely';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import type { IdentityDB } from './schema/identity-db.ts';
 import type { OrgDB } from './schema/org-db.ts';
 
 export interface OrgSession {
@@ -16,6 +17,15 @@ export interface SqliteOrgSession extends OrgSession {
   readonly dialect: 'sqlite';
   readonly sqlite: Database;
   readonly db: OrgSqliteDb;
+}
+
+export interface IdentitySession {
+  readonly dialect: 'sqlite';
+  readonly kysely: Kysely<IdentityDB>;
+}
+
+export abstract class IdentityPersistenceProvider {
+  abstract openIdentity(): Promise<IdentitySession>;
 }
 
 export abstract class PersistenceProvider {

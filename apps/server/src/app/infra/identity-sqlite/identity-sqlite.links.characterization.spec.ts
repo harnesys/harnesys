@@ -18,13 +18,13 @@ let links: IdentityLinkAdapter;
 
 beforeEach(async () => {
   fixture = createIdentityDbFixture();
-  await seedUser(fixture.layout, USER_A);
-  await seedUser(fixture.layout, USER_B);
-  links = new IdentityLinkAdapter(fixture.layout);
+  await seedUser(fixture.provider, USER_A);
+  await seedUser(fixture.provider, USER_B);
+  links = new IdentityLinkAdapter(fixture.provider);
 });
 
-afterEach(() => {
-  fixture.dispose();
+afterEach(async () => {
+  await fixture.dispose();
 });
 
 describe('identity links', () => {

@@ -1,98 +1,97 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq } from 'drizzle-orm';
 import type { MembershipRecord } from '../../domain/identity/membership-repository.port.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import type { UpsertMembershipInput } from '../../domain/identity/user-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { memberships } from './identity.schema.ts';
-import { withIdentitySqlite } from './identity-sqlite-session.ts';
+import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { MembershipsTable } from '../persistence/schema/identity-db.ts';
 
 @Injectable()
 export class MembershipRepositoryAdapter extends MembershipRepository {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly identity: IdentityPersistenceProvider) {
     super();
   }
 
   async upsert(membership: UpsertMembershipInput): Promise<void> {
-    withIdentitySqlite(this.layout, (db) => {
-      const capabilities = JSON.stringify(membership.capabilities);
-      db.insert(memberships)
-        .values({
-          userId: membership.userId,
-          orgId: membership.orgId,
-          capabilitiesJson: capabilities,
-          updatedAt: membership.updatedAt,
-        })
-        .onConflictDoUpdate({
-          target: [memberships.userId, memberships.orgId],
-          set: { capabilitiesJson: capabilities, updatedAt: membership.updatedAt },
-        })
-        .run();
-    });
+    const { kysely } = await this.identity.openIdentity();
+    const capabilities = JSON.stringify(membership.capabilities);
+    await kysely
+      .insertInto('memberships')
+      .values({
+        user_id: membership.userId,
+        org_id: membership.orgId,
+        capabilities_json: capabilities,
+        updated_at: membership.updatedAt,
+      })
+      .onConflict((conflict) =>
+        conflict.columns(['user_id', 'org_id']).doUpdateSet({
+          capabilities_json: capabilities,
+          updated_at: membership.updatedAt,
+        }),
+      )
+      .execute();
   }
 
   async findByUserAndOrg(userId: string, orgId: string): Promise<MembershipRecord | null> {
-    return withIdentitySqlite(this.layout, (db) => {
-      const row = db
-        .select()
-        .from(memberships)
-        .where(and(eq(memberships.userId, userId), eq(memberships.orgId, orgId)))
-        .get();
-      return row ? mapMembership(row) : null;
-    });
+    const { kysely } = await this.identity.openIdentity();
+    const row = await kysely
+      .selectFrom('memberships')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .where('org_id', '=', orgId)
+      .executeTakeFirst();
+    return row ? mapMembership(row) : null;
   }
+
   async listByUser(userId: string): Promise<MembershipRecord[]> {
-    return withIdentitySqlite(this.layout, (db) => {
-      const rows = db.select().from(memberships).where(eq(memberships.userId, userId)).all();
-      return rows.map(mapMembership);
-    });
+    const { kysely } = await this.identity.openIdentity();
+    const rows = await kysely
+      .selectFrom('memberships')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .execute();
+    return rows.map(mapMembership);
   }
 
   async listByOrg(orgId: string): Promise<MembershipRecord[]> {
-    return withIdentitySqlite(this.layout, (db) => {
-      const rows = db.select().from(memberships).where(eq(memberships.orgId, orgId)).all();
-      return rows.map(mapMembership);
-    });
+    const { kysely } = await this.identity.openIdentity();
+    const rows = await kysely
+      .selectFrom('memberships')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map(mapMembership);
   }
 
   async remove(userId: string, orgId: string): Promise<void> {
-    withIdentitySqlite(this.layout, (db) => {
-      db.delete(memberships)
-        .where(and(eq(memberships.userId, userId), eq(memberships.orgId, orgId)))
-        .run();
-    });
+    const { kysely } = await this.identity.openIdentity();
+    await kysely
+      .deleteFrom('memberships')
+      .where('user_id', '=', userId)
+      .where('org_id', '=', orgId)
+      .execute();
   }
 
   async upsertSync(membership: MembershipRecord): Promise<void> {
-    const existing = withIdentitySqlite(this.layout, (db) =>
-      db
-        .select()
-        .from(memberships)
-        .where(
-          and(eq(memberships.userId, membership.userId), eq(memberships.orgId, membership.orgId)),
-        )
-        .get(),
-    );
-    if (existing && existing.updatedAt >= membership.updatedAt) {
+    const { kysely } = await this.identity.openIdentity();
+    const existing = await kysely
+      .selectFrom('memberships')
+      .selectAll()
+      .where('user_id', '=', membership.userId)
+      .where('org_id', '=', membership.orgId)
+      .executeTakeFirst();
+    if (existing && existing.updated_at >= membership.updatedAt) {
       return;
     }
     await this.upsert(membership);
   }
 }
 
-interface MembershipRow {
-  userId: string;
-  orgId: string;
-  capabilitiesJson: string;
-  updatedAt: string;
-}
-
-function mapMembership(row: MembershipRow): MembershipRecord {
+function mapMembership(row: MembershipsTable): MembershipRecord {
   return {
-    userId: row.userId,
-    orgId: row.orgId,
-    capabilities: parseCapabilities(row.capabilitiesJson),
-    updatedAt: row.updatedAt,
+    userId: row.user_id,
+    orgId: row.org_id,
+    capabilities: parseCapabilities(row.capabilities_json),
+    updatedAt: row.updated_at,
   };
 }
 

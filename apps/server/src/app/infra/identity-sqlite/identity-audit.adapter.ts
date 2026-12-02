@@ -1,28 +1,26 @@
 import { Injectable } from '@harnesys/brix';
 import { IdentityAudit, type IdentityAuditRow } from '../../domain/identity/identity-audit.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { identityAudit } from './identity.schema.ts';
-import { withIdentitySqlite } from './identity-sqlite-session.ts';
+import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
 
 @Injectable()
 export class IdentityAuditAdapter extends IdentityAudit {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly identity: IdentityPersistenceProvider) {
     super();
   }
 
   async append(row: IdentityAuditRow): Promise<void> {
-    withIdentitySqlite(this.layout, (db) => {
-      db.insert(identityAudit)
-        .values({
-          id: row.id,
-          at: row.at,
-          actorKind: row.actorKind,
-          actorId: row.actorId,
-          action: row.action,
-          result: row.result,
-          reason: row.reason,
-        })
-        .run();
-    });
+    const { kysely } = await this.identity.openIdentity();
+    await kysely
+      .insertInto('identity_audit')
+      .values({
+        id: row.id,
+        at: row.at,
+        actor_kind: row.actorKind,
+        actor_id: row.actorId,
+        action: row.action,
+        result: row.result,
+        reason: row.reason,
+      })
+      .execute();
   }
 }

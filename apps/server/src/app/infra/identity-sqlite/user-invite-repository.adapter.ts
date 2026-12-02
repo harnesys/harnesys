@@ -1,104 +1,90 @@
 import { Injectable } from '@harnesys/brix';
-import { and, desc, eq, isNull } from 'drizzle-orm';
 import {
   type InsertUserInviteInput,
   type UserInviteRecord,
   UserInviteStore,
 } from '../../domain/identity/user-invite-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { userInvites } from './identity.schema.ts';
-import { withIdentitySqlite } from './identity-sqlite-session.ts';
+import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { UserInvitesTable } from '../persistence/schema/identity-db.ts';
 
 @Injectable()
 export class UserInviteRepositoryAdapter extends UserInviteStore {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly identity: IdentityPersistenceProvider) {
     super();
   }
 
   async insert(invite: InsertUserInviteInput): Promise<void> {
-    withIdentitySqlite(this.layout, (db) => {
-      db.insert(userInvites)
-        .values({
-          id: invite.id,
-          orgId: invite.orgId,
-          code: invite.code,
-          codeHash: invite.codeHash,
-          capabilitiesJson: JSON.stringify(invite.capabilities),
-          createdAt: invite.createdAt,
-          expiresAt: invite.expiresAt,
-          usedAt: null,
-          createdBy: invite.createdBy,
-        })
-        .run();
-    });
+    const { kysely } = await this.identity.openIdentity();
+    await kysely
+      .insertInto('user_invites')
+      .values({
+        id: invite.id,
+        org_id: invite.orgId,
+        code: invite.code,
+        code_hash: invite.codeHash,
+        capabilities_json: JSON.stringify(invite.capabilities),
+        created_at: invite.createdAt,
+        expires_at: invite.expiresAt,
+        used_at: null,
+        created_by: invite.createdBy,
+      })
+      .execute();
   }
 
   async findByCodeHash(codeHash: string): Promise<UserInviteRecord | null> {
-    return withIdentitySqlite(this.layout, (db) => {
-      const row = db.select().from(userInvites).where(eq(userInvites.codeHash, codeHash)).get();
-      return row ? mapInvite(row) : null;
-    });
+    const { kysely } = await this.identity.openIdentity();
+    const row = await kysely
+      .selectFrom('user_invites')
+      .selectAll()
+      .where('code_hash', '=', codeHash)
+      .executeTakeFirst();
+    return row ? mapInvite(row) : null;
   }
 
   async markUsed(id: string, usedAt: string): Promise<void> {
-    withIdentitySqlite(this.layout, (db) => {
-      db.update(userInvites).set({ usedAt }).where(eq(userInvites.id, id)).run();
-    });
+    const { kysely } = await this.identity.openIdentity();
+    await kysely
+      .updateTable('user_invites')
+      .set({ used_at: usedAt })
+      .where('id', '=', id)
+      .execute();
   }
 
   async listByOrg(orgId: string): Promise<UserInviteRecord[]> {
-    return withIdentitySqlite(this.layout, (db) => {
-      const rows = db
-        .select()
-        .from(userInvites)
-        .where(eq(userInvites.orgId, orgId))
-        .orderBy(desc(userInvites.createdAt))
-        .all();
-      return rows.map(mapInvite);
-    });
+    const { kysely } = await this.identity.openIdentity();
+    const rows = await kysely
+      .selectFrom('user_invites')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .orderBy('created_at', 'desc')
+      .execute();
+    return rows.map(mapInvite);
   }
 
   async remove(orgId: string, inviteId: string): Promise<boolean> {
-    return withIdentitySqlite(this.layout, (db) => {
-      const removed = db
-        .delete(userInvites)
-        .where(
-          and(
-            eq(userInvites.id, inviteId),
-            eq(userInvites.orgId, orgId),
-            isNull(userInvites.usedAt),
-          ),
-        )
-        .returning({ id: userInvites.id })
-        .all();
-      return removed.length > 0;
-    });
+    const { kysely } = await this.identity.openIdentity();
+    const removed = await kysely
+      .deleteFrom('user_invites')
+      .where('id', '=', inviteId)
+      .where('org_id', '=', orgId)
+      .where('used_at', 'is', null)
+      .returning('id')
+      .execute();
+    return removed.length > 0;
   }
 }
 
-interface UserInviteRow {
-  id: string;
-  orgId: string;
-  code: string | null;
-  codeHash: string;
-  capabilitiesJson: string;
-  createdAt: string | null;
-  expiresAt: string;
-  usedAt: string | null;
-  createdBy: string;
-}
-
-function mapInvite(row: UserInviteRow): UserInviteRecord {
+function mapInvite(row: UserInvitesTable): UserInviteRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
+    orgId: row.org_id,
     code: row.code,
-    codeHash: row.codeHash,
-    capabilities: parseCapabilities(row.capabilitiesJson),
-    createdAt: row.createdAt,
-    expiresAt: row.expiresAt,
-    usedAt: row.usedAt,
-    createdBy: row.createdBy,
+    codeHash: row.code_hash,
+    capabilities: parseCapabilities(row.capabilities_json),
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    usedAt: row.used_at,
+    createdBy: row.created_by,
   };
 }
 

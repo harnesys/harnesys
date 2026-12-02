@@ -1,37 +1,25 @@
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  createIdentityDbFixture,
+  type IdentityDbFixture,
+} from './identity-sqlite.characterization.fixture.ts';
 import { SessionStoreAdapter } from './session-repository.adapter.ts';
 import { UserRepositoryAdapter } from './user-repository.adapter.ts';
 
-let home = '';
-
-function layout(): HostFsLayoutPort {
-  return {
-    identityDbPath: () => join(home, 'identity.db'),
-    ensureHome: () => {
-      mkdirSync(home, { recursive: true });
-    },
-  } as HostFsLayoutPort;
-}
+let fixture: IdentityDbFixture;
 
 describe('identity sqlite adapters', () => {
   beforeEach(() => {
-    if (home) {
-      rmSync(home, { recursive: true, force: true });
-    }
-    home = mkdtempSync(join(tmpdir(), 'harnesys-identity-'));
+    fixture = createIdentityDbFixture();
   });
 
-  afterAll(() => {
-    rmSync(home, { recursive: true, force: true });
+  afterEach(async () => {
+    await fixture.dispose();
   });
 
   test('user insert, findByLogin and count roundtrip', async () => {
-    const repository = new UserRepositoryAdapter(layout());
+    const repository = new UserRepositoryAdapter(fixture.provider);
     const createdAt = new Date().toISOString();
     await repository.insert({
       id: randomUUID(),
@@ -47,7 +35,7 @@ describe('identity sqlite adapters', () => {
   });
 
   test('session rotate consumes old refresh hash and revokeFamily silences', async () => {
-    const store = new SessionStoreAdapter(layout());
+    const store = new SessionStoreAdapter(fixture.provider);
     const now = new Date().toISOString();
     await store.createFamily({
       id: 's1',

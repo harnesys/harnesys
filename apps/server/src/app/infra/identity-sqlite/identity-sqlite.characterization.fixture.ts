@@ -2,6 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import type { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { closeIdentitySqlite } from './identity-sqlite-session.ts';
 import { UserRepositoryAdapter } from './user-repository.adapter.ts';
 
 export const T0 = '2026-01-01T00:00:00.000Z';
@@ -17,8 +20,8 @@ export const ORG_1 = 'org-1';
 export const ORG_2 = 'org-2';
 
 export interface IdentityDbFixture {
-  layout: HostFsLayoutPort;
-  dispose: () => void;
+  provider: SqlitePersistenceProvider;
+  dispose: () => Promise<void>;
 }
 
 export function createIdentityDbFixture(): IdentityDbFixture {
@@ -30,15 +33,20 @@ export function createIdentityDbFixture(): IdentityDbFixture {
     },
   } as HostFsLayoutPort;
   return {
-    layout,
-    dispose: () => {
+    provider: new SqlitePersistenceProvider(layout),
+    dispose: async () => {
+      await closeIdentitySqlite(layout);
       rmSync(home, { recursive: true, force: true });
     },
   };
 }
 
-export async function seedUser(layout: HostFsLayoutPort, id: string, login = id): Promise<void> {
-  await new UserRepositoryAdapter(layout).insert({
+export async function seedUser(
+  identity: IdentityPersistenceProvider,
+  id: string,
+  login = id,
+): Promise<void> {
+  await new UserRepositoryAdapter(identity).insert({
     id,
     login,
     name: login,

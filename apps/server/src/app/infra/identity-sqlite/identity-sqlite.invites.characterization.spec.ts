@@ -17,11 +17,11 @@ let invites: UserInviteRepositoryAdapter;
 
 beforeEach(() => {
   fixture = createIdentityDbFixture();
-  invites = new UserInviteRepositoryAdapter(fixture.layout);
+  invites = new UserInviteRepositoryAdapter(fixture.provider);
 });
 
-afterEach(() => {
-  fixture.dispose();
+afterEach(async () => {
+  await fixture.dispose();
 });
 
 async function insertInvite(input: {

@@ -6,7 +6,6 @@ import { PasswordHasher } from '../../domain/identity/password-hasher.port.ts';
 import { SessionStore } from '../../domain/identity/session-store.port.ts';
 import { UserInviteStore } from '../../domain/identity/user-invite-repository.port.ts';
 import { LoginAttemptStore, UserRepository } from '../../domain/identity/user-repository.port.ts';
-import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { IdentityAuditAdapter } from './identity-audit.adapter.ts';
 import { IdentityLinkAdapter } from './identity-link.adapter.ts';
 import { MembershipRepositoryAdapter } from './membership-repository.adapter.ts';
@@ -17,7 +16,6 @@ import { LoginAttemptStoreAdapter, UserRepositoryAdapter } from './user-reposito
 
 @Module({
   global: true,
-  imports: [MachineHomeModule],
   providers: [
     { provide: UserRepository, useClass: UserRepositoryAdapter },
     { provide: LoginAttemptStore, useClass: LoginAttemptStoreAdapter },
