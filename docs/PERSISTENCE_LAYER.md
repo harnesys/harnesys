@@ -7,8 +7,9 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 (section 11.14), P4 usage and notifications (section 11.15), P4 one Kysely identity store
 (section 11.18), P4 plans, approvals and mode presets (section 11.25), E1 provider selection (section 11.21), E2 SQLite domain gates
 (section 11.22), E3 the Postgres scale bench (section 11.23), P3b dialect-aware transaction
-ownership (section 11.23), P4.2b agents and departments (section 11.24), and P4.2c providers,
-execution profiles and node presence (section 11.24a) are implemented on this branch, including the Postgres identity schema and
+ownership (section 11.23), P4.2b agents and departments (section 11.24), P4.2c providers,
+execution profiles and node presence (section 11.24a), and P4.2d the Postgres runtime path
+(section 11.26) are implemented on this branch, including the Postgres identity schema and
 `openIdentity`. P4, P5, P6, and later are proposals.
 Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
@@ -2024,3 +2025,69 @@ conflict), `org-plan.port.spec.ts` (upsert, batch updates, unknown ids, delete, 
 (real SQLite queue write with fake async ports), and `approvals-org-id-migration.spec.ts`. The
 Postgres integration spec reruns plans, approvals, mode presets, concurrent resolve, and cross-org
 isolation against the dev database when `DATABASE_URL` is set.
+
+### 11.26 P4.2d: the Postgres runtime path
+
+`openRunStoreSession` returns a `RunStoreSession` with `kysely` and `kyselyReader` only. `sqlite` and
+the legacy Drizzle `db` are optional and exist only when the selected provider is SQLite;
+`OrgRuntime` no longer requires either handle, and no runtime store throws
+`RunStoreSqliteSessionRequiredError`. Snapshot state is one Kysely `RuntimeStateStore` for both
+dialects: load filters `(org_id, run_id, session_id)`, commit deletes terminal rows, and running rows
+upsert on `(org_id, run_id)`. The SQLite open-time migration adds and backfills `org_id` on
+`run_snapshots`, `org_audit`, `signals`, `compaction_requests`, and `source_write_leases`, so the same
+Kysely statement works on both dialects.
+
+`OrgAudit` is async and appends one autocommit row, never joining an ambient unit of work, so a
+rollback of the caller cannot drop an audit row. `run_started` stays awaited on the send path; browser,
+terminal, host-job, and add-on audit calls that run from synchronous callbacks are explicit
+best-effort fire-and-forget, and the add-on bridge documents that choice. The audit list applies the
+`org_id` filter plus the existing time/action/actor/q filters in SQL.
+
+Usage pricing and compaction cursor lookup are async prepare hooks. `prepareUsageEvents` reads the
+run, catalog model, and `price_overrides` through the executor it was given (always the live
+transaction), writes the `usage` row through that executor, and inserts the manual override lookup
+with `(org_id, model_id)` so the same model id in two orgs cannot leak a price. The hook signature is
+`(executor, orgId, runId, threadId, events)`; `applyRunEventPreparer` awaits it and the sequential and
+batched append writers pass their transaction executor. A defined prepare hook keeps the per-op
+savepoint path, so one failed prepare cannot change another op's outcome, and no writer reaches for a
+root Kysely inside a transaction.
+
+`ModelQuotaPort` is async. `PostgresModelQuota` opens a pooled transaction per admit/settle, takes
+`pg_advisory_xact_lock` on `(org, model key)`, loads `model_quota_windows`, applies the same domain
+`admitQuota`/settle rules, and upserts windows plus a `model_quota_reservations` row. Settle reads the
+reservation, mutates only the buckets recorded at admission, and deletes the reservation in the same
+transaction. A denied admission persists no reservation. SQLite keeps its existing in-process state
+and windows table. `ModelQuotaFactorySelector` picks the implementation from
+`PersistenceProvider.dialect`.
+
+`SignalStorePort`, compaction requests, `SourceOperationGrantPort`, `SourceWriteLeasePort`, and
+`OrgConfigRevisionPort` are async Kysely stores scoped by `org_id`. Compaction take is one conditional
+update with a subquery, grants consume is one conditional update returning the row, leases acquire in
+a transaction with a row lock and a unique-violation retry, and config revision sync is a row-locked
+read/increment with the same retry. `recover-orphaned-runs` sweeps `run_snapshots` by org, and the
+waiting-timer count reads `runs` through Kysely for both the runtime ticker and the local executor.
+
+`EnsureWorkspaceUseCase` runs on Postgres: it inserts the managed `Workspace` source, materialization,
+and projection in one transaction, then `CreateRelayOrgUseCase` seeds the local profile/default
+settings. The managed-source partial unique index makes the insert race-safe; the unique violation is
+mapped to `SourceAlreadyExistsException` and the use case re-reads the winner. The SQLite flow is
+unchanged.
+
+Runtime gating is explicit in `LocalExecutorAdapter`: on Postgres the manager tail, knowledge, add-on
+automations/trigger instances, and the memory database are not wired, so those packs are not
+registered and the post-run memory consolidation hook is skipped. Converted signal, issue, source,
+worktree, provider, profile, agent, thread, usage, and approval domains stay wired. Unconverted
+domains keep the E2 `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` gate; deployment capabilities were not
+flipped.
+
+Tests: `postgres-chat-runtime.integration.spec.ts` creates two orgs through `CreateRelayOrgUseCase`
+and `EnsureWorkspaceUseCase` (including concurrent workspace seeding), seeds provider/model/agent/thread,
+sends through `SendThreadMessageUseCase` and the real run engine with the built-in test provider, and
+asserts completion, history, SSE, usage, `run_started` audit, empty terminal snapshots, no `org.db`,
+two-org isolation for identical ids, and a late-created agent visible after `AgentsResolve.refresh`.
+`postgres-runtime-aux.integration.spec.ts` covers audit filters, signals, config revisions under
+concurrency, grants, leases, quota admission/settle/concurrency, compaction requests, and waiting-timer
+counts. `runtime-state.adapter.spec.ts`, `prepare-usage-events.spec.ts`, and the converted adapter
+specs cover the SQLite path. `p3-bench` currently stops in its seed step because `runs_agent_fk` is
+enforced for new rows and the bench seed inserts runs without agents; that is a pre-existing bench
+gap, not a runtime-path change.
