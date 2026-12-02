@@ -186,11 +186,24 @@ export function createOrgRunStores(
         });
         deferAfterCommit(deps.transactions, deps.orgId, () => {
           consolidate ??= buildConsolidationUseCase(deps, modelsPort, runEvents);
-          void consolidate.then((useCase) =>
-            enqueueConsolidation(consolidationQueues, threadId, () =>
-              useCase.execute(deps.orgId, threadId, runId),
-            ),
-          );
+          void consolidate
+            .then((useCase) =>
+              enqueueConsolidation(consolidationQueues, threadId, () =>
+                useCase.execute(deps.orgId, threadId, runId),
+              ),
+            )
+            .catch((error: unknown) => {
+              consolidate = undefined;
+              deps.logger?.child('memory-pass').warn(
+                {
+                  orgId: deps.orgId,
+                  threadId,
+                  runId,
+                  reason: error instanceof Error ? error.message : String(error),
+                },
+                'memory consolidation setup failed',
+              );
+            });
         });
       }
     },
