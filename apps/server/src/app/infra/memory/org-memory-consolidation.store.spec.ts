@@ -1,74 +1,81 @@
-import { Database } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
-import { CREATE_MEMORY_CONSOLIDATIONS_SQL } from '../org-sqlite/org-sql.ts';
-import * as schema from '../org-sqlite/schema/index.ts';
-import { OrgMemoryConsolidationStore } from './org-memory-consolidation.store.ts';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
+import {
+  createOrgTransactionHarness,
+  type OrgTransactionHarness,
+} from '../persistence/transaction/org-transaction.fixture.ts';
+import {
+  consolidationAlreadyApplied,
+  findConsolidationCursor,
+  saveConsolidationCursor,
+} from './org-memory-consolidation.store.ts';
 
-function setup() {
-  const sqlite = new Database(':memory:');
-  sqlite.exec(CREATE_MEMORY_CONSOLIDATIONS_SQL);
-  const db = drizzle(sqlite, { schema });
-  return { store: new OrgMemoryConsolidationStore(db), close: () => sqlite.close() };
-}
+const ORG_ID = 'org-1';
+const AGENT_NAME = 'agent-1';
+const THREAD_ID = 'thread-1';
 
-describe('OrgMemoryConsolidationStore', () => {
-  test('find returns undefined without a saved cursor', () => {
-    const { store, close } = setup();
-    try {
-      expect(store.find('org-1', 'agent-1', 'thread-1')).toBeUndefined();
-    } finally {
-      close();
-    }
+describe('memory consolidation cursor', () => {
+  let harness: OrgTransactionHarness;
+  let session: SqliteOrgSession;
+
+  beforeEach(async () => {
+    harness = await createOrgTransactionHarness([ORG_ID]);
+    session = harness.sessionOf(ORG_ID);
   });
 
-  test('save then find roundtrips the cursor', () => {
-    const { store, close } = setup();
-    try {
-      const cursor = {
-        orgId: 'org-1',
-        agentName: 'agent-1',
-        threadId: 'thread-1',
-        lastRunId: 'run-1',
-        lastSeq: 42,
-        updatedAt: '2026-10-23T00:00:00.000Z',
-      };
-      store.save(cursor);
-      expect(store.find('org-1', 'agent-1', 'thread-1')).toEqual(cursor);
-    } finally {
-      close();
-    }
+  afterEach(() => {
+    harness.dispose();
   });
 
-  test('second save overwrites lastSeq by primary key', () => {
-    const { store, close } = setup();
-    try {
-      store.save({
-        orgId: 'org-1',
-        agentName: 'agent-1',
-        threadId: 'thread-1',
-        lastRunId: 'run-1',
-        lastSeq: 10,
-        updatedAt: '2026-10-23T00:00:00.000Z',
-      });
-      store.save({
-        orgId: 'org-1',
-        agentName: 'agent-1',
-        threadId: 'thread-1',
-        lastRunId: 'run-2',
-        lastSeq: 99,
-        updatedAt: '2026-10-23T01:00:00.000Z',
-      });
-      expect(store.find('org-1', 'agent-1', 'thread-1')).toEqual({
-        orgId: 'org-1',
-        agentName: 'agent-1',
-        threadId: 'thread-1',
-        lastRunId: 'run-2',
-        lastSeq: 99,
-        updatedAt: '2026-10-23T01:00:00.000Z',
-      });
-    } finally {
-      close();
-    }
+  test('find returns undefined without a saved cursor', async () => {
+    expect(
+      await findConsolidationCursor(session.kysely, ORG_ID, AGENT_NAME, THREAD_ID),
+    ).toBeUndefined();
+  });
+
+  test('save then find roundtrips the cursor and overwrites by primary key', async () => {
+    await saveConsolidationCursor(session.kysely, {
+      orgId: ORG_ID,
+      agentName: AGENT_NAME,
+      threadId: THREAD_ID,
+      lastRunId: 'run-1',
+      lastSeq: 10,
+      updatedAt: '2026-10-23T00:00:00.000Z',
+    });
+    expect(await findConsolidationCursor(session.kysely, ORG_ID, AGENT_NAME, THREAD_ID)).toEqual({
+      orgId: ORG_ID,
+      agentName: AGENT_NAME,
+      threadId: THREAD_ID,
+      lastRunId: 'run-1',
+      lastSeq: 10,
+      updatedAt: '2026-10-23T00:00:00.000Z',
+    });
+
+    await saveConsolidationCursor(session.kysely, {
+      orgId: ORG_ID,
+      agentName: AGENT_NAME,
+      threadId: THREAD_ID,
+      lastRunId: 'run-2',
+      lastSeq: 99,
+      updatedAt: '2026-10-23T01:00:00.000Z',
+    });
+    expect(
+      await findConsolidationCursor(session.kysely, ORG_ID, AGENT_NAME, THREAD_ID),
+    ).toMatchObject({ lastRunId: 'run-2', lastSeq: 99 });
+  });
+
+  test('the same trigger is detected as already applied', () => {
+    const cursor = {
+      orgId: ORG_ID,
+      agentName: AGENT_NAME,
+      threadId: THREAD_ID,
+      lastRunId: 'run-1',
+      lastSeq: 10,
+      updatedAt: '2026-10-23T00:00:00.000Z',
+    };
+    expect(consolidationAlreadyApplied(cursor, { ...cursor, lastSeq: 10 })).toBe(true);
+    expect(consolidationAlreadyApplied(cursor, { ...cursor, lastSeq: 9 })).toBe(true);
+    expect(consolidationAlreadyApplied(cursor, { ...cursor, lastSeq: 11 })).toBe(false);
+    expect(consolidationAlreadyApplied(cursor, { ...cursor, lastRunId: 'run-2' })).toBe(false);
   });
 });

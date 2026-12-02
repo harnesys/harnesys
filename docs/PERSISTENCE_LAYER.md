@@ -9,9 +9,9 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 (section 11.22), E3 the Postgres scale bench (section 11.23), P3b dialect-aware transaction
 ownership (section 11.23), P4.2b agents and departments (section 11.24), P4.2c providers,
 execution profiles and node presence (section 11.24a), P4.2d the Postgres runtime path
-(section 11.26), P4.2e fleet and relay persistence (section 11.27), and knowledge Tier-3
-persistence (section 11.28) are implemented on this branch, including the Postgres identity schema
-and `openIdentity`. P4, P5, P6, and later are proposals.
+(section 11.26), P4.2e fleet and relay persistence (section 11.27), knowledge Tier-3 persistence
+(section 11.28), and P4.2e memory persistence (section 11.29) are implemented on this branch,
+including the Postgres identity schema and `openIdentity`. P4, P5, P6, and later are proposals.
 Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -2075,11 +2075,13 @@ mapped to `SourceAlreadyExistsException` and the use case re-reads the winner. T
 unchanged.
 
 Runtime gating is explicit in `LocalExecutorAdapter`: knowledge is wired on both dialects through
-the migrated ports (section 11.28), and the manager tail, converted signal, issue, source, worktree,
-provider, profile, agent, thread, usage, and approval domains stay wired on Postgres. Add-on
-automations/trigger instances and the memory database are not wired on Postgres, so those packs are
-not registered and the post-run memory consolidation hook is skipped. Unconverted domains keep the
-E2 `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` gate; deployment capabilities were not flipped.
+the migrated ports (section 11.28), and memory is wired on both dialects (section 11.29): the pin
+and semantic packs are registered from the `PersistenceProvider`, and the post-run consolidation
+hook runs on Postgres. The manager tail, converted signal, issue, source, worktree, provider,
+profile, agent, thread, usage, and approval domains stay wired on Postgres. Add-on
+automations/trigger instances are not wired on Postgres, so those packs are not registered.
+Unconverted domains keep the E2 `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` gate; deployment capabilities
+were not flipped.
 
 Tests: `postgres-chat-runtime.integration.spec.ts` creates two orgs through `CreateRelayOrgUseCase`
 and `EnsureWorkspaceUseCase` (including concurrent workspace seeding), seeds provider/model/agent/thread,
@@ -2125,9 +2127,9 @@ name check, and node insert in one `OrgTransactionStore` transaction. Manager ta
 and never writes.
 
 Fleet worker runs no longer open SQLite. `work-executor.ts` and `work-executor.resume.ts` open the
-org through `PersistenceProvider`, pass the Kysely session to `RuntimeStateStore`, and pass
-`memoryDb` only when the session dialect is SQLite. On Postgres the placed runtime starts without an
-`org.db` handle; pack wiring receives no memory database.
+org through `PersistenceProvider` and pass the Kysely session to `RuntimeStateStore`. Pack wiring
+receives the provider instead of the legacy `memoryDb` handle, so memory packs are wired on both
+dialects (section 11.29) and no `org.db` handle is needed on Postgres.
 
 Relay promotion keeps the SQLite byte-transfer path: `accept` fetches `org.db`, imports the identity
 slice, then imports the node-local data archive. On Postgres `accept` skips `org.db` and the identity
@@ -2192,3 +2194,44 @@ isolation, concurrent chunk upserts, and two-pass reindex idempotency.
 the same corpus, two-org isolation, concurrent chunk upserts, pgvector roundtrip and foreign-model
 rejection, and a runtime prompt built from a Postgres repo. The Postgres migration ledger assertion
 includes the three new versions. `knowledge.adapter.spec.ts` keeps the teardown/reopen behavior.
+
+### 11.29 P4.2e: memory persistence
+
+Memory leaves the SQLite-only path. `memory_pins`, `memory_facts`, `memory_consolidations`,
+`memory_reflects`, `memory_promotions`, `memory_traces`, and `org_memory_settings` exist in `OrgDB`
+(`persistence/schema/org-db.memory.ts`) and in Postgres migrations `0038_memory_core`,
+`0039_memory_reflection`, `0040_memory_promotions`, `0041_memory_settings`. Every table carries
+`org_id`; facts and traces use `(org_id, id)` primary keys so identical ids in two orgs stay
+isolated, and every table cascades from `orgs`. A fact's `thread_id` references
+`threads(org_id, id)` with `ON DELETE CASCADE`, matching the SQLite delete-thread cleanup. Embedding
+vectors remain dimension-agnostic `bytea`, like the SQLite BLOB; no vector column or dimension is
+chosen.
+
+The pin, semantic, episodic, consolidation, reflection, promotion, trace, stats, and settings
+adapters take `PersistenceProvider` and use the Kysely org session for both dialects. Drizzle and
+`withOrgSqlite` are gone from `infra/agent-memory` and `infra/memory`. `StudioEmbeddings` accepts a
+`modelRefProvider`, so the pinned embedding model is read through the settings store on both
+dialects instead of a synchronous SQLite read; `ModelsPort.decisionModel` may now resolve
+asynchronously for the same reason.
+
+Atomicity: promotion decisions are a conditional `UPDATE ... WHERE status = 'pending'`, so one of
+two concurrent approvals wins and the instruction block commits in the same unit of work. Pins
+upsert on the composite key and delete is idempotent. Consolidation inserts then row-locks its
+cursor before deciding whether the `(runId, seq)` trigger already applied, so concurrent passes
+write facts once; reflection claims the cursor against the snapshot's `lastReflectedAt`, so a second
+pass with a stale snapshot skips. Promotion candidates exclude facts that already have a promotion
+row, and traces upsert on `(org_id, agent_name, fact_id)` (the SQLite schema gains the same unique
+index), so concurrent passes do not duplicate them.
+
+Runtime: `orgPackInputs` no longer needs the legacy Drizzle handle, `wireOrgPacks` registers
+`pin-memory` and `semantic-memory` whenever a `PersistenceProvider` exists, and
+`createOrgRunStores` schedules consolidation after every `run.completed` on both dialects. The
+memory crawler, its settings reads, and the decision/embedding pins go through the same store on
+Postgres.
+
+Tests: `memory-adapters.postgres.integration.spec.ts` covers pins, facts, traces, settings,
+consolidation, reflection, promotion decisions, cross-org ids, and the absence of `org.db`.
+`memory-after-run.postgres.integration.spec.ts` drives a real completed run through
+`createOrgRunStores` and asserts a Postgres consolidation cursor. The SQLite store and pack-port
+specs run unchanged against the provider. Routes stay behind the E2 gate until deployment
+capabilities flip.

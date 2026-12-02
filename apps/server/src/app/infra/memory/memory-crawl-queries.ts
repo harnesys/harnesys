@@ -1,22 +1,18 @@
-import { and, count, desc, eq, gte } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { type OrgSqliteDb, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  memoryFactsTable,
-  memoryPromotionsTable,
-  runsTable,
-  threadAgentsTable,
-  threadsTable,
-} from '../org-sqlite/schema/index.ts';
-import { memoryCrawlRecord } from './org-memory-settings.store.ts';
+import { sql } from 'kysely';
+import type { OrgExecutor } from './org-memory-promotion.store.ts';
+import type { OrgMemorySettingsStore } from './org-memory-settings.store.ts';
 
 export const MEMORY_CRAWL_INTERVAL_MS = 6 * 3_600_000;
 
 const MEMORY_CRAWL_THREAD_DAYS = 30;
 const MEMORY_CRAWL_THREAD_CAP = 20;
 
-export function crawlDue(orgId: string, layout: HostFsLayoutPort, nowMs: number): boolean {
-  const last = withOrgSqlite(layout, orgId, (db) => memoryCrawlRecord(db, orgId));
+export async function crawlDue(
+  settings: OrgMemorySettingsStore,
+  orgId: string,
+  nowMs: number,
+): Promise<boolean> {
+  const last = await settings.crawlInfo(orgId);
   if (!last?.lastCrawlAt) {
     return true;
   }
@@ -27,55 +23,69 @@ export function crawlDue(orgId: string, layout: HostFsLayoutPort, nowMs: number)
   return nowMs - lastMs >= MEMORY_CRAWL_INTERVAL_MS / 2;
 }
 
-export function recentThreadsOf(db: OrgSqliteDb, orgId: string, agentId: string) {
+export async function recentThreadIdsOf(
+  executor: OrgExecutor,
+  orgId: string,
+  agentId: string,
+): Promise<string[]> {
   const since = new Date(Date.now() - MEMORY_CRAWL_THREAD_DAYS * DAY_MS).toISOString();
-  return db
-    .select({ thread: threadsTable })
-    .from(threadsTable)
-    .innerJoin(threadAgentsTable, eq(threadAgentsTable.threadId, threadsTable.id))
-    .where(
-      and(
-        eq(threadsTable.orgId, orgId),
-        eq(threadAgentsTable.agentId, agentId),
-        gte(threadsTable.updatedAt, since),
-      ),
-    )
-    .orderBy(desc(threadsTable.updatedAt))
+  const rows = await executor
+    .selectFrom('threads')
+    .innerJoin('thread_agents', 'thread_agents.thread_id', 'threads.id')
+    .select('threads.id')
+    .where('threads.org_id', '=', orgId)
+    .where('thread_agents.org_id', '=', orgId)
+    .where('thread_agents.agent_id', '=', agentId)
+    .where('threads.updated_at', '>=', since)
+    .orderBy('threads.updated_at', 'desc')
     .limit(MEMORY_CRAWL_THREAD_CAP)
-    .all()
-    .map((row) => row.thread);
+    .execute();
+  return rows.map((row) => row.id);
 }
 
-export function latestRunIdOf(db: OrgSqliteDb, threadId: string): string | undefined {
-  return db
-    .select({ runId: runsTable.runId })
-    .from(runsTable)
-    .where(eq(runsTable.threadId, threadId))
-    .orderBy(desc(runsTable.createdAt), desc(runsTable.lastSeq))
+export async function latestRunIdOf(
+  executor: OrgExecutor,
+  orgId: string,
+  threadId: string,
+): Promise<string | undefined> {
+  const row = await executor
+    .selectFrom('runs')
+    .select('run_id')
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .orderBy('created_at', 'desc')
+    .orderBy('last_seq', 'desc')
     .limit(1)
-    .get()?.runId;
+    .executeTakeFirst();
+  return row?.run_id;
 }
 
-export function countFacts(db: OrgSqliteDb, orgId: string, agentName: string): number {
-  return (
-    db
-      .select({ value: count() })
-      .from(memoryFactsTable)
-      .where(and(eq(memoryFactsTable.orgId, orgId), eq(memoryFactsTable.agentName, agentName)))
-      .get()?.value ?? 0
-  );
+export async function countFacts(
+  executor: OrgExecutor,
+  orgId: string,
+  agentName: string,
+): Promise<number> {
+  const row = await executor
+    .selectFrom('memory_facts')
+    .select(sql<number | string>`count(*)`.as('value'))
+    .where('org_id', '=', orgId)
+    .where('agent_name', '=', agentName)
+    .executeTakeFirstOrThrow();
+  return Number(row.value);
 }
 
-export function countPromotions(db: OrgSqliteDb, orgId: string, agentName: string): number {
-  return (
-    db
-      .select({ value: count() })
-      .from(memoryPromotionsTable)
-      .where(
-        and(eq(memoryPromotionsTable.orgId, orgId), eq(memoryPromotionsTable.agentName, agentName)),
-      )
-      .get()?.value ?? 0
-  );
+export async function countPromotions(
+  executor: OrgExecutor,
+  orgId: string,
+  agentName: string,
+): Promise<number> {
+  const row = await executor
+    .selectFrom('memory_promotions')
+    .select(sql<number | string>`count(*)`.as('value'))
+    .where('org_id', '=', orgId)
+    .where('agent_name', '=', agentName)
+    .executeTakeFirstOrThrow();
+  return Number(row.value);
 }
 
 export interface CrawlTotals {

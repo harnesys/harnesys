@@ -12,12 +12,8 @@ import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { AgentMemoryPassAdapter } from '../agent-memory/agent-memory-pass.adapter.ts';
 import { AgentPromotionAdapter } from '../agent-memory/agent-promotion.adapter.ts';
-import {
-  decisionModelIdOf,
-  embedModelIdOf,
-  triageRubricOf,
-} from '../memory/org-memory-settings.store.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import { OrgMemorySettingsStore } from '../memory/org-memory-settings.store.ts';
+import { pinnedEmbeddingRefOf } from '../memory/pinned-embedding-ref.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { createApprovalReconcile } from './approval-reconcile.ts';
 import { handleAgentMentions } from './group-mentions.ts';
@@ -32,6 +28,29 @@ import type { RunStoreSession } from './run-append-context.ts';
 import { type RunEventAppendListener, SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 import { withWaitGateSignal } from './wait-ticker.ts';
+
+export type OrgRunStoreDeps = Pick<
+  OrgRuntimeDeps,
+  | 'orgId'
+  | 'persistence'
+  | 'transactions'
+  | 'providers'
+  | 'models'
+  | 'secrets'
+  | 'agents'
+  | 'catalog'
+  | 'threads'
+  | 'threadAgents'
+  | 'machineConfig'
+  | 'approvals'
+  | 'approvalEvents'
+  | 'issueEvents'
+  | 'issueExecutions'
+  | 'worktrees'
+  | 'waitGate'
+  | 'modelQuotaFactory'
+  | 'logger'
+>;
 
 export interface OrgRunStores {
   runEvents: SqliteRunEventStore;
@@ -66,13 +85,13 @@ export async function openRunStoreSession(
 }
 
 export function createOrgRunStores(
-  deps: OrgRuntimeDeps,
+  deps: OrgRunStoreDeps,
   session: RunStoreSession,
   parkRuntime?: OrgParkRuntimeDeps,
   onAppend?: RunEventAppendListener,
 ): OrgRunStores {
   const modelsPort = createOrgModelsPort(deps.orgId, deps.providers, deps.models, deps.secrets);
-  let consolidate: ConsolidateThreadUseCase | undefined;
+  let consolidate: Promise<ConsolidateThreadUseCase> | undefined;
   const consolidationQueues = new Map<string, Promise<void>>();
   const fileRuntime =
     parkRuntime &&
@@ -165,16 +184,27 @@ export function createOrgRunStores(
             );
           }
         });
-        if (session.db !== undefined) {
-          const memoryDb = session.db;
-          deferAfterCommit(deps.transactions, deps.orgId, () => {
-            consolidate ??= buildConsolidationUseCase(deps, memoryDb, modelsPort, runEvents);
-            enqueueConsolidation(consolidationQueues, threadId, () => {
-              const run = consolidate?.execute(deps.orgId, threadId, runId) ?? Promise.resolve();
-              return run;
+        deferAfterCommit(deps.transactions, deps.orgId, () => {
+          consolidate ??= buildConsolidationUseCase(deps, modelsPort, runEvents);
+          void consolidate
+            .then((useCase) =>
+              enqueueConsolidation(consolidationQueues, threadId, () =>
+                useCase.execute(deps.orgId, threadId, runId),
+              ),
+            )
+            .catch((error: unknown) => {
+              consolidate = undefined;
+              deps.logger?.child('memory-pass').warn(
+                {
+                  orgId: deps.orgId,
+                  threadId,
+                  runId,
+                  reason: error instanceof Error ? error.message : String(error),
+                },
+                'memory consolidation setup failed',
+              );
             });
-          });
-        }
+        });
       }
     },
   });
@@ -219,40 +249,29 @@ export function createOrgRunStores(
   };
 }
 
-function pinnedEmbeddingRef(
-  deps: OrgRuntimeDeps,
-  db: OrgSqliteDb,
-): { provider: string; model: string } | undefined {
-  const modelId = embedModelIdOf(db, deps.orgId);
-  if (!modelId) {
-    return undefined;
-  }
-  const coords = deps.catalog.coordsOf(modelId);
-  return coords ? { provider: coords.provider, model: coords.model } : undefined;
-}
-
-function modelCoordsOf(deps: OrgRuntimeDeps) {
+function modelCoordsOf(deps: OrgRunStoreDeps) {
   return async (agent: { modelId: string }) => deps.catalog.coordsOf(agent.modelId);
 }
 
-function buildConsolidationUseCase(
-  deps: OrgRuntimeDeps,
-  memoryDb: OrgSqliteDb,
+async function buildConsolidationUseCase(
+  deps: OrgRunStoreDeps,
   modelsPort: ReturnType<typeof createOrgModelsPort>,
   runEvents: RunEventStore,
-): ConsolidateThreadUseCase {
+): Promise<ConsolidateThreadUseCase> {
+  const settings = new OrgMemorySettingsStore(deps.persistence);
   const embeddings = new StudioEmbeddings({
     providers: deps.providers,
     models: deps.models,
     orgId: deps.orgId,
-    modelRef: pinnedEmbeddingRef(deps, memoryDb),
+    modelRefProvider: () =>
+      pinnedEmbeddingRefOf(deps.persistence, deps.orgId, deps.providers, deps.models),
     resolveApiKey: (provider) =>
       resolveProviderApiKey(deps.secrets, deps.orgId, provider.id, provider.apiKey),
   });
   const agentModelCoords = modelCoordsOf(deps);
   const quota = deps.modelQuotaFactory?.forOrg(deps.orgId);
-  const memory = new AgentMemoryPassAdapter(deps.layout, deps.transactions, embeddings);
-  const promotions = new AgentPromotionAdapter(deps.layout, deps.transactions);
+  const memory = new AgentMemoryPassAdapter(deps.persistence, deps.transactions, embeddings);
+  const promotions = new AgentPromotionAdapter(deps.persistence, deps.transactions);
   const consolidateModelCoords = async (modelId: string) => deps.catalog.coordsOf(modelId);
   return new ConsolidateThreadUseCase({
     memory,
@@ -269,18 +288,18 @@ function buildConsolidationUseCase(
       events: runEvents,
       logger: CONSOLE_LOGGER,
       ...(quota ? { quota } : {}),
-      episodic: new OrgEpisodicPort(memoryDb),
+      episodic: new OrgEpisodicPort(deps.persistence),
       agentModelCoords,
       consolidateModelCoords,
     }),
     promote: new PromoteFactsUseCase({
       promotions,
       logger: CONSOLE_LOGGER,
-      triageRubric: triageRubricOf(memoryDb, deps.orgId) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
+      triageRubric: (await settings.triageRubric(deps.orgId)) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
       models: modelsPort,
       ...(quota ? { quota } : {}),
       decisionCoords: async () =>
-        deps.catalog.decisionCoords(decisionModelIdOf(memoryDb, deps.orgId)),
+        deps.catalog.decisionCoords(await settings.decisionModelId(deps.orgId)),
     }),
   });
 }

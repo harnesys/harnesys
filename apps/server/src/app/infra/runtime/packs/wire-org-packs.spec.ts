@@ -24,7 +24,6 @@ import {
   MemoryProviders,
   MemoryThreadAgents,
   MemoryThreads,
-  memoryDb,
 } from './wire-org-packs.fakes.ts';
 import { type WireOrgPacksDeps, wireOrgPackNames, wireOrgPacks } from './wire-org-packs.ts';
 
@@ -78,7 +77,6 @@ function fullDeps(): WireOrgPacksDeps {
     persistence: new SqlitePersistenceProvider({} as HostFsLayoutPort),
     knowledge: { search: new FakeKnowledgeSearch(), store: new FakeKnowledgeStore(), sources },
     sources,
-    memoryDb: memoryDb(),
     dashboards: {} as OrgDashboardsDeps,
   };
 }
@@ -104,7 +102,7 @@ describe('wireOrgPacks', () => {
     expect(packNamesOf(fullDeps())).toEqual(orgPackNames().filter((name) => isHostWired(name)));
   });
 
-  test('the postgres filter omits memory, manager and knowledge packs', () => {
+  test('postgres deps register memory packs and omit manager and knowledge packs', () => {
     const names = wireOrgPackNames({
       threads: {} as never,
       threadAgents: {} as never,
@@ -112,8 +110,8 @@ describe('wireOrgPacks', () => {
       persistence: {} as never,
       sources: {} as never,
     });
-    expect(names).not.toContain('pin-memory');
-    expect(names).not.toContain('semantic-memory');
+    expect(names).toContain('pin-memory');
+    expect(names).toContain('semantic-memory');
     expect(names).not.toContain('manager');
     expect(names).not.toContain('knowledge-memory');
   });

@@ -1,13 +1,8 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { MemoryScopeId, SemanticProjectQueryInput } from 'harnesys';
 import { CREATE_AGENT_MEMORY_SQL } from '../../org-sqlite/org-sql.ts';
-import {
-  migrateAgentMemoryConsolidationColumns,
-  migrateAgentMemoryEmbeddingColumns,
-} from '../../org-sqlite/org-sql-ensure.ts';
-import * as schema from '../../org-sqlite/schema/index.ts';
+import { inMemorySqliteProvider } from '../../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgSemanticPort } from './org-semantic.port.ts';
 
 const SCOPE: MemoryScopeId = { orgId: 'org-1', agentName: 'agent-1', threadId: 'thread-1' };
@@ -24,12 +19,7 @@ const INPUT: SemanticProjectQueryInput = {
 function setup() {
   const sqlite = new Database(':memory:');
   sqlite.exec(CREATE_AGENT_MEMORY_SQL);
-  const exec = (sql: string) => sqlite.exec(sql);
-  const all = (sql: string) => sqlite.prepare(sql).all() as { name: string }[];
-  migrateAgentMemoryConsolidationColumns(exec, all);
-  migrateAgentMemoryEmbeddingColumns(exec, all);
-  const db = drizzle(sqlite, { schema });
-  return { port: new OrgSemanticPort(db), close: () => sqlite.close() };
+  return { port: new OrgSemanticPort(inMemorySqliteProvider(sqlite)), close: () => sqlite.close() };
 }
 
 describe('OrgSemanticPort projection budget', () => {

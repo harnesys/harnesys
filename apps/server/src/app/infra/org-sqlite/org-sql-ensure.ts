@@ -104,6 +104,7 @@ import {
   CREATE_MEMORY_TRACES_SQL,
   migrateAgentMemoryConsolidationColumns,
   migrateAgentMemoryEmbeddingColumns,
+  migrateMemoryTraceFactIndex,
   migrateMemoryTracesInstructionsColumn,
 } from './org-sql-memory.ts';
 import {
@@ -295,6 +296,7 @@ export function ensureOrgSchema(
     migrateAgentMemoryConsolidationColumns(exec, all);
     migrateAgentMemoryEmbeddingColumns(exec, all);
     migrateMemoryTracesInstructionsColumn(exec, all);
+    migrateMemoryTraceFactIndex(exec);
   }
   cleanupMemoryFactsOrphanThreads(exec);
   exec(CREATE_USAGE_SQL);

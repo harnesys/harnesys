@@ -161,7 +161,10 @@ export interface DiscoverInput {
 }
 export interface ModelsPort {
   get: (provider: string, name: string) => Promise<ModelBinding>;
-  decisionModel?: () => { provider: string; model: string } | undefined;
+  decisionModel?: () =>
+    | { provider: string; model: string }
+    | undefined
+    | Promise<{ provider: string; model: string } | undefined>;
 }
 export type ModelsApi = ModelsPort & {
   discover: (input: DiscoverInput) => Promise<DiscoveredModel[]>;

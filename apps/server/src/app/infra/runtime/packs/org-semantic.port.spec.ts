@@ -1,17 +1,12 @@
-import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { MemoryScopeId, SemanticProjectInput, SemanticProjectQueryInput } from 'harnesys';
-import type { EmbeddingModelRef, EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
-import { decodeEmbedding, encodeEmbedding } from '../../knowledge/embedding-vec.ts';
-import { CREATE_AGENT_MEMORY_SQL } from '../../org-sqlite/org-sql.ts';
+import { decodeEmbedding } from '../../knowledge/embedding-vec.ts';
 import {
-  migrateAgentMemoryConsolidationColumns,
-  migrateAgentMemoryEmbeddingColumns,
-} from '../../org-sqlite/org-sql-ensure.ts';
-import { type MemoryFactInsert, memoryFactsTable } from '../../org-sqlite/schema/agent-memory.ts';
-import * as schema from '../../org-sqlite/schema/index.ts';
-import { OrgSemanticPort } from './org-semantic.port.ts';
+  FakeEmbeddings,
+  seedFacts,
+  setupSemanticPort,
+  vecSeed,
+} from './org-semantic.port.fixture.ts';
 
 const SCOPE: MemoryScopeId = { orgId: 'org-1', agentName: 'agent-1', threadId: 'thread-1' };
 
@@ -32,78 +27,9 @@ const QUERY: SemanticProjectQueryInput = {
   halfLifeDays: 30,
 };
 
-function setup(embeddings?: EmbeddingsPort) {
-  const sqlite = new Database(':memory:');
-  sqlite.exec(CREATE_AGENT_MEMORY_SQL);
-  const exec = (sql: string) => sqlite.exec(sql);
-  const all = (sql: string) => sqlite.prepare(sql).all() as { name: string }[];
-  migrateAgentMemoryConsolidationColumns(exec, all);
-  migrateAgentMemoryEmbeddingColumns(exec, all);
-  const db = drizzle(sqlite, { schema });
-  return { port: new OrgSemanticPort(db, embeddings), db, close: () => sqlite.close() };
-}
-class FakeEmbeddings implements EmbeddingsPort {
-  embedCalls = 0;
-
-  constructor(private readonly usable: boolean) {}
-
-  available(): Promise<boolean> {
-    return Promise.resolve(this.usable);
-  }
-  resolvedModel(): Promise<EmbeddingModelRef> {
-    return Promise.resolve({ provider: 'fake', model: 'fake-embed' });
-  }
-  configuredModelRef(): EmbeddingModelRef | undefined {
-    return this.usable ? { provider: 'fake', model: 'fake-embed' } : undefined;
-  }
-  embed(texts: string[]): Promise<number[][]> {
-    this.embedCalls += 1;
-    const vector = (text: string): number[] => {
-      if (text.includes('kubernetes')) {
-        return [1, 0, 0];
-      }
-      return text.includes('postgres') ? [0, 1, 0] : [0, 0, 1];
-    };
-    return Promise.resolve(texts.map(vector));
-  }
-}
-const LONG_SEED = { scope: 'long', embeddingModel: 'fake-embed' };
-
-type SeedOverride = Partial<MemoryFactInsert>;
-
-function vecSeed(text: string, updatedAt: string, vec: number[]) {
-  return { text, updatedAt, ...LONG_SEED, embedding: encodeEmbedding(vec) };
-}
-function seedFacts(
-  db: ReturnType<typeof drizzle<typeof schema>>,
-  seeds: Array<{ text: string; scope: string; updatedAt: string } & SeedOverride>,
-): void {
-  let seq = 0;
-  for (const seed of seeds) {
-    seq += 1;
-    db.insert(memoryFactsTable)
-      .values({
-        id: `fact-${seq}`,
-        orgId: SCOPE.orgId,
-        agentName: SCOPE.agentName,
-        scope: seed.scope,
-        text: seed.text,
-        threadId: seed.threadId ?? null,
-        source: 'agent',
-        createdAt: seed.updatedAt,
-        updatedAt: seed.updatedAt,
-        importance: seed.importance ?? 5,
-        supersededBy: seed.supersededBy ?? null,
-        embedding: seed.embedding ?? null,
-        embeddingModel: seed.embeddingModel ?? null,
-      })
-      .run();
-  }
-}
-
 describe('OrgSemanticPort', () => {
   test('upsert list update remove roundtrip', async () => {
-    const { port, close } = setup();
+    const { port, close } = setupSemanticPort();
     try {
       const saved = await port.upsert(SCOPE, {
         scope: 'session',
@@ -131,7 +57,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('upsert with the same key updates within scope', async () => {
-    const { port, close } = setup();
+    const { port, close } = setupSemanticPort();
     try {
       const first = await port.upsert(SCOPE, {
         scope: 'long',
@@ -155,7 +81,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('long facts are durable across threads and session facts are thread-bound', async () => {
-    const { port, close } = setup();
+    const { port, close } = setupSemanticPort();
     try {
       await port.upsert(SCOPE, {
         scope: 'long',
@@ -180,7 +106,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('session upsert keys stay per thread', async () => {
-    const { port, close } = setup();
+    const { port, close } = setupSemanticPort();
     try {
       const first = await port.upsert(SCOPE, {
         scope: 'session',
@@ -203,7 +129,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('update of a missing fact throws', async () => {
-    const { port, close } = setup();
+    const { port, close } = setupSemanticPort();
     try {
       await expect(port.update(SCOPE, { id: 'ghost', text: 'x' })).rejects.toThrow();
     } finally {
@@ -212,7 +138,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('list applies the query limit', async () => {
-    const { port, close } = setup();
+    const { port, close } = setupSemanticPort();
     try {
       await port.upsert(SCOPE, { scope: 'long', text: 'fact one', source: 'agent' });
       await port.upsert(SCOPE, { scope: 'long', text: 'fact two', source: 'agent' });
@@ -227,26 +153,26 @@ describe('OrgSemanticPort', () => {
   });
 
   test('projectForWindow selects long and own session, hides superseded, fits budget', async () => {
-    const { port, db, close } = setup();
+    const { port, provider, close } = setupSemanticPort();
     try {
-      seedFacts(db, [
+      await seedFacts(provider, SCOPE.orgId, SCOPE.agentName, [
         { text: 'alpha beta', scope: 'long', importance: 9, updatedAt: '2026-01-05T00:00:00.000Z' },
         {
           text: 'gamma delta epsilon zeta eta theta',
           scope: 'session',
-          threadId: SCOPE.threadId,
+          thread_id: SCOPE.threadId,
           updatedAt: '2026-01-04T00:00:00.000Z',
         },
         {
           text: 'foreign thread mood',
           scope: 'session',
-          threadId: OTHER_THREAD.threadId,
+          thread_id: OTHER_THREAD.threadId,
           updatedAt: '2026-01-03T00:00:00.000Z',
         },
         {
           text: 'superseded fact',
           scope: 'long',
-          supersededBy: 'newer-fact',
+          superseded_by: 'newer-fact',
           updatedAt: '2026-01-02T00:00:00.000Z',
         },
         {
@@ -269,20 +195,20 @@ describe('OrgSemanticPort', () => {
   });
 
   test('projectForWindow touches access counters', async () => {
-    const { port, db, close } = setup();
+    const { port, provider, close } = setupSemanticPort();
     try {
-      seedFacts(db, [
+      await seedFacts(provider, SCOPE.orgId, SCOPE.agentName, [
         { text: 'alpha beta', scope: 'long', importance: 9, updatedAt: '2026-01-05T00:00:00.000Z' },
         {
           text: 'gamma delta epsilon zeta eta theta',
           scope: 'session',
-          threadId: SCOPE.threadId,
+          thread_id: SCOPE.threadId,
           updatedAt: '2026-01-04T00:00:00.000Z',
         },
         {
           text: 'superseded fact',
           scope: 'long',
-          supersededBy: 'newer-fact',
+          superseded_by: 'newer-fact',
           updatedAt: '2026-01-02T00:00:00.000Z',
         },
       ]);
@@ -301,12 +227,15 @@ describe('OrgSemanticPort', () => {
 
   test('upsert with embeddings writes decodable blob and embedding model', async () => {
     const embeddings = new FakeEmbeddings(true);
-    const { port, db, close } = setup(embeddings);
+    const { port, provider, close } = setupSemanticPort(embeddings);
     try {
       await port.upsert(SCOPE, { scope: 'long', text: 'kubernetes in prod', source: 'agent' });
       expect(embeddings.embedCalls).toBe(1);
-      const row = db.select().from(memoryFactsTable).all()[0];
-      expect(row?.embeddingModel).toBe('fake-embed');
+      const row = await (await provider.openOrg(SCOPE.orgId)).kysely
+        .selectFrom('memory_facts')
+        .selectAll()
+        .executeTakeFirst();
+      expect(row?.embedding_model).toBe('fake-embed');
       expect(decodeEmbedding(row?.embedding)).toEqual([1, 0, 0]);
     } finally {
       close();
@@ -314,9 +243,9 @@ describe('OrgSemanticPort', () => {
   });
 
   test('projectForQuery ranks vector match above fresh irrelevant fact', async () => {
-    const { port, db, close } = setup(new FakeEmbeddings(true));
+    const { port, provider, close } = setupSemanticPort(new FakeEmbeddings(true));
     try {
-      seedFacts(db, [
+      await seedFacts(provider, SCOPE.orgId, SCOPE.agentName, [
         vecSeed('kubernetes cluster on bare metal', '2026-01-01T00:00:00.000Z', [1, 0, 0]),
         vecSeed('postgres by default', '2026-10-20T00:00:00.000Z', [0, 1, 0]),
       ]);
@@ -332,17 +261,22 @@ describe('OrgSemanticPort', () => {
 
   test('projectForQuery without embeddings keeps hot order and skips embed calls', async () => {
     const embeddings = new FakeEmbeddings(false);
-    const { port, db, close } = setup(embeddings);
+    const { port, provider, close } = setupSemanticPort(embeddings);
     try {
-      seedFacts(db, [
+      await seedFacts(provider, SCOPE.orgId, SCOPE.agentName, [
         { text: 'old note', scope: 'long', updatedAt: '2026-01-01T00:00:00.000Z' },
         { text: 'fresh note', scope: 'long', updatedAt: '2026-10-20T00:00:00.000Z' },
       ]);
       const projected = await port.projectForQuery(SCOPE, QUERY);
       expect(embeddings.embedCalls).toBe(0);
       expect(projected.indexOf('fresh note')).toBeLessThan(projected.indexOf('old note'));
-      const rows = db.select().from(memoryFactsTable).all();
-      expect(rows.every((row) => row.embedding === null && row.embeddingModel === null)).toBe(true);
+      const rows = await (await provider.openOrg(SCOPE.orgId)).kysely
+        .selectFrom('memory_facts')
+        .selectAll()
+        .execute();
+      expect(rows.every((row) => row.embedding === null && row.embedding_model === null)).toBe(
+        true,
+      );
     } finally {
       close();
     }

@@ -1,9 +1,13 @@
+import type { Database } from 'bun:sqlite';
 import { Logger } from '@harnesys/brix';
+import type { Kysely } from 'kysely';
 import type { StorageMode } from '../../../domain/persistence/storage-mode.ts';
 import type { OrgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession, SqliteOrgSession } from '../persistence-provider.ts';
 import { PersistenceProvider } from '../persistence-provider.ts';
+import type { OrgDB } from '../schema/org-db.ts';
 import { OrgTransactionStore } from '../transaction/org-transaction.store.ts';
+import { createBunSqliteKysely } from './bun-sqlite-dialect.ts';
 
 export class RecordingLogger extends Logger {
   readonly errors: Array<{ obj: object; msg: string }> = [];
@@ -74,4 +78,28 @@ export function handleOf(session: SqliteOrgSession): OrgSqliteHandle {
     reader: session.sqlite,
     kyselyReader: session.kyselyReader,
   };
+}
+
+class FixedSqliteProvider extends PersistenceProvider {
+  readonly dialect = 'sqlite';
+  private readonly kysely: Kysely<OrgDB>;
+
+  constructor(private readonly sqlite: Database) {
+    super();
+    this.kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  }
+
+  override openOrg(orgId: string): Promise<OrgSession> {
+    return Promise.resolve({
+      orgId,
+      dialect: 'sqlite',
+      kysely: this.kysely,
+      kyselyReader: this.kysely,
+      sqlite: this.sqlite,
+    });
+  }
+}
+
+export function inMemorySqliteProvider(sqlite: Database): PersistenceProvider {
+  return new FixedSqliteProvider(sqlite);
 }

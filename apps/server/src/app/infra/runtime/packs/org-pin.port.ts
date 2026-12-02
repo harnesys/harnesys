@@ -1,57 +1,68 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
 import type { MemoryScopeId, PinPort, PinRecord, PinSource, PinUpsertInput } from 'harnesys';
-import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
-import { type MemoryPinRow, memoryPinsTable } from '../../org-sqlite/schema/agent-memory.ts';
+import type { Kysely, Selectable, Transaction } from 'kysely';
+import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../../persistence/persistence-provider.ts';
+import type { MemoryPinsTable, OrgDB } from '../../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type MemoryPinRow = Selectable<MemoryPinsTable>;
 
 export class OrgPinPort implements PinPort {
-  constructor(private readonly db: OrgSqliteDb) {}
+  constructor(private readonly provider: PersistenceProvider) {}
 
-  list(scope: MemoryScopeId): Promise<PinRecord[]> {
-    return Promise.resolve(this.readPins(scope));
+  async list(scope: MemoryScopeId): Promise<PinRecord[]> {
+    const session = await this.provider.openOrg(scope.orgId);
+    const rows = await this.readerOf(scope.orgId, session)
+      .selectFrom('memory_pins')
+      .selectAll()
+      .where('org_id', '=', scope.orgId)
+      .where('agent_name', '=', scope.agentName)
+      .orderBy('updated_at', 'desc')
+      .orderBy('key', 'asc')
+      .execute();
+    return rows.map(toPinRecord);
   }
 
-  upsert(scope: MemoryScopeId, input: PinUpsertInput): Promise<PinRecord> {
+  async upsert(scope: MemoryScopeId, input: PinUpsertInput): Promise<PinRecord> {
+    const session = await this.provider.openOrg(scope.orgId);
     const updatedAt = new Date().toISOString();
-    this.db
-      .insert(memoryPinsTable)
+    await this.writerOf(scope.orgId, session)
+      .insertInto('memory_pins')
       .values({
-        orgId: scope.orgId,
-        agentName: scope.agentName,
+        org_id: scope.orgId,
+        agent_name: scope.agentName,
         key: input.key,
         text: input.text,
         source: input.source,
-        updatedAt,
+        updated_at: updatedAt,
       })
-      .onConflictDoUpdate({
-        target: [memoryPinsTable.orgId, memoryPinsTable.agentName, memoryPinsTable.key],
-        set: { text: input.text, source: input.source, updatedAt },
-      })
-      .run();
-    return Promise.resolve({ key: input.key, text: input.text, updatedAt, source: input.source });
+      .onConflict((conflict) =>
+        conflict.columns(['org_id', 'agent_name', 'key']).doUpdateSet({
+          text: input.text,
+          source: input.source,
+          updated_at: updatedAt,
+        }),
+      )
+      .execute();
+    return { key: input.key, text: input.text, updatedAt, source: input.source };
   }
 
-  remove(scope: MemoryScopeId, key: string): Promise<boolean> {
-    const where = and(
-      eq(memoryPinsTable.orgId, scope.orgId),
-      eq(memoryPinsTable.agentName, scope.agentName),
-      eq(memoryPinsTable.key, key),
-    );
-    const existing = this.db
-      .select({ key: memoryPinsTable.key })
-      .from(memoryPinsTable)
-      .where(where)
-      .get();
-    if (!existing) {
-      return Promise.resolve(false);
-    }
-    this.db.delete(memoryPinsTable).where(where).run();
-    return Promise.resolve(true);
+  async remove(scope: MemoryScopeId, key: string): Promise<boolean> {
+    const session = await this.provider.openOrg(scope.orgId);
+    const result = await this.writerOf(scope.orgId, session)
+      .deleteFrom('memory_pins')
+      .where('org_id', '=', scope.orgId)
+      .where('agent_name', '=', scope.agentName)
+      .where('key', '=', key)
+      .executeTakeFirst();
+    return Number(result.numDeletedRows) > 0;
   }
 
-  projectForWindow(scope: MemoryScopeId, budgetTokens: number): Promise<string> {
+  async projectForWindow(scope: MemoryScopeId, budgetTokens: number): Promise<string> {
     const lines: string[] = [];
     let spent = 0;
-    for (const pin of this.readPins(scope)) {
+    for (const pin of await this.list(scope)) {
       const cost = Math.ceil(pin.text.length / 4);
       if (spent + cost > budgetTokens) {
         break;
@@ -59,19 +70,15 @@ export class OrgPinPort implements PinPort {
       spent += cost;
       lines.push(pin.text);
     }
-    return Promise.resolve(lines.join('\n'));
+    return lines.join('\n');
   }
 
-  private readPins(scope: MemoryScopeId): PinRecord[] {
-    const rows = this.db
-      .select()
-      .from(memoryPinsTable)
-      .where(
-        and(eq(memoryPinsTable.orgId, scope.orgId), eq(memoryPinsTable.agentName, scope.agentName)),
-      )
-      .orderBy(desc(memoryPinsTable.updatedAt), asc(memoryPinsTable.key))
-      .all();
-    return rows.map(toPinRecord);
+  private readerOf(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writerOf(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
@@ -79,7 +86,7 @@ function toPinRecord(row: MemoryPinRow): PinRecord {
   return {
     key: row.key,
     text: row.text,
-    updatedAt: row.updatedAt,
+    updatedAt: row.updated_at,
     source: toPinSource(row.source),
   };
 }

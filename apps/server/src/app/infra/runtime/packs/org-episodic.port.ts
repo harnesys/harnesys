@@ -1,69 +1,62 @@
-import { and, desc, eq, like } from 'drizzle-orm';
 import type { EpisodicHit, EpisodicIndexInput, EpisodicPort, EpisodicSearchInput } from 'harnesys';
-import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
-import { runEventsTable } from '../../org-sqlite/schema/run-events.ts';
-import { threadsTable } from '../../org-sqlite/schema/threads.ts';
+import type { Kysely, Selectable, Transaction } from 'kysely';
+import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
+import { type OrgSession, PersistenceProvider } from '../../persistence/persistence-provider.ts';
+import type { OrgDB, RunEventsTable } from '../../persistence/schema/org-db.ts';
 
 const DEFAULT_SEARCH_LIMIT = 20;
 
-interface EpisodicScanRow {
-  runId: string | null;
-  seq: number | null;
-  threadId: string;
-  threadSeq: number;
-  type: string;
-  metadata: string | null;
-}
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type EpisodicRow = Pick<
+  Selectable<RunEventsTable>,
+  'run_id' | 'seq' | 'thread_id' | 'thread_seq' | 'type' | 'metadata'
+>;
 
 export class OrgEpisodicPort implements EpisodicPort {
-  constructor(private readonly db: OrgSqliteDb) {}
+  constructor(private readonly provider: PersistenceProvider) {}
 
   index(_input: EpisodicIndexInput): Promise<void> {
     return Promise.resolve();
   }
 
-  search(input: EpisodicSearchInput): Promise<EpisodicHit[]> {
+  async search(input: EpisodicSearchInput): Promise<EpisodicHit[]> {
     const limit = resolveLimit(input.limit);
-    const conditions = [
-      eq(threadsTable.orgId, input.orgId),
-      like(runEventsTable.metadata, `%${input.query}%`),
-    ];
-    if (input.threadId !== undefined && input.threadId !== '') {
-      conditions.push(eq(runEventsTable.threadId, input.threadId));
-    }
-    if (input.agentId !== undefined && input.agentId !== '') {
-      conditions.push(like(runEventsTable.metadata, `%"agentId":"${input.agentId}"%`));
-    }
-    if (input.conversationalOnly === true) {
-      conditions.push(eq(runEventsTable.conversational, 1));
-    }
-    const rows = this.db
-      .select({
-        runId: runEventsTable.runId,
-        seq: runEventsTable.seq,
-        threadId: runEventsTable.threadId,
-        threadSeq: runEventsTable.threadSeq,
-        type: runEventsTable.type,
-        metadata: runEventsTable.metadata,
-      })
-      .from(runEventsTable)
-      .innerJoin(threadsTable, eq(threadsTable.id, runEventsTable.threadId))
-      .where(and(...conditions))
-      .orderBy(desc(runEventsTable.timestamp), desc(runEventsTable.seq))
+    const session = await this.provider.openOrg(input.orgId);
+    const base = this.readerOf(input.orgId, session)
+      .selectFrom('run_events')
+      .innerJoin('threads', 'threads.id', 'run_events.thread_id')
+      .select([
+        'run_events.run_id',
+        'run_events.seq',
+        'run_events.thread_id',
+        'run_events.thread_seq',
+        'run_events.type',
+        'run_events.metadata',
+      ])
+      .where('threads.org_id', '=', input.orgId)
+      .where('run_events.metadata', 'like', `%${input.query}%`);
+    const scoped =
+      input.threadId !== undefined && input.threadId !== ''
+        ? base.where('run_events.thread_id', '=', input.threadId)
+        : base;
+    const byAgent =
+      input.agentId !== undefined && input.agentId !== ''
+        ? scoped.where('run_events.metadata', 'like', `%"agentId":"${input.agentId}"%`)
+        : scoped;
+    const conversationalOnly =
+      input.conversationalOnly === true
+        ? byAgent.where('run_events.conversational', '=', 1)
+        : byAgent;
+    const rows = await conversationalOnly
+      .orderBy('run_events.timestamp', 'desc')
+      .orderBy('run_events.seq', 'desc')
       .limit(limit)
-      .all();
-    return Promise.resolve(
-      rows.map((row) =>
-        toHit({
-          runId: row.runId,
-          seq: row.seq,
-          threadId: row.threadId,
-          threadSeq: row.threadSeq,
-          type: row.type,
-          metadata: row.metadata,
-        }),
-      ),
-    );
+      .execute();
+    return rows.map((row) => toHit(row));
+  }
+
+  private readerOf(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
   }
 }
 
@@ -71,14 +64,14 @@ function resolveLimit(limit: number | undefined): number {
   return limit !== undefined && Number.isInteger(limit) && limit > 0 ? limit : DEFAULT_SEARCH_LIMIT;
 }
 
-function toHit(row: EpisodicScanRow): EpisodicHit {
+function toHit(row: EpisodicRow): EpisodicHit {
   const metadata = metadataOf(row.metadata);
   const author = authorOf(metadata);
   const role = roleOf(row.type);
   return {
-    threadId: row.threadId,
-    threadSeq: row.threadSeq,
-    ...(row.runId !== null ? { entryId: row.runId } : {}),
+    threadId: row.thread_id,
+    threadSeq: row.thread_seq,
+    ...(row.run_id !== null ? { entryId: row.run_id } : {}),
     ...(row.seq !== null ? { seq: row.seq } : {}),
     ...(role !== undefined ? { role } : {}),
     ...(author !== undefined ? { author } : {}),

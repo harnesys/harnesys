@@ -155,10 +155,9 @@ async function runPlaced(
   const agentsResolve = await placedAgentsResolve(deps, orgId);
 
   const orgSession = await deps.persistence.openOrg(orgId);
-  const memoryDb = orgSession.dialect === 'sqlite' ? orgSession.db : undefined;
   const plugin = deps.plugins === undefined ? undefined : await wireOrgPlugins(deps.plugins, orgId);
   const { registrations: packRegistrations } = wireOrgPacks({
-    ...placedWireDeps(deps, orgId, memoryDb, catalog),
+    ...placedWireDeps(deps, orgId, catalog),
     ...(plugin !== undefined ? { baseRegistry: () => plugin.makeRegistry() } : {}),
   });
   const prepared = await prepareWorkerTargetOf(deps, orgId, envelope, agent);

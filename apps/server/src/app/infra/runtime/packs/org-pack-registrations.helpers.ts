@@ -11,8 +11,7 @@ import {
 } from 'harnesys';
 import { StudioEmbeddings } from '../../../domain/knowledge/embeddings.ts';
 import { resolveProviderApiKey } from '../../../domain/secret/provider-api-key.ts';
-import { embedModelIdOf } from '../../memory/org-memory-settings.store.ts';
-import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
+import { pinnedEmbeddingRefOf } from '../../memory/pinned-embedding-ref.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 import { OrgEpisodicPort } from './org-episodic.port.ts';
 import { OrgKnowledgePort } from './org-knowledge.port.ts';
@@ -22,7 +21,6 @@ import { OrgSemanticPort } from './org-semantic.port.ts';
 import { OrgThreadAttachmentPort } from './org-thread-attachment.port.ts';
 import { OrgThreadFileLinkPort } from './org-thread-file-link.port.ts';
 import { OrgThreadsPort } from './org-threads.port.ts';
-import type { WireOrgPacksDeps } from './wire-org-packs.ts';
 
 function auditResultOf(denied: boolean | undefined, ok: boolean): 'ok' | 'denied' | 'failed' {
   if (denied === true) {
@@ -137,39 +135,31 @@ export function webRegistration(ctx: WireOrgPackContext) {
   });
 }
 
-function pinnedEmbeddingRef(
-  deps: WireOrgPacksDeps,
-  memoryDb: OrgSqliteDb,
-): { provider: string; model: string } | undefined {
-  const modelId = embedModelIdOf(memoryDb, deps.orgId);
-  if (!modelId) {
-    return undefined;
-  }
-  const coords = deps.catalog.coordsOf(modelId);
-  return coords ? { provider: coords.provider, model: coords.model } : undefined;
-}
-
 export function memoryRegistration(packName: string, ctx: WireOrgPackContext) {
-  const memoryDb = ctx.deps.memoryDb;
-  if (!memoryDb) {
+  const persistence = ctx.deps.persistence;
+  if (!persistence) {
     return undefined;
   }
   if (packName === 'pin-memory') {
     return registerPack(pinMemoryCapability, {
-      ports: { pin: new OrgPinPort(memoryDb) },
+      ports: { pin: new OrgPinPort(persistence) },
       resolveScope: ctx.liveScope,
     });
   }
-  return semanticRegistration(ctx, memoryDb);
+  return semanticRegistration(ctx);
 }
 
-function semanticRegistration(ctx: WireOrgPackContext, memoryDb: OrgSqliteDb) {
-  const { secrets } = ctx.deps;
+function semanticRegistration(ctx: WireOrgPackContext) {
+  const { secrets, persistence } = ctx.deps;
+  if (!persistence) {
+    return undefined;
+  }
   const embeddings = new StudioEmbeddings({
     providers: ctx.deps.providers,
     models: ctx.deps.models,
     orgId: ctx.deps.orgId,
-    modelRef: pinnedEmbeddingRef(ctx.deps, memoryDb),
+    modelRefProvider: () =>
+      pinnedEmbeddingRefOf(persistence, ctx.deps.orgId, ctx.deps.providers, ctx.deps.models),
     ...(secrets
       ? {
           resolveApiKey: (provider: { id: string; apiKey: string | null }) =>
@@ -178,7 +168,7 @@ function semanticRegistration(ctx: WireOrgPackContext, memoryDb: OrgSqliteDb) {
       : {}),
   });
   return registerPack(semanticMemoryCapability, {
-    ports: { semantic: new OrgSemanticPort(memoryDb, embeddings) },
+    ports: { semantic: new OrgSemanticPort(persistence, embeddings) },
     resolveScope: ctx.liveScope,
   });
 }
@@ -187,7 +177,7 @@ export function threadsRegistration(ctx: WireOrgPackContext) {
   if (!ctx.deps.threads || !ctx.deps.threadAgents) {
     return undefined;
   }
-  const memoryDb = ctx.deps.memoryDb;
+  const persistence = ctx.deps.persistence;
   return registerPack(threadsCapability, {
     ports: {
       threads: new OrgThreadsPort({
@@ -195,7 +185,7 @@ export function threadsRegistration(ctx: WireOrgPackContext) {
         threadAgents: ctx.deps.threadAgents,
         agents: ctx.deps.agents,
         ...(ctx.deps.events ? { events: ctx.deps.events } : {}),
-        ...(memoryDb ? { episodic: new OrgEpisodicPort(memoryDb) } : {}),
+        ...(persistence ? { episodic: new OrgEpisodicPort(persistence) } : {}),
         ...(ctx.deps.manager ? { tail: ctx.deps.manager.tail } : {}),
         ...(ctx.deps.executor ? { executor: ctx.deps.executor } : {}),
       }),

@@ -20,7 +20,7 @@ interface OrgDecisionPortDeps {
   models: LlmModelPort;
   secrets: SecretStorePort;
   quota?: ModelQuotaPort;
-  decisionModelId?: () => string | undefined;
+  decisionModelId?: () => string | undefined | Promise<string | undefined>;
 }
 
 function assertImageMediaType(mediaType: string): void {
@@ -115,7 +115,7 @@ export class OrgDecisionPort extends DecisionEvaluationPort {
       orgId,
       providers: this.deps.providers,
       models: this.deps.models,
-      decisionModelId: this.deps.decisionModelId?.(),
+      decisionModelId: await this.deps.decisionModelId?.(),
     });
     if (coords === undefined) {
       throw new Error(
