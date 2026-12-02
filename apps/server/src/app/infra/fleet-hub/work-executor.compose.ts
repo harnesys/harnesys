@@ -2,6 +2,7 @@ import type { Logger } from '@harnesys/brix';
 import type { OrgNodeIdentity, TaskEnvelope, TaskEnvelopeAttachment } from '@harnesys/contracts';
 import {
   type AgentDefinition,
+  type AgentsResolve,
   type Attachment,
   type CreateRuntimeOptions,
   type IssueTrackerPort,
@@ -123,12 +124,18 @@ export function placedWireDeps(
   };
 }
 
-export async function placedAgentsResolve(deps: WorkExecutorDeps, orgId: string) {
+export async function placedAgentsResolve(
+  deps: WorkExecutorDeps,
+  orgId: string,
+): Promise<AgentsResolve> {
   const catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
   const rows = await deps.agents.list(orgId);
   const rowsById = new Map(rows.map((row) => [row.id, row] as const));
   return {
-    refresh: () => catalog.refresh(),
+    refresh: async () => {
+      await catalog.refresh();
+      return placedAgentsResolve(deps, orgId);
+    },
     resolve: (id: string) => {
       const row = rowsById.get(id);
       return row ? agentDefinitionOf(catalog, row) : undefined;

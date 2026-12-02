@@ -2092,12 +2092,20 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       let prepared: PreparedSpawn;
       let spawnOutcome: Awaited<ReturnType<typeof executeSpawn>>;
       try {
-        prepared = prepareSpawn(
-          node as SpawnNodeSpec,
-          { ...opts, agent, plan, input, toolRegistry },
-          slots,
-          attempted,
-        );
+        // Spawn target selection is live: a delegate created earlier in this run or batch is visible here; the run's capability universe stays snapshotted.
+        const spawnAgents =
+          opts.sandbox === true || opts.agents.refresh === undefined
+            ? opts.agents
+            : await opts.agents.refresh();
+        const spawnOpts = {
+          ...opts,
+          agent,
+          plan,
+          input,
+          toolRegistry,
+          agents: spawnAgents,
+        };
+        prepared = prepareSpawn(node as SpawnNodeSpec, spawnOpts, slots, attempted);
         for (const d of prepared.denied) {
           const e = await commit('running', 'agent.failed', 'recorded', {
             agentId: d.agentId,
@@ -2125,7 +2133,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         }
         spawnOutcome = await executeSpawn(
           prepared,
-          { ...opts, agent, plan, input, toolRegistry, hooks },
+          { ...spawnOpts, hooks },
           opts.childRunner ?? startGraph,
         );
         delete st.$resume;

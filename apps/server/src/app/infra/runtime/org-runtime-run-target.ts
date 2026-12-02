@@ -66,8 +66,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     selector?: RunTargetSelector,
   ) {
     const { deps, plugin } = ctx;
-    await ctx.agentsResolve.refresh();
-    const agents = ctx.agentsResolve.snapshot();
+    const agents = await ctx.agentsResolve.refresh();
     const modeOverride = ctx.requestedModes.get(threadId);
     const agentId = await resolveAgentId(ctx, selector);
     if (agentId === undefined) {

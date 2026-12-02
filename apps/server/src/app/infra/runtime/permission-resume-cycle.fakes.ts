@@ -104,7 +104,7 @@ function chunk(delta: object, finish?: string): string {
   });
 }
 
-function toolCallChunk(id: string, name: string, args: Record<string, unknown>): string {
+function toolCallChunk(id: string, name: string, args: Record<string, unknown>, index = 0): string {
   return JSON.stringify({
     id: 'c1',
     object: 'chat.completion.chunk',
@@ -116,7 +116,7 @@ function toolCallChunk(id: string, name: string, args: Record<string, unknown>):
         delta: {
           role: 'assistant',
           tool_calls: [
-            { index: 0, id, type: 'function', function: { name, arguments: JSON.stringify(args) } },
+            { index, id, type: 'function', function: { name, arguments: JSON.stringify(args) } },
           ],
         },
       },
@@ -124,7 +124,11 @@ function toolCallChunk(id: string, name: string, args: Record<string, unknown>):
   });
 }
 
-export type ModelScript = Array<{ name: string; args?: Record<string, unknown> } | null>;
+export interface ModelToolCall {
+  name: string;
+  args?: Record<string, unknown>;
+}
+export type ModelScript = Array<ModelToolCall | ModelToolCall[] | null>;
 
 export function installModelScript(script: ModelScript): void {
   let step = 0;
@@ -135,8 +139,20 @@ export function installModelScript(script: ModelScript): void {
       if (!next) {
         return sse([chunk({ role: 'assistant', content: 'done' }, 'stop')]);
       }
+      const calls = Array.isArray(next) ? next : [next];
+      const ids =
+        calls.length === 1
+          ? [`call_${step}`]
+          : calls.map((_, index) => `call_${step}_${index + 1}`);
       return sse([
-        toolCallChunk(`call_${step}`, next.name, next.args ?? {}),
+        ...calls.map((call, index) =>
+          toolCallChunk(
+            ids[index] ?? `call_${step}_${index + 1}`,
+            call.name,
+            call.args ?? {},
+            index,
+          ),
+        ),
         chunk({}, 'tool_calls'),
       ]);
     },
