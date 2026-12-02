@@ -1,37 +1,33 @@
-import { codedRunError, type PendingSessionEvent, type RunEventAppendSink } from 'harnesys';
-import type { Transaction } from 'kysely';
+import { codedRunError, type RunEventAppendSink } from 'harnesys';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { TransactionScopedWriteRequiredException } from '../../domain/persistence/transaction.error.ts';
 import {
   currentTransactionScope,
   exitTransactionScope,
 } from '../../domain/persistence/transaction-context.ts';
-import { isUniqueViolation } from '../persistence/db-constraint.ts';
-import type { OrgDB } from '../persistence/schema/org-db.ts';
+import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { requireTransactionScope } from '../persistence/transaction/active-org-transaction.ts';
 import { type RunStoreSession, requireRunTransactionExecutor } from './run-append-context.ts';
-import {
-  clientEventIdOf,
-  type RunEventObserver,
-  type RunEventPreparer,
-} from './run-events-append.ts';
-import { metaOf, preflightRuns, queuedAppendOf } from './run-events-group-preflight.ts';
-import {
-  initialRunState,
-  type OpOutcome,
-  type QueuedAppend,
-  type RunEventAppendOp,
-  type RunEventAppendRequest,
-  type RunGroupMeta,
-  type RunGroupState,
-  type StoredOp,
-  writeRunOp,
+import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
+import { RunEventBatchFallbackError, writeRunEventBatch } from './run-events-batch-write.ts';
+import { queuedAppendOf } from './run-events-group-preflight.ts';
+import type {
+  OpOutcome,
+  QueuedAppend,
+  RunEventAppendOp,
+  RunEventAppendRequest,
+  StoredOp,
 } from './run-events-group-write.ts';
-import { withRunEventSavepoint } from './run-events-savepoint.ts';
+import { writeSequentialBatch } from './run-events-sequential-batch.ts';
 
 const RUN_EVENT_GROUP_COMMIT_MS = 4;
 const MAX_PENDING_OPS = 512;
 const MAX_PENDING_EVENTS = 8192;
+const MAX_QUEUED_OPS = 4096;
+const MAX_QUEUED_EVENTS = 32768;
+const MAX_BATCH_OPS = 256;
+const MAX_BATCH_EVENTS = 2048;
+const MAX_POSTGRES_FLUSHES = 6;
 
 interface RunEventGroupCommitDeps {
   orgId: string;
@@ -44,6 +40,11 @@ interface RunEventGroupCommitDeps {
   onAppend?: RunEventAppendSink;
 }
 
+interface BatchSelection {
+  entries: QueuedAppend[];
+  keys: string[];
+}
+
 function storeClosedError(): Error {
   return codedRunError('run_event_store_closed', 'run event store is closed');
 }
@@ -52,24 +53,21 @@ function appendLostError(runId: string): Error {
   return codedRunError('run_event_append_lost', `run ${runId} append outcome was lost`);
 }
 
-interface RunOpWrite {
-  readonly op: RunEventAppendOp;
-  readonly meta: RunGroupMeta | undefined;
-  readonly state: RunGroupState;
-  readonly outcomes: Map<RunEventAppendOp, OpOutcome>;
-  readonly savepoint: string;
-}
-
 export class RunEventGroupCommit {
   private readonly queue: QueuedAppend[] = [];
+  private readonly inFlightKeys = new Set<string>();
+  private readonly inFlight = new Set<Promise<void>>();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private immediate: ReturnType<typeof setImmediate> | undefined;
   private pendingEvents = 0;
-  private flushing = false;
-  private flushAgain = false;
+  private inFlightFlushes = 0;
   private closed = false;
-  private inFlight: Promise<void> | undefined;
+  private closePromise: Promise<void> | undefined;
+  private readonly postgres: boolean;
 
-  constructor(private readonly deps: RunEventGroupCommitDeps) {}
+  constructor(private readonly deps: RunEventGroupCommitDeps) {
+    this.postgres = deps.session.sqlite === undefined;
+  }
 
   enqueue(request: RunEventAppendRequest): void {
     const entry = queuedAppendOf(request);
@@ -82,29 +80,49 @@ export class RunEventGroupCommit {
       entry.op.reject(new TransactionScopedWriteRequiredException(this.deps.orgId));
       return;
     }
+    if (
+      this.queue.length >= MAX_QUEUED_OPS ||
+      this.pendingEvents + entry.op.events.length >= MAX_QUEUED_EVENTS
+    ) {
+      entry.op.reject(
+        codedRunError(
+          'run_event_queue_full',
+          `run event queue is full: ${this.queue.length} ops, ${this.pendingEvents} events`,
+        ),
+      );
+      return;
+    }
     this.queue.push(entry);
     this.pendingEvents += entry.op.events.length;
     if (this.queue.length >= MAX_PENDING_OPS || this.pendingEvents >= MAX_PENDING_EVENTS) {
       this.flushNow();
       return;
     }
-    if (this.flushing) {
-      this.flushAgain = true;
-      return;
-    }
     this.schedule();
   }
 
-  async close(): Promise<void> {
-    if (this.closed) {
-      await this.inFlight;
-      return;
+  close(): Promise<void> {
+    if (this.closePromise !== undefined) {
+      return this.closePromise;
     }
     this.closed = true;
     this.clearTimer();
-    while (this.flushing || this.queue.length > 0) {
-      this.startFlush();
-      await this.inFlight;
+    this.closePromise = this.drain();
+    return this.closePromise;
+  }
+
+  private async drain(): Promise<void> {
+    while (this.queue.length > 0 || this.inFlightFlushes > 0) {
+      this.startFlushes();
+      if (this.inFlightFlushes === 0 && this.queue.length > 0) {
+        const stranded = this.queue.splice(0, this.queue.length);
+        this.pendingEvents = 0;
+        for (const entry of stranded) {
+          entry.op.reject(storeClosedError());
+        }
+        break;
+      }
+      await Promise.allSettled([...this.inFlight]);
     }
     const pending = this.queue.splice(0, this.queue.length);
     this.pendingEvents = 0;
@@ -114,12 +132,24 @@ export class RunEventGroupCommit {
   }
 
   private schedule(): void {
-    if (this.timer !== undefined || this.flushing || this.closed) {
+    if (this.closed) {
+      return;
+    }
+    if (this.postgres) {
+      if (this.immediate === undefined) {
+        this.immediate = setImmediate(() => {
+          this.immediate = undefined;
+          exitTransactionScope(() => this.startFlushes());
+        });
+      }
+      return;
+    }
+    if (this.timer !== undefined) {
       return;
     }
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      exitTransactionScope(() => this.startFlush());
+      exitTransactionScope(() => this.startFlushes());
     }, RUN_EVENT_GROUP_COMMIT_MS);
   }
 
@@ -128,6 +158,10 @@ export class RunEventGroupCommit {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
+    if (this.immediate !== undefined) {
+      clearImmediate(this.immediate);
+      this.immediate = undefined;
+    }
   }
 
   private flushNow(): void {
@@ -135,44 +169,154 @@ export class RunEventGroupCommit {
     if (this.closed) {
       return;
     }
-    exitTransactionScope(() => this.startFlush());
+    exitTransactionScope(() => this.startFlushes());
   }
 
-  private startFlush(): void {
-    if (this.flushing) {
-      this.flushAgain = true;
-      return;
+  private startFlushes(): void {
+    const maxFlushes = this.postgres ? MAX_POSTGRES_FLUSHES : 1;
+    while (this.inFlightFlushes < maxFlushes) {
+      if (!this.startFlush()) {
+        return;
+      }
     }
+  }
+
+  private startFlush(): boolean {
     if (this.queue.length === 0) {
-      return;
+      return false;
     }
-    this.flushing = true;
-    const batch = this.queue.splice(0, this.queue.length);
-    this.pendingEvents = 0;
-    this.inFlight = this.writeBatch(batch)
+    const selection = this.select();
+    if (selection.entries.length === 0) {
+      return false;
+    }
+    for (const key of selection.keys) {
+      this.inFlightKeys.add(key);
+    }
+    this.inFlightFlushes += 1;
+    let promise: Promise<void> | undefined;
+    promise = this.writeBatch(selection.entries)
       .then(
-        (outcomes) => this.settle(batch, outcomes),
+        (outcomes) => this.settle(selection.entries, outcomes),
         (error: unknown) => {
-          for (const entry of batch) {
+          for (const entry of selection.entries) {
             entry.op.reject(error);
           }
         },
       )
       .finally(() => {
-        this.flushing = false;
-        if (this.flushAgain) {
-          this.flushAgain = false;
-          this.schedule();
+        for (const key of selection.keys) {
+          this.inFlightKeys.delete(key);
+        }
+        this.inFlightFlushes -= 1;
+        if (promise !== undefined) {
+          this.inFlight.delete(promise);
+        }
+        if (!this.closed && this.queue.length > 0) {
+          if (this.postgres) {
+            exitTransactionScope(() => this.startFlushes());
+          } else {
+            this.schedule();
+          }
         }
       });
+    this.inFlight.add(promise);
+    return true;
+  }
+
+  private select(): BatchSelection {
+    if (!this.postgres) {
+      const entries = this.queue.splice(0, this.queue.length);
+      let events = 0;
+      for (const entry of entries) {
+        events += entry.op.events.length;
+      }
+      this.pendingEvents = Math.max(0, this.pendingEvents - events);
+      return { entries, keys: [] };
+    }
+    const selected: QueuedAppend[] = [];
+    const remaining: QueuedAppend[] = [];
+    const batchKeys = new Set<string>();
+    let events = 0;
+    for (const entry of this.queue) {
+      const keys = this.keysOf(entry);
+      const blocked = keys.some((key) => this.inFlightKeys.has(key));
+      const overLimit =
+        selected.length > 0 && (selected.length >= MAX_BATCH_OPS || events >= MAX_BATCH_EVENTS);
+      if (blocked || overLimit) {
+        remaining.push(entry);
+        continue;
+      }
+      selected.push(entry);
+      events += entry.op.events.length;
+      for (const key of keys) {
+        batchKeys.add(key);
+      }
+    }
+    this.queue.splice(0, this.queue.length, ...remaining);
+    this.pendingEvents = Math.max(0, this.pendingEvents - events);
+    return { entries: selected, keys: [...batchKeys] };
+  }
+
+  private keysOf(entry: QueuedAppend): string[] {
+    const keys = [`run:${entry.op.runId}`];
+    if (entry.op.threadId !== undefined) {
+      keys.push(`thread:${entry.op.threadId}`);
+    }
+    return keys;
   }
 
   private async writeBatch(batch: QueuedAppend[]): Promise<Map<RunEventAppendOp, OpOutcome>> {
-    return exitTransactionScope(() =>
-      this.deps.transactions.runInTransaction(this.deps.orgId, () =>
-        this.runBatch(requireRunTransactionExecutor(this.deps.orgId), batch),
-      ),
-    );
+    if (!this.postgres) {
+      return exitTransactionScope(() =>
+        this.deps.transactions.runInTransaction(this.deps.orgId, () => {
+          const trx = requireRunTransactionExecutor(this.deps.orgId);
+          return writeSequentialBatch(trx, batch, this.sequentialDeps());
+        }),
+      );
+    }
+    try {
+      return await exitTransactionScope(() =>
+        this.deps.transactions.runInTransaction(this.deps.orgId, () => {
+          const trx = requireRunTransactionExecutor(this.deps.orgId);
+          return writeRunEventBatch(trx, this.deps.orgId, batch, {
+            cachedSeq: this.deps.cachedSeq,
+            bumpSeq: this.deps.bumpSeq,
+            ...this.writeDeps(),
+          });
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof RunEventBatchFallbackError)) {
+        throw error;
+      }
+      return exitTransactionScope(() =>
+        this.deps.transactions.runInTransaction(this.deps.orgId, () => {
+          const trx = requireRunTransactionExecutor(this.deps.orgId);
+          return writeSequentialBatch(trx, batch, this.sequentialDeps());
+        }),
+      );
+    }
+  }
+
+  private sequentialDeps() {
+    return {
+      orgId: this.deps.orgId,
+      cachedSeq: this.deps.cachedSeq,
+      bumpSeq: this.deps.bumpSeq,
+      ...this.writeDeps(),
+    };
+  }
+
+  private writeDeps(): {
+    db?: OrgSqliteDb;
+    prepare?: RunEventPreparer;
+    observe?: RunEventObserver;
+  } {
+    return {
+      ...(this.deps.session.db === undefined ? {} : { db: this.deps.session.db }),
+      ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
+      ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
+    };
   }
 
   private settle(batch: QueuedAppend[], outcomes: Map<RunEventAppendOp, OpOutcome>): void {
@@ -197,76 +341,6 @@ export class RunEventGroupCommit {
     }
     runSafely(() => this.deps.onAppend?.(value.threadId, op.runId, value.stored));
   }
-
-  private async runBatch(
-    trx: Transaction<OrgDB>,
-    batch: QueuedAppend[],
-  ): Promise<Map<RunEventAppendOp, OpOutcome>> {
-    const outcomes = new Map<RunEventAppendOp, OpOutcome>();
-    const rows = await preflightRuns(trx, this.deps.orgId, batch, outcomes);
-    const states = new Map<string, RunGroupState>();
-    for (const [index, entry] of batch.entries()) {
-      const op = entry.op;
-      if (outcomes.has(op)) {
-        continue;
-      }
-      const row = rows.get(op.runId);
-      const state =
-        states.get(op.runId) ?? initialRunState(row?.lastSeq ?? 0, this.deps.cachedSeq(op.runId));
-      states.set(op.runId, state);
-      await this.writeOp(trx, {
-        op,
-        meta: metaOf(row),
-        state,
-        outcomes,
-        savepoint: `run_event_op_${index}`,
-      });
-    }
-    return outcomes;
-  }
-
-  private async writeOp(trx: Transaction<OrgDB>, write: RunOpWrite): Promise<void> {
-    const { op, meta, state, outcomes, savepoint } = write;
-    const attempt = (name: string) =>
-      withRunEventSavepoint(trx, name, () =>
-        writeRunOp(
-          trx,
-          this.deps.orgId,
-          op,
-          meta,
-          {
-            ...(this.deps.session.db === undefined ? {} : { db: this.deps.session.db }),
-            ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
-            ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
-          },
-          state,
-        ),
-      );
-    let outcome = await attempt(savepoint);
-    if (!outcome.ok && isUniqueViolation(outcome.error)) {
-      if (op.events.some(hasClientEventId)) {
-        outcome = await attempt(`${savepoint}_replay`);
-      }
-      if (!outcome.ok && !op.advisorySeq && isUniqueViolation(outcome.error)) {
-        outcome = {
-          ok: false,
-          error: codedRunError('run_event_seq_conflict', `run ${op.runId} seq conflict`),
-        };
-      }
-    }
-    if (!outcome.ok) {
-      outcomes.set(op, { ok: false, error: outcome.error });
-      return;
-    }
-    if (outcome.value.processed > 0) {
-      this.deps.bumpSeq(op.runId, outcome.value.counter);
-    }
-    outcomes.set(op, { ok: true, value: outcome.value.stored });
-  }
-}
-
-function hasClientEventId(event: PendingSessionEvent): boolean {
-  return clientEventIdOf(event) !== undefined;
 }
 
 function runSafely(run: () => void): void {

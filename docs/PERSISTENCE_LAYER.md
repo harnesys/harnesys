@@ -193,8 +193,11 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
 - **Reader.** One lazy read-only `Database` plus one Kysely per handle, with reader-safe pragmas and
   no write path. Reads outside a transaction use it; a read inside a transaction uses `trx`.
 - **Group commit.** A flush goes through the store and writes after a user transaction commits,
-  never inside it. On SQLite it waits for the org mutex; on Postgres it opens a pooled transaction.
-  The committer itself still starts one flush at a time (section 11.23 measures that boundary).
+  never inside it. On SQLite it waits for the org mutex and keeps one flush at a time. On Postgres
+  a flush opens a pooled transaction, batches every ready run/thread into one run-seq and
+  thread-counter allocation plus one `run_events` insert, and independent run/thread lanes flush in
+  parallel (section 11.23 P3c). A failing batch falls back to the per-op savepoint writer in a new
+  transaction, so per-op rejection and gapless seqs are unchanged.
 - `@Transactional()` wraps a use-case method in `runInTransaction`. Its first consumer is
   `ApprovePromotionUseCase.execute`: the instruction block and the promotion status commit together,
   and the adapter's transaction-scoped write joins the ambient scope. The decorator accepts
@@ -1579,7 +1582,7 @@ Measured findings:
   one seq allocation, one multi-row insert, and one thread counter update across the ops in a window
   (today each op pays its own savepoint and statements), a larger group-commit window, or splitting
   agents across processes so each replica owns a smaller batch. E3 ships none of them; it records the
-  measurement and the serializer.
+  measurement and the serializer. P3c (below) ships the batched write and the parallel lanes.
 
 #### P3b: dialect-aware transaction ownership
 
@@ -1633,6 +1636,66 @@ appends/s. Overlapping flushes therefore roughly doubles the 50/100 service rate
    decisions, not a persistence patch.
 
 P3b ships none of them. It changes transaction ownership only, and the bench is left as measured.
+P3c (below) ships options 1 and 2.
+
+#### P3c: batched flush and parallel lanes
+
+The P3b probe measured one flush of an 8-event append: `BEGIN` 1.07 ms, run preflight 1.25 ms,
+`SAVEPOINT` 0.91 ms, run `last_seq` update 1.28 ms, thread `last_thread_seq` update 1.17 ms,
+`run_events` insert 1.58 ms, `RELEASE` 0.90 ms, `COMMIT` 1.44 ms. The eight statements per op, not
+Postgres, set the floor.
+
+P3c changes the shape:
+
+- **Pure runs.** When a run has one op in the batch, no client event ids, no preassigned seqs, and
+  no prepare hook, the flush skips the preflight `SELECT`. One data-modifying CTE reserves the run
+  block (`UPDATE runs SET last_seq = last_seq + n ... RETURNING`), reserves the thread block, and
+  bumps `threads.conversation_count`, with `unnest` array parameters; one
+  `INSERT INTO run_events ... SELECT FROM unnest(...)` writes every event. That is two statements
+  before `COMMIT`, no `SAVEPOINT` in the happy path, and no statement per event.
+- **General runs.** Client ids are preflighted in one `SELECT`; planning stays in JS; the same CTE
+  and insert write the batch. A run with more than one op in the window, preassigned seqs, or a
+  prepare hook keeps the per-op savepoint writer.
+- **Failure isolation.** The batched transaction is all-or-nothing. A unique or FK conflict, or a
+  lost allocation race (stale lease, missing run or thread), aborts it and the committer re-runs the
+  same batch once through the per-op writer in a new transaction. The aborted transaction rolls back
+  the seq and thread allocation, so no gaps remain and one op still rejects while its siblings
+  commit. Other errors reject the batch; there is no retry loop.
+- **Lanes.** Queue entries carry `run:<id>` keys and, for `appendForThread`, `thread:<id>` keys. A
+  flush contains every ready entry whose keys are not in flight, up to 256 ops / 2,048 events; the
+  same run or thread never appears in two concurrent flushes. Postgres starts up to six flushes at
+  once; SQLite keeps one flush and the 4 ms window. Postgres schedules on `setImmediate`, which
+  coalesces a synchronous burst without the 4 ms wait.
+- **Bounds.** 512 queued ops / 8,192 events trigger an immediate flush; 4,096 / 32,768 reject a new
+  append with `run_event_queue_full`; a flush is capped at 256 ops / 2,048 events and Postgres runs
+  at most six. Observers still register on the owning transaction and run after its commit; replay
+  and empty appends do not emit.
+
+The same bench, same host and seed, before (P3b re-run on this branch) and after:
+
+| Agents | before p50 | before p95 | after p50 | after p95 | after p99 | rejected | fidelity | result |
+|---|---|---|---|---|---|---|---|---|
+| 10 | 17.96 ms | 32.69 ms | 6.87 ms | 10.16 ms | 13.63 ms | 0 | equal | PASS |
+| 50 | 123.20 ms | 232.74 ms | 6.72 ms | 11.21 ms | 17.84 ms | 0 | equal | PASS |
+| 100 | 647.56 ms | 739.43 ms | 7.80 ms | 15.17 ms | 40.76 ms | 0 | equal | PASS |
+
+The before column is a fresh P3b run on this host; the E3/P3b tables above were measured earlier
+under lighter load. The after run keeps zero rejected appends, zero seq gaps, run and thread counters
+equal, FKs clean, event fidelity exact, and the claim/queue probes passing at every point. The host
+is shared: re-runs while other agents compiled on the same machine measured 10 p95 14-27 ms, 50
+p95 112 ms and 100 p95 175-2,100 ms, with every statement 3-5x slower (`run_events` insert 4.5 ms
+to 18 ms for 80 rows). The absolute numbers in the table are therefore host-sensitive; the
+statement shape and the zero-gap/fidelity results do not change with load.
+
+**Remaining limit.** The ten-agent point now meets the 11.4 ms gate and 50/100 meet the 20 ms
+target. The flush is still dominated by the `run_events` insert: 80 rows take about 4.5 ms on the
+host, of which the two foreign-key triggers account for about 1.5 ms and the rest is index
+maintenance plus the driver round trip; the allocation CTE is 2.3-2.5 ms and `BEGIN`/`COMMIT`
+about 2.2 ms. The next levers are a bulk loader (`COPY`/`INSERT ... SELECT` from a staging table,
+which needs driver access below Kysely and a different transaction owner), fewer indexes or FKs on
+the event table (a schema/product decision), or more replicas so each process owns a smaller queue.
+A larger in-process pool does not help; at 100 agents the host run stays inside the 20 ms target
+with the six-lane cap and the insert cost is the floor.
 
 P4 remains: issues, knowledge, addons, memory, sources, the agent registry writes, the plan
 endpoints, group mentions, the run-event prepare hooks (usage pricing and compaction cursor lookup),
@@ -1747,11 +1810,12 @@ Numbers to confirm in the phase 0 and P3 benchmarks:
 E3 (section 11.23) confirmed the one-process shape: at 100 agents the single group-commit flusher
 caps at 188 appends/s (host transport) or 369 appends/s (compose network) while event-loop delay p99
 stays 1.3-1.7 ms and the pool peaks at 3-4 of 10 connections. P3b removed the per-org transaction
-mutex on Postgres and the cap did not move, which places the next serializer in the flusher and the
-per-append statement count, not in connection ownership. Postgres is not the ceiling in one
-process; a larger pool does not help, and the next lever is overlapping flushes or fewer statements
-per append, then replicas with cross-process lease and claim correctness, which the run-path
-concurrency specs already exercise.
+mutex on Postgres and the cap did not move, which placed the serializer in the flusher and the
+per-append statement count, not in connection ownership. P3c batching and lanes move the one-process
+append gates to 10/50/100 (section 11.23): the remaining floor is the `run_events` insert and its
+indexes/FKs, not connection ownership or the event loop. A larger pool does not help; the next
+levers are a bulk loader or replicas with cross-process lease and claim correctness, which the
+run-path concurrency specs already exercise.
 
 Scaling to replicas changes three subsystems that assume a single process:
 

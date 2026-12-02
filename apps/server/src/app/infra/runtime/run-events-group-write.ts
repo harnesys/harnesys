@@ -71,7 +71,7 @@ interface RunOpResult {
   processed: number;
 }
 
-interface RunGroupWriteDeps {
+export interface RunGroupWriteDeps {
   db?: OrgSqliteDb;
   prepare?: RunEventPreparer;
   observe?: RunEventObserver;
@@ -309,7 +309,7 @@ async function bumpThreads(
   }
 }
 
-function resolveEntries(entries: PlannedEntry[], built: BuiltRunEvent[]): SessionEvent[] {
+export function resolveEntries(entries: PlannedEntry[], built: BuiltRunEvent[]): SessionEvent[] {
   const events = built.map((item) => item.event);
   const stored: SessionEvent[] = [];
   for (const entry of entries) {

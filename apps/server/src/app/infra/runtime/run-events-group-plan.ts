@@ -19,6 +19,7 @@ export interface PlannedEvent {
   pending: PendingSessionEvent;
   now: number;
   seq: number;
+  threadSeq: number;
   preassigned: boolean;
 }
 
@@ -187,7 +188,7 @@ function planInsert(
   preassigned: boolean,
 ): PlannedEntry {
   const entry: PlannedEntry = { kind: 'insert', index: context.plan.length };
-  context.plan.push({ threadId, pending, now: Date.now(), seq, preassigned });
+  context.plan.push({ threadId, pending, now: Date.now(), seq, threadSeq: 0, preassigned });
   context.seqPlanned.set(seq, entry);
   context.counter = Math.max(seq, context.counter);
   context.persistedMax = Math.max(seq, context.persistedMax);

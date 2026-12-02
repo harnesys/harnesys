@@ -83,7 +83,7 @@ export function clientEventKeyOf(threadId: string, clientEventId: string): strin
   return `${threadId}\u0000${clientEventId}`;
 }
 
-function isConversationalType(type: string): boolean {
+export function isConversationalEventType(type: string): boolean {
   return type === 'user' || type === 'run.completed';
 }
 
@@ -115,7 +115,7 @@ export async function findClientEvents(
 }
 
 export function buildRunEventRow(input: RunEventRowInput): BuiltRunEvent {
-  const conversational = isConversationalType(input.pending.type);
+  const conversational = isConversationalEventType(input.pending.type);
   const agent = {
     ...(input.agentId ? { agentId: input.agentId } : {}),
     ...(input.agentName ? { agentName: input.agentName } : {}),
