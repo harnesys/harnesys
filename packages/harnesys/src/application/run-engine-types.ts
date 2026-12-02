@@ -56,6 +56,7 @@ export interface RunEngineDeps {
 export interface RunTargetOpts {
   state: RuntimeState;
   agent: AgentDefinition;
+  agents?: AgentsResolve;
   permissions?: PermissionMap;
   paths?: PathsConfig;
   notes?: LlmNoteProvider[];

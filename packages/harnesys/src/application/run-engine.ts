@@ -312,7 +312,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
         const existing = childRuns.get(spawnId);
         let entry: ChildRunJournal;
         if (existing === undefined) {
-          const childAgent = deps.agents.resolve(ev.agentId, opts.agent);
+          const childAgent = (opts.agents ?? deps.agents).resolve(ev.agentId, opts.agent);
           entry = startChildRun(
             spawnId,
             childAgent?.id ?? ev.agentId ?? record.agentId ?? '',
