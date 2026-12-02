@@ -27,7 +27,7 @@ const KNOWLEDGE_ORG_INDEXES = [
   'CREATE UNIQUE INDEX IF NOT EXISTS knowledge_index_state_org_source_uq ON knowledge_index_state(org_id, source_id)',
 ] as const;
 
-export function migrateKnowledgeOrgId(
+function migrateKnowledgeOrgColumns(
   exec: (sql: string) => void,
   all: (sql: string) => ColumnInfo[],
   orgId: string,
@@ -46,9 +46,6 @@ export function migrateKnowledgeOrgId(
       exec(`UPDATE ${table} SET org_id = ${scoped} WHERE org_id = '' OR org_id IS NULL`);
     }
   }
-  for (const statement of KNOWLEDGE_ORG_INDEXES) {
-    exec(statement);
-  }
 }
 
 export function ensureKnowledgeSchema(
@@ -56,9 +53,14 @@ export function ensureKnowledgeSchema(
   all: ((sql: string) => ColumnInfo[]) | undefined,
   orgId: string,
 ): void {
+  if (all && orgId !== '') {
+    migrateKnowledgeOrgColumns(exec, all, orgId);
+  }
   exec(CREATE_KNOWLEDGE_SQL);
   if (all && orgId !== '') {
     migrateKnowledgeChunksEmbedModel(exec, all);
-    migrateKnowledgeOrgId(exec, all, orgId);
+    for (const statement of KNOWLEDGE_ORG_INDEXES) {
+      exec(statement);
+    }
   }
 }

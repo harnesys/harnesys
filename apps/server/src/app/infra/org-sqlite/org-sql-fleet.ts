@@ -265,6 +265,9 @@ export function ensureFleetSchema(
   exec: (sql: string) => void,
   all?: (sql: string) => ColumnInfo[],
 ): void {
+  if (all) {
+    migrateFleetRaceGuardColumns(exec, all);
+  }
   exec(CREATE_EVENT_CLAIMS_SQL);
   exec(CREATE_NODE_COMMANDS_SQL);
   exec(CREATE_SOURCE_WRITE_LEASES_SQL);
@@ -277,7 +280,4 @@ export function ensureFleetSchema(
   exec(CREATE_PENDING_PLACEMENTS_SQL);
   exec(CREATE_ORG_TICKET_KEYS_SQL);
   exec(CREATE_ORG_AUDIT_SQL);
-  if (all) {
-    migrateFleetRaceGuardColumns(exec, all);
-  }
 }

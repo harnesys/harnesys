@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { migrateFleetRaceGuardColumns } from './org-sql-fleet.ts';
+import { ensureFleetSchema, migrateFleetRaceGuardColumns } from './org-sql-fleet.ts';
 import type { ColumnInfo } from './org-sql-migrations.ts';
 
 const LEGACY_SCHEMA_SQL = `
@@ -14,7 +14,8 @@ CREATE TABLE pending_placements (
   run_id TEXT PRIMARY KEY NOT NULL,
   thread_id TEXT NOT NULL,
   profile_id TEXT NOT NULL,
-  payload_json TEXT NOT NULL
+  payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
 );
 CREATE TABLE pending_run_events (
   run_id TEXT NOT NULL,
@@ -26,8 +27,8 @@ CREATE TABLE pending_run_events (
 );
 INSERT INTO node_commands (id, node_id, command_json, created_at)
   VALUES ('c-1', 'node-1', '{"type":"WORK_CANCEL","runId":"r-1"}', '2026-12-01T00:00:00.000Z');
-INSERT INTO pending_placements (run_id, thread_id, profile_id, payload_json)
-  VALUES ('r-1', 't-1', 'profile-1', '{"agentId":"a-1","text":"hello"}');
+INSERT INTO pending_placements (run_id, thread_id, profile_id, payload_json, created_at)
+  VALUES ('r-1', 't-1', 'profile-1', '{"agentId":"a-1","text":"hello"}', '2026-12-01T00:00:00.000Z');
 INSERT INTO pending_run_events (run_id, lease_epoch, seq, payload_json, created_at)
   VALUES ('r-1', 1, 1, '{"type":"text-delta"}', '2026-12-01T00:00:00.000Z');
 `;
@@ -68,6 +69,25 @@ describe('fleet race guard migrations', () => {
       expect(
         sqlite.query('SELECT delivery_owner FROM pending_run_events WHERE run_id = ?').get('r-1'),
       ).toEqual({ delivery_owner: null });
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test('ensureFleetSchema migrates legacy columns before creating indexes', () => {
+    const sqlite = new Database(':memory:');
+    try {
+      sqlite.exec(LEGACY_SCHEMA_SQL);
+      expect(() =>
+        ensureFleetSchema(
+          (sql) => sqlite.exec(sql),
+          (sql) => sqlite.query(sql).all() as ColumnInfo[],
+        ),
+      ).not.toThrow();
+      const indexes = sqlite.query("PRAGMA index_list('node_commands')").all() as {
+        name: string;
+      }[];
+      expect(indexes.some((index) => index.name === 'node_commands_status')).toBe(true);
     } finally {
       sqlite.close();
     }
