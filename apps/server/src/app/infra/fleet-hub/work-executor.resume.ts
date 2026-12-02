@@ -11,7 +11,7 @@ import {
   type SessionHandle,
   type SkillRegistry,
 } from 'harnesys';
-import { type OrgSqliteDb, openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import type { OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPlugins } from '../runtime/org-plugin-wiring.ts';
@@ -133,14 +133,15 @@ async function runResumed(
   const instanceId = `worker-${identity.nodeId}`;
   const agentsResolve = await placedAgentsResolve(deps, orgId);
 
-  const orgSession = openOrgSqlite(deps.layout, orgId);
+  const orgSession = await deps.persistence.openOrg(orgId);
+  const memoryDb = orgSession.dialect === 'sqlite' ? orgSession.db : undefined;
   const state = new RuntimeStateStore(orgId, envelope.threadId, runId, {
     kysely: orgSession.kysely,
   });
   if (!(await isResumableSnapshot(state, resume, input))) {
     return;
   }
-  const env = await prepareResumedTarget(deps, orgId, envelope, agent, orgSession.db);
+  const env = await prepareResumedTarget(deps, orgId, envelope, agent, memoryDb);
   const { claimer, engine, runtime } = await createPlacedRunStack({
     deps,
     orgId,
@@ -224,7 +225,7 @@ async function prepareResumedTarget(
   orgId: string,
   envelope: TaskEnvelope,
   agent: { sharedSourceIds: string[]; config: Record<string, unknown> },
-  db: OrgSqliteDb,
+  db: OrgSqliteDb | undefined,
 ): Promise<ResumedTargetEnv> {
   const catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
   const plugin = deps.plugins === undefined ? undefined : await wireOrgPlugins(deps.plugins, orgId);

@@ -77,8 +77,8 @@ export class ReschedulePlacementQueueUseCase {
     const nowIso = new Date().toISOString();
     const nowMs = Date.parse(nowIso);
     const rows = input.profileId
-      ? this.pending.listByProfile(input.orgId, input.profileId)
-      : this.pending.listByOrg(input.orgId);
+      ? await this.pending.listByProfile(input.orgId, input.profileId)
+      : await this.pending.listByOrg(input.orgId);
     const ordered = sortPendingPlacements(rows, nowMs);
     const claimedNodes = new Set<string>();
     for (const row of ordered) {
@@ -110,12 +110,9 @@ export class ReschedulePlacementQueueUseCase {
     const record = await lifecycle.get(row.runId);
     const claim = await this.claims.findByRun(orgId, row.runId);
     const hasCommand = claim
-      ? this.commands
-          .list(orgId, claim.nodeId)
-          .some(
-            (item) =>
-              item.command.type === 'RUN_PLACE' && item.command.envelope.runId === row.runId,
-          )
+      ? (await this.commands.list(orgId, claim.nodeId)).some(
+          (item) => item.command.type === 'RUN_PLACE' && item.command.envelope.runId === row.runId,
+        )
       : false;
     const action = decidePendingReconcile({
       runStatus: record?.status ?? null,
@@ -132,7 +129,7 @@ export class ReschedulePlacementQueueUseCase {
           events: [{ type: 'run.failed', message: 'miss_stale' }],
         });
       }
-      this.pending.remove(orgId, row.runId);
+      await this.pending.remove(orgId, row.runId);
       return 'removed';
     }
     if (action.kind === 'reenqueue' && claim) {
@@ -243,7 +240,7 @@ export class ReschedulePlacementQueueUseCase {
         }),
       ]);
     }
-    this.pending.updateReason(orgId, row.runId, {
+    await this.pending.updateReason(orgId, row.runId, {
       lastReason: reason,
       attempt: row.attempt + 1,
       configRevision: revision,

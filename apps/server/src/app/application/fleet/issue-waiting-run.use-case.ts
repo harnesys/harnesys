@@ -86,7 +86,7 @@ export class IssueWaitingRunUseCase {
     });
     const createdAt = new Date().toISOString();
     const configRevision = input.configRevision || (await this.revisions.get(input.orgId)).revision;
-    this.pending.upsert({
+    await this.pending.upsert({
       runId: created.runId,
       orgId: input.orgId,
       threadId: input.threadId,

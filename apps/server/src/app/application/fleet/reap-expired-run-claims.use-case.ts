@@ -66,7 +66,7 @@ export class ReapExpiredRunClaimsUseCase {
     } catch {
       return false;
     }
-    this.pending.remove(orgId, record.runId);
+    await this.pending.remove(orgId, record.runId);
     await releaseIssueExecution(
       {
         orgId,

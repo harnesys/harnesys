@@ -8,10 +8,10 @@ export class PlacementQueueController {
   constructor(private readonly listPlacementQueue: ListPlacementQueueUseCase) {}
 
   @Get('profiles/:profileId/queue')
-  profileQueue(
+  async profileQueue(
     @OrgIdHeader() orgId: string,
     @Param('profileId') profileId: string,
-  ): PlacementQueueResponse {
-    return this.listPlacementQueue.execute({ orgId, profileId });
+  ): Promise<PlacementQueueResponse> {
+    return await this.listPlacementQueue.execute({ orgId, profileId });
   }
 }

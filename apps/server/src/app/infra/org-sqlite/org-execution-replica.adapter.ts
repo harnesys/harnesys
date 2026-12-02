@@ -1,6 +1,5 @@
 import { Injectable } from '@harnesys/brix';
 import type { OrgExecutionSnapshot } from '@harnesys/contracts';
-import { eq } from 'drizzle-orm';
 import {
   OrgExecutionReplicaPort,
   type ReplicaApplyResult,
@@ -9,110 +8,91 @@ import {
   decideSnapshotApply,
   isReplicaReadyForRevision,
 } from '../../domain/fleet/org-execution-snapshot.apply.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from './org-sqlite-session.ts';
-import { orgExecutionReplicaTable } from './schema/index.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 @Injectable()
 export class OrgExecutionReplicaAdapter extends OrgExecutionReplicaPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  apply(orgId: string, snapshot: OrgExecutionSnapshot): ReplicaApplyResult {
+  async apply(orgId: string, snapshot: OrgExecutionSnapshot): Promise<ReplicaApplyResult> {
     const decision = decideSnapshotApply(snapshot);
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const now = new Date().toISOString();
-      const payloadJson =
-        decision.status === 'accepted' && decision.snapshot
-          ? JSON.stringify(decision.snapshot)
-          : JSON.stringify(snapshot);
-      const schemaVersion =
-        decision.snapshot?.schemaVersion ??
-        (typeof snapshot.schemaVersion === 'number' ? snapshot.schemaVersion : 0);
-      const existing = db
-        .select()
-        .from(orgExecutionReplicaTable)
-        .where(eq(orgExecutionReplicaTable.orgId, orgId))
-        .get();
-      if (existing) {
-        db.update(orgExecutionReplicaTable)
-          .set({
-            revision: decision.revision,
-            schemaVersion,
-            status: decision.status,
-            payloadJson,
-            acceptedAt: now,
-          })
-          .where(eq(orgExecutionReplicaTable.orgId, orgId))
-          .run();
-      } else {
-        db.insert(orgExecutionReplicaTable)
-          .values({
-            orgId,
-            revision: decision.revision,
-            schemaVersion,
-            status: decision.status,
-            payloadJson,
-            acceptedAt: now,
-          })
-          .run();
-      }
-      return {
-        status: decision.status,
-        revision: decision.revision,
-        ...(decision.reason ? { reason: decision.reason } : {}),
-      };
-    });
+    const session = await this.provider.openOrg(orgId);
+    const now = new Date().toISOString();
+    const payloadJson =
+      decision.status === 'accepted' && decision.snapshot
+        ? JSON.stringify(decision.snapshot)
+        : JSON.stringify(snapshot);
+    const schemaVersion =
+      decision.snapshot?.schemaVersion ??
+      (typeof snapshot.schemaVersion === 'number' ? snapshot.schemaVersion : 0);
+    const values = {
+      revision: decision.revision,
+      schema_version: schemaVersion,
+      status: decision.status,
+      payload_json: payloadJson,
+      accepted_at: now,
+    };
+    await (transactionExecutorOf(orgId) ?? session.kysely)
+      .insertInto('org_execution_replica')
+      .values({ org_id: orgId, ...values })
+      .onConflict((conflict) => conflict.columns(['org_id']).doUpdateSet(values))
+      .execute();
+    return {
+      status: decision.status,
+      revision: decision.revision,
+      ...(decision.reason ? { reason: decision.reason } : {}),
+    };
   }
 
-  get(orgId: string): OrgExecutionSnapshot | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(orgExecutionReplicaTable)
-        .where(eq(orgExecutionReplicaTable.orgId, orgId))
-        .get();
-      if (row?.status !== 'accepted') {
-        return null;
-      }
-      const decision = decideSnapshotApply(JSON.parse(row.payloadJson));
-      return decision.snapshot;
-    });
+  async get(orgId: string): Promise<OrgExecutionSnapshot | null> {
+    const row = await this.findRow(orgId);
+    if (row?.status !== 'accepted') {
+      return null;
+    }
+    const decision = decideSnapshotApply(JSON.parse(row.payload_json));
+    return decision.snapshot;
   }
 
-  acceptedRevision(orgId: string): number | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(orgExecutionReplicaTable)
-        .where(eq(orgExecutionReplicaTable.orgId, orgId))
-        .get();
-      if (row?.status !== 'accepted') {
-        return null;
-      }
-      return row.revision;
-    });
+  async acceptedRevision(orgId: string): Promise<number | null> {
+    const row = await this.findRow(orgId);
+    if (row?.status !== 'accepted') {
+      return null;
+    }
+    return row.revision;
   }
 
-  isCompatible(orgId: string): boolean {
-    return this.acceptedRevision(orgId) !== null;
+  async isCompatible(orgId: string): Promise<boolean> {
+    return (await this.acceptedRevision(orgId)) !== null;
   }
 
-  isReadyForRevision(orgId: string, configRevision: number): boolean {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(orgExecutionReplicaTable)
-        .where(eq(orgExecutionReplicaTable.orgId, orgId))
-        .get();
-      if (!row) {
-        return false;
+  async isReadyForRevision(orgId: string, configRevision: number): Promise<boolean> {
+    const row = await this.findRow(orgId);
+    if (!row) {
+      return false;
+    }
+    return isReplicaReadyForRevision(
+      { revision: row.revision, status: row.status as 'accepted' | 'incompatible' },
+      configRevision,
+    );
+  }
+
+  private async findRow(orgId: string): Promise<
+    | {
+        revision: number;
+        status: string;
+        payload_json: string;
       }
-      return isReplicaReadyForRevision(
-        { revision: row.revision, status: row.status as 'accepted' | 'incompatible' },
-        configRevision,
-      );
-    });
+    | undefined
+  > {
+    const session = await this.provider.openOrg(orgId);
+    return await kyselyExecutorFor(orgId, session)
+      .selectFrom('org_execution_replica')
+      .select(['revision', 'status', 'payload_json'])
+      .where('org_id', '=', orgId)
+      .executeTakeFirst();
   }
 }

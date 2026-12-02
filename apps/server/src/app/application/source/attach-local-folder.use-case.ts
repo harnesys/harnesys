@@ -121,7 +121,7 @@ export class AttachLocalFolderUseCase {
       localPath: input.absolutePath,
       revision: input.revision,
     };
-    this.commands.enqueue(input.orgId, input.hostId, command);
+    await this.commands.enqueue(input.orgId, input.hostId, command);
     if (this.hub.hasPeer(input.hostId)) {
       await this.hub.routeCommand(input.hostId, command);
     }

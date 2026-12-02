@@ -1,5 +1,14 @@
 import type { Generated } from 'kysely';
 import type {
+  InvitesTable,
+  NodeCommandsTable,
+  NodeSnapshotAcksTable,
+  OrgExecutionReplicaTable,
+  PendingPlacementsTable,
+  PendingRunEventsTable,
+  WorkerOrgOperationReceiptsTable,
+} from './org-db.fleet.ts';
+import type {
   BoardRulesTable,
   BoardStatusesTable,
   IssueAttachmentsTable,
@@ -47,6 +56,7 @@ export type {
   EventClaimsTable,
   ExecutionProfileNodesTable,
   ExecutionProfilesTable,
+  InvitesTable,
   IssueAttachmentsTable,
   IssueBoardsTable,
   IssueCommentsTable,
@@ -59,12 +69,17 @@ export type {
   ModelQuotaReservationsTable,
   ModelQuotaWindowsTable,
   ModePresetsTable,
+  NodeCommandsTable,
+  NodeSnapshotAcksTable,
   NodesTable,
   OrgAuditTable,
   OrgConfigRevisionsTable,
+  OrgExecutionReplicaTable,
   OrgExecutionSettingsTable,
   OrgsTable,
   OrgTicketKeysTable,
+  PendingPlacementsTable,
+  PendingRunEventsTable,
   PermissionRulesTable,
   RepositoryWorktreesTable,
   RunSnapshotsTable,
@@ -74,6 +89,7 @@ export type {
   SourceOperationGrantsTable,
   SourcesTable,
   SourceWriteLeasesTable,
+  WorkerOrgOperationReceiptsTable,
 };
 
 export interface RunsTable {
@@ -289,55 +305,4 @@ export interface DepartmentsTable {
   updated_at: string;
 }
 
-export interface OrgDB {
-  runs: RunsTable;
-  run_events: RunEventsTable;
-  event_claims: EventClaimsTable;
-  run_snapshots: RunSnapshotsTable;
-  org_audit: OrgAuditTable;
-  signals: SignalsTable;
-  compaction_requests: CompactionRequestsTable;
-  source_operation_grants: SourceOperationGrantsTable;
-  source_write_leases: SourceWriteLeasesTable;
-  org_config_revisions: OrgConfigRevisionsTable;
-  model_quota_windows: ModelQuotaWindowsTable;
-  model_quota_reservations: ModelQuotaReservationsTable;
-  threads: ThreadsTable;
-  attachments: AttachmentsTable;
-  thread_agents: ThreadAgentsTable;
-  thread_participants: ThreadParticipantsTable;
-  thread_plans: ThreadPlansTable;
-  approvals: ApprovalsTable;
-  mode_presets: ModePresetsTable;
-  thread_log_deletions: ThreadLogDeletionsTable;
-  thread_message_queue: ThreadMessageQueueTable;
-  sources: SourcesTable;
-  source_materializations: SourceMaterializationsTable;
-  source_materialization_projections: SourceMaterializationProjectionsTable;
-  repository_worktrees: RepositoryWorktreesTable;
-  permission_rules: PermissionRulesTable;
-  secrets: SecretsTable;
-  usage: UsageTable;
-  budget_marks: BudgetMarksTable;
-  price_overrides: PriceOverridesTable;
-  notifications: NotificationsTable;
-  agents: AgentsTable;
-  departments: DepartmentsTable;
-  org_ticket_keys: OrgTicketKeysTable;
-  llm_providers: LlmProvidersTable;
-  llm_models: LlmModelsTable;
-  execution_profiles: ExecutionProfilesTable;
-  execution_profile_nodes: ExecutionProfileNodesTable;
-  org_execution_settings: OrgExecutionSettingsTable;
-  orgs: OrgsTable;
-  nodes: NodesTable;
-  issue_boards: IssueBoardsTable;
-  board_statuses: BoardStatusesTable;
-  board_rules: BoardRulesTable;
-  issues: IssuesTable;
-  issue_labels: IssueLabelsTable;
-  issue_comments: IssueCommentsTable;
-  issue_dependencies: IssueDependenciesTable;
-  issue_attachments: IssueAttachmentsTable;
-  issue_executions: IssueExecutionsTable;
-}
+export type { OrgDB } from './org-db.schema.ts';

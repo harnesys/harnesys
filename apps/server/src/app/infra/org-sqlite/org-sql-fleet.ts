@@ -1,4 +1,51 @@
+import type { ColumnInfo } from './org-sql-migrations.ts';
 import { EVENT_CLAIM_ORG_INDEXES, orgIndexesSql } from './org-sql-run-org.ts';
+
+const FLEET_RACE_GUARD_COLUMNS: ReadonlyArray<{
+  table: string;
+  columns: ReadonlyArray<{ name: string; ddl: string }>;
+}> = [
+  {
+    table: 'node_commands',
+    columns: [
+      { name: 'status', ddl: `TEXT NOT NULL DEFAULT 'pending'` },
+      { name: 'claimed_at', ddl: 'TEXT' },
+      { name: 'claimed_by', ddl: 'TEXT' },
+    ],
+  },
+  {
+    table: 'pending_placements',
+    columns: [
+      { name: 'claimed_by', ddl: 'TEXT' },
+      { name: 'claimed_at', ddl: 'TEXT' },
+      { name: 'claim_expires_at', ddl: 'TEXT' },
+    ],
+  },
+  {
+    table: 'pending_run_events',
+    columns: [
+      { name: 'delivery_owner', ddl: 'TEXT' },
+      { name: 'delivery_expires_at', ddl: 'TEXT' },
+    ],
+  },
+];
+
+export function migrateFleetRaceGuardColumns(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  for (const entry of FLEET_RACE_GUARD_COLUMNS) {
+    const present = new Set(all(`PRAGMA table_info(${entry.table})`).map((col) => col.name));
+    if (present.size === 0) {
+      continue;
+    }
+    for (const column of entry.columns) {
+      if (!present.has(column.name)) {
+        exec(`ALTER TABLE ${entry.table} ADD COLUMN ${column.name} ${column.ddl}`);
+      }
+    }
+  }
+}
 
 export const CREATE_EVENT_CLAIMS_SQL = `
 CREATE TABLE IF NOT EXISTS event_claims (
@@ -18,9 +65,13 @@ CREATE TABLE IF NOT EXISTS node_commands (
   id TEXT PRIMARY KEY NOT NULL,
   node_id TEXT NOT NULL,
   command_json TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  claimed_at TEXT,
+  claimed_by TEXT
 );
 CREATE INDEX IF NOT EXISTS node_commands_node ON node_commands(node_id, created_at);
+CREATE INDEX IF NOT EXISTS node_commands_status ON node_commands(node_id, status, created_at);
 `;
 
 export const CREATE_SOURCE_WRITE_LEASES_SQL = `
@@ -91,6 +142,8 @@ CREATE TABLE IF NOT EXISTS pending_run_events (
   on_node_id TEXT,
   payload_json TEXT NOT NULL,
   created_at TEXT NOT NULL,
+  delivery_owner TEXT,
+  delivery_expires_at TEXT,
   PRIMARY KEY (run_id, lease_epoch, seq)
 );
 CREATE INDEX IF NOT EXISTS pending_run_events_run_idx
@@ -144,7 +197,10 @@ CREATE TABLE IF NOT EXISTS pending_placements (
   expires_at TEXT,
   environment TEXT,
   payload_json TEXT NOT NULL,
-  last_candidates_json TEXT NOT NULL DEFAULT '[]'
+  last_candidates_json TEXT NOT NULL DEFAULT '[]',
+  claimed_by TEXT,
+  claimed_at TEXT,
+  claim_expires_at TEXT
 );
 CREATE INDEX IF NOT EXISTS pending_placements_profile_idx
   ON pending_placements(profile_id, created_at, run_id);
@@ -190,10 +246,6 @@ export const CREATE_INVITES_INDEX_SQL = `
 CREATE UNIQUE INDEX IF NOT EXISTS invites_code_hash_unique ON invites(code_hash);
 `;
 
-interface ColumnInfo {
-  name: string;
-}
-
 export function migrateInvitesCodeHash(
   exec: (sql: string) => void,
   all?: (sql: string) => ColumnInfo[],
@@ -209,7 +261,10 @@ export function migrateInvitesCodeHash(
   exec(CREATE_INVITES_SQL);
 }
 
-export function ensureFleetSchema(exec: (sql: string) => void): void {
+export function ensureFleetSchema(
+  exec: (sql: string) => void,
+  all?: (sql: string) => ColumnInfo[],
+): void {
   exec(CREATE_EVENT_CLAIMS_SQL);
   exec(CREATE_NODE_COMMANDS_SQL);
   exec(CREATE_SOURCE_WRITE_LEASES_SQL);
@@ -222,4 +277,7 @@ export function ensureFleetSchema(exec: (sql: string) => void): void {
   exec(CREATE_PENDING_PLACEMENTS_SQL);
   exec(CREATE_ORG_TICKET_KEYS_SQL);
   exec(CREATE_ORG_AUDIT_SQL);
+  if (all) {
+    migrateFleetRaceGuardColumns(exec, all);
+  }
 }

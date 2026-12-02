@@ -187,7 +187,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
 export class FakeTail extends ManagerTailPort {
   calls: Array<{ orgId: string; threadId: string; limit: number }> = [];
 
-  tail(orgId: string, threadId: string, limit: number): ManagerThreadTailItem[] {
+  async tail(orgId: string, threadId: string, limit: number): Promise<ManagerThreadTailItem[]> {
     this.calls.push({ orgId, threadId, limit });
     return [
       { seq: 2, runId: 'r1', kind: 'text-delta', at: '2026-10-18T12:00:02.000Z', preview: 'b' },

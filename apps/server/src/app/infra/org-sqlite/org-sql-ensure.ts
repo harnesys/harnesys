@@ -342,7 +342,7 @@ export function ensureOrgSchema(
     migrateOrgMemorySettingsTriageRubricColumn(exec, all);
   }
   exec(CREATE_MODEL_QUOTA_WINDOWS_SQL);
-  ensureFleetSchema(exec);
+  ensureFleetSchema(exec, all);
   exec(CREATE_HOST_CONNECTIONS_SQL);
   exec(CREATE_HOST_JOBS_SQL);
   migratePendingRunEventsAttributionColumns(exec, all);

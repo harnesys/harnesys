@@ -94,9 +94,9 @@ export class RemoveFleetNodeUseCase {
   }
 
   private async failPendingForNode(orgId: string, nodeId: string): Promise<void> {
-    const rows = this.pending
-      .listByOrg(orgId)
-      .filter((row) => candidatesInclude(row.lastCandidatesJson, nodeId));
+    const rows = (await this.pending.listByOrg(orgId)).filter((row) =>
+      candidatesInclude(row.lastCandidatesJson, nodeId),
+    );
     if (rows.length === 0) {
       return;
     }
@@ -114,7 +114,7 @@ export class RemoveFleetNodeUseCase {
           // best-effort fail
         }
       }
-      this.pending.remove(orgId, row.runId);
+      await this.pending.remove(orgId, row.runId);
     }
   }
 }

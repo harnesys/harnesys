@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
@@ -17,6 +18,8 @@ import { PendingRunEventPort } from '../../domain/fleet/pending-run-event.port.t
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { attachmentRelPath, sanitizeFileName } from '../../domain/thread/attachment.ts';
 
+const DELIVERY_CLAIM_TTL_MS = 60_000;
+
 export function parseConnectedSnapshot(
   frame: Record<string, unknown>,
 ): OrgExecutionSnapshot | null {
@@ -31,17 +34,17 @@ export function parseConnectedSnapshot(
   return null;
 }
 
-export function applyConnectedSnapshot(
+export async function applyConnectedSnapshot(
   replica: OrgExecutionReplicaPort,
   orgId: string,
   snapshot: OrgExecutionSnapshot,
-): {
+): Promise<{
   kind: 'SNAPSHOT_ACK';
   revision: number;
   status: 'accepted' | 'incompatible';
   reason?: string;
-} {
-  const result = replica.apply(orgId, snapshot);
+}> {
+  const result = await replica.apply(orgId, snapshot);
   return {
     kind: 'SNAPSHOT_ACK',
     revision: result.revision,
@@ -59,13 +62,13 @@ export interface RunEventBatchInput {
   events: SessionEvent[];
 }
 
-export function persistRunEventBatch(input: RunEventBatchInput): void {
+export async function persistRunEventBatch(input: RunEventBatchInput): Promise<void> {
   const now = new Date().toISOString();
   for (const event of input.events) {
     if (typeof event.seq !== 'number') {
       continue;
     }
-    input.pending.insert(input.orgId, {
+    await input.pending.insert(input.orgId, {
       runId: input.runId,
       leaseEpoch: input.leaseEpoch,
       seq: event.seq,
@@ -76,29 +79,35 @@ export function persistRunEventBatch(input: RunEventBatchInput): void {
   }
 }
 
-export function handleRunEventAckFrame(
+export async function handleRunEventAckFrame(
   pending: PendingRunEventPort,
   orgId: string,
   frame: Record<string, unknown>,
-): void {
+): Promise<void> {
   const parsed = RunEventAckFrameSchema.safeParse(frame);
   if (!parsed.success) {
     return;
   }
   const ack: RunEventAckFrame = parsed.data;
-  const all = pending.listAllPending(orgId).filter((row) => row.runId === ack.runId);
+  const all = (await pending.listAllPending(orgId)).filter((row) => row.runId === ack.runId);
   const epochs = new Set(all.map((row) => row.leaseEpoch));
   for (const leaseEpoch of epochs) {
-    pending.ackThrough(orgId, ack.runId, leaseEpoch, ack.lastSeq);
+    await pending.ackThrough(orgId, ack.runId, leaseEpoch, ack.lastSeq);
   }
 }
 
-export function replayPendingRunEvents(
+export async function replayPendingRunEvents(
   pending: PendingRunEventPort,
   orgId: string,
   send: (payload: string) => void,
-): void {
-  const rows = pending.listAllPending(orgId);
+): Promise<void> {
+  const now = new Date();
+  const rows = await pending.claimForDelivery(
+    orgId,
+    randomUUID(),
+    now.toISOString(),
+    new Date(now.getTime() + DELIVERY_CLAIM_TTL_MS).toISOString(),
+  );
   const byKey = new Map<string, typeof rows>();
   for (const row of rows) {
     const key = `${row.runId}:${row.leaseEpoch}`;

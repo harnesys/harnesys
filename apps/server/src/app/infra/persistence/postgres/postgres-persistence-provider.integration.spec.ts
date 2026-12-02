@@ -163,6 +163,11 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0020_run_snapshots_org_audit',
       '0021_model_quota_usage',
       '0022_runtime_aux',
+      '0030_node_commands_acks',
+      '0031_pending_placement_run_events',
+      '0032_execution_replica_invites',
+      '0033_manager_tail',
+      '0034_worker_operation_receipts',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -170,7 +175,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(21);
+    expect(second.rows).toHaveLength(26);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });

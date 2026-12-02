@@ -43,7 +43,7 @@ export async function runPair(
   state: ProvisionRunState,
 ): Promise<void> {
   beginStep(context.control, step.id, step.label);
-  const invite = context.invite.execute({
+  const invite = await context.invite.execute({
     orgId: context.orgId,
     nodeName: context.connection.name,
     ttlMin: INVITE_TTL_MIN,
@@ -178,7 +178,7 @@ export async function runMigrateSources(
       localPath: remotePath,
       revision: 1,
     };
-    context.commands.enqueue(context.orgId, nodeId, command);
+    await context.commands.enqueue(context.orgId, nodeId, command);
     if (context.hub.hasPeer(nodeId)) {
       await context.hub.routeCommand(nodeId, command);
     }

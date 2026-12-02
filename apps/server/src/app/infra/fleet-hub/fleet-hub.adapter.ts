@@ -123,7 +123,7 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
     if (!send) {
       const orgId = this.peerOrgs.get(nodeId) ?? (await this.orgIdForNode(nodeId));
       if (orgId) {
-        this.commands.enqueue(orgId, nodeId, command);
+        await this.commands.enqueue(orgId, nodeId, command);
       }
       return;
     }

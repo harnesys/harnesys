@@ -10,9 +10,24 @@ export interface PendingRunEvent {
 }
 
 export abstract class PendingRunEventPort {
-  abstract insert(orgId: string, event: PendingRunEvent): void;
-  abstract listPending(orgId: string, runId: string, leaseEpoch: number): PendingRunEvent[];
-  abstract ackThrough(orgId: string, runId: string, leaseEpoch: number, lastSeq: number): number;
-  abstract listAllPending(orgId: string): PendingRunEvent[];
-  abstract deleteRun(orgId: string, runId: string, leaseEpoch: number): void;
+  abstract insert(orgId: string, event: PendingRunEvent): Promise<void>;
+  abstract listPending(
+    orgId: string,
+    runId: string,
+    leaseEpoch: number,
+  ): Promise<PendingRunEvent[]>;
+  abstract claimForDelivery(
+    orgId: string,
+    owner: string,
+    nowIso: string,
+    claimExpiresAt: string,
+  ): Promise<PendingRunEvent[]>;
+  abstract ackThrough(
+    orgId: string,
+    runId: string,
+    leaseEpoch: number,
+    lastSeq: number,
+  ): Promise<number>;
+  abstract listAllPending(orgId: string): Promise<PendingRunEvent[]>;
+  abstract deleteRun(orgId: string, runId: string, leaseEpoch: number): Promise<void>;
 }

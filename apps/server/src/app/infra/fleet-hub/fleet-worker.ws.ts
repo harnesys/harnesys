@@ -124,7 +124,7 @@ async function handleFrame(input: {
     return;
   }
   if (frame.kind === 'SNAPSHOT_ACK') {
-    handleSnapshotAck(frame, ws, link, snapshotAcks, fleetEvents);
+    await handleSnapshotAck(frame, ws, link, snapshotAcks, fleetEvents);
     return;
   }
   if (frame.kind === 'PING') {
@@ -195,13 +195,13 @@ async function handleConnect(input: {
   fleetEvents.emit(frame.orgId);
 }
 
-function handleSnapshotAck(
+async function handleSnapshotAck(
   frame: Record<string, unknown>,
   ws: WSContext,
   link: PeerLink,
   snapshotAcks: NodeSnapshotAckPort,
   fleetEvents: FleetEventsPort,
-): void {
+): Promise<void> {
   const current = link.get();
   if (current === null) {
     ws.close(1008, 'connect first');
@@ -211,7 +211,12 @@ function handleSnapshotAck(
   if (!parsed.success) {
     return;
   }
-  snapshotAcks.record(current.orgId, current.nodeId, parsed.data.revision, parsed.data.status);
+  await snapshotAcks.record(
+    current.orgId,
+    current.nodeId,
+    parsed.data.revision,
+    parsed.data.status,
+  );
   fleetEvents.emit(current.orgId);
 }
 

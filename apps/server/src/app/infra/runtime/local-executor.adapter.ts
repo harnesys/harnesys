@@ -234,7 +234,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       waitGate: this.waitGate,
       issueExecutions: this.issueExecutions,
       issueEvents: this.issueEvents,
-      ...packToolsDeps(this, { sqliteDomains }),
+      ...packToolsDeps(this),
       ...(this.lsp ? { lsp: this.lsp } : {}),
       transactions: this.transactions,
       persistence: this.persistence,

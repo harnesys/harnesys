@@ -144,7 +144,9 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
       void this.sendConnect(session, socket);
     };
     socket.onmessage = (event) => {
-      this.handleMessage(session, event.data);
+      void this.handleMessage(session, event.data).catch((err: unknown) => {
+        this.log.warn({ err, orgId: session.identity.orgId }, 'worker frame handling failed');
+      });
     };
     socket.onclose = () => {
       if (session.socket === socket) {
@@ -180,7 +182,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
     );
   }
 
-  private handleMessage(session: DialerSession, data: unknown): void {
+  private async handleMessage(session: DialerSession, data: unknown): Promise<void> {
     if (typeof data !== 'string') {
       return;
     }
@@ -191,15 +193,15 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
       return;
     }
     if (frame.kind === 'CONNECTED') {
-      this.onConnected(session, frame);
+      await this.onConnected(session, frame);
       return;
     }
     if (frame.kind === 'SNAPSHOT') {
-      this.onSnapshot(session, frame);
+      await this.onSnapshot(session, frame);
       return;
     }
     if (frame.kind === 'RUN_EVENT_ACK') {
-      handleRunEventAckFrame(this.pendingEvents, session.identity.orgId, frame);
+      await handleRunEventAckFrame(this.pendingEvents, session.identity.orgId, frame);
       return;
     }
     if (frame.kind === 'COMMAND') {
@@ -207,7 +209,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
     }
   }
 
-  private onConnected(session: DialerSession, frame: Record<string, unknown>): void {
+  private async onConnected(session: DialerSession, frame: Record<string, unknown>): Promise<void> {
     session.backoffMs = WS_BACKOFF_MIN_MS;
     this.startPing(session);
     const snapshot = parseConnectedSnapshot(frame);
@@ -216,9 +218,9 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
       this.log.warn({ orgId: session.identity.orgId }, 'CONNECTED without valid snapshot');
       return;
     }
-    this.applySnapshot(session, snapshot);
+    await this.applySnapshot(session, snapshot);
     if (session.snapshotReady) {
-      replayPendingRunEvents(this.pendingEvents, session.identity.orgId, (payload) => {
+      await replayPendingRunEvents(this.pendingEvents, session.identity.orgId, (payload) => {
         try {
           session.socket?.send(payload);
         } catch {
@@ -228,7 +230,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
       void replayMaterializationStates(this.matDeps(), session).catch((err: unknown) => {
         this.log.warn({ err, orgId: session.identity.orgId }, 'materialization replay failed');
       });
-      flushDeferredPlaces({
+      await flushDeferredPlaces({
         session,
         log: this.log,
         workExecutor: this.workExecutor,
@@ -238,15 +240,15 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
     }
   }
 
-  private onSnapshot(session: DialerSession, frame: Record<string, unknown>): void {
+  private async onSnapshot(session: DialerSession, frame: Record<string, unknown>): Promise<void> {
     const parsed = SnapshotFrameSchema.safeParse(frame);
     if (!parsed.success) {
       this.log.warn({ orgId: session.identity.orgId }, 'SNAPSHOT schema invalid');
       return;
     }
-    this.applySnapshot(session, parsed.data.snapshot);
+    await this.applySnapshot(session, parsed.data.snapshot);
     if (session.snapshotReady) {
-      flushDeferredPlaces({
+      await flushDeferredPlaces({
         session,
         log: this.log,
         workExecutor: this.workExecutor,
@@ -256,8 +258,11 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
     }
   }
 
-  private applySnapshot(session: DialerSession, snapshot: OrgExecutionSnapshot): void {
-    const ack = applyConnectedSnapshot(this.replica, session.identity.orgId, snapshot);
+  private async applySnapshot(
+    session: DialerSession,
+    snapshot: OrgExecutionSnapshot,
+  ): Promise<void> {
+    const ack = await applyConnectedSnapshot(this.replica, session.identity.orgId, snapshot);
     session.snapshotReady = ack.status === 'accepted';
     try {
       session.socket?.send(JSON.stringify(ack));

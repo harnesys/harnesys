@@ -97,7 +97,7 @@ export interface PlaceRunHandle {
 export function placedWireDeps(
   deps: WorkExecutorDeps,
   orgId: string,
-  db: OrgSqliteDb,
+  db: OrgSqliteDb | undefined,
   catalog: ModelCatalog,
 ): WireOrgPacksDeps {
   const dashboards = dashboardsToolsDeps();
@@ -109,7 +109,7 @@ export function placedWireDeps(
     catalog,
     sources: deps.sources,
     persistence: deps.persistence,
-    memoryDb: db,
+    ...(db === undefined ? {} : { memoryDb: db }),
     ...packToolsDeps(),
     ...(dashboards === undefined ? {} : { dashboards }),
     createAgent: agentCatalogCreate({

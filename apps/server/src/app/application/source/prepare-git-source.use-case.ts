@@ -130,7 +130,7 @@ export class PrepareGitSourceUseCase {
       projectionRevision: nextRevision,
       worktreeId,
     };
-    this.commands.enqueue(input.orgId, input.hostId, command);
+    await this.commands.enqueue(input.orgId, input.hostId, command);
     await this.hub.routeCommand(input.hostId, command);
     return {
       sourceId: input.sourceId,

@@ -21,13 +21,12 @@ import {
   type OrgAuditRow,
 } from '../../domain/fleet/org-audit.port.ts';
 import { OrgConfigRevisionPort } from '../../domain/fleet/org-config-revision.port.ts';
-import { PendingPlacementPort } from '../../domain/fleet/pending-placement.port.ts';
-import type { PendingPlacement } from '../../domain/fleet/pending-placement.ts';
 import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 import { TicketKeyStore } from '../../domain/identity/ticket-key-store.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { BuildOrgExecutionSnapshotUseCase } from './build-org-execution-snapshot.use-case.ts';
+import { FakePending } from './remove-fleet-node.fakes.ts';
 import { RemoveFleetNodeUseCase } from './remove-fleet-node.use-case.ts';
 
 class FakeStore extends OrgMachineStore {
@@ -162,22 +161,6 @@ class FakeProfiles extends ExecutionProfilePort {
   async countUsage(): Promise<ProfileUsage> {
     return { orgDefault: false, agents: 0, boardRules: 0 };
   }
-}
-class FakePending extends PendingPlacementPort {
-  upsert(row: PendingPlacement): PendingPlacement {
-    return row;
-  }
-  findByRun(): PendingPlacement | null {
-    return null;
-  }
-  listByOrg(): PendingPlacement[] {
-    return [];
-  }
-  listByProfile(): PendingPlacement[] {
-    return [];
-  }
-  async remove(): Promise<void> {}
-  updateReason(): void {}
 }
 class FakeHub extends FleetHubPort {
   detached: string[] = [];
