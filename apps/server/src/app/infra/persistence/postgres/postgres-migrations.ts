@@ -421,6 +421,54 @@ const ORG_REGISTRY_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_AGENTS_DEPARTMENTS_MIGRATION: PostgresMigration = {
+  version: '0017_agents_departments',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS agents (
+  org_id text NOT NULL,
+  id text NOT NULL,
+  name text NOT NULL,
+  role text NOT NULL,
+  instructions text NOT NULL,
+  model text NOT NULL,
+  config text NOT NULL DEFAULT '{}',
+  budget_usd_daily double precision,
+  level text NOT NULL DEFAULT 'top',
+  parent_id text,
+  department_id text,
+  placement text NOT NULL DEFAULT '{"prefer":"any"}',
+  execution_profile_id text,
+  status text NOT NULL DEFAULT 'active',
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS agents_org_id_name_unique ON agents(org_id, name)`,
+    `CREATE TABLE IF NOT EXISTS departments (
+  org_id text NOT NULL,
+  id text NOT NULL,
+  name text NOT NULL,
+  parent_id text,
+  lead_agent_id text,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS departments_org_id_name_unique ON departments(org_id, name)`,
+    `ALTER TABLE thread_agents
+  ADD CONSTRAINT thread_agents_agent_fk
+  FOREIGN KEY (org_id, agent_id) REFERENCES agents(org_id, id) ON DELETE CASCADE NOT VALID`,
+    `ALTER TABLE runs
+  ADD CONSTRAINT runs_agent_fk
+  FOREIGN KEY (org_id, agent_id) REFERENCES agents(org_id, id)
+  ON DELETE SET NULL (agent_id) NOT VALID`,
+    `ALTER TABLE threads
+  ADD CONSTRAINT threads_auto_reply_agent_fk
+  FOREIGN KEY (org_id, auto_reply_agent_id) REFERENCES agents(org_id, id)
+  ON DELETE SET NULL (auto_reply_agent_id) NOT VALID`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -434,6 +482,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_NOTIFICATIONS_MIGRATION,
   ORG_TICKET_KEYS_MIGRATION,
   ORG_REGISTRY_MIGRATION,
+  ORG_AGENTS_DEPARTMENTS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

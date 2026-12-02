@@ -154,6 +154,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0010_notifications',
       '0011_org_ticket_keys',
       '0013_orgs_nodes',
+      '0017_agents_departments',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -161,7 +162,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(12);
+    expect(second.rows).toHaveLength(13);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -184,12 +185,16 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'thread_participants',
           'attachments',
           'thread_plans',
-          'secrets'
+          'secrets',
+          'agents',
+          'departments'
         )
       ORDER BY table_name
     `.execute(session.kysely);
     expect(tables.rows.map((row) => row.table_name)).toEqual([
+      'agents',
       'attachments',
+      'departments',
       'event_claims',
       'org_schema_migrations',
       'org_ticket_keys',
@@ -232,11 +237,13 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'thread_agents_agent_idx',
           'attachments_thread_idx',
           'thread_plans_thread_idx',
-          'thread_plans_org_idx'
+          'thread_plans_org_idx',
+          'agents_org_id_name_unique',
+          'departments_org_id_name_unique'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(24);
+    expect(indexes.rows).toHaveLength(26);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

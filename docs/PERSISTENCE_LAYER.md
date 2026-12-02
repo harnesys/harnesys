@@ -6,8 +6,8 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 (section 11.11), threads phase 3b (section 11.12), P3c3a (section 11.13), P4 secrets
 (section 11.14), P4 usage and notifications (section 11.15), P4 one Kysely identity store
 (section 11.18), E1 provider selection (section 11.21), E2 SQLite domain gates
-(section 11.22), E3 the Postgres scale bench (section 11.23), and P3b dialect-aware transaction
-ownership (section 11.23) are implemented on this branch, including the Postgres identity schema and
+(section 11.22), E3 the Postgres scale bench (section 11.23), P3b dialect-aware transaction
+ownership (section 11.23), and P4.2b agents and departments (section 11.24) are implemented on this branch, including the Postgres identity schema and
 `openIdentity`. P4, P5, P6, and later are proposals.
 Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
@@ -1645,6 +1645,24 @@ Cutover stays the section 10.1/16 sequence: clean deploy, export `org.db`, creat
 and the org with the same id, run `scripts/oneoff/restore-org-sqlite.ts`, re-enter integration
 secrets, and re-enroll workers. It is blocked on P4 because a Postgres deployment cannot serve the
 gated domains yet. The old SQLite volume and image remain the rollback.
+
+### 11.24 P4.2b: agents and departments on Kysely
+
+`AgentRegistryPort` and `DepartmentRegistryPort` are async and both adapters run one Kysely
+implementation over the org session. `update` reads and writes in one transaction: Postgres takes
+a `SELECT ... FOR UPDATE` row lock, SQLite relies on the `BEGIN IMMEDIATE` writer lock, so two
+concurrent updates merge their patches instead of overwriting each other. `insert` and `update`
+rebuild `agents.config` through the same config pack, so derived fields keep their stored shape.
+
+Migration `0017_agents_departments` creates `agents` and `departments` with `PRIMARY KEY (org_id, id)`
+and unique `(org_id, name)`. Agent references from `thread_agents`, `runs`, and `threads` are added
+as `NOT VALID` foreign keys because an existing Postgres org has thread rows whose agent rows arrive
+with the P4 import. Validate them after the import with
+`ALTER TABLE <table> VALIDATE CONSTRAINT <constraint>` and drop the `NOT VALID` note afterwards.
+
+The unknown-source prune reads `sources` through a typed query. It is covered on SQLite now; the
+Postgres assertion is deferred until the parallel sources migration (`0014`) lands, and the
+packed-source integration fixture keeps its source lists empty until then.
 
 ## 12. Acceptance
 

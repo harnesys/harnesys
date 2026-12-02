@@ -224,6 +224,35 @@ export interface OrgTicketKeysTable {
   rotated_at: string | null;
 }
 
+export interface AgentsTable {
+  org_id: string;
+  id: string;
+  name: string;
+  role: string;
+  instructions: string;
+  model: string;
+  config: Generated<string>;
+  budget_usd_daily: number | null;
+  level: Generated<string>;
+  parent_id: string | null;
+  department_id: string | null;
+  placement: Generated<string>;
+  execution_profile_id: string | null;
+  status: Generated<string>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DepartmentsTable {
+  org_id: string;
+  id: string;
+  name: string;
+  parent_id: string | null;
+  lead_agent_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface OrgsTable {
   id: string;
   name: string;
@@ -263,6 +292,8 @@ export interface OrgDB {
   budget_marks: BudgetMarksTable;
   price_overrides: PriceOverridesTable;
   notifications: NotificationsTable;
+  agents: AgentsTable;
+  departments: DepartmentsTable;
   org_ticket_keys: OrgTicketKeysTable;
   orgs: OrgsTable;
   nodes: NodesTable;
