@@ -5,13 +5,14 @@ import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { AddonBindingStore } from './addon-binding.store.ts';
 import { AddonJobStateStore } from './addon-job-state.store.ts';
-import { AddonTriggerInstanceStore, instanceKey } from './addon-trigger-instance.store.ts';
+import { AddonTriggerInstanceStore } from './addon-trigger-instance.store.ts';
 import { OrgAddonStore } from './org-addon.store.ts';
 import {
   ensureAddonsPlatformSchema,
   migrateAddonTriggerOrgIdentity,
   migrateTriggerFireJournalColumns,
 } from './org-sql-addons-platform.ts';
+import { triggerInstanceKey } from './trigger-instance-key.ts';
 import { TriggerScriptRunStore } from './trigger-script-run.store.ts';
 
 let open: { db: Kysely<OrgDB>; sqlite: Database } | null = null;
@@ -196,15 +197,44 @@ describe('AddonTriggerInstanceStore', () => {
       createdAt: '2026-11-10T00:00:00.000Z',
       updatedAt: '2026-11-10T00:00:00.000Z',
     });
-    expect(created.id).toBe(instanceKey('org-1', 'inst-1'));
+    expect(created.id).toBe(triggerInstanceKey('org-1', 'inst-1'));
     expect((await store.find('org-1', created.id))?.label).toBe('L');
-    await store.update('org-1', created.id, { label: 'L2', enabled: false });
+    expect((await store.find('org-1', 'inst-1'))?.id).toBe(created.id);
+    await store.update('org-1', 'inst-1', { label: 'L2', enabled: false });
     const updated = await store.find('org-1', created.id);
     expect(updated?.label).toBe('L2');
     expect(updated?.enabled).toBe(false);
     expect(updated?.createdAt).toBe('2026-11-10T00:00:00.000Z');
+    await store.remove('org-1', 'inst-1');
+    expect(await store.find('org-1', created.id)).toBeNull();
+    await store.create(created);
     await store.removeAddon('org-1', 'a');
     expect((await store.list('org-1')).length).toBe(0);
+  });
+
+  test('script runs accept the canonical key and the bare id', async () => {
+    const { db } = openDb();
+    const runs = new TriggerScriptRunStore(db);
+    await runs.record({
+      orgId: 'org-1',
+      instanceId: 'inst-1',
+      addonId: 'harnesys.webhook',
+      stage: 'pre',
+      runId: null,
+      status: 'ok',
+      exitCode: 0,
+      durationMs: 5,
+      cwd: '/tmp',
+      gateVerdict: 'not-applied',
+      summary: 'ok',
+      stdout: '',
+      stderr: '',
+      createdAt: '2026-12-02T00:00:00.000Z',
+    });
+    const bare = await runs.list('org-1', 'inst-1', 10);
+    const canonical = await runs.list('org-1', 'org-1/inst-1', 10);
+    expect(bare.map((row) => row.instanceId)).toEqual(['org-1/inst-1']);
+    expect(canonical.map((row) => row.instanceId)).toEqual(['org-1/inst-1']);
   });
 
   test('recordFire deduplicates on (instance, runKey) and cleanupFires removes by TTL', async () => {

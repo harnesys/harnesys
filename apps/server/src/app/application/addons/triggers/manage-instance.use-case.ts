@@ -112,11 +112,11 @@ export class ManageTriggerInstanceUseCase {
 
   async enable(input: TriggerInstanceActionInput): Promise<void> {
     const instance = await this.require(input.orgId, input.instanceId);
-    await this.triggers.update(input.orgId, input.instanceId, { enabled: true });
+    await this.triggers.update(input.orgId, instance.id, { enabled: true });
     try {
       await this.start({ ...instance, enabled: true });
     } catch (error) {
-      await this.triggers.update(input.orgId, input.instanceId, { enabled: false });
+      await this.triggers.update(input.orgId, instance.id, { enabled: false });
       this.emitChanged(input.orgId, instance.addonId, instance.triggerId, 'changed');
       throw error;
     }
@@ -126,15 +126,15 @@ export class ManageTriggerInstanceUseCase {
   async disable(input: TriggerInstanceActionInput): Promise<void> {
     const instance = await this.require(input.orgId, input.instanceId);
     await this.stop(instance.id, input.orgId, instance.addonId, 'paused');
-    await this.triggers.update(input.orgId, input.instanceId, { enabled: false });
+    await this.triggers.update(input.orgId, instance.id, { enabled: false });
     this.emitChanged(input.orgId, instance.addonId, instance.triggerId, 'changed');
   }
 
   async delete(input: TriggerInstanceActionInput): Promise<void> {
     const instance = await this.require(input.orgId, input.instanceId);
     await this.stop(instance.id, input.orgId, instance.addonId, 'removed');
-    await this.triggers.remove(input.orgId, input.instanceId);
-    await this.scriptRuns.removePendingForInstance(input.orgId, input.instanceId);
+    await this.triggers.remove(input.orgId, instance.id);
+    await this.scriptRuns.removePendingForInstance(input.orgId, instance.id);
     this.emitChanged(input.orgId, instance.addonId, instance.triggerId, 'removed');
   }
 
@@ -147,7 +147,7 @@ export class ManageTriggerInstanceUseCase {
     const patchedTarget =
       effective.targetJson === undefined
         ? undefined
-        : await this.assertTarget(orgId, this.parseTarget(effective.targetJson), instanceId);
+        : await this.assertTarget(orgId, this.parseTarget(effective.targetJson), current.id);
     if (
       patchedTarget !== undefined &&
       patchedTarget.kind === 'thread' &&
@@ -158,14 +158,14 @@ export class ManageTriggerInstanceUseCase {
     const disabling = effective.enabled === false && current.enabled;
     const enabling = effective.enabled === true && !current.enabled;
     if (disabling) {
-      await this.stop(instanceId, orgId, current.addonId, 'paused');
+      await this.stop(current.id, orgId, current.addonId, 'paused');
     }
     const nextPatch =
       patchedTarget === undefined
         ? effective
         : { ...effective, targetJson: JSON.stringify(patchedTarget) };
-    await this.triggers.update(orgId, instanceId, nextPatch);
-    const resynced = await this.require(orgId, instanceId);
+    await this.triggers.update(orgId, current.id, nextPatch);
+    const resynced = await this.require(orgId, current.id);
     const contentChanged =
       effective.label !== undefined ||
       effective.configJson !== undefined ||
@@ -174,8 +174,8 @@ export class ManageTriggerInstanceUseCase {
       try {
         await this.start(resynced);
       } catch (error) {
-        await this.triggers.update(orgId, instanceId, { enabled: false });
-        await this.stop(instanceId, orgId, current.addonId, 'paused');
+        await this.triggers.update(orgId, current.id, { enabled: false });
+        await this.stop(current.id, orgId, current.addonId, 'paused');
         this.emitChanged(orgId, current.addonId, current.triggerId, 'changed');
         throw error;
       }

@@ -65,7 +65,7 @@ export class TriggersHostService implements HostServiceModule {
       throw new AddonError('not_found', { detail: 'trigger instance not found for this add-on' });
     }
     const result = await this.sink.fire(ctx, {
-      instanceId: params.instanceId,
+      instanceId: row.id,
       runKey: params.runKey,
       ...(params.text === undefined ? {} : { text: params.text }),
       ...(params.title === undefined ? {} : { title: params.title }),
@@ -131,7 +131,7 @@ export class TriggersHostService implements HostServiceModule {
     if (!row || row.addonId !== ctx.addonId) {
       throw new AddonError('not_found', { detail: 'trigger instance not found for this add-on' });
     }
-    await this.manage.patch(ctx.orgId, params.instanceId, {
+    await this.manage.patch(ctx.orgId, row.id, {
       ...(params.label !== undefined ? { label: params.label } : {}),
       ...(params.config !== undefined ? { configJson: JSON.stringify(params.config) } : {}),
       ...(params.target !== undefined
@@ -140,7 +140,7 @@ export class TriggersHostService implements HostServiceModule {
       ...(params.instructions !== undefined ? { instructions: params.instructions } : {}),
       ...(params.enabled !== undefined ? { enabled: params.enabled } : {}),
     });
-    return { instanceId: params.instanceId };
+    return { instanceId: row.id };
   }
 
   private storedTarget(targetJson: string): AddonTriggerTarget | null {

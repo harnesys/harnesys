@@ -42,7 +42,6 @@ export interface FireTriggerResult {
   outcome: TriggerFireOutcomeCode;
   runId?: string | null;
 }
-
 const NO_LIMITS: TriggerLimits = {};
 
 @Injectable()
@@ -76,31 +75,32 @@ export class FireTriggerUseCase {
         'Trigger instance belongs to another addon',
       );
     }
+    const resolved = { ...input, instanceId: instance.id };
     if (!instance.enabled) {
-      return this.refused(input, 'disabled');
+      return this.refused(resolved, 'disabled');
     }
     const now = Date.now();
-    if (!(await this.triggers.recordFire(input.instanceId, input.runKey, now))) {
-      return this.refused(input, 'dedup');
+    if (!(await this.triggers.recordFire(resolved.instanceId, resolved.runKey, now))) {
+      return this.refused(resolved, 'dedup');
     }
-    const limits = this.limitsOf(input.orgId, instance);
-    if (!this.tracker.allow(input.instanceId, limits, now)) {
-      return await this.suppressed(input, 'limits');
+    const limits = this.limitsOf(resolved.orgId, instance);
+    if (!this.tracker.allow(resolved.instanceId, limits, now)) {
+      return await this.suppressed(resolved, 'limits');
     }
     const notifyTarget = notifyTargetOf(instance);
     if (notifyTarget !== null) {
-      return await this.fireNotify(input, instance, notifyTarget, now);
+      return await this.fireNotify(resolved, instance, notifyTarget, now);
     }
     const target = fireTargetOf(instance);
     if (!target.threadId) {
-      return await this.suppressed(input, 'no_target');
+      return await this.suppressed(resolved, 'no_target');
     }
     if (target.workspace !== undefined) {
-      await this.applyWorkspace(input.orgId, target.threadId, target.workspace);
+      await this.applyWorkspace(resolved.orgId, target.threadId, target.workspace);
     }
     const scripts = fireScriptsOf(target.scripts);
     const context: FireScriptContext = {
-      input,
+      input: resolved,
       instance,
       target,
       threadId: target.threadId,
