@@ -25,12 +25,16 @@ export function addonNotFound(addonId: string, version?: string): AddonException
   );
 }
 
-export function requireOrgAddon(
+export async function requireOrgAddon(
   orgAddons: OrgAddonRepositoryPort,
   orgId: string,
   addonId: string,
-): OrgAddonRow {
-  const row = orgAddons.find(orgId, addonId);
+): Promise<OrgAddonRow> {
+  const row = await orgAddons.find(orgId, addonId);
+  return requireOrgAddonRow(row, addonId);
+}
+
+export function requireOrgAddonRow(row: OrgAddonRow | null, addonId: string): OrgAddonRow {
   if (!row) {
     throw new AddonException('not_found', 404, `Addon is not enabled in organization: ${addonId}`);
   }

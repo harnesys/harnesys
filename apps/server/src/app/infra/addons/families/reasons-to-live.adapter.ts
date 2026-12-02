@@ -13,7 +13,7 @@ export class WiredReasonsToLiveAdapter extends AddonReasonsToLivePort {
     super();
   }
 
-  override hasReason(orgId: string, addonId: string): boolean {
-    return this.hooks.reasonsToLive.hasReason(orgId, addonId);
+  override async hasReason(orgId: string, addonId: string): Promise<boolean> {
+    return await this.hooks.reasonsToLive.hasReason(orgId, addonId);
   }
 }

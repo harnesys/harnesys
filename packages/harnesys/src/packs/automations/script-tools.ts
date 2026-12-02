@@ -53,7 +53,7 @@ export function createScriptTools(deps: ScriptToolsDeps): ToolDefinition[] {
       execute: (raw) =>
         runGuard(async () => {
           const input = raw as RunsInput;
-          return deps.automations.scriptRuns(
+          return await deps.automations.scriptRuns(
             deps.resolveScope().orgId,
             input.instanceId,
             input.limit ?? 20,

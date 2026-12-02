@@ -29,7 +29,7 @@ export class TestTriggerScriptUseCase {
   }
 
   async execute(input: TestTriggerScriptInput): Promise<TriggerScriptTestResponse> {
-    const instance = this.triggers.find(input.orgId, input.instanceId);
+    const instance = await this.triggers.find(input.orgId, input.instanceId);
     if (instance === null || instance.addonId !== input.addonId) {
       throw new AddonException('not_found', 404, `Trigger instance not found: ${input.instanceId}`);
     }

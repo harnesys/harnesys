@@ -74,7 +74,7 @@ export class RunTriggerScriptsUseCase {
     const cwd = await this.cwdResolver.resolve({ orgId: input.orgId, threadId: input.threadId });
     if (cwd === null) {
       const decision = workspaceMissingOutcome(input.pre);
-      this.recordUnavailable(
+      await this.recordUnavailable(
         {
           orgId: input.orgId,
           instanceId: input.instanceId,
@@ -107,14 +107,14 @@ export class RunTriggerScriptsUseCase {
     if (decision.kind === 'run') {
       const actual = scriptStatusOf(result);
       const detail = actual === 'ok' ? undefined : `onError=${input.pre.onError}`;
-      this.recordRun(base, result, gateVerdict, actual, detail);
+      await this.recordRun(base, result, gateVerdict, actual, detail);
       return {
         proceed: true,
         cwd,
         ...(decision.note === undefined ? {} : { note: decision.note }),
       };
     }
-    this.recordRun(base, result, gateVerdict, decision.status, decision.reason);
+    await this.recordRun(base, result, gateVerdict, decision.status, decision.reason);
     return { proceed: false, cwd, reason: decision.reason };
   }
 
@@ -129,7 +129,7 @@ export class RunTriggerScriptsUseCase {
       cwd: cwd ?? '',
     };
     if (cwd === null) {
-      this.recordUnavailable(base, 'failed', 'job script skipped: workspace unavailable');
+      await this.recordUnavailable(base, 'failed', 'job script skipped: workspace unavailable');
       return {
         decision: decideAgentless({
           mode: input.mode,
@@ -159,11 +159,11 @@ export class RunTriggerScriptsUseCase {
       ...(input.escalate === undefined ? {} : { escalate: input.escalate }),
       result,
     });
-    this.recordRun(base, result, gateVerdict, scriptStatusOf(result));
+    await this.recordRun(base, result, gateVerdict, scriptStatusOf(result));
     return { decision, cwd };
   }
 
-  registerPost(input: RegisterPostScriptInput): void {
+  async registerPost(input: RegisterPostScriptInput): Promise<void> {
     const base: RunBase = {
       orgId: input.context.orgId,
       instanceId: input.context.instanceId,
@@ -173,10 +173,10 @@ export class RunTriggerScriptsUseCase {
       cwd: input.cwd ?? '',
     };
     if (input.cwd === null) {
-      this.recordUnavailable(base, 'skipped', 'post skipped: workspace unavailable');
+      await this.recordUnavailable(base, 'skipped', 'post skipped: workspace unavailable');
       return;
     }
-    this.runs.savePending({
+    await this.runs.savePending({
       orgId: input.context.orgId,
       instanceId: input.context.instanceId,
       addonId: input.context.addonId,
@@ -188,19 +188,19 @@ export class RunTriggerScriptsUseCase {
     });
   }
 
-  registerDeferredPost(input: RegisterDeferredPostInput): void {
-    this.runs.saveDeferred(input.context.orgId, input.itemId, JSON.stringify(input));
+  async registerDeferredPost(input: RegisterDeferredPostInput): Promise<void> {
+    await this.runs.saveDeferred(input.context.orgId, input.itemId, JSON.stringify(input));
   }
 
-  deliverDeferredPost(orgId: string, itemId: string, runId: string): void {
-    deliverDeferred(orgId, itemId, runId, {
+  async deliverDeferredPost(orgId: string, itemId: string, runId: string): Promise<void> {
+    await deliverDeferred(orgId, itemId, runId, {
       runs: this.runs,
       logger: this.logger,
       registerPost: (input) => this.registerPost(input),
     });
   }
 
-  runPostNow(input: RunPostNowInput): void {
+  async runPostNow(input: RunPostNowInput): Promise<void> {
     const { context, post, runStatus } = input;
     const identity: PostIdentity = {
       orgId: context.orgId,
@@ -208,7 +208,7 @@ export class RunTriggerScriptsUseCase {
       addonId: context.addonId,
     };
     if (input.cwd === null) {
-      this.recordUnavailable(
+      await this.recordUnavailable(
         { ...identity, stage: 'post', runId: null, cwd: '' },
         'skipped',
         'post skipped: workspace unavailable',
@@ -218,7 +218,7 @@ export class RunTriggerScriptsUseCase {
     if (!postScriptApplies(post.when, runStatus)) {
       return;
     }
-    if (this.triggers.find(context.orgId, context.instanceId) === null) {
+    if ((await this.triggers.find(context.orgId, context.instanceId)) === null) {
       return;
     }
     void this.executePost(
@@ -245,7 +245,7 @@ export class RunTriggerScriptsUseCase {
     if (post === undefined || !postScriptApplies(post.when, input.runStatus)) {
       return;
     }
-    if (this.triggers.find(pending.orgId, pending.instanceId) === null) {
+    if ((await this.triggers.find(pending.orgId, pending.instanceId)) === null) {
       return;
     }
     await this.executePost(
@@ -279,7 +279,7 @@ export class RunTriggerScriptsUseCase {
       env: harnessEnv('post', context, cwd, runId ?? undefined),
     });
     const status = scriptStatusOf(result);
-    this.recordRun(
+    await this.recordRun(
       {
         orgId: context.orgId,
         instanceId: context.instanceId,
@@ -311,14 +311,14 @@ export class RunTriggerScriptsUseCase {
     );
   }
 
-  private recordRun(
+  private async recordRun(
     base: RunBase,
     result: TriggerScriptProcessResult,
     gateVerdict: TriggerGateVerdict,
     status: HookRunStatus,
     detail?: string,
-  ): void {
-    this.runs.record({
+  ): Promise<void> {
+    await this.runs.record({
       ...base,
       status,
       exitCode: result.exitCode,
@@ -330,9 +330,12 @@ export class RunTriggerScriptsUseCase {
       createdAt: new Date().toISOString(),
     });
   }
-
-  private recordUnavailable(base: RunBase, status: HookRunStatus, summary: string): void {
-    this.runs.record({
+  private async recordUnavailable(
+    base: RunBase,
+    status: HookRunStatus,
+    summary: string,
+  ): Promise<void> {
+    await this.runs.record({
       ...base,
       status,
       exitCode: null,

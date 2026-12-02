@@ -29,7 +29,7 @@ export class InboundEventBridge extends InboundEventPort {
       return;
     }
     for (const route of this.routing.candidates(orgId)) {
-      if (!this.bound(orgId, route.owner, route.connection, envelope.accountId)) {
+      if (!(await this.bound(orgId, route.owner, route.connection, envelope.accountId))) {
         continue;
       }
       if (!this.kindAllowed(route.owner, route.connection, account.kind)) {
@@ -59,10 +59,15 @@ export class InboundEventBridge extends InboundEventPort {
     });
   }
 
-  private bound(orgId: string, owner: OwnerKey, connection: string, accountId: string): boolean {
-    return this.bindings
-      .accountsFor(orgId, owner.addonId, connection)
-      .some((binding) => binding.accountId === accountId);
+  private async bound(
+    orgId: string,
+    owner: OwnerKey,
+    connection: string,
+    accountId: string,
+  ): Promise<boolean> {
+    return (await this.bindings.accountsFor(orgId, owner.addonId, connection)).some(
+      (binding) => binding.accountId === accountId,
+    );
   }
 
   private kindAllowed(owner: OwnerKey, connection: string, accountKind: string): boolean {

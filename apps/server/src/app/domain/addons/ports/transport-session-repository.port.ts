@@ -6,17 +6,17 @@ export abstract class AddonTransportSessionRepositoryPort {
     threadId: string,
     runId: string,
     addonId: string,
-  ): TransportSessionRow | null;
+  ): Promise<TransportSessionRow | null>;
 
   abstract findParked(
     orgId: string,
     addonId: string,
     externalChatId: string,
-  ): TransportSessionRow | null;
+  ): Promise<TransportSessionRow | null>;
 
-  abstract open(row: TransportSessionRow): void;
+  abstract open(row: TransportSessionRow): Promise<void>;
 
-  abstract listOpen(): TransportSessionRow[];
+  abstract listOpen(): Promise<TransportSessionRow[]>;
 
   abstract patch(
     orgId: string,
@@ -24,11 +24,11 @@ export abstract class AddonTransportSessionRepositoryPort {
     runId: string,
     addonId: string,
     patch: TransportSessionPatch,
-  ): void;
+  ): Promise<void>;
 
-  abstract removeAddon(orgId: string, addonId: string): void;
+  abstract removeAddon(orgId: string, addonId: string): Promise<void>;
 
-  abstract rememberOutbound(orgId: string, addonId: string, messageId: string): void;
+  abstract rememberOutbound(orgId: string, addonId: string, messageId: string): Promise<void>;
 
-  abstract isOutbound(orgId: string, addonId: string, messageId: string): boolean;
+  abstract isOutbound(orgId: string, addonId: string, messageId: string): Promise<boolean>;
 }

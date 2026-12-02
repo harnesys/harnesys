@@ -22,31 +22,33 @@ export interface OrgAddonRow {
 }
 
 export abstract class OrgAddonRepositoryPort {
-  abstract list(orgId: string): OrgAddonRow[];
+  abstract list(orgId: string): Promise<OrgAddonRow[]>;
 
-  abstract listAll(): OrgAddonRow[];
+  abstract listAll(): Promise<OrgAddonRow[]>;
 
-  abstract find(orgId: string, addonId: string): OrgAddonRow | null;
+  abstract find(orgId: string, addonId: string): Promise<OrgAddonRow | null>;
 
-  abstract upsert(row: OrgAddonRow): void;
+  abstract findForUpdate(orgId: string, addonId: string): Promise<OrgAddonRow | null>;
 
-  abstract setEnabled(orgId: string, addonId: string, enabled: boolean): void;
+  abstract upsert(row: OrgAddonRow): Promise<void>;
+
+  abstract setEnabled(orgId: string, addonId: string, enabled: boolean): Promise<void>;
 
   abstract updateGrants(
     orgId: string,
     addonId: string,
     grantsJson: string,
     grantsDigest: string,
-  ): void;
+  ): Promise<void>;
 
-  abstract updateConfig(orgId: string, addonId: string, configJson: string): void;
+  abstract updateConfig(orgId: string, addonId: string, configJson: string): Promise<void>;
 
   abstract updateHealth(
     orgId: string,
     addonId: string,
     health: OrgAddonHealth,
     lastError?: string | null,
-  ): void;
+  ): Promise<void>;
 
-  abstract remove(orgId: string, addonId: string): void;
+  abstract remove(orgId: string, addonId: string): Promise<void>;
 }

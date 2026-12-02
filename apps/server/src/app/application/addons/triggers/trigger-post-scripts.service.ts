@@ -27,7 +27,18 @@ export class TriggerPostScriptsService implements ModuleInitHook, ModuleDestroyH
   }
 
   onModuleInit(): void {
-    this.unsubscribe = this.events.subscribe((orgId, event) => this.onRunEvent(orgId, event));
+    this.unsubscribe = this.events.subscribe((orgId, event) => {
+      void this.onRunEvent(orgId, event).catch((error: unknown) => {
+        this.logger.warn(
+          {
+            orgId,
+            runId: 'runId' in event ? event.runId : undefined,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'post trigger script event failed',
+        );
+      });
+    });
   }
 
   onModuleDestroy(): void {
@@ -35,12 +46,12 @@ export class TriggerPostScriptsService implements ModuleInitHook, ModuleDestroyH
     this.unsubscribe = null;
   }
 
-  private onRunEvent(orgId: string, event: ThreadRunEvent): void {
+  private async onRunEvent(orgId: string, event: ThreadRunEvent): Promise<void> {
     const terminal = terminalOf(event);
     if (terminal === null) {
       return;
     }
-    const pending = this.runs.takePending(orgId, terminal.runId);
+    const pending = await this.runs.takePending(orgId, terminal.runId);
     if (pending === null) {
       return;
     }

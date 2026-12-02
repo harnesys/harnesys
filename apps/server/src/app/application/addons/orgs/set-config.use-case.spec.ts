@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { FakeTransactions } from '../addons.fakes.stores.ts';
 import {
   FakeAudit,
   FakeEvents,
@@ -30,7 +31,7 @@ function build() {
   const catalog = new InMemoryCatalog();
   catalog.packages.set(`acme.tool@1.0.0`, pkg);
   const orgAddons = new InMemoryOrgAddons();
-  orgAddons.upsert({
+  void orgAddons.upsert({
     orgId: 'org1',
     addonId: 'acme.tool',
     version: '1.0.0',
@@ -51,6 +52,7 @@ function build() {
     secrets,
     events,
     new FakeAudit(),
+    new FakeTransactions(),
     new NullLogger(),
   );
   return { setConfig, orgAddons, secrets, events };
@@ -66,7 +68,7 @@ describe('SetConfigUseCase', () => {
       actor: ACTOR,
     });
     expect(await secrets.get('org1', 'addon:org1:acme.tool:token')).toBe('s3cret');
-    const config = JSON.parse(orgAddons.find('org1', 'acme.tool')?.configJson ?? '{}');
+    const config = JSON.parse((await orgAddons.find('org1', 'acme.tool'))?.configJson ?? '{}');
     expect(config).toEqual({ region: 'eu' });
   });
 

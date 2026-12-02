@@ -34,18 +34,18 @@ class FakeAutomations extends AutomationAdminPort {
   readonly actions: Array<{ instanceId: string; action: string; input?: Record<string, unknown> }> =
     [];
 
-  override listKinds(): AutomationTriggerKind[] {
+  override async listKinds(): Promise<AutomationTriggerKind[]> {
     return [
       { addonId: 'acme.one', addonTitle: 'One', kind: 'one.feed', title: 'Feed' },
       { addonId: 'acme.two', addonTitle: 'Two', kind: 'two.feed', title: 'Feed' },
     ];
   }
 
-  override list(): AutomationInstance[] {
+  override async list(): Promise<AutomationInstance[]> {
     return [];
   }
 
-  override get(): AutomationInstance | null {
+  override async get(): Promise<AutomationInstance | null> {
     return null;
   }
 
@@ -80,7 +80,7 @@ class FakeAutomations extends AutomationAdminPort {
     return { ok: true };
   }
 
-  override scriptRuns(): TriggerScriptRunList {
+  override async scriptRuns(): Promise<TriggerScriptRunList> {
     return { items: [] };
   }
 

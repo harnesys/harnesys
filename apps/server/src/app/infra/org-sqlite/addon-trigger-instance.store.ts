@@ -1,176 +1,171 @@
-import type { Database } from 'bun:sqlite';
 import type { TriggerFireLogEntry } from '@harnesys/contracts';
+import type { Selectable } from 'kysely';
 import type {
   TriggerFireCompletion,
   TriggerInstancePatch,
   TriggerInstanceRow,
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
+import type { AddonTriggerInstancesTable } from '../persistence/schema/org-db.addons.ts';
+import type { OrgExecutor } from './org-executor.ts';
 
-interface TriggerInstancesRecord {
-  id: string;
-  org_id: string;
-  addon_id: string;
-  trigger_id: string;
-  label: string;
-  config_json: string;
-  instructions: string;
-  target_json: string;
-  enabled: number;
-  created_by_user_id: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-interface TriggerFiresRecord {
-  instance_id: string;
-  run_key: string;
-  fired_at: number;
-  outcome: string | null;
-  reason: string | null;
-  run_id: string | null;
-}
+type TriggerInstancesRecord = Selectable<AddonTriggerInstancesTable>;
 
 export class AddonTriggerInstanceStore {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: OrgExecutor) {}
 
-  list(orgId: string, addonId?: string): TriggerInstanceRow[] {
-    if (addonId === undefined) {
-      const records = this.db
-        .query(
-          `SELECT * FROM addon_trigger_instances WHERE org_id = ?
-           ORDER BY addon_id, trigger_id, id`,
-        )
-        .all(orgId) as TriggerInstancesRecord[];
-      return records.map(toRow);
+  async list(orgId: string, addonId?: string): Promise<TriggerInstanceRow[]> {
+    let query = this.db
+      .selectFrom('addon_trigger_instances')
+      .selectAll()
+      .where('org_id', '=', orgId);
+    if (addonId !== undefined) {
+      query = query.where('addon_id', '=', addonId);
     }
-    const records = this.db
-      .query(
-        `SELECT * FROM addon_trigger_instances
-         WHERE org_id = ? AND addon_id = ? ORDER BY trigger_id, id`,
-      )
-      .all(orgId, addonId) as TriggerInstancesRecord[];
+    const records = await query.orderBy('addon_id').orderBy('trigger_id').orderBy('id').execute();
     return records.map(toRow);
   }
 
-  find(orgId: string, instanceId: string): TriggerInstanceRow | null {
-    const record = this.db
-      .query('SELECT * FROM addon_trigger_instances WHERE org_id = ? AND id = ?')
-      .get(orgId, instanceId) as TriggerInstancesRecord | null;
-    return record ? toRow(record) : null;
+  async find(orgId: string, instanceId: string): Promise<TriggerInstanceRow | null> {
+    const record = await this.db
+      .selectFrom('addon_trigger_instances')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', instanceId)
+      .executeTakeFirst();
+    return record === undefined ? null : toRow(record);
   }
 
-  create(row: TriggerInstanceRow): TriggerInstanceRow {
+  async create(row: TriggerInstanceRow): Promise<TriggerInstanceRow> {
     const effective: TriggerInstanceRow = {
       ...row,
       id: instanceKey(row.orgId, row.id),
     };
-    this.db
-      .query(
-        `INSERT INTO addon_trigger_instances
-           (id, org_id, addon_id, trigger_id, label, config_json, instructions, target_json,
-            enabled, created_by_user_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        effective.id,
-        effective.orgId,
-        effective.addonId,
-        effective.triggerId,
-        effective.label,
-        effective.configJson,
-        effective.instructions,
-        effective.targetJson,
-        effective.enabled ? 1 : 0,
-        effective.createdByUserId,
-        effective.createdAt,
-        effective.updatedAt,
-      );
+    await this.db
+      .insertInto('addon_trigger_instances')
+      .values({
+        id: effective.id,
+        org_id: effective.orgId,
+        addon_id: effective.addonId,
+        trigger_id: effective.triggerId,
+        label: effective.label,
+        config_json: effective.configJson,
+        instructions: effective.instructions,
+        target_json: effective.targetJson,
+        enabled: effective.enabled ? 1 : 0,
+        created_by_user_id: effective.createdByUserId,
+        created_at: effective.createdAt,
+        updated_at: effective.updatedAt,
+      })
+      .execute();
     return effective;
   }
 
-  update(orgId: string, instanceId: string, patch: TriggerInstancePatch): void {
-    const current = this.find(orgId, instanceId);
-    if (!current) {
-      return;
+  async update(orgId: string, instanceId: string, patch: TriggerInstancePatch): Promise<void> {
+    const update: {
+      label?: string;
+      config_json?: string;
+      instructions?: string;
+      target_json?: string;
+      enabled?: number;
+      updated_at: string;
+    } = { updated_at: new Date().toISOString() };
+    if (patch.label !== undefined) {
+      update.label = patch.label;
     }
-    this.db
-      .query(
-        `UPDATE addon_trigger_instances
-         SET label = ?, config_json = ?, instructions = ?, target_json = ?, enabled = ?, updated_at = ?
-         WHERE org_id = ? AND id = ?`,
-      )
-      .run(
-        patch.label ?? current.label,
-        patch.configJson ?? current.configJson,
-        patch.instructions ?? current.instructions,
-        patch.targetJson ?? current.targetJson,
-        (patch.enabled ?? current.enabled) ? 1 : 0,
-        new Date().toISOString(),
-        orgId,
-        instanceId,
-      );
+    if (patch.configJson !== undefined) {
+      update.config_json = patch.configJson;
+    }
+    if (patch.instructions !== undefined) {
+      update.instructions = patch.instructions;
+    }
+    if (patch.targetJson !== undefined) {
+      update.target_json = patch.targetJson;
+    }
+    if (patch.enabled !== undefined) {
+      update.enabled = patch.enabled ? 1 : 0;
+    }
+    await this.db
+      .updateTable('addon_trigger_instances')
+      .set(update)
+      .where('org_id', '=', orgId)
+      .where('id', '=', instanceId)
+      .execute();
   }
 
-  remove(orgId: string, instanceId: string): void {
-    this.db
-      .query('DELETE FROM addon_trigger_instances WHERE org_id = ? AND id = ?')
-      .run(orgId, instanceId);
+  async remove(orgId: string, instanceId: string): Promise<void> {
+    await this.db
+      .deleteFrom('addon_trigger_instances')
+      .where('org_id', '=', orgId)
+      .where('id', '=', instanceId)
+      .execute();
   }
 
-  removeAddon(orgId: string, addonId: string): void {
-    this.db
-      .query('DELETE FROM addon_trigger_instances WHERE org_id = ? AND addon_id = ?')
-      .run(orgId, addonId);
+  async removeAddon(orgId: string, addonId: string): Promise<void> {
+    await this.db
+      .deleteFrom('addon_trigger_instances')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 
-  recordFire(instanceId: string, runKey: string, firedAt: number): boolean {
-    const result = this.db
-      .query(
-        `INSERT OR IGNORE INTO addon_trigger_fires (instance_id, run_key, fired_at)
-         VALUES (?, ?, ?)`,
-      )
-      .run(instanceId, runKey, firedAt);
-    return result.changes === 1;
+  async recordFire(instanceId: string, runKey: string, firedAt: number): Promise<boolean> {
+    const orgId = orgIdOfInstanceKey(instanceId);
+    if (orgId === null) {
+      return false;
+    }
+    const inserted = await this.db
+      .insertInto('addon_trigger_fires')
+      .values({
+        org_id: orgId,
+        instance_id: instanceId,
+        run_key: runKey,
+        fired_at: firedAt,
+        outcome: null,
+        reason: null,
+        run_id: null,
+      })
+      .onConflict((oc) => oc.columns(['org_id', 'instance_id', 'run_key']).doNothing())
+      .returning('run_key')
+      .executeTakeFirst();
+    return inserted !== undefined;
   }
 
-  completeFire(completion: TriggerFireCompletion): void {
-    this.db
-      .query(
-        `UPDATE addon_trigger_fires
-         SET outcome = ?, reason = ?, run_id = ?
-         WHERE instance_id = ? AND run_key = ?`,
-      )
-      .run(
-        completion.outcome,
-        completion.reason ?? null,
-        completion.runId ?? null,
-        instanceKey(completion.orgId, completion.instanceId),
-        completion.runKey,
-      );
+  async completeFire(completion: TriggerFireCompletion): Promise<void> {
+    await this.db
+      .updateTable('addon_trigger_fires')
+      .set({
+        outcome: completion.outcome,
+        reason: completion.reason ?? null,
+        run_id: completion.runId ?? null,
+      })
+      .where('org_id', '=', completion.orgId)
+      .where('instance_id', '=', instanceKey(completion.orgId, completion.instanceId))
+      .where('run_key', '=', completion.runKey)
+      .where('outcome', 'is', null)
+      .execute();
   }
 
-  cleanupFires(olderThan: number): void {
-    this.db.query('DELETE FROM addon_trigger_fires WHERE fired_at < ?').run(olderThan);
+  async cleanupFires(orgId: string, olderThan: number): Promise<void> {
+    await this.db
+      .deleteFrom('addon_trigger_fires')
+      .where('org_id', '=', orgId)
+      .where('fired_at', '<', olderThan)
+      .execute();
   }
 
-  listFires(orgId: string, instanceId?: string, limit = 20): TriggerFireLogEntry[] {
-    const key = instanceId === undefined ? null : instanceKey(orgId, instanceId);
-    const records = (
-      key === null
-        ? this.db
-            .query(
-              `SELECT instance_id, run_key, fired_at, outcome, reason, run_id
-               FROM addon_trigger_fires ORDER BY fired_at DESC, run_key LIMIT ?`,
-            )
-            .all(limit)
-        : this.db
-            .query(
-              `SELECT instance_id, run_key, fired_at, outcome, reason, run_id
-               FROM addon_trigger_fires WHERE instance_id = ?
-               ORDER BY fired_at DESC, run_key LIMIT ?`,
-            )
-            .all(key, limit)
-    ) as TriggerFiresRecord[];
+  async listFires(orgId: string, instanceId?: string, limit = 20): Promise<TriggerFireLogEntry[]> {
+    let query = this.db
+      .selectFrom('addon_trigger_fires')
+      .select(['instance_id', 'run_key', 'fired_at', 'outcome', 'reason', 'run_id'])
+      .where('org_id', '=', orgId);
+    if (instanceId !== undefined) {
+      query = query.where('instance_id', '=', instanceKey(orgId, instanceId));
+    }
+    const records = await query
+      .orderBy('fired_at', 'desc')
+      .orderBy('run_key')
+      .limit(limit)
+      .execute();
     return records.map((record) => ({
       instanceId: record.instance_id,
       runKey: record.run_key,

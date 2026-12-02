@@ -43,7 +43,7 @@ export class NotificationDispatchAdapter extends NotificationDispatchPort {
       );
       return 'failed';
     }
-    const state = channelConnectionState(
+    const state = await channelConnectionState(
       input.orgId,
       entry.owner.addonId,
       entry.descriptor.connection,

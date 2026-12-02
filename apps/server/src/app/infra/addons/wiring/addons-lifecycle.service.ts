@@ -55,7 +55,7 @@ export class AddonsLifecycleService implements ModuleInitHook, ModuleDestroyHook
     this.log = logger.child('addons-lifecycle');
   }
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
     this.hooks.bind({
       requestHandler: this.requestHandler,
       permissionsProvider: this.permissionsProvider,
@@ -64,15 +64,15 @@ export class AddonsLifecycleService implements ModuleInitHook, ModuleDestroyHook
       reasonsToLive: this.reasonsToLive,
     });
     this.forwarder.setSink(this.accountsChangedSink);
-    this.bootRegisterContributions();
-    this.events.syncOrgs();
+    await this.jobs.start();
+    await this.bootRegisterContributions();
+    await this.events.syncOrgs();
     this.reconciler.start();
-    this.jobs.start();
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     this.reconciler.stop();
-    this.jobs.stop();
+    await this.jobs.stop();
     this.events.stop();
     this.databases.closeAll();
   }
@@ -82,8 +82,8 @@ export class AddonsLifecycleService implements ModuleInitHook, ModuleDestroyHook
    * Idempotent: active owners are skipped; a failing addon is logged, marked
    * with last_error, and skipped — boot must not die.
    */
-  private bootRegisterContributions(): void {
-    for (const row of this.orgAddons.listAll()) {
+  private async bootRegisterContributions(): Promise<void> {
+    for (const row of await this.orgAddons.listAll()) {
       if (!row.enabled) {
         continue;
       }
@@ -110,7 +110,7 @@ export class AddonsLifecycleService implements ModuleInitHook, ModuleDestroyHook
           { orgId: row.orgId, addonId: row.addonId, version: row.version, error: String(error) },
           'boot registration failed; addon skipped',
         );
-        this.orgAddons.updateHealth(row.orgId, row.addonId, row.health, 'internal');
+        await this.orgAddons.updateHealth(row.orgId, row.addonId, row.health, 'internal');
       }
     }
   }

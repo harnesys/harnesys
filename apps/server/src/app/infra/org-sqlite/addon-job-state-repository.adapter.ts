@@ -1,59 +1,80 @@
 import { Injectable } from '@harnesys/brix';
 import type { JobStateRow } from '../../domain/addons/ports/job-state-repository.port.ts';
 import { JobStateRepositoryPort } from '../../domain/addons/ports/job-state-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { AddonJobStateStore } from './addon-job-state.store.ts';
-import { openOrgSqlite } from './org-sqlite-session.ts';
+import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
 export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
   constructor(
-    private readonly layout: HostFsLayoutPort,
+    private readonly provider: PersistenceProvider,
     private readonly orgs: OrgMachineStore,
   ) {
     super();
   }
 
-  override list(orgId: string, addonId?: string): JobStateRow[] {
-    return this.withStore(orgId, (store) => store.list(orgId, addonId));
+  override async list(orgId: string, addonId?: string): Promise<JobStateRow[]> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonJobStateStore(readExecutorFor(orgId, session)).list(orgId, addonId);
   }
 
-  override listAll(): JobStateRow[] {
+  override async listAll(): Promise<JobStateRow[]> {
     const rows: JobStateRow[] = [];
     for (const org of this.orgs.list()) {
-      rows.push(...this.withStore(org.orgId, (store) => store.listAll()));
+      const session = await this.provider.openOrg(org.orgId);
+      rows.push(
+        ...(await new AddonJobStateStore(readExecutorFor(org.orgId, session)).listAll(org.orgId)),
+      );
     }
     return rows;
   }
 
-  override find(orgId: string, addonId: string, jobId: string): JobStateRow | null {
-    return this.withStore(orgId, (store) => store.find(orgId, addonId, jobId));
+  override async find(orgId: string, addonId: string, jobId: string): Promise<JobStateRow | null> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonJobStateStore(readExecutorFor(orgId, session)).find(orgId, addonId, jobId);
   }
 
-  override upsert(row: JobStateRow): void {
-    this.withStore(row.orgId, (store) => store.upsert(row));
+  override async upsert(row: JobStateRow): Promise<void> {
+    const session = await this.provider.openOrg(row.orgId);
+    await new AddonJobStateStore(writeExecutorFor(row.orgId, session)).upsert(row);
   }
 
-  override recordRun(
+  override async recordRun(
     orgId: string,
     addonId: string,
     jobId: string,
     ranAt: number,
     status: string | null,
-  ): void {
-    this.withStore(orgId, (store) => store.recordRun(orgId, addonId, jobId, ranAt, status));
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonJobStateStore(writeExecutorFor(orgId, session)).recordRun(
+      orgId,
+      addonId,
+      jobId,
+      ranAt,
+      status,
+    );
   }
 
-  override setEnabled(orgId: string, addonId: string, jobId: string, enabled: boolean): void {
-    this.withStore(orgId, (store) => store.setEnabled(orgId, addonId, jobId, enabled));
+  override async setEnabled(
+    orgId: string,
+    addonId: string,
+    jobId: string,
+    enabled: boolean,
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonJobStateStore(writeExecutorFor(orgId, session)).setEnabled(
+      orgId,
+      addonId,
+      jobId,
+      enabled,
+    );
   }
 
-  override removeAddon(orgId: string, addonId: string): void {
-    this.withStore(orgId, (store) => store.removeAddon(orgId, addonId));
-  }
-
-  private withStore<T>(orgId: string, fn: (store: AddonJobStateStore) => T): T {
-    return fn(new AddonJobStateStore(openOrgSqlite(this.layout, orgId).sqlite));
+  override async removeAddon(orgId: string, addonId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonJobStateStore(writeExecutorFor(orgId, session)).removeAddon(orgId, addonId);
   }
 }

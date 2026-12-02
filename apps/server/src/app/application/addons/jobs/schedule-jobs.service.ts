@@ -3,6 +3,7 @@ import type { JobDescriptor } from '@harnesys/sdk';
 import { Cron } from 'croner';
 import type { Disposable, OwnerKey } from '../../../domain/addons/owner.ts';
 import { AddonCallPort } from '../../../domain/addons/ports/addon-call.port.ts';
+import type { JobStateRow } from '../../../domain/addons/ports/job-state-repository.port.ts';
 import { JobStateRepositoryPort } from '../../../domain/addons/ports/job-state-repository.port.ts';
 import { ClockPort } from '../../../domain/apps/ports/clock.port.ts';
 
@@ -30,6 +31,8 @@ export class AddonJobScheduler {
   private readonly handles = new Map<string, ScheduledHandle>();
   private readonly descriptors = new Map<string, JobDescriptor>();
   private readonly inflight = new Map<string, Promise<void>>();
+  private readonly states = new Map<string, JobStateRow>();
+  private writeTail: Promise<void> = Promise.resolve();
   private generation = 0;
 
   constructor(
@@ -41,8 +44,11 @@ export class AddonJobScheduler {
     this.logger = logger.child('addons-jobs');
   }
 
-  start(): void {
-    for (const state of this.jobs.listAll()) {
+  async start(): Promise<void> {
+    for (const state of await this.jobs.listAll()) {
+      this.states.set(this.key(state.orgId, state.addonId, state.jobId), state);
+    }
+    for (const state of this.states.values()) {
       const descriptor = this.descriptorOf(state.orgId, state.addonId, state.jobId);
       if (!descriptor || !state.enabled) {
         continue;
@@ -58,18 +64,19 @@ export class AddonJobScheduler {
     }
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
     for (const handle of this.handles.values()) {
       handle.stop();
     }
     this.handles.clear();
+    await this.writeTail;
   }
 
   register(owner: OwnerKey, descriptor: JobDescriptor): Disposable {
     const key = this.key(owner.orgId, owner.addonId, descriptor.id);
     const generation = ++this.generation;
     this.descriptors.set(key, descriptor);
-    const existing = this.jobs.find(owner.orgId, owner.addonId, descriptor.id);
+    const existing = this.states.get(key) ?? null;
     const enabled = existing?.enabled ?? descriptor.defaultEnabled ?? true;
     if (
       enabled &&
@@ -80,7 +87,7 @@ export class AddonJobScheduler {
     ) {
       void this.fire(owner, descriptor);
     }
-    this.jobs.upsert({
+    this.persist({
       orgId: owner.orgId,
       addonId: owner.addonId,
       jobId: descriptor.id,
@@ -109,8 +116,12 @@ export class AddonJobScheduler {
     return this.runOnce(owner.orgId, owner.addonId, descriptor.id, descriptor);
   }
 
-  patch(orgId: string, addonId: string, jobId: string, enabled: boolean): void {
-    this.jobs.setEnabled(orgId, addonId, jobId, enabled);
+  async patch(orgId: string, addonId: string, jobId: string, enabled: boolean): Promise<void> {
+    await this.jobs.setEnabled(orgId, addonId, jobId, enabled);
+    const state = this.states.get(this.key(orgId, addonId, jobId));
+    if (state !== undefined) {
+      this.states.set(this.key(orgId, addonId, jobId), { ...state, enabled });
+    }
     const key = this.key(orgId, addonId, jobId);
     const handle = this.handles.get(key);
     if (handle !== undefined) {
@@ -133,7 +144,7 @@ export class AddonJobScheduler {
       throw error;
     }
     await this.runOnce(orgId, addonId, jobId, descriptor);
-    const state = this.jobs.find(orgId, addonId, jobId);
+    const state = this.states.get(this.key(orgId, addonId, jobId));
     return state?.lastStatus ?? null;
   }
 
@@ -193,18 +204,46 @@ export class AddonJobScheduler {
       status = error instanceof Error ? error.message : 'error';
       this.logger.warn({ orgId, addonId, jobId, status }, 'addon job failed');
     }
-    this.jobs.recordRun(orgId, addonId, jobId, ranAt, status);
-    this.writeNextRunAt(orgId, addonId, jobId);
+    await this.jobs.recordRun(orgId, addonId, jobId, ranAt, status);
+    const state = this.states.get(this.key(orgId, addonId, jobId));
+    if (state !== undefined) {
+      this.states.set(this.key(orgId, addonId, jobId), {
+        ...state,
+        lastRunAt: ranAt,
+        lastStatus: status,
+        nextRunAt: null,
+      });
+    }
+    await this.writeNextRunAt(orgId, addonId, jobId);
   }
 
-  private writeNextRunAt(orgId: string, addonId: string, jobId: string): void {
+  private async writeNextRunAt(orgId: string, addonId: string, jobId: string): Promise<void> {
     const descriptor = this.descriptorOf(orgId, addonId, jobId);
-    const state = this.jobs.find(orgId, addonId, jobId);
+    const state = this.states.get(this.key(orgId, addonId, jobId));
     if (!state || !descriptor) {
       return;
     }
     const nextRunAt = this.nextRunAt(descriptor, this.clock.now());
-    this.jobs.upsert({ ...state, nextRunAt });
+    const next = { ...state, nextRunAt };
+    this.states.set(this.key(orgId, addonId, jobId), next);
+    await this.jobs.upsert(next);
+  }
+
+  private persist(row: JobStateRow): void {
+    this.states.set(this.key(row.orgId, row.addonId, row.jobId), row);
+    this.writeTail = this.writeTail
+      .then(() => this.jobs.upsert(row))
+      .catch((error: unknown) => {
+        this.logger.error(
+          {
+            orgId: row.orgId,
+            addonId: row.addonId,
+            jobId: row.jobId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'addon job state write failed',
+        );
+      });
   }
 
   private nextRunAt(descriptor: JobDescriptor, now: number): number | null {

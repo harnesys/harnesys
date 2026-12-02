@@ -39,7 +39,7 @@ export class AccountsHostService implements HostServiceModule {
       status: string;
     }>;
   }> {
-    const rows = this.bindings.accountsFor(ctx.orgId, ctx.addonId, connection);
+    const rows = await this.bindings.accountsFor(ctx.orgId, ctx.addonId, connection);
     const accounts = [];
     for (const row of rows) {
       const view = await this.accounts.get(ctx.orgId, row.accountId);
@@ -66,7 +66,7 @@ export class AccountsHostService implements HostServiceModule {
       });
     }
     const accountId = resolveBoundAccountId(
-      this.bindings.accountsFor(ctx.orgId, ctx.addonId, params.connection),
+      await this.bindings.accountsFor(ctx.orgId, ctx.addonId, params.connection),
       params.accountId,
     );
     await this.accounts.report(ctx.orgId, accountId, params.code);
@@ -85,7 +85,7 @@ export class AccountsHostService implements HostServiceModule {
       credentials: Record<string, string>;
     } | null;
   }> {
-    const rows = this.bindings.accountsFor(ctx.orgId, ctx.addonId, params.connection);
+    const rows = await this.bindings.accountsFor(ctx.orgId, ctx.addonId, params.connection);
     const accountId = resolveBoundAccountId(rows, params.accountId);
     const { credentials, expiresAt, app } = await this.accounts.access(ctx.orgId, accountId);
     this.audit.append(ctx.orgId, {

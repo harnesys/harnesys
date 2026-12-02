@@ -30,7 +30,7 @@ export class DeleteThreadUseCase {
       throw new ThreadNotFoundException(request.threadId);
     }
     await this.cancelActiveRun(request.orgId, request.threadId);
-    this.disableThreadTriggers(request.orgId, request.threadId);
+    await this.disableThreadTriggers(request.orgId, request.threadId);
     await this.threads.delete(request.orgId, request.threadId);
     await this.semantic.removeThreadFacts(request.orgId, request.threadId);
     await this.storage.removeThread(this.layout.threadDir(request.orgId, request.threadId));
@@ -48,10 +48,10 @@ export class DeleteThreadUseCase {
     }
   }
 
-  private disableThreadTriggers(orgId: string, threadId: string): void {
-    for (const instance of this.triggerInstances.list(orgId)) {
+  private async disableThreadTriggers(orgId: string, threadId: string): Promise<void> {
+    for (const instance of await this.triggerInstances.list(orgId)) {
       if (triggerInstanceThreadId(instance) === threadId && instance.enabled) {
-        this.triggerInstances.update(orgId, instance.id, { enabled: false });
+        await this.triggerInstances.update(orgId, instance.id, { enabled: false });
       }
     }
   }

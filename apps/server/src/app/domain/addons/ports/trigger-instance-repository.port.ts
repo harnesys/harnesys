@@ -34,25 +34,27 @@ export interface TriggerFireCompletion {
 }
 
 export abstract class TriggerInstanceRepositoryPort {
-  abstract list(orgId: string, addonId?: string): TriggerInstanceRow[];
+  abstract list(orgId: string, addonId?: string): Promise<TriggerInstanceRow[]>;
 
-  abstract find(orgId: string, instanceId: string): TriggerInstanceRow | null;
+  abstract find(orgId: string, instanceId: string): Promise<TriggerInstanceRow | null>;
 
-  abstract create(row: TriggerInstanceRow): TriggerInstanceRow;
+  abstract create(row: TriggerInstanceRow): Promise<TriggerInstanceRow>;
 
-  abstract update(orgId: string, instanceId: string, patch: TriggerInstancePatch): void;
+  abstract update(orgId: string, instanceId: string, patch: TriggerInstancePatch): Promise<void>;
 
-  abstract remove(orgId: string, instanceId: string): void;
+  abstract remove(orgId: string, instanceId: string): Promise<void>;
 
-  abstract removeAddon(orgId: string, addonId: string): void;
+  abstract removeAddon(orgId: string, addonId: string): Promise<void>;
 
-  abstract recordFire(instanceId: string, runKey: string, firedAt: number): boolean;
+  abstract recordFire(instanceId: string, runKey: string, firedAt: number): Promise<boolean>;
 
-  completeFire(_completion: TriggerFireCompletion): void {}
-
-  listFires(_orgId: string, _instanceId?: string, _limit?: number): TriggerFireLogEntry[] {
-    return [];
+  completeFire(_completion: TriggerFireCompletion): Promise<void> {
+    return Promise.resolve();
   }
 
-  abstract cleanupFires(olderThan: number): void;
+  listFires(_orgId: string, _instanceId?: string, _limit?: number): Promise<TriggerFireLogEntry[]> {
+    return Promise.resolve([]);
+  }
+
+  abstract cleanupFires(olderThan: number): Promise<void>;
 }

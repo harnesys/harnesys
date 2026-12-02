@@ -26,14 +26,14 @@ export class RemovePackageUseCase {
     this.logger = logger.child('addons-remove-package');
   }
 
-  execute(request: RemovePackageRequest): void {
+  async execute(request: RemovePackageRequest): Promise<void> {
     const pkg = this.catalog.find(request.id, request.version);
     if (!pkg) {
       throw addonNotFound(request.id, request.version);
     }
-    const pinned = this.orgAddons
-      .listAll()
-      .some((row) => row.addonId === request.id && row.version === request.version);
+    const pinned = (await this.orgAddons.listAll()).some(
+      (row) => row.addonId === request.id && row.version === request.version,
+    );
     if (pinned) {
       throw new AddonInUseException(
         `Version ${request.id}@${request.version} is pinned by at least one organization`,

@@ -29,9 +29,13 @@ export class BindingsReaderAdapter extends BindingsReader {
     super();
   }
 
-  override accountsFor(orgId: string, addonId: string, connectionId: string): BoundAccountRef[] {
-    return this.bindings
-      .accountsFor(orgId, addonId, connectionId)
-      .map((row) => ({ accountId: row.accountId }));
+  override async accountsFor(
+    orgId: string,
+    addonId: string,
+    connectionId: string,
+  ): Promise<BoundAccountRef[]> {
+    return (await this.bindings.accountsFor(orgId, addonId, connectionId)).map((row) => ({
+      accountId: row.accountId,
+    }));
   }
 }

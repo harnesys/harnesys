@@ -14,10 +14,10 @@ export class AddonPackagePruner {
     private readonly layout: HostFsLayoutPort,
   ) {}
 
-  prune(orgIds: readonly string[]): string[] {
+  async prune(orgIds: readonly string[]): Promise<string[]> {
     const pinned = new Set<string>();
     for (const orgId of orgIds) {
-      for (const row of this.orgAddons.list(orgId)) {
+      for (const row of await this.orgAddons.list(orgId)) {
         pinned.add(`${row.addonId}@${row.version}`);
       }
     }

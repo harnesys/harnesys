@@ -7,6 +7,7 @@ import { InstanceSupervisorPort } from '../../../domain/addons/ports/instance-su
 import { JobStateRepositoryPort } from '../../../domain/addons/ports/job-state-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { AddonDataPort } from '../addon-data.port.ts';
 import { appendAudit, requireOrgAddon } from './org-addon.helpers.ts';
@@ -37,28 +38,34 @@ export class UninstallAddonUseCase {
     private readonly secrets: SecretStorePort,
     private readonly data: AddonDataPort,
     private readonly audit: AddonAuditPort,
+    private readonly transactions: OrgTransactionPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addons-uninstall');
   }
 
   async execute(request: UninstallAddonRequest): Promise<void> {
-    const row = requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
+    const row = await requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
     await this.stopInstances(request.orgId, request.addonId);
     this.registry.deactivate({
       orgId: request.orgId,
       addonId: request.addonId,
       version: row.version,
     });
-    this.triggers.removeAddon(request.orgId, request.addonId);
-    this.jobs.removeAddon(request.orgId, request.addonId);
-    this.bindings.removeAddon(request.orgId, request.addonId);
     if (request.purgeData) {
-      await this.purge(request);
-    } else {
-      this.orgAddons.setEnabled(request.orgId, request.addonId, false);
-      this.orgAddons.updateHealth(request.orgId, request.addonId, 'stopped');
+      await this.purgeSecretsAndData(request);
     }
+    await this.transactions.runInTransaction(request.orgId, async () => {
+      await this.triggers.removeAddon(request.orgId, request.addonId);
+      await this.jobs.removeAddon(request.orgId, request.addonId);
+      await this.bindings.removeAddon(request.orgId, request.addonId);
+      if (request.purgeData) {
+        await this.orgAddons.remove(request.orgId, request.addonId);
+        return;
+      }
+      await this.orgAddons.setEnabled(request.orgId, request.addonId, false);
+      await this.orgAddons.updateHealth(request.orgId, request.addonId, 'stopped');
+    });
     appendAudit(this.audit, request.orgId, request.actor, {
       action: 'addon.uninstall',
       target: `${request.addonId}@${row.version}`,
@@ -72,7 +79,7 @@ export class UninstallAddonUseCase {
   }
 
   private async stopInstances(orgId: string, addonId: string): Promise<void> {
-    for (const instance of this.triggers.list(orgId, addonId)) {
+    for (const instance of await this.triggers.list(orgId, addonId)) {
       if (!instance.enabled) {
         continue;
       }
@@ -91,7 +98,7 @@ export class UninstallAddonUseCase {
     await this.supervisor.stop(orgId, addonId, 'uninstalled');
   }
 
-  private async purge(request: UninstallAddonRequest): Promise<void> {
+  private async purgeSecretsAndData(request: UninstallAddonRequest): Promise<void> {
     const prefix = addonSecretKeyPrefix(request.orgId, request.addonId);
     const keys = await this.secrets.listKeys(request.orgId);
     for (const key of keys) {
@@ -100,6 +107,5 @@ export class UninstallAddonUseCase {
       }
     }
     this.data.removeData(request.orgId, request.addonId);
-    this.orgAddons.remove(request.orgId, request.addonId);
   }
 }

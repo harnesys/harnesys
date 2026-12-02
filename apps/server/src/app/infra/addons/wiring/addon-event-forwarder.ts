@@ -34,8 +34,8 @@ export class AddonEventForwarder {
     this.log = logger.child('addon-event-forwarder');
   }
 
-  syncOrgs(): void {
-    for (const row of this.orgAddons.listAll()) {
+  async syncOrgs(): Promise<void> {
+    for (const row of await this.orgAddons.listAll()) {
       this.ensureOrg(row.orgId);
     }
   }
@@ -44,9 +44,14 @@ export class AddonEventForwarder {
     if (this.subscriptions.has(orgId)) {
       return;
     }
-    const subscription = this.bus.subscribe(orgId, [...FORWARD_PATTERNS], (envelope) =>
-      this.forward(envelope),
-    );
+    const subscription = this.bus.subscribe(orgId, [...FORWARD_PATTERNS], (envelope) => {
+      void this.forward(envelope).catch((error: unknown) => {
+        this.log.warn(
+          { orgId, event: envelope.name, error: String(error) },
+          'addon event forward failed',
+        );
+      });
+    });
     this.subscriptions.set(orgId, subscription);
   }
 
@@ -61,7 +66,7 @@ export class AddonEventForwarder {
     this.subscriptions.clear();
   }
 
-  private forward(envelope: HostEventEnvelope): void {
+  private async forward(envelope: HostEventEnvelope): Promise<void> {
     const payload = (envelope.payload ?? {}) as Record<string, unknown>;
     const orgId = typeof payload.orgId === 'string' ? payload.orgId : envelope.orgId;
     const addonId = typeof payload.addonId === 'string' ? payload.addonId : '';
@@ -71,12 +76,12 @@ export class AddonEventForwarder {
     try {
       if (envelope.name === 'platform:config:changed') {
         const keys = Array.isArray(payload.keys) ? payload.keys.map(String) : [];
-        void this.configNotifier.notify(orgId, addonId, keys);
+        await this.configNotifier.notify(orgId, addonId, keys);
         return;
       }
       if (envelope.name === 'platform:permissions:changed') {
-        this.notify.notify(orgId, addonId, 'permissions.changed', {
-          permissions: this.permissions.effectivePermissions(orgId, addonId),
+        await this.notify.notify(orgId, addonId, 'permissions.changed', {
+          permissions: await this.permissions.effectivePermissions(orgId, addonId),
         });
       }
     } catch (error) {

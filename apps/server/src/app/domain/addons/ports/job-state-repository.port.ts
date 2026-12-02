@@ -9,13 +9,13 @@ export interface JobStateRow {
 }
 
 export abstract class JobStateRepositoryPort {
-  abstract list(orgId: string, addonId?: string): JobStateRow[];
+  abstract list(orgId: string, addonId?: string): Promise<JobStateRow[]>;
 
-  abstract listAll(): JobStateRow[];
+  abstract listAll(): Promise<JobStateRow[]>;
 
-  abstract find(orgId: string, addonId: string, jobId: string): JobStateRow | null;
+  abstract find(orgId: string, addonId: string, jobId: string): Promise<JobStateRow | null>;
 
-  abstract upsert(row: JobStateRow): void;
+  abstract upsert(row: JobStateRow): Promise<void>;
 
   abstract recordRun(
     orgId: string,
@@ -23,9 +23,14 @@ export abstract class JobStateRepositoryPort {
     jobId: string,
     ranAt: number,
     status: string | null,
-  ): void;
+  ): Promise<void>;
 
-  abstract setEnabled(orgId: string, addonId: string, jobId: string, enabled: boolean): void;
+  abstract setEnabled(
+    orgId: string,
+    addonId: string,
+    jobId: string,
+    enabled: boolean,
+  ): Promise<void>;
 
-  abstract removeAddon(orgId: string, addonId: string): void;
+  abstract removeAddon(orgId: string, addonId: string): Promise<void>;
 }

@@ -47,11 +47,11 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
   }
 
   override async execute(request: BridgeInboundRequest): Promise<BridgeInboundOutcome> {
-    if (this.isSelfEcho(request)) {
+    if (await this.isSelfEcho(request)) {
       return 'echo_suppressed';
     }
     const channel = request.message.channel;
-    const binding = this.bindings.find(
+    const binding = await this.bindings.find(
       request.orgId,
       request.addonId,
       request.transportProvider,
@@ -61,24 +61,33 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
       return await this.dispatchToThread(request, binding);
     }
     if (binding !== null) {
-      this.bindings.remove(request.orgId, request.addonId, request.transportProvider, channel);
+      await this.bindings.remove(
+        request.orgId,
+        request.addonId,
+        request.transportProvider,
+        channel,
+      );
     }
     return await this.bindAndDispatch(request);
   }
 
-  override recordOutbound(orgId: string, addonId: string, messageId: string | undefined): void {
+  override async recordOutbound(
+    orgId: string,
+    addonId: string,
+    messageId: string | undefined,
+  ): Promise<void> {
     if (messageId === undefined) {
       return;
     }
-    this.outbound.rememberOutbound(orgId, addonId, messageId);
+    await this.outbound.rememberOutbound(orgId, addonId, messageId);
   }
 
-  private isSelfEcho(request: BridgeInboundRequest): boolean {
+  private async isSelfEcho(request: BridgeInboundRequest): Promise<boolean> {
     const replyTo = request.message.replyTo;
     if (replyTo === undefined) {
       return false;
     }
-    const isSelf = this.outbound.isOutbound(request.orgId, request.addonId, replyTo);
+    const isSelf = await this.outbound.isOutbound(request.orgId, request.addonId, replyTo);
     // Domain echo contract: self-originated messages are never mirrored into the thread.
     const origin = isSelf ? connectorOrigin(request.addonId) : 'external';
     return !shouldEchoUser(origin, request.addonId);
@@ -122,7 +131,7 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
         title: `${request.transportProvider} · ${request.message.channel}`,
       },
     });
-    this.bindings.add({
+    await this.bindings.add({
       orgId: request.orgId,
       addonId: request.addonId,
       provider: request.transportProvider,
@@ -171,7 +180,7 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
       { channel: request.message.channel, text },
       opts,
     );
-    this.recordOutbound(request.orgId, request.addonId, sent.messageId);
+    await this.recordOutbound(request.orgId, request.addonId, sent.messageId);
   }
 
   private logDispatch(

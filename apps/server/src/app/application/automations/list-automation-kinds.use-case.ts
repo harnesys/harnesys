@@ -6,7 +6,7 @@ import { AutomationCatalogPort } from '../../domain/automations/automation-catal
 export class ListAutomationKindsUseCase {
   constructor(private readonly automations: AutomationCatalogPort) {}
 
-  execute(orgId: string): ListAutomationKindsResponse {
-    return { items: this.automations.kinds(orgId) };
+  async execute(orgId: string): Promise<ListAutomationKindsResponse> {
+    return { items: await this.automations.kinds(orgId) };
   }
 }

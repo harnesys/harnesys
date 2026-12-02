@@ -41,7 +41,7 @@ class FakeEventCatalog extends EventCatalogPort {
   readonly declared = new Set<string>();
   readonly enabled = new Set<string>();
 
-  override list(): EventCatalogEntry[] {
+  override async list(): Promise<EventCatalogEntry[]> {
     return [];
   }
 

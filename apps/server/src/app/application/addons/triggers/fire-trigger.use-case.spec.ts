@@ -34,7 +34,7 @@ function instanceRow(id: string, triggerId = 'feed') {
 
 function build(limits?: Record<string, number>, target?: Record<string, unknown>) {
   const triggers = new InMemoryTriggers();
-  triggers.create({
+  void triggers.create({
     ...instanceRow('inst1'),
     ...(target === undefined ? {} : { targetJson: JSON.stringify(target) }),
   });
@@ -107,7 +107,7 @@ describe('FireTriggerUseCase', () => {
 
   test('suppresses disabled instance without dispatch', async () => {
     const { useCase, dispatch, triggers } = build();
-    triggers.update('org1', 'inst1', { enabled: false });
+    await triggers.update('org1', 'inst1', { enabled: false });
     const result = await fire(useCase, 'k1');
     expect(result.outcome).toBe('suppressed');
     expect(dispatch.calls).toHaveLength(0);
@@ -148,7 +148,7 @@ describe('FireTriggerUseCase', () => {
 
   test('suppresses instance without thread target', async () => {
     const triggers = new InMemoryTriggers();
-    triggers.create({ ...instanceRow('inst1'), targetJson: '{}' });
+    void triggers.create({ ...instanceRow('inst1'), targetJson: '{}' });
     const registry = new FakeRegistry();
     const useCase = new FireTriggerUseCase(
       triggers,

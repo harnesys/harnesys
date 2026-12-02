@@ -161,16 +161,17 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
     state: 'stopped' | 'running' | 'failed' | 'quarantined',
     lastError?: string | null,
   ): void {
-    this.repository.updateHealth(orgId, addonId, state, lastError ?? null);
+    void this.repository.updateHealth(orgId, addonId, state, lastError ?? null).catch((error) => {
+      this.log.warn({ orgId, addonId, error: String(error) }, 'health mirror write failed');
+    });
   }
-
   private async startInstance(
     orgId: string,
     addonId: string,
     reason: string,
   ): Promise<InstanceSnapshot> {
-    const record = this.registry.ensure(orgId, addonId, this.resolveVersion(orgId, addonId));
-    const target = this.buildTarget(orgId, addonId);
+    const record = this.registry.ensure(orgId, addonId, await this.resolveVersion(orgId, addonId));
+    const target = await this.buildTarget(orgId, addonId);
     this.ensureSchema(orgId, addonId, target);
     const generation = record.generation + 1;
     this.registry.update(orgId, addonId, { generation, state: 'starting', lastError: undefined });
@@ -284,7 +285,7 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
       this.quarantine(orgId, addonId, record?.restarts ?? 0);
       return;
     }
-    this.restarts.scheduleRestart(orgId, addonId, reason);
+    await this.restarts.scheduleRestart(orgId, addonId, reason);
   }
 
   private quarantine(orgId: string, addonId: string, restarts: number): void {
@@ -310,11 +311,11 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
     }
   }
 
-  private resolveVersion(orgId: string, addonId: string): string {
+  private resolveVersion(orgId: string, addonId: string): Promise<string> {
     return resolvePinnedVersion(this.targetDeps, orgId, addonId);
   }
 
-  private buildTarget(orgId: string, addonId: string): LaunchTarget {
+  private buildTarget(orgId: string, addonId: string): Promise<LaunchTarget> {
     return buildLaunchTarget(this.targetDeps, orgId, addonId);
   }
 

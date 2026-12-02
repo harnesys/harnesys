@@ -1,122 +1,146 @@
-import type { Database } from 'bun:sqlite';
+import type { Selectable } from 'kysely';
 import type {
   OrgAddonHealth,
   OrgAddonRow,
 } from '../../domain/addons/ports/org-addon-repository.port.ts';
+import type { OrgAddonsTable } from '../persistence/schema/org-db.addons.ts';
+import type { OrgExecutor } from './org-executor.ts';
 
-interface OrgAddonsRecord {
-  org_id: string;
-  addon_id: string;
-  version: string;
-  enabled: number;
-  grants_json: string;
-  grants_digest: string;
-  config_json: string;
-  health: string;
-  last_error: string | null;
-  created_at: string;
-  updated_at: string;
-}
+type OrgAddonsRecord = Selectable<OrgAddonsTable>;
 
 export class OrgAddonStore {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: OrgExecutor) {}
 
-  list(orgId: string): OrgAddonRow[] {
-    return (
-      this.db
-        .query('SELECT * FROM org_addons WHERE org_id = ? ORDER BY addon_id')
-        .all(orgId) as OrgAddonsRecord[]
-    ).map(toRow);
+  async list(orgId: string): Promise<OrgAddonRow[]> {
+    const records = await this.db
+      .selectFrom('org_addons')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .orderBy('addon_id')
+      .execute();
+    return records.map(toRow);
   }
 
-  listAll(): OrgAddonRow[] {
-    return (
-      this.db.query('SELECT * FROM org_addons ORDER BY org_id, addon_id').all() as OrgAddonsRecord[]
-    ).map(toRow);
+  async listAll(orgId: string): Promise<OrgAddonRow[]> {
+    const records = await this.db
+      .selectFrom('org_addons')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .orderBy('addon_id')
+      .execute();
+    return records.map(toRow);
   }
 
-  find(orgId: string, addonId: string): OrgAddonRow | null {
-    const row = this.db
-      .query('SELECT * FROM org_addons WHERE org_id = ? AND addon_id = ?')
-      .get(orgId, addonId) as OrgAddonsRecord | null;
-    return row ? toRow(row) : null;
+  async find(orgId: string, addonId: string): Promise<OrgAddonRow | null> {
+    const record = await this.db
+      .selectFrom('org_addons')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .executeTakeFirst();
+    return record === undefined ? null : toRow(record);
   }
 
-  upsert(row: OrgAddonRow): void {
-    this.db
-      .query(
-        `INSERT INTO org_addons
-           (org_id, addon_id, version, enabled, grants_json, grants_digest, config_json,
-            health, last_error, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (org_id, addon_id) DO UPDATE SET
-           version = excluded.version,
-           enabled = excluded.enabled,
-           grants_json = excluded.grants_json,
-           grants_digest = excluded.grants_digest,
-           config_json = excluded.config_json,
-           health = excluded.health,
-           last_error = excluded.last_error,
-           updated_at = excluded.updated_at`,
+  async findForUpdate(orgId: string, addonId: string, lock: boolean): Promise<OrgAddonRow | null> {
+    let query = this.db
+      .selectFrom('org_addons')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId);
+    if (lock) {
+      query = query.forUpdate();
+    }
+    const record = await query.executeTakeFirst();
+    return record === undefined ? null : toRow(record);
+  }
+
+  async upsert(row: OrgAddonRow): Promise<void> {
+    await this.db
+      .insertInto('org_addons')
+      .values({
+        org_id: row.orgId,
+        addon_id: row.addonId,
+        version: row.version,
+        enabled: row.enabled ? 1 : 0,
+        grants_json: row.grantsJson,
+        grants_digest: row.grantsDigest,
+        config_json: row.configJson,
+        health: row.health,
+        last_error: row.lastError,
+        created_at: row.createdAt,
+        updated_at: row.updatedAt,
+      })
+      .onConflict((oc) =>
+        oc.columns(['org_id', 'addon_id']).doUpdateSet((eb) => ({
+          version: eb.ref('excluded.version'),
+          enabled: eb.ref('excluded.enabled'),
+          grants_json: eb.ref('excluded.grants_json'),
+          grants_digest: eb.ref('excluded.grants_digest'),
+          config_json: eb.ref('excluded.config_json'),
+          health: eb.ref('excluded.health'),
+          last_error: eb.ref('excluded.last_error'),
+          updated_at: eb.ref('excluded.updated_at'),
+        })),
       )
-      .run(
-        row.orgId,
-        row.addonId,
-        row.version,
-        row.enabled ? 1 : 0,
-        row.grantsJson,
-        row.grantsDigest,
-        row.configJson,
-        row.health,
-        row.lastError,
-        row.createdAt,
-        row.updatedAt,
-      );
+      .execute();
   }
 
-  setEnabled(orgId: string, addonId: string, enabled: boolean): void {
-    this.db
-      .query(
-        `UPDATE org_addons SET enabled = ?, updated_at = ?
-         WHERE org_id = ? AND addon_id = ?`,
-      )
-      .run(enabled ? 1 : 0, new Date().toISOString(), orgId, addonId);
+  async setEnabled(orgId: string, addonId: string, enabled: boolean): Promise<void> {
+    await this.db
+      .updateTable('org_addons')
+      .set({ enabled: enabled ? 1 : 0, updated_at: new Date().toISOString() })
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 
-  updateGrants(orgId: string, addonId: string, grantsJson: string, grantsDigest: string): void {
-    this.db
-      .query(
-        `UPDATE org_addons SET grants_json = ?, grants_digest = ?, updated_at = ?
-         WHERE org_id = ? AND addon_id = ?`,
-      )
-      .run(grantsJson, grantsDigest, new Date().toISOString(), orgId, addonId);
+  async updateGrants(
+    orgId: string,
+    addonId: string,
+    grantsJson: string,
+    grantsDigest: string,
+  ): Promise<void> {
+    await this.db
+      .updateTable('org_addons')
+      .set({
+        grants_json: grantsJson,
+        grants_digest: grantsDigest,
+        updated_at: new Date().toISOString(),
+      })
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 
-  updateConfig(orgId: string, addonId: string, configJson: string): void {
-    this.db
-      .query(
-        `UPDATE org_addons SET config_json = ?, updated_at = ?
-         WHERE org_id = ? AND addon_id = ?`,
-      )
-      .run(configJson, new Date().toISOString(), orgId, addonId);
+  async updateConfig(orgId: string, addonId: string, configJson: string): Promise<void> {
+    await this.db
+      .updateTable('org_addons')
+      .set({ config_json: configJson, updated_at: new Date().toISOString() })
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 
-  updateHealth(
+  async updateHealth(
     orgId: string,
     addonId: string,
     health: OrgAddonHealth,
     lastError?: string | null,
-  ): void {
-    this.db
-      .query(
-        `UPDATE org_addons SET health = ?, last_error = ?, updated_at = ?
-         WHERE org_id = ? AND addon_id = ?`,
-      )
-      .run(health, lastError ?? null, new Date().toISOString(), orgId, addonId);
+  ): Promise<void> {
+    await this.db
+      .updateTable('org_addons')
+      .set({ health, last_error: lastError ?? null, updated_at: new Date().toISOString() })
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 
-  remove(orgId: string, addonId: string): void {
-    this.db.query('DELETE FROM org_addons WHERE org_id = ? AND addon_id = ?').run(orgId, addonId);
+  async remove(orgId: string, addonId: string): Promise<void> {
+    await this.db
+      .deleteFrom('org_addons')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 }
 

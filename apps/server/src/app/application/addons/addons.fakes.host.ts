@@ -300,7 +300,7 @@ export class FakeNotificationDispatch extends NotificationDispatchPort {
 export class FakeChannelCatalog extends NotificationChannelCatalogPort {
   items: NotificationChannelDescriptor[] = [inboxDescriptor()];
 
-  override channels(_orgId: string): NotificationChannelDescriptor[] {
+  override async channels(_orgId: string): Promise<NotificationChannelDescriptor[]> {
     return this.items;
   }
 }

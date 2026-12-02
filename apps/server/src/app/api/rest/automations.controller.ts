@@ -13,12 +13,12 @@ export class AutomationsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): ListAutomationsResponse {
-    return this.listAutomations.execute({ orgId });
+  async list(@Param('orgId') orgId: string): Promise<ListAutomationsResponse> {
+    return await this.listAutomations.execute({ orgId });
   }
 
   @Get('kinds')
-  kinds(@Param('orgId') orgId: string): ListAutomationKindsResponse {
-    return this.listAutomationKinds.execute(orgId);
+  async kinds(@Param('orgId') orgId: string): Promise<ListAutomationKindsResponse> {
+    return await this.listAutomationKinds.execute(orgId);
   }
 }

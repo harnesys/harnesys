@@ -13,15 +13,20 @@ export abstract class AddonTransportBindingRepositoryPort {
     addonId: string,
     provider: string,
     externalChatId: string,
-  ): AddonTransportBindingRow | null;
+  ): Promise<AddonTransportBindingRow | null>;
 
-  abstract findByThread(orgId: string, threadId: string): AddonTransportBindingRow[];
+  abstract findByThread(orgId: string, threadId: string): Promise<AddonTransportBindingRow[]>;
 
-  abstract listByAddon(orgId: string, addonId: string): AddonTransportBindingRow[];
+  abstract listByAddon(orgId: string, addonId: string): Promise<AddonTransportBindingRow[]>;
 
-  abstract add(row: AddonTransportBindingRow): void;
+  abstract add(row: AddonTransportBindingRow): Promise<void>;
 
-  abstract remove(orgId: string, addonId: string, provider: string, externalChatId: string): void;
+  abstract remove(
+    orgId: string,
+    addonId: string,
+    provider: string,
+    externalChatId: string,
+  ): Promise<void>;
 
-  abstract removeAddon(orgId: string, addonId: string): void;
+  abstract removeAddon(orgId: string, addonId: string): Promise<void>;
 }

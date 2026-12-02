@@ -6,8 +6,9 @@ import { AddonAuditPort } from '../../../domain/addons/ports/audit.port.ts';
 import type { OrgAddonRow } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { EventBusPort } from '../../../domain/events/event-bus.port.ts';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
-import { appendAudit, jsonOf, requireOrgAddon, requirePackage } from './org-addon.helpers.ts';
+import { appendAudit, jsonOf, requireOrgAddonRow, requirePackage } from './org-addon.helpers.ts';
 import { addonSecretKeyPrefix } from './uninstall.use-case.ts';
 
 export interface SetConfigRequest {
@@ -28,25 +29,38 @@ export class SetConfigUseCase {
     private readonly secrets: SecretStorePort,
     private readonly events: EventBusPort,
     private readonly audit: AddonAuditPort,
+    private readonly transactions: OrgTransactionPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addons-set-config');
   }
 
   async execute(request: SetConfigRequest): Promise<OrgAddonRow> {
-    const row = requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
-    const pkg = requirePackage(this.catalog, request.addonId, row.version);
-    const secretKeys = this.secretKeysOf(pkg.manifest);
-    const config: JsonObject = jsonOf(row.configJson);
-    const prefix = addonSecretKeyPrefix(request.orgId, request.addonId);
-    for (const [key, value] of Object.entries(request.values)) {
-      if (secretKeys.has(key)) {
-        await this.secrets.set(request.orgId, `${prefix}${key}`, String(value));
-        continue;
+    const valuesSecrets: Array<{ key: string; value: string }> = [];
+    const updated = await this.transactions.runInTransaction(request.orgId, async () => {
+      const row = requireOrgAddonRow(
+        await this.orgAddons.findForUpdate(request.orgId, request.addonId),
+        request.addonId,
+      );
+      const pkg = requirePackage(this.catalog, request.addonId, row.version);
+      const secretKeys = this.secretKeysOf(pkg.manifest);
+      const config: JsonObject = jsonOf(row.configJson);
+      for (const [key, value] of Object.entries(request.values)) {
+        if (secretKeys.has(key)) {
+          valuesSecrets.push({ key, value: String(value) });
+          continue;
+        }
+        config[key] = value;
       }
-      config[key] = value;
+      const configJson = JSON.stringify(config);
+      const updatedAt = new Date().toISOString();
+      await this.orgAddons.updateConfig(request.orgId, request.addonId, configJson);
+      return { ...row, configJson, updatedAt };
+    });
+    const prefix = addonSecretKeyPrefix(request.orgId, request.addonId);
+    for (const secret of valuesSecrets) {
+      await this.secrets.set(request.orgId, `${prefix}${secret.key}`, secret.value);
     }
-    this.orgAddons.updateConfig(request.orgId, request.addonId, JSON.stringify(config));
     for (const [key, value] of Object.entries(request.secrets ?? {})) {
       if (value === null) {
         await this.secrets.delete(request.orgId, `${prefix}${key}`);
@@ -62,7 +76,7 @@ export class SetConfigUseCase {
     });
     appendAudit(this.audit, request.orgId, request.actor, {
       action: 'addon.set_config',
-      target: `${request.addonId}@${row.version}`,
+      target: `${request.addonId}@${updated.version}`,
       outcome: 'ok',
       details: { keys: touchedKeys },
     });
@@ -70,7 +84,7 @@ export class SetConfigUseCase {
       { orgId: request.orgId, addonId: request.addonId, keys: touchedKeys.length },
       'config updated',
     );
-    return { ...row, configJson: JSON.stringify(config), updatedAt: new Date().toISOString() };
+    return updated;
   }
 
   private secretKeysOf(manifest: AddonManifestLike): Set<string> {

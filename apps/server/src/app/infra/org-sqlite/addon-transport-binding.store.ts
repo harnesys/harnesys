@@ -1,75 +1,91 @@
-import type { Database } from 'bun:sqlite';
+import type { Selectable } from 'kysely';
 import type { AddonTransportBindingRow } from '../../domain/addons/ports/transport-binding-repository.port.ts';
+import type { AddonTransportBindingsTable } from '../persistence/schema/org-db.addons.ts';
+import type { OrgExecutor } from './org-executor.ts';
 
-interface AddonTransportBindingRecord {
-  org_id: string;
-  addon_id: string;
-  provider: string;
-  external_chat_id: string;
-  thread_id: string;
-  created_at: string;
-}
+type AddonTransportBindingRecord = Selectable<AddonTransportBindingsTable>;
 
 export class AddonTransportBindingStore {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: OrgExecutor) {}
 
-  find(
+  async find(
     orgId: string,
     addonId: string,
     provider: string,
     externalChatId: string,
-  ): AddonTransportBindingRow | null {
-    const row = this.db
-      .query(
-        `SELECT * FROM addon_transport_bindings
-         WHERE org_id = ? AND addon_id = ? AND provider = ? AND external_chat_id = ?`,
-      )
-      .get(orgId, addonId, provider, externalChatId) as AddonTransportBindingRecord | null;
-    return row ? toRow(row) : null;
+  ): Promise<AddonTransportBindingRow | null> {
+    const row = await this.db
+      .selectFrom('addon_transport_bindings')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('provider', '=', provider)
+      .where('external_chat_id', '=', externalChatId)
+      .executeTakeFirst();
+    return row === undefined ? null : toRow(row);
   }
 
-  findByThread(orgId: string, threadId: string): AddonTransportBindingRow[] {
-    const rows = this.db
-      .query('SELECT * FROM addon_transport_bindings WHERE org_id = ? AND thread_id = ?')
-      .all(orgId, threadId) as AddonTransportBindingRecord[];
+  async findByThread(orgId: string, threadId: string): Promise<AddonTransportBindingRow[]> {
+    const rows = await this.db
+      .selectFrom('addon_transport_bindings')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .execute();
     return rows.map(toRow);
   }
 
-  listByAddon(orgId: string, addonId: string): AddonTransportBindingRow[] {
-    const rows = this.db
-      .query(
-        `SELECT * FROM addon_transport_bindings
-         WHERE org_id = ? AND addon_id = ? ORDER BY created_at ASC`,
-      )
-      .all(orgId, addonId) as AddonTransportBindingRecord[];
+  async listByAddon(orgId: string, addonId: string): Promise<AddonTransportBindingRow[]> {
+    const rows = await this.db
+      .selectFrom('addon_transport_bindings')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .orderBy('created_at', 'asc')
+      .execute();
     return rows.map(toRow);
   }
 
-  add(row: AddonTransportBindingRow): void {
-    this.db
-      .query(
-        `INSERT INTO addon_transport_bindings
-           (org_id, addon_id, provider, external_chat_id, thread_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (org_id, addon_id, provider, external_chat_id) DO UPDATE SET
-           thread_id = excluded.thread_id`,
+  async add(row: AddonTransportBindingRow): Promise<void> {
+    await this.db
+      .insertInto('addon_transport_bindings')
+      .values({
+        org_id: row.orgId,
+        addon_id: row.addonId,
+        provider: row.provider,
+        external_chat_id: row.externalChatId,
+        thread_id: row.threadId,
+        created_at: row.createdAt,
+      })
+      .onConflict((oc) =>
+        oc
+          .columns(['org_id', 'addon_id', 'provider', 'external_chat_id'])
+          .doUpdateSet({ thread_id: row.threadId }),
       )
-      .run(row.orgId, row.addonId, row.provider, row.externalChatId, row.threadId, row.createdAt);
+      .execute();
   }
 
-  remove(orgId: string, addonId: string, provider: string, externalChatId: string): void {
-    this.db
-      .query(
-        `DELETE FROM addon_transport_bindings
-         WHERE org_id = ? AND addon_id = ? AND provider = ? AND external_chat_id = ?`,
-      )
-      .run(orgId, addonId, provider, externalChatId);
+  async remove(
+    orgId: string,
+    addonId: string,
+    provider: string,
+    externalChatId: string,
+  ): Promise<void> {
+    await this.db
+      .deleteFrom('addon_transport_bindings')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('provider', '=', provider)
+      .where('external_chat_id', '=', externalChatId)
+      .execute();
   }
 
-  removeAddon(orgId: string, addonId: string): void {
-    this.db
-      .query('DELETE FROM addon_transport_bindings WHERE org_id = ? AND addon_id = ?')
-      .run(orgId, addonId);
+  async removeAddon(orgId: string, addonId: string): Promise<void> {
+    await this.db
+      .deleteFrom('addon_transport_bindings')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 }
 

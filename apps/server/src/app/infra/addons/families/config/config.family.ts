@@ -65,8 +65,8 @@ export class AddonConfigReadModel {
     return this.store.fieldSpecs(orgId, addonId);
   }
 
-  values(orgId: string, addonId: string): Record<string, FieldValue> {
-    const row = this.orgAddons.find(orgId, addonId);
+  async values(orgId: string, addonId: string): Promise<Record<string, FieldValue>> {
+    const row = await this.orgAddons.find(orgId, addonId);
     let stored: Record<string, unknown> = {};
     if (row !== null) {
       try {

@@ -58,20 +58,20 @@ export class AddonsOrgSourcesController {
     @Param('addonId') addonId: string,
   ): Promise<{ kinds: AddonSourceKindResponse[] }> {
     const attached = await this.listSources.execute({ orgId, addonId });
-    const kinds = this.kinds
-      .list(orgId)
-      .filter((kind) => kind.addonId === addonId)
-      .map((kind) => ({
+    const kinds: AddonSourceKindResponse[] = [];
+    for (const kind of this.kinds.list(orgId).filter((entry) => entry.addonId === addonId)) {
+      const accountIds =
+        kind.connection === undefined
+          ? []
+          : (await this.accountBindings.accountsFor(orgId, addonId, kind.connection)).map(
+              (row) => row.accountId,
+            );
+      kinds.push({
         id: kind.id,
         title: kind.title,
         ...(kind.connection === undefined ? {} : { connection: kind.connection }),
         mount: kind.mount,
-        accountIds:
-          kind.connection === undefined
-            ? []
-            : this.accountBindings
-                .accountsFor(orgId, addonId, kind.connection)
-                .map((row) => row.accountId),
+        accountIds,
         attached: attached.filter(
           (source) =>
             source.distribution.kind === 'addon-cloud' &&
@@ -82,7 +82,8 @@ export class AddonsOrgSourcesController {
           : { supportsRootMount: kind.supportsRootMount }),
         ...(kind.supportsSearch === undefined ? {} : { supportsSearch: kind.supportsSearch }),
         ...(kind.rootTitle === undefined ? {} : { rootTitle: kind.rootTitle }),
-      }));
+      });
+    }
     return { kinds };
   }
 
@@ -149,13 +150,13 @@ export class AddonsOrgSourcesController {
   }
 
   @Post('sources/:sourceId/refresh')
-  refresh(
+  async refresh(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
     @Param('sourceId') sourceId: string,
     @SurfaceHostIdHeader() surfaceHostId: string | null,
   ): Promise<{ source: Source; state: string; conflicts: string[] }> {
-    const record = this.orgAddons.find(orgId, addonId);
+    const record = await this.orgAddons.find(orgId, addonId);
     if (!record) {
       throw new AddonException('not_found', 404, `add-on ${addonId} is not enabled`);
     }

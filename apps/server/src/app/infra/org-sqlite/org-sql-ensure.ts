@@ -65,11 +65,7 @@ import {
   migrateThreadsInheritedEventCount,
   migrateUsageTable,
 } from './org-sql.ts';
-import {
-  ensureAddonsPlatformSchema,
-  migrateTriggerFireJournalColumns,
-  migrateTriggerInstructionsColumn,
-} from './org-sql-addons-platform.ts';
+import { ensureAddonsPlatformSchema } from './org-sql-addons-platform.ts';
 import { ensureAppsSchema } from './org-sql-apps.ts';
 import {
   CREATE_DASHBOARDS_SQL,
@@ -235,11 +231,7 @@ export function ensureOrgSchema(
   migrateModePresetToolColumns(exec, all);
   exec(CREATE_PLUGINS_SQL);
   exec(CREATE_ADDONS_SQL);
-  ensureAddonsPlatformSchema(exec);
-  if (all) {
-    migrateTriggerInstructionsColumn(exec, all);
-    migrateTriggerFireJournalColumns(exec, all);
-  }
+  ensureAddonsPlatformSchema(exec, all);
   ensureKnowledgeSchema(exec, all);
   ensureKnowledgeFts(exec);
   exec(CREATE_THREADS_SQL);

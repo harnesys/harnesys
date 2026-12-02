@@ -151,7 +151,7 @@ export class AddonConfigReadAdapter extends AddonConfigReadPort {
     super();
   }
 
-  override values(orgId: string, addonId: string): Record<string, unknown> {
-    return this.readModel.values(orgId, addonId);
+  override async values(orgId: string, addonId: string): Promise<Record<string, unknown>> {
+    return await this.readModel.values(orgId, addonId);
   }
 }

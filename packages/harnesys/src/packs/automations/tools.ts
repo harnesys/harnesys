@@ -87,7 +87,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
       execute: (raw) =>
         runGuard(async () => {
           const addonId = (raw as { addonId?: string }).addonId;
-          const items = deps.automations.listKinds(deps.resolveScope().orgId);
+          const items = await deps.automations.listKinds(deps.resolveScope().orgId);
           return {
             items: addonId === undefined ? items : items.filter((k) => k.addonId === addonId),
           };
@@ -99,7 +99,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
         'List trigger instances in the organization: instanceId, addonId, kind, label, enabled, instructions, config and target (thread, agent, workspace, scripts).',
       input: { type: 'object' },
       execute: () =>
-        runGuard(async () => ({ items: deps.automations.list(deps.resolveScope().orgId) })),
+        runGuard(async () => ({ items: await deps.automations.list(deps.resolveScope().orgId) })),
     }),
     tool('automation_get', {
       group: 'automations',
@@ -114,7 +114,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
       execute: (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          const instance = deps.automations.get(
+          const instance = await deps.automations.get(
             scope.orgId,
             (raw as { instanceId: string }).instanceId,
           );

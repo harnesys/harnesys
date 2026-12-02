@@ -65,7 +65,7 @@ export class FireTriggerUseCase {
   }
 
   async execute(input: FireTriggerInput): Promise<FireTriggerResult> {
-    const instance = this.triggers.find(input.orgId, input.instanceId);
+    const instance = await this.triggers.find(input.orgId, input.instanceId);
     if (!instance) {
       throw new AddonException('not_found', 404, `Trigger instance not found: ${input.instanceId}`);
     }
@@ -80,12 +80,12 @@ export class FireTriggerUseCase {
       return this.refused(input, 'disabled');
     }
     const now = Date.now();
-    if (!this.triggers.recordFire(input.instanceId, input.runKey, now)) {
+    if (!(await this.triggers.recordFire(input.instanceId, input.runKey, now))) {
       return this.refused(input, 'dedup');
     }
     const limits = this.limitsOf(input.orgId, instance);
     if (!this.tracker.allow(input.instanceId, limits, now)) {
-      return this.suppressed(input, 'limits');
+      return await this.suppressed(input, 'limits');
     }
     const notifyTarget = notifyTargetOf(instance);
     if (notifyTarget !== null) {
@@ -93,7 +93,7 @@ export class FireTriggerUseCase {
     }
     const target = fireTargetOf(instance);
     if (!target.threadId) {
-      return this.suppressed(input, 'no_target');
+      return await this.suppressed(input, 'no_target');
     }
     if (target.workspace !== undefined) {
       await this.applyWorkspace(input.orgId, target.threadId, target.workspace);
@@ -119,12 +119,12 @@ export class FireTriggerUseCase {
     const { input } = context;
     const pre = await this.runPreScript(context);
     if (pre.blocked !== undefined) {
-      return this.suppressed(input, pre.blocked);
+      return await this.suppressed(input, pre.blocked);
     }
     const text = fireTaskText(input, context.instance, context.firedAt, pre.note);
     const { outcome, runId } = await this.dispatchAgent(context, text, pre.cwd);
     await this.schedulePost(context, runId, pre.cwd);
-    return this.finish(input, outcome, runId);
+    return await this.finish(input, outcome, runId);
   }
 
   private async fireScriptRun(
@@ -133,7 +133,7 @@ export class FireTriggerUseCase {
   ): Promise<FireTriggerResult> {
     const { input, instance, scripts } = context;
     if (scripts?.pre === undefined) {
-      return this.suppressed(input, 'no-scripts');
+      return await this.suppressed(input, 'no-scripts');
     }
     const scriptContext = scriptContextOf(context);
     const job = await this.scripts.runJob({
@@ -144,19 +144,19 @@ export class FireTriggerUseCase {
     });
     if (job.decision.kind === 'quiet') {
       if (scripts.post !== undefined) {
-        this.scripts.runPostNow({
+        await this.scripts.runPostNow({
           context: scriptContext,
           post: scripts.post,
           cwd: job.cwd,
           runStatus: job.decision.runStatus,
         });
       }
-      return this.finish(input, 'script-only');
+      return await this.finish(input, 'script-only');
     }
     const text = fireTaskText(input, instance, context.firedAt, job.decision.note);
     const { outcome, runId } = await this.dispatchAgent(context, text, job.cwd);
     await this.schedulePost(context, runId, job.cwd);
-    return this.finish(input, outcome, runId);
+    return await this.finish(input, outcome, runId);
   }
 
   private async fireNotify(
@@ -178,7 +178,7 @@ export class FireTriggerUseCase {
         occurredAt: new Date(now).toISOString(),
       },
     });
-    return this.finish(input, outcome);
+    return await this.finish(input, outcome);
   }
 
   private async dispatchAgent(
@@ -222,7 +222,7 @@ export class FireTriggerUseCase {
     if (context.scripts?.post !== undefined && itemId !== undefined) {
       const postCwd =
         cwd ?? (await this.scripts.resolveCwd({ orgId: input.orgId, threadId: context.threadId }));
-      this.scripts.registerDeferredPost({
+      await this.scripts.registerDeferredPost({
         itemId,
         context: scriptContextOf(context),
         post: context.scripts.post,
@@ -232,12 +232,12 @@ export class FireTriggerUseCase {
     return { outcome: 'queued', runId: null };
   }
 
-  private finish(
+  private async finish(
     input: FireTriggerInput,
     outcome: TriggerFireOutcomeCode,
     runId?: string | null,
-  ): FireTriggerResult {
-    this.triggers.completeFire({
+  ): Promise<FireTriggerResult> {
+    await this.triggers.completeFire({
       orgId: input.orgId,
       instanceId: input.instanceId,
       runKey: input.runKey,
@@ -284,7 +284,7 @@ export class FireTriggerUseCase {
     }
     const postCwd =
       cwd ?? (await this.scripts.resolveCwd({ orgId: input.orgId, threadId: context.threadId }));
-    this.scripts.registerPost({
+    await this.scripts.registerPost({
       context: scriptContextOf(context),
       post: scripts.post,
       runId,
@@ -292,8 +292,8 @@ export class FireTriggerUseCase {
     });
   }
 
-  private suppressed(input: FireTriggerInput, reason: string): FireTriggerResult {
-    this.triggers.completeFire({
+  private async suppressed(input: FireTriggerInput, reason: string): Promise<FireTriggerResult> {
+    await this.triggers.completeFire({
       orgId: input.orgId,
       instanceId: input.instanceId,
       runKey: input.runKey,

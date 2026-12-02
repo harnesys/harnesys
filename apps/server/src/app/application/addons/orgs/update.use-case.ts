@@ -51,7 +51,7 @@ export class UpdateAddonUseCase {
   }
 
   async execute(request: UpdateAddonRequest): Promise<OrgAddonRow> {
-    const row = requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
+    const row = await requireOrgAddon(this.orgAddons, request.orgId, request.addonId);
     if (row.version === request.version) {
       return row;
     }
@@ -85,13 +85,13 @@ export class UpdateAddonUseCase {
         { orgId: request.orgId, pkg: next, fromVersion: row.version },
       );
     } catch (error) {
-      this.rollbackPin(request, row, error);
+      await this.rollbackPin(request, row, error);
       throw error;
     }
     try {
       this.registry.swap(oldOwner, newOwner, next.manifest);
     } catch (error) {
-      this.rollbackPin(request, row, error);
+      await this.rollbackPin(request, row, error);
       throw error;
     }
     const grants = request.grants ? [...request.grants] : grantsOfRow(row);
@@ -104,7 +104,7 @@ export class UpdateAddonUseCase {
       lastError: null,
       updatedAt: new Date().toISOString(),
     };
-    this.orgAddons.upsert(updated);
+    await this.orgAddons.upsert(updated);
     if (wasRunning) {
       try {
         await this.supervisor.ensureRunning(request.orgId, request.addonId, 'update');
@@ -126,9 +126,13 @@ export class UpdateAddonUseCase {
     return updated;
   }
 
-  private rollbackPin(request: UpdateAddonRequest, row: OrgAddonRow, cause: unknown): void {
+  private async rollbackPin(
+    request: UpdateAddonRequest,
+    row: OrgAddonRow,
+    cause: unknown,
+  ): Promise<void> {
     const message = cause instanceof Error ? cause.message : String(cause);
-    this.orgAddons.upsert({
+    await this.orgAddons.upsert({
       ...row,
       health: 'failed',
       lastError: `update to ${request.version} failed, rolled back: ${message}`,
@@ -170,7 +174,7 @@ export class UpdateAddonUseCase {
         'previous version cannot be restored: its package is no longer installed',
       );
     }
-    this.orgAddons.upsert({
+    await this.orgAddons.upsert({
       ...row,
       health: 'failed',
       lastError: `update to ${request.version} failed, rolled back: ${message}`,

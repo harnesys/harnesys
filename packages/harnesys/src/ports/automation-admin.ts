@@ -71,11 +71,11 @@ export interface AutomationFiresInput {
 }
 
 export abstract class AutomationAdminPort {
-  abstract listKinds(orgId: string): AutomationTriggerKind[];
+  abstract listKinds(orgId: string): Promise<AutomationTriggerKind[]>;
 
-  abstract list(orgId: string): AutomationInstance[];
+  abstract list(orgId: string): Promise<AutomationInstance[]>;
 
-  abstract get(orgId: string, instanceId: string): AutomationInstance | null;
+  abstract get(orgId: string, instanceId: string): Promise<AutomationInstance | null>;
 
   abstract create(orgId: string, input: AutomationCreateInput): Promise<AutomationInstance>;
 
@@ -92,7 +92,11 @@ export abstract class AutomationAdminPort {
     input?: Record<string, unknown>,
   ): Promise<unknown>;
 
-  abstract scriptRuns(orgId: string, instanceId: string, limit: number): TriggerScriptRunList;
+  abstract scriptRuns(
+    orgId: string,
+    instanceId: string,
+    limit: number,
+  ): Promise<TriggerScriptRunList>;
 
   abstract testScript(
     orgId: string,

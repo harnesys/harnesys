@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { AddonDataPort } from '../addon-data.port.ts';
+import { FakeTransactions, InMemoryJobs } from '../addons.fakes.stores.ts';
 import {
   FakeAddonData,
   FakeAudit,
@@ -7,7 +8,6 @@ import {
   FakeSecrets,
   FakeSupervisor,
   InMemoryBindings,
-  InMemoryJobs,
   InMemoryOrgAddons,
   InMemoryTriggers,
   NoopCalls,
@@ -38,9 +38,10 @@ function build() {
     secrets,
     data as AddonDataPort,
     new FakeAudit(),
+    new FakeTransactions(),
     new NullLogger(),
   );
-  orgAddons.upsert({
+  void orgAddons.upsert({
     orgId: 'org1',
     addonId: 'acme.tool',
     version: '1.0.0',
@@ -53,7 +54,7 @@ function build() {
     createdAt: 't0',
     updatedAt: 't0',
   });
-  triggers.create({
+  void triggers.create({
     id: 'inst1',
     orgId: 'org1',
     addonId: 'acme.tool',
@@ -67,7 +68,7 @@ function build() {
     createdAt: 't0',
     updatedAt: 't0',
   });
-  jobs.upsert({
+  void jobs.upsert({
     orgId: 'org1',
     addonId: 'acme.tool',
     jobId: 'sync',
@@ -76,7 +77,7 @@ function build() {
     lastStatus: null,
     enabled: true,
   });
-  bindings.add({
+  void bindings.add({
     orgId: 'org1',
     addonId: 'acme.tool',
     connectionId: 'main',
@@ -108,12 +109,12 @@ describe('UninstallAddonUseCase', () => {
       purgeData: false,
       actor: ACTOR,
     });
-    const row = ctx.orgAddons.find('org1', 'acme.tool');
+    const row = await ctx.orgAddons.find('org1', 'acme.tool');
     expect(row?.enabled).toBe(false);
     expect(row?.configJson).toBe('{"region":"eu"}');
-    expect(ctx.triggers.list('org1', 'acme.tool')).toEqual([]);
-    expect(ctx.jobs.list('org1', 'acme.tool')).toEqual([]);
-    expect(ctx.bindings.list('org1', 'acme.tool')).toEqual([]);
+    expect(await ctx.triggers.list('org1', 'acme.tool')).toEqual([]);
+    expect(await ctx.jobs.list('org1', 'acme.tool')).toEqual([]);
+    expect(await ctx.bindings.list('org1', 'acme.tool')).toEqual([]);
     expect(await ctx.secrets.get('org1', 'addon:org1:acme.tool:token')).toBe('s3cret');
     expect(ctx.data.removed).toEqual([]);
     expect(ctx.registry.events).toContain('deactivate:org1/acme.tool@1.0.0');
@@ -129,10 +130,10 @@ describe('UninstallAddonUseCase', () => {
       purgeData: true,
       actor: ACTOR,
     });
-    expect(ctx.orgAddons.find('org1', 'acme.tool')).toBeNull();
-    expect(ctx.triggers.list('org1', 'acme.tool')).toEqual([]);
-    expect(ctx.jobs.list('org1', 'acme.tool')).toEqual([]);
-    expect(ctx.bindings.list('org1', 'acme.tool')).toEqual([]);
+    expect(await ctx.orgAddons.find('org1', 'acme.tool')).toBeNull();
+    expect(await ctx.triggers.list('org1', 'acme.tool')).toEqual([]);
+    expect(await ctx.jobs.list('org1', 'acme.tool')).toEqual([]);
+    expect(await ctx.bindings.list('org1', 'acme.tool')).toEqual([]);
     expect(ctx.secrets.deleted).toContain('org1/addon:org1:acme.tool:token');
     expect(await ctx.secrets.get('org1', 'other:key')).toBe('keep-me');
     expect(ctx.data.removed).toEqual(['org1/acme.tool']);

@@ -26,7 +26,7 @@ const THREAD_INSTANCE = { threadId: 'th1', agentId: 'ag1' };
 class JournalingTriggers extends InMemoryTriggers {
   readonly completions: Array<{ runKey: string; outcome: TriggerFireOutcomeCode }> = [];
 
-  override completeFire(completion: TriggerFireCompletion): void {
+  override async completeFire(completion: TriggerFireCompletion): Promise<void> {
     this.completions.push({ runKey: completion.runKey, outcome: completion.outcome });
   }
 }
@@ -50,7 +50,7 @@ function instanceWithTarget(targetJson: string): TriggerInstanceRow {
 
 function buildFire(targetJson: string, notify: FakeNotificationDispatch) {
   const triggers = new JournalingTriggers();
-  triggers.create(instanceWithTarget(targetJson));
+  void triggers.create(instanceWithTarget(targetJson));
   const useCase = new FireTriggerUseCase(
     triggers,
     new FakeRegistry(),
@@ -231,6 +231,6 @@ describe('ManageTriggerInstanceUseCase notify validation', () => {
       actor: { kind: 'user', id: 'admin' },
     });
     expect(JSON.parse(created.targetJson)).toMatchObject({ kind: 'notify', channel: 'inbox' });
-    expect(triggers.find(ORG, created.id)?.targetJson).toContain('notify');
+    expect((await triggers.find(ORG, created.id))?.targetJson).toContain('notify');
   });
 });

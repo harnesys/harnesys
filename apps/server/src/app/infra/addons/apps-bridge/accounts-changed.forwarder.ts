@@ -43,7 +43,7 @@ export class AccountsChangedForwarder {
     if (event === null) {
       return;
     }
-    for (const binding of this.bindings.byAccount(orgId, event.accountId)) {
+    for (const binding of await this.bindings.byAccount(orgId, event.accountId)) {
       const snapshot = this.supervisor.snapshot(orgId, binding.addonId);
       if (snapshot === null || snapshot.state !== 'running') {
         continue;

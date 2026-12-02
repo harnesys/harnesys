@@ -40,8 +40,8 @@ export class ManifestPermissionProvider implements SupervisorPermissionsProvider
     private readonly grantPolicy: GrantPolicyPort,
   ) {}
 
-  effectivePermissions(orgId: string, addonId: string): EffectivePermission[] {
-    const row = this.orgAddons.find(orgId, addonId);
+  async effectivePermissions(orgId: string, addonId: string): Promise<EffectivePermission[]> {
+    const row = await this.orgAddons.find(orgId, addonId);
     const pkg = this.catalog.find(addonId, row?.version);
     if (!row || !pkg) {
       return [];

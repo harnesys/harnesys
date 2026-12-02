@@ -67,63 +67,71 @@ class FakeEvents extends ThreadEventsPort {
 }
 
 class FakeBindings extends AddonTransportBindingRepositoryPort {
-  override findByThread(orgId: string, threadId: string): AddonTransportBindingRow[] {
+  override async findByThread(
+    orgId: string,
+    threadId: string,
+  ): Promise<AddonTransportBindingRow[]> {
     return orgId === ORG && threadId === THREAD ? [bindingRow()] : [];
   }
 
-  override find(): AddonTransportBindingRow | null {
+  override async find(): Promise<AddonTransportBindingRow | null> {
     return null;
   }
 
-  override listByAddon(): AddonTransportBindingRow[] {
+  override async listByAddon(): Promise<AddonTransportBindingRow[]> {
     return [];
   }
 
-  override add(): void {}
+  override async add(): Promise<void> {}
 
-  override remove(): void {}
+  override async remove(): Promise<void> {}
 
-  override removeAddon(): void {}
+  override async removeAddon(): Promise<void> {}
 }
 
 class FakeSessionsRepo extends AddonTransportSessionRepositoryPort {
   readonly rows = new Map<string, TransportSessionRow>();
 
-  override find(orgId: string, threadId: string, runId: string, addonId: string) {
+  override async find(
+    orgId: string,
+    threadId: string,
+    runId: string,
+    addonId: string,
+  ): Promise<TransportSessionRow | null> {
     return this.rows.get(`${orgId}/${threadId}/${runId}/${addonId}`) ?? null;
   }
 
-  override findParked(): TransportSessionRow | null {
+  override async findParked(): Promise<TransportSessionRow | null> {
     return null;
   }
 
-  override open(row: TransportSessionRow): void {
+  override async open(row: TransportSessionRow): Promise<void> {
     this.rows.set(`${row.orgId}/${row.threadId}/${row.runId}/${row.addonId}`, row);
   }
 
-  override listOpen(): TransportSessionRow[] {
+  override async listOpen(): Promise<TransportSessionRow[]> {
     return [];
   }
 
-  override patch(
+  override async patch(
     orgId: string,
     threadId: string,
     runId: string,
     addonId: string,
     patch: Record<string, unknown>,
-  ): void {
-    const existing = this.find(orgId, threadId, runId, addonId);
+  ): Promise<void> {
+    const existing = await this.find(orgId, threadId, runId, addonId);
     if (existing) {
       Object.assign(existing, patch);
       existing.updatedAt = new Date().toISOString();
     }
   }
 
-  override removeAddon(): void {}
+  override async removeAddon(): Promise<void> {}
 
-  override rememberOutbound(): void {}
+  override async rememberOutbound(): Promise<void> {}
 
-  override isOutbound(): boolean {
+  override async isOutbound(): Promise<boolean> {
     return false;
   }
 }
@@ -173,7 +181,7 @@ describe('transport session service', () => {
     events.emit(ORG, frame('b', 2));
     events.emit(ORG, frame('c', 3));
     await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(repo.find(ORG, THREAD, RUN, ADDON)?.draft).toBe('abc');
+    expect((await repo.find(ORG, THREAD, RUN, ADDON))?.draft).toBe('abc');
   });
 
   test('rebuilds the final draft from the run event store on close', async () => {
@@ -190,7 +198,7 @@ describe('transport session service', () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     events.emit(ORG, { type: 'finished', threadId: THREAD, runId: RUN, status: 'completed' });
     await new Promise((resolve) => setTimeout(resolve, 30));
-    const row = repo.find(ORG, THREAD, RUN, ADDON);
+    const row = await repo.find(ORG, THREAD, RUN, ADDON);
     expect(row?.status).toBe('closed');
     expect(row?.draft).toBe('abcd');
   });
@@ -202,7 +210,7 @@ describe('transport session service', () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     events.emit(ORG, { type: 'finished', threadId: THREAD, runId: RUN, status: 'cancelled' });
     await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(repo.find(ORG, THREAD, RUN, ADDON)?.draft).toBe('ab\n\n[stopped]');
+    expect((await repo.find(ORG, THREAD, RUN, ADDON))?.draft).toBe('ab\n\n[stopped]');
   });
 
   test('still drops a genuine replayed delta', async () => {
@@ -212,6 +220,6 @@ describe('transport session service', () => {
     events.emit(ORG, frame('b-replay', 2));
     events.emit(ORG, frame('c', 3));
     await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(repo.find(ORG, THREAD, RUN, ADDON)?.draft).toBe('abc');
+    expect((await repo.find(ORG, THREAD, RUN, ADDON))?.draft).toBe('abc');
   });
 });

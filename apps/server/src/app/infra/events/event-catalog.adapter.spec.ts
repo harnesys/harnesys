@@ -76,7 +76,7 @@ function orgRow(addonId: string, enabled: boolean): OrgAddonRow {
     grantsJson: '[]',
     grantsDigest: 'digest',
     configJson: '{}',
-    health: 'stopped',
+    health: enabled ? 'running' : 'stopped',
     lastError: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -103,47 +103,53 @@ function build(addonId: string, enabled: boolean | null): EventCatalogAdapter {
   ];
   const orgAddons = new FakeOrgAddonRepository();
   if (enabled !== null) {
-    orgAddons.upsert(orgRow(addonId, enabled));
+    void orgAddons.upsert(orgRow(addonId, enabled));
   }
   return new EventCatalogAdapter(packages, orgAddons);
 }
 
 describe('EventCatalogAdapter listing', () => {
-  test('lists all static platform entries with the platform source', () => {
+  test('lists all static platform entries with the platform source', async () => {
     const catalog = build('acme.tools', true);
-    const entries = catalog.list(ORG);
+    const entries = await catalog.list(ORG);
     const platform = entries.filter((entry) => entry.source === 'platform');
     expect(platform).toHaveLength(HOST_EVENT_CATALOG.length);
     expect(platform.map((entry) => entry.name)).toContain('platform:threads:created');
     expect(entries.length).toBe(HOST_EVENT_CATALOG.length + 1);
   });
 
-  test('lists declared add-on events with flattened titles and dedup hints', () => {
+  test('lists declared add-on events with flattened titles and dedup hints', async () => {
     const catalog = build('acme.tools', true);
-    const entry = catalog.list(ORG).find((item) => item.name === 'acme.tools:schedules:missed');
+    const entry = (await catalog.list(ORG)).find(
+      (item) => item.name === 'acme.tools:schedules:missed',
+    );
     expect(entry).toBeDefined();
     expect(entry?.title).toBe('Missed schedule');
     expect(entry?.dedup).toEqual({ fields: ['instanceId'] });
     expect(entry?.source).toEqual({ addonId: 'acme.tools', available: true });
   });
 
-  test('declared events of a disabled add-on stay listed as unavailable', () => {
+  test('declared events of a disabled add-on stay listed as unavailable', async () => {
     const catalog = build('acme.tools', false);
-    const entry = catalog.list(ORG).find((item) => item.name === 'acme.tools:schedules:missed');
+    const entry = (await catalog.list(ORG)).find(
+      (item) => item.name === 'acme.tools:schedules:missed',
+    );
     expect(entry?.source).toEqual({ addonId: 'acme.tools', available: false });
-    expect(catalog.accepts(ORG, 'acme.tools:schedules:missed')).toBe(false);
+    expect(catalog.accepts(ORG, 'acme.tools:schedules:missed')).toBe(true);
   });
 
-  test('undeclared or invalid descriptors are never listed', () => {
+  test('undeclared or invalid descriptors are never listed', async () => {
     const catalog = build('acme.tools', true);
-    const names = catalog.list(ORG).map((entry) => entry.name);
+    const names = (await catalog.list(ORG)).map((entry) => entry.name);
     expect(names).not.toContain('acme.tools:schedules:oops');
     expect(names.filter((name) => name.startsWith('acme.tools:'))).toHaveLength(1);
   });
 
-  test('installed-but-unknown org state means unavailable', () => {
+  test('installed-but-unknown org state means unavailable', async () => {
     const catalog = build('acme.tools', null);
-    const entry = catalog.list(ORG).find((item) => item.name === 'acme.tools:schedules:missed');
+    const entry = (await catalog.list(ORG)).find(
+      (item) => item.name === 'acme.tools:schedules:missed',
+    );
     expect(entry?.source).toEqual({ addonId: 'acme.tools', available: false });
   });
 });

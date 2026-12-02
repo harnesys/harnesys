@@ -1,104 +1,117 @@
-import type { Database } from 'bun:sqlite';
+import type { Selectable } from 'kysely';
 import type { AddonBindingRow } from '../../domain/addons/ports/binding-repository.port.ts';
+import type { AddonBindingsTable } from '../persistence/schema/org-db.addons.ts';
+import type { OrgExecutor } from './org-executor.ts';
 
-interface AddonBindingsRecord {
-  org_id: string;
-  addon_id: string;
-  connection_id: string;
-  account_id: string;
-  created_at: string;
-}
+type AddonBindingsRecord = Selectable<AddonBindingsTable>;
 
 export class AddonBindingStore {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: OrgExecutor) {}
 
-  list(orgId: string, addonId?: string): AddonBindingRow[] {
-    if (addonId === undefined) {
-      const records = this.db
-        .query('SELECT * FROM addon_bindings WHERE org_id = ? ORDER BY addon_id, connection_id')
-        .all(orgId) as AddonBindingsRecord[];
-      return records.map(toRow);
+  async list(orgId: string, addonId?: string): Promise<AddonBindingRow[]> {
+    let query = this.db.selectFrom('addon_bindings').selectAll().where('org_id', '=', orgId);
+    if (addonId !== undefined) {
+      query = query.where('addon_id', '=', addonId);
     }
-    const records = this.db
-      .query(
-        'SELECT * FROM addon_bindings WHERE org_id = ? AND addon_id = ? ORDER BY connection_id',
-      )
-      .all(orgId, addonId) as AddonBindingsRecord[];
+    const records = await query.orderBy('addon_id').orderBy('connection_id').execute();
     return records.map(toRow);
   }
 
-  accountsFor(orgId: string, addonId: string, connectionId: string): AddonBindingRow[] {
-    const records = this.db
-      .query(
-        `SELECT * FROM addon_bindings
-         WHERE org_id = ? AND addon_id = ? AND connection_id = ?
-         ORDER BY account_id`,
-      )
-      .all(orgId, addonId, connectionId) as AddonBindingsRecord[];
+  async accountsFor(
+    orgId: string,
+    addonId: string,
+    connectionId: string,
+  ): Promise<AddonBindingRow[]> {
+    const records = await this.db
+      .selectFrom('addon_bindings')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('connection_id', '=', connectionId)
+      .orderBy('account_id')
+      .execute();
     return records.map(toRow);
   }
 
-  byAccount(orgId: string, accountId: string): AddonBindingRow[] {
-    const records = this.db
-      .query(
-        `SELECT * FROM addon_bindings
-         WHERE org_id = ? AND account_id = ?
-         ORDER BY addon_id, connection_id`,
-      )
-      .all(orgId, accountId) as AddonBindingsRecord[];
+  async byAccount(orgId: string, accountId: string): Promise<AddonBindingRow[]> {
+    const records = await this.db
+      .selectFrom('addon_bindings')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('account_id', '=', accountId)
+      .orderBy('addon_id')
+      .orderBy('connection_id')
+      .execute();
     return records.map(toRow);
   }
 
-  add(row: AddonBindingRow): void {
-    this.db
-      .query(
-        `INSERT OR IGNORE INTO addon_bindings
-           (org_id, addon_id, connection_id, account_id, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(row.orgId, row.addonId, row.connectionId, row.accountId, row.createdAt);
+  async add(row: AddonBindingRow): Promise<void> {
+    await this.db
+      .insertInto('addon_bindings')
+      .values({
+        org_id: row.orgId,
+        addon_id: row.addonId,
+        connection_id: row.connectionId,
+        account_id: row.accountId,
+        created_at: row.createdAt,
+      })
+      .onConflict((oc) => oc.doNothing())
+      .execute();
   }
 
-  remove(orgId: string, addonId: string, connectionId: string, accountId: string): void {
-    this.db
-      .query(
-        `DELETE FROM addon_bindings
-         WHERE org_id = ? AND addon_id = ? AND connection_id = ? AND account_id = ?`,
-      )
-      .run(orgId, addonId, connectionId, accountId);
+  async remove(
+    orgId: string,
+    addonId: string,
+    connectionId: string,
+    accountId: string,
+  ): Promise<void> {
+    await this.db
+      .deleteFrom('addon_bindings')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('connection_id', '=', connectionId)
+      .where('account_id', '=', accountId)
+      .execute();
   }
 
-  setBindings(
+  async setBindings(
     orgId: string,
     addonId: string,
     connectionId: string,
     accountIds: readonly string[],
-  ): void {
-    const tx = this.db.transaction(() => {
-      const existing = this.accountsFor(orgId, addonId, connectionId);
-      const keep = new Set(accountIds);
-      for (const row of existing) {
-        if (!keep.has(row.accountId)) {
-          this.remove(orgId, addonId, connectionId, row.accountId);
-        }
-      }
-      for (const accountId of accountIds) {
-        this.add({
-          orgId,
-          addonId,
-          connectionId,
-          accountId,
-          createdAt: new Date().toISOString(),
-        });
-      }
-    });
-    tx.immediate();
+  ): Promise<void> {
+    const keep = new Set(accountIds);
+    let removal = this.db
+      .deleteFrom('addon_bindings')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('connection_id', '=', connectionId);
+    if (keep.size > 0) {
+      removal = removal.where('account_id', 'not in', [...keep]);
+    }
+    await removal.execute();
+    const now = new Date().toISOString();
+    for (const accountId of accountIds) {
+      await this.db
+        .insertInto('addon_bindings')
+        .values({
+          org_id: orgId,
+          addon_id: addonId,
+          connection_id: connectionId,
+          account_id: accountId,
+          created_at: now,
+        })
+        .onConflict((oc) => oc.doNothing())
+        .execute();
+    }
   }
 
-  removeAddon(orgId: string, addonId: string): void {
-    this.db
-      .query('DELETE FROM addon_bindings WHERE org_id = ? AND addon_id = ?')
-      .run(orgId, addonId);
+  async removeAddon(orgId: string, addonId: string): Promise<void> {
+    await this.db
+      .deleteFrom('addon_bindings')
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .execute();
   }
 }
 

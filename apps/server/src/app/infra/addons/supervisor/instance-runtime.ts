@@ -255,7 +255,7 @@ export class InstanceRuntime {
           dataDir: this.target.dataDir,
           locale: settings.config.locale,
         },
-        permissions: hooks.permissionsProvider.effectivePermissions(
+        permissions: await hooks.permissionsProvider.effectivePermissions(
           this.target.orgId,
           this.target.addonId,
         ),

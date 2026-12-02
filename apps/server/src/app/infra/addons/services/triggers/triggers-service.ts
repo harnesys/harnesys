@@ -60,7 +60,7 @@ export class TriggersHostService implements HostServiceModule {
       payload?: unknown;
     },
   ): Promise<TriggerFireOutcome> {
-    const row = this.instances.find(ctx.orgId, params.instanceId);
+    const row = await this.instances.find(ctx.orgId, params.instanceId);
     if (!row || row.addonId !== ctx.addonId) {
       throw new AddonError('not_found', { detail: 'trigger instance not found for this add-on' });
     }
@@ -79,7 +79,7 @@ export class TriggersHostService implements HostServiceModule {
     ctx: HostCallContext,
     params: { instanceId: string },
   ): Promise<HostServiceResult<'triggers.get'>> {
-    const row = this.owned(ctx, params.instanceId);
+    const row = await this.owned(ctx, params.instanceId);
     return {
       instanceId: row.id,
       kind: row.triggerId,
@@ -127,7 +127,7 @@ export class TriggersHostService implements HostServiceModule {
       enabled?: boolean;
     },
   ): Promise<{ instanceId: string }> {
-    const row = this.instances.find(ctx.orgId, params.instanceId);
+    const row = await this.instances.find(ctx.orgId, params.instanceId);
     if (!row || row.addonId !== ctx.addonId) {
       throw new AddonError('not_found', { detail: 'trigger instance not found for this add-on' });
     }
@@ -176,8 +176,8 @@ export class TriggersHostService implements HostServiceModule {
     return merged;
   }
 
-  private owned(ctx: HostCallContext, instanceId: string): TriggerInstanceRow {
-    const row = this.instances.find(ctx.orgId, instanceId);
+  private async owned(ctx: HostCallContext, instanceId: string): Promise<TriggerInstanceRow> {
+    const row = await this.instances.find(ctx.orgId, instanceId);
     if (!row || row.addonId !== ctx.addonId) {
       throw new AddonError('not_found', { detail: 'trigger instance not found for this add-on' });
     }

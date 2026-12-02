@@ -36,8 +36,8 @@ export class AddonReasonsToLive implements ReasonsToLiveProvider {
     private readonly transports: AddonTransportRegistry,
   ) {}
 
-  hasReason(orgId: string, addonId: string): boolean {
-    if (this.triggerInstances.list(orgId, addonId).some((instance) => instance.enabled)) {
+  async hasReason(orgId: string, addonId: string): Promise<boolean> {
+    if ((await this.triggerInstances.list(orgId, addonId)).some((instance) => instance.enabled)) {
       return true;
     }
     if (this.workers.autostartOf(orgId, addonId).length > 0) {
@@ -46,7 +46,7 @@ export class AddonReasonsToLive implements ReasonsToLiveProvider {
     if (this.transports.find(orgId, addonId) !== undefined) {
       return true;
     }
-    const row = this.orgAddons.find(orgId, addonId);
+    const row = await this.orgAddons.find(orgId, addonId);
     const pkg = this.catalog.find(addonId, row?.version);
     if (!row?.enabled || !pkg || pkg.manifest.activation !== 'resident') {
       return false;

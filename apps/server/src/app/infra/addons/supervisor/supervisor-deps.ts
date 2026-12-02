@@ -15,7 +15,7 @@ export interface SupervisorRequestHandler {
 }
 
 export interface SupervisorPermissionsProvider {
-  effectivePermissions(orgId: string, addonId: string): EffectivePermission[];
+  effectivePermissions(orgId: string, addonId: string): Promise<EffectivePermission[]>;
   experimentalMethods(addonId: string): string[];
   deprecations(addonId: string): string[];
 }
@@ -32,7 +32,7 @@ export interface SupervisorReplayHook {
 }
 
 export interface ReasonsToLiveProvider {
-  hasReason(orgId: string, addonId: string): boolean;
+  hasReason(orgId: string, addonId: string): Promise<boolean>;
 }
 
 export abstract class SupervisorTimers {

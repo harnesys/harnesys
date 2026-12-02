@@ -22,8 +22,10 @@ export class PrunePackagesUseCase {
     this.logger = logger.child('addons-prune');
   }
 
-  execute(actor: { kind: 'user' | 'system' | 'host'; id: string }): PruneResult {
-    const pinned = new Set(this.orgAddons.listAll().map((row) => `${row.addonId}@${row.version}`));
+  async execute(actor: { kind: 'user' | 'system' | 'host'; id: string }): Promise<PruneResult> {
+    const pinned = new Set(
+      (await this.orgAddons.listAll()).map((row) => `${row.addonId}@${row.version}`),
+    );
     const removed: Array<{ id: string; version: string }> = [];
     const lock = this.catalog.readLock();
     let lockChanged = false;

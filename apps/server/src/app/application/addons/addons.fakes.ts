@@ -16,10 +16,6 @@ import {
   type ContributionRecord,
   ContributionRegistryPort,
 } from '../../domain/addons/ports/contribution-registry.port.ts';
-import {
-  JobStateRepositoryPort,
-  type JobStateRow,
-} from '../../domain/addons/ports/job-state-repository.port.ts';
 import type {
   OrgAddonHealth,
   OrgAddonRow,
@@ -55,48 +51,56 @@ export {
 
 export class InMemoryOrgAddons extends OrgAddonRepositoryPort {
   rows = new Map<string, OrgAddonRow>();
-  list(orgId: string): OrgAddonRow[] {
+  async list(orgId: string): Promise<OrgAddonRow[]> {
     return [...this.rows.values()].filter((row) => row.orgId === orgId);
   }
-  listAll(): OrgAddonRow[] {
+  async listAll(): Promise<OrgAddonRow[]> {
     return [...this.rows.values()];
   }
-  find(orgId: string, addonId: string): OrgAddonRow | null {
+  async find(orgId: string, addonId: string): Promise<OrgAddonRow | null> {
     return this.rows.get(`${orgId}/${addonId}`) ?? null;
   }
-  upsert(row: OrgAddonRow): void {
+  async findForUpdate(orgId: string, addonId: string): Promise<OrgAddonRow | null> {
+    return this.rows.get(`${orgId}/${addonId}`) ?? null;
+  }
+  async upsert(row: OrgAddonRow): Promise<void> {
     this.rows.set(`${row.orgId}/${row.addonId}`, { ...row });
   }
-  setEnabled(orgId: string, addonId: string, enabled: boolean): void {
+  async setEnabled(orgId: string, addonId: string, enabled: boolean): Promise<void> {
     const row = this.rows.get(`${orgId}/${addonId}`);
     if (row) {
       this.rows.set(`${orgId}/${addonId}`, { ...row, enabled });
     }
   }
-  updateGrants(orgId: string, addonId: string, grantsJson: string, grantsDigest: string): void {
+  async updateGrants(
+    orgId: string,
+    addonId: string,
+    grantsJson: string,
+    grantsDigest: string,
+  ): Promise<void> {
     const row = this.rows.get(`${orgId}/${addonId}`);
     if (row) {
       this.rows.set(`${orgId}/${addonId}`, { ...row, grantsJson, grantsDigest });
     }
   }
-  updateConfig(orgId: string, addonId: string, configJson: string): void {
+  async updateConfig(orgId: string, addonId: string, configJson: string): Promise<void> {
     const row = this.rows.get(`${orgId}/${addonId}`);
     if (row) {
       this.rows.set(`${orgId}/${addonId}`, { ...row, configJson });
     }
   }
-  updateHealth(
+  async updateHealth(
     orgId: string,
     addonId: string,
     health: OrgAddonHealth,
     lastError?: string | null,
-  ): void {
+  ): Promise<void> {
     const row = this.rows.get(`${orgId}/${addonId}`);
     if (row) {
       this.rows.set(`${orgId}/${addonId}`, { ...row, health, lastError: lastError ?? null });
     }
   }
-  remove(orgId: string, addonId: string): void {
+  async remove(orgId: string, addonId: string): Promise<void> {
     this.rows.delete(`${orgId}/${addonId}`);
   }
 }
@@ -179,35 +183,35 @@ export class InMemoryTriggers extends TriggerInstanceRepositoryPort {
   rows = new Map<string, TriggerInstanceRow>();
   fires = new Map<string, number>();
   ttlMs = 7 * 24 * 60 * 60 * 1000;
-  list(orgId: string, addonId?: string): TriggerInstanceRow[] {
+  async list(orgId: string, addonId?: string): Promise<TriggerInstanceRow[]> {
     return [...this.rows.values()].filter(
       (row) => row.orgId === orgId && (addonId === undefined || row.addonId === addonId),
     );
   }
-  find(orgId: string, instanceId: string): TriggerInstanceRow | null {
+  async find(orgId: string, instanceId: string): Promise<TriggerInstanceRow | null> {
     return this.rows.get(`${orgId}/${instanceId}`) ?? null;
   }
-  create(row: TriggerInstanceRow): TriggerInstanceRow {
+  async create(row: TriggerInstanceRow): Promise<TriggerInstanceRow> {
     this.rows.set(`${row.orgId}/${row.id}`, { ...row });
     return { ...row };
   }
-  update(orgId: string, instanceId: string, patch: TriggerInstancePatch): void {
+  async update(orgId: string, instanceId: string, patch: TriggerInstancePatch): Promise<void> {
     const row = this.rows.get(`${orgId}/${instanceId}`);
     if (row) {
       this.rows.set(`${orgId}/${instanceId}`, { ...row, ...patch, updatedAt: 'patched' });
     }
   }
-  remove(orgId: string, instanceId: string): void {
+  async remove(orgId: string, instanceId: string): Promise<void> {
     this.rows.delete(`${orgId}/${instanceId}`);
   }
-  removeAddon(orgId: string, addonId: string): void {
+  async removeAddon(orgId: string, addonId: string): Promise<void> {
     for (const [key, row] of [...this.rows]) {
       if (row.orgId === orgId && row.addonId === addonId) {
         this.rows.delete(key);
       }
     }
   }
-  recordFire(instanceId: string, runKey: string, firedAt: number): boolean {
+  async recordFire(instanceId: string, runKey: string, firedAt: number): Promise<boolean> {
     const key = `${instanceId}/${runKey}`;
     const seen = this.fires.get(key);
     if (seen !== undefined && firedAt - seen < this.ttlMs) {
@@ -216,7 +220,7 @@ export class InMemoryTriggers extends TriggerInstanceRepositoryPort {
     this.fires.set(key, firedAt);
     return true;
   }
-  cleanupFires(olderThan: number): void {
+  async cleanupFires(olderThan: number): Promise<void> {
     for (const [key, at] of [...this.fires]) {
       if (at < olderThan) {
         this.fires.delete(key);
@@ -225,74 +229,34 @@ export class InMemoryTriggers extends TriggerInstanceRepositoryPort {
   }
 }
 
-export class InMemoryJobs extends JobStateRepositoryPort {
-  rows = new Map<string, JobStateRow>();
-  runs: Array<{ key: string; ranAt: number; status: string | null }> = [];
-  list(orgId: string, addonId?: string): JobStateRow[] {
-    return this.listAll().filter(
-      (row) => row.orgId === orgId && (addonId === undefined || row.addonId === addonId),
-    );
-  }
-  listAll(): JobStateRow[] {
-    return [...this.rows.values()];
-  }
-  find(orgId: string, addonId: string, jobId: string): JobStateRow | null {
-    return this.rows.get(`${orgId}/${addonId}/${jobId}`) ?? null;
-  }
-  upsert(row: JobStateRow): void {
-    this.rows.set(`${row.orgId}/${row.addonId}/${row.jobId}`, { ...row });
-  }
-  recordRun(
-    orgId: string,
-    addonId: string,
-    jobId: string,
-    ranAt: number,
-    status: string | null,
-  ): void {
-    this.runs.push({ key: `${orgId}/${addonId}/${jobId}`, ranAt, status });
-    const row = this.rows.get(`${orgId}/${addonId}/${jobId}`);
-    if (row) {
-      this.rows.set(`${orgId}/${addonId}/${jobId}`, {
-        ...row,
-        lastRunAt: ranAt,
-        lastStatus: status,
-      });
-    }
-  }
-  setEnabled(orgId: string, addonId: string, jobId: string, enabled: boolean): void {
-    const row = this.rows.get(`${orgId}/${addonId}/${jobId}`);
-    if (row) {
-      this.rows.set(`${orgId}/${addonId}/${jobId}`, { ...row, enabled });
-    }
-  }
-  removeAddon(orgId: string, addonId: string): void {
-    for (const [key, row] of [...this.rows]) {
-      if (row.orgId === orgId && row.addonId === addonId) {
-        this.rows.delete(key);
-      }
-    }
-  }
-}
-
 export class InMemoryBindings extends BindingRepositoryPort {
   rows: AddonBindingRow[] = [];
-  list(orgId: string, addonId?: string): AddonBindingRow[] {
+  async list(orgId: string, addonId?: string): Promise<AddonBindingRow[]> {
     return this.rows.filter(
       (row) => row.orgId === orgId && (addonId === undefined || row.addonId === addonId),
     );
   }
-  accountsFor(orgId: string, addonId: string, connectionId: string): AddonBindingRow[] {
+  async accountsFor(
+    orgId: string,
+    addonId: string,
+    connectionId: string,
+  ): Promise<AddonBindingRow[]> {
     return this.rows.filter(
       (row) => row.orgId === orgId && row.addonId === addonId && row.connectionId === connectionId,
     );
   }
-  byAccount(orgId: string, accountId: string): AddonBindingRow[] {
+  async byAccount(orgId: string, accountId: string): Promise<AddonBindingRow[]> {
     return this.rows.filter((row) => row.orgId === orgId && row.accountId === accountId);
   }
-  add(row: AddonBindingRow): void {
+  async add(row: AddonBindingRow): Promise<void> {
     this.rows.push({ ...row });
   }
-  remove(orgId: string, addonId: string, connectionId: string, accountId: string): void {
+  async remove(
+    orgId: string,
+    addonId: string,
+    connectionId: string,
+    accountId: string,
+  ): Promise<void> {
     this.rows = this.rows.filter(
       (row) =>
         !(
@@ -303,12 +267,12 @@ export class InMemoryBindings extends BindingRepositoryPort {
         ),
     );
   }
-  setBindings(
+  async setBindings(
     orgId: string,
     addonId: string,
     connectionId: string,
     accountIds: readonly string[],
-  ): void {
+  ): Promise<void> {
     this.rows = this.rows.filter(
       (row) =>
         !(row.orgId === orgId && row.addonId === addonId && row.connectionId === connectionId),
@@ -317,7 +281,7 @@ export class InMemoryBindings extends BindingRepositoryPort {
       this.rows.push({ orgId, addonId, connectionId, accountId, createdAt: 'now' });
     }
   }
-  removeAddon(orgId: string, addonId: string): void {
+  async removeAddon(orgId: string, addonId: string): Promise<void> {
     this.rows = this.rows.filter((row) => !(row.orgId === orgId && row.addonId === addonId));
   }
 }

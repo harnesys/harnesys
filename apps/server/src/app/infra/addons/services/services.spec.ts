@@ -36,14 +36,12 @@ describe('events service', () => {
     await svc.methods[0]?.handle(callCtx(), { name, payload: { ok: true } });
     expect(bus.published).toEqual([{ orgId: 'org1', name, payload: { ok: true } }]);
   });
-
   test('rejects a foreign namespace', async () => {
     const svc = new EventsHostService(new FakeBus());
     await expect(
       svc.methods[0]?.handle(callCtx(), { name: 'other:addon:event', payload: {} }),
     ).rejects.toMatchObject({ reason: 'invalid_params' });
   });
-
   test('rejects the reserved platform namespace', async () => {
     const svc = new EventsHostService(new FakeBus());
     const ctx = { ...callCtx(), addonId: 'platform' };
@@ -51,7 +49,6 @@ describe('events service', () => {
       svc.methods[0]?.handle(ctx, { name: 'platform:runs:failed', payload: {} }),
     ).rejects.toMatchObject({ reason: 'invalid_params' });
   });
-
   test('rejects a payload over 64 KiB', async () => {
     const svc = new EventsHostService(new FakeBus());
     await expect(
@@ -73,7 +70,6 @@ describe('db service', () => {
     });
     expect(db.calls).toEqual(['all', 'batch:1']);
   });
-
   test('db.run returns changes and lastInsertRowid', async () => {
     const svc = new DbHostService(new FakeDb());
     await expect(svc.methods[3]?.handle(callCtx(), { sql: 'update t set a=1' })).resolves.toEqual({
@@ -145,21 +141,24 @@ class FakeConfigRepo extends OrgAddonRepositoryPort {
       updatedAt: '',
     };
   }
-  override find(): OrgAddonRow | null {
+  override async find(): Promise<OrgAddonRow | null> {
     return this.row;
   }
-  override list(): OrgAddonRow[] {
+  override async findForUpdate(): Promise<OrgAddonRow | null> {
+    return this.row;
+  }
+  override async list(): Promise<OrgAddonRow[]> {
     return [this.row];
   }
-  override listAll(): OrgAddonRow[] {
+  override async listAll(): Promise<OrgAddonRow[]> {
     return [this.row];
   }
-  override upsert(): void {}
-  override setEnabled(): void {}
-  override updateGrants(): void {}
-  override updateConfig(): void {}
-  override updateHealth(): void {}
-  override remove(): void {}
+  override async upsert(): Promise<void> {}
+  override async setEnabled(): Promise<void> {}
+  override async updateGrants(): Promise<void> {}
+  override async updateConfig(): Promise<void> {}
+  override async updateHealth(): Promise<void> {}
+  override async remove(): Promise<void> {}
 }
 
 describe('config service', () => {
@@ -324,11 +323,11 @@ function stubManage(): ManageTriggerInstanceUseCase {
 }
 
 class StubWorkerLease extends AddonWorkerLeasePort {
-  override claim(): WorkerLeaseState {
+  override async claim(): Promise<WorkerLeaseState> {
     return { held: true, epoch: 1, expiresAt: null };
   }
 
-  override release(): boolean {
+  override async release(): Promise<boolean> {
     return true;
   }
 }

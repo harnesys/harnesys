@@ -21,7 +21,7 @@ export interface WorkerLeaseRelease {
 }
 
 export abstract class AddonWorkerLeasePort {
-  abstract claim(input: WorkerLeaseClaim): WorkerLeaseState;
+  abstract claim(input: WorkerLeaseClaim): Promise<WorkerLeaseState>;
 
-  abstract release(input: WorkerLeaseRelease): boolean;
+  abstract release(input: WorkerLeaseRelease): Promise<boolean>;
 }
