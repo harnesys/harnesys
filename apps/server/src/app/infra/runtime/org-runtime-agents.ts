@@ -6,8 +6,8 @@ import { applyShellRulePatterns } from './org-runtime-permission-rules.ts';
 import { definitionOf } from './prepare-org-target.ts';
 
 export async function createAgentsResolve(deps: OrgRuntimeDeps, plugin: OrgPluginWiring) {
-  const agents = await deps.agents.list(deps.orgId);
-  const agentsById = new Map(agents.map((agent) => [agent.id, agent] as const));
+  let agents = await deps.agents.list(deps.orgId);
+  let agentsById = new Map(agents.map((agent) => [agent.id, agent] as const));
   const shellPatterns = new Map<string, ShellRulePatterns>();
   const hostRoster = () =>
     agents.map((agent) => ({
@@ -16,6 +16,8 @@ export async function createAgentsResolve(deps: OrgRuntimeDeps, plugin: OrgPlugi
       parentId: agent.parentId,
     }));
   const refresh = async (): Promise<void> => {
+    agents = await deps.agents.list(deps.orgId);
+    agentsById = new Map(agents.map((agent) => [agent.id, agent] as const));
     shellPatterns.clear();
     if (deps.permissionRules === undefined) {
       return;
