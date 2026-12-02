@@ -71,7 +71,7 @@ export class RespondRunUseCase {
     const agentId = requireRunAgent(asserted.rec);
     this.persistApprovedRule(agentId, request);
     if (
-      this.routeRemote(request.orgId, request.runId, asserted.rec, {
+      await this.routeRemote(request.orgId, request.runId, asserted.rec, {
         askId: request.body.askId,
         action: 'respond',
         payload: request.body.payload,
@@ -107,7 +107,7 @@ export class RespondRunUseCase {
     const asserted = await this.assertRun(request);
     const agentId = requireRunAgent(asserted.rec);
     if (
-      this.routeRemote(request.orgId, request.runId, asserted.rec, {
+      await this.routeRemote(request.orgId, request.runId, asserted.rec, {
         askId: request.body.askId,
         action: 'reject',
         note: request.body.note,
@@ -234,7 +234,7 @@ export class RespondRunUseCase {
     }
   }
 
-  private routeRemote(
+  private async routeRemote(
     orgId: string,
     runId: string,
     rec: RunRecord,
@@ -245,8 +245,8 @@ export class RespondRunUseCase {
       note?: string;
       clientEventId?: string;
     },
-  ): boolean {
-    const claim = this.claims.findByRun(orgId, runId);
+  ): Promise<boolean> {
+    const claim = await this.claims.findByRun(orgId, runId);
     const now = new Date().toISOString();
     if (!claim || claim.doneAt !== null || claim.leaseUntil <= now) {
       return false;

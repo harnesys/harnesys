@@ -51,7 +51,10 @@ export class HostsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string, @SessionPrincipal() principal: Principal): HostView[] {
+  list(
+    @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<HostView[]> {
     return this.listHosts.execute({ principal, orgId });
   }
 
@@ -114,7 +117,7 @@ export class HostsController {
     @Param('orgId') orgId: string,
     @Param('hostId') hostId: string,
     @SessionPrincipal() principal: Principal,
-  ): HostView {
+  ): Promise<HostView> {
     return this.getHost.execute({ principal, orgId, hostId });
   }
 

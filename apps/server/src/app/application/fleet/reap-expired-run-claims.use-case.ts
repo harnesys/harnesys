@@ -32,7 +32,7 @@ export class ReapExpiredRunClaimsUseCase {
 
   async execute(input: ReapExpiredRunClaimsInput): Promise<ReapExpiredRunClaimsResult> {
     const now = new Date().toISOString();
-    const expired = this.claims.findExpired(input.orgId, now);
+    const expired = await this.claims.findExpired(input.orgId, now);
     let reaped = 0;
     for (const claim of expired) {
       if (await this.reapRun(input.orgId, claim.runId)) {
@@ -40,7 +40,7 @@ export class ReapExpiredRunClaimsUseCase {
       }
     }
     if (reaped > 0) {
-      this.claims.releaseExpired(input.orgId, now);
+      await this.claims.releaseExpired(input.orgId, now);
     }
     return { reaped };
   }

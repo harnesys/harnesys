@@ -45,7 +45,7 @@ export class IngestRunEventUseCase {
   }
 
   async execute(input: IngestRunEventInput): Promise<IngestRunEventResult> {
-    const claim = this.claims.findByRun(input.orgId, input.runId);
+    const claim = await this.claims.findByRun(input.orgId, input.runId);
     const now = new Date().toISOString();
     if (
       !claim ||
@@ -82,7 +82,7 @@ export class IngestRunEventUseCase {
     const stored = await Promise.resolve(
       events.appendForThread(fresh.threadId, input.runId, incoming),
     );
-    this.claims.renew({
+    await this.claims.renew({
       orgId: input.orgId,
       runId: input.runId,
       nodeId: input.nodeId,
@@ -98,7 +98,7 @@ export class IngestRunEventUseCase {
         event.type === 'done',
     );
     if (terminal) {
-      const released = this.claims.markDone(input.orgId, input.runId, input.nodeId, now);
+      const released = await this.claims.markDone(input.orgId, input.runId, input.nodeId, now);
       if (released) {
         this.fleetEvents.emit(input.orgId);
       }

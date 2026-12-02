@@ -14,10 +14,10 @@ export interface GetHostInput {
 export class GetHostUseCase {
   constructor(private readonly listHosts: ListHostsUseCase) {}
 
-  execute(input: GetHostInput): HostView {
-    const host = this.listHosts
-      .execute({ principal: input.principal, orgId: input.orgId })
-      .find((view) => view.id === input.hostId);
+  async execute(input: GetHostInput): Promise<HostView> {
+    const host = (
+      await this.listHosts.execute({ principal: input.principal, orgId: input.orgId })
+    ).find((view) => view.id === input.hostId);
     if (host === undefined) {
       throw new HostNotFoundException(input.hostId);
     }

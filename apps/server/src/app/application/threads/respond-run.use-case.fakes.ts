@@ -219,28 +219,28 @@ export class StubExecutor extends LocalExecutorPort {
 }
 
 class StubClaims extends EventClaimPort {
-  grant(_input: GrantEventClaimInput): EventClaimRecord | null {
+  async grant(_input: GrantEventClaimInput): Promise<EventClaimRecord | null> {
     return null;
   }
-  findByRun(): EventClaimRecord | null {
+  async findByRun(): Promise<EventClaimRecord | null> {
     return null;
   }
-  findActiveByNode(): EventClaimRecord[] {
+  async findActiveByNode(): Promise<EventClaimRecord[]> {
     return [];
   }
-  countActiveByNode(): number {
+  async countActiveByNode(): Promise<number> {
     return 0;
   }
-  renew(): boolean {
+  async renew(): Promise<boolean> {
     return false;
   }
-  markDone(): boolean {
+  async markDone(): Promise<boolean> {
     return false;
   }
-  findExpired(): [] {
+  async findExpired(): Promise<[]> {
     return [];
   }
-  releaseExpired(): number {
+  async releaseExpired(): Promise<number> {
     return 0;
   }
 }

@@ -123,7 +123,7 @@ export class IssueRemoteRunUseCase {
       input.orgId,
       input.mode ?? (thread ? runModeOf(thread) : undefined),
     );
-    const claim = this.claims.grant({
+    const claim = await this.claims.grant({
       orgId: input.orgId,
       runId: created.runId,
       nodeId: input.nodeId,

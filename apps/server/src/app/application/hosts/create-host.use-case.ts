@@ -78,7 +78,7 @@ export class CreateHostUseCase {
         result: 'ok',
       }),
     );
-    return this.getHost.execute({
+    return await this.getHost.execute({
       principal: input.principal,
       orgId: input.orgId,
       hostId: created.id,

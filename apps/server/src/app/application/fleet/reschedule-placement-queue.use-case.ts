@@ -108,7 +108,7 @@ export class ReschedulePlacementQueueUseCase {
   ): Promise<'placed' | 'waiting' | 'removed'> {
     const lifecycle = await this.executor.lifecycle(orgId);
     const record = await lifecycle.get(row.runId);
-    const claim = this.claims.findByRun(orgId, row.runId);
+    const claim = await this.claims.findByRun(orgId, row.runId);
     const hasCommand = claim
       ? this.commands
           .list(orgId, claim.nodeId)
@@ -136,7 +136,7 @@ export class ReschedulePlacementQueueUseCase {
       return 'removed';
     }
     if (action.kind === 'reenqueue' && claim) {
-      const decision = this.resolve(orgId, row);
+      const decision = await this.resolve(orgId, row);
       if (decision.kind !== 'selected' || decision.nodeId !== action.nodeId) {
         return this.keepWaiting(orgId, row, decision);
       }
@@ -152,7 +152,7 @@ export class ReschedulePlacementQueueUseCase {
     if (action.kind === 'noop') {
       return 'waiting';
     }
-    const decision = this.resolve(orgId, row);
+    const decision = await this.resolve(orgId, row);
     if (decision.kind === 'unavailable') {
       return this.keepWaiting(orgId, row, decision);
     }
@@ -167,7 +167,7 @@ export class ReschedulePlacementQueueUseCase {
     return 'waiting';
   }
 
-  private resolve(orgId: string, row: PendingPlacement): PlacementResult {
+  private async resolve(orgId: string, row: PendingPlacement): Promise<PlacementResult> {
     const agent = this.agents.findById(orgId, row.payload.agentId);
     if (!agent) {
       return {
@@ -184,7 +184,7 @@ export class ReschedulePlacementQueueUseCase {
     }
     const environment = this.environmentOf(row);
     const worktreeHostId = this.worktreeHostIdOf(orgId, row);
-    return resolveRunPlacement({
+    return await resolveRunPlacement({
       orgId,
       runId: row.runId,
       agentProfileId: agent.executionProfileId,

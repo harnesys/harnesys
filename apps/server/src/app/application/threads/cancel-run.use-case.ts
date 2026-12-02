@@ -46,7 +46,7 @@ export class CancelRunUseCase {
     if (hadPending) {
       this.pending.remove(request.orgId, request.runId);
     }
-    this.queueWorkerCancel(request.orgId, request.runId);
+    await this.queueWorkerCancel(request.orgId, request.runId);
     const result = await this.executor.cancel(request.orgId, request.runId);
     const now = new Date().toISOString();
     releaseIssueExecution(
@@ -65,8 +65,8 @@ export class CancelRunUseCase {
     return result;
   }
 
-  private queueWorkerCancel(orgId: string, runId: string): void {
-    const claim = this.claims.findByRun(orgId, runId);
+  private async queueWorkerCancel(orgId: string, runId: string): Promise<void> {
+    const claim = await this.claims.findByRun(orgId, runId);
     const now = new Date().toISOString();
     if (!claim || claim.doneAt !== null || claim.leaseUntil <= now) {
       return;

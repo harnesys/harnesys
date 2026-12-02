@@ -708,7 +708,6 @@ Debt found while migrating, to close by P4:
 | Run-event prepare hooks (usage pricing, compaction cursor lookup) still run through Drizzle on the SQLite session | `prepare-usage-events.ts`, `prepare-compaction-cursors.ts` | P4 |
 | Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
 | The worker-claim guard keeps a Drizzle parity oracle after orphan recovery moved to the Kysely form; the oracle retires with the Drizzle parity suite | `worker-claims.ts`, `kysely-parity.fixture.ts` | P4 |
-| The claim port is synchronous; `EventClaimAdapter` still uses Drizzle/`withOrgSqlite`, and ~25 call sites across claims, fleet, hosts, and placement await nothing today | `domain/fleet/event-claim.port.ts`, `infra/org-sqlite/event-claim.adapter.ts`, claim consumers | dedicated async-port slice after the threads work |
 | Source-materialization roots are read twice: the async thread repository uses the Kysely query, `AgentRegistryAdapter` still reads the same rows through Drizzle because its port is synchronous | `infra/persistence/source-roots.query.ts`, `infra/org-sqlite/source-roots.query.ts`, `infra/agent/agent-registry.adapter.ts` | agent-registry async slice |
 | Plan endpoints still use Drizzle on the SQLite session: `get-thread-plan.use-case.ts` and `delete-thread-plan.use-case.ts` in the application layer, `org-plan.port.ts` in the runtime packs | `application/threads`, `infra/runtime/packs/org-plan.port.ts` | P4 |
 | Agent mention detection still reads `run_events` and `runs` through Drizzle on the SQLite session; the reads now filter `org_id` | `infra/runtime/group-mentions.ts` | P4 |
@@ -899,8 +898,14 @@ Orphan recovery now reads and writes through Kysely on that session:
 - the child report enqueue is a function injected by the runtime, so recovery has no Drizzle import
   and the thread message queue keeps its single write path.
 
-Claims are excluded from this slice: `EventClaimPort` is synchronous and still Drizzle-backed, so it
-converts in a dedicated async-port slice after the threads work (debt table, section 11.2).
+`EventClaimPort` is async and `EventClaimAdapter` opens the org through `PersistenceProvider`: reads
+use `kyselyExecutorFor(orgId, session)`, writes use `transactionExecutorOf(orgId) ?? session.kysely`,
+and every statement filters or inserts `org_id`. `grant` is one conditional upsert that keeps an
+active foreign-node claim untouched and takes over only the same node, an expired lease, or a done
+claim; `renew` and `markDone` are one conditional update; `releaseExpired` is one conditional delete
+with `RETURNING`, so a concurrent renew and release cannot both win. Lease, epoch, token, and
+timestamp semantics are unchanged apart from promises, and the consumers in claims, fleet, hosts,
+placement, approvals, and the runtime await the port.
 
 ### 11.9 Threads phase 1: async repository
 

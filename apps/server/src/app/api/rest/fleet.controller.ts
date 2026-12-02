@@ -105,7 +105,7 @@ export class FleetController {
   ) {}
 
   @Get('nodes')
-  nodes(@OrgIdHeader() orgId: string): FleetNodesResponse {
+  nodes(@OrgIdHeader() orgId: string): Promise<FleetNodesResponse> {
     return this.listNodes.execute(orgId);
   }
 
@@ -310,7 +310,7 @@ export class FleetController {
     @OrgIdHeader() orgId: string,
     @BearerToken() token: string,
     @Body(ClaimWorkBodySchema) body: ClaimWorkBody,
-  ): ClaimWorkResponse {
+  ): Promise<ClaimWorkResponse> {
     return this.claimWork.execute({
       orgId,
       bearerToken: token,

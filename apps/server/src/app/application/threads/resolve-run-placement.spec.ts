@@ -125,35 +125,35 @@ function fakeHub(nodes: FleetPresenceNode[]): FleetHubPort {
 }
 
 class FakeClaims extends EventClaimPort {
-  grant(): never {
+  async grant(): Promise<never> {
     throw new Error('not used');
   }
 
-  findByRun(): null {
+  async findByRun(): Promise<null> {
     return null;
   }
 
-  findActiveByNode(): [] {
+  async findActiveByNode(): Promise<[]> {
     return [];
   }
 
-  countActiveByNode(): number {
+  async countActiveByNode(): Promise<number> {
     return 0;
   }
 
-  renew(): boolean {
+  async renew(): Promise<boolean> {
     return false;
   }
 
-  markDone(): boolean {
+  async markDone(): Promise<boolean> {
     return false;
   }
 
-  findExpired(): [] {
+  async findExpired(): Promise<[]> {
     return [];
   }
 
-  releaseExpired(): number {
+  async releaseExpired(): Promise<number> {
     return 0;
   }
 }
@@ -268,8 +268,8 @@ function placement(overrides?: PlacementOverrides) {
 }
 
 describe('resolveRunPlacement', () => {
-  test('worktree anchor pins placement to the worktree host', () => {
-    const decision = placement({
+  test('worktree anchor pins placement to the worktree host', async () => {
+    const decision = await placement({
       environment: environmentOf({ kind: 'source', sourceId: SOURCE, worktreeId: WORKTREE.id }),
     });
     expect(decision.kind).toBe('selected');
@@ -278,8 +278,8 @@ describe('resolveRunPlacement', () => {
     }
   });
 
-  test('folder anchor pins placement to the anchor host', () => {
-    const decision = placement({
+  test('folder anchor pins placement to the anchor host', async () => {
+    const decision = await placement({
       environment: environmentOf({ kind: 'folder', hostId: 'node-b', path: '/var/lib/shared' }),
     });
     expect(decision.kind).toBe('selected');
@@ -288,15 +288,15 @@ describe('resolveRunPlacement', () => {
     }
   });
 
-  test('pin outside the profile is unavailable', () => {
-    const decision = placement({
+  test('pin outside the profile is unavailable', async () => {
+    const decision = await placement({
       environment: environmentOf({ kind: 'folder', hostId: 'node-c', path: '/tmp/x' }),
     });
     expect(decision.kind).toBe('unavailable');
   });
 
-  test('source anchor requires the anchor source', () => {
-    const decision = placement({
+  test('source anchor requires the anchor source', async () => {
+    const decision = await placement({
       environment: environmentOf({ kind: 'source', sourceId: SOURCE }),
     });
     expect(decision.request.requiredSources).toEqual([{ sourceId: SOURCE, access: 'write' }]);
@@ -306,9 +306,9 @@ describe('resolveRunPlacement', () => {
     }
   });
 
-  test('sourcesReady follows source materializations per node', () => {
+  test('sourcesReady follows source materializations per node', async () => {
     const anchor = { kind: 'source' as const, sourceId: SOURCE };
-    const decision = placement({
+    const decision = await placement({
       environment: environmentOf(anchor),
       materializations: [materialization('node-a', 'absent'), materialization('node-b', 'ready')],
     });
@@ -318,15 +318,15 @@ describe('resolveRunPlacement', () => {
     }
     const nodeA = decision.candidates.find((candidate) => candidate.nodeId === 'node-a');
     expect(nodeA?.reasons).toContain('source-not-ready');
-    const nowhere = placement({
+    const nowhere = await placement({
       environment: environmentOf(anchor),
       materializations: [materialization('node-a', 'materializing')],
     });
     expect(nowhere.kind).toBe('unavailable');
   });
 
-  test('thread placement does not gate on sources', () => {
-    const decision = placement({ environment: environmentOf(null) });
+  test('thread placement does not gate on sources', async () => {
+    const decision = await placement({ environment: environmentOf(null) });
     expect(decision.request.requiredSources).toEqual([]);
     expect(decision.kind).toBe('selected');
     if (decision.kind === 'selected') {

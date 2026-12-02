@@ -25,7 +25,7 @@ export class ClaimWorkUseCase {
     private readonly events: FleetEventsPort,
   ) {}
 
-  execute(input: ClaimWorkInput): ClaimWorkResponse {
+  async execute(input: ClaimWorkInput): Promise<ClaimWorkResponse> {
     const token = input.bearerToken.trim();
     if (!token) {
       throw new UnauthorizedException('node token required');
@@ -46,7 +46,7 @@ export class ClaimWorkUseCase {
       }
       const envelope = item.command.envelope;
       const leaseUntil = new Date(Date.now() + WORK_CLAIM_LEASE_SEC * 1000).toISOString();
-      const claimed = this.claims.grant({
+      const claimed = await this.claims.grant({
         orgId: input.orgId,
         runId: envelope.runId,
         nodeId: row.id,
@@ -66,7 +66,7 @@ export class ClaimWorkUseCase {
       assertNamesOnly(next);
       return { envelope: next };
     }
-    const active = this.claims.findActiveByNode(input.orgId, row.id, now);
+    const active = await this.claims.findActiveByNode(input.orgId, row.id, now);
     if (active.length === 0) {
       return { envelope: null };
     }

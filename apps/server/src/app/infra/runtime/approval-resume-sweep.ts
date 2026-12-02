@@ -72,7 +72,7 @@ async function resumeDecided(
     return;
   }
   const now = new Date().toISOString();
-  const claim = deps.claims.findByRun(deps.orgId, approval.runId);
+  const claim = await deps.claims.findByRun(deps.orgId, approval.runId);
   if (claim !== null && claim.doneAt === null && claim.leaseUntil > now) {
     reenqueueResume(deps, enqueuedAt, approval, claim.nodeId);
     return;

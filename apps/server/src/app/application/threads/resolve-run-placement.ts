@@ -41,7 +41,9 @@ export interface ResolveRunPlacementInput {
   sources?: Pick<SourceRegistryPort, 'findById'>;
 }
 
-export function resolveRunPlacement(input: ResolveRunPlacementInput): PlacementResult {
+export async function resolveRunPlacement(
+  input: ResolveRunPlacementInput,
+): Promise<PlacementResult> {
   const orgDefaultProfileId = input.profiles.getDefault(input.orgId) ?? LOCAL_EXECUTION_PROFILE_ID;
   const effective = resolveEffectiveProfile({
     threadProfileId: input.threadProfileId,
@@ -63,7 +65,16 @@ export function resolveRunPlacement(input: ResolveRunPlacementInput): PlacementR
   const pinnedHostId = pinnedHostIdOf(input, anchor);
   const requiredSources = requiredSourcesOf(anchor);
   const readyHosts = readyHostsOf(input, requiredSources);
-  const nodes: PlacementEvalNode[] = [...nodeIds].map((nodeId) => {
+  const nodeIdList = [...nodeIds];
+  const activeClaims = new Map(
+    await Promise.all(
+      nodeIdList.map(
+        async (nodeId) =>
+          [nodeId, await input.claims.countActiveByNode(input.orgId, nodeId, nowIso)] as const,
+      ),
+    ),
+  );
+  const nodes: PlacementEvalNode[] = nodeIdList.map((nodeId) => {
     const present = presenceById.get(nodeId);
     const inProfile = profileNodeIds.has(nodeId);
     const affinityOk = !pinnedHostId || nodeId === pinnedHostId;
@@ -71,7 +82,7 @@ export function resolveRunPlacement(input: ResolveRunPlacementInput): PlacementR
       nodeId,
       status: present?.status ?? 'offline',
       inProfile: inProfile && affinityOk,
-      activeClaims: input.claims.countActiveByNode(input.orgId, nodeId, nowIso),
+      activeClaims: activeClaims.get(nodeId) ?? 0,
       sourcesReady: readyHosts === null || readyHosts.has(nodeId),
       features: { dockerAvailable: present?.dockerAvailable ?? null },
     };

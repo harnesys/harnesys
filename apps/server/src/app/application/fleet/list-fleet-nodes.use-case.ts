@@ -19,7 +19,7 @@ export class ListFleetNodesUseCase {
     private readonly revisions: OrgConfigRevisionPort,
   ) {}
 
-  execute(orgId: string): FleetNodesResponse {
+  async execute(orgId: string): Promise<FleetNodesResponse> {
     const entry = this.store.get(orgId);
     if (!entry) {
       throw new OrgNotFoundException(orgId);
@@ -29,16 +29,18 @@ export class ListFleetNodesUseCase {
     }
     const now = new Date().toISOString();
     const targetRevision = this.revisions.get(orgId).revision;
-    const nodes = this.hub.listPresence(orgId).map((node) =>
-      enrichNode({
-        node,
-        claims: this.claims,
-        hub: this.hub,
-        snapshotAcks: this.snapshotAcks,
-        orgId,
-        nowIso: now,
-        targetRevision,
-      }),
+    const nodes = await Promise.all(
+      this.hub.listPresence(orgId).map((node) =>
+        enrichNode({
+          node,
+          claims: this.claims,
+          hub: this.hub,
+          snapshotAcks: this.snapshotAcks,
+          orgId,
+          nowIso: now,
+          targetRevision,
+        }),
+      ),
     );
     return { nodes };
   }
@@ -54,9 +56,9 @@ interface EnrichNodeInput {
   targetRevision: number;
 }
 
-function enrichNode(input: EnrichNodeInput): FleetNode {
+async function enrichNode(input: EnrichNodeInput): Promise<FleetNode> {
   const { node, claims, hub, snapshotAcks, orgId, nowIso, targetRevision } = input;
-  const activeClaims = claims.countActiveByNode(orgId, node.id, nowIso);
+  const activeClaims = await claims.countActiveByNode(orgId, node.id, nowIso);
   const sync = resolveNodeConfigSync({
     role: node.role,
     status: node.status,

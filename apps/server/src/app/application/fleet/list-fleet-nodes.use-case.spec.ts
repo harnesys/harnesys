@@ -84,35 +84,35 @@ class FakeEventClaimPort extends EventClaimPort {
     super();
   }
 
-  grant(): EventClaimRecord | null {
+  async grant(): Promise<EventClaimRecord | null> {
     return null;
   }
 
-  findByRun(): EventClaimRecord | null {
+  async findByRun(): Promise<EventClaimRecord | null> {
     return null;
   }
 
-  findActiveByNode(): EventClaimRecord[] {
+  async findActiveByNode(): Promise<EventClaimRecord[]> {
     return [];
   }
 
-  countActiveByNode(_orgId: string, nodeId: string): number {
+  async countActiveByNode(_orgId: string, nodeId: string): Promise<number> {
     return this.counts[nodeId] ?? 0;
   }
 
-  renew(): boolean {
+  async renew(): Promise<boolean> {
     return false;
   }
 
-  markDone(): boolean {
+  async markDone(): Promise<boolean> {
     return false;
   }
 
-  findExpired(): [] {
+  async findExpired(): Promise<[]> {
     return [];
   }
 
-  releaseExpired(): number {
+  async releaseExpired(): Promise<number> {
     return 0;
   }
 }
@@ -183,7 +183,7 @@ function createUseCase(
 }
 
 describe('ListFleetNodesUseCase', () => {
-  test('returns nodes with active claims and accepts work', () => {
+  test('returns nodes with active claims and accepts work', async () => {
     const useCase = createUseCase(
       [
         baseNode({ id: 'node-1', role: 'relay', status: 'online' }),
@@ -196,7 +196,7 @@ describe('ListFleetNodesUseCase', () => {
       { 'node-2': { revision: 2, status: 'accepted' } },
     );
 
-    const { nodes } = useCase.execute('org-1');
+    const { nodes } = await useCase.execute('org-1');
 
     expect(nodes).toHaveLength(4);
     expect(nodes[0]).toMatchObject({
@@ -215,17 +215,19 @@ describe('ListFleetNodesUseCase', () => {
     expect(nodes[3]).toMatchObject({ id: 'node-4', activeClaims: 0, acceptsWork: false });
   });
 
-  test('rejects non-relay orgs', () => {
+  test('rejects non-relay orgs', async () => {
     const useCase = createUseCase([], [{ ...relayEntry, role: 'worker' }], {});
 
-    expect(() => useCase.execute('org-1')).toThrow(
+    await expect(useCase.execute('org-1')).rejects.toThrow(
       'Organization is not a relay on this machine: org-1',
     );
   });
 
-  test('rejects unknown orgs', () => {
+  test('rejects unknown orgs', async () => {
     const useCase = createUseCase([], [], {});
 
-    expect(() => useCase.execute('org-missing')).toThrow('Organization not found: org-missing');
+    await expect(useCase.execute('org-missing')).rejects.toThrow(
+      'Organization not found: org-missing',
+    );
   });
 });

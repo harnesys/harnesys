@@ -1,199 +1,164 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq, isNull, lte, sql } from 'drizzle-orm';
+import type { Kysely, Selectable, Transaction } from 'kysely';
 import {
   EventClaimPort,
   type EventClaimRecord,
   type GrantEventClaimInput,
 } from '../../domain/fleet/event-claim.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from './org-sqlite-session.ts';
-import { eventClaimsTable } from './schema/index.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { EventClaimsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type EventClaimRow = Selectable<EventClaimsTable>;
 
 @Injectable()
 export class EventClaimAdapter extends EventClaimPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  grant(input: GrantEventClaimInput): EventClaimRecord | null {
-    return withOrgSqlite(this.layout, input.orgId, (db) => {
-      const now = new Date().toISOString();
-      const existing = db
-        .select()
-        .from(eventClaimsTable)
-        .where(
-          and(eq(eventClaimsTable.orgId, input.orgId), eq(eventClaimsTable.runId, input.runId)),
-        )
-        .get();
-      if (
-        existing &&
-        existing.doneAt === null &&
-        existing.leaseUntil > now &&
-        existing.nodeId !== input.nodeId
-      ) {
-        return null;
-      }
-      if (existing) {
-        db.update(eventClaimsTable)
-          .set({
-            nodeId: input.nodeId,
-            leaseEpoch: input.leaseEpoch,
-            leaseUntil: input.leaseUntil,
-            token: input.token,
-            doneAt: null,
-          })
-          .where(
-            and(eq(eventClaimsTable.orgId, input.orgId), eq(eventClaimsTable.runId, input.runId)),
-          )
-          .run();
-      } else {
-        db.insert(eventClaimsTable)
-          .values({
-            runId: input.runId,
-            orgId: input.orgId,
-            nodeId: input.nodeId,
-            leaseEpoch: input.leaseEpoch,
-            leaseUntil: input.leaseUntil,
-            token: input.token,
-            doneAt: null,
-          })
-          .run();
-      }
-      const row = db
-        .select()
-        .from(eventClaimsTable)
-        .where(
-          and(eq(eventClaimsTable.orgId, input.orgId), eq(eventClaimsTable.runId, input.runId)),
-        )
-        .get();
-      return row ? toRecord(row) : null;
-    });
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 
-  findByRun(orgId: string, runId: string): EventClaimRecord | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(eventClaimsTable)
-        .where(and(eq(eventClaimsTable.orgId, orgId), eq(eventClaimsTable.runId, runId)))
-        .get();
-      return row ? toRecord(row) : null;
-    });
-  }
-
-  findActiveByNode(orgId: string, nodeId: string, nowIso: string): EventClaimRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(eventClaimsTable)
-        .where(
-          and(
-            eq(eventClaimsTable.orgId, orgId),
-            eq(eventClaimsTable.nodeId, nodeId),
-            isNull(eventClaimsTable.doneAt),
-            sql`${eventClaimsTable.leaseUntil} > ${nowIso}`,
+  async grant(input: GrantEventClaimInput): Promise<EventClaimRecord | null> {
+    const session = await this.provider.openOrg(input.orgId);
+    const now = new Date().toISOString();
+    const row = await this.writeExecutor(input.orgId, session)
+      .insertInto('event_claims')
+      .values({
+        run_id: input.runId,
+        org_id: input.orgId,
+        node_id: input.nodeId,
+        lease_epoch: input.leaseEpoch,
+        lease_until: input.leaseUntil,
+        token: input.token,
+        done_at: null,
+      })
+      .onConflict((conflict) =>
+        conflict
+          .column('run_id')
+          .doUpdateSet((eb) => ({
+            node_id: eb.ref('excluded.node_id'),
+            lease_epoch: eb.ref('excluded.lease_epoch'),
+            lease_until: eb.ref('excluded.lease_until'),
+            token: eb.ref('excluded.token'),
+            done_at: null,
+          }))
+          .where('event_claims.org_id', '=', input.orgId)
+          .where((eb) =>
+            eb.or([
+              eb('event_claims.done_at', 'is not', null),
+              eb('event_claims.lease_until', '<=', now),
+              eb('event_claims.node_id', '=', input.nodeId),
+            ]),
           ),
-        )
-        .all()
-        .map(toRecord),
-    );
+      )
+      .returningAll()
+      .executeTakeFirst();
+    return row === undefined ? null : toRecord(row);
   }
 
-  findExpired(orgId: string, nowIso: string): EventClaimRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(eventClaimsTable)
-        .where(
-          and(
-            eq(eventClaimsTable.orgId, orgId),
-            isNull(eventClaimsTable.doneAt),
-            lte(eventClaimsTable.leaseUntil, nowIso),
-          ),
-        )
-        .all()
-        .map(toRecord),
-    );
+  async findByRun(orgId: string, runId: string): Promise<EventClaimRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await kyselyExecutorFor(orgId, session)
+      .selectFrom('event_claims')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    return row === undefined ? null : toRecord(row);
   }
 
-  countActiveByNode(orgId: string, nodeId: string, nowIso: string): number {
-    return this.findActiveByNode(orgId, nodeId, nowIso).length;
+  async findActiveByNode(
+    orgId: string,
+    nodeId: string,
+    nowIso: string,
+  ): Promise<EventClaimRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await kyselyExecutorFor(orgId, session)
+      .selectFrom('event_claims')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('node_id', '=', nodeId)
+      .where('done_at', 'is', null)
+      .where('lease_until', '>', nowIso)
+      .execute();
+    return rows.map(toRecord);
   }
 
-  renew(input: {
+  async findExpired(orgId: string, nowIso: string): Promise<EventClaimRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await kyselyExecutorFor(orgId, session)
+      .selectFrom('event_claims')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('done_at', 'is', null)
+      .where('lease_until', '<=', nowIso)
+      .execute();
+    return rows.map(toRecord);
+  }
+
+  async countActiveByNode(orgId: string, nodeId: string, nowIso: string): Promise<number> {
+    return (await this.findActiveByNode(orgId, nodeId, nowIso)).length;
+  }
+
+  async renew(input: {
     orgId: string;
     runId: string;
     nodeId: string;
     leaseEpoch: number;
     leaseUntil: string;
-  }): boolean {
-    return withOrgSqlite(this.layout, input.orgId, (db) => {
-      const row = db
-        .update(eventClaimsTable)
-        .set({ leaseEpoch: input.leaseEpoch, leaseUntil: input.leaseUntil })
-        .where(
-          and(
-            eq(eventClaimsTable.orgId, input.orgId),
-            eq(eventClaimsTable.runId, input.runId),
-            eq(eventClaimsTable.nodeId, input.nodeId),
-            isNull(eventClaimsTable.doneAt),
-          ),
-        )
-        .returning()
-        .get();
-      return row !== undefined;
-    });
+  }): Promise<boolean> {
+    const session = await this.provider.openOrg(input.orgId);
+    const row = await this.writeExecutor(input.orgId, session)
+      .updateTable('event_claims')
+      .set({ lease_epoch: input.leaseEpoch, lease_until: input.leaseUntil })
+      .where('org_id', '=', input.orgId)
+      .where('run_id', '=', input.runId)
+      .where('node_id', '=', input.nodeId)
+      .where('done_at', 'is', null)
+      .returning('run_id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
-  markDone(orgId: string, runId: string, nodeId: string, doneAt: string): boolean {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .update(eventClaimsTable)
-        .set({ doneAt })
-        .where(
-          and(
-            eq(eventClaimsTable.orgId, orgId),
-            eq(eventClaimsTable.runId, runId),
-            eq(eventClaimsTable.nodeId, nodeId),
-            isNull(eventClaimsTable.doneAt),
-          ),
-        )
-        .returning()
-        .get();
-      return row !== undefined;
-    });
+  async markDone(orgId: string, runId: string, nodeId: string, doneAt: string): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writeExecutor(orgId, session)
+      .updateTable('event_claims')
+      .set({ done_at: doneAt })
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', runId)
+      .where('node_id', '=', nodeId)
+      .where('done_at', 'is', null)
+      .returning('run_id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
-  releaseExpired(orgId: string, nowIso: string): number {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const stale = db
-        .select()
-        .from(eventClaimsTable)
-        .where(
-          and(
-            eq(eventClaimsTable.orgId, orgId),
-            isNull(eventClaimsTable.doneAt),
-            lte(eventClaimsTable.leaseUntil, nowIso),
-          ),
-        )
-        .all();
-      for (const row of stale) {
-        db.delete(eventClaimsTable)
-          .where(and(eq(eventClaimsTable.orgId, orgId), eq(eventClaimsTable.runId, row.runId)))
-          .run();
-      }
-      return stale.length;
-    });
+  async releaseExpired(orgId: string, nowIso: string): Promise<number> {
+    const session = await this.provider.openOrg(orgId);
+    const removed = await this.writeExecutor(orgId, session)
+      .deleteFrom('event_claims')
+      .where('org_id', '=', orgId)
+      .where('done_at', 'is', null)
+      .where('lease_until', '<=', nowIso)
+      .returning('run_id')
+      .execute();
+    return removed.length;
   }
 }
 
-function toRecord(row: typeof eventClaimsTable.$inferSelect): EventClaimRecord {
+function toRecord(row: EventClaimRow): EventClaimRecord {
   return {
-    runId: row.runId,
-    nodeId: row.nodeId,
-    leaseEpoch: row.leaseEpoch,
-    leaseUntil: row.leaseUntil,
+    runId: row.run_id,
+    nodeId: row.node_id,
+    leaseEpoch: row.lease_epoch,
+    leaseUntil: row.lease_until,
     token: row.token,
-    doneAt: row.doneAt,
+    doneAt: row.done_at,
   };
 }

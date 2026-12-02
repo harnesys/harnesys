@@ -40,7 +40,7 @@ export class FetchRunAttachmentUseCase {
     if (!row) {
       throw new UnauthorizedException('node unauthorized');
     }
-    const claim = this.claims.findByRun(input.orgId, input.body.runId);
+    const claim = await this.claims.findByRun(input.orgId, input.body.runId);
     const now = new Date().toISOString();
     if (!claim || claim.nodeId !== row.id || claim.doneAt !== null || claim.leaseUntil <= now) {
       throw new HttpException(

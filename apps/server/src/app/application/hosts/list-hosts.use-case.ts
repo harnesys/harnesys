@@ -61,7 +61,7 @@ export class ListHostsUseCase {
     private readonly listNodes: ListFleetNodesUseCase,
   ) {}
 
-  execute(input: ListHostsInput): HostView[] {
+  async execute(input: ListHostsInput): Promise<HostView[]> {
     if (!authorize(input.principal, 'fleet.read', { orgId: input.orgId })) {
       throw new ForbiddenException('fleet.read capability is required');
     }
@@ -86,7 +86,7 @@ export class ListHostsUseCase {
         }),
       ];
     }
-    const fleet = this.listNodes.execute(input.orgId).nodes;
+    const fleet = (await this.listNodes.execute(input.orgId)).nodes;
     const fleetById = new Map(fleet.map((node) => [node.id, node] as const));
     const records = this.withoutStaleNodes(input.orgId, fleetById);
     const context: HostsContext = { orgId: input.orgId, fleetById, presence, sources };

@@ -299,7 +299,7 @@ export class SendThreadRunUseCase {
       materializations: this.materializations,
       sources: this.sources,
     };
-    const decision = resolveRunPlacement(placementInput);
+    const decision = await resolveRunPlacement(placementInput);
     const resolved = await resolveRunEnvironment(runEnvironmentDeps, {
       threadId: thread.id,
       agentId: agent.id,

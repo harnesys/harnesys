@@ -42,7 +42,7 @@ export class ResolveFleetSecretsUseCase {
     if (!authorize(principal, 'run.execute')) {
       throw new ForbiddenException('run.execute action is required for nodes');
     }
-    const allowedNames = this.authorize(input.orgId, row.id, input.body);
+    const allowedNames = await this.authorize(input.orgId, row.id, input.body);
     const values = await this.resolveValues(input.orgId, input.body.names, allowedNames);
     return { values };
   }
@@ -80,7 +80,11 @@ export class ResolveFleetSecretsUseCase {
     return null;
   }
 
-  private authorize(orgId: string, nodeId: string, body: ResolveFleetSecretsBody): Set<string> {
+  private async authorize(
+    orgId: string,
+    nodeId: string,
+    body: ResolveFleetSecretsBody,
+  ): Promise<Set<string>> {
     if (body.operationId) {
       const grant = this.grants.consume(orgId, body.operationId, nodeId);
       if (!grant) {
@@ -102,7 +106,7 @@ export class ResolveFleetSecretsUseCase {
         { names: body.names },
       );
     }
-    const claim = this.claims.findByRun(orgId, runId);
+    const claim = await this.claims.findByRun(orgId, runId);
     const now = new Date().toISOString();
     if (!claim || claim.nodeId !== nodeId || claim.doneAt !== null || claim.leaseUntil <= now) {
       throw new HttpException(

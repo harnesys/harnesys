@@ -199,35 +199,35 @@ export class MemoryApprovalStore extends ApprovalStorePort {
 }
 
 export class StubEventClaims extends EventClaimPort {
-  grant(): never {
+  async grant(): Promise<never> {
     throw new Error('not used');
   }
 
-  findByRun(): null {
+  async findByRun(): Promise<null> {
     return null;
   }
 
-  findActiveByNode(): [] {
+  async findActiveByNode(): Promise<[]> {
     return [];
   }
 
-  countActiveByNode(): 0 {
+  async countActiveByNode(): Promise<0> {
     return 0;
   }
 
-  renew(): false {
+  async renew(): Promise<false> {
     return false;
   }
 
-  markDone(): false {
+  async markDone(): Promise<false> {
     return false;
   }
 
-  findExpired(): [] {
+  async findExpired(): Promise<[]> {
     return [];
   }
 
-  releaseExpired(): 0 {
+  async releaseExpired(): Promise<0> {
     return 0;
   }
 }

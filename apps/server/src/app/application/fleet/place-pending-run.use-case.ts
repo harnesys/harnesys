@@ -107,10 +107,10 @@ export class PlacePendingRunUseCase {
     agent: AgentRecord,
     configRevision: number,
   ): Promise<'placed' | 'skipped'> {
-    const existingClaim = this.claims.findByRun(input.orgId, input.pending.runId);
+    const existingClaim = await this.claims.findByRun(input.orgId, input.pending.runId);
     const leaseEpoch = input.leaseEpoch ?? (existingClaim ? existingClaim.leaseEpoch + 1 : 1);
     const expiresAt = new Date(Date.now() + WORK_CLAIM_LEASE_SEC * 1000).toISOString();
-    const claim = this.claims.grant({
+    const claim = await this.claims.grant({
       orgId: input.orgId,
       runId: input.pending.runId,
       nodeId: input.decision.nodeId,

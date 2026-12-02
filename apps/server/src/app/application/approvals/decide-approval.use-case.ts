@@ -154,7 +154,7 @@ export class DecideApprovalUseCase {
   }
 
   private async resume(orgId: string, input: ApprovalResumeInput): Promise<'decided' | 'applied'> {
-    const claim = this.claims.findByRun(orgId, input.row.runId);
+    const claim = await this.claims.findByRun(orgId, input.row.runId);
     if (claim !== null) {
       if (claimAlive(claim)) {
         this.enqueueRemoteResume(orgId, input, claim.nodeId);
