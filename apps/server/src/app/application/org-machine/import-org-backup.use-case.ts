@@ -70,7 +70,7 @@ export class ImportOrgBackupUseCase {
       if (manifest.data) {
         await this.dataPack.unpack(manifest.orgId, join(unpacked, 'data.tgz'));
       }
-      return this.registerOrg(manifest.orgId, manifest.orgName, input.userId);
+      return await this.registerOrg(manifest.orgId, manifest.orgName, input.userId);
     } catch (error) {
       if (restoredOrgId !== null) {
         await this.discardRestored(restoredOrgId);
@@ -122,14 +122,14 @@ export class ImportOrgBackupUseCase {
     }
   }
 
-  private registerOrg(orgId: string, name: string, userId: string): MachineOrgEntry {
+  private async registerOrg(orgId: string, name: string, userId: string): Promise<MachineOrgEntry> {
     this.orgDb.bootstrap(orgId, name);
     this.ensureWorkspace.execute(orgId);
     const host = this.machineConfig.get();
     this.profiles.ensureLocalDefault(orgId, host.id);
     const entry: MachineOrgEntry = { orgId, name, description: '', role: 'relay' };
     this.store.upsert(entry);
-    this.memberships.upsert({
+    await this.memberships.upsert({
       userId,
       orgId,
       capabilities: [...ROLE_PRESETS.owner],

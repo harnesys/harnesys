@@ -42,14 +42,14 @@ export class AcceptUserInviteUseCase {
       throw new UserInviteInvalidException();
     }
     const userId = await this.accountId(input, now);
-    this.memberships.upsert({
+    await this.memberships.upsert({
       userId,
       orgId: invite.orgId,
       capabilities: invite.capabilities,
       updatedAt: now,
     });
     this.invites.markUsed(invite.id, now);
-    this.audit.append(
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'anonymous',
         actorId: input.login,
@@ -62,10 +62,10 @@ export class AcceptUserInviteUseCase {
   }
 
   private async accountId(input: AcceptUserInviteInput, now: string): Promise<string> {
-    const existing = this.users.findByLogin(input.login);
+    const existing = await this.users.findByLogin(input.login);
     if (!existing) {
       const userId = randomUUID();
-      this.users.insert({
+      await this.users.insert({
         id: userId,
         login: input.login,
         name: input.login,

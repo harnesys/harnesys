@@ -34,13 +34,13 @@ export class ChangePasswordUseCase {
     }
     const userId = input.principal.userId;
     const now = input.now ?? new Date().toISOString();
-    const user = this.users.findById(userId);
+    const user = await this.users.findById(userId);
     if (!user) {
       throw new InvalidCredentialsException();
     }
     const verified = await this.hasher.verify(input.currentPassword, user.passwordHash);
     if (!verified) {
-      this.audit.append(
+      await this.audit.append(
         identityAuditRow(now, {
           actorKind: 'user',
           actorId: userId,
@@ -56,9 +56,9 @@ export class ChangePasswordUseCase {
       throw new ValidationException('New password must differ from the current one');
     }
     const currentFamilyId = await this.currentFamilyId(input.currentAccessToken);
-    this.users.updatePasswordHash(user.id, await this.hasher.hash(input.newPassword), now);
-    this.sessions.revokeUserFamiliesExcept(userId, currentFamilyId, now, 'password_change');
-    this.audit.append(
+    await this.users.updatePasswordHash(user.id, await this.hasher.hash(input.newPassword), now);
+    await this.sessions.revokeUserFamiliesExcept(userId, currentFamilyId, now, 'password_change');
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'user',
         actorId: userId,
@@ -70,7 +70,7 @@ export class ChangePasswordUseCase {
   }
 
   private async currentFamilyId(currentAccessToken: string): Promise<string> {
-    const session = this.sessions.findByAccessHash(await hashToken(currentAccessToken));
+    const session = await this.sessions.findByAccessHash(await hashToken(currentAccessToken));
     if (!session) {
       throw new SessionExpiredException();
     }

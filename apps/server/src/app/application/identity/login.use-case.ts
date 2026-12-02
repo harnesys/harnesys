@@ -55,9 +55,9 @@ export class LoginUseCase {
     const nowMs = Date.parse(now);
     const ipKey = input.ip ? `ip:${input.ip}` : null;
     if (ipKey !== null) {
-      const ipLocked = this.sourceLimitException(ipKey, IP_FAILURE_LIMIT, nowMs);
+      const ipLocked = await this.sourceLimitException(ipKey, IP_FAILURE_LIMIT, nowMs);
       if (ipLocked) {
-        this.audit.append(
+        await this.audit.append(
           identityAuditRow(now, {
             actorKind: 'anonymous',
             actorId: input.login,
@@ -69,9 +69,9 @@ export class LoginUseCase {
         throw ipLocked;
       }
     }
-    const locked = this.lockException(input.login, nowMs);
+    const locked = await this.lockException(input.login, nowMs);
     if (locked) {
-      this.audit.append(
+      await this.audit.append(
         identityAuditRow(now, {
           actorKind: 'anonymous',
           actorId: input.login,
@@ -84,11 +84,11 @@ export class LoginUseCase {
     }
     const user = await this.authenticate(input.login, input.password);
     if (!user) {
-      this.attempts.record(input.login, now);
+      await this.attempts.record(input.login, now);
       if (ipKey !== null) {
-        this.attempts.record(ipKey, now);
+        await this.attempts.record(ipKey, now);
       }
-      this.audit.append(
+      await this.audit.append(
         identityAuditRow(now, {
           actorKind: 'anonymous',
           actorId: input.login,
@@ -100,11 +100,11 @@ export class LoginUseCase {
       throw new InvalidCredentialsException();
     }
     const tokens = await this.startSession(user.id, now, nowMs);
-    this.attempts.clear(input.login);
+    await this.attempts.clear(input.login);
     if (ipKey !== null) {
-      this.attempts.clear(ipKey);
+      await this.attempts.clear(ipKey);
     }
-    this.audit.append(
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'user',
         actorId: user.id,
@@ -116,18 +116,21 @@ export class LoginUseCase {
     return tokens;
   }
 
-  private lockException(login: string, nowMs: number): AccountLockedException | null {
-    const failures = this.attempts.listSince(login, isoAt(nowMs - LOCKOUT_WINDOW_MS));
+  private async lockException(
+    login: string,
+    nowMs: number,
+  ): Promise<AccountLockedException | null> {
+    const failures = await this.attempts.listSince(login, isoAt(nowMs - LOCKOUT_WINDOW_MS));
     const limited = this.limitedException(failures, LOCKOUT_FAILURE_LIMIT, nowMs);
     return limited === null ? null : new AccountLockedException(limited.retryAfterSec);
   }
 
-  private sourceLimitException(
+  private async sourceLimitException(
     key: string,
     limit: number,
     nowMs: number,
-  ): LoginRateLimitedException | null {
-    const failures = this.attempts.listSince(key, isoAt(nowMs - LOCKOUT_WINDOW_MS));
+  ): Promise<LoginRateLimitedException | null> {
+    const failures = await this.attempts.listSince(key, isoAt(nowMs - LOCKOUT_WINDOW_MS));
     const limited = this.limitedException(failures, limit, nowMs);
     return limited === null ? null : new LoginRateLimitedException(limited.retryAfterSec);
   }
@@ -149,7 +152,7 @@ export class LoginUseCase {
   }
 
   private async authenticate(login: string, password: string): Promise<UserRecord | null> {
-    const user = this.users.findByLogin(login);
+    const user = await this.users.findByLogin(login);
     if (!user) {
       await equalizeTiming(this.hasher, password);
       return null;
@@ -162,7 +165,7 @@ export class LoginUseCase {
     const accessToken = mintOpaqueToken();
     const refreshToken = mintOpaqueToken();
     const refreshExpiresAt = isoAt(nowMs + REFRESH_ABSOLUTE_SEC * 1000);
-    this.sessions.createFamily({
+    await this.sessions.createFamily({
       id: randomUUID(),
       familyId: randomUUID(),
       userId,

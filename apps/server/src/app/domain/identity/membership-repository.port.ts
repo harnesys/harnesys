@@ -8,10 +8,10 @@ export interface MembershipRecord {
 }
 
 export abstract class MembershipRepository {
-  abstract upsert(membership: UpsertMembershipInput): void;
-  abstract upsertSync(membership: MembershipRecord): void;
-  abstract findByUserAndOrg(userId: string, orgId: string): MembershipRecord | null;
-  abstract listByUser(userId: string): MembershipRecord[];
-  abstract listByOrg(orgId: string): MembershipRecord[];
-  abstract remove(userId: string, orgId: string): void;
+  abstract upsert(membership: UpsertMembershipInput): Promise<void>;
+  abstract upsertSync(membership: MembershipRecord): Promise<void>;
+  abstract findByUserAndOrg(userId: string, orgId: string): Promise<MembershipRecord | null>;
+  abstract listByUser(userId: string): Promise<MembershipRecord[]>;
+  abstract listByOrg(orgId: string): Promise<MembershipRecord[]>;
+  abstract remove(userId: string, orgId: string): Promise<void>;
 }

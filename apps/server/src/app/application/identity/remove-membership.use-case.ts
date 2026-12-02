@@ -21,18 +21,18 @@ export class RemoveMembershipUseCase {
     private readonly audit: IdentityAudit,
   ) {}
 
-  execute(input: RemoveMembershipInput): void {
+  async execute(input: RemoveMembershipInput): Promise<void> {
     if (!authorize(input.principal, 'member.manage', { orgId: input.orgId })) {
       throw new ForbiddenException('member.manage capability is required');
     }
-    const membership = this.memberships.findByUserAndOrg(input.userId, input.orgId);
+    const membership = await this.memberships.findByUserAndOrg(input.userId, input.orgId);
     if (!membership) {
       throw new EntityNotFoundException(`Membership not found: ${input.userId}`);
     }
     const now = input.now ?? new Date().toISOString();
-    this.memberships.remove(input.userId, input.orgId);
-    this.sessions.revokeUserFamilies(input.userId, now, 'member_removed');
-    this.audit.append(
+    await this.memberships.remove(input.userId, input.orgId);
+    await this.sessions.revokeUserFamilies(input.userId, now, 'member_removed');
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: input.principal.kind,
         actorId: input.principal.kind === 'user' ? input.principal.userId : input.principal.nodeId,

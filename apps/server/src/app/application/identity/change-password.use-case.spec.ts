@@ -24,19 +24,19 @@ const PRINCIPAL: Principal = { kind: 'user', userId: 'u-1', orgId: '', capabilit
 class FakeUsers extends UserRepository {
   readonly rows: UserRecord[] = [];
 
-  insert(user: InsertUserInput): void {
+  async insert(user: InsertUserInput): Promise<void> {
     this.rows.push({ ...user, avatar: null, color: null, updatedAt: user.createdAt });
   }
 
-  findByLogin(login: string): UserRecord | null {
+  async findByLogin(login: string): Promise<UserRecord | null> {
     return this.rows.find((row) => row.login === login) ?? null;
   }
 
-  findById(id: string): UserRecord | null {
+  async findById(id: string): Promise<UserRecord | null> {
     return this.rows.find((row) => row.id === id) ?? null;
   }
 
-  updatePasswordHash(id: string, passwordHash: string, updatedAt: string): void {
+  async updatePasswordHash(id: string, passwordHash: string, updatedAt: string): Promise<void> {
     const user = this.rows.find((row) => row.id === id);
     if (user) {
       user.passwordHash = passwordHash;
@@ -44,13 +44,13 @@ class FakeUsers extends UserRepository {
     }
   }
 
-  updateProfile(): void {}
+  async updateProfile(): Promise<void> {}
 
-  count(): number {
+  async count(): Promise<number> {
     return this.rows.length;
   }
 
-  upsertSync(user: UserRecord): void {
+  async upsertSync(user: UserRecord): Promise<void> {
     const existing = this.rows.find((row) => row.id === user.id);
     if (existing) {
       Object.assign(existing, user);
@@ -64,14 +64,18 @@ class FakeSessions extends SessionStore {
   readonly rows: SessionRecord[] = [];
   readonly revokedExcept: string[] = [];
 
-  createFamily(input: CreateFamilyInput): void {
+  async createFamily(input: CreateFamilyInput): Promise<void> {
     this.rows.push({ ...input, revokedAt: null, revokedReason: null });
   }
 
-  rotate(_session: RotatedSessionInput, _oldRefreshHash: string): void {}
-  consumeRefresh(_refreshHash: string, _familyId: string, _consumedAt: string): void {}
+  async rotate(_session: RotatedSessionInput, _oldRefreshHash: string): Promise<void> {}
+  async consumeRefresh(
+    _refreshHash: string,
+    _familyId: string,
+    _consumedAt: string,
+  ): Promise<void> {}
 
-  revokeFamily(familyId: string, revokedAt: string, reason: string): void {
+  async revokeFamily(familyId: string, revokedAt: string, reason: string): Promise<void> {
     for (const row of this.rows) {
       if (row.familyId === familyId && row.revokedAt === null) {
         row.revokedAt = revokedAt;
@@ -80,7 +84,7 @@ class FakeSessions extends SessionStore {
     }
   }
 
-  revokeUserFamilies(userId: string, revokedAt: string, reason: string): void {
+  async revokeUserFamilies(userId: string, revokedAt: string, reason: string): Promise<void> {
     for (const row of this.rows) {
       if (row.userId === userId && row.revokedAt === null) {
         row.revokedAt = revokedAt;
@@ -89,12 +93,12 @@ class FakeSessions extends SessionStore {
     }
   }
 
-  revokeUserFamiliesExcept(
+  async revokeUserFamiliesExcept(
     userId: string,
     exceptFamilyId: string,
     revokedAt: string,
     reason: string,
-  ): void {
+  ): Promise<void> {
     this.revokedExcept.push(exceptFamilyId);
     for (const row of this.rows) {
       if (row.userId === userId && row.familyId !== exceptFamilyId && row.revokedAt === null) {
@@ -104,7 +108,7 @@ class FakeSessions extends SessionStore {
     }
   }
 
-  listActiveByUser(userId: string): ActiveUserSessionRow[] {
+  async listActiveByUser(userId: string): Promise<ActiveUserSessionRow[]> {
     return this.rows
       .filter((row) => row.userId === userId && row.revokedAt === null)
       .map((row) => ({
@@ -117,25 +121,25 @@ class FakeSessions extends SessionStore {
       }));
   }
 
-  findByAccessHash(accessHash: string): SessionRecord | null {
+  async findByAccessHash(accessHash: string): Promise<SessionRecord | null> {
     return this.rows.find((row) => row.accessHash === accessHash) ?? null;
   }
 
-  findByRefreshHash(refreshHash: string): SessionRecord | null {
+  async findByRefreshHash(refreshHash: string): Promise<SessionRecord | null> {
     return this.rows.find((row) => row.refreshHash === refreshHash) ?? null;
   }
 
-  findConsumedRefresh(_refreshHash: string): ConsumedRefreshRecord | null {
+  async findConsumedRefresh(_refreshHash: string): Promise<ConsumedRefreshRecord | null> {
     return null;
   }
 
-  replaceAccessHash(): void {}
+  async replaceAccessHash(): Promise<void> {}
 }
 
 class FakeAudit extends IdentityAudit {
   readonly rows: IdentityAuditRow[] = [];
 
-  append(row: IdentityAuditRow): void {
+  async append(row: IdentityAuditRow): Promise<void> {
     this.rows.push(row);
   }
 }
@@ -150,12 +154,12 @@ class FakeHasher extends PasswordHasher {
   }
 }
 
-function build() {
+async function build() {
   const users = new FakeUsers();
   const sessions = new FakeSessions();
   const audit = new FakeAudit();
   const hasher = new FakeHasher();
-  users.insert({
+  await users.insert({
     id: 'u-1',
     login: 'ann',
     name: 'Ann',
@@ -173,7 +177,7 @@ function build() {
 async function seedSessions(sessions: FakeSessions): Promise<string> {
   const currentToken = 'token-current';
   const currentHash = await hashToken(currentToken);
-  sessions.createFamily({
+  await sessions.createFamily({
     id: 's-1',
     familyId: 'f-current',
     userId: 'u-1',
@@ -185,7 +189,7 @@ async function seedSessions(sessions: FakeSessions): Promise<string> {
     expiresAt: NOW,
     absoluteExpiresAt: NOW,
   });
-  sessions.createFamily({
+  await sessions.createFamily({
     id: 's-2',
     familyId: 'f-other',
     userId: 'u-1',
@@ -197,7 +201,7 @@ async function seedSessions(sessions: FakeSessions): Promise<string> {
     expiresAt: NOW,
     absoluteExpiresAt: NOW,
   });
-  sessions.createFamily({
+  await sessions.createFamily({
     id: 's-3',
     familyId: 'f-other2',
     userId: 'u-1',
@@ -214,7 +218,7 @@ async function seedSessions(sessions: FakeSessions): Promise<string> {
 
 describe('change-password use-case', () => {
   test('wrong current password: throws, keeps hash and sessions, audits denial', async () => {
-    const app = build();
+    const app = await build();
     const currentToken = await seedSessions(app.sessions);
 
     await expect(
@@ -227,14 +231,14 @@ describe('change-password use-case', () => {
       }),
     ).rejects.toThrow(InvalidCredentialsException);
 
-    expect(app.users.findById('u-1')?.passwordHash).toBe('pw$secret');
+    expect((await app.users.findById('u-1'))?.passwordHash).toBe('pw$secret');
     expect(app.sessions.rows.every((row) => row.revokedAt === null)).toBe(true);
     expect(app.audit.rows.some((row) => row.action === 'password_change_failed')).toBe(true);
     expect(app.audit.rows.some((row) => row.action === 'password_change')).toBe(false);
   });
 
   test('success: updates hash, revokes other families, keeps current, audits ok', async () => {
-    const app = build();
+    const app = await build();
     const currentToken = await seedSessions(app.sessions);
 
     await app.change.execute({
@@ -245,7 +249,7 @@ describe('change-password use-case', () => {
       now: NOW,
     });
 
-    expect(app.users.findById('u-1')?.passwordHash).toBe('pw$brand-new');
+    expect((await app.users.findById('u-1'))?.passwordHash).toBe('pw$brand-new');
     expect(app.sessions.revokedExcept).toEqual(['f-current']);
     const current = app.sessions.rows.find((row) => row.familyId === 'f-current');
     const other = app.sessions.rows.find((row) => row.familyId === 'f-other');
@@ -257,7 +261,7 @@ describe('change-password use-case', () => {
   });
 
   test('reusing the current password as new password is rejected', async () => {
-    const app = build();
+    const app = await build();
     const currentToken = await seedSessions(app.sessions);
 
     await expect(
@@ -271,7 +275,7 @@ describe('change-password use-case', () => {
     ).rejects.toThrow(ValidationException);
 
     expect(app.sessions.revokedExcept).toEqual([]);
-    expect(app.users.findById('u-1')?.passwordHash).toBe('pw$secret');
+    expect((await app.users.findById('u-1'))?.passwordHash).toBe('pw$secret');
   });
 });
 

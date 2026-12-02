@@ -91,7 +91,7 @@ export class SessionStoreAdapter extends SessionStore {
     super();
   }
 
-  createFamily(input: CreateFamilyInput): void {
+  async createFamily(input: CreateFamilyInput): Promise<void> {
     this.write((sqlite) => {
       sqlite
         .query(SQL_INSERT_SESSION)
@@ -112,7 +112,7 @@ export class SessionStoreAdapter extends SessionStore {
     });
   }
 
-  rotate(session: RotatedSessionInput, oldRefreshHash: string): void {
+  async rotate(session: RotatedSessionInput, oldRefreshHash: string): Promise<void> {
     this.write((sqlite) => {
       const previous = sqlite
         .query(SQL_SELECT_BY_REFRESH_HASH)
@@ -143,36 +143,36 @@ export class SessionStoreAdapter extends SessionStore {
     });
   }
 
-  consumeRefresh(refreshHash: string, familyId: string, consumedAt: string): void {
+  async consumeRefresh(refreshHash: string, familyId: string, consumedAt: string): Promise<void> {
     this.write((sqlite) => {
       sqlite.query(SQL_INSERT_CONSUMED).run(refreshHash, familyId, consumedAt);
     });
   }
 
-  revokeFamily(familyId: string, revokedAt: string, reason: string): void {
+  async revokeFamily(familyId: string, revokedAt: string, reason: string): Promise<void> {
     this.write((sqlite) => {
       sqlite.query(SQL_REVOKE_FAMILY).run(revokedAt, reason, familyId);
     });
   }
 
-  revokeUserFamilies(userId: string, revokedAt: string, reason: string): void {
+  async revokeUserFamilies(userId: string, revokedAt: string, reason: string): Promise<void> {
     this.write((sqlite) => {
       sqlite.query(SQL_REVOKE_USER).run(revokedAt, reason, userId);
     });
   }
 
-  revokeUserFamiliesExcept(
+  async revokeUserFamiliesExcept(
     userId: string,
     exceptFamilyId: string,
     revokedAt: string,
     reason: string,
-  ): void {
+  ): Promise<void> {
     this.write((sqlite) => {
       sqlite.query(SQL_REVOKE_USER_EXCEPT).run(revokedAt, reason, userId, exceptFamilyId);
     });
   }
 
-  listActiveByUser(userId: string): ActiveUserSessionRow[] {
+  async listActiveByUser(userId: string): Promise<ActiveUserSessionRow[]> {
     const rows = this.readAll<SessionRow>(SQL_LIST_ACTIVE_BY_USER, [userId]);
     return rows.map((row) => {
       const session = mapSession(row);
@@ -187,17 +187,17 @@ export class SessionStoreAdapter extends SessionStore {
     });
   }
 
-  findByAccessHash(accessHash: string): SessionRecord | null {
+  async findByAccessHash(accessHash: string): Promise<SessionRecord | null> {
     const row = this.read<SessionRow>(SQL_SELECT_BY_ACCESS_HASH, [accessHash]);
     return row ? mapSession(row) : null;
   }
 
-  findByRefreshHash(refreshHash: string): SessionRecord | null {
+  async findByRefreshHash(refreshHash: string): Promise<SessionRecord | null> {
     const row = this.read<SessionRow>(SQL_SELECT_BY_REFRESH_HASH, [refreshHash]);
     return row ? mapSession(row) : null;
   }
 
-  findConsumedRefresh(refreshHash: string): ConsumedRefreshRecord | null {
+  async findConsumedRefresh(refreshHash: string): Promise<ConsumedRefreshRecord | null> {
     const row = this.read<ConsumedRow>(SQL_SELECT_CONSUMED, [refreshHash]);
     if (!row) {
       return null;
@@ -209,7 +209,7 @@ export class SessionStoreAdapter extends SessionStore {
     };
   }
 
-  replaceAccessHash(sessionId: string, accessHash: string): void {
+  async replaceAccessHash(sessionId: string, accessHash: string): Promise<void> {
     this.write((sqlite) => {
       sqlite.query(SQL_REPLACE_ACCESS_HASH).run(accessHash, sessionId);
     });

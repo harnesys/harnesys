@@ -35,19 +35,23 @@ export class ResetMemberPasswordUseCase {
     if (!authorize(input.principal, 'member.manage', { orgId: input.orgId })) {
       throw new ForbiddenException('member.manage capability is required');
     }
-    const membership = this.memberships.findByUserAndOrg(input.userId, input.orgId);
+    const membership = await this.memberships.findByUserAndOrg(input.userId, input.orgId);
     if (!membership) {
       throw new EntityNotFoundException(`Membership not found: ${input.userId}`);
     }
-    const user = this.users.findById(input.userId);
+    const user = await this.users.findById(input.userId);
     if (!user) {
       throw new EntityNotFoundException(`User not found: ${input.userId}`);
     }
     const now = input.now ?? new Date().toISOString();
     const temporaryPassword = generateOneTimePassword();
-    this.users.updatePasswordHash(input.userId, await this.hasher.hash(temporaryPassword), now);
-    this.sessions.revokeUserFamilies(input.userId, now, 'password_reset');
-    this.audit.append(
+    await this.users.updatePasswordHash(
+      input.userId,
+      await this.hasher.hash(temporaryPassword),
+      now,
+    );
+    await this.sessions.revokeUserFamilies(input.userId, now, 'password_reset');
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: input.principal.kind,
         actorId: input.principal.kind === 'user' ? input.principal.userId : input.principal.nodeId,

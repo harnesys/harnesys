@@ -17,7 +17,7 @@ export class OrgAccessGuard extends CanActivate {
     super();
   }
 
-  canActivate(ctx: GuardContext): boolean {
+  async canActivate(ctx: GuardContext): Promise<boolean> {
     const principal = ctx.get<Principal>(PRINCIPAL_CONTEXT_KEY);
     if (principal?.kind !== 'user') {
       throw new UnauthorizedException('No session principal resolved');
@@ -26,7 +26,7 @@ export class OrgAccessGuard extends CanActivate {
     if (!orgId) {
       throw new OrgIdRequiredException();
     }
-    if (!this.memberships.findByUserAndOrg(principal.userId, orgId)) {
+    if (!(await this.memberships.findByUserAndOrg(principal.userId, orgId))) {
       throw new ForbiddenException('No membership for the requested organization');
     }
     return true;

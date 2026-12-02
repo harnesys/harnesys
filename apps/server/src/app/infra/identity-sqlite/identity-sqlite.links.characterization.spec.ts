@@ -16,10 +16,10 @@ import {
 let fixture: IdentityDbFixture;
 let links: IdentityLinkAdapter;
 
-beforeEach(() => {
+beforeEach(async () => {
   fixture = createIdentityDbFixture();
-  seedUser(fixture.layout, USER_A);
-  seedUser(fixture.layout, USER_B);
+  await seedUser(fixture.layout, USER_A);
+  await seedUser(fixture.layout, USER_B);
   links = new IdentityLinkAdapter(fixture.layout);
 });
 

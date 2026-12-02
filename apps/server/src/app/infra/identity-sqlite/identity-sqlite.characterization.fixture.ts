@@ -37,8 +37,8 @@ export function createIdentityDbFixture(): IdentityDbFixture {
   };
 }
 
-export function seedUser(layout: HostFsLayoutPort, id: string, login = id): void {
-  new UserRepositoryAdapter(layout).insert({
+export async function seedUser(layout: HostFsLayoutPort, id: string, login = id): Promise<void> {
+  await new UserRepositoryAdapter(layout).insert({
     id,
     login,
     name: login,

@@ -9,7 +9,7 @@ export interface OwnerStatusResult {
 export class OwnerStatusUseCase {
   constructor(private readonly users: UserRepository) {}
 
-  execute(): OwnerStatusResult {
-    return { initialized: this.users.count() > 0 };
+  async execute(): Promise<OwnerStatusResult> {
+    return { initialized: (await this.users.count()) > 0 };
   }
 }

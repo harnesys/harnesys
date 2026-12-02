@@ -31,7 +31,7 @@ export class UpdateProfileUseCase {
     private readonly audit: IdentityAudit,
   ) {}
 
-  execute(input: UpdateProfileInput): CurrentUserView {
+  async execute(input: UpdateProfileInput): Promise<CurrentUserView> {
     if (input.principal.kind !== 'user') {
       throw new ForbiddenException('A user session is required to update a profile');
     }
@@ -48,19 +48,19 @@ export class UpdateProfileUseCase {
     if (input.color !== null && !EntityColorSchema.safeParse(input.color).success) {
       throw new ValidationException(`color must be one of ${ENTITY_COLOR_NAMES.join(', ')}`);
     }
-    const user = this.users.findById(input.principal.userId);
+    const user = await this.users.findById(input.principal.userId);
     if (!user) {
       throw new UnauthorizedException('The session user no longer exists');
     }
     const now = input.now ?? new Date().toISOString();
-    this.users.updateProfile({
+    await this.users.updateProfile({
       id: user.id,
       name,
       avatar: input.avatar,
       color: input.color,
       updatedAt: now,
     });
-    this.audit.append(
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'user',
         actorId: user.id,

@@ -35,19 +35,19 @@ const NOW_PLUS_17_MIN = new Date(Date.parse(NOW) + 17 * 60 * 1000).toISOString()
 class FakeUsers extends UserRepository {
   readonly rows: UserRecord[] = [];
 
-  insert(user: InsertUserInput): void {
+  async insert(user: InsertUserInput): Promise<void> {
     this.rows.push({ ...user, avatar: null, color: null, updatedAt: user.createdAt });
   }
 
-  findByLogin(login: string): UserRecord | null {
+  async findByLogin(login: string): Promise<UserRecord | null> {
     return this.rows.find((row) => row.login === login) ?? null;
   }
 
-  findById(id: string): UserRecord | null {
+  async findById(id: string): Promise<UserRecord | null> {
     return this.rows.find((row) => row.id === id) ?? null;
   }
 
-  updatePasswordHash(id: string, passwordHash: string, updatedAt: string): void {
+  async updatePasswordHash(id: string, passwordHash: string, updatedAt: string): Promise<void> {
     const user = this.rows.find((row) => row.id === id);
     if (user) {
       user.passwordHash = passwordHash;
@@ -55,13 +55,13 @@ class FakeUsers extends UserRepository {
     }
   }
 
-  updateProfile(): void {}
+  async updateProfile(): Promise<void> {}
 
-  count(): number {
+  async count(): Promise<number> {
     return this.rows.length;
   }
 
-  upsertSync(user: UserRecord): void {
+  async upsertSync(user: UserRecord): Promise<void> {
     const existing = this.rows.find((row) => row.id === user.id);
     if (existing && existing.updatedAt >= user.updatedAt) {
       return;
@@ -77,11 +77,11 @@ class FakeUsers extends UserRepository {
 class FakeAttempts extends LoginAttemptStore {
   readonly rows: LoginAttemptRow[] = [];
 
-  record(login: string, at: string): void {
+  async record(login: string, at: string): Promise<void> {
     this.rows.push({ login, at });
   }
 
-  listSince(login: string, sinceIso: string): LoginAttemptRow[] {
+  async listSince(login: string, sinceIso: string): Promise<LoginAttemptRow[]> {
     return this.rows.filter((row) => row.login === login && row.at > sinceIso);
   }
 
@@ -89,7 +89,7 @@ class FakeAttempts extends LoginAttemptStore {
     return this.rows.filter((row) => row.login === login).length;
   }
 
-  clear(login: string): void {
+  async clear(login: string): Promise<void> {
     this.rows.splice(0, this.rows.length, ...this.rows.filter((row) => row.login !== login));
   }
 }
@@ -98,11 +98,11 @@ class FakeSessions extends SessionStore {
   readonly rows: SessionRecord[] = [];
   readonly consumed = new Map<string, ConsumedRefreshRecord>();
 
-  createFamily(input: CreateFamilyInput): void {
+  async createFamily(input: CreateFamilyInput): Promise<void> {
     this.rows.push({ ...input, revokedAt: null, revokedReason: null });
   }
 
-  rotate(input: RotatedSessionInput, oldRefreshHash: string): void {
+  async rotate(input: RotatedSessionInput, oldRefreshHash: string): Promise<void> {
     const old = this.rows.find((row) => row.refreshHash === oldRefreshHash);
     if (!old) {
       throw new Error(`session not found for rotation: ${oldRefreshHash}`);
@@ -116,11 +116,11 @@ class FakeSessions extends SessionStore {
     this.rows.push({ ...input, createdAt: input.lastUsedAt, revokedAt: null, revokedReason: null });
   }
 
-  consumeRefresh(refreshHash: string, familyId: string, consumedAt: string): void {
+  async consumeRefresh(refreshHash: string, familyId: string, consumedAt: string): Promise<void> {
     this.consumed.set(refreshHash, { refreshHash, familyId, consumedAt });
   }
 
-  revokeFamily(familyId: string, revokedAt: string, reason: string): void {
+  async revokeFamily(familyId: string, revokedAt: string, reason: string): Promise<void> {
     for (const row of this.rows) {
       if (row.familyId === familyId && row.revokedAt === null) {
         row.revokedAt = revokedAt;
@@ -129,7 +129,7 @@ class FakeSessions extends SessionStore {
     }
   }
 
-  revokeUserFamilies(userId: string, revokedAt: string, reason: string): void {
+  async revokeUserFamilies(userId: string, revokedAt: string, reason: string): Promise<void> {
     for (const row of this.rows) {
       if (row.userId === userId && row.revokedAt === null) {
         row.revokedAt = revokedAt;
@@ -138,12 +138,12 @@ class FakeSessions extends SessionStore {
     }
   }
 
-  revokeUserFamiliesExcept(
+  async revokeUserFamiliesExcept(
     userId: string,
     exceptFamilyId: string,
     revokedAt: string,
     reason: string,
-  ): void {
+  ): Promise<void> {
     for (const row of this.rows) {
       if (row.userId === userId && row.familyId !== exceptFamilyId && row.revokedAt === null) {
         row.revokedAt = revokedAt;
@@ -152,7 +152,7 @@ class FakeSessions extends SessionStore {
     }
   }
 
-  listActiveByUser(userId: string): ActiveUserSessionRow[] {
+  async listActiveByUser(userId: string): Promise<ActiveUserSessionRow[]> {
     return this.rows
       .filter((row) => row.userId === userId && row.revokedAt === null)
       .map((row) => ({
@@ -165,19 +165,19 @@ class FakeSessions extends SessionStore {
       }));
   }
 
-  findByAccessHash(accessHash: string): SessionRecord | null {
+  async findByAccessHash(accessHash: string): Promise<SessionRecord | null> {
     return this.rows.find((row) => row.accessHash === accessHash) ?? null;
   }
 
-  findByRefreshHash(refreshHash: string): SessionRecord | null {
+  async findByRefreshHash(refreshHash: string): Promise<SessionRecord | null> {
     return this.rows.find((row) => row.refreshHash === refreshHash) ?? null;
   }
 
-  findConsumedRefresh(refreshHash: string): ConsumedRefreshRecord | null {
+  async findConsumedRefresh(refreshHash: string): Promise<ConsumedRefreshRecord | null> {
     return this.consumed.get(refreshHash) ?? null;
   }
 
-  replaceAccessHash(sessionId: string, accessHash: string): void {
+  async replaceAccessHash(sessionId: string, accessHash: string): Promise<void> {
     const row = this.rows.find((entry) => entry.id === sessionId);
     if (row) {
       row.accessHash = accessHash;
@@ -188,7 +188,7 @@ class FakeSessions extends SessionStore {
 class FakeAudit extends IdentityAudit {
   readonly rows: IdentityAuditRow[] = [];
 
-  append(row: IdentityAuditRow): void {
+  async append(row: IdentityAuditRow): Promise<void> {
     this.rows.push(row);
   }
 }
@@ -233,13 +233,13 @@ describe('identity session use-cases', () => {
       now: NOW,
     });
     expect(owner.userId).toBeTruthy();
-    expect(app.users.findByLogin('owner')?.name).toBe('Owner');
+    expect((await app.users.findByLogin('owner'))?.name).toBe('Owner');
     await expect(
       app.owner.execute({ login: 'owner', name: 'Owner', password: 'pw', now: NOW }),
     ).rejects.toThrow();
     expect(app.audit.rows.some((row) => row.action === 'owner_init')).toBe(true);
 
-    app.users.insert({
+    await app.users.insert({
       id: 'u-1',
       login: 'ann',
       name: 'Ann',
@@ -264,15 +264,15 @@ describe('identity session use-cases', () => {
     expect(second.refreshExpiresAt).toBe(
       new Date(Date.parse(NOW) + 30 * 24 * 60 * 60 * 1000).toISOString(),
     );
-    expect(app.sessions.findConsumedRefresh(await hashToken(first.refreshToken))?.familyId).toBe(
-      app.sessions.findByRefreshHash(await hashToken(second.refreshToken))?.familyId,
-    );
-    expect(app.sessions.findByRefreshHash(await hashToken(first.refreshToken))).toBeNull();
+    expect(
+      (await app.sessions.findConsumedRefresh(await hashToken(first.refreshToken)))?.familyId,
+    ).toBe((await app.sessions.findByRefreshHash(await hashToken(second.refreshToken)))?.familyId);
+    expect(await app.sessions.findByRefreshHash(await hashToken(first.refreshToken))).toBeNull();
 
     await expect(
       app.refresh.execute({ refreshToken: first.refreshToken, now: NOW_PLUS_SEC }),
     ).rejects.toThrow(SessionReuseException);
-    const afterReuse = app.sessions.findByRefreshHash(await hashToken(second.refreshToken));
+    const afterReuse = await app.sessions.findByRefreshHash(await hashToken(second.refreshToken));
     expect(afterReuse?.revokedReason).toBe('reuse');
     expect(afterReuse?.revokedAt).toBe(NOW_PLUS_SEC);
     await expect(
@@ -282,9 +282,9 @@ describe('identity session use-cases', () => {
 
     const third = await app.login.execute({ login: 'ann', password: 'secret', now: NOW_PLUS_SEC });
     await app.logout.execute({ refreshToken: third.refreshToken, now: NOW_PLUS_SEC });
-    expect(app.sessions.findByRefreshHash(await hashToken(third.refreshToken))?.revokedReason).toBe(
-      'logout',
-    );
+    expect(
+      (await app.sessions.findByRefreshHash(await hashToken(third.refreshToken)))?.revokedReason,
+    ).toBe('logout');
     await expect(
       app.refresh.execute({ refreshToken: third.refreshToken, now: NOW_PLUS_SEC }),
     ).rejects.toThrow(SessionExpiredException);
@@ -295,7 +295,7 @@ describe('identity session use-cases', () => {
 
   test('login policy: generic failures lock the account for 15 minutes on 5 failures', async () => {
     const app = build();
-    app.users.insert({
+    await app.users.insert({
       id: 'u-2',
       login: 'bob',
       name: 'Bob',
@@ -339,8 +339,8 @@ describe('identity session use-cases', () => {
       app.audit.rows.filter((row) => row.action === 'login_failed' && row.actorId === 'ghost')
         .length,
     ).toBe(1);
-    expect(app.sessions.findByRefreshHash(await hashToken(unlocked.refreshToken))?.userId).toBe(
-      'u-2',
-    );
+    expect(
+      (await app.sessions.findByRefreshHash(await hashToken(unlocked.refreshToken)))?.userId,
+    ).toBe('u-2');
   });
 });

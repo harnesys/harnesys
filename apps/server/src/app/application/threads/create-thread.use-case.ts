@@ -71,7 +71,7 @@ export class CreateThreadUseCase {
     const fork = await this.resolveFork(request, kind);
     const now = new Date().toISOString();
     const threadId = crypto.randomUUID();
-    const participantRows = this.resolveParticipants(request, threadId, now);
+    const participantRows = await this.resolveParticipants(request, threadId, now);
     const thread = await this.transactions.runInTransaction(request.orgId, () =>
       this.persistThread({
         orgId: request.orgId,
@@ -226,30 +226,32 @@ export class CreateThreadUseCase {
     return { parentThreadId, forkAt, inheritedEventCount };
   }
 
-  private resolveParticipants(
+  private async resolveParticipants(
     request: CreateThreadRequest,
     threadId: string,
     now: string,
-  ): ThreadParticipantInsert[] {
-    return (request.body.participantUserIds ?? []).map((userId) => {
-      const user = this.users.findById(userId);
-      if (!user) {
-        throw new UserNotFoundException(userId);
-      }
-      return {
-        id: crypto.randomUUID(),
-        orgId: request.orgId,
-        threadId,
-        provider: 'app',
-        providerUserId: user.id,
-        displayName: user.name,
-        username: user.login,
-        role: 'member',
-        firstSeenAt: now,
-        lastSeenAt: now,
-        createdAt: now,
-        updatedAt: now,
-      };
-    });
+  ): Promise<ThreadParticipantInsert[]> {
+    return await Promise.all(
+      (request.body.participantUserIds ?? []).map(async (userId) => {
+        const user = await this.users.findById(userId);
+        if (!user) {
+          throw new UserNotFoundException(userId);
+        }
+        return {
+          id: crypto.randomUUID(),
+          orgId: request.orgId,
+          threadId,
+          provider: 'app',
+          providerUserId: user.id,
+          displayName: user.name,
+          username: user.login,
+          role: 'member',
+          firstSeenAt: now,
+          lastSeenAt: now,
+          createdAt: now,
+          updatedAt: now,
+        };
+      }),
+    );
   }
 }

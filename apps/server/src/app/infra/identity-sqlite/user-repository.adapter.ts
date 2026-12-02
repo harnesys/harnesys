@@ -19,7 +19,7 @@ export class UserRepositoryAdapter extends UserRepository {
     super();
   }
 
-  insert(user: InsertUserInput): void {
+  async insert(user: InsertUserInput): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.insert(users)
         .values({
@@ -34,27 +34,27 @@ export class UserRepositoryAdapter extends UserRepository {
     });
   }
 
-  findByLogin(login: string): UserRecord | null {
+  async findByLogin(login: string): Promise<UserRecord | null> {
     return withIdentitySqlite(this.layout, (db) => {
       const row = db.select().from(users).where(eq(users.login, login)).get();
       return row ? mapUser(row) : null;
     });
   }
 
-  findById(id: string): UserRecord | null {
+  async findById(id: string): Promise<UserRecord | null> {
     return withIdentitySqlite(this.layout, (db) => {
       const row = db.select().from(users).where(eq(users.id, id)).get();
       return row ? mapUser(row) : null;
     });
   }
 
-  updatePasswordHash(id: string, passwordHash: string, updatedAt: string): void {
+  async updatePasswordHash(id: string, passwordHash: string, updatedAt: string): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.update(users).set({ passwordHash, updatedAt }).where(eq(users.id, id)).run();
     });
   }
 
-  updateProfile(input: UpdateUserProfileInput): void {
+  async updateProfile(input: UpdateUserProfileInput): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.update(users)
         .set({
@@ -68,14 +68,14 @@ export class UserRepositoryAdapter extends UserRepository {
     });
   }
 
-  count(): number {
+  async count(): Promise<number> {
     return withIdentitySqlite(this.layout, (db) => {
       const rows = db.select({ id: users.id }).from(users).all();
       return rows.length;
     });
   }
 
-  upsertSync(user: UserRecord): void {
+  async upsertSync(user: UserRecord): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       const existing = db.select().from(users).where(eq(users.id, user.id)).get();
       if (existing && existing.updatedAt >= user.updatedAt) {
@@ -118,13 +118,13 @@ export class LoginAttemptStoreAdapter extends LoginAttemptStore {
     super();
   }
 
-  record(login: string, at: string): void {
+  async record(login: string, at: string): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.insert(loginAttempts).values({ login, at }).run();
     });
   }
 
-  listSince(login: string, sinceIso: string): LoginAttemptRow[] {
+  async listSince(login: string, sinceIso: string): Promise<LoginAttemptRow[]> {
     return withIdentitySqlite(this.layout, (db) => {
       const rows = db
         .select()
@@ -136,7 +136,7 @@ export class LoginAttemptStoreAdapter extends LoginAttemptStore {
     });
   }
 
-  clear(login: string): void {
+  async clear(login: string): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.delete(loginAttempts).where(eq(loginAttempts.login, login)).run();
     });

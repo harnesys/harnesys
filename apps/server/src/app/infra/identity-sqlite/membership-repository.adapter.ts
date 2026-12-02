@@ -13,7 +13,7 @@ export class MembershipRepositoryAdapter extends MembershipRepository {
     super();
   }
 
-  upsert(membership: UpsertMembershipInput): void {
+  async upsert(membership: UpsertMembershipInput): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       const capabilities = JSON.stringify(membership.capabilities);
       db.insert(memberships)
@@ -31,7 +31,7 @@ export class MembershipRepositoryAdapter extends MembershipRepository {
     });
   }
 
-  findByUserAndOrg(userId: string, orgId: string): MembershipRecord | null {
+  async findByUserAndOrg(userId: string, orgId: string): Promise<MembershipRecord | null> {
     return withIdentitySqlite(this.layout, (db) => {
       const row = db
         .select()
@@ -41,21 +41,21 @@ export class MembershipRepositoryAdapter extends MembershipRepository {
       return row ? mapMembership(row) : null;
     });
   }
-  listByUser(userId: string): MembershipRecord[] {
+  async listByUser(userId: string): Promise<MembershipRecord[]> {
     return withIdentitySqlite(this.layout, (db) => {
       const rows = db.select().from(memberships).where(eq(memberships.userId, userId)).all();
       return rows.map(mapMembership);
     });
   }
 
-  listByOrg(orgId: string): MembershipRecord[] {
+  async listByOrg(orgId: string): Promise<MembershipRecord[]> {
     return withIdentitySqlite(this.layout, (db) => {
       const rows = db.select().from(memberships).where(eq(memberships.orgId, orgId)).all();
       return rows.map(mapMembership);
     });
   }
 
-  remove(userId: string, orgId: string): void {
+  async remove(userId: string, orgId: string): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.delete(memberships)
         .where(and(eq(memberships.userId, userId), eq(memberships.orgId, orgId)))
@@ -63,7 +63,7 @@ export class MembershipRepositoryAdapter extends MembershipRepository {
     });
   }
 
-  upsertSync(membership: MembershipRecord): void {
+  async upsertSync(membership: MembershipRecord): Promise<void> {
     const existing = withIdentitySqlite(this.layout, (db) =>
       db
         .select()
@@ -76,7 +76,7 @@ export class MembershipRepositoryAdapter extends MembershipRepository {
     if (existing && existing.updatedAt >= membership.updatedAt) {
       return;
     }
-    this.upsert(membership);
+    await this.upsert(membership);
   }
 }
 

@@ -163,8 +163,8 @@ export class SessionController {
 
   @Public()
   @Get('owner/status')
-  ownerStatus(): OwnerStatusResult {
-    return this.sessionOwnerStatus.execute();
+  async ownerStatus(): Promise<OwnerStatusResult> {
+    return await this.sessionOwnerStatus.execute();
   }
 
   @Public()
@@ -247,17 +247,17 @@ export class SessionController {
   }
 
   @Get('me')
-  me(@SessionPrincipal() principal: Principal): CurrentUserView {
-    return this.sessionCurrentUser.execute({ principal });
+  async me(@SessionPrincipal() principal: Principal): Promise<CurrentUserView> {
+    return await this.sessionCurrentUser.execute({ principal });
   }
 
   @Patch('me')
   @HttpCode(200)
-  updateProfile(
+  async updateProfile(
     @SessionPrincipal() principal: Principal,
     @Body(SessionUpdateProfileBodySchema) body: SessionUpdateProfileBody,
-  ): CurrentUserView {
-    return this.sessionUpdateProfile.execute({
+  ): Promise<CurrentUserView> {
+    return await this.sessionUpdateProfile.execute({
       principal,
       name: body.name,
       avatar: body.avatar,
@@ -278,17 +278,17 @@ export class SessionController {
 
   @Post('revoke')
   @HttpCode(204)
-  revoke(
+  async revoke(
     @SessionPrincipal() principal: Principal,
     @Body(SessionRevokeBodySchema) body: SessionRevokeBody,
-  ): void {
-    this.sessionRevoke.execute({ principal, familyId: body.familyId });
+  ): Promise<void> {
+    await this.sessionRevoke.execute({ principal, familyId: body.familyId });
   }
 
   @Post('revoke-all')
   @HttpCode(204)
-  revokeAll(@SessionPrincipal() principal: Principal): void {
-    this.sessionRevokeAll.execute({ principal });
+  async revokeAll(@SessionPrincipal() principal: Principal): Promise<void> {
+    await this.sessionRevokeAll.execute({ principal });
   }
 
   @Public()

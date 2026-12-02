@@ -29,25 +29,25 @@ export class UpdateMembershipUseCase {
     private readonly audit: IdentityAudit,
   ) {}
 
-  execute(input: UpdateMembershipInput): MembershipRecord {
+  async execute(input: UpdateMembershipInput): Promise<MembershipRecord> {
     if (!authorize(input.principal, 'member.manage', { orgId: input.orgId })) {
       throw new ForbiddenException('member.manage capability is required');
     }
     if (!areKnownCapabilities(input.capabilities)) {
       throw new ValidationException('capabilities must be non-empty known capability strings');
     }
-    const membership = this.memberships.findByUserAndOrg(input.userId, input.orgId);
+    const membership = await this.memberships.findByUserAndOrg(input.userId, input.orgId);
     if (!membership) {
       throw new EntityNotFoundException(`Membership not found: ${input.userId}`);
     }
     const now = input.now ?? new Date().toISOString();
-    this.memberships.upsert({
+    await this.memberships.upsert({
       userId: input.userId,
       orgId: input.orgId,
       capabilities: input.capabilities,
       updatedAt: now,
     });
-    this.audit.append(
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: input.principal.kind,
         actorId: input.principal.kind === 'user' ? input.principal.userId : input.principal.nodeId,

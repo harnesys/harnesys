@@ -36,13 +36,19 @@ export class ThreadSummaryAssembler {
       agents: this.agents,
     };
     const active = (await this.threads.findActiveRun(orgId, thread.id)) ?? null;
+    const names = await runAttributionNamesOf(
+      this.users,
+      this.nodes,
+      orgId,
+      active ? [active] : [],
+    );
     return toThreadSummary({
       thread,
       members: await membersOf(deps, orgId, thread.id),
       participants: await participantsOf(deps, orgId, thread.id),
       active,
       waitingForProfileId,
-      names: runAttributionNamesOf(this.users, this.nodes, orgId),
+      names,
       bindingLocked: await this.threads.threadHasRuns(orgId, thread.id),
       userId: userId ?? null,
     });

@@ -40,8 +40,8 @@ interface FamilySeed {
   userId?: string;
 }
 
-function createFamily(seed: FamilySeed): void {
-  sessions.createFamily({
+async function createFamily(seed: FamilySeed): Promise<void> {
+  await sessions.createFamily({
     id: seed.id,
     familyId: seed.fam,
     userId: seed.userId ?? USER_A,
@@ -70,8 +70,14 @@ function rotateNext(seed: FamilySeed): RotatedSessionInput {
 }
 
 describe('session create and lookup', () => {
-  test('createFamily roundtrips the exact session record through both hashes', () => {
-    createFamily({ id: 'session-1', fam: F1, refresh: 'refresh-1', access: 'access-1', at: T0 });
+  test('createFamily roundtrips the exact session record through both hashes', async () => {
+    await createFamily({
+      id: 'session-1',
+      fam: F1,
+      refresh: 'refresh-1',
+      access: 'access-1',
+      at: T0,
+    });
 
     const expected = {
       id: 'session-1',
@@ -87,24 +93,30 @@ describe('session create and lookup', () => {
       revokedAt: null,
       revokedReason: null,
     };
-    expect(sessions.findByRefreshHash('refresh-1')).toEqual(expected);
-    expect(sessions.findByAccessHash('access-1')).toEqual(expected);
-    expect(sessions.findByRefreshHash('missing')).toBeNull();
-    expect(sessions.findByAccessHash('missing')).toBeNull();
+    expect(await sessions.findByRefreshHash('refresh-1')).toEqual(expected);
+    expect(await sessions.findByAccessHash('access-1')).toEqual(expected);
+    expect(await sessions.findByRefreshHash('missing')).toBeNull();
+    expect(await sessions.findByAccessHash('missing')).toBeNull();
   });
 });
 
 describe('session rotation', () => {
-  test('rotate replaces the row and records the old refresh as consumed', () => {
-    createFamily({ id: 'session-1', fam: F1, refresh: 'refresh-1', access: 'access-1', at: T0 });
-    sessions.rotate(
+  test('rotate replaces the row and records the old refresh as consumed', async () => {
+    await createFamily({
+      id: 'session-1',
+      fam: F1,
+      refresh: 'refresh-1',
+      access: 'access-1',
+      at: T0,
+    });
+    await sessions.rotate(
       rotateNext({ id: 'session-2', fam: F1, refresh: 'refresh-2', access: 'access-2', at: T1 }),
       'refresh-1',
     );
 
-    expect(sessions.findByRefreshHash('refresh-1')).toBeNull();
-    expect(sessions.findByAccessHash('access-1')).toBeNull();
-    expect(sessions.findByRefreshHash('refresh-2')).toEqual({
+    expect(await sessions.findByRefreshHash('refresh-1')).toBeNull();
+    expect(await sessions.findByAccessHash('access-1')).toBeNull();
+    expect(await sessions.findByRefreshHash('refresh-2')).toEqual({
       id: 'session-2',
       familyId: F1,
       userId: USER_A,
@@ -118,52 +130,76 @@ describe('session rotation', () => {
       revokedAt: null,
       revokedReason: null,
     });
-    expect(sessions.findConsumedRefresh('refresh-1')).toEqual({
+    expect(await sessions.findConsumedRefresh('refresh-1')).toEqual({
       refreshHash: 'refresh-1',
       familyId: F1,
       consumedAt: T1,
     });
-    expect(sessions.findConsumedRefresh('refresh-2')).toBeNull();
+    expect(await sessions.findConsumedRefresh('refresh-2')).toBeNull();
   });
 
-  test('rotate with an unknown refresh throws and writes nothing', () => {
-    createFamily({ id: 'session-1', fam: F1, refresh: 'refresh-1', access: 'access-1', at: T0 });
+  test('rotate with an unknown refresh throws and writes nothing', async () => {
+    await createFamily({
+      id: 'session-1',
+      fam: F1,
+      refresh: 'refresh-1',
+      access: 'access-1',
+      at: T0,
+    });
 
-    expect(() =>
+    await expect(
       sessions.rotate(
         rotateNext({ id: 'session-2', fam: F1, refresh: 'refresh-2', access: 'access-2', at: T1 }),
         'refresh-missing',
       ),
-    ).toThrow();
-    expect(sessions.findByRefreshHash('refresh-2')).toBeNull();
-    expect(sessions.findByRefreshHash('refresh-1')).not.toBeNull();
-    expect(sessions.findConsumedRefresh('refresh-missing')).toBeNull();
+    ).rejects.toThrow();
+    expect(await sessions.findByRefreshHash('refresh-2')).toBeNull();
+    expect(await sessions.findByRefreshHash('refresh-1')).not.toBeNull();
+    expect(await sessions.findConsumedRefresh('refresh-missing')).toBeNull();
   });
 
-  test('consumeRefresh is idempotent and keeps the first consumption time', () => {
-    sessions.consumeRefresh('refresh-1', F1, T0);
-    expect(sessions.findConsumedRefresh('refresh-1')).toEqual({
+  test('consumeRefresh is idempotent and keeps the first consumption time', async () => {
+    await sessions.consumeRefresh('refresh-1', F1, T0);
+    expect(await sessions.findConsumedRefresh('refresh-1')).toEqual({
       refreshHash: 'refresh-1',
       familyId: F1,
       consumedAt: T0,
     });
 
-    sessions.consumeRefresh('refresh-1', F1, T2);
-    expect(sessions.findConsumedRefresh('refresh-1')).toEqual({
+    await sessions.consumeRefresh('refresh-1', F1, T2);
+    expect(await sessions.findConsumedRefresh('refresh-1')).toEqual({
       refreshHash: 'refresh-1',
       familyId: F1,
       consumedAt: T0,
     });
-    expect(sessions.findConsumedRefresh('missing')).toBeNull();
+    expect(await sessions.findConsumedRefresh('missing')).toBeNull();
   });
 });
 
 describe('session listing', () => {
-  test('listActiveByUser orders by last use and omits revoked or foreign sessions', () => {
-    createFamily({ id: 'session-1', fam: F1, refresh: 'refresh-1', access: 'access-1', at: T1 });
-    createFamily({ id: 'session-2', fam: F2, refresh: 'refresh-2', access: 'access-2', at: T3 });
-    createFamily({ id: 'session-3', fam: F3, refresh: 'refresh-3', access: 'access-3', at: T2 });
-    createFamily({
+  test('listActiveByUser orders by last use and omits revoked or foreign sessions', async () => {
+    await createFamily({
+      id: 'session-1',
+      fam: F1,
+      refresh: 'refresh-1',
+      access: 'access-1',
+      at: T1,
+    });
+    await createFamily({
+      id: 'session-2',
+      fam: F2,
+      refresh: 'refresh-2',
+      access: 'access-2',
+      at: T3,
+    });
+    await createFamily({
+      id: 'session-3',
+      fam: F3,
+      refresh: 'refresh-3',
+      access: 'access-3',
+      at: T2,
+    });
+    await createFamily({
       id: 'session-4',
       fam: 'family-4',
       refresh: 'refresh-4',
@@ -171,9 +207,9 @@ describe('session listing', () => {
       at: T3,
       userId: USER_B,
     });
-    sessions.revokeFamily(F2, T4, 'logout');
+    await sessions.revokeFamily(F2, T4, 'logout');
 
-    expect(sessions.listActiveByUser(USER_A)).toEqual([
+    expect(await sessions.listActiveByUser(USER_A)).toEqual([
       {
         familyId: F3,
         userId: USER_A,
@@ -191,7 +227,7 @@ describe('session listing', () => {
         absoluteExpiresAt: T5,
       },
     ]);
-    expect(sessions.listActiveByUser(USER_B)).toEqual([
+    expect(await sessions.listActiveByUser(USER_B)).toEqual([
       {
         familyId: 'family-4',
         userId: USER_B,
@@ -201,30 +237,54 @@ describe('session listing', () => {
         absoluteExpiresAt: T5,
       },
     ]);
-    expect(sessions.listActiveByUser('user-missing')).toEqual([]);
+    expect(await sessions.listActiveByUser('user-missing')).toEqual([]);
   });
 });
 
 describe('session revocation', () => {
-  test('revokeFamily stamps only live rows of that family and keeps the first reason', () => {
-    createFamily({ id: 'session-1', fam: F1, refresh: 'refresh-1', access: 'access-1', at: T0 });
-    createFamily({ id: 'session-2', fam: F2, refresh: 'refresh-2', access: 'access-2', at: T0 });
+  test('revokeFamily stamps only live rows of that family and keeps the first reason', async () => {
+    await createFamily({
+      id: 'session-1',
+      fam: F1,
+      refresh: 'refresh-1',
+      access: 'access-1',
+      at: T0,
+    });
+    await createFamily({
+      id: 'session-2',
+      fam: F2,
+      refresh: 'refresh-2',
+      access: 'access-2',
+      at: T0,
+    });
 
-    sessions.revokeFamily(F1, T3, 'reuse');
-    expect(sessions.findByRefreshHash('refresh-1')?.revokedAt).toBe(T3);
-    expect(sessions.findByRefreshHash('refresh-1')?.revokedReason).toBe('reuse');
-    expect(sessions.findByRefreshHash('refresh-2')?.revokedAt).toBeNull();
+    await sessions.revokeFamily(F1, T3, 'reuse');
+    expect((await sessions.findByRefreshHash('refresh-1'))?.revokedAt).toBe(T3);
+    expect((await sessions.findByRefreshHash('refresh-1'))?.revokedReason).toBe('reuse');
+    expect((await sessions.findByRefreshHash('refresh-2'))?.revokedAt).toBeNull();
 
-    sessions.revokeFamily(F1, T4, 'later');
-    expect(sessions.findByRefreshHash('refresh-1')?.revokedAt).toBe(T3);
-    expect(sessions.findByRefreshHash('refresh-1')?.revokedReason).toBe('reuse');
-    expect(sessions.listActiveByUser(USER_A)).toHaveLength(1);
+    await sessions.revokeFamily(F1, T4, 'later');
+    expect((await sessions.findByRefreshHash('refresh-1'))?.revokedAt).toBe(T3);
+    expect((await sessions.findByRefreshHash('refresh-1'))?.revokedReason).toBe('reuse');
+    expect(await sessions.listActiveByUser(USER_A)).toHaveLength(1);
   });
 
-  test('revokeUserFamilies revokes every live session of one user', () => {
-    createFamily({ id: 'session-1', fam: F1, refresh: 'refresh-1', access: 'access-1', at: T0 });
-    createFamily({ id: 'session-2', fam: F2, refresh: 'refresh-2', access: 'access-2', at: T0 });
-    createFamily({
+  test('revokeUserFamilies revokes every live session of one user', async () => {
+    await createFamily({
+      id: 'session-1',
+      fam: F1,
+      refresh: 'refresh-1',
+      access: 'access-1',
+      at: T0,
+    });
+    await createFamily({
+      id: 'session-2',
+      fam: F2,
+      refresh: 'refresh-2',
+      access: 'access-2',
+      at: T0,
+    });
+    await createFamily({
       id: 'session-3',
       fam: F3,
       refresh: 'refresh-3',
@@ -233,31 +293,49 @@ describe('session revocation', () => {
       userId: USER_B,
     });
 
-    sessions.revokeUserFamilies(USER_A, T3, 'password_changed');
-    expect(sessions.findByRefreshHash('refresh-1')?.revokedReason).toBe('password_changed');
-    expect(sessions.findByRefreshHash('refresh-2')?.revokedReason).toBe('password_changed');
-    expect(sessions.findByRefreshHash('refresh-3')?.revokedAt).toBeNull();
+    await sessions.revokeUserFamilies(USER_A, T3, 'password_changed');
+    expect((await sessions.findByRefreshHash('refresh-1'))?.revokedReason).toBe('password_changed');
+    expect((await sessions.findByRefreshHash('refresh-2'))?.revokedReason).toBe('password_changed');
+    expect((await sessions.findByRefreshHash('refresh-3'))?.revokedAt).toBeNull();
 
-    sessions.revokeUserFamilies(USER_A, T4, 'again');
-    expect(sessions.findByRefreshHash('refresh-1')?.revokedAt).toBe(T3);
-    expect(sessions.listActiveByUser(USER_A)).toEqual([]);
-    expect(sessions.listActiveByUser(USER_B)).toHaveLength(1);
+    await sessions.revokeUserFamilies(USER_A, T4, 'again');
+    expect((await sessions.findByRefreshHash('refresh-1'))?.revokedAt).toBe(T3);
+    expect(await sessions.listActiveByUser(USER_A)).toEqual([]);
+    expect(await sessions.listActiveByUser(USER_B)).toHaveLength(1);
   });
 
-  test('revokeUserFamiliesExcept keeps the exempt family live', () => {
-    createFamily({ id: 'session-1', fam: F1, refresh: 'refresh-1', access: 'access-1', at: T0 });
-    createFamily({ id: 'session-2', fam: F2, refresh: 'refresh-2', access: 'access-2', at: T0 });
-    createFamily({ id: 'session-3', fam: F3, refresh: 'refresh-3', access: 'access-3', at: T0 });
+  test('revokeUserFamiliesExcept keeps the exempt family live', async () => {
+    await createFamily({
+      id: 'session-1',
+      fam: F1,
+      refresh: 'refresh-1',
+      access: 'access-1',
+      at: T0,
+    });
+    await createFamily({
+      id: 'session-2',
+      fam: F2,
+      refresh: 'refresh-2',
+      access: 'access-2',
+      at: T0,
+    });
+    await createFamily({
+      id: 'session-3',
+      fam: F3,
+      refresh: 'refresh-3',
+      access: 'access-3',
+      at: T0,
+    });
 
-    sessions.revokeUserFamiliesExcept(USER_A, F2, T3, 'logout_others');
-    expect(sessions.findByRefreshHash('refresh-1')?.revokedAt).toBe(T3);
-    expect(sessions.findByRefreshHash('refresh-2')?.revokedAt).toBeNull();
-    expect(sessions.findByRefreshHash('refresh-3')?.revokedAt).toBe(T3);
+    await sessions.revokeUserFamiliesExcept(USER_A, F2, T3, 'logout_others');
+    expect((await sessions.findByRefreshHash('refresh-1'))?.revokedAt).toBe(T3);
+    expect((await sessions.findByRefreshHash('refresh-2'))?.revokedAt).toBeNull();
+    expect((await sessions.findByRefreshHash('refresh-3'))?.revokedAt).toBe(T3);
 
-    sessions.revokeUserFamiliesExcept(USER_A, F3, T4, 'again');
-    expect(sessions.findByRefreshHash('refresh-1')?.revokedAt).toBe(T3);
-    expect(sessions.findByRefreshHash('refresh-2')?.revokedAt).toBe(T4);
-    expect(sessions.findByRefreshHash('refresh-3')?.revokedAt).toBe(T3);
-    expect(sessions.listActiveByUser(USER_A)).toEqual([]);
+    await sessions.revokeUserFamiliesExcept(USER_A, F3, T4, 'again');
+    expect((await sessions.findByRefreshHash('refresh-1'))?.revokedAt).toBe(T3);
+    expect((await sessions.findByRefreshHash('refresh-2'))?.revokedAt).toBe(T4);
+    expect((await sessions.findByRefreshHash('refresh-3'))?.revokedAt).toBe(T3);
+    expect(await sessions.listActiveByUser(USER_A)).toEqual([]);
   });
 });

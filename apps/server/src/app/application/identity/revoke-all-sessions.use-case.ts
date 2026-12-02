@@ -16,13 +16,13 @@ export class RevokeAllSessionsUseCase {
     private readonly audit: IdentityAudit,
   ) {}
 
-  execute(input: RevokeAllSessionsInput): void {
+  async execute(input: RevokeAllSessionsInput): Promise<void> {
     if (input.principal.kind !== 'user') {
       throw new ForbiddenException('A user session is required to revoke sessions');
     }
     const now = input.now ?? new Date().toISOString();
-    this.sessions.revokeUserFamilies(input.principal.userId, now, 'revoke_all');
-    this.audit.append(
+    await this.sessions.revokeUserFamilies(input.principal.userId, now, 'revoke_all');
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'user',
         actorId: input.principal.userId,

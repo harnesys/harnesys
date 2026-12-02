@@ -31,9 +31,9 @@ afterEach(() => {
 });
 
 describe('users', () => {
-  test('insert roundtrips exact fields with null profile defaults', () => {
+  test('insert roundtrips exact fields with null profile defaults', async () => {
     const users = new UserRepositoryAdapter(fixture.layout);
-    users.insert({
+    await users.insert({
       id: USER_A,
       login: 'ann',
       name: 'Ann',
@@ -51,16 +51,16 @@ describe('users', () => {
       createdAt: T0,
       updatedAt: T0,
     };
-    expect(users.findByLogin('ann')).toEqual(expected);
-    expect(users.findById(USER_A)).toEqual(expected);
-    expect(users.findByLogin('Ann')).toBeNull();
-    expect(users.findByLogin('missing')).toBeNull();
-    expect(users.findById('missing')).toBeNull();
+    expect(await users.findByLogin('ann')).toEqual(expected);
+    expect(await users.findById(USER_A)).toEqual(expected);
+    expect(await users.findByLogin('Ann')).toBeNull();
+    expect(await users.findByLogin('missing')).toBeNull();
+    expect(await users.findById('missing')).toBeNull();
   });
 
-  test('updatePasswordHash and updateProfile touch only their columns', () => {
+  test('updatePasswordHash and updateProfile touch only their columns', async () => {
     const users = new UserRepositoryAdapter(fixture.layout);
-    users.insert({
+    await users.insert({
       id: USER_A,
       login: 'ann',
       name: 'Ann',
@@ -68,8 +68,8 @@ describe('users', () => {
       createdAt: T0,
     });
 
-    users.updatePasswordHash(USER_A, 'hash-2', T1);
-    expect(users.findById(USER_A)).toEqual({
+    await users.updatePasswordHash(USER_A, 'hash-2', T1);
+    expect(await users.findById(USER_A)).toEqual({
       id: USER_A,
       login: 'ann',
       name: 'Ann',
@@ -80,14 +80,14 @@ describe('users', () => {
       updatedAt: T1,
     });
 
-    users.updateProfile({
+    await users.updateProfile({
       id: USER_A,
       name: 'Ann B',
       avatar: 'https://example.test/avatar.png',
       color: 'blue',
       updatedAt: T2,
     });
-    expect(users.findById(USER_A)).toEqual({
+    expect(await users.findById(USER_A)).toEqual({
       id: USER_A,
       login: 'ann',
       name: 'Ann B',
@@ -98,29 +98,35 @@ describe('users', () => {
       updatedAt: T2,
     });
 
-    users.updateProfile({ id: USER_A, name: 'Ann C', avatar: null, color: null, updatedAt: T3 });
-    expect(users.findById(USER_A)?.avatar).toBeNull();
-    expect(users.findById(USER_A)?.color).toBeNull();
-    expect(users.findById(USER_A)?.name).toBe('Ann C');
-    expect(users.findById(USER_A)?.updatedAt).toBe(T3);
+    await users.updateProfile({
+      id: USER_A,
+      name: 'Ann C',
+      avatar: null,
+      color: null,
+      updatedAt: T3,
+    });
+    expect((await users.findById(USER_A))?.avatar).toBeNull();
+    expect((await users.findById(USER_A))?.color).toBeNull();
+    expect((await users.findById(USER_A))?.name).toBe('Ann C');
+    expect((await users.findById(USER_A))?.updatedAt).toBe(T3);
   });
 
-  test('count reflects rows and duplicate login is rejected', () => {
+  test('count reflects rows and duplicate login is rejected', async () => {
     const users = new UserRepositoryAdapter(fixture.layout);
-    expect(users.count()).toBe(0);
-    users.insert({ id: USER_A, login: 'ann', name: 'Ann', passwordHash: 'h', createdAt: T0 });
-    users.insert({ id: USER_B, login: 'bob', name: 'Bob', passwordHash: 'h', createdAt: T0 });
-    expect(users.count()).toBe(2);
+    expect(await users.count()).toBe(0);
+    await users.insert({ id: USER_A, login: 'ann', name: 'Ann', passwordHash: 'h', createdAt: T0 });
+    await users.insert({ id: USER_B, login: 'bob', name: 'Bob', passwordHash: 'h', createdAt: T0 });
+    expect(await users.count()).toBe(2);
 
-    expect(() =>
+    await expect(
       users.insert({ id: 'other', login: 'ann', name: 'Ann 2', passwordHash: 'h', createdAt: T1 }),
-    ).toThrow();
-    expect(users.count()).toBe(2);
-    expect(users.findByLogin('ann')?.id).toBe(USER_A);
-    expect(users.findById('other')).toBeNull();
+    ).rejects.toThrow();
+    expect(await users.count()).toBe(2);
+    expect((await users.findByLogin('ann'))?.id).toBe(USER_A);
+    expect(await users.findById('other')).toBeNull();
   });
 
-  test('upsertSync inserts, updates only newer rows and keeps equal timestamps', () => {
+  test('upsertSync inserts, updates only newer rows and keeps equal timestamps', async () => {
     const users = new UserRepositoryAdapter(fixture.layout);
     const synced = {
       id: USER_A,
@@ -133,158 +139,158 @@ describe('users', () => {
       updatedAt: T1,
     };
 
-    users.upsertSync(synced);
-    expect(users.findById(USER_A)).toEqual(synced);
+    await users.upsertSync(synced);
+    expect(await users.findById(USER_A)).toEqual(synced);
 
-    users.upsertSync({ ...synced, name: 'Stale', updatedAt: T0 });
-    expect(users.findById(USER_A)).toEqual(synced);
+    await users.upsertSync({ ...synced, name: 'Stale', updatedAt: T0 });
+    expect(await users.findById(USER_A)).toEqual(synced);
 
-    users.upsertSync({ ...synced, name: 'Equal', updatedAt: T1 });
-    expect(users.findById(USER_A)).toEqual(synced);
+    await users.upsertSync({ ...synced, name: 'Equal', updatedAt: T1 });
+    expect(await users.findById(USER_A)).toEqual(synced);
 
-    users.upsertSync({ ...synced, name: 'Newer', updatedAt: T2 });
-    expect(users.findById(USER_A)).toEqual({ ...synced, name: 'Newer', updatedAt: T2 });
+    await users.upsertSync({ ...synced, name: 'Newer', updatedAt: T2 });
+    expect(await users.findById(USER_A)).toEqual({ ...synced, name: 'Newer', updatedAt: T2 });
   });
 });
 
 describe('memberships', () => {
-  test('upsert stores capabilities and replaces the composite row', () => {
-    seedUser(fixture.layout, USER_A);
+  test('upsert stores capabilities and replaces the composite row', async () => {
+    await seedUser(fixture.layout, USER_A);
     const memberships = new MembershipRepositoryAdapter(fixture.layout);
 
-    memberships.upsert({
+    await memberships.upsert({
       userId: USER_A,
       orgId: ORG_1,
       capabilities: ['desk.read', 'member.invite'],
       updatedAt: T0,
     });
-    expect(memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual({
+    expect(await memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual({
       userId: USER_A,
       orgId: ORG_1,
       capabilities: ['desk.read', 'member.invite'],
       updatedAt: T0,
     });
 
-    memberships.upsert({
+    await memberships.upsert({
       userId: USER_A,
       orgId: ORG_1,
       capabilities: ['desk.read'],
       updatedAt: T1,
     });
-    expect(memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual({
+    expect(await memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual({
       userId: USER_A,
       orgId: ORG_1,
       capabilities: ['desk.read'],
       updatedAt: T1,
     });
-    expect(memberships.listByOrg(ORG_1)).toHaveLength(1);
-    expect(memberships.findByUserAndOrg(USER_A, ORG_2)).toBeNull();
+    expect(await memberships.listByOrg(ORG_1)).toHaveLength(1);
+    expect(await memberships.findByUserAndOrg(USER_A, ORG_2)).toBeNull();
   });
 
-  test('composite identity separates users and orgs in list results', () => {
-    seedUser(fixture.layout, USER_A);
-    seedUser(fixture.layout, USER_B);
+  test('composite identity separates users and orgs in list results', async () => {
+    await seedUser(fixture.layout, USER_A);
+    await seedUser(fixture.layout, USER_B);
     const memberships = new MembershipRepositoryAdapter(fixture.layout);
-    memberships.upsert({ userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T0 });
-    memberships.upsert({ userId: USER_A, orgId: ORG_2, capabilities: ['b'], updatedAt: T1 });
-    memberships.upsert({ userId: USER_B, orgId: ORG_1, capabilities: ['c'], updatedAt: T2 });
+    await memberships.upsert({ userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T0 });
+    await memberships.upsert({ userId: USER_A, orgId: ORG_2, capabilities: ['b'], updatedAt: T1 });
+    await memberships.upsert({ userId: USER_B, orgId: ORG_1, capabilities: ['c'], updatedAt: T2 });
 
-    expect(sortByUserAndOrg(memberships.listByOrg(ORG_1))).toEqual([
+    expect(sortByUserAndOrg(await memberships.listByOrg(ORG_1))).toEqual([
       { userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T0 },
       { userId: USER_B, orgId: ORG_1, capabilities: ['c'], updatedAt: T2 },
     ]);
-    expect(memberships.listByOrg(ORG_2)).toEqual([
+    expect(await memberships.listByOrg(ORG_2)).toEqual([
       { userId: USER_A, orgId: ORG_2, capabilities: ['b'], updatedAt: T1 },
     ]);
-    expect(sortByUserAndOrg(memberships.listByUser(USER_A))).toEqual([
+    expect(sortByUserAndOrg(await memberships.listByUser(USER_A))).toEqual([
       { userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T0 },
       { userId: USER_A, orgId: ORG_2, capabilities: ['b'], updatedAt: T1 },
     ]);
-    expect(memberships.listByOrg('org-missing')).toEqual([]);
+    expect(await memberships.listByOrg('org-missing')).toEqual([]);
   });
 
-  test('upsertSync skips equal or older rows and applies newer ones', () => {
-    seedUser(fixture.layout, USER_A);
+  test('upsertSync skips equal or older rows and applies newer ones', async () => {
+    await seedUser(fixture.layout, USER_A);
     const memberships = new MembershipRepositoryAdapter(fixture.layout);
     const record = { userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T1 };
 
-    memberships.upsertSync(record);
-    expect(memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual(record);
+    await memberships.upsertSync(record);
+    expect(await memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual(record);
 
-    memberships.upsertSync({ ...record, capabilities: ['older'], updatedAt: T0 });
-    expect(memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual(record);
+    await memberships.upsertSync({ ...record, capabilities: ['older'], updatedAt: T0 });
+    expect(await memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual(record);
 
-    memberships.upsertSync({ ...record, capabilities: ['equal'], updatedAt: T1 });
-    expect(memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual(record);
+    await memberships.upsertSync({ ...record, capabilities: ['equal'], updatedAt: T1 });
+    expect(await memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual(record);
 
-    memberships.upsertSync({ ...record, capabilities: ['newer'], updatedAt: T2 });
-    expect(memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual({
+    await memberships.upsertSync({ ...record, capabilities: ['newer'], updatedAt: T2 });
+    expect(await memberships.findByUserAndOrg(USER_A, ORG_1)).toEqual({
       ...record,
       capabilities: ['newer'],
       updatedAt: T2,
     });
   });
 
-  test('remove deletes exactly one composite pair and is idempotent', () => {
-    seedUser(fixture.layout, USER_A);
-    seedUser(fixture.layout, USER_B);
+  test('remove deletes exactly one composite pair and is idempotent', async () => {
+    await seedUser(fixture.layout, USER_A);
+    await seedUser(fixture.layout, USER_B);
     const memberships = new MembershipRepositoryAdapter(fixture.layout);
-    memberships.upsert({ userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T0 });
-    memberships.upsert({ userId: USER_A, orgId: ORG_2, capabilities: ['b'], updatedAt: T0 });
-    memberships.upsert({ userId: USER_B, orgId: ORG_1, capabilities: ['c'], updatedAt: T0 });
+    await memberships.upsert({ userId: USER_A, orgId: ORG_1, capabilities: ['a'], updatedAt: T0 });
+    await memberships.upsert({ userId: USER_A, orgId: ORG_2, capabilities: ['b'], updatedAt: T0 });
+    await memberships.upsert({ userId: USER_B, orgId: ORG_1, capabilities: ['c'], updatedAt: T0 });
 
-    memberships.remove(USER_A, ORG_1);
-    expect(memberships.findByUserAndOrg(USER_A, ORG_1)).toBeNull();
-    expect(memberships.findByUserAndOrg(USER_A, ORG_2)).not.toBeNull();
-    expect(memberships.listByOrg(ORG_1)).toEqual([
+    await memberships.remove(USER_A, ORG_1);
+    expect(await memberships.findByUserAndOrg(USER_A, ORG_1)).toBeNull();
+    expect(await memberships.findByUserAndOrg(USER_A, ORG_2)).not.toBeNull();
+    expect(await memberships.listByOrg(ORG_1)).toEqual([
       { userId: USER_B, orgId: ORG_1, capabilities: ['c'], updatedAt: T0 },
     ]);
 
-    memberships.remove(USER_A, ORG_1);
-    expect(memberships.listByUser(USER_A)).toHaveLength(1);
-    expect(memberships.listByOrg(ORG_1)).toHaveLength(1);
+    await memberships.remove(USER_A, ORG_1);
+    expect(await memberships.listByUser(USER_A)).toHaveLength(1);
+    expect(await memberships.listByOrg(ORG_1)).toHaveLength(1);
   });
 });
 
 describe('login attempts', () => {
-  test('listSince filters strictly after the bound and orders by time', () => {
+  test('listSince filters strictly after the bound and orders by time', async () => {
     const attempts = new LoginAttemptStoreAdapter(fixture.layout);
-    attempts.record('ann', T2);
-    attempts.record('ann', T0);
-    attempts.record('ann', T3);
-    attempts.record('bob', T1);
+    await attempts.record('ann', T2);
+    await attempts.record('ann', T0);
+    await attempts.record('ann', T3);
+    await attempts.record('bob', T1);
 
-    expect(attempts.listSince('ann', '2025-12-31T00:00:00.000Z')).toEqual([
+    expect(await attempts.listSince('ann', '2025-12-31T00:00:00.000Z')).toEqual([
       { login: 'ann', at: T0 },
       { login: 'ann', at: T2 },
       { login: 'ann', at: T3 },
     ]);
-    expect(attempts.listSince('ann', T1)).toEqual([
+    expect(await attempts.listSince('ann', T1)).toEqual([
       { login: 'ann', at: T2 },
       { login: 'ann', at: T3 },
     ]);
-    expect(attempts.listSince('ann', T3)).toEqual([]);
-    expect(attempts.listSince('nobody', T0)).toEqual([]);
+    expect(await attempts.listSince('ann', T3)).toEqual([]);
+    expect(await attempts.listSince('nobody', T0)).toEqual([]);
   });
 
-  test('clear removes every attempt for one login only', () => {
+  test('clear removes every attempt for one login only', async () => {
     const attempts = new LoginAttemptStoreAdapter(fixture.layout);
-    attempts.record('ann', T0);
-    attempts.record('ann', T1);
-    attempts.record('bob', T0);
+    await attempts.record('ann', T0);
+    await attempts.record('ann', T1);
+    await attempts.record('bob', T0);
 
-    attempts.clear('ann');
-    expect(attempts.listSince('ann', '2025-01-01T00:00:00.000Z')).toEqual([]);
-    expect(attempts.listSince('bob', '2025-01-01T00:00:00.000Z')).toEqual([
+    await attempts.clear('ann');
+    expect(await attempts.listSince('ann', '2025-01-01T00:00:00.000Z')).toEqual([]);
+    expect(await attempts.listSince('bob', '2025-01-01T00:00:00.000Z')).toEqual([
       { login: 'bob', at: T0 },
     ]);
   });
 });
 
 describe('identity audit', () => {
-  test('append persists the exact row shape including a null reason', () => {
+  test('append persists the exact row shape including a null reason', async () => {
     const audit = new IdentityAuditAdapter(fixture.layout);
-    audit.append({
+    await audit.append({
       id: 'audit-1',
       at: T0,
       actorKind: 'anonymous',
@@ -293,7 +299,7 @@ describe('identity audit', () => {
       result: 'ok',
       reason: null,
     });
-    audit.append({
+    await audit.append({
       id: 'audit-2',
       at: T1,
       actorKind: 'user',

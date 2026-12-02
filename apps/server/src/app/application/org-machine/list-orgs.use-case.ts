@@ -17,23 +17,23 @@ export class ListOrgsUseCase {
     private readonly users: UserRepository,
   ) {}
 
-  execute(input: ListOrgsInput): OrgsListResponse {
-    this.repairCreatorMembership(input.userId);
+  async execute(input: ListOrgsInput): Promise<OrgsListResponse> {
+    await this.repairCreatorMembership(input.userId);
     return {
       orgs: this.store.list(),
       activeOrgId: this.store.getActive(),
     };
   }
 
-  private repairCreatorMembership(userId: string): void {
-    if (this.users.count() !== 1 || !this.users.findById(userId)) {
+  private async repairCreatorMembership(userId: string): Promise<void> {
+    if ((await this.users.count()) !== 1 || !(await this.users.findById(userId))) {
       return;
     }
     for (const entry of this.store.list()) {
-      if (entry.role !== 'relay' || this.memberships.listByOrg(entry.orgId).length > 0) {
+      if (entry.role !== 'relay' || (await this.memberships.listByOrg(entry.orgId)).length > 0) {
         continue;
       }
-      this.memberships.upsertSync({
+      await this.memberships.upsertSync({
         userId,
         orgId: entry.orgId,
         capabilities: [...ROLE_PRESETS.owner],

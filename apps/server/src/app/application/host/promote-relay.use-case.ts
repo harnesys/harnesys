@@ -153,14 +153,14 @@ export class PromoteRelayUseCase {
     return { orgId: session.orgId, archivePath };
   }
 
-  exportIdentitySlice(orgId: string): IdentitySlice {
-    const memberships = this.memberships.listByOrg(orgId);
+  async exportIdentitySlice(orgId: string): Promise<IdentitySlice> {
+    const memberships = await this.memberships.listByOrg(orgId);
     const users: UserRecord[] = [];
     for (const membership of memberships) {
       if (users.some((user) => user.id === membership.userId)) {
         continue;
       }
-      const user = this.users.findById(membership.userId);
+      const user = await this.users.findById(membership.userId);
       if (user) {
         users.push(user);
       }
@@ -168,22 +168,22 @@ export class PromoteRelayUseCase {
     return { users, memberships };
   }
 
-  importIdentitySlice(slice: IdentitySlice): void {
+  async importIdentitySlice(slice: IdentitySlice): Promise<void> {
     for (const user of slice.users) {
-      this.users.upsertSync(user);
-      this.identitySessions.revokeUserFamilies(user.id, new Date().toISOString(), 'promote');
+      await this.users.upsertSync(user);
+      await this.identitySessions.revokeUserFamilies(user.id, new Date().toISOString(), 'promote');
     }
     for (const membership of slice.memberships) {
-      this.memberships.upsertSync(membership);
+      await this.memberships.upsertSync(membership);
     }
   }
 
-  exportIdentitySliceForPromote(token: string): PromoteIdentitySliceResponse {
+  async exportIdentitySliceForPromote(token: string): Promise<PromoteIdentitySliceResponse> {
     const session = this.sessions.get(token);
     if (!session) {
       throw new PromoteInvalidException();
     }
-    const slice = this.exportIdentitySlice(session.orgId);
+    const slice = await this.exportIdentitySlice(session.orgId);
     return { users: slice.users, memberships: slice.memberships };
   }
 
@@ -204,7 +204,7 @@ export class PromoteRelayUseCase {
       throw new PromoteInvalidException();
     }
     const slice = PromoteIdentitySliceResponseSchema.parse(await response.json());
-    this.importIdentitySlice(slice);
+    await this.importIdentitySlice(slice);
   }
 
   private async importDataArchive(
@@ -289,7 +289,7 @@ export class PromoteRelayUseCase {
     return { ok: true, orgId: input.orgId, role: 'relay' };
   }
 
-  complete(body: PromoteCompleteBody): PromoteCompleteResponse {
+  async complete(body: PromoteCompleteBody): Promise<PromoteCompleteResponse> {
     const session = this.sessions.consume(body.promoteToken);
     if (!session) {
       throw new PromoteInvalidException();
@@ -301,7 +301,7 @@ export class PromoteRelayUseCase {
     if (typeof body.ticketKey !== 'string' || !body.ticketKey) {
       throw new ValidationException('ticketKey is required to complete promote');
     }
-    this.revokeOrgSessionFamilies(session.orgId);
+    await this.revokeOrgSessionFamilies(session.orgId);
     this.identities.write({
       orgId: session.orgId,
       nodeId: session.sourceNodeId,
@@ -326,9 +326,9 @@ export class PromoteRelayUseCase {
     };
   }
 
-  private revokeOrgSessionFamilies(orgId: string): void {
-    for (const membership of this.memberships.listByOrg(orgId)) {
-      this.identitySessions.revokeUserFamilies(
+  private async revokeOrgSessionFamilies(orgId: string): Promise<void> {
+    for (const membership of await this.memberships.listByOrg(orgId)) {
+      await this.identitySessions.revokeUserFamilies(
         membership.userId,
         new Date().toISOString(),
         'promote',

@@ -50,11 +50,11 @@ export class ListSessionsUseCase {
       throw new ForbiddenException('A user session is required to list sessions');
     }
     const current = await this.currentFamilyId(input.currentAccessToken);
-    return shapeSessionViews(this.sessions.listActiveByUser(input.principal.userId), current);
+    return shapeSessionViews(await this.sessions.listActiveByUser(input.principal.userId), current);
   }
 
   private async currentFamilyId(currentAccessToken: string): Promise<string> {
-    const session = this.sessions.findByAccessHash(await hashToken(currentAccessToken));
+    const session = await this.sessions.findByAccessHash(await hashToken(currentAccessToken));
     return session ? session.familyId : '';
   }
 }

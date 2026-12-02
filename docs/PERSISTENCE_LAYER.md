@@ -726,6 +726,7 @@ Debt found while migrating, to close by P4:
 | SQLite `secrets` keeps the `key` primary key after the org_id migration while Postgres uses `(org_id, key)`; each SQLite file is single-org and every adapter statement filters `org_id` | `org-sql-secrets.ts`, `postgres-migrations.ts` | accepted |
 | `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources` | `postgres-migrations.ts` | agent-registry async slice |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
+| Identity auth-core ports are async, but their SQLite adapters still run the synchronous body on the event loop; identity links, invites, and ticket keys remain synchronous | `infra/identity-sqlite`, `domain/identity/*` | I2 / I1b |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
 
 Three memory debts are closed in P2: consolidation and reflection read their snapshot through
@@ -1142,7 +1143,8 @@ feature gate or 503 path.
 
 Still open: identity, machine, presets, issues, knowledge, and addons are not part of the
 Postgres schema or run-path proofs; provider selection and 503 gates are not wired; and
-`STORAGE=postgres` still opens SQLite until the wiring slice.
+`STORAGE=postgres` still opens SQLite until the wiring slice. The identity auth core is async
+(section 11.16), but its adapters still open SQLite and no identity table is in Postgres.
 
 ### 11.15 P4 usage and notifications: async side stores
 
@@ -1174,6 +1176,24 @@ mark-read, and unread counts.
 
 `UsagePort.issuesReport` still joins `issue_executions` and `issues`; those tables are not in the
 Postgres schema, so the issues report remains SQLite-only until the issues domain migrates.
+
+### 11.16 P4 identity auth core: async ports
+
+`UserRepository`, `LoginAttemptStore`, `MembershipRepository`, `SessionStore`, and
+`IdentityAudit` return promises. Their SQLite adapters keep the previous synchronous bodies and
+SQL; only the method shells became async. Statement order, lockout windows, rotation semantics,
+audit rows, and profile/password writes are unchanged. Guards, login/refresh/logout, owner
+status/init, member and profile flows, org listing and creation, promote identity export/import,
+usage member names, and thread attribution names await the ports.
+
+`runAttributionNamesOf` preloads the names of the active-run attributions before
+`toThreadSummary` runs, so the summary assembler stays synchronous and no database callback runs
+inside it. `UsageAdapter.memberNames` is async and awaited by `report`.
+
+The identity characterization suite (`identity-sqlite.*.characterization.spec.ts`, 32 tests) keeps
+its SQL and assertions and adds only `await`. Identity links, invites, and ticket keys remain
+synchronous and are the I1b slice. No identity table is in Postgres, `openIdentity` is unchanged,
+and no provider gate is wired.
 
 ## 12. Acceptance
 

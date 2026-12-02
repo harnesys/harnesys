@@ -19,12 +19,12 @@ export class LogoutUseCase {
   async execute(input: LogoutInput): Promise<void> {
     const now = input.now ?? new Date().toISOString();
     const refreshHash = await hashToken(input.refreshToken);
-    const session = this.sessions.findByRefreshHash(refreshHash);
+    const session = await this.sessions.findByRefreshHash(refreshHash);
     if (!session) {
       return;
     }
-    this.sessions.revokeFamily(session.familyId, now, 'logout');
-    this.audit.append(
+    await this.sessions.revokeFamily(session.familyId, now, 'logout');
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'user',
         actorId: session.userId,

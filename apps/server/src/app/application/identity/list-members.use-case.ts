@@ -26,13 +26,13 @@ export class ListMembersUseCase {
     private readonly users: UserRepository,
   ) {}
 
-  execute(input: ListMembersInput): MemberView[] {
+  async execute(input: ListMembersInput): Promise<MemberView[]> {
     if (!authorize(input.principal, 'member.read', { orgId: input.orgId })) {
       throw new ForbiddenException('member.read capability is required');
     }
     const views: MemberView[] = [];
-    for (const membership of this.memberships.listByOrg(input.orgId)) {
-      const user = this.users.findById(membership.userId);
+    for (const membership of await this.memberships.listByOrg(input.orgId)) {
+      const user = await this.users.findById(membership.userId);
       if (!user) {
         continue;
       }

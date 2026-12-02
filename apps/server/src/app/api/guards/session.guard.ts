@@ -88,13 +88,15 @@ export class SessionGuard extends CanActivate {
       }
       throw new SessionExpiredException();
     }
-    const session = this.sessions.findByAccessHash(await hashToken(accessToken));
+    const session = await this.sessions.findByAccessHash(await hashToken(accessToken));
     if (!isAlive(session)) {
       throw new SessionExpiredException();
     }
     const orgId =
       orgIdFromRequest(new URL(ctx.request.url), ctx.request.headers.get('X-Org-Id')) ?? '';
-    const membership = orgId ? this.memberships.findByUserAndOrg(session.userId, orgId) : null;
+    const membership = orgId
+      ? await this.memberships.findByUserAndOrg(session.userId, orgId)
+      : null;
     const principal: Principal = {
       kind: 'user',
       userId: session.userId,

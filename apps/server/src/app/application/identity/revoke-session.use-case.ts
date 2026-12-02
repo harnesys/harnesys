@@ -17,17 +17,17 @@ export class RevokeSessionUseCase {
     private readonly audit: IdentityAudit,
   ) {}
 
-  execute(input: RevokeSessionInput): void {
+  async execute(input: RevokeSessionInput): Promise<void> {
     if (input.principal.kind !== 'user') {
       throw new ForbiddenException('A user session is required to revoke sessions');
     }
     const now = input.now ?? new Date().toISOString();
-    const owned = this.sessions.listActiveByUser(input.principal.userId);
+    const owned = await this.sessions.listActiveByUser(input.principal.userId);
     if (!owned.some((row) => row.familyId === input.familyId)) {
       throw new NotFoundException('Session family is unknown or already revoked');
     }
-    this.sessions.revokeFamily(input.familyId, now, 'user_revoked');
-    this.audit.append(
+    await this.sessions.revokeFamily(input.familyId, now, 'user_revoked');
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'user',
         actorId: input.principal.userId,

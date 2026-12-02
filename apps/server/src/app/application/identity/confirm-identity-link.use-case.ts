@@ -27,7 +27,7 @@ export class ConfirmIdentityLinkUseCase {
     private readonly users: UserRepository,
   ) {}
 
-  execute(request: ConfirmIdentityLinkRequest): ConfirmedIdentityLink {
+  async execute(request: ConfirmIdentityLinkRequest): Promise<ConfirmedIdentityLink> {
     const code = request.code.trim().toUpperCase();
     if (code.length === 0) {
       throw new IdentityLinkCodeInvalidException();
@@ -49,7 +49,7 @@ export class ConfirmIdentityLinkUseCase {
       handle: request.providerHandle ?? null,
       at,
     });
-    const user = this.users.findById(link.userId);
+    const user = await this.users.findById(link.userId);
     if (!user) {
       throw new UserNotFoundException(link.userId);
     }

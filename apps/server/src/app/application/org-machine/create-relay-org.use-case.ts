@@ -26,7 +26,7 @@ export class CreateRelayOrgUseCase {
     private readonly memberships: MembershipRepository,
   ) {}
 
-  execute(input: CreateRelayOrgInput): MachineOrgEntry {
+  async execute(input: CreateRelayOrgInput): Promise<MachineOrgEntry> {
     const name = input.name.trim();
     if (!name) {
       throw new OrgNameRequiredException();
@@ -41,7 +41,7 @@ export class CreateRelayOrgUseCase {
     if (this.store.getActive() === null) {
       this.store.setActive(orgId);
     }
-    this.memberships.upsert({
+    await this.memberships.upsert({
       userId: input.userId,
       orgId,
       capabilities: [...ROLE_PRESETS.owner],

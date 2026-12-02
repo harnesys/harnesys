@@ -35,13 +35,13 @@ export interface UpdateUserProfileInput {
 }
 
 export abstract class UserRepository {
-  abstract insert(user: InsertUserInput): void;
-  abstract findByLogin(login: string): UserRecord | null;
-  abstract findById(id: string): UserRecord | null;
-  abstract updatePasswordHash(id: string, passwordHash: string, updatedAt: string): void;
-  abstract updateProfile(input: UpdateUserProfileInput): void;
-  abstract count(): number;
-  abstract upsertSync(user: UserRecord): void;
+  abstract insert(user: InsertUserInput): Promise<void>;
+  abstract findByLogin(login: string): Promise<UserRecord | null>;
+  abstract findById(id: string): Promise<UserRecord | null>;
+  abstract updatePasswordHash(id: string, passwordHash: string, updatedAt: string): Promise<void>;
+  abstract updateProfile(input: UpdateUserProfileInput): Promise<void>;
+  abstract count(): Promise<number>;
+  abstract upsertSync(user: UserRecord): Promise<void>;
 }
 
 export interface LoginAttemptRow {
@@ -50,7 +50,7 @@ export interface LoginAttemptRow {
 }
 
 export abstract class LoginAttemptStore {
-  abstract record(login: string, at: string): void;
-  abstract listSince(login: string, sinceIso: string): LoginAttemptRow[];
-  abstract clear(login: string): void;
+  abstract record(login: string, at: string): Promise<void>;
+  abstract listSince(login: string, sinceIso: string): Promise<LoginAttemptRow[]>;
+  abstract clear(login: string): Promise<void>;
 }

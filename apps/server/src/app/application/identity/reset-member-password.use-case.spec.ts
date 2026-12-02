@@ -26,27 +26,27 @@ const NOW = '2026-10-15T12:00:00.000Z';
 class FakeMemberships extends MembershipRepository {
   readonly rows: MembershipRecord[] = [];
 
-  upsert(membership: MembershipRecord): void {
+  async upsert(membership: MembershipRecord): Promise<void> {
     this.rows.push({ ...membership });
   }
 
-  upsertSync(membership: MembershipRecord): void {
+  async upsertSync(membership: MembershipRecord): Promise<void> {
     this.rows.push({ ...membership });
   }
 
-  findByUserAndOrg(userId: string, orgId: string): MembershipRecord | null {
+  async findByUserAndOrg(userId: string, orgId: string): Promise<MembershipRecord | null> {
     return this.rows.find((row) => row.userId === userId && row.orgId === orgId) ?? null;
   }
 
-  listByUser(userId: string): MembershipRecord[] {
+  async listByUser(userId: string): Promise<MembershipRecord[]> {
     return this.rows.filter((row) => row.userId === userId);
   }
 
-  listByOrg(orgId: string): MembershipRecord[] {
+  async listByOrg(orgId: string): Promise<MembershipRecord[]> {
     return this.rows.filter((row) => row.orgId === orgId);
   }
 
-  remove(userId: string, orgId: string): void {
+  async remove(userId: string, orgId: string): Promise<void> {
     const index = this.rows.findIndex((row) => row.userId === userId && row.orgId === orgId);
     if (index >= 0) {
       this.rows.splice(index, 1);
@@ -57,19 +57,19 @@ class FakeMemberships extends MembershipRepository {
 class FakeUsers extends UserRepository {
   readonly rows: UserRecord[] = [];
 
-  insert(user: InsertUserInput): void {
+  async insert(user: InsertUserInput): Promise<void> {
     this.rows.push({ ...user, avatar: null, color: null, updatedAt: user.createdAt });
   }
 
-  findByLogin(login: string): UserRecord | null {
+  async findByLogin(login: string): Promise<UserRecord | null> {
     return this.rows.find((row) => row.login === login) ?? null;
   }
 
-  findById(id: string): UserRecord | null {
+  async findById(id: string): Promise<UserRecord | null> {
     return this.rows.find((row) => row.id === id) ?? null;
   }
 
-  updatePasswordHash(id: string, passwordHash: string, updatedAt: string): void {
+  async updatePasswordHash(id: string, passwordHash: string, updatedAt: string): Promise<void> {
     const user = this.rows.find((row) => row.id === id);
     if (user) {
       user.passwordHash = passwordHash;
@@ -77,13 +77,13 @@ class FakeUsers extends UserRepository {
     }
   }
 
-  updateProfile(): void {}
+  async updateProfile(): Promise<void> {}
 
-  count(): number {
+  async count(): Promise<number> {
     return this.rows.length;
   }
 
-  upsertSync(user: UserRecord): void {
+  async upsertSync(user: UserRecord): Promise<void> {
     this.rows.push({ ...user });
   }
 }
@@ -108,31 +108,31 @@ class FakeSessions extends SessionStore {
     });
   }
 
-  createFamily(): void {
+  async createFamily(): Promise<void> {
     throw new Error('not used');
   }
 
-  rotate(): void {
+  async rotate(): Promise<void> {
     throw new Error('not used');
   }
 
-  consumeRefresh(): void {
+  async consumeRefresh(): Promise<void> {
     throw new Error('not used');
   }
 
-  revokeFamily(): void {
+  async revokeFamily(): Promise<void> {
     throw new Error('not used');
   }
 
-  revokeUserFamiliesExcept(): void {
+  async revokeUserFamiliesExcept(): Promise<void> {
     throw new Error('not used');
   }
 
-  listActiveByUser(): ActiveUserSessionRow[] {
+  async listActiveByUser(): Promise<ActiveUserSessionRow[]> {
     return [];
   }
 
-  revokeUserFamilies(userId: string, revokedAt: string, reason: string): void {
+  async revokeUserFamilies(userId: string, revokedAt: string, reason: string): Promise<void> {
     for (const row of this.rows) {
       if (row.userId === userId && row.revokedAt === null) {
         row.revokedAt = revokedAt;
@@ -141,19 +141,19 @@ class FakeSessions extends SessionStore {
     }
   }
 
-  findByAccessHash(): SessionRecord | null {
+  async findByAccessHash(): Promise<SessionRecord | null> {
     return null;
   }
 
-  findByRefreshHash(): SessionRecord | null {
+  async findByRefreshHash(): Promise<SessionRecord | null> {
     return null;
   }
 
-  findConsumedRefresh(): null {
+  async findConsumedRefresh(): Promise<null> {
     return null;
   }
 
-  replaceAccessHash(): void {
+  async replaceAccessHash(): Promise<void> {
     throw new Error('not used');
   }
 }
@@ -161,7 +161,7 @@ class FakeSessions extends SessionStore {
 class FakeAudit extends IdentityAudit {
   readonly rows: IdentityAuditRow[] = [];
 
-  append(row: IdentityAuditRow): void {
+  async append(row: IdentityAuditRow): Promise<void> {
     this.rows.push(row);
   }
 }
@@ -180,25 +180,25 @@ function user(userId: string, capabilities: string[]): Principal {
   return { kind: 'user', userId, capabilities, orgId: 'org-1' };
 }
 
-function build() {
+async function build() {
   const memberships = new FakeMemberships();
   const users = new FakeUsers();
   const sessions = new FakeSessions();
   const audit = new FakeAudit();
   const hasher = new FakeHasher();
-  memberships.upsert({
+  await memberships.upsert({
     userId: 'u-target',
     orgId: 'org-1',
     capabilities: [...ROLE_PRESETS.operator],
     updatedAt: NOW,
   });
-  memberships.upsert({
+  await memberships.upsert({
     userId: 'u-owner',
     orgId: 'org-1',
     capabilities: [...ROLE_PRESETS.owner],
     updatedAt: NOW,
   });
-  users.insert({
+  await users.insert({
     id: 'u-target',
     login: 'ann',
     name: 'Ann',
@@ -220,7 +220,7 @@ function build() {
 
 describe('reset member password', () => {
   test('member.manage resets the hash, revokes the user session families, and audits', async () => {
-    const app = build();
+    const app = await build();
 
     const result = await app.reset.execute({
       principal: user('u-owner', [...ROLE_PRESETS.owner]),
@@ -231,7 +231,7 @@ describe('reset member password', () => {
 
     expect(result.userId).toBe('u-target');
     expect(result.temporaryPassword).toMatch(/^[a-z2-9]{20}$/);
-    const userRow = app.users.findById('u-target');
+    const userRow = await app.users.findById('u-target');
     expect(userRow?.passwordHash).toBe(`pw$${result.temporaryPassword}`);
     expect(userRow?.updatedAt).toBe(NOW);
     expect(await app.hasher.verify(result.temporaryPassword, userRow?.passwordHash ?? '')).toBe(
@@ -251,7 +251,7 @@ describe('reset member password', () => {
   });
 
   test('denies without member.manage, wrong org, or unknown membership/user', async () => {
-    const app = build();
+    const app = await build();
 
     await expect(
       app.reset.execute({
@@ -277,7 +277,7 @@ describe('reset member password', () => {
         now: NOW,
       }),
     ).rejects.toThrow(EntityNotFoundException);
-    expect(app.users.findById('u-target')?.passwordHash).toBe('pw$old-secret');
+    expect((await app.users.findById('u-target'))?.passwordHash).toBe('pw$old-secret');
     expect(app.sessions.rows.every((row) => row.revokedAt === null)).toBe(true);
   });
 

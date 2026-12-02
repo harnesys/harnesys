@@ -45,7 +45,9 @@ export class ListThreadsUseCase {
           (run) => [run.threadId, run] as const,
         ),
       );
-      const names = runAttributionNamesOf(this.users, this.nodes, request.orgId);
+      const names = await runAttributionNamesOf(this.users, this.nodes, request.orgId, [
+        ...activeByThread.values(),
+      ]);
       const ranThreadIds = await this.threads.threadIdsWithRuns(request.orgId);
       return {
         items: await Promise.all(

@@ -18,8 +18,8 @@ function layout(): HostFsLayoutPort {
   } as HostFsLayoutPort;
 }
 
-function seedUser(id: string): void {
-  new UserRepositoryAdapter(layout()).insert({
+async function seedUser(id: string): Promise<void> {
+  await new UserRepositoryAdapter(layout()).insert({
     id,
     login: id,
     name: id,
@@ -29,13 +29,13 @@ function seedUser(id: string): void {
 }
 
 describe('IdentityLinkAdapter', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     if (home) {
       rmSync(home, { recursive: true, force: true });
     }
     home = mkdtempSync(join(tmpdir(), 'harnesys-link-'));
-    seedUser('user-1');
-    seedUser('user-2');
+    await seedUser('user-1');
+    await seedUser('user-2');
   });
 
   afterAll(() => {

@@ -29,19 +29,19 @@ describe('shouldImportDataArchive', () => {
 class FakeUsers extends UserRepository {
   readonly rows: UserRecord[] = [];
 
-  insert(): void {}
-  findByLogin(): UserRecord | null {
+  async insert(): Promise<void> {}
+  async findByLogin(): Promise<UserRecord | null> {
     return null;
   }
-  findById(id: string): UserRecord | null {
+  async findById(id: string): Promise<UserRecord | null> {
     return this.rows.find((row) => row.id === id) ?? null;
   }
-  updatePasswordHash(): void {}
-  updateProfile(): void {}
-  count(): number {
+  async updatePasswordHash(): Promise<void> {}
+  async updateProfile(): Promise<void> {}
+  async count(): Promise<number> {
     return this.rows.length;
   }
-  upsertSync(user: UserRecord): void {
+  async upsertSync(user: UserRecord): Promise<void> {
     const existing = this.rows.find((row) => row.id === user.id);
     if (existing && existing.updatedAt >= user.updatedAt) {
       return;
@@ -57,10 +57,10 @@ class FakeUsers extends UserRepository {
 class FakeMemberships extends MembershipRepository {
   readonly rows: MembershipRecord[] = [];
 
-  upsert(membership: MembershipRecord): void {
-    this.upsertSync(membership);
+  async upsert(membership: MembershipRecord): Promise<void> {
+    await this.upsertSync(membership);
   }
-  upsertSync(membership: MembershipRecord): void {
+  async upsertSync(membership: MembershipRecord): Promise<void> {
     const existing = this.rows.find(
       (row) => row.userId === membership.userId && row.orgId === membership.orgId,
     );
@@ -73,26 +73,26 @@ class FakeMemberships extends MembershipRepository {
     }
     this.rows.push({ ...membership });
   }
-  findByUserAndOrg(): MembershipRecord | null {
+  async findByUserAndOrg(): Promise<MembershipRecord | null> {
     return null;
   }
-  listByUser(): MembershipRecord[] {
+  async listByUser(): Promise<MembershipRecord[]> {
     return [];
   }
-  listByOrg(orgId: string): MembershipRecord[] {
+  async listByOrg(orgId: string): Promise<MembershipRecord[]> {
     return this.rows.filter((row) => row.orgId === orgId);
   }
-  remove(): void {}
+  async remove(): Promise<void> {}
 }
 
 class FakeIdentitySessions extends SessionStore {
   readonly rows: SessionRecord[] = [];
 
-  createFamily(): void {}
-  rotate(): void {}
-  consumeRefresh(): void {}
-  revokeFamily(): void {}
-  revokeUserFamilies(userId: string, revokedAt: string, reason: string): void {
+  async createFamily(): Promise<void> {}
+  async rotate(): Promise<void> {}
+  async consumeRefresh(): Promise<void> {}
+  async revokeFamily(): Promise<void> {}
+  async revokeUserFamilies(userId: string, revokedAt: string, reason: string): Promise<void> {
     for (const row of this.rows) {
       if (row.userId === userId && row.revokedAt === null) {
         row.revokedAt = revokedAt;
@@ -100,20 +100,20 @@ class FakeIdentitySessions extends SessionStore {
       }
     }
   }
-  revokeUserFamiliesExcept(): void {}
-  listActiveByUser(): ActiveUserSessionRow[] {
+  async revokeUserFamiliesExcept(): Promise<void> {}
+  async listActiveByUser(): Promise<ActiveUserSessionRow[]> {
     return [];
   }
-  findByAccessHash(): SessionRecord | null {
+  async findByAccessHash(): Promise<SessionRecord | null> {
     return null;
   }
-  findByRefreshHash(): SessionRecord | null {
+  async findByRefreshHash(): Promise<SessionRecord | null> {
     return null;
   }
-  findConsumedRefresh(): null {
+  async findConsumedRefresh(): Promise<null> {
     return null;
   }
-  replaceAccessHash(): void {}
+  async replaceAccessHash(): Promise<void> {}
 }
 
 class FakeTicketKeys extends TicketKeyStore {
@@ -139,7 +139,7 @@ class FakePromoteSessions extends PromoteSessionStore {
 }
 
 class FakeNodes extends NodeRepository {
-  insert(): void {}
+  async insert(): Promise<void> {}
   findById(): null {
     return null;
   }
@@ -155,7 +155,7 @@ class FakeNodes extends NodeRepository {
   updatePresence(): void {}
   setStatus(): void {}
   updateRoleAndToken(): void {}
-  remove(): void {}
+  async remove(): Promise<void> {}
   readOrgName(): null {
     return null;
   }
@@ -170,7 +170,7 @@ class FakeIdentities extends NodeIdentityStore {
     return null;
   }
   write(): void {}
-  remove(): void {}
+  async remove(): Promise<void> {}
   list(): never[] {
     return [];
   }
@@ -181,7 +181,7 @@ class FakeStore extends OrgMachineStore {
     return [];
   }
   upsert(): void {}
-  remove(): void {}
+  async remove(): Promise<void> {}
   getActive(): null {
     return null;
   }
@@ -245,7 +245,7 @@ function sessionRecord(id: string, familyId: string, userId: string): SessionRec
 }
 
 describe('PromoteRelayUseCase identity slice', () => {
-  test('export keeps org memberships + referenced users, import upserts and revokes their sessions', () => {
+  test('export keeps org memberships + referenced users, import upserts and revokes their sessions', async () => {
     const users = new FakeUsers();
     users.rows.push(userRecord('u1', '2026-10-10T00:00:00.000Z'));
     users.rows.push(userRecord('u2', '2026-10-11T00:00:00.000Z'));
@@ -286,7 +286,7 @@ describe('PromoteRelayUseCase identity slice', () => {
       new FakeOrgDb(),
     );
 
-    const slice = useCase.exportIdentitySlice('org-1');
+    const slice = await useCase.exportIdentitySlice('org-1');
     expect(slice.memberships).toEqual([
       {
         userId: 'u1',
@@ -298,8 +298,8 @@ describe('PromoteRelayUseCase identity slice', () => {
     ]);
     expect(slice.users.map((user) => user.id)).toEqual(['u1', 'u2']);
 
-    useCase.importIdentitySlice(slice);
-    expect(users.findById('u1')?.id).toBe('u1');
+    await useCase.importIdentitySlice(slice);
+    expect((await users.findById('u1'))?.id).toBe('u1');
     expect(sessions.rows.find((row) => row.id === 's-1')?.revokedReason).toBe('promote');
     expect(sessions.rows.find((row) => row.id === 's-1')?.revokedAt).not.toBeNull();
     expect(sessions.rows.find((row) => row.id === 's-1')?.revokedAt).not.toBeUndefined();

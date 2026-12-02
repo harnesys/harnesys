@@ -50,7 +50,7 @@ export class IssueUserInviteUseCase {
       expiresAt: new Date(Date.parse(now) + USER_INVITE_TTL_MS).toISOString(),
       createdBy: input.principal.kind === 'user' ? input.principal.userId : input.principal.nodeId,
     });
-    this.audit.append(
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: input.principal.kind,
         actorId: input.principal.kind === 'user' ? input.principal.userId : input.principal.nodeId,

@@ -26,19 +26,19 @@ export class InitOwnerUseCase {
   ) {}
 
   async execute(input: InitOwnerInput): Promise<InitOwnerResult> {
-    if (this.users.count() > 0) {
+    if ((await this.users.count()) > 0) {
       throw new OwnerAlreadyInitializedException();
     }
     const now = input.now ?? new Date().toISOString();
     const userId = randomUUID();
-    this.users.insert({
+    await this.users.insert({
       id: userId,
       login: input.login,
       name: input.name,
       passwordHash: await this.hasher.hash(input.password),
       createdAt: now,
     });
-    this.audit.append(
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'anonymous',
         actorId: input.login,

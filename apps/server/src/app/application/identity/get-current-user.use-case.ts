@@ -34,11 +34,11 @@ export function currentUserViewOf(user: UserRecord, capabilities: string[]): Cur
 export class GetCurrentUserUseCase {
   constructor(private readonly users: UserRepository) {}
 
-  execute(input: GetCurrentUserInput): CurrentUserView {
+  async execute(input: GetCurrentUserInput): Promise<CurrentUserView> {
     if (input.principal.kind !== 'user') {
       throw new ForbiddenException('A user session is required');
     }
-    const user = this.users.findById(input.principal.userId);
+    const user = await this.users.findById(input.principal.userId);
     if (!user) {
       throw new UnauthorizedException('The session user no longer exists');
     }

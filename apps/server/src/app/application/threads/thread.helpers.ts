@@ -120,7 +120,7 @@ export type ActiveRunSource =
       attribution?: RunAttribution;
     };
 
-function attributionOf(active: ActiveRunSource): {
+export function attributionOf(active: ActiveRunSource): {
   startedByUserId?: string;
   via?: RunVia;
   onNodeId?: string | null;

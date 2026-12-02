@@ -30,26 +30,26 @@ describe('identity sqlite adapters', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test('user insert, findByLogin and count roundtrip', () => {
+  test('user insert, findByLogin and count roundtrip', async () => {
     const repository = new UserRepositoryAdapter(layout());
     const createdAt = new Date().toISOString();
-    repository.insert({
+    await repository.insert({
       id: randomUUID(),
       login: 'ann',
       name: 'Ann',
       passwordHash: 'hash-1',
       createdAt,
     });
-    const found = repository.findByLogin('ann');
+    const found = await repository.findByLogin('ann');
     expect(found?.name).toBe('Ann');
-    expect(repository.count()).toBe(1);
-    expect(repository.findByLogin('missing')).toBeNull();
+    expect(await repository.count()).toBe(1);
+    expect(await repository.findByLogin('missing')).toBeNull();
   });
 
-  test('session rotate consumes old refresh hash and revokeFamily silences', () => {
+  test('session rotate consumes old refresh hash and revokeFamily silences', async () => {
     const store = new SessionStoreAdapter(layout());
     const now = new Date().toISOString();
-    store.createFamily({
+    await store.createFamily({
       id: 's1',
       familyId: 'f1',
       userId: 'u1',
@@ -61,7 +61,7 @@ describe('identity sqlite adapters', () => {
       expiresAt: now,
       absoluteExpiresAt: now,
     });
-    store.rotate(
+    await store.rotate(
       {
         id: 's2',
         familyId: 'f1',
@@ -75,10 +75,10 @@ describe('identity sqlite adapters', () => {
       },
       'r1',
     );
-    expect(store.findByRefreshHash('r2')?.id).toBe('s2');
-    expect(store.findConsumedRefresh('r1')?.familyId).toBe('f1');
-    expect(store.findByRefreshHash('r1')).toBeNull();
-    store.revokeFamily('f1', now, 'reuse');
-    expect(store.findByRefreshHash('r2')?.revokedReason).toBe('reuse');
+    expect((await store.findByRefreshHash('r2'))?.id).toBe('s2');
+    expect((await store.findConsumedRefresh('r1'))?.familyId).toBe('f1');
+    expect(await store.findByRefreshHash('r1')).toBeNull();
+    await store.revokeFamily('f1', now, 'reuse');
+    expect((await store.findByRefreshHash('r2'))?.revokedReason).toBe('reuse');
   });
 });

@@ -12,34 +12,34 @@ import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persiste
 import { UsageAdapter } from './usage.adapter.ts';
 
 class FakeUsers extends UserRepository {
-  insert(): void {}
-  findByLogin(): null {
+  async insert(): Promise<void> {}
+  async findByLogin(): Promise<null> {
     return null;
   }
-  findById(): null {
+  async findById(): Promise<null> {
     return null;
   }
-  updatePasswordHash(): void {}
-  updateProfile(): void {}
-  count(): number {
+  async updatePasswordHash(): Promise<void> {}
+  async updateProfile(): Promise<void> {}
+  async count(): Promise<number> {
     return 0;
   }
-  upsertSync(): void {}
+  async upsertSync(): Promise<void> {}
 }
 
 class FakeMemberships extends MembershipRepository {
-  upsert(): void {}
-  upsertSync(): void {}
-  findByUserAndOrg(): null {
+  async upsert(): Promise<void> {}
+  async upsertSync(): Promise<void> {}
+  async findByUserAndOrg(): Promise<null> {
     return null;
   }
-  listByUser(): [] {
+  async listByUser(): Promise<never[]> {
     return [];
   }
-  listByOrg(): [] {
+  async listByOrg(): Promise<never[]> {
     return [];
   }
-  remove(): void {}
+  async remove(): Promise<void> {}
 }
 
 function adapterAt(home: string): UsageAdapter {

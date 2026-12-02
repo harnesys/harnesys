@@ -269,16 +269,16 @@ export class FleetController {
 
   @Public()
   @Get('promote/:token/identity-slice')
-  exportIdentitySlice(@Param('token') token: string): PromoteIdentitySliceResponse {
-    return this.promote.exportIdentitySliceForPromote(token);
+  async exportIdentitySlice(@Param('token') token: string): Promise<PromoteIdentitySliceResponse> {
+    return await this.promote.exportIdentitySliceForPromote(token);
   }
 
   @Public()
   @Post('promote/complete')
-  completePromote(
+  async completePromote(
     @Body(PromoteCompleteBodySchema) body: PromoteCompleteBody,
-  ): PromoteCompleteResponse {
-    return this.promote.complete(body);
+  ): Promise<PromoteCompleteResponse> {
+    return await this.promote.complete(body);
   }
 
   @Post('proxy/:nodeId')

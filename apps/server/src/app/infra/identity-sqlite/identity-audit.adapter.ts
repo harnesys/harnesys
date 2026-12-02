@@ -10,7 +10,7 @@ export class IdentityAuditAdapter extends IdentityAudit {
     super();
   }
 
-  append(row: IdentityAuditRow): void {
+  async append(row: IdentityAuditRow): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.insert(identityAudit)
         .values({

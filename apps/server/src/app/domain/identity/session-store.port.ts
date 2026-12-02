@@ -54,20 +54,20 @@ export interface ActiveUserSessionRow {
 }
 
 export abstract class SessionStore {
-  abstract createFamily(input: CreateFamilyInput): void;
-  abstract rotate(session: RotatedSessionInput, oldRefreshHash: string): void;
-  abstract consumeRefresh(refreshHash: string, familyId: string, consumedAt: string): void;
-  abstract revokeFamily(familyId: string, revokedAt: string, reason: string): void;
-  abstract revokeUserFamilies(userId: string, revokedAt: string, reason: string): void;
+  abstract createFamily(input: CreateFamilyInput): Promise<void>;
+  abstract rotate(session: RotatedSessionInput, oldRefreshHash: string): Promise<void>;
+  abstract consumeRefresh(refreshHash: string, familyId: string, consumedAt: string): Promise<void>;
+  abstract revokeFamily(familyId: string, revokedAt: string, reason: string): Promise<void>;
+  abstract revokeUserFamilies(userId: string, revokedAt: string, reason: string): Promise<void>;
   abstract revokeUserFamiliesExcept(
     userId: string,
     exceptFamilyId: string,
     revokedAt: string,
     reason: string,
-  ): void;
-  abstract listActiveByUser(userId: string): ActiveUserSessionRow[];
-  abstract findByAccessHash(accessHash: string): SessionRecord | null;
-  abstract findByRefreshHash(refreshHash: string): SessionRecord | null;
-  abstract findConsumedRefresh(refreshHash: string): ConsumedRefreshRecord | null;
-  abstract replaceAccessHash(sessionId: string, accessHash: string): void;
+  ): Promise<void>;
+  abstract listActiveByUser(userId: string): Promise<ActiveUserSessionRow[]>;
+  abstract findByAccessHash(accessHash: string): Promise<SessionRecord | null>;
+  abstract findByRefreshHash(refreshHash: string): Promise<SessionRecord | null>;
+  abstract findConsumedRefresh(refreshHash: string): Promise<ConsumedRefreshRecord | null>;
+  abstract replaceAccessHash(sessionId: string, accessHash: string): Promise<void>;
 }

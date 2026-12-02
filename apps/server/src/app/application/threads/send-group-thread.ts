@@ -49,7 +49,7 @@ export async function sendGroupThread(
     ? {
         provider: 'app',
         providerUserId: actorId,
-        displayName: deps.users.findById(actorId)?.name ?? actorId,
+        displayName: (await deps.users.findById(actorId))?.name ?? actorId,
       }
     : undefined;
   return await deps.sendMessage.execute({

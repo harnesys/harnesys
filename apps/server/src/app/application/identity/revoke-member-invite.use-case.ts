@@ -19,7 +19,7 @@ export class RevokeMemberInviteUseCase {
     private readonly audit: IdentityAudit,
   ) {}
 
-  execute(input: RevokeMemberInviteInput): void {
+  async execute(input: RevokeMemberInviteInput): Promise<void> {
     if (!authorize(input.principal, 'member.invite', { orgId: input.orgId })) {
       throw new ForbiddenException('member.invite capability is required');
     }
@@ -27,7 +27,7 @@ export class RevokeMemberInviteUseCase {
       throw new EntityNotFoundException('Invite not found or already accepted');
     }
     const now = input.now ?? new Date().toISOString();
-    this.audit.append(
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: input.principal.kind,
         actorId: input.principal.kind === 'user' ? input.principal.userId : input.principal.nodeId,

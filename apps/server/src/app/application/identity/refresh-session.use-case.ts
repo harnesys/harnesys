@@ -27,10 +27,10 @@ export class RefreshSessionUseCase {
     const now = input.now ?? new Date().toISOString();
     const nowMs = Date.parse(now);
     const refreshHash = await hashToken(input.refreshToken);
-    const consumed = this.sessions.findConsumedRefresh(refreshHash);
+    const consumed = await this.sessions.findConsumedRefresh(refreshHash);
     if (consumed) {
-      this.sessions.revokeFamily(consumed.familyId, now, 'reuse');
-      this.audit.append(
+      await this.sessions.revokeFamily(consumed.familyId, now, 'reuse');
+      await this.audit.append(
         identityAuditRow(now, {
           actorKind: 'anonymous',
           actorId: consumed.familyId,
@@ -41,14 +41,14 @@ export class RefreshSessionUseCase {
       );
       throw new SessionReuseException();
     }
-    const session = this.sessions.findByRefreshHash(refreshHash);
+    const session = await this.sessions.findByRefreshHash(refreshHash);
     if (!session) {
       throw new SessionExpiredException();
     }
     this.assertAlive(session, nowMs);
     const accessToken = mintOpaqueToken();
     const refreshToken = mintOpaqueToken();
-    this.sessions.rotate(
+    await this.sessions.rotate(
       {
         id: randomUUID(),
         familyId: session.familyId,
@@ -62,7 +62,7 @@ export class RefreshSessionUseCase {
       },
       refreshHash,
     );
-    this.audit.append(
+    await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'user',
         actorId: session.userId,

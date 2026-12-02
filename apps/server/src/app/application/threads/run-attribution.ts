@@ -5,7 +5,7 @@ import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { orgAuditRow } from '../fleet/org-audit-row.ts';
-import type { RunAttributionNames } from './thread.helpers.ts';
+import { type ActiveRunSource, attributionOf, type RunAttributionNames } from './thread.helpers.ts';
 
 export interface RunStartAttribution {
   startedByUserId?: string;
@@ -54,26 +54,38 @@ export function attributedRun(
   };
 }
 
-export function runAttributionNamesOf(
+export async function runAttributionNamesOf(
   users: UserRepository,
   nodes: NodeRepository,
   orgId: string,
-): RunAttributionNames {
+  activeRuns: readonly ActiveRunSource[],
+): Promise<RunAttributionNames> {
+  const userIds = new Set<string>();
+  const nodeIds = new Set<string>();
+  for (const active of activeRuns) {
+    const attribution = attributionOf(active);
+    if (attribution.startedByUserId) {
+      userIds.add(attribution.startedByUserId);
+    }
+    if (attribution.onNodeId) {
+      nodeIds.add(attribution.onNodeId);
+    }
+  }
   const userNames = new Map<string, string | undefined>();
   const nodeNames = new Map<string, string | undefined>();
+  await Promise.all(
+    [...userIds].map(async (userId) => {
+      userNames.set(userId, (await users.findById(userId))?.name);
+    }),
+  );
+  await Promise.all(
+    [...nodeIds].map(async (nodeId) => {
+      nodeNames.set(nodeId, (await nodes.findById(orgId, nodeId))?.name);
+    }),
+  );
   return {
-    userNameOf: (userId) => {
-      if (!userNames.has(userId)) {
-        userNames.set(userId, users.findById(userId)?.name);
-      }
-      return userNames.get(userId);
-    },
-    nodeNameOf: (nodeId) => {
-      if (!nodeNames.has(nodeId)) {
-        nodeNames.set(nodeId, nodes.findById(orgId, nodeId)?.name);
-      }
-      return nodeNames.get(nodeId);
-    },
+    userNameOf: (userId) => userNames.get(userId),
+    nodeNameOf: (nodeId) => nodeNames.get(nodeId),
   };
 }
 

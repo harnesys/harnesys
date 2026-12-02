@@ -29,7 +29,7 @@ export class AddThreadParticipantUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    const user = this.users.findById(request.body.userId);
+    const user = await this.users.findById(request.body.userId);
     if (!user) {
       throw new ThreadNotFoundException(request.body.userId);
     }

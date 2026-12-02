@@ -86,7 +86,7 @@ export class IssueNodeTicketUseCase {
       iat: nowSec,
     };
     const ticket = await signTicket(this.keys.ensure(input.orgId), claims);
-    this.audit.append(
+    await this.audit.append(
       identityAuditRow(at, {
         actorKind: 'user',
         actorId: input.principal.userId,

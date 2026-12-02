@@ -149,7 +149,7 @@ describe('thread write atomicity', () => {
       listByThread: async () => [],
     };
     const users: Pick<UserRepository, 'findById'> = {
-      findById: () => ({
+      findById: async () => ({
         id: USER_ID,
         login: 'ada',
         name: 'Ada',

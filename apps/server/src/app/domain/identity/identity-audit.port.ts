@@ -9,5 +9,5 @@ export interface IdentityAuditRow {
 }
 
 export abstract class IdentityAudit {
-  abstract append(row: IdentityAuditRow): void;
+  abstract append(row: IdentityAuditRow): Promise<void>;
 }

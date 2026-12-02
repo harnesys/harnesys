@@ -44,17 +44,17 @@ export class OrgsController {
   }
 
   @Get()
-  list(@SessionPrincipal() principal: UserPrincipal): OrgsListResponse {
-    return this.listOrgs.execute({ userId: principal.userId });
+  async list(@SessionPrincipal() principal: UserPrincipal): Promise<OrgsListResponse> {
+    return await this.listOrgs.execute({ userId: principal.userId });
   }
 
   @Post()
   @HttpCode(201)
-  create(
+  async create(
     @Body(CreateOrgBodySchema) body: CreateOrgBody,
     @SessionPrincipal() principal: UserPrincipal,
-  ): MachineOrgEntry {
-    return this.createRelayOrg.execute({
+  ): Promise<MachineOrgEntry> {
+    return await this.createRelayOrg.execute({
       name: body.name,
       userId: principal.userId,
       ...(body.workspacePath !== undefined ? { workspacePath: body.workspacePath } : {}),

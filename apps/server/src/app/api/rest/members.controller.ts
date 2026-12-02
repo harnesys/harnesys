@@ -65,8 +65,11 @@ export class MembersController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string, @SessionPrincipal() principal: Principal): MemberView[] {
-    return this.membersList.execute({ principal, orgId });
+  async list(
+    @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<MemberView[]> {
+    return await this.membersList.execute({ principal, orgId });
   }
 
   @Post('invites')
@@ -92,13 +95,13 @@ export class MembersController {
   }
 
   @Patch(':userId')
-  update(
+  async update(
     @Param('orgId') orgId: string,
     @Param('userId') userId: string,
     @SessionPrincipal() principal: Principal,
     @Body(MemberUpdateBodySchema) body: MemberUpdateBody,
-  ): MemberPatchResult {
-    return this.membersUpdate.execute({
+  ): Promise<MemberPatchResult> {
+    return await this.membersUpdate.execute({
       principal,
       orgId,
       userId,
@@ -108,22 +111,22 @@ export class MembersController {
 
   @Delete('invites/:inviteId')
   @HttpCode(204)
-  revokeInvite(
+  async revokeInvite(
     @Param('orgId') orgId: string,
     @Param('inviteId') inviteId: string,
     @SessionPrincipal() principal: Principal,
-  ): void {
-    this.membersInvitesRevoke.execute({ principal, orgId, inviteId });
+  ): Promise<void> {
+    await this.membersInvitesRevoke.execute({ principal, orgId, inviteId });
   }
 
   @Delete(':userId')
   @HttpCode(204)
-  remove(
+  async remove(
     @Param('orgId') orgId: string,
     @Param('userId') userId: string,
     @SessionPrincipal() principal: Principal,
-  ): void {
-    this.membersRemove.execute({ principal, orgId, userId });
+  ): Promise<void> {
+    await this.membersRemove.execute({ principal, orgId, userId });
   }
 
   @Post(':userId/reset-password')

@@ -40,10 +40,10 @@ export class UsageAdapter implements UsagePort {
     private readonly memberships: MembershipRepository,
   ) {}
 
-  private memberNames(orgId: string): UsageMemberNameRow[] {
+  private async memberNames(orgId: string): Promise<UsageMemberNameRow[]> {
     const rows: UsageMemberNameRow[] = [];
-    for (const membership of this.memberships.listByOrg(orgId)) {
-      const user = this.users.findById(membership.userId);
+    for (const membership of await this.memberships.listByOrg(orgId)) {
+      const user = await this.users.findById(membership.userId);
       if (user) {
         rows.push({ userId: user.id, name: user.name });
       }
@@ -92,7 +92,7 @@ export class UsageAdapter implements UsagePort {
       to,
       ...(request.agents === undefined ? {} : { agents: request.agents }),
     });
-    const byMember = byMemberOf(memberRows, this.memberNames(orgId));
+    const byMember = byMemberOf(memberRows, await this.memberNames(orgId));
     return { rows, totals, byMember };
   }
 
