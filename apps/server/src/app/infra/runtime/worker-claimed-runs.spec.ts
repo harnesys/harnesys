@@ -109,7 +109,12 @@ describe('worker claimed runs', () => {
   test('restart recovery leaves a worker claimed run alone', async () => {
     const { session, lifecycle } = seed();
     claim(null);
-    const resumed = await recoverOrphanedRuns({ db: session.db, orgId: ORG_ID, lifecycle });
+    const resumed = await recoverOrphanedRuns({
+      session,
+      orgId: ORG_ID,
+      lifecycle,
+      enqueueReport: () => {},
+    });
     expect(resumed).toBe(0);
     expect((await lifecycle.get('run-1'))?.status).toBe('running');
   });

@@ -17,6 +17,11 @@ export interface RunStoreSession {
   readonly db?: OrgSqliteDb;
 }
 
+export interface SqliteRunStoreSession extends RunStoreSession {
+  readonly sqlite: Database;
+  readonly db: OrgSqliteDb;
+}
+
 export type RunWriteExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 export type RunEventAppendWithinTx = (

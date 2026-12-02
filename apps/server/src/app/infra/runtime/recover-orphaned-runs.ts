@@ -1,17 +1,23 @@
 import type { Logger } from '@harnesys/brix';
 import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { RunLifecycleStore, RunRecord } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runsTable } from '../org-sqlite/schema/index.ts';
-import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
 import { backgroundReportTextOf } from './org-runtime-run-control.ts';
-import { notWorkerClaimedRun } from './worker-claims.ts';
+import type { RunStoreSession } from './run-append-context.ts';
+import { notWorkerClaimedRunKysely } from './worker-claims.ts';
+
+export interface RecoveredRunReport {
+  threadId: string;
+  text: string;
+  origin: string;
+  targetAgentIds: string[];
+  clientEventId: string;
+}
 
 export interface RecoverOrphanedRunsDeps {
-  db: OrgSqliteDb;
+  session: RunStoreSession;
   orgId: string;
   lifecycle: RunLifecycleStore;
+  enqueueReport: (input: RecoveredRunReport) => void;
   logger?: Logger;
 }
 
@@ -28,31 +34,34 @@ export function isOrphanedParentStatus(status: string): boolean {
 }
 
 export async function recoverOrphanedRuns(deps: RecoverOrphanedRunsDeps): Promise<number> {
-  sweepTerminalSnapshots(deps.db, deps.orgId);
-  const rows = deps.db
-    .select({ runId: runsTable.runId, threadId: runsTable.threadId })
-    .from(runsTable)
-    .where(
-      and(
-        eq(runsTable.orgId, deps.orgId),
-        isNull(runsTable.parentRunId),
-        inArray(runsTable.status, ORPHAN_STATUSES),
-        notWorkerClaimedRun(),
-      ),
-    )
+  await sweepTerminalSnapshots(deps.session, deps.orgId);
+  const rows = await deps.session.kysely
+    .selectFrom('runs')
+    .select(['run_id', 'thread_id'])
+    .where('org_id', '=', deps.orgId)
+    .where('parent_run_id', 'is', null)
+    .where('status', 'in', [...ORPHAN_STATUSES])
+    .where(notWorkerClaimedRunKysely)
     .limit(RECOVERY_LIMIT)
-    .all();
+    .execute();
   let resumed = 0;
   for (const row of rows) {
-    resumed += await resumeOrphan(deps, row.runId, row.threadId);
+    resumed += await resumeOrphan(deps, row.run_id, row.thread_id);
   }
   return resumed;
 }
 
-function sweepTerminalSnapshots(db: OrgSqliteDb, orgId: string): void {
-  db.run(
-    sql`DELETE FROM run_snapshots WHERE run_id IN (SELECT run_id FROM runs WHERE org_id = ${orgId} AND status IN ('completed', 'failed', 'cancelled'))`,
-  );
+async function sweepTerminalSnapshots(session: RunStoreSession, orgId: string): Promise<void> {
+  await session.kysely
+    .deleteFrom('run_snapshots')
+    .where('run_id', 'in', (eb) =>
+      eb
+        .selectFrom('runs')
+        .select('run_id')
+        .where('org_id', '=', orgId)
+        .where('status', 'in', ['completed', 'failed', 'cancelled']),
+    )
+    .execute();
 }
 
 async function resumeOrphan(
@@ -143,7 +152,7 @@ function reportFailedChild(
     );
     return;
   }
-  enqueueThreadMessage(deps.db, {
+  deps.enqueueReport({
     threadId: child.threadId,
     text: backgroundReportTextOf({
       spawnId: child.runId,

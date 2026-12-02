@@ -68,6 +68,7 @@ import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { browserLoginDepsOf, engineSnapshotDepsOf } from './browser-login-runtime.deps.ts';
 import { sendInputOf } from './local-executor-send.ts';
 import { openOrgRuntime } from './org-runtime.ts';
@@ -87,11 +88,11 @@ import { countWaitingTimersOf } from './waiting-timers.count.ts';
 @Injectable()
 export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDestroyHook {
   private readonly runtimes: OrgRuntimeCache = new Map();
-
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly transactions: OrgTransactionPort,
+    private readonly persistence: PersistenceProvider,
     private readonly threads: ThreadRepositoryPort,
     private readonly threadAgents: ThreadAgentRepositoryPort,
     private readonly participants: ThreadParticipantRepositoryPort,
@@ -148,7 +149,6 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   }
 
   onModuleDestroy = (): Promise<void> => drainRuntimes(this.runtimes);
-
   private ensure(orgId: string): Promise<OrgRuntime> {
     const revision = this.packRegistry.revision();
     const cached = cachedRuntimeOf(this.runtimes, orgId, revision);
@@ -226,6 +226,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       ...packToolsDeps(this),
       ...(this.lsp ? { lsp: this.lsp } : {}),
       transactions: this.transactions,
+      persistence: this.persistence,
       ...(browserLogin !== undefined ? { browserLogin } : {}),
     });
     storeRuntime(this.runtimes, orgId, pending, revision);
@@ -235,7 +236,6 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   async lifecycle(orgId: string): Promise<RunLifecycleStore> {
     return (await this.ensure(orgId)).lifecycle;
   }
-
   async events(orgId: string): Promise<RunEventStore> {
     return (await this.ensure(orgId)).events;
   }

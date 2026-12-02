@@ -11,14 +11,13 @@ import {
   type SessionHandle,
 } from 'harnesys';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import * as queueStore from '../org-sqlite/thread-message-queue.store.ts';
 import { type ApprovalResumeSweep, createApprovalResumeSweep } from './approval-resume-sweep.ts';
 import { createAwaitSignalCheck } from './await-signal-resolvers.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
 import { wireOrgPlugins } from './org-plugin-wiring.ts';
-import { createOrgRunStores } from './org-run-stores.ts';
+import { createOrgRunStores, openRunStoreSession } from './org-run-stores.ts';
 import type { OrgRuntime, OrgRuntimeDeps } from './org-runtime.types.ts';
 import { createAgentsResolve } from './org-runtime-agents.ts';
 import { createOrgRuntimeCloser } from './org-runtime-close.ts';
@@ -53,7 +52,7 @@ import { countWaitingRuns, createWaitTicker, type ThreadSessionRef } from './wai
 import { reconcileWorkspaces } from './workspace-target.ts';
 
 export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> {
-  const session = openOrgSqlite(deps.layout, deps.orgId);
+  const session = await openRunStoreSession(deps.persistence, deps.orgId);
   const targetCache: TargetCache = new Map();
   const eventBus = createRunEventBus({
     onPublish: createOrgEventPublisher({
@@ -69,9 +68,10 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   );
   const { runEvents, runLifecycle, reconcileApprovals, shouldReap } = stores;
   const resumedRuns = await recoverOrphanedRuns({
-    db: session.db,
+    session,
     orgId: deps.orgId,
     lifecycle: runLifecycle,
+    enqueueReport: (input) => queueStore.enqueueThreadMessage(session.db, input),
     logger: deps.logger,
   });
   await recoverIssueExecutionsIfPresent({

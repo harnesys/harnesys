@@ -69,6 +69,7 @@ import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
+import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgIssueDeps } from './packs/org-issue.port.ts';
 import type { OrgKnowledgeDeps } from './packs/org-knowledge.port.ts';
 import type { OrgManagerDeps } from './packs/org-manager.port.ts';
@@ -129,6 +130,7 @@ export interface OrgRuntimeDeps {
   logger?: Logger;
   layout: HostFsLayoutPort;
   transactions: OrgTransactionPort;
+  persistence: PersistenceProvider;
   machineConfig: MachineConfigPort;
   containers: WorkspaceContainerPort;
   nodes?: NodeRepository;

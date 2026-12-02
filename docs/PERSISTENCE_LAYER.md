@@ -1,8 +1,8 @@
 # Persistence layer: SQLite and Postgres
 
 Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
-section 11.5), P3a (section 9.1), P3c1 (section 11.6), and P3c2 (section 11.7) are implemented on
-this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
+section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), and P4.1b
+(section 11.8) are implemented on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
 plus an import of the exported org database, with no in-place migration (section 10.1).
@@ -698,7 +698,10 @@ Debt found while migrating, to close by P4:
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
 | Run-event prepare hooks (usage pricing, compaction cursor lookup) still run through Drizzle on the SQLite session | `prepare-usage-events.ts`, `prepare-compaction-cursors.ts` | P4 |
 | Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `send-thread-message.use-case.ts:57`, `thread-message-queue.use-case.ts:55`, `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
-| The worker-claim guard has a Kysely and a Drizzle form in one owner; the Drizzle form remains for `recover-orphaned-runs.ts` | `worker-claims.ts` | P4 |
+| The worker-claim guard keeps a Drizzle parity oracle after orphan recovery moved to the Kysely form; the oracle retires with the Drizzle parity suite | `worker-claims.ts`, `kysely-parity.fixture.ts` | P4 |
+| The claim port is synchronous; `EventClaimAdapter` still uses Drizzle/`withOrgSqlite`, and ~25 call sites across claims, fleet, hosts, and placement await nothing today | `domain/fleet/event-claim.port.ts`, `infra/org-sqlite/event-claim.adapter.ts`, claim consumers | dedicated async-port slice after the threads work |
+| The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
+| Orphan recovery injects the child-report enqueue because the thread message queue is still Drizzle-backed | `recover-orphaned-runs.ts`, `thread-message-queue.store.ts` | P4 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
 
 Three memory debts are closed in P2: consolidation and reflection read their snapshot through
@@ -862,6 +865,28 @@ error, and pool close.
 Next: a session-neutral runtime (the transaction store and run adapters still branch on the SQLite
 handle) and wiring the provider into `PersistenceModule`. Until that slice, `STORAGE=postgres` with a
 URL still opens SQLite, as recorded in section 9.1.
+
+### 11.8 P4.1b: runtime session and orphan recovery
+
+`openOrgRuntime` no longer calls `openOrgSqlite`. It opens the org through
+`PersistenceProvider.openOrg(orgId)`, passes the returned engine-neutral session to
+`createOrgRunStores`, and keeps the rest of the runtime on the same session. On SQLite the provider
+returns the same handle-backed session, so the runtime keeps the same `sqlite`, `db`, and Kysely
+instances; a non-SQLite session is rejected with an explicit error instead of falling back. The
+provider reaches the runtime through the existing DI chain (`LocalExecutorAdapter` constructor), and
+`PersistenceModule` still selects `SqlitePersistenceProvider`.
+
+Orphan recovery now reads and writes through Kysely on that session:
+
+- terminal `run_snapshots` are swept with a delete whose `run_id IN (...)` subquery filters
+  `runs.org_id`, so another org's snapshots are not touched;
+- the orphan selection filters `org_id`, root runs only, `status = 'running'`, the Kysely
+  worker-claim guard, and the 500-row limit, with the same resume/fail-children behavior;
+- the child report enqueue is a function injected by the runtime, so recovery has no Drizzle import
+  and the thread message queue keeps its single write path.
+
+Claims are excluded from this slice: `EventClaimPort` is synchronous and still Drizzle-backed, so it
+converts in a dedicated async-port slice after the threads work (debt table, section 11.2).
 
 ## 12. Acceptance
 

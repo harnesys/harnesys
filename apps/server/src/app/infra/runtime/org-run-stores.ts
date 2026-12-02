@@ -18,7 +18,8 @@ import {
   embedModelIdOf,
   triageRubricOf,
 } from '../memory/org-memory-settings.store.ts';
-import type { OrgSqliteDb, OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { createApprovalReconcile } from './approval-reconcile.ts';
 import { handleAgentMentions } from './group-mentions.ts';
 import { observeRunTerminal } from './observe-run-terminal.ts';
@@ -28,6 +29,7 @@ import { createCompactionCursorPreparer } from './prepare-compaction-cursors.ts'
 import { cachedTargetOf, type TargetCache } from './prepare-org-target.ts';
 import { prepareUsageEvents } from './prepare-usage-events.ts';
 import { requestRunParkApprovals } from './request-approval-for-park.ts';
+import type { SqliteRunStoreSession } from './run-append-context.ts';
 import { type RunEventAppendListener, SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 import { withWaitGateSignal } from './wait-ticker.ts';
@@ -51,9 +53,31 @@ export function deferAfterCommit(
   transactions.afterCommit(orgId, () => queueMicrotask(work));
 }
 
+export async function openRunStoreSession(
+  provider: PersistenceProvider,
+  orgId: string,
+): Promise<SqliteRunStoreSession> {
+  const session = await provider.openOrg(orgId);
+  if (session.sqlite === undefined || session.db === undefined) {
+    throw new RunStoreSqliteSessionRequiredError(orgId);
+  }
+  return {
+    kysely: session.kysely,
+    kyselyReader: session.kyselyReader,
+    sqlite: session.sqlite,
+    db: session.db,
+  };
+}
+
+class RunStoreSqliteSessionRequiredError extends Error {
+  constructor(orgId: string) {
+    super(`org runtime requires a sqlite session for org ${orgId}`);
+  }
+}
+
 export function createOrgRunStores(
   deps: OrgRuntimeDeps,
-  session: OrgSqliteHandle,
+  session: SqliteRunStoreSession,
   parkRuntime?: OrgParkRuntimeDeps,
   onAppend?: RunEventAppendListener,
 ): OrgRunStores {
@@ -224,7 +248,7 @@ function modelCoordsOf(deps: OrgRuntimeDeps) {
 
 function buildConsolidationUseCase(
   deps: OrgRuntimeDeps,
-  session: OrgSqliteHandle,
+  session: SqliteRunStoreSession,
   modelsPort: ReturnType<typeof createOrgModelsPort>,
   runEvents: RunEventStore,
 ): ConsolidateThreadUseCase {

@@ -38,6 +38,15 @@ export interface RunEventsTable {
   conversational: Generated<number>;
 }
 
+export interface RunSnapshotsTable {
+  run_id: string;
+  session_id: string;
+  snapshot: string;
+  status: string;
+  runtime_version: string;
+  updated_at: number;
+}
+
 export interface EventClaimsTable {
   run_id: string;
   org_id: string;
@@ -74,5 +83,6 @@ export interface OrgDB {
   runs: RunsTable;
   run_events: RunEventsTable;
   event_claims: EventClaimsTable;
+  run_snapshots: RunSnapshotsTable;
   threads: ThreadsTable;
 }

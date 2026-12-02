@@ -11,16 +11,21 @@ import {
   CREATE_THREAD_MESSAGE_QUEUE_SQL,
 } from '../org-sqlite/org-sql.ts';
 import { CREATE_EVENT_CLAIMS_SQL } from '../org-sqlite/org-sql-fleet.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
 import {
+  eventClaimsTable,
   runSnapshotsTable,
   runsTable,
   threadMessageQueueTable,
 } from '../org-sqlite/schema/index.ts';
+import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
+import type { SqliteRunStoreSession } from './run-append-context.ts';
 
 const ORG_ID = 'org-recover';
+const OTHER_ORG_ID = 'org-recover-other';
 
 function record(patch: Partial<RunRecord> & { runId: string; threadId: string }): RunRecord {
   const now = new Date().toISOString();
@@ -43,14 +48,16 @@ function setup() {
   sqlite.exec(CREATE_EVENT_CLAIMS_SQL);
   sqlite.exec(CREATE_THREAD_MESSAGE_QUEUE_SQL);
   sqlite.exec(CREATE_RUN_EVENTS_SQL);
-  const db = drizzle(sqlite, { schema }) as OrgSqliteDb;
+  const db = drizzle(sqlite, { schema });
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  const session: SqliteRunStoreSession = { kysely, kyselyReader: kysely, sqlite, db };
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
-  const seed = (rec: RunRecord): void => {
+  const seed = (rec: RunRecord, orgId = ORG_ID): void => {
     lifecycle.runs.set(rec.runId, { ...rec });
     db.insert(runsTable)
       .values({
         runId: rec.runId,
-        orgId: ORG_ID,
+        orgId,
         threadId: rec.threadId,
         agentName: rec.agentName ?? 'agent',
         status: rec.status,
@@ -69,7 +76,16 @@ function setup() {
       .from(threadMessageQueueTable)
       .where(isNull(threadMessageQueueTable.deliveredAt))
       .all();
-  return { db, lifecycle, seed, queuedReports, close: () => sqlite.close() };
+  const recover = (orgId = ORG_ID) =>
+    recoverOrphanedRuns({
+      session,
+      orgId,
+      lifecycle,
+      enqueueReport: (input) => {
+        enqueueThreadMessage(db, input);
+      },
+    });
+  return { db, lifecycle, seed, queuedReports, recover, close: () => sqlite.close() };
 }
 
 function snapshotRow(runId: string): {
@@ -92,7 +108,7 @@ function snapshotRow(runId: string): {
 
 describe('recoverOrphanedRuns', () => {
   test('resumes orphaned run tree', async () => {
-    const { db, lifecycle, seed, queuedReports, close } = setup();
+    const { db, lifecycle, seed, queuedReports, recover, close } = setup();
     try {
       const root = record({ runId: 'run-root', threadId: 'thread-1', attempt: 2 });
       const runningChild = record({
@@ -113,7 +129,7 @@ describe('recoverOrphanedRuns', () => {
       seed(completedChild);
       db.insert(runSnapshotsTable).values(snapshotRow('run-child-2')).run();
 
-      const resumed = await recoverOrphanedRuns({ db, orgId: ORG_ID, lifecycle });
+      const resumed = await recover();
 
       expect(resumed).toBe(1);
       const rootAfter = lifecycle.runs.get('run-root');
@@ -149,7 +165,7 @@ describe('recoverOrphanedRuns', () => {
   });
 
   test('fails orphan superseded by newer run', async () => {
-    const { db, lifecycle, seed, close } = setup();
+    const { lifecycle, seed, recover, close } = setup();
     try {
       const root = record({
         runId: 'run-root',
@@ -167,7 +183,7 @@ describe('recoverOrphanedRuns', () => {
         }),
       );
 
-      const resumed = await recoverOrphanedRuns({ db, orgId: ORG_ID, lifecycle });
+      const resumed = await recover();
 
       expect(resumed).toBe(0);
       expect(lifecycle.runs.get('run-root')?.status).toBe('failed');
@@ -177,7 +193,7 @@ describe('recoverOrphanedRuns', () => {
   });
 
   test('superseded path reports every non-terminal child with a deterministic event id', async () => {
-    const { db, lifecycle, seed, queuedReports, close } = setup();
+    const { db, lifecycle, seed, queuedReports, recover, close } = setup();
     try {
       const root = record({
         runId: 'run-root',
@@ -219,7 +235,7 @@ describe('recoverOrphanedRuns', () => {
         }),
       );
 
-      const resumed = await recoverOrphanedRuns({ db, orgId: ORG_ID, lifecycle });
+      const resumed = await recover();
 
       expect(resumed).toBe(0);
       expect(lifecycle.runs.get('run-child-1')?.status).toBe('failed');
@@ -239,8 +255,37 @@ describe('recoverOrphanedRuns', () => {
       expect(childReport?.text).toContain('`restart_orphaned`: superseded by newer run');
       expect(childReport?.text).toContain('<event kind="background"');
 
-      await recoverOrphanedRuns({ db, orgId: ORG_ID, lifecycle });
+      await recover();
       expect(queuedReports()).toHaveLength(2);
+    } finally {
+      close();
+    }
+  });
+
+  test('another org claim cannot suppress recovery and another org run is untouched', async () => {
+    const { db, lifecycle, seed, recover, close } = setup();
+    try {
+      const orgRun = record({ runId: 'run-org', threadId: 'thread-org' });
+      const foreignRun = record({ runId: 'run-foreign', threadId: 'thread-foreign' });
+      seed(orgRun, ORG_ID);
+      seed(foreignRun, OTHER_ORG_ID);
+      db.insert(eventClaimsTable)
+        .values({
+          runId: orgRun.runId,
+          orgId: OTHER_ORG_ID,
+          nodeId: 'node-foreign',
+          leaseEpoch: 1,
+          leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+          token: 'foreign-token',
+          doneAt: null,
+        })
+        .run();
+
+      const resumed = await recover(ORG_ID);
+
+      expect(resumed).toBe(1);
+      expect(lifecycle.runs.get(orgRun.runId)?.status).toBe('queued');
+      expect(lifecycle.runs.get(foreignRun.runId)?.status).toBe('running');
     } finally {
       close();
     }
