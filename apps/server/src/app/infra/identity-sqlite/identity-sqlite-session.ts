@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { existsSync } from 'node:fs';
 import type { Kysely } from 'kysely';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { assertSqliteStorage } from '../../domain/persistence/storage-mode.ts';
 import type { IdentityDB } from '../persistence/schema/identity-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { ensureIdentitySchema } from './identity-sql.ts';
@@ -36,6 +37,7 @@ function ensureIdentitySchemaOnce(sqlite: Database, path: string): void {
 }
 
 export function identitySqliteHandle(layout: HostFsLayoutPort): IdentitySqliteHandle {
+  assertSqliteStorage('The identity store');
   layout.ensureHome();
   const path = layout.identityDbPath();
   if (!existsSync(path)) {

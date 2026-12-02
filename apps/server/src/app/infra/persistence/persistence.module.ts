@@ -1,6 +1,8 @@
 import { Logger, Module } from '@harnesys/brix';
+import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { bindOrgTransactions } from '../../domain/persistence/transaction-context.ts';
+import { DeploymentStorageAdapter } from './deployment-storage.adapter.ts';
 import {
   IdentityPersistenceProvider,
   MachinePersistenceProvider,
@@ -8,6 +10,7 @@ import {
 } from './persistence-provider.ts';
 import { PostgresPersistenceProvider } from './postgres/postgres-persistence-provider.ts';
 import { SqlitePersistenceProvider } from './sqlite/sqlite-persistence-provider.ts';
+import { StorageModeBinding } from './storage-mode-binding.ts';
 import { StorageSelection } from './storage-selection.ts';
 import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
 
@@ -15,8 +18,13 @@ import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
   global: true,
   providers: [
     StorageSelection,
+    StorageModeBinding,
     SqlitePersistenceProvider,
     PostgresPersistenceProvider,
+    {
+      provide: DeploymentStoragePort,
+      useClass: DeploymentStorageAdapter,
+    },
     {
       provide: PersistenceProvider,
       useFactory: (
@@ -63,6 +71,7 @@ import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
     PersistenceProvider,
     IdentityPersistenceProvider,
     MachinePersistenceProvider,
+    DeploymentStoragePort,
     OrgTransactionStore,
     OrgTransactionPort,
   ],

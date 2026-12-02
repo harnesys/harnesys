@@ -1,6 +1,6 @@
 import { Configuration, Injectable } from '@harnesys/brix';
-import type { StorageMode } from '../../../config/storage-config.ts';
 import type { AppConfig } from '../../../config.schema.ts';
+import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
 
 @Injectable()
 export class StorageSelection {

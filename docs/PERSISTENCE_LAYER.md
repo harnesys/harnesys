@@ -4,8 +4,9 @@ Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5
 section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1b
 (section 11.8), threads phase 1 (section 11.9), threads phase 2b (section 11.10), threads phase 3a
 (section 11.11), threads phase 3b (section 11.12), P3c3a (section 11.13), P4 secrets
-(section 11.14), P4 usage and notifications (section 11.15), and P4 one Kysely identity store
-(section 11.18) are implemented on this branch, including the Postgres identity schema and
+(section 11.14), P4 usage and notifications (section 11.15), P4 one Kysely identity store
+(section 11.18), E1 provider selection (section 11.21), and E2 SQLite domain gates
+(section 11.22) are implemented on this branch, including the Postgres identity schema and
 `openIdentity`. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -13,7 +14,7 @@ plus an import of the exported org database, with no in-place migration (section
 
 E1 (section 11.21) wires provider selection: `STORAGE=postgres` or a non-empty `DATABASE_URL`
 selects the Postgres provider for the org, identity, and machine domains, and SQLite remains the
-default. No 503 gates are part of E1.
+default. E1 itself has no 503 gates; E2 (section 11.22) adds the SQLite-domain gate.
 
 The layer has to do two jobs at once: run on SQLite for the desktop build and on Postgres for the
 enterprise Docker build, and stop the stall that appears with more than ten concurrent agents.
@@ -1421,7 +1422,42 @@ without org creation left no SQLite file in the home directory. Creating an org 
 `HARNESYS_HOME/orgs/<orgId>/org.db`: `CreateRelayOrgUseCase` calls `EnsureWorkspaceUseCase`, whose
 `SourceRegistryAdapter` and source materialization adapters still use `withOrgSqlite`. That source
 domain is outside E1; the org registry, membership, presets, EULA, identity, and health paths in the
-smoke are on Postgres. No feature gate or 503 path is wired.
+smoke are on Postgres. E1 shipped no feature gate or 503 path; E2 (section 11.22) adds the gate.
+
+### 11.22 E2: SQLite domains are gated in postgres mode
+
+`domain/persistence/storage-mode.ts` owns the process-level storage-mode binding. `PersistenceModule`
+constructs `StorageModeBinding` from `StorageSelection` once at boot and calls `bindStorageMode`;
+the default is `sqlite`, so an unbound process keeps SQLite behavior, and a second bind to a
+different mode throws `STORAGE_MODE_REBOUND`. The readiness side is `currentStorageMode()` plus
+`assertSqliteStorage(feature, orgId?)`, which throws `UnsupportedOnThisDeploymentException`
+(`UNSUPPORTED_ON_THIS_DEPLOYMENT`, 503) with a message naming the SQLite-backed feature and the
+SQLite/Postgres choice.
+
+The assertion is the single gate at every SQLite entry point: `orgSqliteHandle`, `openOrgSqlite`,
+`withOrgSqlite`, `withOrgSqliteAsync`, `identitySqliteHandle`, `machineSqliteHandle`, and
+`SqlitePersistenceProvider.openOrg`/`openIdentity`/`openMachine`. In postgres mode no org, identity,
+or machine SQLite file is created or opened. The default error filter maps the exception into the
+standard `ErrorResponse` (`statusCode`, `errorCode`, `message`, `path`, `timestamp`, optional
+`traceId`/`details`) with status 503.
+
+`EnsureWorkspaceUseCase` reads `DeploymentStoragePort` (an adapter over the binding). In postgres
+mode it logs the skipped default workspace and returns false instead of touching the org file;
+`CreateRelayOrgUseCase` also skips the default execution profile, so `POST /orgs` completes on
+Postgres and leaves no `org.db`. `/api/health` returns `storage: { storageMode, groups }` from
+`GetDeploymentCapabilitiesUseCase`; the four groups (org registry, identity, machine settings, org
+data) are always present, and `org-data` is `unsupported` in postgres mode rather than an empty list.
+
+Postgres smoke (2026-12-02; disposable `harnesys_e2_*` database created in the dev Postgres
+container and dropped after): boot ok; `/api/health` reported `storageMode: postgres`; owner login,
+EULA read, preset list, and `POST /api/orgs` ok (one org, node, and user row); `/api/orgs/:id/sources`
+and `/api/orgs/:id/agents` returned `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` with a non-empty message;
+a `find` over the temp home found no `*.db`, `-wal`, or `-shm`; the create log carried the
+skipped-workspace note. SQLite gates: `bun test` 3844 pass, 63 skip, 0 fail without
+`DATABASE_URL`; 3892 pass, 0 fail with it; `bun run --cwd apps/server typecheck`; `biome check .`;
+`check-persistence-perf`; SQLite DI boot on `SERVER_PORT=48017` answered `/api/health` and owner
+login. `scripts/p2-bench.ts --minutes 1 --agents 10`: `append` p95 10.874 ms (< 11.4), event-loop
+p99 5.046 ms (< 10), zero rejected appends, 23,098 events sent = returned = rows, integrity ok.
 
 ## 12. Acceptance
 

@@ -1,9 +1,10 @@
 import { DomainException } from '@harnesys/brix';
 import { z } from 'zod';
+import type { StorageMode } from '../app/domain/persistence/storage-mode.ts';
 
 const EmptyableString = z.preprocess((value) => value ?? '', z.string());
 
-export type StorageMode = 'sqlite' | 'postgres';
+export type { StorageMode };
 
 export interface StorageConfigInput {
   readonly mode: string;

@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { assertSqliteStorage } from '../../domain/persistence/storage-mode.ts';
 import type { MachineSession } from '../persistence/persistence-provider.ts';
 import type { MachineDB } from '../persistence/schema/machine-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
@@ -14,6 +15,7 @@ export interface MachineSqliteHandle {
 const machineHandles = new Map<string, MachineSqliteHandle>();
 
 export function machineSqliteHandle(layout: HostFsLayoutPort): MachineSqliteHandle {
+  assertSqliteStorage('The machine store');
   layout.ensureHome();
   const path = layout.machineDbPath();
   const cached = machineHandles.get(path);

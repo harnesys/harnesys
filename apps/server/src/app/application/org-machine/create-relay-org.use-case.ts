@@ -33,9 +33,11 @@ export class CreateRelayOrgUseCase {
     }
     const orgId = crypto.randomUUID();
     await this.orgDb.bootstrap(orgId, name);
-    this.ensureWorkspace.execute(orgId, { localPath: input.workspacePath });
+    const workspaceReady = this.ensureWorkspace.execute(orgId, { localPath: input.workspacePath });
     const host = this.machineConfig.get();
-    this.profiles.ensureLocalDefault(orgId, host.id);
+    if (workspaceReady) {
+      this.profiles.ensureLocalDefault(orgId, host.id);
+    }
     const entry: MachineOrgEntry = { orgId, name, description: '', role: 'relay' };
     this.store.upsert(entry);
     if (this.store.getActive() === null) {

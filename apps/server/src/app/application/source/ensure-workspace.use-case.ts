@@ -1,9 +1,10 @@
 import { mkdirSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { Injectable } from '@harnesys/brix';
+import { Injectable, Logger } from '@harnesys/brix';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgWorkspacePathInvalidException } from '../../domain/org/org.error.ts';
+import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
 import { SourcePathInvalidException } from '../../domain/source/source.error.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
@@ -16,18 +17,31 @@ export interface EnsureWorkspaceOptions {
 
 @Injectable()
 export class EnsureWorkspaceUseCase {
+  private readonly log: Logger;
+
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly machineConfig: MachineConfigPort,
-  ) {}
+    private readonly storage: DeploymentStoragePort,
+    logger: Logger,
+  ) {
+    this.log = logger.child('ensure-workspace');
+  }
 
-  execute(orgId: string, opts?: EnsureWorkspaceOptions): void {
+  execute(orgId: string, opts?: EnsureWorkspaceOptions): boolean {
+    if (!this.storage.sqliteAvailable()) {
+      this.log.info(
+        { orgId, storageMode: this.storage.mode() },
+        'skipped default workspace: sources, workspaces and execution profiles still use the per-org SQLite database, which this deployment does not create; use STORAGE=sqlite for those domains or wait for their Postgres conversion',
+      );
+      return false;
+    }
     const existing = this.sources.findManagedWorkspace(orgId);
     if (existing) {
       this.healReadyProjection(orgId, existing.id);
-      return;
+      return true;
     }
     const localPath = this.resolveWorkspacePath(orgId, opts?.localPath);
     const now = new Date().toISOString();
@@ -64,6 +78,7 @@ export class EnsureWorkspaceUseCase {
       lastConflictPaths: [],
       refreshRequired: false,
     });
+    return true;
   }
 
   private resolveWorkspacePath(orgId: string, localPath?: string): string {

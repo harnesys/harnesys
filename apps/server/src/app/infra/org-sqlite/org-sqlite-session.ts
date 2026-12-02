@@ -4,6 +4,7 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { Kysely, Transaction } from 'kysely';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { assertSqliteStorage } from '../../domain/persistence/storage-mode.ts';
 import {
   AsyncAccessorInsideTransactionException,
   AsyncWorkInsideAccessorException,
@@ -122,6 +123,7 @@ function isTearingDown(layout: HostFsLayoutPort, orgId: string): boolean {
 }
 
 export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
+  assertSqliteStorage('Org data', orgId);
   if (isTearingDown(layout, orgId)) {
     throw new OrgTeardownInProgressError(orgId);
   }
@@ -140,6 +142,7 @@ export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSql
 }
 
 export function openOrgSqlite(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
+  assertSqliteStorage('Org data', orgId);
   activeOrgTransaction(orgId);
   requireNoAccessorScope(orgId);
   return orgSqliteHandle(layout, orgId);
@@ -157,6 +160,7 @@ export function withOrgSqlite<T>(
   orgId: string,
   fn: (db: OrgSqliteDb) => T,
 ): T {
+  assertSqliteStorage('Org data', orgId);
   return fn(openOrgSqlite(layout, orgId).db);
 }
 
@@ -180,6 +184,7 @@ export async function withOrgSqliteAsync<T>(
   orgId: string,
   fn: (db: OrgSqliteDb) => T,
 ): Promise<T> {
+  assertSqliteStorage('Org data', orgId);
   const ambient = currentTransactionScope();
   if (ambient !== undefined) {
     if (ambient.orgId !== orgId) {

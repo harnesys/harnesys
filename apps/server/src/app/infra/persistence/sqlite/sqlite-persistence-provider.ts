@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
+import { assertSqliteStorage } from '../../../domain/persistence/storage-mode.ts';
 import { identitySqliteHandle } from '../../identity-sqlite/identity-sqlite-session.ts';
 import { machineSqliteHandle } from '../../machine-sqlite/machine-sqlite-session.ts';
 import { orgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
@@ -22,6 +23,7 @@ export class SqlitePersistenceProvider
   }
 
   override async openOrg(orgId: string): Promise<SqliteOrgSession> {
+    assertSqliteStorage('Org data', orgId);
     const handle = orgSqliteHandle(this.layout, orgId);
     return {
       orgId,
@@ -36,6 +38,7 @@ export class SqlitePersistenceProvider
   }
 
   async openIdentity(): Promise<IdentitySession> {
+    assertSqliteStorage('The identity store');
     const handle = identitySqliteHandle(this.layout);
     return {
       dialect: 'sqlite',
@@ -44,6 +47,7 @@ export class SqlitePersistenceProvider
   }
 
   async openMachine(): Promise<MachineSession> {
+    assertSqliteStorage('The machine store');
     return machineSqliteHandle(this.layout).session;
   }
 }
