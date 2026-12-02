@@ -1,7 +1,10 @@
 import type { Logger } from '@harnesys/brix';
 import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
 import type { RunLifecycleStore, RunRecord } from 'harnesys';
-import { backgroundReportTextOf } from './org-runtime-run-control.ts';
+import {
+  backgroundReportClientEventId,
+  backgroundReportTextOf,
+} from './org-runtime-run-control.ts';
 import type { RunStoreSession } from './run-append-context.ts';
 import { notWorkerClaimedRunKysely } from './worker-claims.ts';
 
@@ -181,6 +184,6 @@ async function reportFailedChild(
     }),
     origin: BACKGROUND_AGENT_ORIGIN,
     targetAgentIds: [parentAgentId],
-    clientEventId: `bg-report:${child.runId}`,
+    clientEventId: backgroundReportClientEventId(child.runId),
   });
 }

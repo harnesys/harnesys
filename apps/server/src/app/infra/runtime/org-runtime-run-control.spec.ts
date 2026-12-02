@@ -4,6 +4,7 @@ import { parseThreadEventText } from '@harnesys/studio-shared';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { SessionEvent } from 'harnesys';
 import { CREATE_THREAD_MESSAGE_QUEUE_SQL } from '../org-sqlite/org-sql.ts';
+import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
@@ -177,6 +178,74 @@ describe('backgroundReportTextOf', () => {
     expect(event?.status).toBe('failed');
     expect(event?.body).toContain('`restart_orphaned`: superseded by respawn');
     expect(event?.instructions).toBe('');
+  });
+});
+
+describe('createBackgroundReportFn report identity', () => {
+  test('a settlement reported twice enqueues one message with a stable client event id', async () => {
+    const sqlite = new Database(':memory:');
+    ensureOrgSchema((sql) => sqlite.exec(sql));
+    const db = drizzle(sqlite, { schema });
+    const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+    const orgId = 'org-1';
+    const now = new Date().toISOString();
+    db.insert(schema.agentsTable)
+      .values({
+        id: 'ag-1',
+        orgId,
+        name: 'parent',
+        role: 'worker',
+        instructions: 'x',
+        model: 'test',
+        level: 'top',
+        parentId: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    db.insert(schema.threadsTable)
+      .values({ id: 'th-1', orgId, title: 't', createdAt: now, updatedAt: now, lastReadAt: now })
+      .run();
+    const session: OrgSession = {
+      orgId,
+      dialect: 'sqlite',
+      db,
+      sqlite,
+      kysely,
+      kyselyReader: kysely,
+    };
+    const persistence = sessionProvider(new Map([[orgId, session]]));
+    let queued = 0;
+    let resolveBoth: () => void = () => {};
+    const bothQueued = new Promise<void>((resolve) => {
+      resolveBoth = resolve;
+    });
+    const report = createBackgroundReportFn({
+      transactions: transactionStoreOf(session),
+      persistence,
+      orgId,
+      onQueued: () => {
+        queued += 1;
+        if (queued === 2) {
+          resolveBoth();
+        }
+      },
+    });
+    const input = {
+      threadId: 'th-1',
+      parentAgentId: 'ag-1',
+      spawnId: 'spn-dup',
+      agentId: 'ag-1',
+      output: 'done',
+    };
+    report(input);
+    report(input);
+    await bothQueued;
+    const rows = sqlite
+      .query('SELECT client_event_id FROM thread_message_queue ORDER BY queued_at')
+      .all() as Array<{ client_event_id: string | null }>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.client_event_id).toBe('bg-report:spn-dup');
   });
 });
 
