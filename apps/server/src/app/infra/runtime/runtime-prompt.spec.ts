@@ -37,7 +37,11 @@ class FakeMaterializations extends SourceMaterializationPort {
     super();
   }
 
-  find(orgId: string, sourceId: string, hostId: string): MaterializationRecord | null {
+  async find(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+  ): Promise<MaterializationRecord | null> {
     if (hostId !== HOST_LOCAL || this.localPath === null) {
       return null;
     }
@@ -56,27 +60,27 @@ class FakeMaterializations extends SourceMaterializationPort {
     };
   }
 
-  listForSource(): MaterializationRecord[] {
+  async listForSource(): Promise<MaterializationRecord[]> {
     throw new Error('not used');
   }
 
-  upsert(_input: UpsertMaterializationInput): void {
+  async upsert(_input: UpsertMaterializationInput): Promise<void> {
     throw new Error('not used');
   }
 
-  removeForSource(): void {
+  async removeForSource(): Promise<void> {
     throw new Error('not used');
   }
 
-  findProjection(): MaterializationProjectionRecord | null {
+  async findProjection(): Promise<MaterializationProjectionRecord | null> {
     throw new Error('not used');
   }
 
-  listProjectionsForSource(): MaterializationProjectionRecord[] {
+  async listProjectionsForSource(): Promise<MaterializationProjectionRecord[]> {
     throw new Error('not used');
   }
 
-  upsertProjection(): MaterializationRevisionDecision {
+  async upsertProjection(): Promise<MaterializationRevisionDecision> {
     throw new Error('not used');
   }
 }
@@ -86,7 +90,7 @@ class FakeSources extends SourceRegistryPort {
     super();
   }
 
-  findById(_orgId: string, sourceId: string): SourceRecord {
+  async findById(_orgId: string, sourceId: string): Promise<SourceRecord> {
     return {
       id: sourceId,
       orgId: ORG,
@@ -103,47 +107,47 @@ class FakeSources extends SourceRegistryPort {
     };
   }
 
-  list(): SourceRecord[] {
+  async list(): Promise<SourceRecord[]> {
     throw new Error('not used');
   }
 
-  findBySourceId(sourceId: string): SourceRecord | null {
+  async findBySourceId(sourceId: string): Promise<SourceRecord | null> {
     return this.findById(ORG, sourceId);
   }
 
-  findManagedWorkspace(): SourceRecord | null {
+  async findManagedWorkspace(): Promise<SourceRecord | null> {
     throw new Error('not used');
   }
 
-  insert(_input: InsertSourceInput): void {
+  async insert(_input: InsertSourceInput): Promise<void> {
     throw new Error('not used');
   }
 
-  updateVisibility(): void {
+  async updateVisibility(): Promise<void> {
     throw new Error('not used');
   }
 
-  updateName(): void {
+  async updateName(): Promise<void> {
     throw new Error('not used');
   }
 
-  updateDistribution(): void {
+  async updateDistribution(): Promise<void> {
     throw new Error('not used');
   }
 
-  updateVcs(): void {
+  async updateVcs(): Promise<void> {
     throw new Error('not used');
   }
 
-  updateAvailability(): void {
+  async updateAvailability(): Promise<void> {
     throw new Error('not used');
   }
 
-  updateLspJson(): void {
+  async updateLspJson(): Promise<void> {
     throw new Error('not used');
   }
 
-  remove(): void {
+  async remove(): Promise<void> {
     throw new Error('not used');
   }
 }
@@ -153,7 +157,7 @@ class FakeWorktrees extends RepositoryWorktreePort {
     super();
   }
 
-  findById(_orgId: string, _worktreeId: string): RepositoryWorktree | null {
+  async findById(_orgId: string, _worktreeId: string): Promise<RepositoryWorktree | null> {
     if (this.branch === null) {
       return null;
     }
@@ -174,48 +178,46 @@ class FakeWorktrees extends RepositoryWorktreePort {
     };
   }
 
-  findByOperationId(): RepositoryWorktree | null {
+  async findByOperationId(): Promise<RepositoryWorktree | null> {
     throw new Error('not used');
   }
-  findActiveByBranch(): RepositoryWorktree | null {
+  async findActiveByBranch(): Promise<RepositoryWorktree | null> {
     throw new Error('not used');
   }
-  listCreating(): RepositoryWorktree[] {
+  async listCreating(): Promise<RepositoryWorktree[]> {
     throw new Error('not used');
   }
-  listForSource(): RepositoryWorktree[] {
+  async listForSource(): Promise<RepositoryWorktree[]> {
     throw new Error('not used');
   }
-  listForHost(): RepositoryWorktree[] {
+  async listForHost(): Promise<RepositoryWorktree[]> {
     throw new Error('not used');
   }
-  listForIssue(): RepositoryWorktree[] {
+  async listForIssue(): Promise<RepositoryWorktree[]> {
     throw new Error('not used');
   }
-  upsert(): RepositoryWorktree {
+  async upsert(): Promise<RepositoryWorktree> {
     throw new Error('not used');
   }
-  setState(): void {
+  async setState(): Promise<void> {
     throw new Error('not used');
   }
-  setActiveRunId(): void {
+  async setActiveRunId(): Promise<void> {
     throw new Error('not used');
   }
-  clearActiveRun(): void {
+  async clearActiveRun(): Promise<void> {
     throw new Error('not used');
   }
-  remove(): void {
+  async remove(): Promise<void> {
     throw new Error('not used');
   }
 }
-
 const REMOTE_VCS: SourceVcs = {
   engine: 'git',
   remoteUrl: 'https://github.com/org/repo',
   credRef: null,
   defaultBranch: 'main',
 };
-
 function prepared(
   preparedHost: string,
   activeWorktree?: { worktreeId: string; sourceId: string; root: string },
@@ -231,7 +233,6 @@ function prepared(
     },
   };
 }
-
 function sourcePrepared(kind: 'git' | 'folder') {
   return {
     agent: { id: 'agent-1', sharedSourceIds: [SRC] },
@@ -246,8 +247,8 @@ function sourcePrepared(kind: 'git' | 'folder') {
 }
 
 describe('runRuntimePromptInfo', () => {
-  test('includes shared source only when materialized on the current host', () => {
-    const onHost = runRuntimePromptInfo(
+  test('includes shared source only when materialized on the current host', async () => {
+    const onHost = await runRuntimePromptInfo(
       {
         orgId: ORG,
         machineConfig: new FakeMachineConfig(),
@@ -266,7 +267,7 @@ describe('runRuntimePromptInfo', () => {
       },
     ]);
 
-    const notOnHost = runRuntimePromptInfo(
+    const notOnHost = await runRuntimePromptInfo(
       {
         orgId: ORG,
         machineConfig: new FakeMachineConfig(),
@@ -279,26 +280,27 @@ describe('runRuntimePromptInfo', () => {
     expect(notOnHost.sharedSources).toEqual([]);
   });
 
-  test('container isolation yields container environment, host isolation yields host', () => {
+  test('container isolation yields container environment, host isolation yields host', async () => {
     const deps = {
       orgId: ORG,
       machineConfig: new FakeMachineConfig(),
       sources: new FakeSources(null),
       materializations: new FakeMaterializations(null),
     };
-    const container = runRuntimePromptInfo(deps, prepared(HOST_LOCAL), {
+    const container = await runRuntimePromptInfo(deps, prepared(HOST_LOCAL), {
       anchor: { kind: 'source', sourceId: SRC },
       cwd: 'thread',
       provenance: 'run',
       isolation: { mode: 'container', image: 'workspace:latest' },
     });
     expect(container.environment).toBe('container');
-    const host = runRuntimePromptInfo(deps, prepared(HOST_LOCAL), undefined);
-    expect(host.environment).toBe('host');
+    expect((await runRuntimePromptInfo(deps, prepared(HOST_LOCAL), undefined)).environment).toBe(
+      'host',
+    );
   });
 
-  test('active worktree renders worktree block with repository and branch', () => {
-    const info = runRuntimePromptInfo(
+  test('active worktree renders worktree block with repository and branch', async () => {
+    const info = await runRuntimePromptInfo(
       {
         orgId: ORG,
         machineConfig: new FakeMachineConfig(),
@@ -320,23 +322,24 @@ describe('runRuntimePromptInfo', () => {
     });
   });
 
-  test('source primary fills the prompt source with kind and bound branch for git', () => {
+  test('source primary fills the prompt source with kind and bound branch for git', async () => {
     const base = {
       orgId: ORG,
       machineConfig: new FakeMachineConfig(),
       materializations: new FakeMaterializations(null),
     };
     const gitDeps = { ...base, sources: new FakeSources(REMOTE_VCS) };
-    const git = runRuntimePromptInfo(gitDeps, sourcePrepared('git'), {
+    const git = await runRuntimePromptInfo(gitDeps, sourcePrepared('git'), {
       anchor: { kind: 'source', sourceId: SRC },
       cwd: 'anchor',
       branch: 'feat/x',
       provenance: 'run',
     });
     expect(git.primarySource).toEqual({ name: 'harnesys', kind: 'git', branch: 'feat/x' });
-    const unbound = runRuntimePromptInfo(gitDeps, sourcePrepared('git'), undefined);
-    expect(unbound.primarySource).toEqual({ name: 'harnesys', kind: 'git' });
-    const folder = runRuntimePromptInfo(
+    expect(
+      (await runRuntimePromptInfo(gitDeps, sourcePrepared('git'), undefined)).primarySource,
+    ).toEqual({ name: 'harnesys', kind: 'git' });
+    const folder = await runRuntimePromptInfo(
       { ...base, sources: new FakeSources(null) },
       sourcePrepared('folder'),
       undefined,

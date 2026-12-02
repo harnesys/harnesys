@@ -37,7 +37,7 @@ export class OrgKnowledgePort implements KnowledgePort {
   async sourceNames(sourceIds: readonly string[]): Promise<Record<string, string>> {
     const names: Record<string, string> = {};
     for (const sourceId of sourceIds) {
-      const record = this.deps.sources.findById(this.deps.orgId, sourceId);
+      const record = await this.deps.sources.findById(this.deps.orgId, sourceId);
       if (record) {
         names[sourceId] = record.name;
       }
@@ -45,19 +45,19 @@ export class OrgKnowledgePort implements KnowledgePort {
     return names;
   }
 
-  search(input: KnowledgeSearchInput): Promise<KnowledgeHit[]> {
-    const sourceId = this.requireSource(input.sourceId);
+  async search(input: KnowledgeSearchInput): Promise<KnowledgeHit[]> {
+    const sourceId = await this.requireSource(input.sourceId);
     return this.deps.search.search(this.deps.orgId, sourceId, input.query, input.limit);
   }
 
-  read(input: KnowledgeReadInput): Promise<KnowledgeReadResult> {
-    const sourceId = this.requireSource(input.sourceId);
+  async read(input: KnowledgeReadInput): Promise<KnowledgeReadResult> {
+    const sourceId = await this.requireSource(input.sourceId);
     return Promise.resolve(this.deps.store.readChunk(this.deps.orgId, sourceId, input.id));
   }
 
-  private requireSource(sourceId: string): string {
+  private async requireSource(sourceId: string): Promise<string> {
     const resolved = resolveSourceId(sourceId, this.deps.resolveScope());
-    if (!this.deps.sources.findById(this.deps.orgId, resolved)) {
+    if (!(await this.deps.sources.findById(this.deps.orgId, resolved))) {
       throw new KnowledgeSourceNotFoundException(resolved);
     }
     return resolved;

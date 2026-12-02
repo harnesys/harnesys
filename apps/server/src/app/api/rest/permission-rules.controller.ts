@@ -21,24 +21,24 @@ export class PermissionRulesController {
   ) {}
 
   @Get()
-  list(
+  async list(
     @Param('orgId') orgId: string,
     @Query(ListPermissionRulesQuerySchema) query: ListPermissionRulesQuery,
-  ): ListPermissionRulesResponse {
-    return this.listRules.execute({ orgId, ...query });
+  ): Promise<ListPermissionRulesResponse> {
+    return await this.listRules.execute({ orgId, ...query });
   }
 
   @Post()
-  create(
+  async create(
     @Param('orgId') orgId: string,
     @Body(CreatePermissionRuleBodySchema) body: CreatePermissionRuleBody,
-  ): void {
-    this.createRule.execute({ orgId, body });
+  ): Promise<void> {
+    await this.createRule.execute({ orgId, body });
   }
 
   @Delete(':ruleId')
   @HttpCode(204)
-  remove(@Param('orgId') orgId: string, @Param('ruleId') ruleId: string): void {
-    this.revokeRule.execute({ orgId, ruleId });
+  async remove(@Param('orgId') orgId: string, @Param('ruleId') ruleId: string): Promise<void> {
+    await this.revokeRule.execute({ orgId, ruleId });
   }
 }

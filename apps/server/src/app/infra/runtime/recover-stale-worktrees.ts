@@ -21,7 +21,7 @@ export async function recoverStaleWorktrees(
   now = new Date(),
 ): Promise<number> {
   const localHostId = deps.machineConfig.get().id;
-  const rows = deps.worktrees.listCreating(deps.orgId);
+  const rows = await deps.worktrees.listCreating(deps.orgId);
   let recovered = 0;
   for (const row of rows) {
     const isLocalHost = row.hostId === localHostId;
@@ -36,7 +36,7 @@ export async function recoverStaleWorktrees(
     if (action.kind === 'keep') {
       continue;
     }
-    deps.worktrees.setState(deps.orgId, row.id, {
+    await deps.worktrees.setState(deps.orgId, row.id, {
       state: action.kind === 'adopt' ? 'ready' : 'failed',
       ...(action.kind === 'adopt' ? { baseCommit: action.head } : {}),
       ...(action.kind === 'fail' ? { lastErrorCode: action.reason } : {}),

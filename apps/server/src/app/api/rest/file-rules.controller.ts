@@ -18,22 +18,22 @@ export class FileRulesController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): ListFileRulesResponse {
-    return this.listRules.execute({ orgId });
+  async list(@Param('orgId') orgId: string): Promise<ListFileRulesResponse> {
+    return await this.listRules.execute({ orgId });
   }
 
   @Post()
   @HttpCode(201)
-  create(
+  async create(
     @Param('orgId') orgId: string,
     @Body(CreateFileRuleBodySchema) body: CreateFileRuleBody,
-  ): FileRulePublic {
-    return this.createRule.execute({ orgId, body });
+  ): Promise<FileRulePublic> {
+    return await this.createRule.execute({ orgId, body });
   }
 
   @Delete(':ruleId')
   @HttpCode(204)
-  remove(@Param('orgId') orgId: string, @Param('ruleId') ruleId: string): void {
-    this.deleteRule.execute({ orgId, ruleId });
+  async remove(@Param('orgId') orgId: string, @Param('ruleId') ruleId: string): Promise<void> {
+    await this.deleteRule.execute({ orgId, ruleId });
   }
 }

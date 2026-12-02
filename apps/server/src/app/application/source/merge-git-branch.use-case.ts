@@ -28,7 +28,7 @@ export class MergeGitBranchUseCase {
     if (!branch) {
       throw new SourcePathInvalidException('branch is required');
     }
-    const resolved = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const resolved = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });

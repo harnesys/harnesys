@@ -78,7 +78,7 @@ export class OrgIssuePort implements IssueTrackerPort {
   }
 
   async listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]> {
-    const res = this.deps.listSources.execute({ orgId: scope.orgId, surfaceHostId: null });
+    const res = await this.deps.listSources.execute({ orgId: scope.orgId, surfaceHostId: null });
     return res.sources.map(issueSourceSummaryOf);
   }
 

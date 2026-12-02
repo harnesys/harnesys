@@ -53,14 +53,14 @@ export class DeleteRepositoryWorktreeUseCase {
   }
 
   async execute(input: DeleteRepositoryWorktreeInput): Promise<DeleteRepositoryWorktreeResponse> {
-    const source = this.sources.findById(input.orgId, input.sourceId);
+    const source = await this.sources.findById(input.orgId, input.sourceId);
     if (!source) {
       throw new SourceNotFoundException(input.sourceId);
     }
     if (!hasGitVcs(source)) {
       throw new SourceDriverMismatchException(input.sourceId, 'git', 'no-vcs');
     }
-    const row = this.worktrees.findById(input.orgId, input.worktreeId);
+    const row = await this.worktrees.findById(input.orgId, input.worktreeId);
     if (!row || row.sourceId !== input.sourceId) {
       throw new WorktreeNotFoundException(input.worktreeId);
     }
@@ -79,7 +79,7 @@ export class DeleteRepositoryWorktreeUseCase {
       throw new HostOfflineException(row.hostId);
     }
     const now = new Date().toISOString();
-    this.worktrees.setState(input.orgId, input.worktreeId, {
+    await this.worktrees.setState(input.orgId, input.worktreeId, {
       state: 'removing',
       updatedAt: now,
     });
@@ -103,8 +103,10 @@ export class DeleteRepositoryWorktreeUseCase {
     input: DeleteRepositoryWorktreeInput,
     operationId: string,
   ): Promise<DeleteRepositoryWorktreeResponse> {
-    const row = this.worktrees.findById(input.orgId, input.worktreeId);
-    const mat = row ? this.materializations.find(input.orgId, input.sourceId, row.hostId) : null;
+    const row = await this.worktrees.findById(input.orgId, input.worktreeId);
+    const mat = row
+      ? await this.materializations.find(input.orgId, input.sourceId, row.hostId)
+      : null;
     const gitLayout = {
       bareRepoPath: mat
         ? resolveStandaloneRepoRoot({
@@ -129,13 +131,13 @@ export class DeleteRepositoryWorktreeUseCase {
       );
     }
     const now = new Date().toISOString();
-    this.worktrees.setState(input.orgId, input.worktreeId, {
+    await this.worktrees.setState(input.orgId, input.worktreeId, {
       state: 'removing',
       updatedAt: now,
     });
     try {
       await this.driver.removeStandaloneWorktree(gitLayout, input.worktreeId);
-      this.worktrees.remove(input.orgId, input.worktreeId);
+      await this.worktrees.remove(input.orgId, input.worktreeId);
       await this.releaseContainer(input.orgId, input.worktreeId);
       return {
         worktreeId: input.worktreeId,
@@ -144,7 +146,7 @@ export class DeleteRepositoryWorktreeUseCase {
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      this.worktrees.setState(input.orgId, input.worktreeId, {
+      await this.worktrees.setState(input.orgId, input.worktreeId, {
         state: 'ready',
         lastErrorCode: 'WORKTREE_NOT_CLEAN',
         updatedAt: new Date().toISOString(),

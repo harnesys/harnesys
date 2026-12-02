@@ -116,7 +116,10 @@ async function buildUpdatePatch(
     patch.defaultRunDirectory = validateDefaultRunDirectory(body.defaultRunDirectory);
   }
   if (body.defaultWorkspaceRef !== undefined) {
-    patch.defaultWorkspaceRef = validateAgentWorkspaceRef(workspace, body.defaultWorkspaceRef);
+    patch.defaultWorkspaceRef = await validateAgentWorkspaceRef(
+      workspace,
+      body.defaultWorkspaceRef,
+    );
   }
   return patch;
 }

@@ -152,30 +152,30 @@ class MemorySources extends SourceRegistryPort {
     super();
   }
 
-  list(orgId: string): SourceRecord[] {
+  async list(orgId: string): Promise<SourceRecord[]> {
     return this.items.filter((item) => item.orgId === orgId);
   }
 
-  findById(orgId: string, sourceId: string): SourceRecord | null {
+  async findById(orgId: string, sourceId: string): Promise<SourceRecord | null> {
     return this.items.find((item) => item.orgId === orgId && item.id === sourceId) ?? null;
   }
 
-  findBySourceId(sourceId: string): SourceRecord | null {
+  async findBySourceId(sourceId: string): Promise<SourceRecord | null> {
     return this.items.find((item) => item.id === sourceId) ?? null;
   }
 
-  findManagedWorkspace(): SourceRecord | null {
+  async findManagedWorkspace(): Promise<SourceRecord | null> {
     return null;
   }
 
-  insert(): void {}
-  updateVisibility(): void {}
-  updateName(): void {}
-  updateDistribution(): void {}
-  updateVcs(): void {}
-  updateAvailability(): void {}
-  updateLspJson(): void {}
-  remove(): void {}
+  async insert(): Promise<void> {}
+  async updateVisibility(): Promise<void> {}
+  async updateName(): Promise<void> {}
+  async updateDistribution(): Promise<void> {}
+  async updateVcs(): Promise<void> {}
+  async updateAvailability(): Promise<void> {}
+  async updateLspJson(): Promise<void> {}
+  async remove(): Promise<void> {}
 }
 
 function setup(scope: CapabilityScope = SCOPE) {

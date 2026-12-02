@@ -46,7 +46,7 @@ interface PlacedClaimerInput {
   plugin?: OrgPluginWiring;
   scope: CapabilityScope;
   fileAccess?: FileAccessPolicy;
-  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy;
+  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy | Promise<FileAccessPolicy>;
   process?: ProcessJobTarget;
 }
 
@@ -65,7 +65,7 @@ interface PlacedRunStackInput {
   agentSources: { sharedSourceIds: string[]; sourceLevels: Record<string, AgentSourceLevel> };
   threadId: string;
   agentDef: AgentDefinition;
-  prepared: ReturnType<typeof prepareWorkerTarget>;
+  prepared: Awaited<ReturnType<typeof prepareWorkerTarget>>;
   modelsPort: ModelsPort;
   agentsResolve: AgentsResolve;
   packRegistrations: PackRegistration[];
@@ -108,13 +108,18 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
   const agentRecords = new Map(
     (await deps.agents.list(input.orgId)).map((agent) => [agent.id, agent] as const),
   );
-  const fileAccess = faDeps === undefined ? undefined : runTargetFileAccess(faDeps, targetRef);
+  const fileAccess =
+    faDeps === undefined ? undefined : await runTargetFileAccess(faDeps, targetRef);
   const fileAccessFor =
     faDeps === undefined
       ? undefined
-      : (agent: AgentDefinition): FileAccessPolicy =>
+      : (agent: AgentDefinition): Promise<FileAccessPolicy> =>
           runTargetFileAccessForAgent(
-            { ...faDeps, agentRecordOf: (id) => agentRecords.get(id) },
+            {
+              ...faDeps,
+              agents: deps.agents,
+              agentRecordOf: (id) => agentRecords.get(id),
+            },
             targetRef,
             agent.id,
           );

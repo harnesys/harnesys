@@ -99,7 +99,7 @@ export class SourceMaterializeController {
         hostId: verified.claims.nodeId,
       });
     }
-    const source = this.getSource.execute({ orgId, sourceId, surfaceHostId });
+    const source = await this.getSource.execute({ orgId, sourceId, surfaceHostId });
     if (source.distribution.kind === 'addon-cloud') {
       return this.prepareAddonCloud.execute({
         orgId,

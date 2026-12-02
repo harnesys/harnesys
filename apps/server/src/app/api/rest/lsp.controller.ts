@@ -112,12 +112,12 @@ export class LspController {
   }
 
   @Put('orgs/:orgId/sources/:sourceId/lsp')
-  sourcePut(
+  async sourcePut(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body() body: unknown,
-  ): OrgLspListResponse {
-    return this.putSourceLsp.execute({ orgId, sourceId, body });
+  ): Promise<OrgLspListResponse> {
+    return await this.putSourceLsp.execute({ orgId, sourceId, body });
   }
 
   @Post('orgs/:orgId/lsp/diagnostics')
@@ -150,12 +150,12 @@ export class LspController {
   }
 
   @Get('orgs/:orgId/lsp/events')
-  events(
+  async events(
     @Param('orgId') orgId: string,
     @Query(LspEventsQuerySchema) query: { sourceId: string },
-  ): Response {
+  ): Promise<Response> {
     const lsp = this.lsp;
-    const sourceRoot = this.lspQuery.sourceRoot({ orgId, sourceId: query.sourceId });
+    const sourceRoot = await this.lspQuery.sourceRoot({ orgId, sourceId: query.sourceId });
     const encoder = new TextEncoder();
     let keepAlive: ReturnType<typeof setInterval> | undefined;
     let unsubscribe: (() => void) | undefined;

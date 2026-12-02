@@ -21,14 +21,14 @@ export class GitWorktreeResolver {
     private readonly connections: HostConnectionRepositoryPort,
   ) {}
 
-  resolve(
+  async resolve(
     orgId: string,
     sourceId: string,
     options?: { hostId?: string; worktreeId?: string },
-  ): ResolvedGitWorktree {
-    this.assertGitCapability(orgId, sourceId);
+  ): Promise<ResolvedGitWorktree> {
+    await this.assertGitCapability(orgId, sourceId);
     const hostId = options?.hostId?.trim() || this.machineConfig.get().id;
-    return resolveGitWorktree(
+    return await resolveGitWorktree(
       {
         sources: this.sources,
         materializations: this.materializations,
@@ -41,8 +41,8 @@ export class GitWorktreeResolver {
     );
   }
 
-  private assertGitCapability(orgId: string, sourceId: string): void {
-    const source = this.sources.findById(orgId, sourceId);
+  private async assertGitCapability(orgId: string, sourceId: string): Promise<void> {
+    const source = await this.sources.findById(orgId, sourceId);
     if (source === null) {
       return;
     }
@@ -54,7 +54,7 @@ export class GitWorktreeResolver {
     }
     const name =
       source.distribution.kind === 'ssh'
-        ? (this.connections.findById(orgId, source.distribution.connectionId)?.name ?? null)
+        ? ((await this.connections.findById(orgId, source.distribution.connectionId))?.name ?? null)
         : null;
     throw new SourceCapabilityUnavailableException(
       sourceId,

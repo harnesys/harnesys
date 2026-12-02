@@ -82,7 +82,7 @@ export class WriteFileUseCase {
   }
 
   private async maybeSyncCloud(orgId: string, sourceId: string, path: string): Promise<void> {
-    const record = this.sources.findById(orgId, sourceId);
+    const record = await this.sources.findById(orgId, sourceId);
     const distribution = record?.distribution;
     if (distribution === undefined || distribution.kind !== 'addon-cloud') {
       return;
@@ -109,7 +109,7 @@ export class WriteFileUseCase {
       if (!syncResult) {
         return;
       }
-      const existing = this.materializations.find(orgId, sourceId, hostId);
+      const existing = await this.materializations.find(orgId, sourceId, hostId);
       if (!existing) {
         return;
       }
@@ -125,7 +125,7 @@ export class WriteFileUseCase {
       );
       const revision = existing.revision + 1;
       const updatedAt = new Date().toISOString();
-      this.materializations.upsert({
+      await this.materializations.upsert({
         orgId,
         sourceId,
         hostId,
@@ -138,7 +138,7 @@ export class WriteFileUseCase {
         lastConflictPaths: next.lastConflictPaths,
         refreshRequired: next.refreshRequired,
       });
-      this.materializations.upsertProjection({
+      await this.materializations.upsertProjection({
         orgId,
         sourceId,
         hostId,
@@ -151,7 +151,7 @@ export class WriteFileUseCase {
       });
       this.materializationEvents.emit({ orgId, sourceId, hostId });
       if (syncResult.status === 'uploaded' || syncResult.status === 'keep-both') {
-        markSiblingCloudCopiesRefreshRequired({
+        await markSiblingCloudCopiesRefreshRequired({
           materializations: this.materializations,
           materializationEvents: this.materializationEvents,
           orgId,
@@ -164,11 +164,11 @@ export class WriteFileUseCase {
         { orgId, sourceId, path, err: err instanceof Error ? err.message : String(err) },
         'cloud sync failed after local write',
       );
-      const existing = this.materializations.find(orgId, sourceId, hostId);
+      const existing = await this.materializations.find(orgId, sourceId, hostId);
       if (existing) {
         const revision = existing.revision + 1;
         const updatedAt = new Date().toISOString();
-        this.materializations.upsert({
+        await this.materializations.upsert({
           ...existing,
           state: existing.state,
           lastError: 'CLOUD_SYNC_FAILED',
@@ -176,7 +176,7 @@ export class WriteFileUseCase {
           updatedAt,
           refreshRequired: true,
         });
-        this.materializations.upsertProjection({
+        await this.materializations.upsertProjection({
           orgId,
           sourceId,
           hostId,

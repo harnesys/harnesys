@@ -22,7 +22,7 @@ export class FetchGitUseCase {
   ) {}
 
   async execute(input: FetchGitInput): Promise<FetchGitResult> {
-    const { cwd } = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });

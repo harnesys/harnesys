@@ -30,6 +30,7 @@ import {
 import { DeploymentStorageAdapter } from '../persistence/deployment-storage.adapter.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { SourceRegistryAdapter } from '../source/source-registry.adapter.ts';
 
 const ORG_ID = 'org-postgres-gate';
@@ -110,13 +111,15 @@ describe('SQLite access on a postgres deployment', () => {
   test('the sources endpoint surfaces the gate as a 503 ErrorResponse', async () => {
     const config = configAt(home);
     const machineConfig = new MachineConfigAdapter(layout, config);
-    const sources = new SourceRegistryAdapter(layout, new OrgMachineStoreAdapter(layout), logger);
+    const provider = new SqlitePersistenceProvider(layout);
+    const sources = new SourceRegistryAdapter(provider, new OrgMachineStoreAdapter(layout), logger);
     const ensureWorkspace = new EnsureWorkspaceUseCase(
       layout,
       sources,
       {} as never,
       machineConfig,
       new DeploymentStorageAdapter(),
+      new OrgTransactionStore(provider, logger),
       logger,
     );
     const listSources = new ListSourcesUseCase(
@@ -125,7 +128,9 @@ describe('SQLite access on a postgres deployment', () => {
       new SourceViewMapper(machineConfig),
     );
 
-    const error = capture(() => listSources.execute({ orgId: ORG_ID, surfaceHostId: null }));
+    const error = await captureAsync(() =>
+      listSources.execute({ orgId: ORG_ID, surfaceHostId: null }),
+    );
     expect(error).toBeInstanceOf(UnsupportedOnThisDeploymentException);
 
     const response = new DefaultErrorFilter(logger).map(error, {

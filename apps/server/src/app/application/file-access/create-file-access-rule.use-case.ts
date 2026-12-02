@@ -12,9 +12,9 @@ export interface CreateFileAccessRuleRequest {
 export class CreateFileAccessRuleUseCase {
   constructor(private readonly rules: FileAccessRulePort) {}
 
-  execute(request: CreateFileAccessRuleRequest): FileRulePublic {
+  async execute(request: CreateFileAccessRuleRequest): Promise<FileRulePublic> {
     return toFileRulePublic(
-      this.rules.insert({
+      await this.rules.insert({
         orgId: request.orgId,
         agentId: request.body.agentId ?? null,
         hostId: request.body.hostId ?? null,

@@ -225,7 +225,9 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
           // ignore
         }
       });
-      replayMaterializationStates(this.matDeps(), session);
+      void replayMaterializationStates(this.matDeps(), session).catch((err: unknown) => {
+        this.log.warn({ err, orgId: session.identity.orgId }, 'materialization replay failed');
+      });
       flushDeferredPlaces({
         session,
         log: this.log,

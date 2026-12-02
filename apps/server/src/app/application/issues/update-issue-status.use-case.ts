@@ -26,18 +26,13 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
 import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
+import { autoCreateIssueWorktree } from './auto-create-issue-worktree.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { knownAssigneeOf } from './issue-assignee.ts';
-import {
-  resolveDispatchSource,
-  shouldAutoCreateWorktree,
-  worktreeAutoCreateFailedText,
-} from './issue-dispatch-support.ts';
 import {
   persistSuppressedGuardTransition,
   resolveGuardSuppression,
@@ -140,7 +135,18 @@ export class UpdateIssueStatusUseCase {
       issue: finalIssue,
       change: issueStatusChangeKind(board, issue.statusKey, finalIssue.statusKey),
     });
-    this.autoCreateWorktree(orgId, finalIssue);
+    await autoCreateIssueWorktree(
+      {
+        sources: this.sources,
+        worktrees: this.worktrees,
+        machineConfig: this.machineConfig,
+        createIssueWorktree: this.createIssueWorktree,
+        events: this.events,
+        logger: this.log,
+      },
+      orgId,
+      finalIssue,
+    );
     for (const text of resolved.notifications) {
       this.events.emit(orgId, {
         type: 'rule-notification',
@@ -150,7 +156,7 @@ export class UpdateIssueStatusUseCase {
       });
     }
     const suppressed = fireSuppressionForBlockers({ blockers, resolved, board });
-    const result = toIssuePublic(finalIssue, {
+    const result = await toIssuePublic(finalIssue, {
       worktrees: this.worktrees,
       layout: this.layout,
       hostId: this.machineConfig.get().id,
@@ -271,39 +277,6 @@ export class UpdateIssueStatusUseCase {
       });
     }
     return (await this.issues.findById(orgId, issue.id)) ?? updated ?? issue;
-  }
-
-  private autoCreateWorktree(orgId: string, issue: IssueRecord): void {
-    const source = resolveDispatchSource(this.sources, orgId, issue);
-    if (source === null || !hasGitVcs(source)) {
-      return;
-    }
-    const branch = issue.branch?.trim() ?? '';
-    const active =
-      branch !== ''
-        ? this.worktrees.findActiveByBranch(orgId, source.id, this.machineConfig.get().id, branch)
-        : null;
-    if (
-      !shouldAutoCreateWorktree({
-        issue,
-        enteredStatusKey: issue.statusKey,
-        hasActiveWorktree: active !== null,
-      })
-    ) {
-      return;
-    }
-    void this.createIssueWorktree
-      .execute({ orgId, issueId: issue.id, body: {} })
-      .catch((error: unknown) => {
-        const reason = error instanceof Error ? error.message : String(error);
-        this.log.warn({ orgId, issueId: issue.id, branch, reason }, 'worktree auto-create failed');
-        this.events.emit(orgId, {
-          type: 'rule-notification',
-          boardId: issue.boardId,
-          issueId: issue.id,
-          text: worktreeAutoCreateFailedText(branch, reason),
-        });
-      });
   }
 
   private async persistStatus(input: {

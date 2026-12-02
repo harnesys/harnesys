@@ -140,7 +140,7 @@ export async function runSingleToolCall(
       message: message(await presentCallOutput(ctx, call, validation.errors)),
     };
   }
-  const callGate = def.gate?.(call.args, {
+  const callGate = await def.gate?.(call.args, {
     cwd: ctx.paths?.cwd ?? '',
     paths: { threadDir: ctx.paths?.threadDir },
     fileAccess: ctx.fileAccess,

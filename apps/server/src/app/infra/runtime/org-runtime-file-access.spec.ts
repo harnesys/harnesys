@@ -26,33 +26,33 @@ class FakeRules extends FileAccessRulePort {
     super();
   }
 
-  list(): [] {
+  async list(): Promise<[]> {
     return [];
   }
 
-  listForAgent(orgId: string, agentId: string): FileRuleRecord[] {
+  async listForAgent(orgId: string, agentId: string): Promise<FileRuleRecord[]> {
     this.calls.push({ orgId, agentId });
     return this.records;
   }
 
-  insert(): never {
+  async insert(): Promise<never> {
     throw new Error('not used');
   }
 
-  remove(): void {
+  async remove(): Promise<void> {
     throw new Error('not used');
   }
 }
 
 describe('runTargetFileAccess', () => {
-  test('merges rules, filters hosts, auto-allows primary, snapshots at prepare', () => {
+  test('merges rules, filters hosts, auto-allows primary, snapshots at prepare', async () => {
     const records: FileRuleRecord[] = [
       record({ pathPattern: '/data/shared/**' }),
       record({ agentId: 'agent-1', pathPattern: '/data/secret/**', effect: 'deny' }),
       record({ hostId: 'host-2', pathPattern: '/mnt/**' }),
     ];
     const rules = new FakeRules(records);
-    const policy = runTargetFileAccess(
+    const policy = await runTargetFileAccess(
       {
         orgId: 'org-1',
         fileRules: rules,
@@ -86,8 +86,8 @@ describe('runTargetFileAccess', () => {
     });
   });
 
-  test('outside-roots read asks, read-level source allows reads, outside-roots edit denies', () => {
-    const policy = runTargetFileAccess(
+  test('outside-roots read asks, read-level source allows reads, outside-roots edit denies', async () => {
+    const policy = await runTargetFileAccess(
       {
         orgId: 'org-1',
         fileRules: new FakeRules([]),

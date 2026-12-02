@@ -5,6 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
+import {
+  postgresHarness,
+  RUN_POSTGRES,
+  removeOrgRows,
+} from '../persistence/org-persistence.fixture.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { FileAccessRuleAdapter } from './file-access-rule.adapter.ts';
 
 let testOrgSeq = 0;
@@ -70,7 +76,8 @@ function createLayout(home: string): HostFsLayoutPort {
 describe('FileAccessRuleAdapter', () => {
   const home = mkdtempSync(join(tmpdir(), 'harnesys-file-rules-'));
   const layout = createLayout(home);
-  const adapter = new FileAccessRuleAdapter(layout);
+  const provider = new SqlitePersistenceProvider(layout);
+  const adapter = new FileAccessRuleAdapter(provider);
   let orgId = '';
   const agentId = '33333333-3333-4333-8333-00000000000a';
   const otherAgentId = '33333333-3333-4333-8333-00000000000b';
@@ -86,8 +93,8 @@ describe('FileAccessRuleAdapter', () => {
     layout.ensureOrgDir(orgId);
   });
 
-  test('insert, list, listForAgent and remove roundtrip', () => {
-    const agentRule = adapter.insert({
+  test('insert, list, listForAgent and remove roundtrip', async () => {
+    const agentRule = await adapter.insert({
       orgId,
       agentId,
       hostId,
@@ -95,7 +102,7 @@ describe('FileAccessRuleAdapter', () => {
       action: 'edit',
       effect: 'allow',
     });
-    const orgRule = adapter.insert({
+    const orgRule = await adapter.insert({
       orgId,
       agentId: null,
       hostId: null,
@@ -103,7 +110,7 @@ describe('FileAccessRuleAdapter', () => {
       action: 'read',
       effect: 'deny',
     });
-    const otherAgentRule = adapter.insert({
+    const otherAgentRule = await adapter.insert({
       orgId,
       agentId: otherAgentId,
       hostId: null,
@@ -112,7 +119,7 @@ describe('FileAccessRuleAdapter', () => {
       effect: 'allow',
     });
 
-    expect(adapter.list(orgId).map((rule) => rule.id)).toEqual(
+    expect((await adapter.list(orgId)).map((rule) => rule.id)).toEqual(
       expect.arrayContaining([agentRule.id, orgRule.id]),
     );
 
@@ -123,16 +130,73 @@ describe('FileAccessRuleAdapter', () => {
     expect(agentRule.agentId).toBe(agentId);
     expect(orgRule.agentId).toBeNull();
 
-    const forAgent = adapter.listForAgent(orgId, agentId);
+    const forAgent = await adapter.listForAgent(orgId, agentId);
     expect(forAgent.map((rule) => rule.id).sort()).toEqual([agentRule.id, orgRule.id].sort());
 
-    adapter.remove(orgId, agentRule.id);
-    expect(
-      adapter
-        .list(orgId)
-        .map((rule) => rule.id)
-        .sort(),
-    ).toEqual([orgRule.id, otherAgentRule.id].sort());
-    expect(() => adapter.remove(orgId, agentRule.id)).toThrow();
+    await adapter.remove(orgId, agentRule.id);
+    expect((await adapter.list(orgId)).map((rule) => rule.id).sort()).toEqual(
+      [orgRule.id, otherAgentRule.id].sort(),
+    );
+    await expect(adapter.remove(orgId, agentRule.id)).rejects.toThrow();
+  });
+});
+
+const describePostgres = RUN_POSTGRES ? describe : describe.skip;
+describePostgres('FileAccessRuleAdapter on Postgres', () => {
+  const harness = postgresHarness();
+  const adapter = new FileAccessRuleAdapter(harness.provider);
+  const orgIds: string[] = [];
+
+  function org(label: string): string {
+    const id = harness.orgId(label);
+    orgIds.push(id);
+    return id;
+  }
+
+  afterAll(async () => {
+    await removeOrgRows(harness.provider, orgIds);
+    await harness.close();
+  });
+
+  test('inserts, lists for an agent, and removes', async () => {
+    const orgId = org('file-rules');
+    const agentRule = await adapter.insert({
+      orgId,
+      agentId: 'agent-1',
+      hostId: 'host-1',
+      pathPattern: '/srv/agent/**',
+      action: 'edit',
+      effect: 'allow',
+    });
+    const orgRule = await adapter.insert({
+      orgId,
+      agentId: null,
+      hostId: null,
+      pathPattern: '/srv/shared/**',
+      action: 'read',
+      effect: 'deny',
+    });
+    expect((await adapter.listForAgent(orgId, 'agent-1')).map((rule) => rule.id).sort()).toEqual(
+      [agentRule.id, orgRule.id].sort(),
+    );
+    await adapter.remove(orgId, agentRule.id);
+    expect((await adapter.list(orgId)).map((rule) => rule.id)).toEqual([orgRule.id]);
+    await expect(adapter.remove(orgId, agentRule.id)).rejects.toThrow();
+  });
+
+  test('keeps the same rule id isolated between two orgs', async () => {
+    const orgA = org('file-isolation-a');
+    const orgB = org('file-isolation-b');
+    const rule = {
+      agentId: 'agent-1',
+      hostId: 'host-1',
+      pathPattern: '/srv/shared/**',
+      action: 'read' as const,
+      effect: 'allow' as const,
+    };
+    await adapter.insert({ ...rule, orgId: orgA });
+    await adapter.insert({ ...rule, orgId: orgB });
+    expect(await adapter.list(orgA)).toHaveLength(1);
+    expect(await adapter.list(orgB)).toHaveLength(1);
   });
 });

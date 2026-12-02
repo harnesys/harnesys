@@ -210,7 +210,7 @@ async function isResumableSnapshot(
 interface ResumedTargetEnv {
   packRegistrations: PackRegistration[];
   plugin: OrgPluginWiring | undefined;
-  prepared: ReturnType<typeof prepareWorkerTarget>;
+  prepared: Awaited<ReturnType<typeof prepareWorkerTarget>>;
   process: ProcessJobTarget | undefined;
   skills: SkillRegistry | undefined;
 }
@@ -227,7 +227,7 @@ async function prepareResumedTarget(
     ...placedWireDeps(deps, orgId, db),
     ...(plugin !== undefined ? { baseRegistry: () => plugin.makeRegistry() } : {}),
   });
-  const prepared = prepareWorkerTargetOf(deps, orgId, envelope, agent);
+  const prepared = await prepareWorkerTargetOf(deps, orgId, envelope, agent);
   const process = await ensurePlacedProcessSafe(deps, orgId, envelope, prepared);
   const skills = await runSkillsOf(deps, plugin, orgId, prepared);
   return { packRegistrations, plugin, prepared, process, skills };
@@ -237,7 +237,7 @@ async function ensurePlacedProcessSafe(
   deps: WorkExecutorDeps,
   orgId: string,
   envelope: TaskEnvelope,
-  prepared: ReturnType<typeof prepareWorkerTarget>,
+  prepared: Awaited<ReturnType<typeof prepareWorkerTarget>>,
 ): Promise<ProcessJobTarget | undefined> {
   try {
     return await ensurePlacedProcess({
@@ -263,7 +263,7 @@ interface DeliverResumeArgs {
   stack: PlacedRunStack;
   lifecycle: InMemoryRunLifecycleStore;
   feed: ReturnType<typeof createRunEventFeed>;
-  prepared: ReturnType<typeof prepareWorkerTarget>;
+  prepared: Awaited<ReturnType<typeof prepareWorkerTarget>>;
   state: SqliteRuntimeState;
 }
 

@@ -52,7 +52,7 @@ export class AgentsController {
 
   @Post()
   @HttpCode(201)
-  create(
+  async create(
     @Param('orgId') orgId: string,
     @Body(CreateAgentBodySchema) body: CreateAgentBody,
   ): Promise<AgentPublic> {
@@ -69,7 +69,7 @@ export class AgentsController {
   }
 
   @Patch(':agentId')
-  update(
+  async update(
     @Param('orgId') orgId: string,
     @Param('agentId') agentId: string,
     @Body(UpdateAgentBodySchema) body: UpdateAgentBody,

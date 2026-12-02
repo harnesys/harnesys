@@ -30,7 +30,7 @@ export async function releaseIssueExecution(
   budgetExhaustion?: IssueBudgetExhaustion,
 ): Promise<IssueExecution | null> {
   const released = (await deps.issueExecutions?.releaseByRunId(deps.orgId, runId, at)) ?? null;
-  deps.worktrees?.clearActiveRun(deps.orgId, runId, at);
+  await deps.worktrees?.clearActiveRun(deps.orgId, runId, at);
   if (released !== null) {
     deps.events?.emit(deps.orgId, {
       type: 'issue-execution-settled',

@@ -67,9 +67,9 @@ describe('resolveRegistryTarget registered hosts', () => {
     ).rejects.toThrow('authentication failed for registered host');
   });
 
-  test('the ssh-host gate receives the raw connection name', () => {
+  test('the ssh-host gate receives the raw connection name', async () => {
     const seen: string[] = [];
-    const ask = sshAskGate('rig', {
+    const ask = await sshAskGate('rig', {
       sshHostApproved: (host) => {
         seen.push(host);
         return false;
@@ -77,6 +77,6 @@ describe('resolveRegistryTarget registered hosts', () => {
     });
     expect(ask).toEqual({ decision: 'ask' });
     expect(seen).toEqual(['rig']);
-    expect(sshAskGate('rig', { sshHostApproved: (host) => host === 'rig' })).toBeUndefined();
+    expect(await sshAskGate('rig', { sshHostApproved: (host) => host === 'rig' })).toBeUndefined();
   });
 });

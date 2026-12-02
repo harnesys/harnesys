@@ -18,14 +18,14 @@ export class GetSourceLocationUseCase {
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
-  execute(input: GetSourceLocationInput): SourceLocationResponse {
+  async execute(input: GetSourceLocationInput): Promise<SourceLocationResponse> {
     const hostId = input.hostId ?? this.machineConfig.get().id;
-    const location = this.sourceLocation.resolve({
+    const location = await this.sourceLocation.resolve({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId,
     });
-    const materialization = this.materializations.find(input.orgId, input.sourceId, hostId);
+    const materialization = await this.materializations.find(input.orgId, input.sourceId, hostId);
     return {
       absoluteRoot: location.absoluteRoot,
       state: materialization?.state ?? 'ready',

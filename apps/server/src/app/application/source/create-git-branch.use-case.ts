@@ -40,7 +40,7 @@ export class CreateGitBranchUseCase {
     }
     const checkout = input.checkout !== false;
     const from = input.from?.trim() || undefined;
-    const resolved = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const resolved = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });
@@ -64,9 +64,9 @@ export class CreateGitBranchUseCase {
       if (!created) {
         return { ok: true };
       }
-      const existing = this.materializations.find(input.orgId, input.sourceId, input.hostId);
+      const existing = await this.materializations.find(input.orgId, input.sourceId, input.hostId);
       const updatedAt = new Date().toISOString();
-      this.materializations.upsert({
+      await this.materializations.upsert({
         orgId: input.orgId,
         sourceId: input.sourceId,
         hostId: input.hostId,

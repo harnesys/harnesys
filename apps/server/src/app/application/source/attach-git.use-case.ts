@@ -51,7 +51,7 @@ export class AttachGitUseCase {
       createdAt: now,
       updatedAt: now,
     };
-    this.sources.insert(record);
+    await this.sources.insert(record);
     void this.prepare.execute({ orgId: input.orgId, sourceId: id, hostId }).catch(() => undefined);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: id });
     return this.sourceView.toPublicSource(record);

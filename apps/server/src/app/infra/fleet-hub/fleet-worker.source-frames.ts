@@ -9,13 +9,13 @@ interface PeerLink {
   get(): { orgId: string; nodeId: string } | null;
 }
 
-export function handleSourceMaterialization(
+export async function handleSourceMaterialization(
   frame: Record<string, unknown>,
   ws: WSContext,
   link: PeerLink,
   materializations: SourceMaterializationPort,
   materializationEvents: MaterializationEventsPort,
-): void {
+): Promise<void> {
   const current = link.get();
   if (current === null) {
     ws.close(1008, 'connect first');
@@ -37,7 +37,7 @@ export function handleSourceMaterialization(
   if (parsed.data.hostId !== current.nodeId) {
     return;
   }
-  const decision = materializations.upsertProjection({
+  const decision = await materializations.upsertProjection({
     orgId: current.orgId,
     sourceId: parsed.data.sourceId,
     hostId: parsed.data.hostId,
@@ -63,7 +63,7 @@ export function handleSourceMaterialization(
   }
   if (decision === 'applied') {
     if (parsed.data.sourceChanged) {
-      markSiblingCloudCopiesRefreshRequired({
+      await markSiblingCloudCopiesRefreshRequired({
         materializations,
         materializationEvents,
         orgId: current.orgId,
@@ -79,12 +79,12 @@ export function handleSourceMaterialization(
   }
 }
 
-export function handleSourceWorktree(
+export async function handleSourceWorktree(
   frame: Record<string, unknown>,
   ws: WSContext,
   link: PeerLink,
   worktrees: RepositoryWorktreePort,
-): void {
+): Promise<void> {
   const current = link.get();
   if (current === null) {
     ws.close(1008, 'connect first');
@@ -93,22 +93,22 @@ export function handleSourceWorktree(
   if (typeof frame.worktreeId !== 'string' || typeof frame.operationId !== 'string') {
     return;
   }
-  const existing = worktrees.findById(current.orgId, frame.worktreeId);
+  const existing = await worktrees.findById(current.orgId, frame.worktreeId);
   if (!existing || existing.hostId !== current.nodeId) {
     return;
   }
   const now = new Date().toISOString();
   if (frame.result === 'ready') {
-    worktrees.setState(current.orgId, frame.worktreeId, {
+    await worktrees.setState(current.orgId, frame.worktreeId, {
       state: 'ready',
       baseCommit: typeof frame.baseCommit === 'string' ? frame.baseCommit : existing.baseCommit,
       lastErrorCode: null,
       updatedAt: now,
     });
   } else if (frame.result === 'removed') {
-    worktrees.remove(current.orgId, frame.worktreeId);
+    await worktrees.remove(current.orgId, frame.worktreeId);
   } else if (frame.result === 'failed') {
-    worktrees.setState(current.orgId, frame.worktreeId, {
+    await worktrees.setState(current.orgId, frame.worktreeId, {
       state: existing.state === 'removing' ? 'ready' : 'failed',
       lastErrorCode: typeof frame.errorCode === 'string' ? frame.errorCode : 'WORKTREE_FAILED',
       updatedAt: now,

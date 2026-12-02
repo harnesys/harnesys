@@ -50,7 +50,6 @@ describe('KnowledgeAdapter teardown', () => {
       null as never,
       null as never,
       null as never,
-      null as never,
     );
     adapter.cancel(ORG_ID, 'source-1');
     handle = openOrgSqlite(layout, ORG_ID);

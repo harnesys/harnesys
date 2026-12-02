@@ -15,8 +15,11 @@ export interface PersistFileRuleInput {
   action: 'read' | 'edit';
 }
 
-export function persistFileRule(deps: PersistFileRuleDeps, input: PersistFileRuleInput): void {
-  deps.fileRules.insert({
+export async function persistFileRule(
+  deps: PersistFileRuleDeps,
+  input: PersistFileRuleInput,
+): Promise<void> {
+  await deps.fileRules.insert({
     orgId: input.orgId,
     agentId: input.rule.target === 'global' ? null : input.agentId,
     hostId: input.rule.hostId ?? deps.machineConfig.get().id,

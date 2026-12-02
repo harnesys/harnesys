@@ -32,7 +32,7 @@ export interface RunTarget {
   contextNote?: string;
   contextEntries?: ContextFileRunEntry[];
   fileAccess?: FileAccessPolicy;
-  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy;
+  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy | Promise<FileAccessPolicy>;
   runtime?: RuntimePromptInfo;
 }
 export interface RunTargets {

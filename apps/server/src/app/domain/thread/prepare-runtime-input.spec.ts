@@ -16,7 +16,7 @@ function createLayout(): HostFsLayoutPort {
 
 function createSourceLocation(): SourceLocationPort {
   const port: Pick<SourceLocationPort, 'resolve'> = {
-    resolve: (input) => ({
+    resolve: async (input) => ({
       sourceId: input.sourceId,
       hostId: input.hostId,
       absoluteRoot: join(ROOT, 'sources', input.sourceId),
@@ -42,8 +42,8 @@ function environment(partial: Partial<RunEnvironment>): RunEnvironment {
 const THREAD = join(ROOT, 'org-1', 'thread-1');
 
 describe('resolveRuntimePrimary', () => {
-  test('chat thread with a folder environment runs in that directory', () => {
-    const primary = resolveRuntimePrimary(deps(), {
+  test('chat thread with a folder environment runs in that directory', async () => {
+    const primary = await resolveRuntimePrimary(deps(), {
       environment: environment({
         anchor: { kind: 'folder', path: '/srv/project' },
         cwd: 'anchor',
@@ -54,20 +54,20 @@ describe('resolveRuntimePrimary', () => {
     expect(primary.primaryDirectory).toBe('/srv/project');
   });
 
-  test('empty environment falls back to the thread dir', () => {
-    expect(resolveRuntimePrimary(deps())).toEqual({
+  test('empty environment falls back to the thread dir', async () => {
+    expect(await resolveRuntimePrimary(deps())).toEqual({
       primaryDirectory: THREAD,
       primaryKind: 'thread',
     });
     expect(
-      resolveRuntimePrimary(deps(), {
+      await resolveRuntimePrimary(deps(), {
         environment: environment({ anchor: null, cwd: 'thread', provenance: 'agent' }),
       }),
     ).toEqual({ primaryDirectory: THREAD, primaryKind: 'thread' });
   });
 
-  test('issue worktree environment runs in the worktree root', () => {
-    const primary = resolveRuntimePrimary(deps(), {
+  test('issue worktree environment runs in the worktree root', async () => {
+    const primary = await resolveRuntimePrimary(deps(), {
       environment: environment({
         anchor: { kind: 'source', sourceId: 'src-1', worktreeId: 'wt-1' },
         cwd: 'anchor',
@@ -86,8 +86,8 @@ describe('resolveRuntimePrimary', () => {
     expect(primary.primarySourceId).toBeUndefined();
   });
 
-  test('issue source environment runs in the source root', () => {
-    const primary = resolveRuntimePrimary(deps(), {
+  test('issue source environment runs in the source root', async () => {
+    const primary = await resolveRuntimePrimary(deps(), {
       environment: environment({
         anchor: { kind: 'source', sourceId: 'src-1' },
         cwd: 'anchor',
@@ -100,8 +100,8 @@ describe('resolveRuntimePrimary', () => {
     expect(primary.activeWorktree).toBeUndefined();
   });
 
-  test('container source environment keeps the thread primary with an anchor present', () => {
-    const primary = resolveRuntimePrimary(deps(), {
+  test('container source environment keeps the thread primary with an anchor present', async () => {
+    const primary = await resolveRuntimePrimary(deps(), {
       environment: environment({
         anchor: { kind: 'source', sourceId: 'src-1' },
         cwd: 'thread',
@@ -113,16 +113,16 @@ describe('resolveRuntimePrimary', () => {
     expect(primary.primarySourceId).toBeUndefined();
   });
 
-  test('schedule thread environment runs inside the thread dir', () => {
-    const primary = resolveRuntimePrimary(deps(), {
+  test('schedule thread environment runs inside the thread dir', async () => {
+    const primary = await resolveRuntimePrimary(deps(), {
       environment: environment({ anchor: null, cwd: 'thread', provenance: 'run' }),
     });
     expect(primary.primaryKind).toBe('thread');
     expect(primary.primaryDirectory).toBe(THREAD);
   });
 
-  test('source subpath is joined onto the source root', () => {
-    const primary = resolveRuntimePrimary(deps(), {
+  test('source subpath is joined onto the source root', async () => {
+    const primary = await resolveRuntimePrimary(deps(), {
       environment: environment({
         anchor: { kind: 'source', sourceId: 'src-1' },
         cwd: 'anchor',

@@ -39,7 +39,7 @@ export async function delegateHookAgent(input: {
     paths: parent.paths,
     process: parent.process,
     models: parent.models,
-    fileAccess: parent.fileAccessFor?.(childDef) ?? parent.fileAccess,
+    fileAccess: (await parent.fileAccessFor?.(childDef)) ?? parent.fileAccess,
     toolRegistry: registry,
     plan,
     toolMessages: parent.toolMessages,

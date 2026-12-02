@@ -53,7 +53,7 @@ export class PrepareGitSourceUseCase {
   ) {}
 
   async execute(input: PrepareGitSourceInput): Promise<PrepareGitSourceResponse> {
-    const row = this.sources.findById(input.orgId, input.sourceId);
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
@@ -64,12 +64,12 @@ export class PrepareGitSourceUseCase {
     if (!availability.allowed) {
       throw new SourceDriverMismatchException(input.sourceId, 'host', availability.reason);
     }
-    const node = this.nodes.findById(input.orgId, input.hostId);
+    const node = await this.nodes.findById(input.orgId, input.hostId);
     if (!node) {
       throw new SourcePathInvalidException(`unknown host: ${input.hostId}`);
     }
-    const existing = this.materializations.find(input.orgId, input.sourceId, input.hostId);
-    const existingProjection = this.materializations.findProjection(
+    const existing = await this.materializations.find(input.orgId, input.sourceId, input.hostId);
+    const existingProjection = await this.materializations.findProjection(
       input.orgId,
       input.sourceId,
       input.hostId,
@@ -89,7 +89,7 @@ export class PrepareGitSourceUseCase {
     const sourceRevision = this.revisions.get(input.orgId).revision;
     const now = new Date().toISOString();
     const nextRevision = Math.max(existing?.revision ?? 0, existingProjection?.revision ?? 0) + 1;
-    this.materializations.upsertProjection({
+    await this.materializations.upsertProjection({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,
@@ -141,14 +141,14 @@ export class PrepareGitSourceUseCase {
     };
   }
 
-  private gitCredentialUrl(orgId: string, row: SourceRecord): string | undefined {
+  private async gitCredentialUrl(orgId: string, row: SourceRecord): Promise<string | undefined> {
     const vcs = row.vcs;
     if (!vcs?.accountId) {
       return undefined;
     }
     const key = ensureGitCredentialKey(vcs.credentialKey);
     if (key !== vcs.credentialKey) {
-      this.sources.updateVcs(orgId, row.id, { ...vcs, credentialKey: key });
+      await this.sources.updateVcs(orgId, row.id, { ...vcs, credentialKey: key });
     }
     return gitCredentialUrl(this.config, orgId, row.id, key);
   }
@@ -178,9 +178,9 @@ export class PrepareGitSourceUseCase {
       },
       credRef: row.vcs?.credRef ?? undefined,
       accountId: row.vcs?.accountId ?? undefined,
-      credentialUrl: this.gitCredentialUrl(input.orgId, row),
+      credentialUrl: await this.gitCredentialUrl(input.orgId, row),
     });
-    this.materializations.upsertProjection({
+    await this.materializations.upsertProjection({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,

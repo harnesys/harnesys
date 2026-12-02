@@ -38,14 +38,16 @@ export class ListIssuesUseCase {
       layout: this.layout,
       hostId: this.machineConfig.get().id,
     };
-    const items = issues
-      .filter((issue) => (request.includeArchived ? true : issue.archivedAt === null))
-      .filter((issue) => (request.boardId ? issue.boardId === request.boardId : true))
-      .map((issue) => ({
-        ...toIssuePublic(issue, publicDeps),
-        attachmentCount: counts.get(issue.id) ?? 0,
-        commentCount: commentsByIssue.get(issue.id) ?? 0,
-      }));
+    const items = await Promise.all(
+      issues
+        .filter((issue) => (request.includeArchived ? true : issue.archivedAt === null))
+        .filter((issue) => (request.boardId ? issue.boardId === request.boardId : true))
+        .map(async (issue) => ({
+          ...(await toIssuePublic(issue, publicDeps)),
+          attachmentCount: counts.get(issue.id) ?? 0,
+          commentCount: commentsByIssue.get(issue.id) ?? 0,
+        })),
+    );
     return { items };
   }
 }

@@ -58,7 +58,7 @@ export interface TerminalSessionPorts {
   jobs: ProcessJobRegistry;
   resolveOrgId?: () => string | undefined;
   resolveThreadId?: () => string | undefined;
-  sshHostApproved?: (host: string) => boolean;
+  sshHostApproved?: (host: string) => boolean | Promise<boolean>;
   resolveSshTarget?: SshTargetResolver;
   onSessionSpawned?: (record: ProcessJobRecord) => void;
 }
@@ -137,14 +137,14 @@ export async function tryResolveRegistryTarget(
 export function sshHostOf(input: ToolTargetInput | undefined): string | undefined {
   return input?.kind === 'ssh' && typeof input.host === 'string' ? input.host : undefined;
 }
-export function sshAskGate(
+export async function sshAskGate(
   host: string | undefined,
   ports: Pick<TerminalSessionPorts, 'sshHostApproved'>,
 ) {
   if (host === undefined) {
     return undefined;
   }
-  if (ports.sshHostApproved?.(host)) {
+  if (await ports.sshHostApproved?.(host)) {
     return undefined;
   }
   return { decision: 'ask' as const };

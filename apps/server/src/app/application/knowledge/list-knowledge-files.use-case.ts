@@ -17,8 +17,8 @@ export class ListKnowledgeFilesUseCase {
     private readonly sources: SourceRegistryPort,
   ) {}
 
-  execute(request: ListKnowledgeFilesRequest): KnowledgeFileRecord[] {
-    if (!this.sources.findById(request.orgId, request.sourceId)) {
+  async execute(request: ListKnowledgeFilesRequest): Promise<KnowledgeFileRecord[]> {
+    if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
     return this.knowledge.listFiles(request.orgId, request.sourceId, request.status);

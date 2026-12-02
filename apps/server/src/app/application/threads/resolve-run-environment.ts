@@ -53,7 +53,7 @@ export async function resolveRunEnvironment(
     issue: input.issue,
     ...(input.branch !== undefined ? { branch: input.branch } : {}),
   });
-  assertAnchor(deps, environment);
+  await assertAnchor(deps, environment);
   return environment;
 }
 
@@ -61,7 +61,10 @@ export function workspaceProtectedRoots(layout: HostFsLayoutPort, orgId: string)
   return [dirname(layout.orgDataDir(orgId)), dirname(layout.orgDir(orgId))];
 }
 
-function assertAnchor(deps: ResolveRunEnvironmentDeps, environment: RunEnvironment): void {
+async function assertAnchor(
+  deps: ResolveRunEnvironmentDeps,
+  environment: RunEnvironment,
+): Promise<void> {
   const anchor = environment.anchor;
   if (anchor === null) {
     return;
@@ -74,7 +77,7 @@ function assertAnchor(deps: ResolveRunEnvironmentDeps, environment: RunEnvironme
     assertFolderAnchor(deps, anchor);
     return;
   }
-  assertSourceAnchor(deps, anchor);
+  await assertSourceAnchor(deps, anchor);
 }
 
 function assertFolderAnchor(
@@ -87,24 +90,24 @@ function assertFolderAnchor(
   assertFolderAllowed(workspaceProtectedRoots(deps.layout, deps.orgId), anchor.path);
 }
 
-function assertSourceAnchor(
+async function assertSourceAnchor(
   deps: ResolveRunEnvironmentDeps,
   anchor: { kind: 'source'; sourceId: string; worktreeId?: string },
-): void {
-  if (!deps.sources.findById(deps.orgId, anchor.sourceId)) {
+): Promise<void> {
+  if (!(await deps.sources.findById(deps.orgId, anchor.sourceId))) {
     throw new ThreadValidationException(`workspace source not found: ${anchor.sourceId}`);
   }
-  assertWorktree(deps, anchor);
+  await assertWorktree(deps, anchor);
 }
 
-function assertWorktree(
+async function assertWorktree(
   deps: ResolveRunEnvironmentDeps,
   anchor: { sourceId: string; worktreeId?: string },
 ) {
   if (anchor.worktreeId === undefined) {
     return null;
   }
-  const row = deps.worktrees.findById(deps.orgId, anchor.worktreeId);
+  const row = await deps.worktrees.findById(deps.orgId, anchor.worktreeId);
   if (!row || row.sourceId !== anchor.sourceId) {
     throw new WorktreeNotFoundException(anchor.worktreeId);
   }

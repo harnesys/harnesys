@@ -18,8 +18,8 @@ export class GetSourceUseCase {
     private readonly sourceView: SourceViewMapper,
   ) {}
 
-  execute(input: GetSourceInput): Source {
-    const row = this.sources.findById(input.orgId, input.sourceId);
+  async execute(input: GetSourceInput): Promise<Source> {
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row || !isSourceVisibleToSurface(row, input.surfaceHostId)) {
       throw new SourceNotFoundException(input.sourceId);
     }

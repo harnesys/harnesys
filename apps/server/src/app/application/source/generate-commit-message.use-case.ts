@@ -50,7 +50,7 @@ export class GenerateCommitMessageUseCase {
     if (paths.length === 0) {
       throw new SourcePathInvalidException('select at least one file');
     }
-    const { cwd } = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });

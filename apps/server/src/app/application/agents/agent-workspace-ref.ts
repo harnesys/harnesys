@@ -13,10 +13,10 @@ export interface AgentWorkspaceRefDeps {
   localHostId: string;
 }
 
-export function validateAgentWorkspaceRef(
+export async function validateAgentWorkspaceRef(
   deps: AgentWorkspaceRefDeps,
   ref: WorkspaceRef | null,
-): WorkspaceRef | null {
+): Promise<WorkspaceRef | null> {
   if (ref === null || ref.kind === 'thread') {
     return ref;
   }
@@ -27,7 +27,7 @@ export function validateAgentWorkspaceRef(
     throw new AgentValidationException('agent default workspace cannot be a worktree');
   }
   if (ref.kind === 'source') {
-    if (!deps.sources.findById(deps.orgId, ref.sourceId)) {
+    if (!(await deps.sources.findById(deps.orgId, ref.sourceId))) {
       throw new AgentValidationException(`workspace source not found: ${ref.sourceId}`);
     }
     if (ref.subpath !== undefined) {

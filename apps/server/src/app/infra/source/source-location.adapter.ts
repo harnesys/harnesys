@@ -24,15 +24,15 @@ import { resolveContentRoot } from '../content/content-root.ts';
 export type ResolveContentRootFn = (absolutePath: string) => string;
 
 export interface ResolveSourceLocationDeps {
-  findSource: (orgId: string, sourceId: string) => SourceRecord | null;
+  findSource: (orgId: string, sourceId: string) => Promise<SourceRecord | null>;
   findMaterialization: (
     orgId: string,
     sourceId: string,
     hostId: string,
-  ) => MaterializationRecord | null;
+  ) => Promise<MaterializationRecord | null>;
   managedRoot: (orgId: string, sourceId: string) => string;
   worktreesRoot?: (orgId: string, sourceId: string) => string;
-  connectionName?: (orgId: string, connectionId: string) => string | null;
+  connectionName?: (orgId: string, connectionId: string) => Promise<string | null>;
 }
 
 @Injectable()
@@ -46,7 +46,7 @@ export class SourceLocationAdapter extends SourceLocationPort {
     super();
   }
 
-  resolve(input: ResolveSourceLocationInput): ResolvedSourceLocation {
+  async resolve(input: ResolveSourceLocationInput): Promise<ResolvedSourceLocation> {
     return resolveSourceLocation(
       {
         findSource: (orgId, sourceId) => this.sources.findById(orgId, sourceId),
@@ -54,8 +54,8 @@ export class SourceLocationAdapter extends SourceLocationPort {
           this.materializations.find(orgId, sourceId, hostId),
         managedRoot: (orgId, sourceId) => this.layout.orgSourceDir(orgId, sourceId),
         worktreesRoot: (orgId, sourceId) => this.layout.sourceWorktreesDir(orgId, sourceId),
-        connectionName: (orgId, connectionId) =>
-          this.connections.findById(orgId, connectionId)?.name ?? null,
+        connectionName: async (orgId, connectionId) =>
+          (await this.connections.findById(orgId, connectionId))?.name ?? null,
       },
       input,
       resolveContentRoot,
@@ -63,13 +63,14 @@ export class SourceLocationAdapter extends SourceLocationPort {
   }
 }
 
-function assertLocalSourcePath(
+async function assertLocalSourcePath(
   source: SourceRecord | null,
   input: ResolveSourceLocationInput,
   deps: ResolveSourceLocationDeps,
-): void {
+): Promise<void> {
   if (source?.distribution.kind === 'ssh') {
-    const name = deps.connectionName?.(input.orgId, source.distribution.connectionId) ?? null;
+    const name =
+      (await deps.connectionName?.(input.orgId, source.distribution.connectionId)) ?? null;
     throw new SourceCapabilityUnavailableException(
       input.sourceId,
       'files',
@@ -85,14 +86,14 @@ function assertLocalSourcePath(
   }
 }
 
-export function resolveSourceLocation(
+export async function resolveSourceLocation(
   deps: ResolveSourceLocationDeps,
   input: ResolveSourceLocationInput,
   resolveRoot: ResolveContentRootFn,
-): ResolvedSourceLocation {
-  const source = deps.findSource(input.orgId, input.sourceId);
-  assertLocalSourcePath(source, input, deps);
-  const materialization = deps.findMaterialization(input.orgId, input.sourceId, input.hostId);
+): Promise<ResolvedSourceLocation> {
+  const source = await deps.findSource(input.orgId, input.sourceId);
+  await assertLocalSourcePath(source, input, deps);
+  const materialization = await deps.findMaterialization(input.orgId, input.sourceId, input.hostId);
   if (!source && (materialization?.state !== 'ready' || !materialization?.localPath)) {
     throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
   }
@@ -138,11 +139,18 @@ function resolveMaterializedPath(
       worktreeId,
     );
   }
+  return materializedRootOf(materialization, deps.managedRoot(input.orgId, input.sourceId));
+}
+
+export function materializedRootOf(
+  materialization: { state: string; localPath: string | null; origin: string },
+  managedRoot: string,
+): string | null {
+  if (materialization.state !== 'ready') {
+    return null;
+  }
   if (materialization.localPath) {
     return materialization.localPath;
   }
-  if (materialization.origin === 'managed') {
-    return deps.managedRoot(input.orgId, input.sourceId);
-  }
-  return null;
+  return materialization.origin === 'managed' ? managedRoot : null;
 }

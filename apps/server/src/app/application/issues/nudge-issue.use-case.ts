@@ -108,7 +108,7 @@ export class NudgeIssueUseCase {
       driver: this.driver,
       contentProxy: this.contentProxy,
     });
-    return toIssuePublic((await this.issues.findById(orgId, issue.id)) ?? refreshed, {
+    return await toIssuePublic((await this.issues.findById(orgId, issue.id)) ?? refreshed, {
       worktrees: this.worktrees,
       layout: this.layout,
       hostId: this.machineConfig.get().id,

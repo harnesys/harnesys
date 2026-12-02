@@ -1,6 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq, inArray, ne } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { type Kysely, type Transaction } from 'kysely';
 import {
   RepositoryWorktreePort,
   type UpsertRepositoryWorktreeInput,
@@ -10,196 +9,175 @@ import type {
   RepositoryWorktreeState,
 } from '../../domain/source/repository-worktree.ts';
 import { isActiveWorktreeState } from '../../domain/source/repository-worktree.ts';
-import { withOrgSqlite } from './org-sqlite-session.ts';
-import { repositoryWorktreesTable } from './schema/index.ts';
+import { WorktreeBranchInUseException } from '../../domain/source/source.error.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+const ACTIVE_STATES: RepositoryWorktreeState[] = ['creating', 'ready', 'removing'];
 
 @Injectable()
 export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  findById(orgId: string, worktreeId: string): RepositoryWorktree | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.id, worktreeId),
-          ),
-        )
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  async findById(orgId: string, worktreeId: string): Promise<RepositoryWorktree | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', worktreeId)
+      .executeTakeFirst();
+    return row ? mapRow(row) : null;
   }
 
-  findByOperationId(orgId: string, operationId: string): RepositoryWorktree | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.operationId, operationId),
-          ),
-        )
-        .get();
-      return row ? mapRow(row) : null;
-    });
+  async findByOperationId(orgId: string, operationId: string): Promise<RepositoryWorktree | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('operation_id', '=', operationId)
+      .executeTakeFirst();
+    return row ? mapRow(row) : null;
   }
 
-  findActiveByBranch(
+  async findActiveByBranch(
     orgId: string,
     sourceId: string,
     hostId: string,
     branch: string,
-  ): RepositoryWorktree | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const rows = db
-        .select()
-        .from(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.sourceId, sourceId),
-            eq(repositoryWorktreesTable.hostId, hostId),
-            eq(repositoryWorktreesTable.branch, branch),
-            inArray(repositoryWorktreesTable.state, ['creating', 'ready', 'removing']),
-          ),
-        )
-        .all();
-      const active = rows.find((row) =>
-        isActiveWorktreeState(row.state as RepositoryWorktreeState),
-      );
-      return active ? mapRow(active) : null;
-    });
+  ): Promise<RepositoryWorktree | null> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .where('host_id', '=', hostId)
+      .where('branch', '=', branch)
+      .where('state', 'in', ACTIVE_STATES)
+      .execute();
+    const active = rows.find((row) => isActiveWorktreeState(row.state as RepositoryWorktreeState));
+    return active ? mapRow(active) : null;
   }
 
-  listCreating(orgId: string): RepositoryWorktree[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.state, 'creating'),
-          ),
-        )
-        .all()
-        .map(mapRow),
-    );
+  async listCreating(orgId: string): Promise<RepositoryWorktree[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('state', '=', 'creating')
+      .execute();
+    return rows.map(mapRow);
   }
 
-  listForSource(orgId: string, sourceId: string): RepositoryWorktree[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.sourceId, sourceId),
-            ne(repositoryWorktreesTable.state, 'failed'),
-          ),
-        )
-        .all()
-        .map(mapRow),
-    );
+  async listForSource(orgId: string, sourceId: string): Promise<RepositoryWorktree[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .where('state', '!=', 'failed')
+      .execute();
+    return rows.map(mapRow);
   }
 
-  listForHost(orgId: string, sourceId: string, hostId: string): RepositoryWorktree[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.sourceId, sourceId),
-            eq(repositoryWorktreesTable.hostId, hostId),
-          ),
-        )
-        .all()
-        .map(mapRow),
-    );
+  async listForHost(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+  ): Promise<RepositoryWorktree[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .where('host_id', '=', hostId)
+      .execute();
+    return rows.map(mapRow);
   }
 
-  listForIssue(orgId: string, issueId: string): RepositoryWorktree[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.issueId, issueId),
-            ne(repositoryWorktreesTable.state, 'failed'),
-          ),
-        )
-        .all()
-        .map(mapRow),
-    );
+  async listForIssue(orgId: string, issueId: string): Promise<RepositoryWorktree[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('issue_id', '=', issueId)
+      .where('state', '!=', 'failed')
+      .execute();
+    return rows.map(mapRow);
   }
 
-  upsert(input: UpsertRepositoryWorktreeInput): RepositoryWorktree {
-    return withOrgSqlite(this.layout, input.orgId, (db) => {
-      const existing = db
-        .select()
-        .from(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, input.orgId),
-            eq(repositoryWorktreesTable.id, input.id),
-          ),
+  async upsert(input: UpsertRepositoryWorktreeInput): Promise<RepositoryWorktree> {
+    const session = await this.provider.openOrg(input.orgId);
+    const values = {
+      id: input.id,
+      org_id: input.orgId,
+      source_id: input.sourceId,
+      host_id: input.hostId,
+      branch: input.branch,
+      base_commit: input.baseCommit ?? null,
+      state: input.state,
+      active_run_id: input.activeRunId ?? null,
+      operation_id: input.operationId,
+      issue_id: input.issueId ?? null,
+      last_error_code: input.lastErrorCode ?? null,
+      created_at: input.createdAt,
+      updated_at: input.updatedAt,
+    };
+    try {
+      const row = await this.writer(input.orgId, session)
+        .insertInto('repository_worktrees')
+        .values(values)
+        .onConflict((conflict) =>
+          conflict.columns(session.dialect === 'postgres' ? ['org_id', 'id'] : ['id']).doUpdateSet({
+            source_id: values.source_id,
+            host_id: values.host_id,
+            branch: values.branch,
+            base_commit: values.base_commit,
+            state: values.state,
+            active_run_id: values.active_run_id,
+            operation_id: values.operation_id,
+            issue_id: values.issue_id,
+            last_error_code: values.last_error_code,
+            updated_at: values.updated_at,
+          }),
         )
-        .get();
-      const values = {
-        id: input.id,
-        orgId: input.orgId,
-        sourceId: input.sourceId,
-        hostId: input.hostId,
-        branch: input.branch,
-        baseCommit: input.baseCommit ?? null,
-        state: input.state,
-        activeRunId: input.activeRunId ?? null,
-        operationId: input.operationId,
-        issueId: input.issueId ?? null,
-        lastErrorCode: input.lastErrorCode ?? null,
-        createdAt: input.createdAt,
-        updatedAt: input.updatedAt,
-      };
-      if (existing) {
-        db.update(repositoryWorktreesTable)
-          .set(values)
-          .where(
-            and(
-              eq(repositoryWorktreesTable.orgId, input.orgId),
-              eq(repositoryWorktreesTable.id, input.id),
-            ),
-          )
-          .run();
-      } else {
-        db.insert(repositoryWorktreesTable).values(values).run();
+        .returningAll()
+        .executeTakeFirst();
+      if (row === undefined) {
+        return mapRow(values);
       }
-      const saved = db
-        .select()
-        .from(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, input.orgId),
-            eq(repositoryWorktreesTable.id, input.id),
-          ),
-        )
-        .get();
-      return saved ? mapRow(saved) : mapRow(values);
-    });
+      return mapRow(row);
+    } catch (error) {
+      if (!isUniqueViolation(error)) {
+        throw error;
+      }
+      const occupied = await this.findActiveByBranch(
+        input.orgId,
+        input.sourceId,
+        input.hostId,
+        input.branch,
+      );
+      if (occupied) {
+        throw new WorktreeBranchInUseException(input.branch, occupied.id);
+      }
+      throw error;
+    }
   }
 
-  setState(
+  async setState(
     orgId: string,
     worktreeId: string,
     patch: {
@@ -208,100 +186,92 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
       lastErrorCode?: string | null;
       updatedAt: string;
     },
-  ): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(repositoryWorktreesTable)
-        .set({
-          state: patch.state,
-          ...(patch.baseCommit !== undefined ? { baseCommit: patch.baseCommit } : {}),
-          ...(patch.lastErrorCode !== undefined ? { lastErrorCode: patch.lastErrorCode } : {}),
-          updatedAt: patch.updatedAt,
-        })
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.id, worktreeId),
-          ),
-        )
-        .run();
-    });
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .updateTable('repository_worktrees')
+      .set({
+        state: patch.state,
+        ...(patch.baseCommit !== undefined ? { base_commit: patch.baseCommit } : {}),
+        ...(patch.lastErrorCode !== undefined ? { last_error_code: patch.lastErrorCode } : {}),
+        updated_at: patch.updatedAt,
+      })
+      .where('org_id', '=', orgId)
+      .where('id', '=', worktreeId)
+      .execute();
   }
 
-  setActiveRunId(
+  async setActiveRunId(
     orgId: string,
     worktreeId: string,
     activeRunId: string | null,
     updatedAt: string,
-  ): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(repositoryWorktreesTable)
-        .set({ activeRunId, updatedAt })
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.id, worktreeId),
-          ),
-        )
-        .run();
-    });
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .updateTable('repository_worktrees')
+      .set({ active_run_id: activeRunId, updated_at: updatedAt })
+      .where('org_id', '=', orgId)
+      .where('id', '=', worktreeId)
+      .execute();
   }
 
-  clearActiveRun(orgId: string, runId: string, updatedAt: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.update(repositoryWorktreesTable)
-        .set({ activeRunId: null, updatedAt })
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.activeRunId, runId),
-          ),
-        )
-        .run();
-    });
+  async clearActiveRun(orgId: string, runId: string, updatedAt: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .updateTable('repository_worktrees')
+      .set({ active_run_id: null, updated_at: updatedAt })
+      .where('org_id', '=', orgId)
+      .where('active_run_id', '=', runId)
+      .execute();
   }
 
-  remove(orgId: string, worktreeId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(repositoryWorktreesTable)
-        .where(
-          and(
-            eq(repositoryWorktreesTable.orgId, orgId),
-            eq(repositoryWorktreesTable.id, worktreeId),
-          ),
-        )
-        .run();
-    });
+  async remove(orgId: string, worktreeId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writer(orgId, session)
+      .deleteFrom('repository_worktrees')
+      .where('org_id', '=', orgId)
+      .where('id', '=', worktreeId)
+      .execute();
+  }
+
+  private reader(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writer(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
 function mapRow(row: {
   id: string;
-  orgId: string;
-  sourceId: string;
-  hostId: string;
+  org_id: string;
+  source_id: string;
+  host_id: string;
   branch: string;
-  baseCommit: string | null;
+  base_commit: string | null;
   state: string;
-  activeRunId: string | null;
-  operationId: string;
-  issueId: string | null;
-  lastErrorCode: string | null;
-  createdAt: string;
-  updatedAt: string;
+  active_run_id: string | null;
+  operation_id: string;
+  issue_id: string | null;
+  last_error_code: string | null;
+  created_at: string;
+  updated_at: string;
 }): RepositoryWorktree {
   return {
     id: row.id,
-    orgId: row.orgId,
-    sourceId: row.sourceId,
-    hostId: row.hostId,
+    orgId: row.org_id,
+    sourceId: row.source_id,
+    hostId: row.host_id,
     branch: row.branch,
-    baseCommit: row.baseCommit,
+    baseCommit: row.base_commit,
     state: row.state as RepositoryWorktreeState,
-    activeRunId: row.activeRunId,
-    operationId: row.operationId,
-    issueId: row.issueId,
-    lastErrorCode: row.lastErrorCode,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    activeRunId: row.active_run_id,
+    operationId: row.operation_id,
+    issueId: row.issue_id,
+    lastErrorCode: row.last_error_code,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }

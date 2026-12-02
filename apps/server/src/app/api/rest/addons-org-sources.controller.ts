@@ -53,11 +53,11 @@ export class AddonsOrgSourcesController {
   ) {}
 
   @Get('source-kinds')
-  sourceKinds(
+  async sourceKinds(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
-  ): { kinds: AddonSourceKindResponse[] } {
-    const attached = this.listSources.execute({ orgId, addonId });
+  ): Promise<{ kinds: AddonSourceKindResponse[] }> {
+    const attached = await this.listSources.execute({ orgId, addonId });
     const kinds = this.kinds
       .list(orgId)
       .filter((kind) => kind.addonId === addonId)
@@ -121,20 +121,23 @@ export class AddonsOrgSourcesController {
   }
 
   @Get('sources')
-  sources(@Param('orgId') orgId: string, @Param('addonId') addonId: string): { sources: Source[] } {
-    return { sources: this.listSources.execute({ orgId, addonId }) };
+  async sources(
+    @Param('orgId') orgId: string,
+    @Param('addonId') addonId: string,
+  ): Promise<{ sources: Source[] }> {
+    return { sources: await this.listSources.execute({ orgId, addonId }) };
   }
 
   @Delete('sources/:sourceId')
   @HttpCode(204)
-  detach(
+  async detach(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
     @Param('sourceId') sourceId: string,
-  ): void {
-    const owned = this.listSources
-      .execute({ orgId, addonId })
-      .some((source) => source.id === sourceId);
+  ): Promise<void> {
+    const owned = (await this.listSources.execute({ orgId, addonId })).some(
+      (source) => source.id === sourceId,
+    );
     if (!owned) {
       throw new AddonException(
         'not_found',
@@ -142,7 +145,7 @@ export class AddonsOrgSourcesController {
         `source ${sourceId} is not attached to ${addonId}`,
       );
     }
-    this.detachSource.execute({ orgId, sourceId });
+    await this.detachSource.execute({ orgId, sourceId });
   }
 
   @Post('sources/:sourceId/refresh')

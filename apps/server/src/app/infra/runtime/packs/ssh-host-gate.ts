@@ -1,6 +1,6 @@
 import { PermissionRuleStorePort } from '../../../domain/permissions/permission-rule-store.port.ts';
 
-export type SshHostApproval = (host: string) => boolean;
+export type SshHostApproval = (host: string) => boolean | Promise<boolean>;
 
 /**
  * Builds the ssh-host approval predicate from durable rules
@@ -21,11 +21,11 @@ export function sshHostGateOf(
   if (rules === undefined) {
     return undefined;
   }
-  return (host: string): boolean => {
+  return async (host: string): Promise<boolean> => {
     const agentId = agentIdOf();
-    const candidates = rules
-      .list(orgId, { kind: 'ssh-host' })
-      .filter((rule) => rule.agentId === null || rule.agentId === agentId);
+    const candidates = (await rules.list(orgId, { kind: 'ssh-host' })).filter(
+      (rule) => rule.agentId === null || rule.agentId === agentId,
+    );
     if (candidates.length === 0) {
       return true;
     }

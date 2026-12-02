@@ -105,7 +105,7 @@ export async function prepareTarget(
   const { agent, model, provider } = await resolveAgentAndModel(deps, agentId);
 
   const hostId = deps.machineConfig.get().id;
-  const primary = resolveRuntimePrimary(
+  const primary = await resolveRuntimePrimary(
     {
       orgId: deps.orgId,
       threadId,
@@ -149,7 +149,7 @@ export async function prepareTarget(
   };
   const primarySource =
     primary.primarySourceId !== undefined
-      ? primarySourceRefOf(deps, primary.primarySourceId, primary.primaryDirectory)
+      ? await primarySourceRefOf(deps, primary.primarySourceId, primary.primaryDirectory)
       : undefined;
   const runtime = threadRuntimeContextOf({
     hostId,
@@ -158,7 +158,7 @@ export async function prepareTarget(
     primary: { directory: primary.primaryDirectory, kind: primary.primaryKind },
     ...(primary.activeWorktree !== undefined ? { worktree: primary.activeWorktree } : {}),
     ...(primarySource !== undefined ? { primarySource } : {}),
-    sharedSources: sharedSourcesOf({ orgId: deps.orgId, sources: deps.sources }, agent),
+    sharedSources: await sharedSourcesOf({ orgId: deps.orgId, sources: deps.sources }, agent),
   });
   const channelNote = channelNoteOf(thread, options?.groupMembers);
   const channelFacts = channelFactsOf(thread, options?.groupHistory);
@@ -208,12 +208,12 @@ function channelFactsOf(
   });
 }
 
-function primarySourceRefOf(
+async function primarySourceRefOf(
   deps: PrepareOrgTargetDeps,
   sourceId: string,
   root: string,
-): PrimarySourceRef & { root: string } {
-  const record = deps.sources.findById(deps.orgId, sourceId);
+): Promise<PrimarySourceRef & { root: string }> {
+  const record = await deps.sources.findById(deps.orgId, sourceId);
   return {
     sourceId,
     root,

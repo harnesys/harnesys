@@ -41,8 +41,8 @@ export class AddonCloudMaterializer {
     private readonly machine: MachineConfigPort,
   ) {}
 
-  requireSource(orgId: string, sourceId: string, addonId?: string): SourceRecord {
-    const record = this.sources.findById(orgId, sourceId);
+  async requireSource(orgId: string, sourceId: string, addonId?: string): Promise<SourceRecord> {
+    const record = await this.sources.findById(orgId, sourceId);
     if (record?.distribution.kind !== 'addon-cloud') {
       throw new AddonException('not_found', 404, `add-on cloud source ${sourceId} not found`);
     }
@@ -79,7 +79,7 @@ export class AddonCloudMaterializer {
       throw new AddonException('invalid_params', 400, 'source is not an add-on cloud source');
     }
     const backend = this.backendFor(record);
-    this.recordMaterializingHost(record, hostId);
+    await this.recordMaterializingHost(record, hostId);
     const result = await materializeCloudSourceOnHost({
       orgId: record.orgId,
       sourceId: record.id,
@@ -91,8 +91,8 @@ export class AddonCloudMaterializer {
       createBackend: () => backend,
       ...(options?.force === true ? { force: true } : {}),
     });
-    const existing = this.materializations.find(record.orgId, record.id, hostId);
-    this.materializations.upsertProjection({
+    const existing = await this.materializations.find(record.orgId, record.id, hostId);
+    await this.materializations.upsertProjection({
       orgId: record.orgId,
       sourceId: record.id,
       hostId,
@@ -111,9 +111,9 @@ export class AddonCloudMaterializer {
     };
   }
 
-  isReady(orgId: string, sourceId: string, hostId: string): boolean {
-    const local = this.materializations.find(orgId, sourceId, hostId);
-    const projection = this.materializations.findProjection(orgId, sourceId, hostId);
+  async isReady(orgId: string, sourceId: string, hostId: string): Promise<boolean> {
+    const local = await this.materializations.find(orgId, sourceId, hostId);
+    const projection = await this.materializations.findProjection(orgId, sourceId, hostId);
     return (
       (local?.state === 'ready' && !local.refreshRequired) ||
       (projection?.state === 'ready' && !projection.refreshRequired)
@@ -124,11 +124,11 @@ export class AddonCloudMaterializer {
    * An add-on mirror exists only on the host that runs the add-on, so materializing
    * here is what makes that host allowed for the source.
    */
-  private recordMaterializingHost(record: SourceRecord, hostId: string): void {
+  private async recordMaterializingHost(record: SourceRecord, hostId: string): Promise<void> {
     if (record.availability.hostIds.includes(hostId)) {
       return;
     }
-    this.sources.updateAvailability(record.orgId, record.id, {
+    await this.sources.updateAvailability(record.orgId, record.id, {
       hostIds: [...record.availability.hostIds, hostId],
     });
   }

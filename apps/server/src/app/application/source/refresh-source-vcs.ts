@@ -17,14 +17,14 @@ export async function refreshSourceVcs(
   orgId: string,
   sourceId: string,
 ): Promise<SourceVcs | null> {
-  const row = deps.sources.findById(orgId, sourceId);
+  const row = await deps.sources.findById(orgId, sourceId);
   if (row === null) {
     return null;
   }
   if (row.distribution.kind !== 'host-bound' || row.distribution.hostId !== deps.localHostId) {
     return row.vcs;
   }
-  const mat = deps.materializations.find(orgId, sourceId, deps.localHostId);
+  const mat = await deps.materializations.find(orgId, sourceId, deps.localHostId);
   if (mat?.state !== 'ready' || mat.localPath === null) {
     return row.vcs;
   }
@@ -38,6 +38,6 @@ export async function refreshSourceVcs(
   if (decision === undefined) {
     return row.vcs;
   }
-  deps.sources.updateVcs(orgId, sourceId, decision);
+  await deps.sources.updateVcs(orgId, sourceId, decision);
   return decision;
 }

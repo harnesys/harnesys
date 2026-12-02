@@ -10,8 +10,17 @@ import type {
   IssueLabelsTable,
   IssuesTable,
 } from './org-db.issues.ts';
+import type { ApprovalsTable, ModePresetsTable } from './org-db.plans.ts';
+import type {
+  PermissionRulesTable,
+  RepositoryWorktreesTable,
+  SourceMaterializationProjectionsTable,
+  SourceMaterializationsTable,
+  SourcesTable,
+} from './org-db.sources.ts';
 
 export type {
+  ApprovalsTable,
   BoardRulesTable,
   BoardStatusesTable,
   IssueAttachmentsTable,
@@ -21,6 +30,12 @@ export type {
   IssueExecutionsTable,
   IssueLabelsTable,
   IssuesTable,
+  ModePresetsTable,
+  PermissionRulesTable,
+  RepositoryWorktreesTable,
+  SourceMaterializationProjectionsTable,
+  SourceMaterializationsTable,
+  SourcesTable,
 };
 
 export interface RunsTable {
@@ -169,56 +184,6 @@ export interface ThreadPlansTable {
   updated_at: string;
 }
 
-export interface ApprovalsTable {
-  id: string;
-  org_id: string;
-  run_id: string;
-  agent_id: string;
-  thread_id: string | null;
-  interrupt_id: string;
-  kind: string;
-  question: string;
-  options: string;
-  context: Generated<string>;
-  status: Generated<string>;
-  decided_by: string | null;
-  decided_at: string | null;
-  decision_seq: Generated<number>;
-  resume_state: Generated<string>;
-  created_at: string;
-}
-
-export interface ModePresetsTable {
-  org_id: string;
-  id: string;
-  name: string;
-  description: Generated<string>;
-  instructions: Generated<string>;
-  skills_json: Generated<string>;
-  packs_json: Generated<string>;
-  disabled_tools_json: Generated<string>;
-  exposure_json: Generated<string>;
-  permissions_json: Generated<string>;
-  builtin: Generated<number>;
-  installed_by_default: Generated<number>;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface SourceMaterializationsTable {
-  org_id: string;
-  source_id: string;
-  host_id: string;
-  origin: string;
-  local_path: string | null;
-  state: string;
-  last_error: string | null;
-  revision: Generated<number>;
-  updated_at: string;
-  last_conflict_paths: Generated<string>;
-  refresh_required: Generated<number>;
-}
-
 export interface SecretsTable {
   org_id: string;
   key: string;
@@ -347,7 +312,11 @@ export interface OrgDB {
   mode_presets: ModePresetsTable;
   thread_log_deletions: ThreadLogDeletionsTable;
   thread_message_queue: ThreadMessageQueueTable;
+  sources: SourcesTable;
   source_materializations: SourceMaterializationsTable;
+  source_materialization_projections: SourceMaterializationProjectionsTable;
+  repository_worktrees: RepositoryWorktreesTable;
+  permission_rules: PermissionRulesTable;
   secrets: SecretsTable;
   usage: UsageTable;
   budget_marks: BudgetMarksTable;

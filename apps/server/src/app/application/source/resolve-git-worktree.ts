@@ -47,20 +47,20 @@ export interface ResolveGitWorktreeOptions {
   worktreeId?: string;
 }
 
-export function resolveGitWorktree(
+export async function resolveGitWorktree(
   deps: ResolveGitWorktreeDeps,
   orgId: string,
   sourceId: string,
   options?: { worktreeId?: string },
-): ResolvedGitWorktree {
-  const record = deps.sources.findById(orgId, sourceId);
+): Promise<ResolvedGitWorktree> {
+  const record = await deps.sources.findById(orgId, sourceId);
   if (!record) {
     throw new SourceNotFoundException(sourceId);
   }
   if (!hasGitVcs(record)) {
     throw new SourceDriverMismatchException(sourceId, 'git', 'no-vcs');
   }
-  const materialization = deps.materializations.find(orgId, sourceId, deps.hostId);
+  const materialization = await deps.materializations.find(orgId, sourceId, deps.hostId);
   if (materialization?.state !== 'ready') {
     throw new SourceMaterializationAbsentException(sourceId, deps.hostId);
   }

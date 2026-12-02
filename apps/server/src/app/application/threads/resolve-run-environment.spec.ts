@@ -103,7 +103,7 @@ function agentsOf(row: AgentRecord): AgentRegistryPort {
 
 function sourcesOf(): SourceRegistryPort {
   const port: Pick<SourceRegistryPort, 'findById'> = {
-    findById: (_orgId, sourceId) =>
+    findById: async (_orgId, sourceId) =>
       sourceId === 'src-1'
         ? {
             id: sourceId,
@@ -125,7 +125,7 @@ function sourcesOf(): SourceRegistryPort {
 }
 
 function worktreesOf(row: RepositoryWorktree | null): RepositoryWorktreePort {
-  const port: Pick<RepositoryWorktreePort, 'findById'> = { findById: () => row };
+  const port: Pick<RepositoryWorktreePort, 'findById'> = { findById: async () => row };
   return port as RepositoryWorktreePort;
 }
 

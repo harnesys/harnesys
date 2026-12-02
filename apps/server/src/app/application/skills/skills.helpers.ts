@@ -151,11 +151,11 @@ async function sourceSkills(
 ): Promise<OrgSkill[]> {
   const autoLoad = deps.orgSettings.get(orgId).skillsSourceAutoLoad;
   const out: OrgSkill[] = [];
-  for (const source of deps.sources.list(orgId)) {
+  for (const source of await deps.sources.list(orgId)) {
     if (!sourceAllowed(source, options)) {
       continue;
     }
-    const root = sourceSkillRoot(deps, orgId, source);
+    const root = await sourceSkillRoot(deps, orgId, source);
     if (root === '' || !existsSync(root)) {
       continue;
     }
@@ -174,13 +174,19 @@ function sourceAllowed(source: SourceRecord, options: MergedSkillsOptions | unde
   return options?.sourceFilter === undefined || options.sourceFilter(source);
 }
 
-function sourceSkillRoot(deps: MergedSkillsDeps, orgId: string, source: SourceRecord): string {
+async function sourceSkillRoot(
+  deps: MergedSkillsDeps,
+  orgId: string,
+  source: SourceRecord,
+): Promise<string> {
   try {
-    return deps.sourceLocation.resolve({
-      orgId,
-      sourceId: source.id,
-      hostId: deps.machine.get().id,
-    }).absoluteRoot;
+    return (
+      await deps.sourceLocation.resolve({
+        orgId,
+        sourceId: source.id,
+        hostId: deps.machine.get().id,
+      })
+    ).absoluteRoot;
   } catch {
     return '';
   }

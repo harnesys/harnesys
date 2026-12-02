@@ -72,21 +72,21 @@ export class CreateAgentUseCase {
       modelId,
       defaultModeId,
       defaultRunDirectory: validateDefaultRunDirectory(request.body.defaultRunDirectory ?? null),
-      defaultWorkspaceRef: this.workspaceRefOf(request),
+      defaultWorkspaceRef: await this.workspaceRefOf(request),
       executionProfileId,
       hooks,
     });
     return toAgentPublic(await this.agents.insert(record));
   }
 
-  private workspaceRefOf(request: CreateAgentRequest): WorkspaceRef | null {
+  private async workspaceRefOf(request: CreateAgentRequest): Promise<WorkspaceRef | null> {
     const body = request.body;
     if (body.defaultWorkspaceRef !== undefined && body.defaultRunDirectory !== undefined) {
       throw new AgentValidationException(
         'defaultRunDirectory and defaultWorkspaceRef are mutually exclusive',
       );
     }
-    return validateAgentWorkspaceRef(
+    return await validateAgentWorkspaceRef(
       {
         orgId: request.orgId,
         sources: this.sources,

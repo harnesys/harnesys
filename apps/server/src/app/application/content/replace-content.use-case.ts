@@ -33,7 +33,7 @@ export class ReplaceContentUseCase {
     const options = replaceOptionsFromBody(input.body);
     compileSearchPattern(input.body.q, options);
     const grouped = groupTargets(input.body.targets);
-    const targets = this.resolveTargets(input).filter(
+    const targets = (await this.resolveTargets(input)).filter(
       (source) => grouped.size === 0 || grouped.has(source.id),
     );
     const files: ContentReplaceFile[] = [];
@@ -70,8 +70,11 @@ export class ReplaceContentUseCase {
     };
   }
 
-  private resolveTargets(input: ReplaceContentInput): SourceRecord[] {
-    const visible = filterSourcesByVisibility(this.sources.list(input.orgId), input.surfaceHostId);
+  private async resolveTargets(input: ReplaceContentInput): Promise<SourceRecord[]> {
+    const visible = filterSourcesByVisibility(
+      await this.sources.list(input.orgId),
+      input.surfaceHostId,
+    );
     const sourceId = input.body.sourceId;
     return sourceId === undefined ? visible : visible.filter((row) => row.id === sourceId);
   }

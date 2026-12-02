@@ -47,31 +47,37 @@ export class KnowledgeController {
   ) {}
 
   @Get('settings')
-  settings(@Param('orgId') orgId: string, @Param('sourceId') sourceId: string): KnowledgeSettings {
-    return this.getSettings.execute({ orgId, sourceId });
+  async settings(
+    @Param('orgId') orgId: string,
+    @Param('sourceId') sourceId: string,
+  ): Promise<KnowledgeSettings> {
+    return await this.getSettings.execute({ orgId, sourceId });
   }
 
   @Put('settings')
-  putSettingsHandler(
+  async putSettingsHandler(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(putKnowledgeSettingsBody) body: z.infer<typeof putKnowledgeSettingsBody>,
-  ): KnowledgeSettings {
-    return this.putSettings.execute({ orgId, sourceId, ...body });
+  ): Promise<KnowledgeSettings> {
+    return await this.putSettings.execute({ orgId, sourceId, ...body });
   }
 
   @Get('roots')
-  roots(@Param('orgId') orgId: string, @Param('sourceId') sourceId: string): KnowledgeRootRecord[] {
-    return this.listRoots.execute({ orgId, sourceId });
+  async roots(
+    @Param('orgId') orgId: string,
+    @Param('sourceId') sourceId: string,
+  ): Promise<KnowledgeRootRecord[]> {
+    return await this.listRoots.execute({ orgId, sourceId });
   }
 
   @Put('roots')
-  upsertRootHandler(
+  async upsertRootHandler(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(upsertKnowledgeRootBody) body: z.infer<typeof upsertKnowledgeRootBody>,
-  ): KnowledgeRootRecord {
-    return this.upsertRoot.execute({
+  ): Promise<KnowledgeRootRecord> {
+    return await this.upsertRoot.execute({
       orgId,
       sourceId,
       path: body.path,
@@ -81,34 +87,37 @@ export class KnowledgeController {
 
   @Delete('roots')
   @HttpCode(204)
-  deleteRootHandler(
+  async deleteRootHandler(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Query(DeleteRootQuerySchema) query: z.infer<typeof DeleteRootQuerySchema>,
-  ): void {
-    this.deleteRoot.execute({ orgId, sourceId, path: query.path });
+  ): Promise<void> {
+    await this.deleteRoot.execute({ orgId, sourceId, path: query.path });
   }
 
   @Get('files')
-  files(
+  async files(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Query(listKnowledgeFilesQuery) query: z.infer<typeof listKnowledgeFilesQuery>,
-  ): KnowledgeFileRecord[] {
-    return this.listFiles.execute({ orgId, sourceId, status: query.status });
+  ): Promise<KnowledgeFileRecord[]> {
+    return await this.listFiles.execute({ orgId, sourceId, status: query.status });
   }
 
   @Get('stats')
-  stats(@Param('orgId') orgId: string, @Param('sourceId') sourceId: string): KnowledgeStats {
-    return this.getStats.execute({ orgId, sourceId });
+  async stats(
+    @Param('orgId') orgId: string,
+    @Param('sourceId') sourceId: string,
+  ): Promise<KnowledgeStats> {
+    return await this.getStats.execute({ orgId, sourceId });
   }
 
   @Get('index-state')
-  indexState(
+  async indexState(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
-  ): KnowledgeIndexState {
-    return this.getIndexState.execute({ orgId, sourceId });
+  ): Promise<KnowledgeIndexState> {
+    return await this.getIndexState.execute({ orgId, sourceId });
   }
 
   @Post('reindex')
@@ -120,11 +129,11 @@ export class KnowledgeController {
   }
 
   @Post('cancel')
-  cancelHandler(
+  async cancelHandler(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
-  ): KnowledgeIndexState {
-    return this.cancel.execute({ orgId, sourceId });
+  ): Promise<KnowledgeIndexState> {
+    return await this.cancel.execute({ orgId, sourceId });
   }
 
   @Get('search')

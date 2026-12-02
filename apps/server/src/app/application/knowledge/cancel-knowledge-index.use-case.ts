@@ -16,8 +16,8 @@ export class CancelKnowledgeIndexUseCase {
     private readonly sources: SourceRegistryPort,
   ) {}
 
-  execute(request: CancelKnowledgeIndexRequest): KnowledgeIndexState {
-    if (!this.sources.findById(request.orgId, request.sourceId)) {
+  async execute(request: CancelKnowledgeIndexRequest): Promise<KnowledgeIndexState> {
+    if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
     return this.indexer.cancel(request.orgId, request.sourceId);

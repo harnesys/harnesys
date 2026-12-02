@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS sources (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS sources_managed_unique
+  ON sources(org_id) WHERE managed = 1;
 `;
 
 export const CREATE_SOURCE_MATERIALIZATIONS_SQL = `

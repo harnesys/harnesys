@@ -17,7 +17,7 @@ export class GitCredentialUseCase {
   ) {}
 
   async execute(input: GitCredentialInput): Promise<string | null> {
-    const source = this.sources.findById(input.orgId, input.sourceId);
+    const source = await this.sources.findById(input.orgId, input.sourceId);
     const vcs = source?.vcs;
     if (!vcs || vcs.accountId == null || vcs.credentialKey == null) {
       return null;

@@ -22,7 +22,7 @@ describe('observeRunTerminal', () => {
 
   function stubWorktrees(cleared: string[]): RepositoryWorktreePort {
     const port: Pick<RepositoryWorktreePort, 'clearActiveRun'> = {
-      clearActiveRun: (_orgId: string, runId: string): void => {
+      clearActiveRun: async (_orgId: string, runId: string): Promise<void> => {
         cleared.push(runId);
       },
     };

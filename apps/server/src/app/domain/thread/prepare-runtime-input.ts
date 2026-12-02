@@ -41,10 +41,10 @@ export function isAnchoredEnvironment(
   return environment !== undefined && environment.cwd === 'anchor' && environment.anchor !== null;
 }
 
-export function resolveRuntimePrimary(
+export async function resolveRuntimePrimary(
   deps: RuntimePrimaryDeps,
   options?: PrepareTargetOptions,
-): RuntimePrimary {
+): Promise<RuntimePrimary> {
   const threadDir = deps.layout.threadDir(deps.orgId, deps.threadId);
   const environment = options?.environment;
   if (!isAnchoredEnvironment(environment)) {
@@ -57,7 +57,7 @@ export function resolveRuntimePrimary(
       threadDir,
     });
   }
-  const location = deps.sourceLocation.resolve({
+  const location = await deps.sourceLocation.resolve({
     orgId: deps.orgId,
     sourceId: anchor.sourceId,
     hostId: deps.localHostId,
@@ -91,10 +91,13 @@ export interface SharedSourcesDeps {
   sources: SourceRegistryPort;
 }
 
-export function sharedSourcesOf(deps: SharedSourcesDeps, agent: AgentRecord): SharedSourceRef[] {
+export async function sharedSourcesOf(
+  deps: SharedSourcesDeps,
+  agent: AgentRecord,
+): Promise<SharedSourceRef[]> {
   const out: SharedSourceRef[] = [];
   for (const id of agent.sharedSourceIds) {
-    const record = deps.sources.findById(deps.orgId, id);
+    const record = await deps.sources.findById(deps.orgId, id);
     out.push({ id, name: record?.name ?? id, description: record?.description ?? null });
   }
   return out;

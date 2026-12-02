@@ -71,22 +71,22 @@ function createSources(parts: {
   workspace?: SourceRecord | null;
 }): SourceRegistryPort {
   const port: Pick<SourceRegistryPort, 'findById' | 'findManagedWorkspace'> = {
-    findById: (_orgId, sourceId) => (parts.byId?.id === sourceId ? parts.byId : null),
-    findManagedWorkspace: () => parts.workspace ?? null,
+    findById: async (_orgId, sourceId) => (parts.byId?.id === sourceId ? parts.byId : null),
+    findManagedWorkspace: async () => parts.workspace ?? null,
   };
   return port as SourceRegistryPort;
 }
 
 function createWorktrees(active: RepositoryWorktree | null): RepositoryWorktreePort {
   const port: Pick<RepositoryWorktreePort, 'findActiveByBranch'> = {
-    findActiveByBranch: () => active,
+    findActiveByBranch: async () => active,
   };
   return port as RepositoryWorktreePort;
 }
 
 function createMaterializations(localPath: string | null): SourceMaterializationPort {
   const port: Pick<SourceMaterializationPort, 'find'> = {
-    find: () =>
+    find: async () =>
       localPath === null
         ? null
         : {
@@ -150,14 +150,14 @@ describe('issueBranchOf', () => {
 });
 
 describe('resolveDispatchSource', () => {
-  test('issue source wins, managed workspace is the default', () => {
+  test('issue source wins, managed workspace is the default', async () => {
     const own = sourceRecord('src-1');
     const ws = sourceRecord('src-ws');
     const sources = createSources({ byId: own, workspace: ws });
-    expect(resolveDispatchSource(sources, 'org-1', issueRecord())?.id).toBe('src-1');
-    expect(resolveDispatchSource(sources, 'org-1', issueRecord({ sourceId: null }))?.id).toBe(
-      'src-ws',
-    );
+    expect((await resolveDispatchSource(sources, 'org-1', issueRecord()))?.id).toBe('src-1');
+    expect(
+      (await resolveDispatchSource(sources, 'org-1', issueRecord({ sourceId: null })))?.id,
+    ).toBe('src-ws');
   });
 });
 

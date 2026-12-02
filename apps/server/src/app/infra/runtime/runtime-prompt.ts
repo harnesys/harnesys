@@ -44,14 +44,14 @@ export interface RuntimePromptDeps {
   nodes?: NodeRepository;
 }
 
-export function runRuntimePromptInfo(
+export async function runRuntimePromptInfo(
   deps: RuntimePromptDeps,
   prepared: PreparedPromptTarget,
   environment?: RunEnvironment,
   container?: RuntimePromptContainer,
-): RuntimePromptInfo {
-  const worktree = worktreeOf(deps, prepared);
-  const primarySource = primarySourceOf(deps, prepared, environment);
+): Promise<RuntimePromptInfo> {
+  const worktree = await worktreeOf(deps, prepared);
+  const primarySource = await primarySourceOf(deps, prepared, environment);
   const remoteHost =
     prepared.runtime.hostId === deps.machineConfig.get().id ? undefined : prepared.runtime.hostId;
   return {
@@ -60,7 +60,7 @@ export function runRuntimePromptInfo(
     primaryDirectory: prepared.runtime.primaryDirectory,
     primaryKind: prepared.runtime.primaryKind,
     threadDir: prepared.runtime.threadDir,
-    sharedSources: promptSourcesOf(deps, prepared),
+    sharedSources: await promptSourcesOf(deps, prepared),
     host: hostOf(deps, container, remoteHost, isContainerEnvironment(environment)),
     ...(prepared.thread ? { thread: prepared.thread } : {}),
     ...(worktree ? { worktree } : {}),
@@ -115,16 +115,16 @@ export function isContainerEnvironment(environment?: RunEnvironment): boolean {
   return environment?.isolation?.mode === 'container';
 }
 
-function primarySourceOf(
+async function primarySourceOf(
   deps: RuntimePromptDeps,
   prepared: PreparedPromptTarget,
   environment: RunEnvironment | undefined,
-): RuntimePromptPrimarySource | undefined {
+): Promise<RuntimePromptPrimarySource | undefined> {
   const ref = prepared.runtime.primarySource;
   if (prepared.runtime.primaryKind !== 'source' || !ref) {
     return undefined;
   }
-  const record = deps.sources.findById(deps.orgId, ref.sourceId);
+  const record = await deps.sources.findById(deps.orgId, ref.sourceId);
   const branch = environment?.branch?.trim();
   return {
     name: record?.name ?? ref.name,
@@ -133,13 +133,13 @@ function primarySourceOf(
   };
 }
 
-function promptSourcesOf(
+async function promptSourcesOf(
   deps: RuntimePromptDeps,
   prepared: PreparedPromptTarget,
-): RuntimePromptSource[] {
+): Promise<RuntimePromptSource[]> {
   const out: RuntimePromptSource[] = [];
   for (const sourceId of prepared.agent.sharedSourceIds) {
-    const materialization = deps.materializations.find(
+    const materialization = await deps.materializations.find(
       deps.orgId,
       sourceId,
       prepared.runtime.hostId,
@@ -147,7 +147,7 @@ function promptSourcesOf(
     if (materialization?.state !== 'ready' || !materialization.localPath) {
       continue;
     }
-    const record = deps.sources.findById(deps.orgId, sourceId);
+    const record = await deps.sources.findById(deps.orgId, sourceId);
     out.push({
       name: record?.name ?? sourceId,
       path: materialization.localPath,
@@ -175,16 +175,16 @@ function indexStateOf(deps: RuntimePromptDeps, sourceId: string): SourceIndexSta
   });
 }
 
-function worktreeOf(
+async function worktreeOf(
   deps: RuntimePromptDeps,
   prepared: PreparedPromptTarget,
-): RuntimePromptWorktree | undefined {
+): Promise<RuntimePromptWorktree | undefined> {
   const ref = prepared.runtime.activeWorktree;
   if (!ref) {
     return undefined;
   }
-  const source = deps.sources.findById(deps.orgId, ref.sourceId);
-  const worktree = deps.worktrees?.findById(deps.orgId, ref.worktreeId);
+  const source = await deps.sources.findById(deps.orgId, ref.sourceId);
+  const worktree = await deps.worktrees?.findById(deps.orgId, ref.worktreeId);
   return {
     repository: source?.vcs?.remoteUrl ?? source?.name ?? ref.sourceId,
     branch: worktree?.branch ?? source?.vcs?.defaultBranch ?? '',

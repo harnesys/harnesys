@@ -19,8 +19,8 @@ export class PutSourceLspUseCase {
     private readonly toolchain: ToolchainPort,
   ) {}
 
-  execute(request: PutSourceLspRequest): OrgLspListResponse {
-    const source = this.sources.findById(request.orgId, request.sourceId);
+  async execute(request: PutSourceLspRequest): Promise<OrgLspListResponse> {
+    const source = await this.sources.findById(request.orgId, request.sourceId);
     if (!source) {
       throw new SourceNotFoundException(request.sourceId);
     }
@@ -38,7 +38,7 @@ export class PutSourceLspUseCase {
       );
     }
     const text = `${JSON.stringify(request.body, null, 2)}\n`;
-    this.sources.updateLspJson(request.orgId, request.sourceId, text);
+    await this.sources.updateLspJson(request.orgId, request.sourceId, text);
     return toLspListResponse(
       readLspJsonText(text, `sources/${request.sourceId}/lsp_json`),
       true,

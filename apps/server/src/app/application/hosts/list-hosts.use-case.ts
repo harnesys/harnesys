@@ -73,7 +73,7 @@ export class ListHostsUseCase {
     const presence = new Map(
       this.hub.listPresence(input.orgId).map((node) => [node.id, node] as const),
     );
-    const sources = this.sources.list(input.orgId);
+    const sources = await this.sources.list(input.orgId);
     if (entry.role !== 'relay') {
       return [
         localView({

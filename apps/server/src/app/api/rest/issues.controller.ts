@@ -83,7 +83,7 @@ export class IssuesController {
   ) {}
 
   @Get()
-  list(
+  async list(
     @Param('orgId') orgId: string,
     @Query(ListIssuesQuerySchema) query: ListIssuesQuery,
   ): Promise<{ items: IssuePublic[] }> {
@@ -136,7 +136,7 @@ export class IssuesController {
   }
 
   @Patch(':issueId/archive')
-  archive(
+  async archive(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
   ): Promise<{ issue: IssuePublic }> {
@@ -144,7 +144,7 @@ export class IssuesController {
   }
 
   @Patch(':issueId/unarchive')
-  unarchive(
+  async unarchive(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
   ): Promise<{ issue: IssuePublic }> {

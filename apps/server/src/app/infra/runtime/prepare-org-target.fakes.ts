@@ -158,37 +158,37 @@ export class MemoryModes extends ModePresetRegistryPort {
 }
 
 export class StubSources extends SourceRegistryPort {
-  list(): SourceRecord[] {
+  async list(): Promise<SourceRecord[]> {
     return [];
   }
 
-  findById(): SourceRecord | null {
+  async findById(): Promise<SourceRecord | null> {
     return null;
   }
 
-  findBySourceId(): SourceRecord | null {
+  async findBySourceId(): Promise<SourceRecord | null> {
     return null;
   }
 
-  findManagedWorkspace(): SourceRecord | null {
+  async findManagedWorkspace(): Promise<SourceRecord | null> {
     return null;
   }
 
-  insert(): void {}
+  async insert(): Promise<void> {}
 
-  updateVisibility(): void {}
+  async updateVisibility(): Promise<void> {}
 
-  updateName(): void {}
+  async updateName(): Promise<void> {}
 
-  updateDistribution(): void {}
+  async updateDistribution(): Promise<void> {}
 
-  updateVcs(): void {}
+  async updateVcs(): Promise<void> {}
 
-  updateAvailability(): void {}
+  async updateAvailability(): Promise<void> {}
 
-  updateLspJson(): void {}
+  async updateLspJson(): Promise<void> {}
 
-  remove(): void {}
+  async remove(): Promise<void> {}
 }
 
 export class StubSourceLocation extends SourceLocationPort {
@@ -196,7 +196,7 @@ export class StubSourceLocation extends SourceLocationPort {
     super();
   }
 
-  resolve(input: ResolveSourceLocationInput): ResolvedSourceLocation {
+  async resolve(input: ResolveSourceLocationInput): Promise<ResolvedSourceLocation> {
     return { sourceId: input.sourceId, hostId: input.hostId, absoluteRoot: this.root };
   }
 }

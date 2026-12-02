@@ -31,19 +31,22 @@ export class GetSourceHostStatusUseCase {
     private readonly connections: HostConnectionRepositoryPort,
   ) {}
 
-  execute(input: GetSourceHostStatusInput): SourceHostStatusResponse {
-    const row = this.sources.findById(input.orgId, input.sourceId);
+  async execute(input: GetSourceHostStatusInput): Promise<SourceHostStatusResponse> {
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row || !isSourceVisibleToSurface(row, input.surfaceHostId)) {
       throw new SourceNotFoundException(input.sourceId);
     }
     if (row.distribution.kind === 'ssh') {
-      return { statuses: [this.sshHostStatus(input.orgId, row.distribution.connectionId)] };
+      return { statuses: [await this.sshHostStatus(input.orgId, row.distribution.connectionId)] };
     }
     const presence = new Map(
       this.hub.listPresence(input.orgId).map((node) => [node.id, node.status] as const),
     );
-    const projections = this.materializations.listProjectionsForSource(input.orgId, input.sourceId);
-    const locals = this.materializations.listForSource(input.orgId, input.sourceId);
+    const projections = await this.materializations.listProjectionsForSource(
+      input.orgId,
+      input.sourceId,
+    );
+    const locals = await this.materializations.listForSource(input.orgId, input.sourceId);
     const views = new Map<string, MaterializationStatusView>();
     for (const local of locals) {
       views.set(local.hostId, {
@@ -87,8 +90,8 @@ export class GetSourceHostStatusUseCase {
     return { statuses };
   }
 
-  private sshHostStatus(orgId: string, connectionId: string): SourceHostStatus {
-    const status = this.connections.findById(orgId, connectionId)?.status;
+  private async sshHostStatus(orgId: string, connectionId: string): Promise<SourceHostStatus> {
+    const status = (await this.connections.findById(orgId, connectionId))?.status;
     return {
       hostId: connectionId,
       nodeStatus: status?.state === 'connected' ? 'online' : 'offline',

@@ -196,7 +196,7 @@ export class SendThreadRunUseCase {
       const worktreeId =
         environment.anchor?.kind === 'source' ? environment.anchor.worktreeId : undefined;
       if (worktreeId !== undefined) {
-        this.worktrees.setActiveRunId(
+        await this.worktrees.setActiveRunId(
           request.orgId,
           worktreeId,
           accepted.runId,
@@ -255,7 +255,7 @@ export class SendThreadRunUseCase {
     if (!issue) {
       return undefined;
     }
-    const sourceId = issue.sourceId ?? this.sources.findManagedWorkspace(orgId)?.id ?? null;
+    const sourceId = issue.sourceId ?? (await this.sources.findManagedWorkspace(orgId))?.id ?? null;
     if (sourceId === null) {
       return undefined;
     }
@@ -264,7 +264,7 @@ export class SendThreadRunUseCase {
     if (!branch) {
       return { kind: 'source', sourceId, ...subpath };
     }
-    const worktree = this.worktrees.findActiveByBranch(
+    const worktree = await this.worktrees.findActiveByBranch(
       orgId,
       sourceId,
       this.machineConfig.get().id,

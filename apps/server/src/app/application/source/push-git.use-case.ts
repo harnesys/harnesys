@@ -22,7 +22,7 @@ export class PushGitUseCase {
   ) {}
 
   async execute(input: PushGitInput): Promise<PushGitResult> {
-    const { cwd } = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });

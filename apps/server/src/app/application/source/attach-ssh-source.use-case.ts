@@ -83,7 +83,7 @@ export class AttachSshSourceUseCase {
       createdAt: now,
       updatedAt: now,
     };
-    this.sources.insert(record);
+    await this.sources.insert(record);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: record.id });
     return this.sourceView.toPublicSource(record);
   }

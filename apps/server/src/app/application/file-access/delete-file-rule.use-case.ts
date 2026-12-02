@@ -10,7 +10,7 @@ export interface DeleteFileRuleRequest {
 export class DeleteFileRuleUseCase {
   constructor(private readonly rules: FileAccessRulePort) {}
 
-  execute(request: DeleteFileRuleRequest): void {
-    this.rules.remove(request.orgId, request.ruleId);
+  async execute(request: DeleteFileRuleRequest): Promise<void> {
+    await this.rules.remove(request.orgId, request.ruleId);
   }
 }

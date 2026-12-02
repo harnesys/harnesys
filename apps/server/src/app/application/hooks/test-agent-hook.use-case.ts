@@ -66,7 +66,7 @@ export class TestAgentHookUseCase {
         ],
       };
     }
-    const cwd = this.resolveCwd(request.orgId);
+    const cwd = await this.resolveCwd(request.orgId);
     const payload = dryRunPayload(hook, agent, cwd);
     const ctx = this.hookCtx(request.orgId, agent, cwd);
     const timeoutS = Math.min(
@@ -97,15 +97,17 @@ export class TestAgentHookUseCase {
     }
   }
 
-  private resolveCwd(orgId: string): string {
-    const managed = this.sources.findManagedWorkspace(orgId);
+  private async resolveCwd(orgId: string): Promise<string> {
+    const managed = await this.sources.findManagedWorkspace(orgId);
     if (managed) {
       try {
-        return this.sourceLocation.resolve({
-          orgId,
-          sourceId: managed.id,
-          hostId: this.machineConfig.get().id,
-        }).absoluteRoot;
+        return (
+          await this.sourceLocation.resolve({
+            orgId,
+            sourceId: managed.id,
+            hostId: this.machineConfig.get().id,
+          })
+        ).absoluteRoot;
       } catch {
         return this.layout.orgWorkspacePath(orgId);
       }

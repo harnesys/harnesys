@@ -40,14 +40,14 @@ export interface OpenIssueRef {
   closedAt: string | null;
 }
 
-export function resolveDispatchSource(
+export async function resolveDispatchSource(
   sources: SourceRegistryPort,
   orgId: string,
   issue: IssueRecord,
 ) {
   return issue.sourceId !== null
-    ? sources.findById(orgId, issue.sourceId)
-    : sources.findManagedWorkspace(orgId);
+    ? await sources.findById(orgId, issue.sourceId)
+    : await sources.findManagedWorkspace(orgId);
 }
 
 export function issueBranchOf(issue: IssueRecord): string | null {
@@ -57,7 +57,8 @@ export function issueBranchOf(issue: IssueRecord): string | null {
 export async function resolveIssueWorkspace(
   input: ResolveIssueWorkspaceInput,
 ): Promise<IssueWorkspaceResolution> {
-  const sourceId = resolveDispatchSource(input.sources, input.orgId, input.issue)?.id ?? null;
+  const sourceId =
+    (await resolveDispatchSource(input.sources, input.orgId, input.issue))?.id ?? null;
   const branch = issueBranchOf(input.issue);
   if (branch === null) {
     return { plan: 'unbound', sourceId, branch: null, worktree: null };
@@ -65,7 +66,7 @@ export async function resolveIssueWorkspace(
   if (sourceId === null) {
     return { plan: 'blocked', sourceId: null, branch, worktree: null };
   }
-  const active = input.worktrees.findActiveByBranch(
+  const active = await input.worktrees.findActiveByBranch(
     input.orgId,
     sourceId,
     input.localHostId,
@@ -99,7 +100,7 @@ export async function resolveCheckoutBranch(input: {
   layout: HostFsLayoutPort;
   driver: SourceDriverPort;
 }): Promise<string | null> {
-  const materialization = input.materializations.find(
+  const materialization = await input.materializations.find(
     input.orgId,
     input.sourceId,
     input.localHostId,

@@ -34,7 +34,7 @@ export class BuildOrgExecutionSnapshotUseCase {
 
   async execute(orgId: string): Promise<OrgExecutionSnapshot> {
     const agents = (await this.agents.list(orgId)).map(toAgentPublic);
-    const sources = this.sources.list(orgId).map((source) => ({
+    const sources = (await this.sources.list(orgId)).map((source) => ({
       id: source.id,
       orgId: source.orgId,
       name: source.name,
@@ -69,7 +69,7 @@ export class BuildOrgExecutionSnapshotUseCase {
       })),
     );
     const settings = this.orgSettings.get(orgId);
-    const fileAccessRules = this.fileRules.list(orgId);
+    const fileAccessRules = await this.fileRules.list(orgId);
     const contentHash = hashSnapshotContent({
       agents,
       sources,

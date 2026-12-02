@@ -113,11 +113,13 @@ async function executeOp(orgId: string, req: WorkerRequest, deps: ContentOpDeps)
           deps.layout.sourceWorktreesDir(orgId, req.sourceId),
           req.worktreeId,
         )
-      : deps.sourceLocation.resolve({
-          orgId,
-          sourceId: req.sourceId,
-          hostId: deps.machineConfig.get().id,
-        }).absoluteRoot;
+      : (
+          await deps.sourceLocation.resolve({
+            orgId,
+            sourceId: req.sourceId,
+            hostId: deps.machineConfig.get().id,
+          })
+        ).absoluteRoot;
   switch (req.op) {
     case 'tree':
       return await deps.engine.tree(root, req.relPath, {

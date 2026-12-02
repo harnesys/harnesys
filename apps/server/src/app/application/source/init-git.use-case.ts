@@ -31,7 +31,7 @@ export class InitGitUseCase {
   ) {}
 
   async execute(input: InitGitInput): Promise<InitGitResult> {
-    const row = this.sources.findById(input.orgId, input.sourceId);
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
@@ -42,7 +42,7 @@ export class InitGitUseCase {
     if (input.hostId !== localHostId) {
       throw new SourcePathInvalidException('init is only supported on the local host');
     }
-    const mat = this.materializations.find(input.orgId, input.sourceId, input.hostId);
+    const mat = await this.materializations.find(input.orgId, input.sourceId, input.hostId);
     if (mat?.state !== 'ready' || mat.localPath === null) {
       throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
     }
@@ -51,7 +51,7 @@ export class InitGitUseCase {
     } catch (err) {
       return mapGitVcsError(err);
     }
-    this.sources.updateVcs(input.orgId, input.sourceId, {
+    await this.sources.updateVcs(input.orgId, input.sourceId, {
       engine: 'git',
       remoteUrl: null,
       credRef: null,

@@ -49,8 +49,8 @@ export class AddIssueSourceAttachmentUseCase {
 
   async execute(request: AddIssueSourceAttachmentRequest): Promise<IssueAttachmentPublic> {
     const issue = await loadActiveIssue(this.issues, this.boards, request.orgId, request.issueId);
-    const source = resolveSource(this.sources, request.orgId, request.body.sourceId);
-    const location = this.sourceLocation.resolve({
+    const source = await resolveSource(this.sources, request.orgId, request.body.sourceId);
+    const location = await this.sourceLocation.resolve({
       orgId: request.orgId,
       sourceId: source.id,
       hostId: this.machineConfig.get().id,
@@ -181,17 +181,21 @@ function normalizeSourcePath(root: string, sourcePath: string): string {
   return relPath;
 }
 
-function resolveSource(sources: SourceRegistryPort, orgId: string, sourceId: string): SourceRecord {
-  const byId = sources.findById(orgId, sourceId);
+async function resolveSource(
+  sources: SourceRegistryPort,
+  orgId: string,
+  sourceId: string,
+): Promise<SourceRecord> {
+  const byId = await sources.findById(orgId, sourceId);
   if (byId) {
     return byId;
   }
   const lowered = sourceId.toLowerCase();
-  const byName = sources.list(orgId).find((item) => item.name.toLowerCase() === lowered);
+  const byName = (await sources.list(orgId)).find((item) => item.name.toLowerCase() === lowered);
   if (byName) {
     return byName;
   }
-  const managed = sources.findManagedWorkspace(orgId);
+  const managed = await sources.findManagedWorkspace(orgId);
   if (lowered === 'workspace' && managed) {
     return managed;
   }

@@ -30,7 +30,7 @@ export class SearchContentUseCase {
     const limit = input.query.limit ?? MAX_SEARCH_MATCHES;
     const options = searchOptionsFromQuery(input.query, limit);
     compileSearchPattern(input.query.q, options);
-    const targets = this.resolveTargets(input);
+    const targets = await this.resolveTargets(input);
     const files: ContentSearchFile[] = [];
     const errors: ContentSearchError[] = [];
     let remaining = limit;
@@ -60,8 +60,11 @@ export class SearchContentUseCase {
     return { fileCount: files.length, matchCount, files, truncated, errors };
   }
 
-  private resolveTargets(input: SearchContentInput): SourceRecord[] {
-    const visible = filterSourcesByVisibility(this.sources.list(input.orgId), input.surfaceHostId);
+  private async resolveTargets(input: SearchContentInput): Promise<SourceRecord[]> {
+    const visible = filterSourcesByVisibility(
+      await this.sources.list(input.orgId),
+      input.surfaceHostId,
+    );
     const sourceId = input.query.sourceId;
     return sourceId === undefined ? visible : visible.filter((row) => row.id === sourceId);
   }

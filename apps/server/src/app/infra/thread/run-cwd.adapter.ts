@@ -55,7 +55,7 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
         },
         { threadId: input.threadId, agentId, issue: thread.kind === 'issue' },
       );
-      const primary = resolveRuntimePrimary(
+      const primary = await resolveRuntimePrimary(
         {
           orgId: input.orgId,
           threadId: input.threadId,

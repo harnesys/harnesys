@@ -22,16 +22,16 @@ export class RenameSourceUseCase {
     private readonly sourceView: SourceViewMapper,
   ) {}
 
-  execute(input: RenameSourceInput): Source {
+  async execute(input: RenameSourceInput): Promise<Source> {
     const name = input.name.trim();
     if (!name) {
       throw new SourcePathInvalidException('name is required');
     }
-    const row = this.sources.findById(input.orgId, input.sourceId);
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
-    this.sources.updateName(input.orgId, input.sourceId, name);
+    await this.sources.updateName(input.orgId, input.sourceId, name);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });
     return this.sourceView.toPublicSource({ ...row, name }, new Date().toISOString());
   }

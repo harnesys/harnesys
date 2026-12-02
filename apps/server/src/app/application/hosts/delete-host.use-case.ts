@@ -51,12 +51,10 @@ export class DeleteHostUseCase {
     if (connection === null) {
       throw new HostNotFoundException(input.hostId);
     }
-    const sshSources = this.sources
-      .list(input.orgId)
-      .filter(
-        (source) =>
-          source.distribution.kind === 'ssh' && source.distribution.connectionId === connection.id,
-      );
+    const sshSources = (await this.sources.list(input.orgId)).filter(
+      (source) =>
+        source.distribution.kind === 'ssh' && source.distribution.connectionId === connection.id,
+    );
     if (sshSources.length > 0) {
       throw new HostHasSourcesException(connection.id, sshSources.length);
     }

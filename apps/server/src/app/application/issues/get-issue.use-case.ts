@@ -75,8 +75,8 @@ export class GetIssueUseCase {
     const board = await this.boards.findById(orgId, issue.boardId);
     const execution = await this.executions.findActiveByIssue(orgId, issueId);
     const worktreeRow =
-      this.pickWorktree(orgId, issueId, execution?.worktreeId ?? null) ??
-      this.worktrees.listForIssue(orgId, issueId).find((row) => row.state !== 'removing') ??
+      (await this.pickWorktree(orgId, issueId, execution?.worktreeId ?? null)) ??
+      (await this.worktrees.listForIssue(orgId, issueId)).find((row) => row.state !== 'removing') ??
       null;
     const [comments, subtasks, dependencies, dependents, attachments] = await Promise.all([
       this.comments.listByIssue(orgId, issueId),
@@ -91,9 +91,9 @@ export class GetIssueUseCase {
       hostId: this.machineConfig.get().id,
     };
     return {
-      issue: toIssuePublic(issue, publicDeps),
+      issue: await toIssuePublic(issue, publicDeps),
       comments: comments.map(toCommentPublic),
-      subtasks: subtasks.map((row) => toIssuePublic(row, publicDeps)),
+      subtasks: await Promise.all(subtasks.map((row) => toIssuePublic(row, publicDeps))),
       dependencies: dependencies.map(toDependencyPublic),
       dependents: dependents.map(toDependencyPublic),
       attachments: attachments.map(toAttachmentPublic),
@@ -112,14 +112,14 @@ export class GetIssueUseCase {
     };
   }
 
-  private pickWorktree(orgId: string, issueId: string, worktreeId: string | null) {
+  private async pickWorktree(orgId: string, issueId: string, worktreeId: string | null) {
     if (worktreeId) {
-      return this.worktrees.findById(orgId, worktreeId);
+      return await this.worktrees.findById(orgId, worktreeId);
     }
     return (
-      this.worktrees
-        .listForIssue(orgId, issueId)
-        .find((row) => row.state === 'ready' || row.state === 'creating') ?? null
+      (await this.worktrees.listForIssue(orgId, issueId)).find(
+        (row) => row.state === 'ready' || row.state === 'creating',
+      ) ?? null
     );
   }
 

@@ -62,7 +62,7 @@ export interface WorkerTargetInput {
   environment?: RunEnvironment;
 }
 
-export function prepareWorkerTarget(input: WorkerTargetInput) {
+export async function prepareWorkerTarget(input: WorkerTargetInput) {
   const threadDir = input.layout.threadDir(input.orgId, input.threadId);
   mkdirSync(threadDir, { recursive: true, mode: 0o700 });
   const attachmentsDir = join(threadDir, 'attachments');
@@ -70,30 +70,32 @@ export function prepareWorkerTarget(input: WorkerTargetInput) {
   const anchor = input.environment?.anchor ?? null;
   const worktree = worktreeSelectionOf(input, anchor);
   const worktreeRoot =
-    worktree === null ? undefined : resolveWorktreeRoot(input, localHostId, worktree);
-  const target = primaryTargetOf(input, threadDir, worktreeRoot);
+    worktree === null ? undefined : await resolveWorktreeRoot(input, localHostId, worktree);
+  const target = await primaryTargetOf(input, threadDir, worktreeRoot);
   if (target.requireDirectory && !isDirectory(target.directory)) {
     throw new Error(`run directory not found on host: ${target.directory}`);
   }
-  const sourceRefs = input.agent.sharedSourceIds.map((sourceId) => {
-    const source = input.sources.findById(input.orgId, sourceId);
-    if (!source) {
-      throw new Error(`shared source missing: ${sourceId}`);
-    }
-    const location = input.sourceLocation.resolve({
-      orgId: input.orgId,
-      sourceId,
-      hostId: localHostId,
-      ...(worktree !== null && sourceId === worktree.sourceId
-        ? { worktreeId: worktree.worktreeId }
-        : {}),
-    });
-    return {
-      id: source.id,
-      name: source.name,
-      root: location.absoluteRoot,
-    };
-  });
+  const sourceRefs = await Promise.all(
+    input.agent.sharedSourceIds.map(async (sourceId) => {
+      const source = await input.sources.findById(input.orgId, sourceId);
+      if (!source) {
+        throw new Error(`shared source missing: ${sourceId}`);
+      }
+      const location = await input.sourceLocation.resolve({
+        orgId: input.orgId,
+        sourceId,
+        hostId: localHostId,
+        ...(worktree !== null && sourceId === worktree.sourceId
+          ? { worktreeId: worktree.worktreeId }
+          : {}),
+      });
+      return {
+        id: source.id,
+        name: source.name,
+        root: location.absoluteRoot,
+      };
+    }),
+  );
   return {
     permissions: permissionsFromConfig(input.agent.config) ?? {},
     paths: {
@@ -262,13 +264,13 @@ export function notifyWorkerRunFailed(input: {
   }
 }
 
-export function prepareWorkerTargetOf(
+export async function prepareWorkerTargetOf(
   deps: WorkExecutorDeps,
   orgId: string,
   envelope: TaskEnvelope,
   agent: { sharedSourceIds: string[]; config: Record<string, unknown> },
-): ReturnType<typeof prepareWorkerTarget> {
-  return prepareWorkerTarget({
+): Promise<Awaited<Awaited<ReturnType<typeof prepareWorkerTarget>>>> {
+  return await prepareWorkerTarget({
     layout: deps.layout,
     machineConfig: deps.machineConfig,
     sources: deps.sources,

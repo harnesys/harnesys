@@ -96,11 +96,11 @@ describe('delete_file path mode', () => {
     expect(existsSync(join(root, 'batch/three.txt'))).toBe(false);
   });
 
-  test('gate covers every path in a paths batch', () => {
+  test('gate covers every path in a paths batch', async () => {
     const askTwo: FileAccessPolicy = ({ path }) =>
       path.endsWith('two.txt') ? { decision: 'ask' } : { decision: 'allow' };
     const def = deleteFileTool();
-    const gate = def.gate?.(
+    const gate = await def.gate?.(
       { paths: ['one.txt', 'two.txt'] },
       { cwd: root, paths: {}, fileAccess: askTwo },
     );

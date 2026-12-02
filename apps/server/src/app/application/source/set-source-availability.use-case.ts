@@ -17,13 +17,13 @@ export class SetSourceAvailabilityUseCase {
     private readonly sourceView: SourceViewMapper,
   ) {}
 
-  execute(input: SetSourceAvailabilityInput): Source {
-    const row = this.sources.findById(input.orgId, input.sourceId);
+  async execute(input: SetSourceAvailabilityInput): Promise<Source> {
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
     const availability = { hostIds: [...new Set(input.hostIds)] };
-    this.sources.updateAvailability(input.orgId, input.sourceId, availability);
+    await this.sources.updateAvailability(input.orgId, input.sourceId, availability);
     return this.sourceView.toPublicSource({ ...row, availability }, new Date().toISOString());
   }
 }

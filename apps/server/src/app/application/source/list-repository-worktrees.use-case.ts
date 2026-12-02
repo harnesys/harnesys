@@ -28,16 +28,16 @@ export class ListRepositoryWorktreesUseCase {
   ) {}
 
   async execute(input: ListRepositoryWorktreesInput): Promise<ListRepositoryWorktreesResponse> {
-    const source = this.sources.findById(input.orgId, input.sourceId);
+    const source = await this.sources.findById(input.orgId, input.sourceId);
     if (!source) {
       throw new SourceNotFoundException(input.sourceId);
     }
     if (!hasGitVcs(source)) {
       throw new SourceDriverMismatchException(input.sourceId, 'git', 'no-vcs');
     }
-    const rows = this.worktrees
-      .listForSource(input.orgId, input.sourceId)
-      .filter((row) => row.state !== 'failed');
+    const rows = (await this.worktrees.listForSource(input.orgId, input.sourceId)).filter(
+      (row) => row.state !== 'failed',
+    );
     const localHostId = this.machineConfig.get().id;
     const worktrees = [];
     for (const row of rows) {

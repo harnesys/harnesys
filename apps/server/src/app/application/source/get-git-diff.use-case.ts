@@ -25,7 +25,7 @@ export class GetGitDiffUseCase {
     if (!path) {
       throw new SourcePathInvalidException('path is required');
     }
-    const { cwd } = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
       worktreeId: input.worktreeId,
     });

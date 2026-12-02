@@ -58,23 +58,23 @@ export class CreateRepositoryWorktreeUseCase {
     if (!branch) {
       throw new SourcePathInvalidException('branch is required');
     }
-    const source = this.sources.findById(input.orgId, input.sourceId);
+    const source = await this.sources.findById(input.orgId, input.sourceId);
     if (!source) {
       throw new SourceNotFoundException(input.sourceId);
     }
     if (!hasGitVcs(source)) {
       throw new SourceDriverMismatchException(input.sourceId, 'git', 'no-vcs');
     }
-    const existingOp = this.worktrees.findByOperationId(input.orgId, input.operationId);
+    const existingOp = await this.worktrees.findByOperationId(input.orgId, input.operationId);
     if (existingOp) {
       return toPublicWorktree(existingOp, null);
     }
-    const node = this.nodes.findById(input.orgId, input.hostId);
+    const node = await this.nodes.findById(input.orgId, input.hostId);
     if (!node) {
       throw new SourcePathInvalidException(`unknown host: ${input.hostId}`);
     }
-    const mat = this.materializations.find(input.orgId, input.sourceId, input.hostId);
-    const projection = this.materializations.findProjection(
+    const mat = await this.materializations.find(input.orgId, input.sourceId, input.hostId);
+    const projection = await this.materializations.findProjection(
       input.orgId,
       input.sourceId,
       input.hostId,
@@ -82,7 +82,7 @@ export class CreateRepositoryWorktreeUseCase {
     if (mat?.state !== 'ready' && projection?.state !== 'ready') {
       throw new WorktreeSourceNotReadyException(input.sourceId, input.hostId);
     }
-    const occupied = this.worktrees.findActiveByBranch(
+    const occupied = await this.worktrees.findActiveByBranch(
       input.orgId,
       input.sourceId,
       input.hostId,
@@ -91,20 +91,20 @@ export class CreateRepositoryWorktreeUseCase {
     if (occupied && !input.createBranch) {
       throw new WorktreeBranchInUseException(branch, occupied.id);
     }
-    const creating = this.reserveCreating(input, branch);
+    const creating = await this.reserveCreating(input, branch);
     if (input.hostId === this.machineConfig.get().id) {
-      return this.createLocal(input, creating.id, branch, mat);
+      return await this.createLocal(input, creating.id, branch, mat);
     }
-    return this.dispatchRemoteCreate(input, creating, branch);
+    return await this.dispatchRemoteCreate(input, creating, branch);
   }
 
-  private reserveCreating(
+  private async reserveCreating(
     input: CreateRepositoryWorktreeInput,
     branch: string,
-  ): RepositoryWorktree {
+  ): Promise<RepositoryWorktree> {
     const now = new Date().toISOString();
     try {
-      return this.worktrees.upsert({
+      return await this.worktrees.upsert({
         id: randomUUID(),
         orgId: input.orgId,
         sourceId: input.sourceId,
@@ -120,10 +120,15 @@ export class CreateRepositoryWorktreeUseCase {
         updatedAt: now,
       });
     } catch (err) {
-      const occupied =
-        err instanceof Error && err.message.includes('UNIQUE constraint failed')
-          ? this.worktrees.findActiveByBranch(input.orgId, input.sourceId, input.hostId, branch)
-          : null;
+      if (err instanceof WorktreeBranchInUseException) {
+        throw err;
+      }
+      const occupied = await this.worktrees.findActiveByBranch(
+        input.orgId,
+        input.sourceId,
+        input.hostId,
+        branch,
+      );
       if (occupied) {
         throw new WorktreeBranchInUseException(branch, occupied.id);
       }
@@ -131,13 +136,13 @@ export class CreateRepositoryWorktreeUseCase {
     }
   }
 
-  private dispatchRemoteCreate(
+  private async dispatchRemoteCreate(
     input: CreateRepositoryWorktreeInput,
     creating: RepositoryWorktree,
     branch: string,
-  ): PublicWorktree {
+  ): Promise<PublicWorktree> {
     if (!this.hub.hasPeer(input.hostId)) {
-      this.worktrees.setState(input.orgId, creating.id, {
+      await this.worktrees.setState(input.orgId, creating.id, {
         state: 'failed',
         lastErrorCode: 'HOST_OFFLINE',
         updatedAt: new Date().toISOString(),
@@ -181,7 +186,7 @@ export class CreateRepositoryWorktreeUseCase {
       const checkedOut = await this.driver.listCheckedOutBranches(gitLayout);
       const occupiedPath = checkedOut.find((entry) => entry.branch === branch);
       if (occupiedPath && !input.createBranch) {
-        this.worktrees.remove(input.orgId, worktreeId);
+        await this.worktrees.remove(input.orgId, worktreeId);
         throw new WorktreeBranchInUseException(branch, worktreeId);
       }
       const created = await this.driver.createStandaloneWorktree({
@@ -192,7 +197,7 @@ export class CreateRepositoryWorktreeUseCase {
         from: input.from,
       });
       const readyAt = new Date().toISOString();
-      const ready = this.worktrees.upsert({
+      const ready = await this.worktrees.upsert({
         id: worktreeId,
         orgId: input.orgId,
         sourceId: input.sourceId,
@@ -212,7 +217,7 @@ export class CreateRepositoryWorktreeUseCase {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (err instanceof WorktreeBranchInUseException) {
-        this.worktrees.setState(input.orgId, worktreeId, {
+        await this.worktrees.setState(input.orgId, worktreeId, {
           state: 'failed',
           lastErrorCode: 'BRANCH_IN_USE',
           updatedAt: new Date().toISOString(),
@@ -220,14 +225,14 @@ export class CreateRepositoryWorktreeUseCase {
         throw err;
       }
       if (message.includes('already checked out') || message.includes('branch already exists')) {
-        this.worktrees.setState(input.orgId, worktreeId, {
+        await this.worktrees.setState(input.orgId, worktreeId, {
           state: 'failed',
           lastErrorCode: 'BRANCH_IN_USE',
           updatedAt: new Date().toISOString(),
         });
         throw new WorktreeBranchInUseException(branch, worktreeId);
       }
-      this.worktrees.setState(input.orgId, worktreeId, {
+      await this.worktrees.setState(input.orgId, worktreeId, {
         state: 'failed',
         lastErrorCode: 'WORKTREE_CREATE_FAILED',
         updatedAt: new Date().toISOString(),

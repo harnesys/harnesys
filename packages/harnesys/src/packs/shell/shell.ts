@@ -88,7 +88,7 @@ export interface ShellPorts {
   onPtyJob?: (record: ProcessJobRecord) => void;
   resolveOrgId?: () => string | undefined;
   resolveThreadId?: () => string | undefined;
-  sshHostApproved?: (host: string) => boolean;
+  sshHostApproved?: (host: string) => boolean | Promise<boolean>;
   resolveSshTarget?: SshTargetResolver;
 }
 export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolDefinition {
@@ -112,13 +112,13 @@ export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolD
       },
       required: ['command'],
     },
-    gate: (input, scope) => {
+    gate: async (input, scope) => {
       const parsedGate = input as ShellExecuteInput;
       const host = parsedGate.target?.kind === 'ssh' ? parsedGate.target.host : undefined;
       if (
         host !== undefined &&
         ports.sshHostApproved !== undefined &&
-        !ports.sshHostApproved(host)
+        !(await ports.sshHostApproved(host))
       ) {
         return { decision: 'ask' as const };
       }

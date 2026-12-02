@@ -21,9 +21,9 @@ export interface OrgSourcesDeps {
 export class OrgSourcesPort implements SourcesPort {
   constructor(private readonly deps: OrgSourcesDeps) {}
 
-  list(scope: CapabilityScope): Promise<SourcesSummary[]> {
-    const res = this.deps.list.execute({ orgId: scope.orgId, surfaceHostId: null });
-    return Promise.resolve(res.sources.map(toSourcesSummary));
+  async list(scope: CapabilityScope): Promise<SourcesSummary[]> {
+    const res = await this.deps.list.execute({ orgId: scope.orgId, surfaceHostId: null });
+    return res.sources.map(toSourcesSummary);
   }
 
   async attachFolder(
@@ -42,14 +42,14 @@ export class OrgSourcesPort implements SourcesPort {
   async update(scope: CapabilityScope, input: SourcesUpdateInput): Promise<SourcesSummary> {
     let source: Source | undefined;
     if (input.name !== undefined) {
-      source = this.deps.rename.execute({
+      source = await this.deps.rename.execute({
         orgId: scope.orgId,
         sourceId: input.sourceId,
         name: input.name,
       });
     }
     if (input.uiVisibility !== undefined) {
-      source = this.deps.setVisibility.execute({
+      source = await this.deps.setVisibility.execute({
         orgId: scope.orgId,
         sourceId: input.sourceId,
         uiVisibility: input.uiVisibility,

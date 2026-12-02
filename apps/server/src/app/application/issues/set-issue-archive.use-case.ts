@@ -29,6 +29,6 @@ export class SetIssueArchiveUseCase {
       updatedAt: now,
     });
     this.events.emit(request.orgId, { type: 'issue', issue: updated });
-    return { issue: toIssuePublic(updated) };
+    return { issue: await toIssuePublic(updated) };
   }
 }

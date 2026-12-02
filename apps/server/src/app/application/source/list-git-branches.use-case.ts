@@ -23,7 +23,7 @@ export class ListGitBranchesUseCase {
   ) {}
 
   async execute(input: ListGitBranchesInput): Promise<ListGitBranchesResult> {
-    const resolved = this.worktrees.resolve(input.orgId, input.sourceId, {
+    const resolved = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
     });
     if (resolved.kind === 'inplace') {

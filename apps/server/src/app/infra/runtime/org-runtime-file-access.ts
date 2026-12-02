@@ -1,6 +1,7 @@
 import type { AgentSourceLevel } from '@harnesys/contracts';
 import type { FileAccessPolicy, FileRuleInput } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
+import type { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import {
   derivedFileRules,
   type SharedSourceAccess,
@@ -22,6 +23,7 @@ interface FileAccessRuntimeDeps {
 
 interface FileAccessAgentDeps {
   agentRecordOf?: (agentId: string) => AgentRecord | undefined;
+  agents?: Pick<AgentRegistryPort, 'findById'>;
 }
 
 interface PreparedTargetRef {
@@ -34,25 +36,30 @@ interface PreparedTargetRef {
   runtime: { hostId: string; primaryDirectory: string };
 }
 
-export function runTargetFileAccess(
+export async function runTargetFileAccess(
   deps: FileAccessRuntimeDeps,
   prepared: PreparedTargetRef,
-): FileAccessPolicy {
-  const declared = fileRuleInputsOf(deps.fileRules.listForAgent(deps.orgId, prepared.agent.id));
+): Promise<FileAccessPolicy> {
+  const declared = fileRuleInputsOf(
+    await deps.fileRules.listForAgent(deps.orgId, prepared.agent.id),
+  );
   return createFileAccessPolicy({
-    rules: [...declared, ...derivedRulesOf(deps, prepared)],
+    rules: [...declared, ...(await derivedRulesOf(deps, prepared))],
     hostId: prepared.runtime.hostId,
     agentId: prepared.agent.id,
     primaryDirectory: prepared.runtime.primaryDirectory,
   });
 }
 
-export function runTargetFileAccessForAgent(
+export async function runTargetFileAccessForAgent(
   deps: FileAccessRuntimeDeps & FileAccessAgentDeps,
   prepared: PreparedTargetRef,
   agentId: string,
-): FileAccessPolicy {
-  const record = deps.agentRecordOf?.(agentId);
+): Promise<FileAccessPolicy> {
+  const record =
+    deps.agentRecordOf === undefined
+      ? await deps.agents?.findById(deps.orgId, agentId)
+      : deps.agentRecordOf(agentId);
   if (record === undefined) {
     return runTargetFileAccess(deps, prepared);
   }
@@ -67,23 +74,30 @@ export function runTargetFileAccessForAgent(
   });
 }
 
-function derivedRulesOf(deps: FileAccessRuntimeDeps, prepared: PreparedTargetRef): FileRuleInput[] {
+async function derivedRulesOf(
+  deps: FileAccessRuntimeDeps,
+  prepared: PreparedTargetRef,
+): Promise<FileRuleInput[]> {
   return derivedFileRules({
-    workspaceRoot: resolveRoot(deps, workspaceSourceIdOf(deps), prepared.runtime.hostId),
-    sharedSources: sharedSourceAccessOf(deps, prepared),
+    workspaceRoot: await resolveRoot(
+      deps,
+      await workspaceSourceIdOf(deps),
+      prepared.runtime.hostId,
+    ),
+    sharedSources: await sharedSourceAccessOf(deps, prepared),
     threadDir: prepared.paths.threadDir,
     agentId: prepared.agent.id,
     hostId: prepared.runtime.hostId,
   });
 }
 
-function sharedSourceAccessOf(
+async function sharedSourceAccessOf(
   deps: FileAccessRuntimeDeps,
   prepared: PreparedTargetRef,
-): SharedSourceAccess[] {
+): Promise<SharedSourceAccess[]> {
   const out: SharedSourceAccess[] = [];
   for (const sourceId of prepared.agent.sharedSourceIds) {
-    const root = resolveRoot(deps, sourceId, prepared.runtime.hostId);
+    const root = await resolveRoot(deps, sourceId, prepared.runtime.hostId);
     if (root === null) {
       continue;
     }
@@ -96,20 +110,21 @@ function sharedSourceAccessOf(
   return out;
 }
 
-function workspaceSourceIdOf(deps: FileAccessRuntimeDeps): string | null {
-  return deps.sources.findManagedWorkspace(deps.orgId)?.id ?? null;
+async function workspaceSourceIdOf(deps: FileAccessRuntimeDeps): Promise<string | null> {
+  return (await deps.sources.findManagedWorkspace(deps.orgId))?.id ?? null;
 }
 
-function resolveRoot(
+async function resolveRoot(
   deps: FileAccessRuntimeDeps,
   sourceId: string | null,
   hostId: string,
-): string | null {
+): Promise<string | null> {
   if (sourceId === null) {
     return null;
   }
   try {
-    return deps.sourceLocation.resolve({ orgId: deps.orgId, sourceId, hostId }).absoluteRoot;
+    const location = await deps.sourceLocation.resolve({ orgId: deps.orgId, sourceId, hostId });
+    return location.absoluteRoot;
   } catch {
     return null;
   }

@@ -31,11 +31,11 @@ export class RefreshAllSourceVcsUseCase {
   async execute(): Promise<void> {
     const deps = this.deps();
     for (const org of this.orgs.list()) {
-      for (const source of this.sources.list(org.orgId)) {
+      for (const source of await this.sources.list(org.orgId)) {
         if (!this.eligible(source, deps.localHostId)) {
           continue;
         }
-        const mat = this.materializations.find(org.orgId, source.id, deps.localHostId);
+        const mat = await this.materializations.find(org.orgId, source.id, deps.localHostId);
         if (mat?.state !== 'ready' || mat.localPath === null) {
           continue;
         }
@@ -68,7 +68,7 @@ export class RefreshAllSourceVcsUseCase {
     }
     const key = ensureGitCredentialKey(vcs.credentialKey);
     if (key !== vcs.credentialKey) {
-      this.sources.updateVcs(orgId, source.id, { ...vcs, credentialKey: key });
+      await this.sources.updateVcs(orgId, source.id, { ...vcs, credentialKey: key });
     }
     await this.driver.configureCredentialHelper({
       layout: {

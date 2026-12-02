@@ -69,8 +69,8 @@ export class AttachLocalFolderUseCase {
       createdAt: now,
       updatedAt: now,
     };
-    this.sources.insert(record);
-    this.materializations.upsert({
+    await this.sources.insert(record);
+    await this.materializations.upsert({
       orgId: input.orgId,
       sourceId: id,
       hostId,
@@ -80,7 +80,7 @@ export class AttachLocalFolderUseCase {
       revision: 1,
       updatedAt: now,
     });
-    this.materializations.upsertProjection({
+    await this.materializations.upsertProjection({
       orgId: input.orgId,
       sourceId: id,
       hostId,

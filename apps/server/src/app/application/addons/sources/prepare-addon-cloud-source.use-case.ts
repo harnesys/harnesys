@@ -14,9 +14,9 @@ export class PrepareAddonCloudSourceUseCase {
   constructor(private readonly materializer: AddonCloudMaterializer) {}
 
   async execute(input: PrepareAddonCloudSourceRequest): Promise<PrepareGitSourceResponse> {
-    const record = this.materializer.requireSource(input.orgId, input.sourceId);
+    const record = await this.materializer.requireSource(input.orgId, input.sourceId);
     this.materializer.requireLocalHost(input.hostId);
-    if (this.materializer.isReady(input.orgId, input.sourceId, input.hostId)) {
+    if (await this.materializer.isReady(input.orgId, input.sourceId, input.hostId)) {
       return {
         sourceId: input.sourceId,
         hostId: input.hostId,

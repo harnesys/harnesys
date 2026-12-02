@@ -421,6 +421,97 @@ const ORG_REGISTRY_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_SOURCES_MIGRATION: PostgresMigration = {
+  version: '0014_sources_worktrees_permissions',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS sources (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  name text NOT NULL,
+  description text,
+  distribution_json text NOT NULL,
+  ui_visibility text NOT NULL DEFAULT 'org',
+  managed integer NOT NULL DEFAULT 0,
+  lsp_json text,
+  vcs_json text,
+  availability_json text NOT NULL DEFAULT '[]',
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS sources_managed_unique
+  ON sources(org_id) WHERE managed = 1`,
+    `CREATE TABLE IF NOT EXISTS source_materialization_projections (
+  org_id text NOT NULL,
+  source_id text NOT NULL,
+  host_id text NOT NULL,
+  state text NOT NULL,
+  revision integer NOT NULL,
+  last_confirmed_at text NOT NULL,
+  last_error_code text,
+  last_conflict_paths text NOT NULL DEFAULT '[]',
+  refresh_required integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (org_id, source_id, host_id)
+)`,
+    `DELETE FROM source_materialization_projections p
+  WHERE NOT EXISTS (
+    SELECT 1 FROM sources s WHERE s.org_id = p.org_id AND s.id = p.source_id
+  )`,
+    `DELETE FROM source_materializations m
+  WHERE NOT EXISTS (
+    SELECT 1 FROM sources s WHERE s.org_id = m.org_id AND s.id = m.source_id
+  )`,
+    'ALTER TABLE source_materializations DROP CONSTRAINT IF EXISTS source_materializations_source_fkey',
+    `ALTER TABLE source_materializations ADD CONSTRAINT source_materializations_source_fkey
+  FOREIGN KEY (org_id, source_id) REFERENCES sources(org_id, id)
+  ON DELETE CASCADE NOT VALID`,
+    'ALTER TABLE source_materializations VALIDATE CONSTRAINT source_materializations_source_fkey',
+    `CREATE TABLE IF NOT EXISTS repository_worktrees (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  source_id text NOT NULL,
+  host_id text NOT NULL,
+  branch text NOT NULL,
+  base_commit text,
+  state text NOT NULL,
+  active_run_id text,
+  operation_id text NOT NULL,
+  issue_id text,
+  last_error_code text,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS repository_worktrees_org_operation_unique
+  ON repository_worktrees(org_id, operation_id)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS repository_worktrees_active_branch_unique
+  ON repository_worktrees(org_id, source_id, host_id, branch)
+  WHERE state IN ('creating', 'ready', 'removing')`,
+    `CREATE INDEX IF NOT EXISTS repository_worktrees_source_idx
+  ON repository_worktrees(org_id, source_id, host_id)`,
+    `CREATE TABLE IF NOT EXISTS permission_rules (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  agent_id text,
+  host_id text,
+  kind text NOT NULL CHECK (kind IN ('fs-path', 'shell-cmd', 'op')),
+  pattern text NOT NULL,
+  action text CHECK (action IN ('read', 'edit')),
+  effect text NOT NULL CHECK (effect IN ('allow', 'deny')),
+  decided_by text,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE INDEX IF NOT EXISTS permission_rules_org_kind_idx
+  ON permission_rules(org_id, kind)`,
+    `CREATE INDEX IF NOT EXISTS permission_rules_org_agent_idx
+  ON permission_rules(org_id, agent_id)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS permission_rules_identity_idx
+  ON permission_rules(org_id, kind, pattern, COALESCE(agent_id, ''), COALESCE(action, ''), effect, COALESCE(host_id, ''))`,
+  ],
+};
+
 const ORG_PLANS_APPROVALS_MODE_PRESETS_MIGRATION: PostgresMigration = {
   version: '0016_plans_approvals_mode_presets',
   statements: [
@@ -721,6 +812,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_NOTIFICATIONS_MIGRATION,
   ORG_TICKET_KEYS_MIGRATION,
   ORG_REGISTRY_MIGRATION,
+  ORG_SOURCES_MIGRATION,
   ISSUES_BOARDS_MIGRATION,
   ORG_PLANS_APPROVALS_MODE_PRESETS_MIGRATION,
   ORG_AGENTS_DEPARTMENTS_MIGRATION,

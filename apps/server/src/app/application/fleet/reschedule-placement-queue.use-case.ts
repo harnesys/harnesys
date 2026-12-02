@@ -183,7 +183,7 @@ export class ReschedulePlacementQueueUseCase {
       };
     }
     const environment = this.environmentOf(row);
-    const worktreeHostId = this.worktreeHostIdOf(orgId, row);
+    const worktreeHostId = await this.worktreeHostIdOf(orgId, row);
     return await resolveRunPlacement({
       orgId,
       runId: row.runId,
@@ -212,10 +212,10 @@ export class ReschedulePlacementQueueUseCase {
     }
   }
 
-  private worktreeHostIdOf(orgId: string, row: PendingPlacement): string | null {
+  private async worktreeHostIdOf(orgId: string, row: PendingPlacement): Promise<string | null> {
     const worktreeId = row.payload.worktreeId;
     if (worktreeId) {
-      const bound = this.worktrees.findById(orgId, worktreeId);
+      const bound = await this.worktrees.findById(orgId, worktreeId);
       if (bound?.hostId) {
         return bound.hostId;
       }
@@ -234,7 +234,7 @@ export class ReschedulePlacementQueueUseCase {
     const revision = this.revisions.get(orgId)?.revision ?? row.configRevision;
     if (reason !== row.lastReason || candidatesJson !== row.lastCandidatesJson) {
       const events = await this.executor.events(orgId);
-      const worktreeHostId = this.worktreeHostIdOf(orgId, row);
+      const worktreeHostId = await this.worktreeHostIdOf(orgId, row);
       await events.appendForThread(row.threadId, row.runId, [
         toPlacementEvent(decision, {
           ...(row.payload.worktreeId ? { worktreeId: row.payload.worktreeId } : {}),

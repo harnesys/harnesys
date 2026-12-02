@@ -87,7 +87,7 @@ export class UpdateIssueUseCase {
       updated = await this.fireAssignee(request, updated, board);
     }
     this.events.emit(orgId, { type: 'issue', issue: updated });
-    return toIssuePublic(updated, {
+    return await toIssuePublic(updated, {
       worktrees: this.worktrees,
       layout: this.layout,
       hostId: this.machineConfig.get().id,
@@ -199,30 +199,34 @@ export class UpdateIssueUseCase {
       patch.workspaceSubpath =
         body.workspaceSubpath === null ? null : validateWorkspaceSubpath(body.workspaceSubpath);
     }
-    this.applyWorktreeFields(request, issue, body, patch);
+    await this.applyWorktreeFields(request, issue, body, patch);
     patch.assigneeAgentId = await knownAssigneeOf(this.agents, request.orgId, body.assigneeAgentId);
     return patch;
   }
 
-  private applyWorktreeFields(
+  private async applyWorktreeFields(
     request: UpdateIssueRequest,
     issue: IssueRecord,
     body: UpdateIssueBody,
     patch: IssuePatch,
-  ): void {
+  ): Promise<void> {
     if (body.sourceId === undefined && body.branch === undefined) {
       return;
     }
-    const worktrees = this.worktrees.listForIssue(request.orgId, issue.id);
+    const worktrees = await this.worktrees.listForIssue(request.orgId, issue.id);
     const bound = worktrees.find(
       (row): row is RepositoryWorktree & { state: 'ready' | 'creating' } =>
         row.state === 'ready' || row.state === 'creating',
     );
+    const source =
+      body.sourceId === undefined || body.sourceId === null
+        ? undefined
+        : await this.sources.findById(request.orgId, body.sourceId);
     const decision = decideWorktreeFieldPatch({
       current: { sourceId: issue.sourceId, branch: issue.branch },
       body,
       activeWorktreeState: bound?.state ?? null,
-      sourceExists: (sourceId) => this.sources.findById(request.orgId, sourceId) !== undefined,
+      sourceExists: () => source !== undefined,
     });
     if (decision.kind === 'bound') {
       throw new IssueWorktreeBoundException(issue.id, bound?.id ?? '');

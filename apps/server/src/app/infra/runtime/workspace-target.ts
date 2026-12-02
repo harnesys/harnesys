@@ -99,7 +99,7 @@ export async function resolveProcessTarget(
     primaryDir: prepared.paths.cwd,
     threadDirs: [prepared.paths.threadDir],
     declaredRuleDirs: declaredRuleDirsOf(
-      deps.fileRules?.listForAgent(deps.orgId, prepared.agentId) ?? [],
+      (await deps.fileRules?.listForAgent(deps.orgId, prepared.agentId)) ?? [],
       orgDataDir,
       hostId,
     ),

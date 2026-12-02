@@ -30,15 +30,15 @@ import {
 export class StubFileRules extends FileAccessRulePort {
   readonly inserted: FileRuleInsert[] = [];
 
-  list(): FileRuleRecord[] {
+  async list(): Promise<FileRuleRecord[]> {
     return [];
   }
 
-  listForAgent(): FileRuleRecord[] {
+  async listForAgent(): Promise<FileRuleRecord[]> {
     return [];
   }
 
-  insert(rule: FileRuleInsert): FileRuleRecord {
+  async insert(rule: FileRuleInsert): Promise<FileRuleRecord> {
     this.inserted.push(rule);
     return {
       id: `rule-${this.inserted.length}`,
@@ -48,7 +48,7 @@ export class StubFileRules extends FileAccessRulePort {
     };
   }
 
-  remove(): void {}
+  async remove(): Promise<void> {}
 }
 
 export class StubMachineConfig extends MachineConfigPort {
@@ -60,7 +60,7 @@ export class StubMachineConfig extends MachineConfigPort {
 }
 
 export class StubSourceLocation extends SourceLocationPort {
-  resolve(_input: ResolveSourceLocationInput): ResolvedSourceLocation {
+  async resolve(_input: ResolveSourceLocationInput): Promise<ResolvedSourceLocation> {
     throw new Error('not used');
   }
 }
@@ -243,7 +243,7 @@ export class StubNodeCommands extends NodeCommandQueuePort {
     return [];
   }
 
-  remove(): void {}
+  async remove(): Promise<void> {}
 
   drain(): Promise<void> {
     return Promise.resolve();
@@ -253,7 +253,7 @@ export class StubNodeCommands extends NodeCommandQueuePort {
 export class MemoryPermissionRules extends PermissionRuleStorePort {
   readonly rows: PermissionRuleRecord[] = [];
 
-  record(orgId: string, input: PermissionRuleWriteInput): PermissionRuleRecord {
+  async record(orgId: string, input: PermissionRuleWriteInput): Promise<PermissionRuleRecord> {
     const existing = this.rows.find(
       (row) =>
         row.kind === input.kind &&
@@ -282,7 +282,7 @@ export class MemoryPermissionRules extends PermissionRuleStorePort {
     return rec;
   }
 
-  list(orgId: string, filter?: PermissionRuleFilter): PermissionRuleRecord[] {
+  async list(orgId: string, filter?: PermissionRuleFilter): Promise<PermissionRuleRecord[]> {
     return this.rows.filter(
       (row) =>
         row.orgId === orgId &&
@@ -292,7 +292,7 @@ export class MemoryPermissionRules extends PermissionRuleStorePort {
     );
   }
 
-  revoke(orgId: string, ruleId: string): boolean {
+  async revoke(orgId: string, ruleId: string): Promise<boolean> {
     const index = this.rows.findIndex((row) => row.orgId === orgId && row.id === ruleId);
     if (index < 0) {
       return false;
@@ -301,7 +301,7 @@ export class MemoryPermissionRules extends PermissionRuleStorePort {
     return true;
   }
 
-  hasOperation(orgId: string, agentId: string, operation: string): boolean {
+  async hasOperation(orgId: string, agentId: string, operation: string): Promise<boolean> {
     return this.rows.some(
       (row) =>
         row.orgId === orgId &&
@@ -312,7 +312,7 @@ export class MemoryPermissionRules extends PermissionRuleStorePort {
     );
   }
 
-  shellPatterns(orgId: string, agentId: string): ShellRulePatterns {
+  async shellPatterns(orgId: string, agentId: string): Promise<ShellRulePatterns> {
     const patterns: ShellRulePatterns = { allow: [], deny: [] };
     for (const row of this.rows) {
       if (

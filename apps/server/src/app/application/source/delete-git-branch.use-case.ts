@@ -36,14 +36,14 @@ export class DeleteGitBranchUseCase {
     if (!branch) {
       throw new SourcePathInvalidException('branch is required');
     }
-    const record = this.sources.findById(input.orgId, input.sourceId);
+    const record = await this.sources.findById(input.orgId, input.sourceId);
     if (!record) {
       throw new SourceNotFoundException(input.sourceId);
     }
     if (!hasGitVcs(record)) {
       throw new SourceDriverMismatchException(input.sourceId, 'git', 'no-vcs');
     }
-    const mat = this.materializations.find(input.orgId, input.sourceId, input.hostId);
+    const mat = await this.materializations.find(input.orgId, input.sourceId, input.hostId);
     if (mat?.state !== 'ready') {
       throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
     }

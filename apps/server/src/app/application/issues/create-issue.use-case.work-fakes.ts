@@ -208,13 +208,13 @@ export function createDriver(): SourceDriverPort {
 
 export function createWorktrees(): RepositoryWorktreePort {
   const port: Pick<RepositoryWorktreePort, 'listForIssue' | 'findActiveByBranch'> = {
-    listForIssue: () => [],
-    findActiveByBranch: () => null,
+    listForIssue: async () => [],
+    findActiveByBranch: async () => null,
   };
   return port as RepositoryWorktreePort;
 }
 
 export function createMaterializations(): SourceMaterializationPort {
-  const port: Pick<SourceMaterializationPort, 'find'> = { find: () => null };
+  const port: Pick<SourceMaterializationPort, 'find'> = { find: async () => null };
   return port as SourceMaterializationPort;
 }

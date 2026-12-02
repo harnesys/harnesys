@@ -36,22 +36,25 @@ export class SourceWatchBridge extends SourceWatchGatePort {
     const count = (this.refs.get(orgId) ?? 0) + 1;
     this.refs.set(orgId, count);
     if (count === 1) {
-      this.startWatches(orgId);
+      void this.startWatches(orgId).catch((err: unknown) => {
+        trace('source-watch', 'start failed', { orgId, error: eventMessage(err) });
+      });
     }
     return () => this.release(orgId);
   }
 
-  private startWatches(orgId: string): void {
+  private async startWatches(orgId: string): Promise<void> {
     const hostId = this.machine.get().id;
     const stops = new Map<string, () => void>();
-    for (const source of this.sources.list(orgId)) {
+    for (const source of await this.sources.list(orgId)) {
       const capabilities = sourceCapabilities(source.distribution, { localHostId: hostId });
       if (!capabilities.watch) {
         continue;
       }
       let root: string;
       try {
-        root = this.sourceLocation.resolve({ orgId, sourceId: source.id, hostId }).absoluteRoot;
+        root = (await this.sourceLocation.resolve({ orgId, sourceId: source.id, hostId }))
+          .absoluteRoot;
       } catch (err) {
         trace('source-watch', 'watch missing', {
           orgId,
@@ -74,6 +77,12 @@ export class SourceWatchBridge extends SourceWatchGatePort {
           error: eventMessage(err),
         });
       }
+    }
+    if (!this.refs.has(orgId)) {
+      for (const stop of stops.values()) {
+        stop();
+      }
+      return;
     }
     this.stops.set(orgId, stops);
   }

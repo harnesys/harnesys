@@ -4,7 +4,7 @@ import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 import { contentRouteTarget, findSourceForContentRoute } from './routing-content.route.ts';
 
 describe('contentRouteTarget', () => {
-  test('proxies host-bound sources to the bound host', () => {
+  test('proxies host-bound sources to the bound host', async () => {
     expect(
       contentRouteTarget({
         localHostId: 'relay',
@@ -13,7 +13,7 @@ describe('contentRouteTarget', () => {
     ).toEqual({ kind: 'fleet', hostId: 'macbook' });
   });
 
-  test('keeps host-bound sources local on the bound host', () => {
+  test('keeps host-bound sources local on the bound host', async () => {
     expect(
       contentRouteTarget({
         localHostId: 'macbook',
@@ -22,7 +22,7 @@ describe('contentRouteTarget', () => {
     ).toEqual({ kind: 'local' });
   });
 
-  test('keeps unbound sources on the local host', () => {
+  test('keeps unbound sources on the local host', async () => {
     expect(
       contentRouteTarget({
         localHostId: 'relay',
@@ -37,7 +37,7 @@ describe('contentRouteTarget', () => {
     ).toEqual({ kind: 'local' });
   });
 
-  test('routes ssh sources to their connection regardless of ready hosts', () => {
+  test('routes ssh sources to their connection regardless of ready hosts', async () => {
     expect(
       contentRouteTarget({
         localHostId: 'relay',
@@ -102,8 +102,8 @@ describe('findSourceForContentRoute', () => {
     ],
   };
 
-  test('prefers local registry over snapshot', () => {
-    const found = findSourceForContentRoute({
+  test('prefers local registry over snapshot', async () => {
+    const found = await findSourceForContentRoute({
       orgId: 'org-1',
       sourceId: 'src-1',
       local: localSource,
@@ -112,8 +112,8 @@ describe('findSourceForContentRoute', () => {
     expect(found?.name).toBe('Local');
   });
 
-  test('falls back to execution snapshot when worker local sources are empty', () => {
-    const found = findSourceForContentRoute({
+  test('falls back to execution snapshot when worker local sources are empty', async () => {
+    const found = await findSourceForContentRoute({
       orgId: 'org-1',
       sourceId: 'src-1',
       local: null,
@@ -123,9 +123,9 @@ describe('findSourceForContentRoute', () => {
     expect(found?.distribution).toEqual({ kind: 'host-bound', hostId: 'macbook' });
   });
 
-  test('returns null when source is absent from both local registry and snapshot', () => {
+  test('returns null when source is absent from both local registry and snapshot', async () => {
     expect(
-      findSourceForContentRoute({
+      await findSourceForContentRoute({
         orgId: 'org-1',
         sourceId: 'missing',
         local: null,

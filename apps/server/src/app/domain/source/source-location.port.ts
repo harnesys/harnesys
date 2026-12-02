@@ -12,5 +12,5 @@ export interface ResolvedSourceLocation {
 }
 
 export abstract class SourceLocationPort {
-  abstract resolve(input: ResolveSourceLocationInput): ResolvedSourceLocation;
+  abstract resolve(input: ResolveSourceLocationInput): Promise<ResolvedSourceLocation>;
 }

@@ -230,7 +230,7 @@ export class RespondRunUseCase {
     }
     const ops = row?.context.ops;
     if (!rule && ops !== undefined && ops.length > 0) {
-      recordOperationRules(this.rules, orgId, {
+      await recordOperationRules(this.rules, orgId, {
         agentId: runAgentId,
         ops,
         decidedBy: 'web',

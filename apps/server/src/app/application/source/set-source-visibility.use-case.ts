@@ -19,12 +19,12 @@ export class SetSourceVisibilityUseCase {
     private readonly sourceView: SourceViewMapper,
   ) {}
 
-  execute(input: SetSourceVisibilityInput): Source {
-    const row = this.sources.findById(input.orgId, input.sourceId);
+  async execute(input: SetSourceVisibilityInput): Promise<Source> {
+    const row = await this.sources.findById(input.orgId, input.sourceId);
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
-    this.sources.updateVisibility(input.orgId, input.sourceId, input.uiVisibility);
+    await this.sources.updateVisibility(input.orgId, input.sourceId, input.uiVisibility);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });
     return this.sourceView.toPublicSource(
       { ...row, uiVisibility: input.uiVisibility },
