@@ -98,7 +98,7 @@ export function createOrgRunStores(
       };
     });
   const reconcile = createApprovalReconcile({
-    db: session.db,
+    provider: deps.persistence,
     orgId: deps.orgId,
     ...(deps.approvals === undefined ? {} : { approvals: deps.approvals }),
     ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
@@ -113,7 +113,7 @@ export function createOrgRunStores(
     prepare: (tx, runId, threadId, events) =>
       prepareCursors(tx, runId, threadId, prepareUsageEvents(tx, runId, threadId, events)),
     ...(onAppend === undefined ? {} : { onAppend }),
-    observe: (_tx, runId, threadId, events) => {
+    observe: async (_tx, runId, threadId, events) => {
       deferAfterCommit(deps.transactions, deps.orgId, () => {
         observeRunTerminal(
           {
@@ -128,7 +128,7 @@ export function createOrgRunStores(
         );
       });
       if (deps.approvals) {
-        const cancelled = observeCancelledRun(
+        const cancelled = await observeCancelledRun(
           { approvals: deps.approvals },
           deps.orgId,
           runId,
@@ -148,7 +148,6 @@ export function createOrgRunStores(
             const queued = await handleAgentMentions(
               {
                 orgId: deps.orgId,
-                db: session.db,
                 transactions: deps.transactions,
                 persistence: deps.persistence,
                 threads: deps.threads,
@@ -193,9 +192,9 @@ export function createOrgRunStores(
         const assigned = await runEvents.appendWithinTx(tx, runId, threadId, events);
         const approvals = deps.approvals;
         if (context?.park === true && approvals) {
-          requestRunParkApprovals({
+          await requestRunParkApprovals({
             orgId: deps.orgId,
-            db: session.db,
+            provider: deps.persistence,
             approvals,
             approvalEvents: deps.approvalEvents,
             runId,

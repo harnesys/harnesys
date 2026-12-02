@@ -14,14 +14,14 @@ export interface DeleteModePresetRequest {
 export class DeleteModePresetUseCase {
   constructor(private readonly presets: ModePresetRegistryPort) {}
 
-  execute(request: DeleteModePresetRequest): void {
-    const current = this.presets.findById(request.orgId, request.id);
+  async execute(request: DeleteModePresetRequest): Promise<void> {
+    const current = await this.presets.findById(request.orgId, request.id);
     if (!current) {
       throw new ModePresetNotFoundException(request.id);
     }
     if (current.builtin) {
       throw new ModePresetConflictException('builtin mode preset cannot be deleted');
     }
-    this.presets.delete(request.orgId, request.id);
+    await this.presets.delete(request.orgId, request.id);
   }
 }

@@ -1,4 +1,3 @@
-import { and, eq } from 'drizzle-orm';
 import type {
   CapabilityScope,
   PlanItem,
@@ -11,17 +10,17 @@ import type {
 } from 'harnesys';
 import { PlanEventsPort } from '../../../domain/plan/plan-events.port.ts';
 import { toSnapshot } from '../../../domain/threads/plan-snapshot.ts';
-import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
-import { type ThreadPlanRow, threadPlansTable } from '../../org-sqlite/schema/thread-plans.ts';
+import type { ThreadPlanRow } from '../../../domain/threads/thread-plan-row.ts';
+import { ThreadPlanStorePort } from '../../../domain/threads/thread-plan-store.port.ts';
 import { toRecord } from './plan-record.ts';
 
 export class OrgPlanPort implements PlanPort {
   constructor(
-    private readonly db: OrgSqliteDb,
+    private readonly store: ThreadPlanStorePort,
     private readonly events?: PlanEventsPort,
   ) {}
 
-  save(
+  async save(
     scope: CapabilityScope,
     input: { overview: string; items: PlanSaveItemInput[] },
   ): Promise<PlanSnapshot> {
@@ -33,33 +32,19 @@ export class OrgPlanPort implements PlanPort {
       overview: input.overview,
       items,
     };
-    const snapshotJson = JSON.stringify(snapshot);
-    this.db
-      .insert(threadPlansTable)
-      .values({
-        orgId: scope.orgId,
-        threadId: scope.threadId,
-        snapshotJson,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: threadPlansTable.threadId,
-        set: { orgId: scope.orgId, snapshotJson, updatedAt: now },
-      })
-      .run();
-    this.emitSaved(scope, snapshot);
-    return Promise.resolve(snapshot);
+    const row = await this.store.upsert(scope.orgId, scope.threadId, JSON.stringify(snapshot), now);
+    this.emitSaved(scope, snapshot, row);
+    return snapshot;
   }
 
-  updateItems(
+  async updateItems(
     scope: CapabilityScope,
     input: { planId: string; updates: PlanItemUpdateInput[] },
   ): Promise<PlanSnapshot> {
     if (input.updates.length === 0) {
       throw new Error('updates is empty');
     }
-    const current = this.readSnapshot(scope);
+    const current = await this.readSnapshot(scope);
     if (!current || current.id !== input.planId) {
       throw new Error(`plan not found for thread ${scope.threadId}`);
     }
@@ -86,65 +71,40 @@ export class OrgPlanPort implements PlanPort {
       items,
       status: derivePlanStatus(items),
     };
-    this.db
-      .update(threadPlansTable)
-      .set({ snapshotJson: JSON.stringify(next), updatedAt: new Date().toISOString() })
-      .where(
-        and(eq(threadPlansTable.orgId, scope.orgId), eq(threadPlansTable.threadId, scope.threadId)),
-      )
-      .run();
-    this.emitSaved(scope, next);
-    return Promise.resolve(next);
-  }
-
-  get(scope: CapabilityScope): Promise<PlanSnapshot | null> {
-    return Promise.resolve(this.readSnapshot(scope));
-  }
-
-  delete(scope: CapabilityScope): Promise<{ deleted: boolean }> {
-    const current = this.readSnapshot(scope);
-    if (!current) {
-      return Promise.resolve({ deleted: false });
+    const row = await this.store.updateSnapshot(
+      scope.orgId,
+      scope.threadId,
+      JSON.stringify(next),
+      new Date().toISOString(),
+    );
+    if (row !== null) {
+      this.emitSaved(scope, next, row);
     }
-    this.db
-      .delete(threadPlansTable)
-      .where(
-        and(eq(threadPlansTable.orgId, scope.orgId), eq(threadPlansTable.threadId, scope.threadId)),
-      )
-      .run();
-    this.events?.emit(scope.orgId, { type: 'deleted', threadId: scope.threadId });
-    return Promise.resolve({ deleted: true });
+    return next;
   }
 
-  private emitSaved(scope: CapabilityScope, snapshot: PlanSnapshot): void {
+  async get(scope: CapabilityScope): Promise<PlanSnapshot | null> {
+    return this.readSnapshot(scope);
+  }
+
+  async delete(scope: CapabilityScope): Promise<{ deleted: boolean }> {
+    const deleted = await this.store.delete(scope.orgId, scope.threadId);
+    if (deleted) {
+      this.events?.emit(scope.orgId, { type: 'deleted', threadId: scope.threadId });
+    }
+    return { deleted };
+  }
+
+  private emitSaved(scope: CapabilityScope, snapshot: PlanSnapshot, row: ThreadPlanRow): void {
     if (!this.events) {
-      return;
-    }
-    const row = this.readRow(scope);
-    if (!row) {
       return;
     }
     this.events.emit(scope.orgId, { type: 'saved', plan: toRecord(scope.threadId, snapshot, row) });
   }
 
-  private readRow(scope: CapabilityScope): ThreadPlanRow | null {
-    return (
-      this.db
-        .select()
-        .from(threadPlansTable)
-        .where(
-          and(
-            eq(threadPlansTable.orgId, scope.orgId),
-            eq(threadPlansTable.threadId, scope.threadId),
-          ),
-        )
-        .get() ?? null
-    );
-  }
-
-  private readSnapshot(scope: CapabilityScope): PlanSnapshot | null {
-    const row = this.readRow(scope);
-    return row ? toSnapshot(row) : null;
+  private async readSnapshot(scope: CapabilityScope): Promise<PlanSnapshot | null> {
+    const row = await this.store.get(scope.orgId, scope.threadId);
+    return row === null ? null : toSnapshot(row);
   }
 }
 

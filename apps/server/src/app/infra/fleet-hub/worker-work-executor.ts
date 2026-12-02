@@ -12,6 +12,7 @@ import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-c
 import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import {
   deletePlacedRunRecord,
   readPlacedRunRecord,
@@ -101,6 +102,7 @@ export class WorkerWorkExecutor {
     private readonly replica: OrgExecutionReplicaPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly layout: HostFsLayoutPort,
+    private readonly persistence: PersistenceProvider,
     private readonly machineConfig: MachineConfigPort,
     private readonly containers: WorkspaceContainerPort,
     private readonly knowledgeSearch: KnowledgeSearchPort,
@@ -176,6 +178,7 @@ export class WorkerWorkExecutor {
       sources,
       sourceLocation,
       layout: this.layout,
+      persistence: this.persistence,
       machineConfig: this.machineConfig,
       containers: this.containers,
       fileRules: createSnapshotFileRules(snapshot),

@@ -11,9 +11,9 @@ export interface ListModePresetsRequest {
 export class ListModePresetsUseCase {
   constructor(private readonly presets: ModePresetRegistryPort) {}
 
-  execute(request: ListModePresetsRequest): ListModePresetsResponse {
+  async execute(request: ListModePresetsRequest): Promise<ListModePresetsResponse> {
     return {
-      items: this.presets.list(request.orgId).map(toModePresetPublic),
+      items: (await this.presets.list(request.orgId)).map(toModePresetPublic),
     };
   }
 }

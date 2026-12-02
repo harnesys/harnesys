@@ -1,5 +1,5 @@
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { SessionEvent } from 'harnesys';
+import { sql } from 'kysely';
 import type { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import {
@@ -9,19 +9,17 @@ import {
 import type { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { allowsMentions } from '../../domain/thread/thread-policy.ts';
 import type { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runEventsTable, runsTable } from '../org-sqlite/schema/index.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import {
   enqueueThreadMessage,
   listUndeliveredThreadMessages,
 } from '../org-sqlite/thread-message-queue.store.ts';
-import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 
 export const AGENT_MENTION_ORIGIN = 'agent-mention';
 
 export interface AgentMentionDeps {
   orgId: string;
-  db: OrgSqliteDb;
   transactions: OrgTransactionPort;
   persistence: PersistenceProvider;
   threads: ThreadRepositoryPort;
@@ -60,7 +58,8 @@ export async function handleAgentMentions(
   run: AgentMentionRun,
   events: readonly SessionEvent[],
 ): Promise<boolean> {
-  const sender = runSender(deps.db, deps.orgId, run.runId);
+  const session = await deps.persistence.openOrg(deps.orgId);
+  const sender = await runSender(deps, session, run.runId);
   if (sender === undefined || sender.agentId === null || sender.parentRunId !== null) {
     return false;
   }
@@ -79,11 +78,17 @@ export async function handleAgentMentions(
   if (mentioned.length === 0) {
     return false;
   }
-  const afterSeq = lastHumanMessageSeq(deps.db, deps.orgId, thread.id);
+  const afterSeq = await lastHumanMessageSeq(deps, session, thread.id);
   const pending = await pendingReplyTargets(deps.persistence, deps.orgId, thread.id);
+  const taken = new Set<string>();
+  for (const agentId of mentioned) {
+    if (await spokeSince(deps, session, thread.id, agentId, afterSeq)) {
+      taken.add(agentId);
+    }
+  }
   const target = selectMentionTarget(mentioned, sender.agentId, {
     pending,
-    hasTakenTurn: (agentId) => spokeSince(deps.db, deps.orgId, thread.id, agentId, afterSeq),
+    hasTakenTurn: (agentId) => taken.has(agentId),
   });
   if (target === undefined) {
     return false;
@@ -111,12 +116,20 @@ export async function agentThreadMembers(
   }));
 }
 
-function runSender(db: OrgSqliteDb, orgId: string, runId: string): RunSender | undefined {
-  return db
-    .select({ agentId: runsTable.agentId, parentRunId: runsTable.parentRunId })
-    .from(runsTable)
-    .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, runId)))
-    .get();
+async function runSender(
+  deps: AgentMentionDeps,
+  session: OrgSession,
+  runId: string,
+): Promise<RunSender | undefined> {
+  return kyselyExecutorFor(deps.orgId, session)
+    .selectFrom('runs')
+    .select(['agent_id', 'parent_run_id'])
+    .where('org_id', '=', deps.orgId)
+    .where('run_id', '=', runId)
+    .executeTakeFirst()
+    .then((row) =>
+      row === undefined ? undefined : { agentId: row.agent_id, parentRunId: row.parent_run_id },
+    );
 }
 
 function lastCompletedAnswer(
@@ -136,18 +149,18 @@ function lastCompletedAnswer(
   return undefined;
 }
 
-function lastHumanMessageSeq(db: OrgSqliteDb, orgId: string, threadId: string): number {
-  const row = db
-    .select({ value: sql<number | null>`MAX(${runEventsTable.threadSeq})` })
-    .from(runEventsTable)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.threadId, threadId),
-        eq(runEventsTable.type, 'user'),
-      ),
-    )
-    .get();
+async function lastHumanMessageSeq(
+  deps: AgentMentionDeps,
+  session: OrgSession,
+  threadId: string,
+): Promise<number> {
+  const row = await kyselyExecutorFor(deps.orgId, session)
+    .selectFrom('run_events')
+    .select(sql<number | null>`MAX(thread_seq)`.as('value'))
+    .where('org_id', '=', deps.orgId)
+    .where('thread_id', '=', threadId)
+    .where('type', '=', 'user')
+    .executeTakeFirst();
   return row?.value ?? 0;
 }
 
@@ -165,29 +178,25 @@ async function pendingReplyTargets(
   return targets;
 }
 
-function spokeSince(
-  db: OrgSqliteDb,
-  orgId: string,
+async function spokeSince(
+  deps: AgentMentionDeps,
+  session: OrgSession,
   threadId: string,
   agentId: string,
   afterThreadSeq: number,
-): boolean {
-  const row = db
-    .select({ runId: runEventsTable.runId })
-    .from(runEventsTable)
-    .innerJoin(runsTable, eq(runsTable.runId, runEventsTable.runId))
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.threadId, threadId),
-        eq(runEventsTable.type, 'run.started'),
-        gt(runEventsTable.threadSeq, afterThreadSeq),
-        eq(runsTable.orgId, orgId),
-        isNull(runsTable.parentRunId),
-        eq(runsTable.agentId, agentId),
-      ),
-    )
+): Promise<boolean> {
+  const row = await kyselyExecutorFor(deps.orgId, session)
+    .selectFrom('run_events')
+    .innerJoin('runs', 'runs.run_id', 'run_events.run_id')
+    .select('run_events.run_id')
+    .where('run_events.org_id', '=', deps.orgId)
+    .where('run_events.thread_id', '=', threadId)
+    .where('run_events.type', '=', 'run.started')
+    .where('run_events.thread_seq', '>', afterThreadSeq)
+    .where('runs.org_id', '=', deps.orgId)
+    .where('runs.parent_run_id', 'is', null)
+    .where('runs.agent_id', '=', agentId)
     .limit(1)
-    .get();
+    .executeTakeFirst();
   return row !== undefined;
 }

@@ -55,35 +55,35 @@ function fileApprovalRow(): ApprovalRecord {
 class StoreStub extends ApprovalStorePort {
   row: ApprovalRecord | null = fileApprovalRow();
   readonly decisions: string[] = [];
-  request(): { id: string } {
+  async request(): Promise<{ id: string }> {
     throw new Error('not used');
   }
-  decide(
+  async decide(
     _orgId: string,
     input: { approvalId: string; decision: string },
-  ): { winner: boolean; status: 'approved' } {
+  ): Promise<{ winner: boolean; status: 'approved' }> {
     this.decisions.push(input.decision);
     return { winner: true, status: 'approved' };
   }
-  list(): ApprovalRecord[] {
+  async list(): Promise<ApprovalRecord[]> {
     return [];
   }
-  get(): ApprovalRecord | null {
+  async get(): Promise<ApprovalRecord | null> {
     return this.row;
   }
-  getByRunInterrupt(): ApprovalRecord | null {
+  async getByRunInterrupt(): Promise<ApprovalRecord | null> {
     return null;
   }
-  markRunCancelled(): ApprovalRecord[] {
+  async markRunCancelled(): Promise<ApprovalRecord[]> {
     return [];
   }
-  listResumable(): ApprovalRecord[] {
+  async listResumable(): Promise<ApprovalRecord[]> {
     return [];
   }
-  markResumeApplied(): ApprovalRecord | null {
+  async markResumeApplied(): Promise<ApprovalRecord | null> {
     return null;
   }
-  markResumeCancelled(): ApprovalRecord | null {
+  async markResumeCancelled(): Promise<ApprovalRecord | null> {
     return null;
   }
 }
@@ -108,20 +108,20 @@ class AgentsStub extends AgentRegistryPort {
 }
 
 class ModesStub extends ModePresetRegistryPort {
-  list(): ModePresetRecord[] {
+  async list(): Promise<ModePresetRecord[]> {
     return [];
   }
-  findById(): ModePresetRecord | undefined {
+  async findById(): Promise<ModePresetRecord | undefined> {
     return undefined;
   }
-  insert(_rec: ModePresetInsert): ModePresetRecord {
+  async insert(_rec: ModePresetInsert): Promise<ModePresetRecord> {
     throw new Error('not used');
   }
-  update(_orgId: string, _id: string, _patch: ModePresetPatch): ModePresetRecord {
+  async update(_orgId: string, _id: string, _patch: ModePresetPatch): Promise<ModePresetRecord> {
     throw new Error('not used');
   }
-  delete(): void {}
-  ensureSeeded(): void {}
+  async delete(): Promise<void> {}
+  async ensureSeeded(): Promise<void> {}
 }
 
 describe('DecideApprovalUseCase file access', () => {

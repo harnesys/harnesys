@@ -69,7 +69,7 @@ export class RespondRunUseCase {
   async execute(request: RespondRunRequest): Promise<RespondRunResponse> {
     const asserted = await this.assertRun(request);
     const agentId = requireRunAgent(asserted.rec);
-    this.persistApprovedRule(agentId, request);
+    await this.persistApprovedRule(agentId, request);
     if (
       await this.routeRemote(request.orgId, request.runId, asserted.rec, {
         askId: request.body.askId,
@@ -78,7 +78,7 @@ export class RespondRunUseCase {
         clientEventId: request.body.clientEventId,
       })
     ) {
-      this.closeApprovalFromRespond(
+      await this.closeApprovalFromRespond(
         request.orgId,
         request.runId,
         request.body.askId,
@@ -94,7 +94,7 @@ export class RespondRunUseCase {
     } catch (error) {
       throw mapRunError(request.runId, error);
     }
-    this.closeApprovalFromRespond(
+    await this.closeApprovalFromRespond(
       request.orgId,
       request.runId,
       request.body.askId,
@@ -114,7 +114,7 @@ export class RespondRunUseCase {
         clientEventId: request.body.clientEventId,
       })
     ) {
-      this.closeApprovalFromReject(request.orgId, request.runId, request.body.askId);
+      await this.closeApprovalFromReject(request.orgId, request.runId, request.body.askId);
       return { ok: true };
     }
     const session = await this.executor.sessionFor(request.orgId, request.threadId, agentId);
@@ -126,17 +126,17 @@ export class RespondRunUseCase {
     } catch (error) {
       throw mapRunError(request.runId, error);
     }
-    this.closeApprovalFromReject(request.orgId, request.runId, request.body.askId);
+    await this.closeApprovalFromReject(request.orgId, request.runId, request.body.askId);
     return { ok: true };
   }
 
-  private closeApprovalFromRespond(
+  private async closeApprovalFromRespond(
     orgId: string,
     runId: string,
     askId: string,
     payload: unknown,
-  ): void {
-    const row = this.approvalStore.getByRunInterrupt(orgId, runId, askId);
+  ): Promise<void> {
+    const row = await this.approvalStore.getByRunInterrupt(orgId, runId, askId);
     if (!row) {
       return;
     }
@@ -144,29 +144,33 @@ export class RespondRunUseCase {
     if (decision === null) {
       return;
     }
-    const result = this.approvalStore.decide(orgId, {
+    const result = await this.approvalStore.decide(orgId, {
       approvalId: row.id,
       decision,
       surface: 'web',
     });
     if (result.winner) {
-      const decided = this.approvalStore.get(orgId, row.id) ?? row;
+      const decided = (await this.approvalStore.get(orgId, row.id)) ?? row;
       this.approvalEvents.emit(orgId, { type: 'decided', approval: decided });
     }
   }
 
-  private closeApprovalFromReject(orgId: string, runId: string, askId: string): void {
-    const row = this.approvalStore.getByRunInterrupt(orgId, runId, askId);
+  private async closeApprovalFromReject(
+    orgId: string,
+    runId: string,
+    askId: string,
+  ): Promise<void> {
+    const row = await this.approvalStore.getByRunInterrupt(orgId, runId, askId);
     if (!row) {
       return;
     }
-    const result = this.approvalStore.decide(orgId, {
+    const result = await this.approvalStore.decide(orgId, {
       approvalId: row.id,
       decision: 'deny',
       surface: 'web',
     });
     if (result.winner) {
-      const decided = this.approvalStore.get(orgId, row.id) ?? row;
+      const decided = (await this.approvalStore.get(orgId, row.id)) ?? row;
       this.approvalEvents.emit(orgId, { type: 'decided', approval: decided });
     }
   }
@@ -186,7 +190,7 @@ export class RespondRunUseCase {
     return { thread, rec };
   }
 
-  private persistApprovedRule(runAgentId: string, request: RespondRunRequest): void {
+  private async persistApprovedRule(runAgentId: string, request: RespondRunRequest): Promise<void> {
     const payload = request.body.payload;
     if (!isRecord(payload)) {
       return;
@@ -202,7 +206,11 @@ export class RespondRunUseCase {
       return;
     }
     const orgId = request.orgId;
-    const row = this.approvalStore.getByRunInterrupt(orgId, request.runId, request.body.askId);
+    const row = await this.approvalStore.getByRunInterrupt(
+      orgId,
+      request.runId,
+      request.body.askId,
+    );
     const deps = {
       orgId,
       agents: this.agents,

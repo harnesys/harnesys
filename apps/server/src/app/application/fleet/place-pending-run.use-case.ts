@@ -157,7 +157,7 @@ export class PlacePendingRunUseCase {
     const sourceId = legacy.sourceId ?? input.pending.payload.sourceId;
     const worktreeId = legacy.worktreeId ?? input.pending.payload.worktreeId;
     const thread = await this.threads.findById(input.orgId, input.pending.threadId);
-    const modeShellSpec = modeShellSpecOf(
+    const modeShellSpec = await modeShellSpecOf(
       this.modes,
       input.orgId,
       input.pending.payload.mode ?? (thread ? runModeOf(thread) : undefined),

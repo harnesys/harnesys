@@ -51,7 +51,7 @@ export class ApprovalsHostService implements HostServiceModule {
       ...(params.context.tool === undefined ? {} : { tool: params.context.tool }),
       ...(params.context.note === undefined ? {} : { note: params.context.note }),
     };
-    const record = this.store.request(ctx.orgId, {
+    const record = await this.store.request(ctx.orgId, {
       runId: crypto.randomUUID(),
       agentId: params.agentId,
       threadId: params.threadId ?? null,

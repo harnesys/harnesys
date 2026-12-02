@@ -18,8 +18,8 @@ export interface UpdateModePresetRequest {
 export class UpdateModePresetUseCase {
   constructor(private readonly presets: ModePresetRegistryPort) {}
 
-  execute(request: UpdateModePresetRequest): ModePresetPublic {
-    const current = this.presets.findById(request.orgId, request.id);
+  async execute(request: UpdateModePresetRequest): Promise<ModePresetPublic> {
+    const current = await this.presets.findById(request.orgId, request.id);
     if (!current) {
       throw new ModePresetNotFoundException(request.id);
     }
@@ -66,6 +66,6 @@ export class UpdateModePresetUseCase {
     if (body.installedByDefault !== undefined) {
       patch.installedByDefault = body.installedByDefault;
     }
-    return toModePresetPublic(this.presets.update(request.orgId, request.id, patch));
+    return toModePresetPublic(await this.presets.update(request.orgId, request.id, patch));
   }
 }

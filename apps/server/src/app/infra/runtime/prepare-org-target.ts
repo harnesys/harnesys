@@ -1,28 +1,13 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RunEnvironment } from '@harnesys/contracts';
-import { type AgentMode, DEFAULT_MODE_ID } from '@harnesys/studio-shared';
-import type {
-  AgentDefinition,
-  CapabilityScope,
-  ModeCapabilityFields,
-  PackAssignment,
-  PermissionMap,
-  RunTarget,
-} from 'harnesys';
-import { intersectPermissions } from 'harnesys';
+import type { CapabilityScope, RunTarget } from 'harnesys';
 import { runModeOf } from '../../application/threads/thread.helpers.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
-import type { ModePresetRecord } from '../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
-import {
-  mergeShellAssignment,
-  rawShellAssignment,
-  shellSpecBaseOf,
-} from '../../domain/mode-presets/preset-shell-merge.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
@@ -41,15 +26,15 @@ import {
   type PrimarySourceRef,
   threadRuntimeContextOf,
 } from '../../domain/thread/thread-runtime-context.ts';
-import {
-  type AgentModelLookup,
-  modeByIdOf,
-  modesFromConfig,
-  permissionsFromConfig,
-  toAgentDefinition,
-} from './agent-definition.mapper.ts';
+import { toAgentDefinition } from './agent-definition.mapper.ts';
 import { resolveContextFiles } from './context-files-note.ts';
 import { groupChannelFacts, groupChannelPrompt } from './group-note.ts';
+import {
+  presetLookup,
+  runAgentDef,
+  runModeCapability,
+  runPermissions,
+} from './prepare-org-target.presets.ts';
 import { isDirectory, resolveAgentAndModel } from './prepare-org-target-parts.ts';
 import { type TargetCache, targetCacheKey } from './target-cache.ts';
 
@@ -179,11 +164,12 @@ export async function prepareTarget(
   const channelFacts = channelFactsOf(thread, options?.groupHistory);
   const context = resolveContextFiles(thread.policy, primary.primaryDirectory);
   const modeId = options?.mode ?? runModeOf(thread);
+  const presetOf = presetLookup(deps);
   return {
     agent,
-    agentDef: runAgentDef(deps, agent, modeId, { model, provider }),
-    mode: runModeCapability(deps, agent, modeId),
-    permissions: runPermissions(deps, agent, modeId),
+    agentDef: await runAgentDef(agent, modeId, { model, provider }, presetOf),
+    mode: await runModeCapability(agent, modeId, presetOf),
+    permissions: await runPermissions(agent, modeId, presetOf),
     paths,
     threadDir,
     thread: { id: thread.id, kind: thread.kind },
@@ -234,117 +220,4 @@ function primarySourceRefOf(
     name: record?.name ?? sourceId,
     kind: record?.vcs != null ? 'git' : 'folder',
   };
-}
-
-function runAgentDef(
-  deps: PrepareOrgTargetDeps,
-  agent: AgentRecord,
-  modeId: string | undefined,
-  lookup: AgentModelLookup,
-): AgentDefinition {
-  const agentDef = toAgentDefinition(agent, lookup);
-  const preset = presetOf(deps, modeId);
-  if (preset) {
-    mergePresetShell(agentDef, agent.config, preset);
-  }
-  return agentDef;
-}
-
-function presetOf(
-  deps: PrepareOrgTargetDeps,
-  modeId: string | undefined,
-): ModePresetRecord | undefined {
-  if (!modeId) {
-    return undefined;
-  }
-  return deps.modes.findById(deps.orgId, modeId);
-}
-
-function runModeCapability(
-  deps: PrepareOrgTargetDeps,
-  agent: AgentRecord,
-  modeId: string | undefined,
-): ModeCapabilityFields | undefined {
-  const effective = modeId ?? agent.defaultModeId ?? undefined;
-  if (effective === undefined || effective === DEFAULT_MODE_ID) {
-    return undefined;
-  }
-  const local = modeByIdOf(modesFromConfig(agent.config), effective);
-  if (local !== undefined) {
-    return capabilityFieldsOf(local);
-  }
-  const preset = deps.modes.findById(deps.orgId, effective);
-  if (preset === undefined) {
-    return undefined;
-  }
-  return capabilityFieldsOf({
-    id: preset.id,
-    name: preset.name,
-    packs: preset.packs,
-    disabledTools: preset.disabledTools,
-    exposure: preset.exposure,
-  });
-}
-
-function capabilityFieldsOf(mode: AgentMode): ModeCapabilityFields {
-  const packs: Record<string, PackAssignment> = {};
-  for (const [name, assignment] of Object.entries(mode.packs ?? {})) {
-    if (assignment !== null && assignment !== false) {
-      packs[name] = assignment;
-    }
-  }
-  return {
-    id: mode.id,
-    packs,
-    ...(mode.disabledTools?.length ? { disabledTools: mode.disabledTools } : {}),
-    ...(mode.exposure !== undefined && Object.keys(mode.exposure).length > 0
-      ? { exposure: mode.exposure }
-      : {}),
-  };
-}
-
-function runPermissions(
-  deps: PrepareOrgTargetDeps,
-  agent: AgentRecord,
-  modeId: string | undefined,
-): PermissionMap {
-  const agentPermissions = permissionsFromConfig(agent.config) ?? {};
-  const preset = presetOf(deps, modeId);
-  if (!preset) {
-    return agentPermissions;
-  }
-  return intersectPermissions(agentPermissions, modePermissionsOf(preset));
-}
-
-function modePermissionsOf(preset: ModePresetRecord): PermissionMap {
-  const permissions: PermissionMap = {};
-  for (const [op, gate] of Object.entries(preset.permissions)) {
-    if (gate !== undefined) {
-      permissions[op] = gate;
-    }
-  }
-  return permissions;
-}
-
-function mergePresetShell(
-  agentDef: AgentDefinition,
-  config: Record<string, unknown>,
-  preset: ModePresetRecord,
-): void {
-  const presetShell = preset.packs.shell;
-  if (presetShell === undefined || presetShell === null || presetShell === false) {
-    return;
-  }
-  const rawAgent = rawShellAssignment(config);
-  if (rawAgent === false) {
-    return;
-  }
-  const assignments = agentDef.packs;
-  if (!assignments) {
-    return;
-  }
-  (assignments as Record<string, unknown>).shell = mergeShellAssignment(
-    rawAgent,
-    shellSpecBaseOf(presetShell),
-  );
 }

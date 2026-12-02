@@ -74,7 +74,6 @@ function fullDeps(): WireOrgPacksDeps {
     persistence: new SqlitePersistenceProvider({} as HostFsLayoutPort),
     knowledge: { search: new FakeKnowledgeSearch(), store: new FakeKnowledgeStore(), sources },
     sources,
-    planDb: memoryDb(),
     memoryDb: memoryDb(),
     dashboards: {} as OrgDashboardsDeps,
   };

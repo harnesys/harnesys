@@ -47,17 +47,17 @@ const FILE_TOOL_ACTIONS: Readonly<Record<string, FileAction>> = {
   move_file: 'edit',
 };
 
-export function observeParks(
+export function observedParks(
   threadId: string,
   runId: string,
   events: SessionEvent[],
-  onPark: (park: ObservedPark) => void,
-): void {
+): ObservedPark[] {
+  const parks: ObservedPark[] = [];
   for (const event of events) {
     if (event.type !== 'ask' || !APPROVAL_PARK_SOURCE_SET.has(event.source)) {
       continue;
     }
-    const park: ObservedPark = {
+    parks.push({
       runId,
       threadId,
       askId: event.askId,
@@ -65,9 +65,9 @@ export function observeParks(
       ...(event.prompt === undefined ? {} : { prompt: event.prompt }),
       ...(event.budget === undefined ? {} : { budget: event.budget }),
       ...(event.tool === undefined ? {} : { tool: event.tool }),
-    };
-    queueMicrotask(() => onPark(park));
+    });
   }
+  return parks;
 }
 
 export function approvalRequestForPark(

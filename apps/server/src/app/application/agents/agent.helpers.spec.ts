@@ -13,11 +13,11 @@ class FakeModePresets extends ModePresetRegistryPort {
     super();
   }
 
-  list(): ModePresetRecord[] {
+  async list(): Promise<ModePresetRecord[]> {
     return [];
   }
 
-  findById(_orgId: string, id: string): ModePresetRecord | undefined {
+  async findById(_orgId: string, id: string): Promise<ModePresetRecord | undefined> {
     return this.ids.includes(id)
       ? ({
           orgId: _orgId,
@@ -36,32 +36,34 @@ class FakeModePresets extends ModePresetRegistryPort {
       : undefined;
   }
 
-  insert(_rec: ModePresetInsert): ModePresetRecord {
+  async insert(_rec: ModePresetInsert): Promise<ModePresetRecord> {
     throw new Error('not implemented');
   }
 
-  update(_orgId: string, _id: string, _patch: ModePresetPatch): ModePresetRecord {
+  async update(_orgId: string, _id: string, _patch: ModePresetPatch): Promise<ModePresetRecord> {
     throw new Error('not implemented');
   }
 
-  delete(): void {}
-  ensureSeeded(): void {}
+  async delete(): Promise<void> {}
+  async ensureSeeded(): Promise<void> {}
 }
 
 describe('validateDefaultModeId', () => {
   const orgId = crypto.randomUUID();
   const presets = new FakeModePresets(['ask', 'auto']);
 
-  test('allows null and default', () => {
-    expect(() => validateDefaultModeId(presets, orgId, null)).not.toThrow();
-    expect(() => validateDefaultModeId(presets, orgId, 'default')).not.toThrow();
+  test('allows null and default', async () => {
+    await expect(validateDefaultModeId(presets, orgId, null)).resolves.toBeUndefined();
+    await expect(validateDefaultModeId(presets, orgId, 'default')).resolves.toBeUndefined();
   });
 
-  test('allows known preset id', () => {
-    expect(() => validateDefaultModeId(presets, orgId, 'ask')).not.toThrow();
+  test('allows known preset id', async () => {
+    await expect(validateDefaultModeId(presets, orgId, 'ask')).resolves.toBeUndefined();
   });
 
-  test('rejects unknown preset id', () => {
-    expect(() => validateDefaultModeId(presets, orgId, 'nope')).toThrow(AgentValidationException);
+  test('rejects unknown preset id', async () => {
+    await expect(validateDefaultModeId(presets, orgId, 'nope')).rejects.toThrow(
+      AgentValidationException,
+    );
   });
 });

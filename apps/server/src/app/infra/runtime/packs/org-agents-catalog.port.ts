@@ -142,11 +142,11 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     if (!agent) {
       throw new Error(`agent "${id}" not found`);
     }
-    const next = this.buildPatch(agent, patch);
+    const next = await this.buildPatch(agent, patch);
     this.deps.agents.update(scope.orgId, id, next);
   }
 
-  private buildPatch(agent: AgentRecord, patch: AgentCatalogPatch): AgentPatch {
+  private async buildPatch(agent: AgentRecord, patch: AgentCatalogPatch): Promise<AgentPatch> {
     const next: AgentPatch & { config?: Record<string, unknown> } = {};
     if (patch.name !== undefined) {
       const name = patch.name.trim();
@@ -179,7 +179,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     if (config !== undefined) {
       next.config = config;
     }
-    this.assignRegistryValidated(patch, next);
+    await this.assignRegistryValidated(patch, next);
     return next;
   }
 
@@ -225,7 +225,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     return config;
   }
 
-  private assignRegistryValidated(patch: AgentCatalogPatch, next: AgentPatch): void {
+  private async assignRegistryValidated(patch: AgentCatalogPatch, next: AgentPatch): Promise<void> {
     if (patch.budgetUsdDaily !== undefined) {
       next.budgetUsdDaily = patch.budgetUsdDaily;
     }
@@ -264,7 +264,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       if (!this.deps.modes) {
         throw new Error('mode presets are not available in this host');
       }
-      validateDefaultModeId(this.deps.modes, this.deps.orgId, patch.defaultModeId);
+      await validateDefaultModeId(this.deps.modes, this.deps.orgId, patch.defaultModeId);
       next.defaultModeId = patch.defaultModeId;
     }
   }

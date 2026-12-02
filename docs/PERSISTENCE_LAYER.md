@@ -5,7 +5,7 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 (section 11.8), threads phase 1 (section 11.9), threads phase 2b (section 11.10), threads phase 3a
 (section 11.11), threads phase 3b (section 11.12), P3c3a (section 11.13), P4 secrets
 (section 11.14), P4 usage and notifications (section 11.15), P4 one Kysely identity store
-(section 11.18), E1 provider selection (section 11.21), E2 SQLite domain gates
+(section 11.18), P4 plans, approvals and mode presets (section 11.24), E1 provider selection (section 11.21), E2 SQLite domain gates
 (section 11.22), E3 the Postgres scale bench (section 11.23), and P3b dialect-aware transaction
 ownership (section 11.23) are implemented on this branch, including the Postgres identity schema and
 `openIdentity`. P4, P5, P6, and later are proposals.
@@ -759,8 +759,6 @@ Debt found while migrating, to close by P4:
 | Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
 | The worker-claim guard keeps a Drizzle parity oracle after orphan recovery moved to the Kysely form; the oracle retires with the Drizzle parity suite | `worker-claims.ts`, `kysely-parity.fixture.ts` | P4 |
 | Source-materialization roots are read twice: the async thread repository uses the Kysely query, `AgentRegistryAdapter` still reads the same rows through Drizzle because its port is synchronous | `infra/persistence/source-roots.query.ts`, `infra/org-sqlite/source-roots.query.ts`, `infra/agent/agent-registry.adapter.ts` | agent-registry async slice |
-| Plan endpoints still use Drizzle on the SQLite session: `get-thread-plan.use-case.ts` and `delete-thread-plan.use-case.ts` in the application layer, `org-plan.port.ts` in the runtime packs | `application/threads`, `infra/runtime/packs/org-plan.port.ts` | P4 |
-| Agent mention detection still reads `run_events` and `runs` through Drizzle on the SQLite session; the reads now filter `org_id` | `infra/runtime/group-mentions.ts` | P4 |
 | Postgres `thread_log_deletions.org_id` and `thread_message_queue.org_id` have no column default while the SQLite DDL adds `DEFAULT ''`; every adapter supplies the scope, so the difference is accepted instead of changing applied migrations | `postgres-migrations.ts` | accepted |
 | SQLite `secrets` keeps the `key` primary key after the org_id migration while Postgres uses `(org_id, key)`; each SQLite file is single-org and every adapter statement filters `org_id` | `org-sql-secrets.ts`, `postgres-migrations.ts` | accepted |
 | `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources` | `postgres-migrations.ts` | agent-registry async slice |
@@ -1881,3 +1879,65 @@ Expected cost: the import is I/O bound and runs once for one org; seconds for a 
 and the app keeps running. Postgres and the app share the compose network, so no firewall change is
 needed.
 
+
+### 11.24 P4.2e: plans, approvals, mode presets, group mentions
+
+`ThreadPlanStorePort` (`domain/threads`) owns `thread_plans` persistence for both the plan use cases
+and the runtime `OrgPlanPort`. `ThreadPlanStoreAdapter` opens the org through `PersistenceProvider`;
+reads use `kyselyExecutorFor`, writes use `transactionExecutorOf(orgId) ?? session.kysely`, and every
+statement filters or supplies `org_id`. `save` is one upsert: `(org_id, thread_id)` on Postgres and
+`thread_id` on SQLite, where each org file keeps the thread-only unique index. `get` and `delete`
+return the row they changed, so the deleted event fires only for a real row. `GetThreadPlanUseCase`
+and `DeleteThreadPlanUseCase` inject the domain port instead of importing `withOrgSqlite`, and their
+Biome exception entries are gone. `OrgPlanPort` keeps the `PlanPort` semantics (draft/in-progress/
+completed derivation, unknown-item rejection before a write, saved/deleted events) on top of the
+store and no longer holds a Drizzle handle; the plan pack registers when the persistence provider is
+present, in the org runtime and the placed worker.
+
+`ApprovalStorePort` (9 methods) is async. `ApprovalStoreAdapter` opens the org through
+`PersistenceProvider`, reads through `kyselyExecutorFor`, and writes through
+`transactionExecutorOf(orgId) ?? session.kysely`. Every statement filters or supplies `org_id`; the
+old file-scoped primary key becomes `(org_id, id)` on Postgres. `request` runs its dedupe, supersede,
+and insert in one `OrgTransactionPort` unit and takes `pg_advisory_xact_lock` on `(org, run)` on
+Postgres, so a concurrent park request cannot leave two pending rows. `decide` reads the row and
+writes with `WHERE status = 'pending' RETURNING id`; the loser re-reads the winning status instead of
+overwriting it. `markRunCancelled`, `markResumeApplied`, and `markResumeCancelled` stay single
+conditional updates; `decision_seq` is incremented in SQL. `approval-reconcile.ts` reads parked runs
+and their last ask through Kysely, awaits the approval port, and keeps the same restore/terminal-
+discard order and best-effort logging. Park approvals requested from `appendWithinTx` and run-cancel
+rows written from the run observer are awaited inside the run unit (the observer type now accepts a
+promise), so a decision cannot be recorded after a terminal run event that already committed.
+`approval-resume-sweep.ts` and `ingest-run-event.use-case.ts` await the same port; the sweep's run
+status checks moved to Kysely in `run-row-queries.ts`. Approval, mode-preset, manager, fleet, addon
+transport, and agent call sites await their ports.
+
+`ModePresetRegistryPort` (6 methods) is async. `ModePresetRegistryAdapter` opens the org through
+`PersistenceProvider`; `list`/`findById` ensure the builtin seed first, the seed is one
+`INSERT ... ON CONFLICT DO NOTHING` per preset, `insert` is one returning insert, `update` is one
+update of the supplied fields with `RETURNING`, and `delete` is one returning delete. Unique
+violations map through `isUniqueViolation`, which now also recognizes SQLite primary-key conflicts.
+Agent create/update, catalog patch, target preparation (one memoized preset lookup per target),
+shell-spec resolution, fleet placement, and remote issue runs await the port; `DEFAULT_MODE_ID` still
+skips the registry. The unused `assertValidModePreset` helper was deleted.
+
+`handleAgentMentions` reads the sender run, the last human thread seq, and each candidate's
+`run.started` rows through `kyselyExecutorFor`; it awaits thread members, pending queue targets, and
+turn checks before selecting one target, then enqueues through the existing queue store. The agent
+registry lookup remains synchronous because that port is owned by the agents stream; it is the only
+non-awaited call left in this path.
+
+Migration `0016_plans_approvals_mode_presets` adds `approvals` (`(org_id, id)` primary key, partial
+unique `(org_id, run_id, interrupt_id) WHERE status <> 'superseded'`, `(org_id, status)` index) and
+`mode_presets` (`(org_id, id)` primary key, unique `(org_id, name)`) with the SQLite columns and
+defaults; `thread_plans` stays in `0005`/`0007` and is reused. SQLite gains the same columns and
+indexes from `CREATE_APPROVALS_SQL` and the idempotent open-time `migrateApprovalsOrgId` (add
+`org_id`, backfill the opening org, replace both indexes). `OrgDB` owns `approvals` and
+`mode_presets`; the Drizzle `approvals` and `mode-presets` schema files are gone.
+
+Tests: `approval-store.adapter.spec.ts` (dedupe, supersede, conditional decide, two concurrent
+resolvers, resume transitions, cancellation), `mode-preset-registry.adapter.spec.ts` (seed, CRUD,
+conflict), `org-plan.port.spec.ts` (upsert, batch updates, unknown ids, delete, org isolation),
+`approval-reconcile.spec.ts` (restore + terminal discard + reap guard), `group-mentions.spec.ts`
+(real SQLite queue write with fake async ports), and `approvals-org-id-migration.spec.ts`. The
+Postgres integration spec reruns plans, approvals, mode presets, concurrent resolve, and cross-org
+isolation against the dev database when `DATABASE_URL` is set.

@@ -13,14 +13,14 @@ export interface CreateModePresetRequest {
 export class CreateModePresetUseCase {
   constructor(private readonly presets: ModePresetRegistryPort) {}
 
-  execute(request: CreateModePresetRequest): ModePresetPublic {
-    if (this.presets.findById(request.orgId, request.body.id)) {
+  async execute(request: CreateModePresetRequest): Promise<ModePresetPublic> {
+    if (await this.presets.findById(request.orgId, request.body.id)) {
       throw new ModePresetConflictException('mode preset id taken');
     }
     const now = new Date().toISOString();
     const body = request.body;
     return toModePresetPublic(
-      this.presets.insert({
+      await this.presets.insert({
         orgId: request.orgId,
         id: body.id,
         name: body.name,

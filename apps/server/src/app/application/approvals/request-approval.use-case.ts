@@ -21,9 +21,9 @@ export class RequestApprovalUseCase {
     private readonly events: ApprovalEventsPort,
   ) {}
 
-  execute(request: RequestApprovalRequest): ApprovalPublic {
+  async execute(request: RequestApprovalRequest): Promise<ApprovalPublic> {
     const context = contextFromBody(request.body.context);
-    const { id } = this.store.request(request.orgId, {
+    const { id } = await this.store.request(request.orgId, {
       runId: request.body.runId,
       agentId: request.body.agentId,
       threadId: request.body.threadId ?? null,
@@ -33,7 +33,7 @@ export class RequestApprovalUseCase {
       options: request.body.options,
       context,
     });
-    const row = this.store.get(request.orgId, id);
+    const row = await this.store.get(request.orgId, id);
     if (!row) {
       throw new Error(`approval insert missing: ${id}`);
     }

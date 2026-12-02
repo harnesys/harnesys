@@ -24,7 +24,7 @@ export class CreateAgentFromPresetUseCase {
     const preset = await this.loadPreset(request.body.presetId);
 
     const parentId = request.body.parentId ?? null;
-    return this.createAgent.execute({
+    return await this.createAgent.execute({
       orgId: request.orgId,
       body: this.buildBody(request.orgId, preset, parentId, request.body),
     });

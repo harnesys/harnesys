@@ -30,7 +30,7 @@ export class ApprovalsController {
   list(
     @Param('orgId') orgId: string,
     @Query(ListApprovalsQuerySchema) query: ListApprovalsQuery,
-  ): ListApprovalsResponse {
+  ): Promise<ListApprovalsResponse> {
     return this.listApprovals.execute({ orgId, query });
   }
 
@@ -39,12 +39,15 @@ export class ApprovalsController {
   create(
     @Param('orgId') orgId: string,
     @Body(CreateApprovalBodySchema) body: CreateApprovalBody,
-  ): ApprovalPublic {
+  ): Promise<ApprovalPublic> {
     return this.requestApproval.execute({ orgId, body });
   }
 
   @Get(':approvalId')
-  get(@Param('orgId') orgId: string, @Param('approvalId') approvalId: string): ApprovalPublic {
+  get(
+    @Param('orgId') orgId: string,
+    @Param('approvalId') approvalId: string,
+  ): Promise<ApprovalPublic> {
     return this.getApproval.execute({ orgId, approvalId });
   }
 

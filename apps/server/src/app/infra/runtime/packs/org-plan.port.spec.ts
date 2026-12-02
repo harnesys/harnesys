@@ -1,9 +1,11 @@
-import { Database } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
+import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { CapabilityScope } from 'harnesys';
-import { CREATE_THREAD_PLANS_SQL } from '../../org-sqlite/org-sql.ts';
-import * as schema from '../../org-sqlite/schema/index.ts';
+import { createTestLayout } from '../../issues/board-repository.test-layout.ts';
+import { SqlitePersistenceProvider } from '../../persistence/sqlite/sqlite-persistence-provider.ts';
+import { ThreadPlanStoreAdapter } from '../../thread/thread-plan-store.adapter.ts';
 import { OrgPlanPort } from './org-plan.port.ts';
 
 const SCOPE: CapabilityScope = {
@@ -13,174 +15,155 @@ const SCOPE: CapabilityScope = {
   sourceIds: [],
 };
 
+const home = mkdtempSync(join(tmpdir(), 'harnesys-plans-'));
+const provider = new SqlitePersistenceProvider(createTestLayout(home));
+
 function setup(scope: CapabilityScope = SCOPE) {
-  const sqlite = new Database(':memory:');
-  sqlite.exec(CREATE_THREAD_PLANS_SQL);
-  const db = drizzle(sqlite, { schema });
-  const port = new OrgPlanPort(db);
-  return { port, scope, close: () => sqlite.close() };
+  const port = new OrgPlanPort(new ThreadPlanStoreAdapter(provider));
+  return { port, scope };
 }
+
+afterAll(() => {
+  rmSync(home, { recursive: true, force: true });
+});
 
 describe('OrgPlanPort', () => {
   test('get returns null when no plan exists', async () => {
-    const { port, scope, close } = setup();
-    try {
-      await expect(port.get(scope)).resolves.toBeNull();
-    } finally {
-      close();
-    }
+    const { port, scope } = setup();
+    await expect(port.get(scope)).resolves.toBeNull();
   });
 
   test('save roundtrips through get', async () => {
-    const { port, scope, close } = setup();
-    try {
-      const saved = await port.save(scope, {
-        overview: 'ship the feature',
-        items: [
-          { title: 'design', description: 'write the design' },
-          { title: 'build', description: 'implement it', subagentRole: 'coder' },
-        ],
-      });
-      expect(saved.id).not.toBe('');
-      expect(saved.status).toBe('draft');
-      expect(saved.overview).toBe('ship the feature');
-      expect(saved.items.map((item) => item.order)).toEqual([0, 1]);
-      expect(saved.items.map((item) => item.status)).toEqual(['pending', 'pending']);
-      const loaded = await port.get(scope);
-      expect(loaded).toEqual(saved);
-    } finally {
-      close();
-    }
+    const { port, scope } = setup();
+    const saved = await port.save(scope, {
+      overview: 'ship the feature',
+      items: [
+        { title: 'design', description: 'write the design' },
+        { title: 'build', description: 'implement it', subagentRole: 'coder' },
+      ],
+    });
+    expect(saved.id).not.toBe('');
+    expect(saved.status).toBe('draft');
+    expect(saved.overview).toBe('ship the feature');
+    expect(saved.items.map((item) => item.order)).toEqual([0, 1]);
+    expect(saved.items.map((item) => item.status)).toEqual(['pending', 'pending']);
+    const loaded = await port.get(scope);
+    expect(loaded).toEqual(saved);
   });
 
-  test('save overwrites the thread snapshot', async () => {
-    const { port, scope, close } = setup();
-    try {
-      const first = await port.save(scope, {
-        overview: 'first',
-        items: [{ title: 'one', description: 'first item' }],
-      });
-      const second = await port.save(scope, {
-        overview: 'second',
-        items: [{ title: 'two', description: 'second item' }],
-      });
-      expect(second.id).not.toBe(first.id);
-      const loaded = await port.get(scope);
-      expect(loaded?.id).toBe(second.id);
-      expect(loaded?.overview).toBe('second');
-      expect(loaded?.items.map((item) => item.title)).toEqual(['two']);
-    } finally {
-      close();
-    }
+  test('save overwrites the thread snapshot in one upsert', async () => {
+    const { port, scope } = setup();
+    const first = await port.save(scope, {
+      overview: 'first',
+      items: [{ title: 'one', description: 'first item' }],
+    });
+    const second = await port.save(scope, {
+      overview: 'second',
+      items: [{ title: 'two', description: 'second item' }],
+    });
+    expect(second.id).not.toBe(first.id);
+    const loaded = await port.get(scope);
+    expect(loaded?.id).toBe(second.id);
+    expect(loaded?.overview).toBe('second');
+    expect(loaded?.items.map((item) => item.title)).toEqual(['two']);
   });
 
   test('updateItems without a plan throws', async () => {
-    const { port, scope, close } = setup();
-    try {
-      await expect(
-        Promise.resolve().then(() =>
-          port.updateItems(scope, {
-            planId: 'ghost',
-            updates: [{ itemId: 'ghost', status: 'completed' }],
-          }),
-        ),
-      ).rejects.toThrow();
-    } finally {
-      close();
-    }
+    const { port, scope } = setup();
+    await expect(
+      port.updateItems(scope, {
+        planId: 'ghost',
+        updates: [{ itemId: 'ghost', status: 'completed' }],
+      }),
+    ).rejects.toThrow();
   });
 
   test('updateItems updates status and result note', async () => {
-    const { port, scope, close } = setup();
-    try {
-      const saved = await port.save(scope, {
-        overview: 'work',
-        items: [{ title: 'task', description: 'do it' }],
-      });
-      const itemId = saved.items[0]?.id ?? '';
-      const updated = await port.updateItems(scope, {
-        planId: saved.id,
-        updates: [{ itemId, status: 'in_progress', resultNote: 'started' }],
-      });
-      expect(updated.items[0]?.status).toBe('in_progress');
-      expect(updated.items[0]?.resultNote).toBe('started');
-      expect((await port.get(scope))?.items[0]?.status).toBe('in_progress');
-    } finally {
-      close();
-    }
+    const { port, scope } = setup();
+    const saved = await port.save(scope, {
+      overview: 'work',
+      items: [{ title: 'task', description: 'do it' }],
+    });
+    const itemId = saved.items[0]?.id ?? '';
+    const updated = await port.updateItems(scope, {
+      planId: saved.id,
+      updates: [{ itemId, status: 'in_progress', resultNote: 'started' }],
+    });
+    expect(updated.items[0]?.status).toBe('in_progress');
+    expect(updated.items[0]?.resultNote).toBe('started');
+    expect((await port.get(scope))?.items[0]?.status).toBe('in_progress');
   });
 
   test('updateItems applies a batch and keeps notes of entries without one', async () => {
-    const { port, scope, close } = setup();
-    try {
-      const saved = await port.save(scope, {
-        overview: 'work',
-        items: [
-          { title: 'one', description: 'first item' },
-          { title: 'two', description: 'second item' },
-        ],
-      });
-      const first = saved.items[0]?.id ?? '';
-      const second = saved.items[1]?.id ?? '';
-      await port.updateItems(scope, {
-        planId: saved.id,
-        updates: [{ itemId: first, status: 'completed', resultNote: 'done' }],
-      });
-      const updated = await port.updateItems(scope, {
-        planId: saved.id,
-        updates: [
-          { itemId: first, status: 'completed' },
-          { itemId: second, status: 'failed', resultNote: 'blocked' },
-        ],
-      });
-      expect(updated.items.map((item) => item.status)).toEqual(['completed', 'failed']);
-      expect(updated.items.map((item) => item.resultNote)).toEqual(['done', 'blocked']);
-      expect((await port.get(scope))?.items.map((item) => item.status)).toEqual([
-        'completed',
-        'failed',
-      ]);
-    } finally {
-      close();
-    }
+    const { port, scope } = setup();
+    const saved = await port.save(scope, {
+      overview: 'work',
+      items: [
+        { title: 'one', description: 'first item' },
+        { title: 'two', description: 'second item' },
+      ],
+    });
+    const first = saved.items[0]?.id ?? '';
+    const second = saved.items[1]?.id ?? '';
+    await port.updateItems(scope, {
+      planId: saved.id,
+      updates: [{ itemId: first, status: 'completed', resultNote: 'done' }],
+    });
+    const updated = await port.updateItems(scope, {
+      planId: saved.id,
+      updates: [
+        { itemId: first, status: 'completed' },
+        { itemId: second, status: 'failed', resultNote: 'blocked' },
+      ],
+    });
+    expect(updated.items.map((item) => item.status)).toEqual(['completed', 'failed']);
+    expect(updated.items.map((item) => item.resultNote)).toEqual(['done', 'blocked']);
+    expect((await port.get(scope))?.items.map((item) => item.status)).toEqual([
+      'completed',
+      'failed',
+    ]);
   });
 
   test('updateItems with an unknown id writes nothing', async () => {
-    const { port, scope, close } = setup();
-    try {
-      const saved = await port.save(scope, {
-        overview: 'work',
-        items: [{ title: 'task', description: 'do it' }],
-      });
-      const itemId = saved.items[0]?.id ?? '';
-      await expect(
-        Promise.resolve().then(() =>
-          port.updateItems(scope, {
-            planId: saved.id,
-            updates: [
-              { itemId, status: 'completed' },
-              { itemId: 'ghost', status: 'failed' },
-            ],
-          }),
-        ),
-      ).rejects.toThrow();
-      expect((await port.get(scope))?.items[0]?.status).toBe('pending');
-    } finally {
-      close();
-    }
+    const { port, scope } = setup();
+    const saved = await port.save(scope, {
+      overview: 'work',
+      items: [{ title: 'task', description: 'do it' }],
+    });
+    const itemId = saved.items[0]?.id ?? '';
+    await expect(
+      port.updateItems(scope, {
+        planId: saved.id,
+        updates: [
+          { itemId, status: 'completed' },
+          { itemId: 'ghost', status: 'failed' },
+        ],
+      }),
+    ).rejects.toThrow();
+    expect((await port.get(scope))?.items[0]?.status).toBe('pending');
   });
 
   test('delete removes the plan', async () => {
-    const { port, scope, close } = setup();
-    try {
-      await port.save(scope, {
-        overview: 'work',
-        items: [{ title: 'task', description: 'do it' }],
-      });
-      await expect(port.delete(scope)).resolves.toEqual({ deleted: true });
-      await expect(port.get(scope)).resolves.toBeNull();
-      await expect(port.delete(scope)).resolves.toEqual({ deleted: false });
-    } finally {
-      close();
-    }
+    const { port, scope } = setup();
+    await port.save(scope, {
+      overview: 'work',
+      items: [{ title: 'task', description: 'do it' }],
+    });
+    await expect(port.delete(scope)).resolves.toEqual({ deleted: true });
+    await expect(port.get(scope)).resolves.toBeNull();
+    await expect(port.delete(scope)).resolves.toEqual({ deleted: false });
+  });
+
+  test('two orgs keep separate snapshots', async () => {
+    const orgA: CapabilityScope = { ...SCOPE, orgId: 'org-a', threadId: 'thread-a' };
+    const orgB: CapabilityScope = { ...SCOPE, orgId: 'org-b', threadId: 'thread-b' };
+    const { port } = setup();
+    await port.save(orgA, { overview: 'a', items: [{ title: 'a', description: 'a' }] });
+    await port.save(orgB, { overview: 'b', items: [{ title: 'b', description: 'b' }] });
+    expect((await port.get(orgA))?.overview).toBe('a');
+    expect((await port.get(orgB))?.overview).toBe('b');
+    await port.delete(orgA);
+    expect(await port.get(orgA)).toBeNull();
+    expect((await port.get(orgB))?.overview).toBe('b');
   });
 });

@@ -32,8 +32,7 @@ export class TransportSessionAsk {
     bindings: readonly AddonTransportBindingRow[],
     runId: string,
   ): Promise<void> {
-    const approval = this.approvals
-      .list(orgId)
+    const approval = (await this.approvals.list(orgId))
       .filter((record) => record.runId === runId && record.status === 'pending')
       .slice(0, PENDING_APPROVAL_LIMIT)[0];
     if (approval === undefined) {

@@ -28,6 +28,7 @@ import { SourceLocationPort } from '../../domain/source/source-location.port.ts'
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { toAgentDefinition } from '../runtime/agent-definition.mapper.ts';
 import { composeRunSkills } from '../runtime/compose-run-skills.ts';
 import { type OrgPluginRuntimeSource, type OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
@@ -48,6 +49,7 @@ export interface WorkExecutorDeps {
   sources: SourceRegistryPort;
   sourceLocation: SourceLocationPort;
   layout: HostFsLayoutPort;
+  persistence: PersistenceProvider;
   machineConfig: MachineConfigPort;
   containers: WorkspaceContainerPort;
   logger: Logger;
@@ -103,7 +105,7 @@ export function placedWireDeps(
     providers: deps.providers,
     models: deps.models,
     sources: deps.sources,
-    planDb: db,
+    persistence: deps.persistence,
     memoryDb: db,
     ...packToolsDeps(),
     ...(dashboards === undefined ? {} : { dashboards }),

@@ -88,7 +88,7 @@ export class DecideApprovalUseCase {
   }
 
   async execute(request: DecideApprovalRequest): Promise<DecideApprovalResponse> {
-    const row = this.store.get(request.orgId, request.approvalId);
+    const row = await this.store.get(request.orgId, request.approvalId);
     if (!row) {
       throw new ApprovalNotFoundException(request.approvalId);
     }
@@ -105,7 +105,7 @@ export class DecideApprovalUseCase {
       ...(extend === undefined ? {} : { extend }),
       ...(scope === undefined ? {} : { scope }),
     };
-    const result = this.store.decide(request.orgId, {
+    const result = await this.store.decide(request.orgId, {
       approvalId: request.approvalId,
       decision,
       surface: request.body.surface,
@@ -115,7 +115,7 @@ export class DecideApprovalUseCase {
     if (!result.winner) {
       return { winner: false, status: result.status, resumed: false, resumeState: 'decided' };
     }
-    const decided = this.store.get(request.orgId, request.approvalId) ?? row;
+    const decided = (await this.store.get(request.orgId, request.approvalId)) ?? row;
     this.persistRule(request.orgId, decided, decision, rule, scope);
     this.events.emit(request.orgId, { type: 'decided', approval: decided });
     const resumeState = await this.resume(request.orgId, {
@@ -206,7 +206,7 @@ export class DecideApprovalUseCase {
           resumePayloadOf(plan.decision, plan.extend, plan.scope),
         );
       }
-      this.store.markResumeApplied(orgId, row.id);
+      await this.store.markResumeApplied(orgId, row.id);
       return 'applied';
     } catch (err) {
       const code = (err as { code?: string }).code ?? 'unknown';

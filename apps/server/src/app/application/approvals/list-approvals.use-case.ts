@@ -12,8 +12,8 @@ export interface ListApprovalsRequest {
 export class ListApprovalsUseCase {
   constructor(private readonly store: ApprovalStorePort) {}
 
-  execute(request: ListApprovalsRequest): ListApprovalsResponse {
-    const items = this.store.list(request.orgId, {
+  async execute(request: ListApprovalsRequest): Promise<ListApprovalsResponse> {
+    const items = await this.store.list(request.orgId, {
       status: request.query?.status,
       limit: request.query?.limit,
     });

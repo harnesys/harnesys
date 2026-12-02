@@ -10,6 +10,7 @@ import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.p
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { TriggerWorkspacePort } from '../../domain/thread/trigger-workspace.port.ts';
+import { ThreadPlanStorePort } from '../../domain/threads/thread-plan-store.port.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { AttachmentRepositoryAdapter } from './attachment-repository.adapter.ts';
 import { AttachmentStorageAdapter } from './attachment-storage.adapter.ts';
@@ -19,6 +20,7 @@ import { ThreadEventsAdapter } from './thread-events.adapter.ts';
 import { ThreadExportReaderAdapter } from './thread-export-reader.adapter.ts';
 import { ThreadHistoryPageAdapter } from './thread-history-page.adapter.ts';
 import { ThreadParticipantRepositoryAdapter } from './thread-participant-repository.adapter.ts';
+import { ThreadPlanStoreAdapter } from './thread-plan-store.adapter.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
 import { TriggerWorkspaceAdapter } from './trigger-workspace.adapter.ts';
 
@@ -34,6 +36,7 @@ import { TriggerWorkspaceAdapter } from './trigger-workspace.adapter.ts';
     { provide: ThreadEventsPort, useClass: ThreadEventsAdapter },
     { provide: ThreadExportReaderPort, useClass: ThreadExportReaderAdapter },
     { provide: ThreadHistoryPagePort, useClass: ThreadHistoryPageAdapter },
+    { provide: ThreadPlanStorePort, useClass: ThreadPlanStoreAdapter },
     { provide: TriggerWorkspacePort, useClass: TriggerWorkspaceAdapter },
     { provide: RunCwdResolverPort, useClass: RunCwdResolverAdapter },
   ],
@@ -46,6 +49,7 @@ import { TriggerWorkspaceAdapter } from './trigger-workspace.adapter.ts';
     ThreadEventsPort,
     ThreadExportReaderPort,
     ThreadHistoryPagePort,
+    ThreadPlanStorePort,
     TriggerWorkspacePort,
     RunCwdResolverPort,
   ],

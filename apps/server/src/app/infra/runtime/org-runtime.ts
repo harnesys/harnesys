@@ -178,7 +178,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   const resumeSweep: ApprovalResumeSweep | undefined =
     deps.approvals && deps.claims && deps.commands
       ? createApprovalResumeSweep({
-          db: session.db,
+          provider: deps.persistence,
           orgId: deps.orgId,
           approvals: deps.approvals,
           claims: deps.claims,

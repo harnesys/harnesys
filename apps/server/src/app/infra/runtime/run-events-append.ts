@@ -43,7 +43,7 @@ export type RunEventObserver = (
   runId: string,
   threadId: string,
   events: SessionEvent[],
-) => void;
+) => void | Promise<void>;
 
 export type RunEventPreparer = (
   db: OrgSqliteDb,

@@ -90,40 +90,40 @@ export function emptyReport(): UsageReport {
 export class FakeApprovals extends ApprovalStorePort {
   pendingCount = 0;
 
-  list(_orgId: string, filter?: ApprovalListFilter): ApprovalRecord[] {
+  async list(_orgId: string, filter?: ApprovalListFilter): Promise<ApprovalRecord[]> {
     if (filter?.status === 'pending') {
       return Array.from({ length: this.pendingCount }, () => ({}) as ApprovalRecord);
     }
     return [];
   }
-  request(): { id: string } {
+  async request(): Promise<{ id: string }> {
     return { id: 'a' };
   }
-  decide(): {
+  async decide(): Promise<{
     winner: boolean;
     status: 'denied' | 'pending' | 'approved' | 'cancelled' | 'superseded';
-  } {
+  }> {
     throw new Error('not implemented');
   }
-  get(): null {
+  async get(): Promise<null> {
     return null;
   }
-  getByRunInterrupt(): null {
+  async getByRunInterrupt(): Promise<null> {
     return null;
   }
-  markRunCancelled(): [] {
+  async markRunCancelled(): Promise<[]> {
     return [];
   }
 
-  listResumable(): [] {
+  async listResumable(): Promise<[]> {
     return [];
   }
 
-  markResumeApplied(): null {
+  async markResumeApplied(): Promise<null> {
     return null;
   }
 
-  markResumeCancelled(): null {
+  async markResumeCancelled(): Promise<null> {
     return null;
   }
 }

@@ -41,7 +41,7 @@ function packDependencySatisfied(packName: string, deps: WireOrgPackFilter): boo
 
 function hasDbDeps(packName: string, deps: WireOrgPackFilter): boolean {
   if (packName === 'plan') {
-    return deps.planDb !== undefined;
+    return deps.persistence !== undefined;
   }
   if (MEMORY_PACK_NAMES.has(packName)) {
     return deps.memoryDb !== undefined;

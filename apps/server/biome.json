@@ -105,8 +105,6 @@
         "src/app/application/integration/**",
         "src/app/application/threads/send-thread-message.use-case.ts",
         "src/app/application/threads/thread-message-queue.use-case.ts",
-        "src/app/application/threads/get-thread-plan.use-case.ts",
-        "src/app/application/threads/delete-thread-plan.use-case.ts",
         "src/app/application/use-cases/memory/**",
         "src/app/application/source/materialize-cloud-source.ts",
         "src/app/application/fleet/execute-worker-org-operation.use-case.ts",

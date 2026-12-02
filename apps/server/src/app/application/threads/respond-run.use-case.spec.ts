@@ -42,7 +42,7 @@ describe('RespondRunUseCase', () => {
       body: { askId: ASK_ID, payload: { approved: true }, clientEventId: 'ev-1' },
     });
 
-    const row = store.get(ORG, APPROVAL_ID);
+    const row = await store.get(ORG, APPROVAL_ID);
     expect(row?.status).toBe('approved');
     expect(events.emitted).toHaveLength(1);
     expect(events.emitted[0]?.type).toBe('decided');
@@ -65,7 +65,7 @@ describe('RespondRunUseCase', () => {
       },
     });
 
-    const row = store.get(ORG, APPROVAL_ID);
+    const row = await store.get(ORG, APPROVAL_ID);
     expect(row?.status).toBe('approved');
     expect(events.emitted).toHaveLength(1);
   });
@@ -83,7 +83,7 @@ describe('RespondRunUseCase', () => {
       body: { askId: ASK_ID, clientEventId: 'ev-3' },
     });
 
-    const row = store.get(ORG, APPROVAL_ID);
+    const row = await store.get(ORG, APPROVAL_ID);
     expect(row?.status).toBe('denied');
     expect(events.emitted).toHaveLength(1);
     expect(events.emitted[0]?.type).toBe('decided');
@@ -108,7 +108,7 @@ describe('RespondRunUseCase', () => {
     const store = new MemoryApprovalStore();
     const events = new MemoryApprovalEvents();
     store.seed(makeApproval());
-    store.decide(ORG, { approvalId: APPROVAL_ID, decision: 'approve', surface: 'telegram' });
+    await store.decide(ORG, { approvalId: APPROVAL_ID, decision: 'approve', surface: 'telegram' });
     const uc = buildUseCase(store, events);
 
     await uc.reject({

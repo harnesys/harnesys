@@ -22,40 +22,43 @@ class RowStoreStub extends ApprovalStorePort {
     super();
   }
 
-  request(): never {
+  async request(): Promise<never> {
     throw new Error('not used');
   }
 
-  decide(_orgId: string, input: { approvalId: string }): { winner: boolean; status: 'denied' } {
+  async decide(
+    _orgId: string,
+    input: { approvalId: string },
+  ): Promise<{ winner: boolean; status: 'denied' }> {
     this.decided.push(input.approvalId);
     return { winner: true, status: 'denied' };
   }
 
-  list(): [] {
+  async list(): Promise<[]> {
     return [];
   }
 
-  get(): ApprovalRecord | null {
+  async get(): Promise<ApprovalRecord | null> {
     return this.row;
   }
 
-  getByRunInterrupt(): null {
+  async getByRunInterrupt(): Promise<null> {
     return null;
   }
 
-  markRunCancelled(): [] {
+  async markRunCancelled(): Promise<[]> {
     return [];
   }
 
-  listResumable(): [] {
+  async listResumable(): Promise<[]> {
     return [];
   }
 
-  markResumeApplied(): null {
+  async markResumeApplied(): Promise<null> {
     return null;
   }
 
-  markResumeCancelled(): null {
+  async markResumeCancelled(): Promise<null> {
     return null;
   }
 }

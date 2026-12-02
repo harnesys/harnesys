@@ -79,7 +79,7 @@ export class IssueRemoteRunUseCase {
   ) {}
 
   async execute(input: IssueRemoteRunInput): Promise<RunAcceptedResponse> {
-    this.validateMode(input.orgId, input.mode);
+    await this.validateMode(input.orgId, input.mode);
     const snapshot = this.buildSnapshot.execute(input.orgId);
     if (!this.snapshotAcks.isReadyForRevision(input.orgId, input.nodeId, snapshot.revision)) {
       return await this.deferUntilSnapshotReady(input, snapshot.revision);
@@ -118,7 +118,7 @@ export class IssueRemoteRunUseCase {
     const leaseEpoch = 1;
     const expiresAt = new Date(Date.now() + WORK_CLAIM_LEASE_SEC * 1000).toISOString();
     const thread = await this.threads.findById(input.orgId, input.threadId);
-    const modeShellSpec = modeShellSpecOf(
+    const modeShellSpec = await modeShellSpecOf(
       this.modes,
       input.orgId,
       input.mode ?? (thread ? runModeOf(thread) : undefined),
@@ -162,11 +162,11 @@ export class IssueRemoteRunUseCase {
     };
   }
 
-  private validateMode(orgId: string, mode: string | undefined): void {
+  private async validateMode(orgId: string, mode: string | undefined): Promise<void> {
     if (!mode || mode === DEFAULT_MODE_ID) {
       return;
     }
-    if (!this.modes.findById(orgId, mode)) {
+    if (!(await this.modes.findById(orgId, mode))) {
       throw new ThreadValidationException(`unsupported mode: ${mode}`);
     }
   }
