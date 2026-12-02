@@ -116,7 +116,9 @@ function handleFrame(input: {
     return;
   }
   if (frame.kind === 'CONNECT') {
-    void handleConnect({ frame, ws, link, hub, fleetEvents, nodes, buildSnapshot });
+    void handleConnect({ frame, ws, link, hub, fleetEvents, nodes, buildSnapshot }).catch(() =>
+      ws.close(1011, 'connect failed'),
+    );
     return;
   }
   if (frame.kind === 'SNAPSHOT_ACK') {
@@ -136,11 +138,19 @@ function handleFrame(input: {
     return;
   }
   if (frame.kind === 'SOURCE_MATERIALIZATION') {
-    void handleSourceMaterialization(frame, ws, link, materializations, materializationEvents);
+    void handleSourceMaterialization(
+      frame,
+      ws,
+      link,
+      materializations,
+      materializationEvents,
+    ).catch(() => ws.close(1011, 'materialization ack failed'));
     return;
   }
   if (frame.kind === 'SOURCE_WORKTREE') {
-    void handleSourceWorktree(frame, ws, link, worktrees);
+    void handleSourceWorktree(frame, ws, link, worktrees).catch(() =>
+      ws.close(1011, 'worktree ack failed'),
+    );
   }
 }
 

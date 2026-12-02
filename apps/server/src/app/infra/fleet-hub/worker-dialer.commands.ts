@@ -101,11 +101,20 @@ export function handleWorkerCommand(input: {
   } else if (isApprovalResumeCommand(frame.command)) {
     input.workExecutor.resumeApproval(frame.command);
   } else if (isSourceMaterializeCommand(frame.command)) {
-    void runSourceMaterialize(input.matDeps, session, frame.command);
+    const command = frame.command;
+    void runSourceMaterialize(input.matDeps, session, command).catch((err: unknown) => {
+      input.log.warn({ err, command: command.type }, 'SOURCE_MATERIALIZE failed');
+    });
   } else if (isSourceAttachCommand(frame.command)) {
-    void runSourceAttach(input.matDeps, session, frame.command);
+    const command = frame.command;
+    void runSourceAttach(input.matDeps, session, command).catch((err: unknown) => {
+      input.log.warn({ err, command: command.type }, 'SOURCE_ATTACH failed');
+    });
   } else if (isSourceRefreshCommand(frame.command)) {
-    void runSourceRefresh(input.matDeps, session, frame.command);
+    const command = frame.command;
+    void runSourceRefresh(input.matDeps, session, command).catch((err: unknown) => {
+      input.log.warn({ err, command: command.type }, 'SOURCE_REFRESH failed');
+    });
   } else if (isSourceWorktreeCreateCommand(frame.command)) {
     void runSourceWorktreeCreate(input.worktreeDeps, session, frame.command);
   } else if (isSourceWorktreeRemoveCommand(frame.command)) {
