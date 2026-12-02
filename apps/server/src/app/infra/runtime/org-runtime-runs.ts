@@ -68,24 +68,42 @@ export async function sendThreadMessage(
   return { runId, threadId: input.threadId, status: 'queued' as const };
 }
 
+const CANCEL_TRANSITION_ATTEMPTS = 3;
+
 export async function cancelThreadRun(deps: RunControlDeps, runId: string): Promise<void> {
-  const rec = await deps.lifecycle.get(runId);
+  let rec = await deps.lifecycle.get(runId);
   if (!rec) {
     throw new ThreadValidationException(`run not found: ${runId}`);
   }
-  if (!RUN_NON_TERMINAL.includes(rec.status)) {
-    return;
-  }
-  deps.abortRun?.(runId);
   const cancelled = {
     type: 'run.cancelled',
     reason: 'run cancelled',
   } as PendingSessionEvent;
-  await deps.lifecycle.transition(runId, rec.leaseEpoch, {
-    from: rec.status,
-    to: 'cancelled',
-    events: [cancelled],
-  });
+  for (let attempt = 0; attempt < CANCEL_TRANSITION_ATTEMPTS; attempt += 1) {
+    if (!RUN_NON_TERMINAL.includes(rec.status)) {
+      return;
+    }
+    deps.abortRun?.(runId);
+    try {
+      await deps.lifecycle.transition(runId, rec.leaseEpoch, {
+        from: rec.status,
+        to: 'cancelled',
+        events: [cancelled],
+      });
+      return;
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      if (code !== 'lease_stale' && code !== 'already_resumed') {
+        throw error;
+      }
+      const fresh = await deps.lifecycle.get(runId);
+      if (!fresh) {
+        throw new ThreadValidationException(`run not found: ${runId}`);
+      }
+      rec = fresh;
+    }
+  }
+  throw new RunConflictException(`run ${runId} changed state while cancelling`, { runId });
 }
 
 export async function retryThreadRun(

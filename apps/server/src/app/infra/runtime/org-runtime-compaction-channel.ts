@@ -18,6 +18,7 @@ import {
   withdrawCompactionRequest,
 } from '../org-sqlite/compaction-request.store.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 export interface CompactionChannel {
   request: (threadId: string, runId: string) => Promise<CompactionRequest | null>;
@@ -111,7 +112,12 @@ export function createCompactionChannel(deps: CompactionChannelDeps): Compaction
     request: async (threadId, runId) => {
       const session = await deps.provider.openOrg(deps.orgId);
       return deps.transactions.runInTransaction(deps.orgId, async () =>
-        takePendingCompactionRequest(session.kysely, deps.orgId, threadId, runId),
+        takePendingCompactionRequest(
+          transactionExecutorOf(deps.orgId) ?? session.kysely,
+          deps.orgId,
+          threadId,
+          runId,
+        ),
       );
     },
     settle,

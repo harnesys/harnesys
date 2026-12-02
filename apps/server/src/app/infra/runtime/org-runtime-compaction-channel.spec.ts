@@ -7,7 +7,6 @@ import type {
   RunRecord,
   SessionEvent,
 } from 'harnesys';
-import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import {
   enqueueCompactionRequest,
   hasPendingCompactionRequest,
@@ -16,6 +15,8 @@ import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import type { OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
+import type { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
 
 const ORG_ID = 'org-1';
@@ -33,7 +34,7 @@ const COMPLETED: CompactionOutcome = {
 interface Harness {
   kysely: ReturnType<typeof createBunSqliteKysely<OrgDB>>;
   provider: PersistenceProvider;
-  transactions: OrgTransactionPort;
+  transactions: OrgTransactionStore;
 }
 
 async function setup(): Promise<Harness> {
@@ -62,10 +63,7 @@ async function setup(): Promise<Harness> {
     dialect: 'sqlite',
     openOrg: async () => session,
   } as PersistenceProvider;
-  const transactions = {
-    runInTransaction: async (_orgId: string, work: () => unknown) => work(),
-    afterCommit: () => {},
-  } as OrgTransactionPort;
+  const transactions = transactionStoreOf(session);
   return { kysely, provider, transactions };
 }
 
@@ -150,6 +148,29 @@ test('a missing run record is treated as terminal and clears the pending request
   expect(await channel.awaitOutcome('req-1')).toEqual({
     compacted: false,
     error: 'run ended before compaction settled',
+  });
+  expect(await hasPendingCompactionRequest(harness.kysely, ORG_ID, THREAD_ID)).toBe(false);
+});
+
+test('request consumes a pending request inside a real transaction without deadlocking', async () => {
+  const harness = await setup();
+  await seedRequest(harness);
+  const channel = channelOf(harness, 'running');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const result = await Promise.race([
+    channel.request(THREAD_ID, 'run-1'),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('compaction request deadlocked')), 2_000);
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+  expect(result).toEqual({
+    requestId: 'req-1',
+    threadId: THREAD_ID,
+    targetRunId: 'run-1',
   });
   expect(await hasPendingCompactionRequest(harness.kysely, ORG_ID, THREAD_ID)).toBe(false);
 });

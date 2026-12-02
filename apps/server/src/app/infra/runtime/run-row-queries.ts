@@ -30,3 +30,32 @@ export async function runAgentIdOf(
     .executeTakeFirst();
   return row?.agent_id ?? undefined;
 }
+
+export async function runAnswerDelivered(
+  provider: PersistenceProvider,
+  orgId: string,
+  runId: string,
+  interruptId: string,
+): Promise<boolean> {
+  const session = await provider.openOrg(orgId);
+  const rows = await kyselyExecutorFor(orgId, session)
+    .selectFrom('run_events')
+    .select('metadata')
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .where('type', '=', 'hitl.answer')
+    .execute();
+  return rows.some((row) => interruptIdOf(row.metadata) === interruptId);
+}
+
+function interruptIdOf(metadata: string | null): string | undefined {
+  if (metadata === null) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(metadata) as { interruptId?: unknown };
+    return typeof parsed.interruptId === 'string' ? parsed.interruptId : undefined;
+  } catch {
+    return undefined;
+  }
+}

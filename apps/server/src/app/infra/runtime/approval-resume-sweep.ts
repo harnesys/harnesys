@@ -7,11 +7,12 @@ import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts'
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { runStatusOf } from './run-row-queries.ts';
+import { runAnswerDelivered, runStatusOf } from './run-row-queries.ts';
 
 const RESUME_AFTER_MS = 10_000;
 const RESUME_LIMIT = 25;
 const REENQUEUE_COOLDOWN_MS = 60_000;
+const LOCAL_RESUME_ATTEMPT_LIMIT = 3;
 
 const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
   'completed',
@@ -38,20 +39,22 @@ export interface ApprovalResumeSweep {
 
 export function createApprovalResumeSweep(deps: ApprovalResumeSweepDeps): ApprovalResumeSweep {
   const enqueuedAt = new Map<string, number>();
+  const failedAttempts = new Map<string, number>();
   return {
-    sweep: () => sweepDecided(deps, enqueuedAt),
+    sweep: () => sweepDecided(deps, enqueuedAt, failedAttempts),
   };
 }
 
 async function sweepDecided(
   deps: ApprovalResumeSweepDeps,
   enqueuedAt: Map<string, number>,
+  failedAttempts: Map<string, number>,
 ): Promise<void> {
   try {
     const cutoff = new Date(Date.now() - RESUME_AFTER_MS).toISOString();
     const decided = await deps.approvals.listResumable(deps.orgId, cutoff, RESUME_LIMIT);
     for (const approval of decided) {
-      await resumeDecided(deps, enqueuedAt, approval);
+      await resumeDecided(deps, enqueuedAt, failedAttempts, approval);
     }
   } catch (error) {
     deps.logger?.warn({ error, orgId: deps.orgId }, 'approval resume sweep failed');
@@ -61,6 +64,7 @@ async function sweepDecided(
 async function resumeDecided(
   deps: ApprovalResumeSweepDeps,
   enqueuedAt: Map<string, number>,
+  failedAttempts: Map<string, number>,
   approval: ApprovalRecord,
 ): Promise<void> {
   const status = await runStatusOf(deps.provider, deps.orgId, approval.runId);
@@ -68,30 +72,51 @@ async function resumeDecided(
     return;
   }
   if (TERMINAL_RUN_STATUSES.has(status)) {
-    await cancelDecided(deps, approval, status);
+    failedAttempts.delete(approval.id);
+    await cancelDecided(deps, approval, `run is ${status}`);
     return;
   }
   const now = new Date().toISOString();
   const claim = await deps.claims.findByRun(deps.orgId, approval.runId);
   if (claim !== null && claim.doneAt === null && claim.leaseUntil > now) {
+    failedAttempts.delete(approval.id);
     await reenqueueResume(deps, enqueuedAt, approval, claim.nodeId);
     return;
   }
-  await respondLocally(deps, approval);
+  if (status === 'running' || status === 'queued') {
+    failedAttempts.delete(approval.id);
+    const delivered = await runAnswerDelivered(
+      deps.provider,
+      deps.orgId,
+      approval.runId,
+      approval.interruptId,
+    );
+    if (delivered) {
+      await markApplied(deps, approval, 'run already recorded the answer');
+      return;
+    }
+    await cancelDecided(
+      deps,
+      approval,
+      `run is ${status} without a delivered answer and has no live executor`,
+    );
+    return;
+  }
+  await respondLocally(deps, failedAttempts, approval);
 }
 
 async function cancelDecided(
   deps: ApprovalResumeSweepDeps,
   approval: ApprovalRecord,
-  status: string,
+  reason: string,
 ): Promise<void> {
   const record = await deps.approvals.markResumeCancelled(deps.orgId, approval.id);
   if (record === null) {
     return;
   }
   deps.logger?.info(
-    { orgId: deps.orgId, runId: approval.runId, approvalId: approval.id, runStatus: status },
-    'approval resume sweep: decided approval on a terminal run was cancelled',
+    { orgId: deps.orgId, runId: approval.runId, approvalId: approval.id, reason },
+    'approval resume sweep: decided approval was cancelled',
   );
   deps.approvalEvents?.emit(deps.orgId, { type: 'cancelled', approval: record });
 }
@@ -139,18 +164,19 @@ async function hasQueuedResume(
 
 async function respondLocally(
   deps: ApprovalResumeSweepDeps,
+  failedAttempts: Map<string, number>,
   approval: ApprovalRecord,
 ): Promise<void> {
   if (approval.threadId === null) {
+    failedAttempts.delete(approval.id);
+    await cancelDecided(deps, approval, 'approval has no thread for a local resume');
     return;
   }
   try {
     const run = await deps.lifecycle.get(approval.runId);
     if (!run?.agentId) {
-      deps.logger?.warn(
-        { orgId: deps.orgId, runId: approval.runId, approvalId: approval.id },
-        'approval resume sweep: run has no agent, decision stays decided',
-      );
+      failedAttempts.delete(approval.id);
+      await cancelDecided(deps, approval, 'run has no agent for a local resume');
       return;
     }
     const session = await deps.sessionFor(approval.threadId, run.agentId);
@@ -164,29 +190,60 @@ async function respondLocally(
         resumePayloadOf(plan.decision, plan.extend, plan.scope),
       );
     }
-    await markApplied(deps, approval);
+    failedAttempts.delete(approval.id);
+    await markApplied(deps, approval, 'local resume accepted the decision');
   } catch (err) {
     const code = (err as { code?: string }).code ?? 'unknown';
     if (code === 'already_resumed') {
-      await markApplied(deps, approval);
-      deps.logger?.info(
-        { orgId: deps.orgId, runId: approval.runId, approvalId: approval.id },
-        'approval resume sweep: interrupt was already resumed elsewhere',
-      );
+      failedAttempts.delete(approval.id);
+      await markApplied(deps, approval, 'interrupt was already resumed elsewhere');
       return;
     }
-    deps.logger?.warn(
-      { err, orgId: deps.orgId, runId: approval.runId, approvalId: approval.id, code },
-      'approval resume sweep: local respond failed, decision stays decided',
-    );
+    await noteLocalFailure(deps, failedAttempts, approval, err, code);
   }
 }
 
-async function markApplied(deps: ApprovalResumeSweepDeps, approval: ApprovalRecord): Promise<void> {
+async function noteLocalFailure(
+  deps: ApprovalResumeSweepDeps,
+  failedAttempts: Map<string, number>,
+  approval: ApprovalRecord,
+  err: unknown,
+  code: string,
+): Promise<void> {
+  const attempts = (failedAttempts.get(approval.id) ?? 0) + 1;
+  if (attempts >= LOCAL_RESUME_ATTEMPT_LIMIT) {
+    failedAttempts.delete(approval.id);
+    deps.logger?.warn(
+      { err, orgId: deps.orgId, runId: approval.runId, approvalId: approval.id, code, attempts },
+      'approval resume sweep: local resume failed repeatedly, cancelling the decision',
+    );
+    await cancelDecided(
+      deps,
+      approval,
+      `local resume failed ${attempts} times (${code}) with no live executor`,
+    );
+    return;
+  }
+  failedAttempts.set(approval.id, attempts);
+  deps.logger?.warn(
+    { err, orgId: deps.orgId, runId: approval.runId, approvalId: approval.id, code, attempts },
+    'approval resume sweep: local respond failed, decision stays decided',
+  );
+}
+
+async function markApplied(
+  deps: ApprovalResumeSweepDeps,
+  approval: ApprovalRecord,
+  reason: string,
+): Promise<void> {
   const record = await deps.approvals.markResumeApplied(deps.orgId, approval.id);
   if (record === null) {
     return;
   }
+  deps.logger?.info(
+    { orgId: deps.orgId, runId: approval.runId, approvalId: approval.id, reason },
+    'approval resume sweep: decided approval was applied',
+  );
   deps.approvalEvents?.emit(deps.orgId, { type: 'decided', approval: record });
 }
 
