@@ -12,7 +12,7 @@ export class TicketKeyStoreAdapter extends TicketKeyStore {
     super();
   }
 
-  get(orgId: string): string | null {
+  async get(orgId: string): Promise<string | null> {
     return withOrgSqlite(this.layout, orgId, (db) => {
       const row = db
         .select()
@@ -23,7 +23,7 @@ export class TicketKeyStoreAdapter extends TicketKeyStore {
     });
   }
 
-  ensure(orgId: string): string {
+  async ensure(orgId: string): Promise<string> {
     return withOrgSqlite(this.layout, orgId, (db) => {
       const existing = db
         .select()
@@ -41,7 +41,7 @@ export class TicketKeyStoreAdapter extends TicketKeyStore {
     });
   }
 
-  rotate(orgId: string): string {
+  async rotate(orgId: string): Promise<string> {
     return withOrgSqlite(this.layout, orgId, (db) => {
       const now = new Date().toISOString();
       const key = mintOpaqueToken();

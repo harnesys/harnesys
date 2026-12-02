@@ -23,7 +23,7 @@ export class RevokeMemberInviteUseCase {
     if (!authorize(input.principal, 'member.invite', { orgId: input.orgId })) {
       throw new ForbiddenException('member.invite capability is required');
     }
-    if (!this.invites.remove(input.orgId, input.inviteId)) {
+    if (!(await this.invites.remove(input.orgId, input.inviteId))) {
       throw new EntityNotFoundException('Invite not found or already accepted');
     }
     const now = input.now ?? new Date().toISOString();

@@ -19,7 +19,7 @@ export class PreviewUserInviteUseCase {
   constructor(private readonly invites: UserInviteStore) {}
 
   async execute(input: PreviewUserInviteInput): Promise<UserInvitePreview> {
-    const invite = this.invites.findByCodeHash(await hashToken(input.code));
+    const invite = await this.invites.findByCodeHash(await hashToken(input.code));
     const nowMs = Date.parse(input.now ?? new Date().toISOString());
     if (!invite || invite.usedAt !== null || Date.parse(invite.expiresAt) <= nowMs) {
       throw new UserInviteInvalidException();

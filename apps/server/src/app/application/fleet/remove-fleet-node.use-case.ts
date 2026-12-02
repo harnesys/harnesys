@@ -71,7 +71,7 @@ export class RemoveFleetNodeUseCase {
       tokenHash: null,
     });
     this.nodes.remove(input.orgId, input.nodeId);
-    this.keys.rotate(input.orgId);
+    await this.keys.rotate(input.orgId);
     this.bumpRevision(input.orgId, input.nodeId);
     this.buildSnapshot.execute(input.orgId);
     this.events.emit(input.orgId);

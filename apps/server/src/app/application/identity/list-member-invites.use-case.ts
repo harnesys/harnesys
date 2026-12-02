@@ -34,13 +34,13 @@ const STATUS_RANK: Record<MemberInviteStatus, number> = {
 export class ListMemberInvitesUseCase {
   constructor(private readonly invites: UserInviteStore) {}
 
-  execute(input: ListMemberInvitesInput): MemberInviteView[] {
+  async execute(input: ListMemberInvitesInput): Promise<MemberInviteView[]> {
     if (!authorize(input.principal, 'member.invite', { orgId: input.orgId })) {
       throw new ForbiddenException('member.invite capability is required');
     }
     const nowMs = Date.parse(input.now ?? new Date().toISOString());
-    return this.invites
-      .listByOrg(input.orgId)
+    const rows = await this.invites.listByOrg(input.orgId);
+    return rows
       .map((row) => ({
         inviteId: row.id,
         code: row.code,

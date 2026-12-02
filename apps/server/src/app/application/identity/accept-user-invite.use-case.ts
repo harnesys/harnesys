@@ -37,7 +37,7 @@ export class AcceptUserInviteUseCase {
   async execute(input: AcceptUserInviteInput): Promise<AcceptedUserInvite> {
     const now = input.now ?? new Date().toISOString();
     const nowMs = Date.parse(now);
-    const invite = this.invites.findByCodeHash(await hashToken(input.code));
+    const invite = await this.invites.findByCodeHash(await hashToken(input.code));
     if (!invite || invite.usedAt !== null || Date.parse(invite.expiresAt) <= nowMs) {
       throw new UserInviteInvalidException();
     }
@@ -48,7 +48,7 @@ export class AcceptUserInviteUseCase {
       capabilities: invite.capabilities,
       updatedAt: now,
     });
-    this.invites.markUsed(invite.id, now);
+    await this.invites.markUsed(invite.id, now);
     await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'anonymous',

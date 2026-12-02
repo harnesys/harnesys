@@ -16,17 +16,17 @@ export class IdentityLinksController {
   ) {}
 
   @Get()
-  list(@SessionPrincipal() principal: Principal): ListIdentityLinksResponse {
-    return this.listLinks.execute({ userId: userOf(principal).userId });
+  async list(@SessionPrincipal() principal: Principal): Promise<ListIdentityLinksResponse> {
+    return await this.listLinks.execute({ userId: userOf(principal).userId });
   }
 
   @Post(':provider/code')
   @HttpCode(201)
-  issueCode(
+  async issueCode(
     @SessionPrincipal() principal: Principal,
     @Param('provider') provider: string,
-  ): IssueIdentityLinkCodeResponse {
-    return this.createCode.execute({
+  ): Promise<IssueIdentityLinkCodeResponse> {
+    return await this.createCode.execute({
       userId: userOf(principal).userId,
       provider: IdentityProviderSchema.parse(provider),
     });
@@ -34,8 +34,11 @@ export class IdentityLinksController {
 
   @Delete(':provider')
   @HttpCode(204)
-  unlink(@SessionPrincipal() principal: Principal, @Param('provider') provider: string): void {
-    this.unlinkIdentity.execute({
+  async unlink(
+    @SessionPrincipal() principal: Principal,
+    @Param('provider') provider: string,
+  ): Promise<void> {
+    await this.unlinkIdentity.execute({
       userId: userOf(principal).userId,
       provider: IdentityProviderSchema.parse(provider),
     });

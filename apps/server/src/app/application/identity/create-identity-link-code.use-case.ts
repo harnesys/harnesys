@@ -12,11 +12,11 @@ export interface CreateIdentityLinkCodeRequest {
 export class CreateIdentityLinkCodeUseCase {
   constructor(private readonly links: IdentityLinkRepository) {}
 
-  execute(request: CreateIdentityLinkCodeRequest): IssueIdentityLinkCodeResponse {
+  async execute(request: CreateIdentityLinkCodeRequest): Promise<IssueIdentityLinkCodeResponse> {
     const { code, hash } = createOneTimeCode();
     const now = Date.now();
     const expiresAt = new Date(now + IDENTITY_LINK_CODE_TTL_MS).toISOString();
-    this.links.issueCode({
+    await this.links.issueCode({
       userId: request.userId,
       provider: request.provider,
       codeHash: hash,

@@ -15,7 +15,7 @@ export class UserInviteRepositoryAdapter extends UserInviteStore {
     super();
   }
 
-  insert(invite: InsertUserInviteInput): void {
+  async insert(invite: InsertUserInviteInput): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.insert(userInvites)
         .values({
@@ -33,20 +33,20 @@ export class UserInviteRepositoryAdapter extends UserInviteStore {
     });
   }
 
-  findByCodeHash(codeHash: string): UserInviteRecord | null {
+  async findByCodeHash(codeHash: string): Promise<UserInviteRecord | null> {
     return withIdentitySqlite(this.layout, (db) => {
       const row = db.select().from(userInvites).where(eq(userInvites.codeHash, codeHash)).get();
       return row ? mapInvite(row) : null;
     });
   }
 
-  markUsed(id: string, usedAt: string): void {
+  async markUsed(id: string, usedAt: string): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.update(userInvites).set({ usedAt }).where(eq(userInvites.id, id)).run();
     });
   }
 
-  listByOrg(orgId: string): UserInviteRecord[] {
+  async listByOrg(orgId: string): Promise<UserInviteRecord[]> {
     return withIdentitySqlite(this.layout, (db) => {
       const rows = db
         .select()
@@ -58,7 +58,7 @@ export class UserInviteRepositoryAdapter extends UserInviteStore {
     });
   }
 
-  remove(orgId: string, inviteId: string): boolean {
+  async remove(orgId: string, inviteId: string): Promise<boolean> {
     return withIdentitySqlite(this.layout, (db) => {
       const removed = db
         .delete(userInvites)

@@ -22,12 +22,12 @@ export class FleetNodesController {
   }
 
   @Post(':nodeId/rotate')
-  rotate(
+  async rotate(
     @OrgIdHeader() orgId: string,
     @Param('nodeId') nodeId: string,
     @SessionPrincipal() principal: Principal,
-  ): RotateNodeTokenResponse {
-    return this.rotateNode.execute({ principal, orgId, nodeId });
+  ): Promise<RotateNodeTokenResponse> {
+    return await this.rotateNode.execute({ principal, orgId, nodeId });
   }
 
   @Delete(':nodeId')

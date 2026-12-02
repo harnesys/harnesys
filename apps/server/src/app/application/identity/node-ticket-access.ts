@@ -42,7 +42,7 @@ export class NodeTicketAccess {
   }): Promise<VerifiedNodeTicket> {
     const nowMs = input.nowMs ?? Date.now();
     const localNodeId = this.machine.get().id;
-    const contexts = this.ticketContexts(input.orgId);
+    const contexts = await this.ticketContexts(input.orgId);
     if (contexts.length === 0) {
       throw new UnauthorizedException('no ticket key for the org on this machine');
     }
@@ -68,17 +68,19 @@ export class NodeTicketAccess {
     this.consumed.consume(verified.orgId, verified.claims.jti, verified.claims.exp);
   }
 
-  private ticketContexts(orgId: string | null): Array<{ orgId: string; key: string }> {
+  private async ticketContexts(
+    orgId: string | null,
+  ): Promise<Array<{ orgId: string; key: string }>> {
     const contexts: Array<{ orgId: string; key: string }> = [];
     if (orgId) {
-      const key = this.ticketKeyFor(orgId);
+      const key = await this.ticketKeyFor(orgId);
       if (key) {
         contexts.push({ orgId, key });
       }
       return contexts;
     }
     for (const entry of this.orgs.list()) {
-      const key = this.ticketKeyFor(entry.orgId);
+      const key = await this.ticketKeyFor(entry.orgId);
       if (key) {
         contexts.push({ orgId: entry.orgId, key });
       }
@@ -86,8 +88,8 @@ export class NodeTicketAccess {
     return contexts;
   }
 
-  private ticketKeyFor(orgId: string): string | null {
+  private async ticketKeyFor(orgId: string): Promise<string | null> {
     const identity = this.identities.read(orgId);
-    return identity?.ticketKey ?? this.keys.get(orgId);
+    return identity?.ticketKey ?? (await this.keys.get(orgId));
   }
 }

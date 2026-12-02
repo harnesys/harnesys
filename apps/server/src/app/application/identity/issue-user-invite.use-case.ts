@@ -40,7 +40,7 @@ export class IssueUserInviteUseCase {
     const now = input.now ?? new Date().toISOString();
     const code = mintOpaqueToken();
     const inviteId = randomUUID();
-    this.invites.insert({
+    await this.invites.insert({
       id: inviteId,
       orgId: input.orgId,
       code,

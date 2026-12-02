@@ -19,7 +19,7 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
     super();
   }
 
-  link(input: LinkIdentityInput): IdentityLinkRecord {
+  async link(input: LinkIdentityInput): Promise<IdentityLinkRecord> {
     return withIdentitySqlite(this.layout, (db) =>
       db.transaction((tx) => {
         const byIdentity = tx
@@ -91,7 +91,10 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
     );
   }
 
-  findByIdentity(provider: string, providerUserId: string): IdentityLinkRecord | null {
+  async findByIdentity(
+    provider: string,
+    providerUserId: string,
+  ): Promise<IdentityLinkRecord | null> {
     return withIdentitySqlite(this.layout, (db) => {
       const row = db
         .select()
@@ -107,7 +110,7 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
     });
   }
 
-  findForUser(userId: string, provider: string): IdentityLinkRecord | null {
+  async findForUser(userId: string, provider: string): Promise<IdentityLinkRecord | null> {
     return withIdentitySqlite(this.layout, (db) => {
       const row = db
         .select()
@@ -118,7 +121,7 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
     });
   }
 
-  listByUser(userId: string): IdentityLinkRecord[] {
+  async listByUser(userId: string): Promise<IdentityLinkRecord[]> {
     return withIdentitySqlite(this.layout, (db) =>
       db
         .select()
@@ -129,7 +132,7 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
     );
   }
 
-  unlink(userId: string, provider: string): void {
+  async unlink(userId: string, provider: string): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.delete(identityLinks)
         .where(and(eq(identityLinks.userId, userId), eq(identityLinks.provider, provider)))
@@ -137,7 +140,7 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
     });
   }
 
-  issueCode(input: IssueIdentityLinkCodeInput): void {
+  async issueCode(input: IssueIdentityLinkCodeInput): Promise<void> {
     withIdentitySqlite(this.layout, (db) => {
       db.transaction((tx) => {
         tx.delete(identityLinkCodes).where(lte(identityLinkCodes.expiresAt, input.at)).run();
@@ -162,7 +165,7 @@ export class IdentityLinkAdapter extends IdentityLinkRepository {
     });
   }
 
-  consumeCode(input: ConsumeIdentityLinkCodeInput): ConsumedIdentityLinkCode | null {
+  async consumeCode(input: ConsumeIdentityLinkCodeInput): Promise<ConsumedIdentityLinkCode | null> {
     return withIdentitySqlite(this.layout, (db) => {
       const row = db
         .delete(identityLinkCodes)

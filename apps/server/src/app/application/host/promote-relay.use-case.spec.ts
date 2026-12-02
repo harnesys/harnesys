@@ -117,13 +117,13 @@ class FakeIdentitySessions extends SessionStore {
 }
 
 class FakeTicketKeys extends TicketKeyStore {
-  get(): string | null {
+  async get(): Promise<string | null> {
     return null;
   }
-  ensure(orgId: string): string {
+  async ensure(orgId: string): Promise<string> {
     return `key:${orgId}`;
   }
-  rotate(orgId: string): string {
+  async rotate(orgId: string): Promise<string> {
     return `rotated:${orgId}`;
   }
 }

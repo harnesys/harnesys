@@ -36,11 +36,16 @@ export interface ConsumedIdentityLinkCode {
 }
 
 export abstract class IdentityLinkRepository {
-  abstract link(input: LinkIdentityInput): IdentityLinkRecord;
-  abstract findByIdentity(provider: string, providerUserId: string): IdentityLinkRecord | null;
-  abstract findForUser(userId: string, provider: string): IdentityLinkRecord | null;
-  abstract listByUser(userId: string): IdentityLinkRecord[];
-  abstract unlink(userId: string, provider: string): void;
-  abstract issueCode(input: IssueIdentityLinkCodeInput): void;
-  abstract consumeCode(input: ConsumeIdentityLinkCodeInput): ConsumedIdentityLinkCode | null;
+  abstract link(input: LinkIdentityInput): Promise<IdentityLinkRecord>;
+  abstract findByIdentity(
+    provider: string,
+    providerUserId: string,
+  ): Promise<IdentityLinkRecord | null>;
+  abstract findForUser(userId: string, provider: string): Promise<IdentityLinkRecord | null>;
+  abstract listByUser(userId: string): Promise<IdentityLinkRecord[]>;
+  abstract unlink(userId: string, provider: string): Promise<void>;
+  abstract issueCode(input: IssueIdentityLinkCodeInput): Promise<void>;
+  abstract consumeCode(
+    input: ConsumeIdentityLinkCodeInput,
+  ): Promise<ConsumedIdentityLinkCode | null>;
 }

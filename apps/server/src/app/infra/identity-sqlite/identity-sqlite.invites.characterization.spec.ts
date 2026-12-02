@@ -24,7 +24,7 @@ afterEach(() => {
   fixture.dispose();
 });
 
-function insertInvite(input: {
+async function insertInvite(input: {
   id: string;
   orgId?: string;
   code: string;
@@ -32,8 +32,8 @@ function insertInvite(input: {
   createdAt: string;
   createdBy?: string;
   expiresAt?: string;
-}): void {
-  invites.insert({
+}): Promise<void> {
+  await invites.insert({
     id: input.id,
     orgId: input.orgId ?? ORG_1,
     code: input.code,
@@ -46,8 +46,8 @@ function insertInvite(input: {
 }
 
 describe('user invites', () => {
-  test('insert roundtrips the exact unused invite record', () => {
-    insertInvite({
+  test('insert roundtrips the exact unused invite record', async () => {
+    await insertInvite({
       id: 'invite-1',
       code: 'code-1',
       capabilities: ['desk.read', 'member.invite'],
@@ -66,28 +66,28 @@ describe('user invites', () => {
       usedAt: null,
       createdBy: USER_A,
     };
-    expect(invites.findByCodeHash('hash-code-1')).toEqual(expected);
-    expect(invites.findByCodeHash('hash-missing')).toBeNull();
+    expect(await invites.findByCodeHash('hash-code-1')).toEqual(expected);
+    expect(await invites.findByCodeHash('hash-missing')).toBeNull();
   });
 
-  test('listByOrg returns newest first, includes used invites and skips other orgs', () => {
-    insertInvite({ id: 'invite-1', code: 'code-1', createdAt: T0 });
-    insertInvite({ id: 'invite-2', code: 'code-2', createdAt: T2 });
-    insertInvite({ id: 'invite-3', orgId: ORG_2, code: 'code-3', createdAt: T1 });
-    invites.markUsed('invite-1', T3);
+  test('listByOrg returns newest first, includes used invites and skips other orgs', async () => {
+    await insertInvite({ id: 'invite-1', code: 'code-1', createdAt: T0 });
+    await insertInvite({ id: 'invite-2', code: 'code-2', createdAt: T2 });
+    await insertInvite({ id: 'invite-3', orgId: ORG_2, code: 'code-3', createdAt: T1 });
+    await invites.markUsed('invite-1', T3);
 
-    const rows = invites.listByOrg(ORG_1);
+    const rows = await invites.listByOrg(ORG_1);
     expect(rows.map((row) => row.id)).toEqual(['invite-2', 'invite-1']);
     expect(rows[1]?.usedAt).toBe(T3);
     expect(rows.every((row) => row.orgId === ORG_1)).toBe(true);
-    expect(invites.listByOrg('org-missing')).toEqual([]);
+    expect(await invites.listByOrg('org-missing')).toEqual([]);
   });
 
-  test('markUsed sets usedAt and leaves the rest of the row untouched', () => {
-    insertInvite({ id: 'invite-1', code: 'code-1', capabilities: ['a', 'b'], createdAt: T0 });
+  test('markUsed sets usedAt and leaves the rest of the row untouched', async () => {
+    await insertInvite({ id: 'invite-1', code: 'code-1', capabilities: ['a', 'b'], createdAt: T0 });
 
-    invites.markUsed('invite-1', T1);
-    expect(invites.findByCodeHash('hash-code-1')).toEqual({
+    await invites.markUsed('invite-1', T1);
+    expect(await invites.findByCodeHash('hash-code-1')).toEqual({
       id: 'invite-1',
       orgId: ORG_1,
       code: 'code-1',
@@ -99,42 +99,42 @@ describe('user invites', () => {
       createdBy: USER_A,
     });
 
-    invites.markUsed('invite-1', T2);
-    expect(invites.findByCodeHash('hash-code-1')?.usedAt).toBe(T2);
+    await invites.markUsed('invite-1', T2);
+    expect((await invites.findByCodeHash('hash-code-1'))?.usedAt).toBe(T2);
   });
 
-  test('remove deletes only unused invites of the matching org', () => {
-    insertInvite({ id: 'invite-1', code: 'code-1', createdAt: T0 });
-    insertInvite({ id: 'invite-2', code: 'code-2', createdAt: T1 });
-    insertInvite({ id: 'invite-3', orgId: ORG_2, code: 'code-3', createdAt: T1 });
-    invites.markUsed('invite-2', T2);
+  test('remove deletes only unused invites of the matching org', async () => {
+    await insertInvite({ id: 'invite-1', code: 'code-1', createdAt: T0 });
+    await insertInvite({ id: 'invite-2', code: 'code-2', createdAt: T1 });
+    await insertInvite({ id: 'invite-3', orgId: ORG_2, code: 'code-3', createdAt: T1 });
+    await invites.markUsed('invite-2', T2);
 
-    expect(invites.remove(ORG_1, 'invite-1')).toBe(true);
-    expect(invites.findByCodeHash('hash-code-1')).toBeNull();
+    expect(await invites.remove(ORG_1, 'invite-1')).toBe(true);
+    expect(await invites.findByCodeHash('hash-code-1')).toBeNull();
 
-    expect(invites.remove(ORG_1, 'invite-2')).toBe(false);
-    expect(invites.findByCodeHash('hash-code-2')?.usedAt).toBe(T2);
+    expect(await invites.remove(ORG_1, 'invite-2')).toBe(false);
+    expect((await invites.findByCodeHash('hash-code-2'))?.usedAt).toBe(T2);
 
-    expect(invites.remove(ORG_1, 'invite-3')).toBe(false);
-    expect(invites.findByCodeHash('hash-code-3')?.orgId).toBe(ORG_2);
+    expect(await invites.remove(ORG_1, 'invite-3')).toBe(false);
+    expect((await invites.findByCodeHash('hash-code-3'))?.orgId).toBe(ORG_2);
 
-    expect(invites.remove(ORG_1, 'invite-missing')).toBe(false);
-    expect(invites.listByOrg(ORG_1)).toHaveLength(1);
-    expect(invites.listByOrg(ORG_2)).toHaveLength(1);
+    expect(await invites.remove(ORG_1, 'invite-missing')).toBe(false);
+    expect(await invites.listByOrg(ORG_1)).toHaveLength(1);
+    expect(await invites.listByOrg(ORG_2)).toHaveLength(1);
   });
 
-  test('duplicate code hashes are rejected and the original row survives', () => {
-    insertInvite({ id: 'invite-1', code: 'code-1', createdAt: T0 });
+  test('duplicate code hashes are rejected and the original row survives', async () => {
+    await insertInvite({ id: 'invite-1', code: 'code-1', createdAt: T0 });
 
-    expect(() => insertInvite({ id: 'invite-2', code: 'code-1', createdAt: T1 })).toThrow();
-    expect(invites.listByOrg(ORG_1)).toHaveLength(1);
-    expect(invites.findByCodeHash('hash-code-1')?.id).toBe('invite-1');
+    await expect(insertInvite({ id: 'invite-2', code: 'code-1', createdAt: T1 })).rejects.toThrow();
+    expect(await invites.listByOrg(ORG_1)).toHaveLength(1);
+    expect((await invites.findByCodeHash('hash-code-1'))?.id).toBe('invite-1');
   });
 
-  test('findByCodeHash does not filter on expiry or usage', () => {
-    insertInvite({ id: 'invite-1', code: 'code-1', createdAt: T0, expiresAt: T1 });
+  test('findByCodeHash does not filter on expiry or usage', async () => {
+    await insertInvite({ id: 'invite-1', code: 'code-1', createdAt: T0, expiresAt: T1 });
 
-    const found = invites.findByCodeHash('hash-code-1');
+    const found = await invites.findByCodeHash('hash-code-1');
     expect(found?.expiresAt).toBe(T1);
     expect(found?.usedAt).toBeNull();
     expect(found?.id).toBe('invite-1');

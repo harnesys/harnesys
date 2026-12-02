@@ -262,7 +262,7 @@ export class PromoteRelayUseCase {
     });
     await this.importIdentitySliceTransfer(sourceRelayUrl, input.promoteToken);
     await this.importDataArchive(input.orgId, sourceRelayUrl, input.promoteToken);
-    const ticketKey = this.keys.rotate(input.orgId);
+    const ticketKey = await this.keys.rotate(input.orgId);
     const orgName = this.nodes.readOrgName(input.orgId) ?? entry.name;
     this.identities.remove(input.orgId);
     this.store.upsert({

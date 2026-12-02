@@ -223,13 +223,13 @@ class FakeEvents extends FleetEventsPort {
 
 class FakeKeys extends TicketKeyStore {
   rotated: string[] = [];
-  get(): string | null {
+  async get(): Promise<string | null> {
     return null;
   }
-  ensure(orgId: string): string {
+  async ensure(orgId: string): Promise<string> {
     return `key:${orgId}`;
   }
-  rotate(orgId: string): string {
+  async rotate(orgId: string): Promise<string> {
     this.rotated.push(orgId);
     return `rotated:${orgId}`;
   }

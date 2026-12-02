@@ -87,11 +87,11 @@ export class MembersController {
   }
 
   @Get('invites')
-  invites(
+  async invites(
     @Param('orgId') orgId: string,
     @SessionPrincipal() principal: Principal,
-  ): MemberInviteView[] {
-    return this.membersInvitesList.execute({ principal, orgId });
+  ): Promise<MemberInviteView[]> {
+    return await this.membersInvitesList.execute({ principal, orgId });
   }
 
   @Patch(':userId')

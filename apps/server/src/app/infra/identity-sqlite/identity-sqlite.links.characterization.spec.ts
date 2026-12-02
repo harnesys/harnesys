@@ -28,9 +28,9 @@ afterEach(() => {
 });
 
 describe('identity links', () => {
-  test('link creates the exact record resolvable both ways', () => {
+  test('link creates the exact record resolvable both ways', async () => {
     expect(
-      links.link({ userId: USER_A, provider: 'telegram', providerUserId: 'tg-42', at: T0 }),
+      await links.link({ userId: USER_A, provider: 'telegram', providerUserId: 'tg-42', at: T0 }),
     ).toEqual({
       userId: USER_A,
       provider: 'telegram',
@@ -40,15 +40,15 @@ describe('identity links', () => {
       createdAt: T0,
       updatedAt: T0,
     });
-    expect(links.findByIdentity('telegram', 'tg-42')?.userId).toBe(USER_A);
-    expect(links.findForUser(USER_A, 'telegram')?.providerUserId).toBe('tg-42');
-    expect(links.listByUser(USER_A)).toHaveLength(1);
-    expect(links.findByIdentity('telegram', 'missing')).toBeNull();
-    expect(links.findForUser(USER_A, 'discord')).toBeNull();
+    expect((await links.findByIdentity('telegram', 'tg-42'))?.userId).toBe(USER_A);
+    expect((await links.findForUser(USER_A, 'telegram'))?.providerUserId).toBe('tg-42');
+    expect(await links.listByUser(USER_A)).toHaveLength(1);
+    expect(await links.findByIdentity('telegram', 'missing')).toBeNull();
+    expect(await links.findForUser(USER_A, 'discord')).toBeNull();
   });
 
-  test('relinking the same user and provider updates the row and drops the old identity', () => {
-    links.link({
+  test('relinking the same user and provider updates the row and drops the old identity', async () => {
+    await links.link({
       userId: USER_A,
       provider: 'telegram',
       providerUserId: 'tg-42',
@@ -57,7 +57,7 @@ describe('identity links', () => {
       at: T0,
     });
     expect(
-      links.link({
+      await links.link({
         userId: USER_A,
         provider: 'telegram',
         providerUserId: 'tg-43',
@@ -74,52 +74,56 @@ describe('identity links', () => {
       createdAt: T0,
       updatedAt: T1,
     });
-    expect(links.findByIdentity('telegram', 'tg-42')).toBeNull();
-    expect(links.findByIdentity('telegram', 'tg-43')?.userId).toBe(USER_A);
-    expect(links.listByUser(USER_A)).toHaveLength(1);
+    expect(await links.findByIdentity('telegram', 'tg-42')).toBeNull();
+    expect((await links.findByIdentity('telegram', 'tg-43'))?.userId).toBe(USER_A);
+    expect(await links.listByUser(USER_A)).toHaveLength(1);
   });
 
-  test('a provider identity owned by another user is rejected without writes', () => {
-    links.link({ userId: USER_A, provider: 'telegram', providerUserId: 'tg-42', at: T0 });
+  test('a provider identity owned by another user is rejected without writes', async () => {
+    await links.link({ userId: USER_A, provider: 'telegram', providerUserId: 'tg-42', at: T0 });
 
-    expect(() =>
+    await expect(
       links.link({ userId: USER_B, provider: 'telegram', providerUserId: 'tg-42', at: T1 }),
-    ).toThrow(IdentityLinkConflictException);
-    expect(links.listByUser(USER_B)).toEqual([]);
-    expect(links.findForUser(USER_A, 'telegram')?.providerUserId).toBe('tg-42');
+    ).rejects.toThrow(IdentityLinkConflictException);
+    expect(await links.listByUser(USER_B)).toEqual([]);
+    expect((await links.findForUser(USER_A, 'telegram'))?.providerUserId).toBe('tg-42');
   });
 
-  test('unlink removes exactly one user-provider pair and is idempotent', () => {
-    links.link({ userId: USER_A, provider: 'telegram', providerUserId: 'tg-42', at: T0 });
-    links.link({ userId: USER_A, provider: 'discord', providerUserId: 'dc-1', at: T0 });
-    links.link({ userId: USER_B, provider: 'telegram', providerUserId: 'tg-77', at: T0 });
+  test('unlink removes exactly one user-provider pair and is idempotent', async () => {
+    await links.link({ userId: USER_A, provider: 'telegram', providerUserId: 'tg-42', at: T0 });
+    await links.link({ userId: USER_A, provider: 'discord', providerUserId: 'dc-1', at: T0 });
+    await links.link({ userId: USER_B, provider: 'telegram', providerUserId: 'tg-77', at: T0 });
 
-    links.unlink(USER_A, 'telegram');
-    expect(links.findForUser(USER_A, 'telegram')).toBeNull();
-    expect(links.findByIdentity('telegram', 'tg-42')).toBeNull();
-    expect(links.findForUser(USER_A, 'discord')).not.toBeNull();
-    expect(links.findForUser(USER_B, 'telegram')).not.toBeNull();
+    await links.unlink(USER_A, 'telegram');
+    expect(await links.findForUser(USER_A, 'telegram')).toBeNull();
+    expect(await links.findByIdentity('telegram', 'tg-42')).toBeNull();
+    expect(await links.findForUser(USER_A, 'discord')).not.toBeNull();
+    expect(await links.findForUser(USER_B, 'telegram')).not.toBeNull();
 
-    links.unlink(USER_A, 'telegram');
-    expect(links.listByUser(USER_A)).toHaveLength(1);
+    await links.unlink(USER_A, 'telegram');
+    expect(await links.listByUser(USER_A)).toHaveLength(1);
   });
 });
 
 describe('identity link codes', () => {
-  test('a valid code is consumed once and expires at its exact boundary', () => {
-    links.issueCode({
+  test('a valid code is consumed once and expires at its exact boundary', async () => {
+    await links.issueCode({
       userId: USER_A,
       provider: 'telegram',
       codeHash: 'code-valid',
       expiresAt: T2,
       at: T0,
     });
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'code-valid', at: T1 })).toEqual({
+    expect(
+      await links.consumeCode({ provider: 'telegram', codeHash: 'code-valid', at: T1 }),
+    ).toEqual({
       userId: USER_A,
     });
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'code-valid', at: T1 })).toBeNull();
+    expect(
+      await links.consumeCode({ provider: 'telegram', codeHash: 'code-valid', at: T1 }),
+    ).toBeNull();
 
-    links.issueCode({
+    await links.issueCode({
       userId: USER_A,
       provider: 'telegram',
       codeHash: 'code-boundary',
@@ -127,12 +131,12 @@ describe('identity link codes', () => {
       at: T0,
     });
     expect(
-      links.consumeCode({ provider: 'telegram', codeHash: 'code-boundary', at: T1 }),
+      await links.consumeCode({ provider: 'telegram', codeHash: 'code-boundary', at: T1 }),
     ).toBeNull();
   });
 
-  test('a code issued for one provider is not consumed by another provider', () => {
-    links.issueCode({
+  test('a code issued for one provider is not consumed by another provider', async () => {
+    await links.issueCode({
       userId: USER_A,
       provider: 'telegram',
       codeHash: 'code-1',
@@ -140,28 +144,28 @@ describe('identity link codes', () => {
       at: T0,
     });
 
-    expect(links.consumeCode({ provider: 'discord', codeHash: 'code-1', at: T1 })).toBeNull();
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'code-1', at: T1 })).toEqual({
+    expect(await links.consumeCode({ provider: 'discord', codeHash: 'code-1', at: T1 })).toBeNull();
+    expect(await links.consumeCode({ provider: 'telegram', codeHash: 'code-1', at: T1 })).toEqual({
       userId: USER_A,
     });
   });
 
-  test('issuing a code replaces only that user-provider code', () => {
-    links.issueCode({
+  test('issuing a code replaces only that user-provider code', async () => {
+    await links.issueCode({
       userId: USER_A,
       provider: 'telegram',
       codeHash: 'code-1',
       expiresAt: T2,
       at: T0,
     });
-    links.issueCode({
+    await links.issueCode({
       userId: USER_B,
       provider: 'telegram',
       codeHash: 'code-2',
       expiresAt: T2,
       at: T0,
     });
-    links.issueCode({
+    await links.issueCode({
       userId: USER_A,
       provider: 'telegram',
       codeHash: 'code-3',
@@ -169,11 +173,13 @@ describe('identity link codes', () => {
       at: T1,
     });
 
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'code-1', at: T1 })).toBeNull();
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'code-2', at: T1 })).toEqual({
+    expect(
+      await links.consumeCode({ provider: 'telegram', codeHash: 'code-1', at: T1 }),
+    ).toBeNull();
+    expect(await links.consumeCode({ provider: 'telegram', codeHash: 'code-2', at: T1 })).toEqual({
       userId: USER_B,
     });
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'code-3', at: T1 })).toEqual({
+    expect(await links.consumeCode({ provider: 'telegram', codeHash: 'code-3', at: T1 })).toEqual({
       userId: USER_A,
     });
   });

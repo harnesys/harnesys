@@ -42,20 +42,20 @@ describe('IdentityLinkAdapter', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test('links a provider identity and resolves it both ways', () => {
+  test('links a provider identity and resolves it both ways', async () => {
     const links = new IdentityLinkAdapter(layout());
     const at = new Date().toISOString();
-    links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '42', at });
+    await links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '42', at });
 
-    expect(links.findByIdentity('telegram', '42')?.userId).toBe('user-1');
-    expect(links.findForUser('user-1', 'telegram')?.providerUserId).toBe('42');
-    expect(links.listByUser('user-1')).toHaveLength(1);
+    expect((await links.findByIdentity('telegram', '42'))?.userId).toBe('user-1');
+    expect((await links.findForUser('user-1', 'telegram'))?.providerUserId).toBe('42');
+    expect(await links.listByUser('user-1')).toHaveLength(1);
   });
 
-  test('stores the provider profile label with the link', () => {
+  test('stores the provider profile label with the link', async () => {
     const links = new IdentityLinkAdapter(layout());
     const at = new Date().toISOString();
-    links.link({
+    await links.link({
       userId: 'user-1',
       provider: 'telegram',
       providerUserId: '42',
@@ -64,11 +64,11 @@ describe('IdentityLinkAdapter', () => {
       at,
     });
 
-    const found = links.findForUser('user-1', 'telegram');
+    const found = await links.findForUser('user-1', 'telegram');
     expect(found?.displayName).toBe('Alice Adams');
     expect(found?.handle).toBe('alice');
 
-    links.link({
+    await links.link({
       userId: 'user-1',
       provider: 'telegram',
       providerUserId: '42',
@@ -77,68 +77,72 @@ describe('IdentityLinkAdapter', () => {
       at,
     });
 
-    const updated = links.findForUser('user-1', 'telegram');
+    const updated = await links.findForUser('user-1', 'telegram');
     expect(updated?.displayName).toBe('Alice A.');
     expect(updated?.handle).toBe('alice_new');
   });
 
-  test('relinks the same user and replays the previous provider id', () => {
+  test('relinks the same user and replays the previous provider id', async () => {
     const links = new IdentityLinkAdapter(layout());
     const at = new Date().toISOString();
-    links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '42', at });
-    links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '43', at });
+    await links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '42', at });
+    await links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '43', at });
 
-    expect(links.findForUser('user-1', 'telegram')?.providerUserId).toBe('43');
-    expect(links.findByIdentity('telegram', '42')).toBeNull();
+    expect((await links.findForUser('user-1', 'telegram'))?.providerUserId).toBe('43');
+    expect(await links.findByIdentity('telegram', '42')).toBeNull();
   });
 
-  test('rejects linking one provider identity to two users', () => {
+  test('rejects linking one provider identity to two users', async () => {
     const links = new IdentityLinkAdapter(layout());
     const at = new Date().toISOString();
-    links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '42', at });
+    await links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '42', at });
 
-    expect(() =>
+    await expect(
       links.link({ userId: 'user-2', provider: 'telegram', providerUserId: '42', at }),
-    ).toThrow(IdentityLinkConflictException);
+    ).rejects.toThrow(IdentityLinkConflictException);
   });
 
-  test('link code is single use and expires', () => {
+  test('link code is single use and expires', async () => {
     const links = new IdentityLinkAdapter(layout());
     const now = new Date().toISOString();
-    links.issueCode({
+    await links.issueCode({
       userId: 'user-1',
       provider: 'telegram',
       codeHash: 'hash-1',
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
       at: now,
     });
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'hash-1', at: now })).toEqual({
+    expect(await links.consumeCode({ provider: 'telegram', codeHash: 'hash-1', at: now })).toEqual({
       userId: 'user-1',
     });
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'hash-1', at: now })).toBeNull();
+    expect(
+      await links.consumeCode({ provider: 'telegram', codeHash: 'hash-1', at: now }),
+    ).toBeNull();
 
-    links.issueCode({
+    await links.issueCode({
       userId: 'user-1',
       provider: 'telegram',
       codeHash: 'hash-2',
       expiresAt: new Date(Date.now() - 1_000).toISOString(),
       at: now,
     });
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'hash-2', at: now })).toBeNull();
+    expect(
+      await links.consumeCode({ provider: 'telegram', codeHash: 'hash-2', at: now }),
+    ).toBeNull();
   });
 
-  test('issuing a code replaces the previous code for the same provider', () => {
+  test('issuing a code replaces the previous code for the same provider', async () => {
     const links = new IdentityLinkAdapter(layout());
     const now = new Date().toISOString();
     const expiresAt = new Date(Date.now() + 60_000).toISOString();
-    links.issueCode({
+    await links.issueCode({
       userId: 'user-1',
       provider: 'telegram',
       codeHash: 'hash-1',
       expiresAt,
       at: now,
     });
-    links.issueCode({
+    await links.issueCode({
       userId: 'user-1',
       provider: 'telegram',
       codeHash: 'hash-2',
@@ -146,18 +150,20 @@ describe('IdentityLinkAdapter', () => {
       at: now,
     });
 
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'hash-1', at: now })).toBeNull();
-    expect(links.consumeCode({ provider: 'telegram', codeHash: 'hash-2', at: now })).toEqual({
+    expect(
+      await links.consumeCode({ provider: 'telegram', codeHash: 'hash-1', at: now }),
+    ).toBeNull();
+    expect(await links.consumeCode({ provider: 'telegram', codeHash: 'hash-2', at: now })).toEqual({
       userId: 'user-1',
     });
   });
 
-  test('unlink removes the link', () => {
+  test('unlink removes the link', async () => {
     const links = new IdentityLinkAdapter(layout());
     const at = new Date().toISOString();
-    links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '42', at });
-    links.unlink('user-1', 'telegram');
+    await links.link({ userId: 'user-1', provider: 'telegram', providerUserId: '42', at });
+    await links.unlink('user-1', 'telegram');
 
-    expect(links.findByIdentity('telegram', '42')).toBeNull();
+    expect(await links.findByIdentity('telegram', '42')).toBeNull();
   });
 });

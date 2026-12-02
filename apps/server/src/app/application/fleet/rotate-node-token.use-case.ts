@@ -24,7 +24,7 @@ export class RotateNodeTokenUseCase {
     private readonly audit: OrgAudit,
   ) {}
 
-  execute(input: RotateNodeTokenInput): RotateNodeTokenResponse {
+  async execute(input: RotateNodeTokenInput): Promise<RotateNodeTokenResponse> {
     if (!authorize(input.principal, 'fleet.manage', { orgId: input.orgId })) {
       throw new ForbiddenException('fleet.manage capability is required');
     }
@@ -37,7 +37,7 @@ export class RotateNodeTokenUseCase {
       role: node.role,
       tokenHash: hashNodeToken(token),
     });
-    const ticketKey = this.keys.rotate(input.orgId);
+    const ticketKey = await this.keys.rotate(input.orgId);
     this.audit.append(
       input.orgId,
       orgAuditRow(new Date().toISOString(), {

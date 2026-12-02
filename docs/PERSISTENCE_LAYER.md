@@ -726,7 +726,7 @@ Debt found while migrating, to close by P4:
 | SQLite `secrets` keeps the `key` primary key after the org_id migration while Postgres uses `(org_id, key)`; each SQLite file is single-org and every adapter statement filters `org_id` | `org-sql-secrets.ts`, `postgres-migrations.ts` | accepted |
 | `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources` | `postgres-migrations.ts` | agent-registry async slice |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
-| Identity auth-core ports are async, but their SQLite adapters still run the synchronous body on the event loop; identity links, invites, and ticket keys remain synchronous | `infra/identity-sqlite`, `domain/identity/*` | I2 / I1b |
+| Identity invite, link, and ticket-key ports are async, but their SQLite adapters still run the synchronous body on the event loop; invite accept and ticket-key ensure are not atomic across statements | `infra/identity-sqlite`, `infra/org-sqlite/ticket-key.adapter.ts` | I2 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
 
 Three memory debts are closed in P2: consolidation and reflection read their snapshot through
@@ -1191,9 +1191,22 @@ usage member names, and thread attribution names await the ports.
 inside it. `UsageAdapter.memberNames` is async and awaited by `report`.
 
 The identity characterization suite (`identity-sqlite.*.characterization.spec.ts`, 32 tests) keeps
-its SQL and assertions and adds only `await`. Identity links, invites, and ticket keys remain
-synchronous and are the I1b slice. No identity table is in Postgres, `openIdentity` is unchanged,
-and no provider gate is wired.
+its SQL and assertions and adds only `await`. No identity table is in Postgres, `openIdentity` is
+unchanged, and no provider gate is wired.
+
+### 11.17 P4 identity invites, links, ticket keys: async ports
+
+`UserInviteStore`, `IdentityLinkRepository`, and `TicketKeyStore` return promises. The SQLite
+adapters keep the previous synchronous bodies and SQL; only the method shells became async.
+Member invite issue/list/preview/accept/revoke, identity link code/list/confirm/unlink, promote
+identity import/export, fleet enroll/rotate/remove, node ticket issue/verify, and the terminal
+WebSocket admission await the ports. The consumed-ticket callback stays synchronous: it reads the
+file-backed consumed-ticket store, not the ticket-key store.
+
+The invite and link characterization specs keep their assertions and add only `await`; the
+ticket-key adapter gains a characterization spec for `ensure`/`get`/`rotate` and the persisted row
+fields. Invite accept and ticket ensure still read and write in separate statements; making them
+atomic is I2, together with the Postgres identity tables and `openIdentity`.
 
 ## 12. Acceptance
 

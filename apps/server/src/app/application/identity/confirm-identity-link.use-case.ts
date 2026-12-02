@@ -33,7 +33,7 @@ export class ConfirmIdentityLinkUseCase {
       throw new IdentityLinkCodeInvalidException();
     }
     const at = new Date().toISOString();
-    const consumed = this.links.consumeCode({
+    const consumed = await this.links.consumeCode({
       provider: request.provider,
       codeHash: hashOneTimeCode(code),
       at,
@@ -41,7 +41,7 @@ export class ConfirmIdentityLinkUseCase {
     if (!consumed) {
       throw new IdentityLinkCodeInvalidException();
     }
-    const link = this.links.link({
+    const link = await this.links.link({
       userId: consumed.userId,
       provider: request.provider,
       providerUserId: request.providerUserId,

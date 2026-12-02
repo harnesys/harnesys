@@ -32,7 +32,7 @@ export class EnrollOnRelayUseCase {
     private readonly audit: OrgAudit,
   ) {}
 
-  execute(input: EnrollOnRelayInput): EnrollResponse {
+  async execute(input: EnrollOnRelayInput): Promise<EnrollResponse> {
     const entry = this.store.get(input.orgId);
     if (!entry) {
       throw new OrgNotFoundException(input.orgId);
@@ -69,7 +69,7 @@ export class EnrollOnRelayUseCase {
       lastSeenAt: null,
     });
     this.invites.markUsed(input.orgId, invite.id, now);
-    const ticketKey = this.keys.ensure(input.orgId);
+    const ticketKey = await this.keys.ensure(input.orgId);
     this.audit.append(
       input.orgId,
       orgAuditRow(now, {

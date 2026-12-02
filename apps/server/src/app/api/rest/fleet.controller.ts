@@ -194,13 +194,11 @@ export class FleetController {
 
   @Public()
   @Post('enroll')
-  enroll(@OrgIdHeader() orgId: string, @Body(EnrollBodySchema) body: EnrollBody): EnrollResponse {
-    return this.enrollOnRelay.execute({
-      orgId,
-      code: body.code,
-      nodeName: body.nodeName,
-      nodeId: body.nodeId,
-    });
+  enroll(
+    @OrgIdHeader() orgId: string,
+    @Body(EnrollBodySchema) body: EnrollBody,
+  ): Promise<EnrollResponse> {
+    return this.enrollOnRelay.execute({ orgId, ...body });
   }
 
   @Public()

@@ -22,9 +22,9 @@ export interface InsertUserInviteInput {
 }
 
 export abstract class UserInviteStore {
-  abstract insert(invite: InsertUserInviteInput): void;
-  abstract findByCodeHash(codeHash: string): UserInviteRecord | null;
-  abstract listByOrg(orgId: string): UserInviteRecord[];
-  abstract markUsed(id: string, usedAt: string): void;
-  abstract remove(orgId: string, inviteId: string): boolean;
+  abstract insert(invite: InsertUserInviteInput): Promise<void>;
+  abstract findByCodeHash(codeHash: string): Promise<UserInviteRecord | null>;
+  abstract listByOrg(orgId: string): Promise<UserInviteRecord[]>;
+  abstract markUsed(id: string, usedAt: string): Promise<void>;
+  abstract remove(orgId: string, inviteId: string): Promise<boolean>;
 }

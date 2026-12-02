@@ -13,8 +13,9 @@ export interface ListIdentityLinksRequest {
 export class ListIdentityLinksUseCase {
   constructor(private readonly links: IdentityLinkRepository) {}
 
-  execute(request: ListIdentityLinksRequest): ListIdentityLinksResponse {
-    return { links: this.links.listByUser(request.userId).map(toIdentityLink) };
+  async execute(request: ListIdentityLinksRequest): Promise<ListIdentityLinksResponse> {
+    const rows = await this.links.listByUser(request.userId);
+    return { links: rows.map(toIdentityLink) };
   }
 }
 
