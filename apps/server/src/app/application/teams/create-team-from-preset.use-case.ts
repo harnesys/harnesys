@@ -83,20 +83,20 @@ export class CreateTeamFromPresetUseCase {
         createdAgents.push(agent);
         agentIdByRoleKey.set(planAgent.roleKey, agent.id);
       }
-      boardId = this.createBoardWithRules(request, plan, agentIdByRoleKey);
+      boardId = await this.createBoardWithRules(request, plan, agentIdByRoleKey);
       return { agents: createdAgents, boardId };
     } catch (err) {
-      this.rollback(request.orgId, boardId, createdAgents);
+      await this.rollback(request.orgId, boardId, createdAgents);
       throw err;
     }
   }
 
-  private createBoardWithRules(
+  private async createBoardWithRules(
     request: CreateTeamFromPresetRequest,
     plan: TeamPlan,
     agentIdByRoleKey: Map<string, string>,
-  ): string {
-    const board = this.createBoard.execute({
+  ): Promise<string> {
+    const board = await this.createBoard.execute({
       orgId: request.orgId,
       body: {
         name: plan.board.name,
@@ -107,7 +107,7 @@ export class CreateTeamFromPresetUseCase {
       },
     });
     for (const rule of this.ruleInputs(plan, agentIdByRoleKey)) {
-      this.saveBoardRule.execute({
+      await this.saveBoardRule.execute({
         orgId: request.orgId,
         boardId: board.board.id,
         actorUserId: request.actorUserId ?? null,
@@ -225,9 +225,13 @@ export class CreateTeamFromPresetUseCase {
     };
   }
 
-  private rollback(orgId: string, boardId: string | null, createdAgents: AgentPublic[]): void {
+  private async rollback(
+    orgId: string,
+    boardId: string | null,
+    createdAgents: AgentPublic[],
+  ): Promise<void> {
     if (boardId !== null) {
-      this.boards.delete(orgId, boardId);
+      await this.boards.delete(orgId, boardId);
     }
     for (const agent of createdAgents) {
       this.agents.delete(orgId, agent.id);

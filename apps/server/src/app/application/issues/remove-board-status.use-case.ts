@@ -19,10 +19,10 @@ export class RemoveBoardStatusUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: RemoveBoardStatusRequest): GetIssueBoardResponse {
-    const board = loadEditableBoard(this.boards, request.orgId, request.boardId);
-    this.boards.removeStatus(request.orgId, board.id, request.statusKey);
-    const updated = reloadBoardAndEmit(this.boards, this.events, request.orgId, board.id);
+  async execute(request: RemoveBoardStatusRequest): Promise<GetIssueBoardResponse> {
+    const board = await loadEditableBoard(this.boards, request.orgId, request.boardId);
+    await this.boards.removeStatus(request.orgId, board.id, request.statusKey);
+    const updated = await reloadBoardAndEmit(this.boards, this.events, request.orgId, board.id);
     return { board: toBoardPublic(updated) };
   }
 }

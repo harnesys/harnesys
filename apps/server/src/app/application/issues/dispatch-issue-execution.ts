@@ -43,7 +43,7 @@ export interface DispatchIssueExecutionInput {
   ruleId?: string | null;
   issueRuleProfileId?: string | null;
   profileId?: string | null;
-  onReserved?: () => void;
+  onReserved?: () => void | Promise<void>;
   executions: IssueExecutionPort;
   fire: IssueFirePort;
   issues: IssueRepositoryPort;
@@ -87,16 +87,17 @@ export async function dispatchIssueExecution(
     return { kind: 'blocked', notification };
   }
   const observation = await resolveObservation(input, workspace);
-  if (reserveDecision(input, correlationId, observation) === 'idempotent') {
+  if ((await reserveDecision(input, correlationId, observation)) === 'idempotent') {
     return { kind: 'idempotent' };
   }
   if (workspace.plan === 'checkout') {
-    emitCheckoutWarning(input, workspace);
+    await emitCheckoutWarning(input, workspace);
   }
 
   const now = new Date().toISOString();
-  const reserved = input.executions.reserve({
-    id: randomUUID(),
+  const reservationId = randomUUID();
+  const reserved = await input.executions.reserve({
+    id: reservationId,
     orgId: input.orgId,
     issueId: input.issue.id,
     agentId: input.agentId,
@@ -108,7 +109,10 @@ export async function dispatchIssueExecution(
     createdAt: now,
     updatedAt: now,
   });
-  input.onReserved?.();
+  if (reserved.id !== reservationId) {
+    return { kind: 'idempotent' };
+  }
+  await input.onReserved?.();
   try {
     return await fireReservedExecution({
       input,
@@ -120,7 +124,7 @@ export async function dispatchIssueExecution(
       correlationId,
     });
   } catch (error) {
-    input.executions.release(input.orgId, reserved.id, new Date().toISOString());
+    await input.executions.release(input.orgId, reserved.id, new Date().toISOString());
     throw error;
   }
 }
@@ -146,12 +150,12 @@ async function resolveObservation(
 
 type ReservationDecision = ReturnType<typeof decideIssueReservation>;
 
-function reserveDecision(
+async function reserveDecision(
   input: DispatchIssueExecutionInput,
   correlationId: string,
   observation: IssueWorktreeBinding | null,
-): 'ready' | 'idempotent' {
-  const existing = input.executions.findActiveByIssue(input.orgId, input.issue.id);
+): Promise<'ready' | 'idempotent'> {
+  const existing = await input.executions.findActiveByIssue(input.orgId, input.issue.id);
   const ownTransition =
     existing !== null &&
     isOwnIssueExecutionTransition({
@@ -172,7 +176,7 @@ function reserveDecision(
     return 'idempotent';
   }
   if (ownTransition && existing) {
-    input.executions.release(input.orgId, existing.id, new Date().toISOString());
+    await input.executions.release(input.orgId, existing.id, new Date().toISOString());
   }
   return 'ready';
 }
@@ -186,12 +190,12 @@ function assertDecisionDispatchable(decision: ReservationDecision, issueId: stri
   }
 }
 
-function emitCheckoutWarning(
+async function emitCheckoutWarning(
   input: DispatchIssueExecutionInput,
   workspace: IssueWorkspaceResolution,
-): void {
+): Promise<void> {
   const sibling = pickCheckoutSibling(
-    input.issues.listByOrg(input.orgId),
+    await input.issues.listByOrg(input.orgId),
     input.issue,
     workspace.sourceId,
     workspace.branch,
@@ -218,7 +222,7 @@ async function fireReservedExecution(args: {
 }): Promise<DispatchIssueExecutionResult> {
   const { input, reservedId, binding, sourceId, workspaceSubpath, branch, correlationId } = args;
   if (binding) {
-    input.executions.setWorktree(
+    await input.executions.setWorktree(
       input.orgId,
       reservedId,
       binding.worktreeId,
@@ -242,9 +246,9 @@ async function fireReservedExecution(args: {
     ...(binding ? { worktreeId: binding.worktreeId } : {}),
   });
   if (fired.outcome === 'fired') {
-    input.executions.activate(input.orgId, reservedId, fired.runId, new Date().toISOString());
+    await input.executions.activate(input.orgId, reservedId, fired.runId, new Date().toISOString());
     return { kind: 'dispatched', runId: fired.runId, outcome: fired.outcome };
   }
-  input.executions.release(input.orgId, reservedId, new Date().toISOString());
+  await input.executions.release(input.orgId, reservedId, new Date().toISOString());
   return { kind: 'dispatched', runId: null, outcome: fired.outcome };
 }

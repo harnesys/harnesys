@@ -28,11 +28,11 @@ export class MemoryIssueExecutions extends IssueExecutionPort {
     return row ? { ...row } : null;
   }
 
-  findById(): IssueExecution | null {
+  findById(): never {
     throw new Error('not used');
   }
 
-  findActiveByIssue(orgId: string, issueId: string): IssueExecution | null {
+  async findActiveByIssue(orgId: string, issueId: string): Promise<IssueExecution | null> {
     for (const row of this.rows.values()) {
       if (row.orgId === orgId && row.issueId === issueId && row.state !== 'released') {
         return { ...row };
@@ -41,23 +41,23 @@ export class MemoryIssueExecutions extends IssueExecutionPort {
     return null;
   }
 
-  findByCorrelationId(): IssueExecution | null {
+  findByCorrelationId(): never {
     throw new Error('not used');
   }
 
-  findByRunId(): IssueExecution | null {
+  findByRunId(): never {
     throw new Error('not used');
   }
 
-  findLatestByIssue(): IssueExecution | null {
+  findLatestByIssue(): never {
     throw new Error('not used');
   }
 
-  listActive(): IssueExecution[] {
+  listActive(): never {
     throw new Error('not used');
   }
 
-  reserve(input: ReserveIssueExecutionInput): IssueExecution {
+  async reserve(input: ReserveIssueExecutionInput): Promise<IssueExecution> {
     const row: IssueExecution = {
       id: input.id,
       orgId: input.orgId,
@@ -78,12 +78,12 @@ export class MemoryIssueExecutions extends IssueExecutionPort {
     return { ...row };
   }
 
-  setWorktree(
+  async setWorktree(
     orgId: string,
     id: string,
     worktreeId: string,
     updatedAt: string,
-  ): IssueExecution | null {
+  ): Promise<IssueExecution | null> {
     const row = this.rows.get(id);
     if (!row || row.orgId !== orgId) {
       return null;
@@ -93,7 +93,12 @@ export class MemoryIssueExecutions extends IssueExecutionPort {
     return { ...row };
   }
 
-  activate(orgId: string, id: string, runId: string, updatedAt: string): IssueExecution | null {
+  async activate(
+    orgId: string,
+    id: string,
+    runId: string,
+    updatedAt: string,
+  ): Promise<IssueExecution | null> {
     const row = this.rows.get(id);
     if (!row || row.orgId !== orgId) {
       return null;
@@ -104,11 +109,11 @@ export class MemoryIssueExecutions extends IssueExecutionPort {
     return { ...row };
   }
 
-  setState(): IssueExecution | null {
+  setState(): never {
     throw new Error('not used');
   }
 
-  release(orgId: string, id: string, updatedAt: string): IssueExecution | null {
+  async release(orgId: string, id: string, updatedAt: string): Promise<IssueExecution | null> {
     const row = this.rows.get(id);
     if (!row || row.orgId !== orgId) {
       return null;
@@ -118,7 +123,7 @@ export class MemoryIssueExecutions extends IssueExecutionPort {
     return { ...row };
   }
 
-  releaseByRunId(): IssueExecution | null {
+  releaseByRunId(): never {
     throw new Error('not used');
   }
 }
@@ -225,7 +230,7 @@ export function createWorktrees(active: RepositoryWorktree | null): RepositoryWo
 
 export function createIssues(rows: IssueRecord[]): IssueRepositoryPort {
   const port: Pick<IssueRepositoryPort, 'listByOrg'> = {
-    listByOrg: () => rows,
+    listByOrg: () => Promise.resolve(rows),
   };
   return port as IssueRepositoryPort;
 }

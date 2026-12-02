@@ -1,105 +1,129 @@
 import { Injectable } from '@harnesys/brix';
-import type { IssueFireTrailEntry, IssuePriority } from '@harnesys/contracts';
-import { and, eq } from 'drizzle-orm';
+import type { IssueFireTrailEntry, IssuePriority, IssueType } from '@harnesys/contracts';
+import type { Kysely, Transaction, UpdateObject } from 'kysely';
 import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
 import type { IssueInsert, IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { resolveIssueBranch } from '../../domain/issue/issue-worktree-binding.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { type IssueInsertRow, type IssueRow, issuesTable } from '../org-sqlite/schema/index.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { IssuesTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type IssueRow = IssuesTable;
+type IssueUpdate = UpdateObject<OrgDB, 'issues'>;
 
 @Injectable()
 export class IssueRepositoryAdapter extends IssueRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(
+    private readonly provider: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
+  ) {
     super();
   }
 
-  listByOrg(orgId: string): IssueRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db.select().from(issuesTable).where(eq(issuesTable.orgId, orgId)).all().map(toIssue),
-    );
+  async listByOrg(orgId: string): Promise<IssueRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('issues')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map(toIssue);
   }
 
-  findById(orgId: string, id: string): IssueRecord | undefined {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(issuesTable)
-        .where(and(eq(issuesTable.orgId, orgId), eq(issuesTable.id, id)))
-        .get();
-      return row ? toIssue(row) : undefined;
-    });
+  async findById(orgId: string, id: string): Promise<IssueRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('issues')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toIssue(row);
   }
 
-  listChildren(orgId: string, parentIssueId: string): IssueRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(issuesTable)
-        .where(and(eq(issuesTable.orgId, orgId), eq(issuesTable.parentIssueId, parentIssueId)))
-        .all()
-        .map(toIssue),
-    );
+  async listChildren(orgId: string, parentIssueId: string): Promise<IssueRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('issues')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('parent_issue_id', '=', parentIssueId)
+      .execute();
+    return rows.map(toIssue);
   }
 
-  insert(rec: IssueInsert): IssueRecord {
-    return withOrgSqlite(this.layout, rec.orgId, (db) => {
-      const row = db.insert(issuesTable).values(toRow(rec)).returning().get();
-      return toIssue(row);
-    });
+  async insert(rec: IssueInsert): Promise<IssueRecord> {
+    const session = await this.provider.openOrg(rec.orgId);
+    const row = await this.writeExecutor(rec.orgId, session)
+      .insertInto('issues')
+      .values(toRow(rec))
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new Error(`issue ${rec.id} was not stored`);
+    }
+    return toIssue(row);
   }
 
-  update(orgId: string, id: string, patch: IssuePatch): IssueRecord {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const { labels, fireTrail, ...rest } = patch;
-      const rowPatch: Record<string, unknown> = { ...rest };
-      if (labels !== undefined) {
-        rowPatch.labels = JSON.stringify(labels);
-      }
-      if (fireTrail !== undefined) {
-        rowPatch.fireTrail = JSON.stringify(fireTrail);
-      }
-      if (rest.branch === null) {
-        rowPatch.worktreeBaseBranch = null;
-      }
-      const row = db
-        .update(issuesTable)
-        .set(rowPatch)
-        .where(and(eq(issuesTable.orgId, orgId), eq(issuesTable.id, id)))
-        .returning()
-        .get();
-      if (!row) {
-        throw new IssueNotFoundException(id);
-      }
-      return toIssue(row);
-    });
+  async update(orgId: string, id: string, patch: IssuePatch): Promise<IssueRecord> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.writeExecutor(orgId, session)
+      .updateTable('issues')
+      .set(issuePatchUpdates(patch))
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new IssueNotFoundException(id);
+    }
+    return toIssue(row);
   }
 
-  delete(orgId: string, id: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(issuesTable)
-        .where(and(eq(issuesTable.orgId, orgId), eq(issuesTable.id, id)))
-        .run();
-    });
+  async delete(orgId: string, id: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .deleteFrom('issues')
+      .where('org_id', '=', orgId)
+      .where('id', '=', id)
+      .execute();
   }
 
-  clearLabelFromAll(orgId: string, labelId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      const rows = db
-        .select({ id: issuesTable.id, labels: issuesTable.labels })
-        .from(issuesTable)
-        .where(eq(issuesTable.orgId, orgId))
-        .all();
+  async clearLabelFromAll(orgId: string, labelId: string): Promise<void> {
+    await this.transactions.runInTransaction(orgId, async () => {
+      const session = await this.provider.openOrg(orgId);
+      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const rows = await executor
+        .selectFrom('issues')
+        .select(['id', 'labels'])
+        .where('org_id', '=', orgId)
+        .execute();
       for (const row of rows) {
         const labels = parseLabels(row.labels);
         if (!labels.includes(labelId)) {
           continue;
         }
-        const next = JSON.stringify(labels.filter((item) => item !== labelId));
-        db.update(issuesTable).set({ labels: next }).where(eq(issuesTable.id, row.id)).run();
+        await executor
+          .updateTable('issues')
+          .set({ labels: JSON.stringify(labels.filter((item) => item !== labelId)) })
+          .where('org_id', '=', orgId)
+          .where('id', '=', row.id)
+          .execute();
       }
     });
+  }
+
+  private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
@@ -138,55 +162,139 @@ export function parseFireTrail(raw: string): IssueFireTrailEntry[] {
 export function toIssue(row: IssueRow): IssueRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
-    boardId: row.boardId,
+    orgId: row.org_id,
+    boardId: row.board_id,
     title: row.title,
     description: row.description,
-    statusKey: row.statusKey,
+    statusKey: row.status_key,
     priority: row.priority as IssuePriority,
-    type: row.type,
-    assigneeAgentId: row.assigneeAgentId,
+    type: row.type as IssueType,
+    assigneeAgentId: row.assignee_agent_id,
     labels: parseLabels(row.labels),
-    parentIssueId: row.parentIssueId,
-    dueDate: row.dueDate,
-    closedAt: row.closedAt,
-    fireTrail: parseFireTrail(row.fireTrail),
-    blockedReason: row.blockedReason,
-    retryAt: row.retryAt,
-    sourceId: row.sourceId ?? null,
-    workspaceSubpath: row.workspaceSubpath ?? null,
-    branch: resolveIssueBranch(row),
-    worktreeOnStatus: row.worktreeOnStatus ?? null,
-    archivedAt: row.archivedAt ?? null,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    parentIssueId: row.parent_issue_id,
+    dueDate: row.due_date,
+    closedAt: row.closed_at,
+    fireTrail: parseFireTrail(row.fire_trail),
+    blockedReason: row.blocked_reason,
+    retryAt: row.retry_at,
+    sourceId: row.source_id ?? null,
+    workspaceSubpath: row.workspace_subpath ?? null,
+    branch: resolveIssueBranch({
+      branch: row.branch,
+      worktreeBaseBranch: row.worktree_base_branch,
+    }),
+    worktreeOnStatus: row.worktree_on_status ?? null,
+    archivedAt: row.archived_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
-function toRow(rec: IssueInsert): IssueInsertRow {
+function toRow(rec: IssueInsert): IssueRow {
   return {
     id: rec.id,
-    orgId: rec.orgId,
-    boardId: rec.boardId,
+    org_id: rec.orgId,
+    board_id: rec.boardId,
     title: rec.title,
     description: rec.description,
-    statusKey: rec.statusKey,
+    status_key: rec.statusKey,
     priority: rec.priority,
     type: rec.type,
-    assigneeAgentId: rec.assigneeAgentId,
+    assignee_agent_id: rec.assigneeAgentId,
     labels: JSON.stringify(rec.labels),
-    parentIssueId: rec.parentIssueId,
-    dueDate: rec.dueDate,
-    closedAt: rec.closedAt,
-    fireTrail: JSON.stringify(rec.fireTrail),
-    blockedReason: rec.blockedReason ?? null,
-    retryAt: rec.retryAt ?? null,
-    sourceId: rec.sourceId,
-    workspaceSubpath: rec.workspaceSubpath,
+    parent_issue_id: rec.parentIssueId,
+    due_date: rec.dueDate,
+    closed_at: rec.closedAt,
+    fire_trail: JSON.stringify(rec.fireTrail),
+    blocked_reason: rec.blockedReason ?? null,
+    retry_at: rec.retryAt ?? null,
+    source_id: rec.sourceId,
+    workspace_subpath: rec.workspaceSubpath,
+    worktree_base_branch: null,
     branch: rec.branch,
-    worktreeOnStatus: rec.worktreeOnStatus,
-    archivedAt: rec.archivedAt,
-    createdAt: rec.createdAt,
-    updatedAt: rec.updatedAt,
+    worktree_on_status: rec.worktreeOnStatus,
+    archived_at: rec.archivedAt,
+    created_at: rec.createdAt,
+    updated_at: rec.updatedAt,
   };
+}
+
+function issuePatchUpdates(patch: IssuePatch): IssueUpdate {
+  const updates: IssueUpdate = {};
+  applyIssueContent(updates, patch);
+  applyIssueLinks(updates, patch);
+  applyIssueFlags(updates, patch);
+  return updates;
+}
+
+function applyIssueContent(updates: IssueUpdate, patch: IssuePatch): void {
+  if (patch.boardId !== undefined) {
+    updates.board_id = patch.boardId;
+  }
+  if (patch.title !== undefined) {
+    updates.title = patch.title;
+  }
+  if (patch.description !== undefined) {
+    updates.description = patch.description;
+  }
+  if (patch.statusKey !== undefined) {
+    updates.status_key = patch.statusKey;
+  }
+  if (patch.priority !== undefined) {
+    updates.priority = patch.priority;
+  }
+  if (patch.type !== undefined) {
+    updates.type = patch.type;
+  }
+  if (patch.labels !== undefined) {
+    updates.labels = JSON.stringify(patch.labels);
+  }
+}
+
+function applyIssueLinks(updates: IssueUpdate, patch: IssuePatch): void {
+  if (patch.assigneeAgentId !== undefined) {
+    updates.assignee_agent_id = patch.assigneeAgentId;
+  }
+  if (patch.parentIssueId !== undefined) {
+    updates.parent_issue_id = patch.parentIssueId;
+  }
+  if (patch.sourceId !== undefined) {
+    updates.source_id = patch.sourceId;
+  }
+  if (patch.workspaceSubpath !== undefined) {
+    updates.workspace_subpath = patch.workspaceSubpath;
+  }
+  if (patch.branch !== undefined) {
+    updates.branch = patch.branch;
+    if (patch.branch === null) {
+      updates.worktree_base_branch = null;
+    }
+  }
+  if (patch.worktreeOnStatus !== undefined) {
+    updates.worktree_on_status = patch.worktreeOnStatus;
+  }
+}
+
+function applyIssueFlags(updates: IssueUpdate, patch: IssuePatch): void {
+  if (patch.dueDate !== undefined) {
+    updates.due_date = patch.dueDate;
+  }
+  if (patch.closedAt !== undefined) {
+    updates.closed_at = patch.closedAt;
+  }
+  if (patch.fireTrail !== undefined) {
+    updates.fire_trail = JSON.stringify(patch.fireTrail);
+  }
+  if (patch.blockedReason !== undefined) {
+    updates.blocked_reason = patch.blockedReason;
+  }
+  if (patch.retryAt !== undefined) {
+    updates.retry_at = patch.retryAt;
+  }
+  if (patch.archivedAt !== undefined) {
+    updates.archived_at = patch.archivedAt;
+  }
+  if (patch.updatedAt !== undefined) {
+    updates.updated_at = patch.updatedAt;
+  }
 }

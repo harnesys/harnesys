@@ -43,31 +43,31 @@ class FakeIssues extends IssueRepositoryPort {
     this.record = record;
   }
 
-  listByOrg(): IssueRecord[] {
+  async listByOrg(): Promise<IssueRecord[]> {
     return [this.record];
   }
 
-  findById(_orgId: string, id: string): IssueRecord | undefined {
+  async findById(_orgId: string, id: string): Promise<IssueRecord | undefined> {
     return id === this.record.id ? this.record : undefined;
   }
 
-  listChildren(): IssueRecord[] {
+  async listChildren(): Promise<IssueRecord[]> {
     return [];
   }
 
-  insert(): IssueRecord {
+  insert(): never {
     throw new Error('not used');
   }
 
-  update(_orgId: string, _id: string, patch: IssuePatch): IssueRecord {
+  async update(_orgId: string, _id: string, patch: IssuePatch): Promise<IssueRecord> {
     this.record = { ...this.record, ...patch };
     this.updates.push(this.record);
     return this.record;
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 
-  clearLabelFromAll(): void {}
+  async clearLabelFromAll(): Promise<void> {}
 }
 
 class FailingThreadAgents extends ThreadAgentRepositoryPort {
@@ -164,7 +164,9 @@ describe('thread write atomicity', () => {
       events: async () => Promise.reject(new Error('not used')),
     };
     const events: Pick<EventBusPort, 'publish'> = { publish: () => {} };
-    const issues: Pick<IssueRepositoryPort, 'findById'> = { findById: () => undefined };
+    const issues: Pick<IssueRepositoryPort, 'findById'> = {
+      findById: () => Promise.resolve(undefined),
+    };
     return new CreateThreadUseCase(
       h.adapter,
       threadAgents,
@@ -182,10 +184,14 @@ describe('thread write atomicity', () => {
     threadAgents: ThreadAgentRepositoryPort,
     issues: FakeIssues,
   ): FireIssueUseCase {
-    const boards: Pick<IssueBoardRepositoryPort, 'findById'> = { findById: () => undefined };
-    const labels: Pick<IssueLabelRepositoryPort, 'findById'> = { findById: () => undefined };
+    const boards: Pick<IssueBoardRepositoryPort, 'findById'> = {
+      findById: () => Promise.resolve(undefined),
+    };
+    const labels: Pick<IssueLabelRepositoryPort, 'findById'> = {
+      findById: () => Promise.resolve(undefined),
+    };
     const attachments: Pick<IssueAttachmentRepositoryPort, 'listByIssue'> = {
-      listByIssue: () => [],
+      listByIssue: () => Promise.resolve([]),
     };
     const issueEvents: Pick<IssueEventsPort, 'emit'> = { emit: () => {} };
     const threadEvents: Pick<ThreadEventsPort, 'emit'> = { emit: () => {} };

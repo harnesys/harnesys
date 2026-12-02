@@ -17,14 +17,14 @@ export class DeleteIssueLabelUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: DeleteIssueLabelRequest): void {
+  async execute(request: DeleteIssueLabelRequest): Promise<void> {
     const { orgId, labelId } = request;
-    const existing = this.labels.findById(orgId, labelId);
+    const existing = await this.labels.findById(orgId, labelId);
     if (!existing) {
       throw new IssueLabelNotFoundException(labelId);
     }
-    this.issues.clearLabelFromAll(orgId, labelId);
-    this.labels.delete(orgId, labelId);
+    await this.issues.clearLabelFromAll(orgId, labelId);
+    await this.labels.delete(orgId, labelId);
     this.events.emit(orgId, { type: 'label-deleted', labelId });
   }
 }

@@ -115,7 +115,7 @@ export function createOrgRunStores(
     ...(onAppend === undefined ? {} : { onAppend }),
     observe: async (_tx, runId, threadId, events) => {
       deferAfterCommit(deps.transactions, deps.orgId, () => {
-        observeRunTerminal(
+        void observeRunTerminal(
           {
             orgId: deps.orgId,
             logger: CONSOLE_LOGGER,

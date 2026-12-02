@@ -63,25 +63,25 @@ export class UpdateIssueUseCase {
 
   async execute(request: UpdateIssueRequest): Promise<IssuePublic> {
     const { orgId } = request;
-    const issue = this.issues.findById(orgId, request.issueId);
+    const issue = await this.issues.findById(orgId, request.issueId);
     if (!issue) {
       throw new IssueNotFoundException(request.issueId);
     }
-    const board = this.boards.findById(orgId, issue.boardId);
+    const board = await this.boards.findById(orgId, issue.boardId);
     if (!board) {
       throw new IssueBoardNotFoundException(issue.boardId);
     }
     if (board.status === 'archived') {
       throw new IssueBoardArchivedException(board.id);
     }
-    const patch = this.buildPatch(request, issue);
+    const patch = await this.buildPatch(request, issue);
     if (this.assignConflicts(board, issue, patch)) {
-      const active = this.executions.findActiveByIssue(orgId, issue.id);
+      const active = await this.executions.findActiveByIssue(orgId, issue.id);
       if (active) {
         throw new IssueExecutionActiveException(issue.id, active.id);
       }
     }
-    let updated = this.issues.update(orgId, issue.id, patch);
+    let updated = await this.issues.update(orgId, issue.id, patch);
     if (this.shouldFire(board, issue, updated)) {
       updated = await this.fireAssignee(request, updated, board);
     }
@@ -164,14 +164,14 @@ export class UpdateIssueUseCase {
       driver: this.driver,
       ...(this.contentProxy ? { contentProxy: this.contentProxy } : {}),
     });
-    return this.issues.findById(orgId, updated.id) ?? updated;
+    return (await this.issues.findById(orgId, updated.id)) ?? updated;
   }
 
-  private buildPatch(request: UpdateIssueRequest, issue: IssueRecord): IssuePatch {
+  private async buildPatch(request: UpdateIssueRequest, issue: IssueRecord): Promise<IssuePatch> {
     const { body } = request;
     const patch: IssuePatch = { updatedAt: new Date().toISOString() };
     if (body.boardId !== undefined && body.boardId !== issue.boardId) {
-      patch.boardId = this.validatedBoardId(request, body.boardId);
+      patch.boardId = await this.validatedBoardId(request, body.boardId);
     }
     if (body.title !== undefined) {
       patch.title = body.title;
@@ -186,7 +186,7 @@ export class UpdateIssueUseCase {
       patch.type = body.type;
     }
     if (body.labels !== undefined) {
-      patch.labels = this.validatedLabels(request, body.labels);
+      patch.labels = await this.validatedLabels(request, body.labels);
     }
     if (body.dueDate !== undefined) {
       patch.dueDate = body.dueDate;
@@ -239,8 +239,8 @@ export class UpdateIssueUseCase {
     }
   }
 
-  private validatedBoardId(request: UpdateIssueRequest, boardId: string): string {
-    const target = this.boards.findById(request.orgId, boardId);
+  private async validatedBoardId(request: UpdateIssueRequest, boardId: string): Promise<string> {
+    const target = await this.boards.findById(request.orgId, boardId);
     if (!target) {
       throw new IssueBoardNotFoundException(boardId);
     }
@@ -250,7 +250,7 @@ export class UpdateIssueUseCase {
     return boardId;
   }
 
-  private validatedLabels(request: UpdateIssueRequest, labels: string[]): string[] {
+  private async validatedLabels(request: UpdateIssueRequest, labels: string[]): Promise<string[]> {
     return resolveIssueLabels(this.labels, request.orgId, labels);
   }
 

@@ -42,11 +42,9 @@ export class BudgetDeathNoticeUseCase implements ModuleInitHook, ModuleDestroyHo
       if (event.type !== 'issue-execution-settled' || event.budgetExhaustion === undefined) {
         return;
       }
-      try {
-        this.handle(orgId, event);
-      } catch (error) {
+      void this.handle(orgId, event).catch((error: unknown) => {
         this.log.warn({ error, orgId, issueId: event.issueId }, 'budget death notice failed');
-      }
+      });
     });
   }
 
@@ -55,12 +53,12 @@ export class BudgetDeathNoticeUseCase implements ModuleInitHook, ModuleDestroyHo
     this.unsubscribe = null;
   }
 
-  private handle(orgId: string, event: IssueExecutionSettledEvent): void {
-    const issue = this.issues.findById(orgId, event.issueId);
+  private async handle(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
+    const issue = await this.issues.findById(orgId, event.issueId);
     if (!issue) {
       return;
     }
-    const board = this.boards.findById(orgId, issue.boardId);
+    const board = await this.boards.findById(orgId, issue.boardId);
     if (!board) {
       return;
     }
@@ -72,9 +70,9 @@ export class BudgetDeathNoticeUseCase implements ModuleInitHook, ModuleDestroyHo
     if (exhaustion === undefined) {
       return;
     }
-    const already = this.comments
-      .listByIssue(orgId, issue.id)
-      .some((comment) => isBudgetDeathNotice(comment.body, event.runId));
+    const already = (await this.comments.listByIssue(orgId, issue.id)).some((comment) =>
+      isBudgetDeathNotice(comment.body, event.runId),
+    );
     if (already) {
       return;
     }
@@ -87,7 +85,7 @@ export class BudgetDeathNoticeUseCase implements ModuleInitHook, ModuleDestroyHo
       body: budgetDeathNoticeBody(event.runId, exhaustion.message),
       createdAt: new Date().toISOString(),
     };
-    this.comments.insert(record);
+    await this.comments.insert(record);
     this.events.emit(orgId, { type: 'issue', issue });
     this.log.info({ orgId, issueId: issue.id, runId: event.runId }, 'budget death noticed');
   }

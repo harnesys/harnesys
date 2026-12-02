@@ -39,7 +39,7 @@ export class CreateIssueWorktreeUseCase {
 
   async execute(request: CreateIssueWorktreeRequest): Promise<RepositoryWorktree> {
     const { orgId, issueId, body } = request;
-    const issue = this.loadActiveIssue(orgId, issueId);
+    const issue = await this.loadActiveIssue(orgId, issueId);
     const sourceId = this.gitSourceId(orgId, issue);
     const existing = pickReusableWorktree(this.worktrees.listForIssue(orgId, issueId));
     if (existing) {
@@ -102,12 +102,12 @@ export class CreateIssueWorktreeUseCase {
     return toPublicWorktree(row, null);
   }
 
-  private loadActiveIssue(orgId: string, issueId: string): IssueRecord {
-    const issue = this.issues.findById(orgId, issueId);
+  private async loadActiveIssue(orgId: string, issueId: string): Promise<IssueRecord> {
+    const issue = await this.issues.findById(orgId, issueId);
     if (!issue) {
       throw new IssueNotFoundException(issueId);
     }
-    const board = this.boards.findById(orgId, issue.boardId);
+    const board = await this.boards.findById(orgId, issue.boardId);
     if (!board) {
       throw new IssueBoardNotFoundException(issue.boardId);
     }

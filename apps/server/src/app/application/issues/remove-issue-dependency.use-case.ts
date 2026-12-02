@@ -18,12 +18,12 @@ export class RemoveIssueDependencyUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: RemoveIssueDependencyRequest): void {
-    const issue = this.issues.findById(request.orgId, request.issueId);
+  async execute(request: RemoveIssueDependencyRequest): Promise<void> {
+    const issue = await this.issues.findById(request.orgId, request.issueId);
     if (!issue) {
       throw new IssueNotFoundException(request.issueId);
     }
-    this.dependencies.delete(request.orgId, request.issueId, request.dependsOnIssueId);
+    await this.dependencies.delete(request.orgId, request.issueId, request.dependsOnIssueId);
     this.events.emit(request.orgId, { type: 'issue', issue });
   }
 }

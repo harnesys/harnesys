@@ -25,14 +25,14 @@ export class DeleteIssueAttachmentUseCase {
   ) {}
 
   async execute(request: DeleteIssueAttachmentRequest): Promise<void> {
-    const issue = loadActiveIssue(this.issues, this.boards, request.orgId, request.issueId);
-    const record = this.attachments.findById(request.orgId, issue.id, request.attachmentId);
+    const issue = await loadActiveIssue(this.issues, this.boards, request.orgId, request.issueId);
+    const record = await this.attachments.findById(request.orgId, issue.id, request.attachmentId);
     if (!record) {
       throw new IssueAttachmentNotFoundException(request.attachmentId);
     }
     if (record.kind === 'file' && record.path) {
       await this.storage.removeOne(issueDir(this.layout, request.orgId, issue.id), record.id);
     }
-    this.attachments.delete(request.orgId, issue.id, record.id);
+    await this.attachments.delete(request.orgId, issue.id, record.id);
   }
 }

@@ -23,18 +23,18 @@ export class DeleteIssueBoardUseCase {
   ) {}
 
   async execute(request: DeleteIssueBoardRequest): Promise<void> {
-    const board = this.boards.findById(request.orgId, request.boardId);
+    const board = await this.boards.findById(request.orgId, request.boardId);
     if (!board) {
       throw new IssueBoardNotFoundException(request.boardId);
     }
-    for (const issue of this.issues.listByOrg(request.orgId)) {
+    for (const issue of await this.issues.listByOrg(request.orgId)) {
       if (issue.boardId !== board.id) {
         continue;
       }
       await this.storage.removeAll(issueDir(this.layout, request.orgId, issue.id));
-      this.issues.delete(request.orgId, issue.id);
+      await this.issues.delete(request.orgId, issue.id);
     }
-    this.boards.delete(request.orgId, board.id);
+    await this.boards.delete(request.orgId, board.id);
     this.events.emit(request.orgId, { type: 'board-deleted', boardId: board.id });
   }
 }

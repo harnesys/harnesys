@@ -1,84 +1,101 @@
 import { Injectable } from '@harnesys/brix';
-import { and, asc, count, eq } from 'drizzle-orm';
+import type { IssueCommentAuthorType } from '@harnesys/contracts';
+import { type Kysely, sql, type Transaction } from 'kysely';
 import type { IssueCommentInsert, IssueCommentRecord } from '../../domain/issue/issue.ts';
 import {
   type IssueCommentCount,
   IssueCommentRepositoryPort,
 } from '../../domain/issue/issue-comment-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import type {
-  IssueCommentInsert as CommentInsertRow,
-  IssueCommentRow,
-} from '../org-sqlite/schema/index.ts';
-import { issueCommentsTable } from '../org-sqlite/schema/index.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { IssueCommentsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type CommentRow = IssueCommentsTable;
 
 @Injectable()
 export class IssueCommentRepositoryAdapter extends IssueCommentRepositoryPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  listByIssue(orgId: string, issueId: string): IssueCommentRecord[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select()
-        .from(issueCommentsTable)
-        .where(and(eq(issueCommentsTable.orgId, orgId), eq(issueCommentsTable.issueId, issueId)))
-        .orderBy(asc(issueCommentsTable.createdAt))
-        .all()
-        .map(toComment),
-    );
+  async listByIssue(orgId: string, issueId: string): Promise<IssueCommentRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('issue_comments')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('issue_id', '=', issueId)
+      .orderBy('created_at', 'asc')
+      .execute();
+    return rows.map(toComment);
   }
 
-  countsByIssue(orgId: string): IssueCommentCount[] {
-    return withOrgSqlite(this.layout, orgId, (db) =>
-      db
-        .select({ issueId: issueCommentsTable.issueId, count: count() })
-        .from(issueCommentsTable)
-        .where(eq(issueCommentsTable.orgId, orgId))
-        .groupBy(issueCommentsTable.issueId)
-        .orderBy(issueCommentsTable.issueId)
-        .all(),
-    );
+  async countsByIssue(orgId: string): Promise<IssueCommentCount[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('issue_comments')
+      .select(['issue_id', sql<number | string>`count(*)`.as('count')])
+      .where('org_id', '=', orgId)
+      .groupBy('issue_id')
+      .orderBy('issue_id')
+      .execute();
+    return rows.map((row) => ({ issueId: row.issue_id, count: Number(row.count) }));
   }
 
-  insert(rec: IssueCommentInsert): IssueCommentRecord {
-    return withOrgSqlite(this.layout, rec.orgId, (db) => {
-      const row = db.insert(issueCommentsTable).values(toRow(rec)).returning().get();
-      return toComment(row);
-    });
+  async insert(rec: IssueCommentInsert): Promise<IssueCommentRecord> {
+    const session = await this.provider.openOrg(rec.orgId);
+    const row = await this.writeExecutor(rec.orgId, session)
+      .insertInto('issue_comments')
+      .values(toRow(rec))
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new Error(`issue comment ${rec.id} was not stored`);
+    }
+    return toComment(row);
   }
 
-  deleteByIssue(orgId: string, issueId: string): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.delete(issueCommentsTable)
-        .where(and(eq(issueCommentsTable.orgId, orgId), eq(issueCommentsTable.issueId, issueId)))
-        .run();
-    });
+  async deleteByIssue(orgId: string, issueId: string): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await this.writeExecutor(orgId, session)
+      .deleteFrom('issue_comments')
+      .where('org_id', '=', orgId)
+      .where('issue_id', '=', issueId)
+      .execute();
+  }
+
+  private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return kyselyExecutorFor(orgId, session);
+  }
+
+  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
+    return transactionExecutorOf(orgId) ?? session.kysely;
   }
 }
 
-function toComment(row: IssueCommentRow): IssueCommentRecord {
+function toComment(row: CommentRow): IssueCommentRecord {
   return {
     id: row.id,
-    orgId: row.orgId,
-    issueId: row.issueId,
-    authorType: row.authorType,
-    authorAgentId: row.authorAgentId,
+    orgId: row.org_id,
+    issueId: row.issue_id,
+    authorType: row.author_type as IssueCommentAuthorType,
+    authorAgentId: row.author_agent_id,
     body: row.body,
-    createdAt: row.createdAt,
+    createdAt: row.created_at,
   };
 }
 
-function toRow(rec: IssueCommentInsert): CommentInsertRow {
+function toRow(rec: IssueCommentInsert): CommentRow {
   return {
     id: rec.id,
-    orgId: rec.orgId,
-    issueId: rec.issueId,
-    authorType: rec.authorType,
-    authorAgentId: rec.authorAgentId,
+    org_id: rec.orgId,
+    issue_id: rec.issueId,
+    author_type: rec.authorType,
+    author_agent_id: rec.authorAgentId,
     body: rec.body,
-    createdAt: rec.createdAt,
+    created_at: rec.createdAt,
   };
 }

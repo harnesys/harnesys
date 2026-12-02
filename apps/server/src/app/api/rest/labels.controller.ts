@@ -21,7 +21,7 @@ export class LabelsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): ListIssueLabelsResponse {
+  list(@Param('orgId') orgId: string): Promise<ListIssueLabelsResponse> {
     return this.listLabels.execute(orgId);
   }
 
@@ -30,7 +30,7 @@ export class LabelsController {
   create(
     @Param('orgId') orgId: string,
     @Body(CreateIssueLabelBodySchema) body: CreateIssueLabelBody,
-  ): CreateIssueLabelResponse {
+  ): Promise<CreateIssueLabelResponse> {
     return this.createLabel.execute({ orgId, body });
   }
 
@@ -39,13 +39,13 @@ export class LabelsController {
     @Param('orgId') orgId: string,
     @Param('labelId') labelId: string,
     @Body(UpdateIssueLabelBodySchema) body: UpdateIssueLabelBody,
-  ): ListIssueLabelsResponse {
+  ): Promise<ListIssueLabelsResponse> {
     return this.updateLabel.execute({ orgId, labelId, body });
   }
 
   @Delete(':labelId')
   @HttpCode(204)
-  delete(@Param('orgId') orgId: string, @Param('labelId') labelId: string): void {
-    this.deleteLabel.execute({ orgId, labelId });
+  async delete(@Param('orgId') orgId: string, @Param('labelId') labelId: string): Promise<void> {
+    await this.deleteLabel.execute({ orgId, labelId });
   }
 }

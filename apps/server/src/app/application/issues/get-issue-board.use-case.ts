@@ -13,8 +13,8 @@ export interface GetIssueBoardRequest {
 export class GetIssueBoardUseCase {
   constructor(private readonly boards: IssueBoardRepositoryPort) {}
 
-  execute(request: GetIssueBoardRequest): GetIssueBoardResponse {
-    const board = this.boards.findById(request.orgId, request.boardId);
+  async execute(request: GetIssueBoardRequest): Promise<GetIssueBoardResponse> {
+    const board = await this.boards.findById(request.orgId, request.boardId);
     if (!board) {
       throw new IssueBoardNotFoundException(request.boardId);
     }

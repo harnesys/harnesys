@@ -12,7 +12,7 @@ import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execu
 import { PendingPlacementPort } from '../../domain/fleet/pending-placement.port.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { hasOpenBlockers } from '../../domain/issue/dependency-cycle.ts';
+
 import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueAttachmentRepositoryPort } from '../../domain/issue/issue-attachment-repository.port.ts';
@@ -35,7 +35,12 @@ import {
   toIssuePublic,
   toRulePublic,
 } from './issue-mappers.ts';
-import { engineRefs, issueClosedChecker, toEngineIssue } from './issue-rule-support.ts';
+import {
+  engineRefs,
+  hasOpenBlockersAsync,
+  issueClosedChecker,
+  toEngineIssue,
+} from './issue-rule-support.ts';
 
 export interface GetIssueRequest {
   orgId: string;
@@ -60,18 +65,25 @@ export class GetIssueUseCase {
     private readonly layout: HostFsLayoutPort,
   ) {}
 
-  execute(request: GetIssueRequest): GetIssueResponse {
+  async execute(request: GetIssueRequest): Promise<GetIssueResponse> {
     const { orgId, issueId } = request;
-    const issue = this.issues.findById(orgId, issueId);
+    const issue = await this.issues.findById(orgId, issueId);
     if (!issue) {
       throw new IssueNotFoundException(issueId);
     }
-    const board = this.boards.findById(orgId, issue.boardId);
-    const execution = this.executions.findActiveByIssue(orgId, issueId);
+    const board = await this.boards.findById(orgId, issue.boardId);
+    const execution = await this.executions.findActiveByIssue(orgId, issueId);
     const worktreeRow =
       this.pickWorktree(orgId, issueId, execution?.worktreeId ?? null) ??
       this.worktrees.listForIssue(orgId, issueId).find((row) => row.state !== 'removing') ??
       null;
+    const [comments, subtasks, dependencies, dependents, attachments] = await Promise.all([
+      this.comments.listByIssue(orgId, issueId),
+      this.issues.listChildren(orgId, issueId),
+      this.dependencies.listByIssue(orgId, issueId),
+      this.dependencies.listDependents(orgId, issueId),
+      this.attachments.listByIssue(orgId, issueId),
+    ]);
     const publicDeps = {
       worktrees: this.worktrees,
       layout: this.layout,
@@ -79,20 +91,18 @@ export class GetIssueUseCase {
     };
     return {
       issue: toIssuePublic(issue, publicDeps),
-      comments: this.comments.listByIssue(orgId, issueId).map(toCommentPublic),
-      subtasks: this.issues
-        .listChildren(orgId, issueId)
-        .map((row) => toIssuePublic(row, publicDeps)),
-      dependencies: this.dependencies.listByIssue(orgId, issueId).map(toDependencyPublic),
-      dependents: this.dependencies.listDependents(orgId, issueId).map(toDependencyPublic),
-      attachments: this.attachments.listByIssue(orgId, issueId).map(toAttachmentPublic),
+      comments: comments.map(toCommentPublic),
+      subtasks: subtasks.map((row) => toIssuePublic(row, publicDeps)),
+      dependencies: dependencies.map(toDependencyPublic),
+      dependents: dependents.map(toDependencyPublic),
+      attachments: attachments.map(toAttachmentPublic),
       rules: board?.rules.map(toRulePublic) ?? [],
       execution: execution ? toExecutionPublic(execution) : null,
       worktree: worktreeRow ? toPublicWorktree(worktreeRow, null) : null,
       placement: this.placementDiagnosis(orgId, execution),
       launchPreview:
         board !== undefined
-          ? this.launchPreview({
+          ? await this.launchPreview({
               orgId,
               board,
               issue,
@@ -157,18 +167,26 @@ export class GetIssueUseCase {
     };
   }
 
-  private launchPreview(input: {
+  private async launchPreview(input: {
     orgId: string;
     board: IssueBoardRecord;
     issue: IssueRecord;
-  }): IssueLaunchPreview {
+  }): Promise<IssueLaunchPreview> {
     const { orgId, board, issue } = input;
-    const isClosed = issueClosedChecker({ orgId, issues: this.issues, boards: this.boards });
-    const openBlockers = hasOpenBlockers(this.dependencies.listAll(orgId), issue.id, isClosed);
+    const isClosed = issueClosedChecker({
+      orgId,
+      issues: this.issues,
+      boards: this.boards,
+    });
+    const openBlockers = await hasOpenBlockersAsync(
+      await this.dependencies.listAll(orgId),
+      issue.id,
+      isClosed,
+    );
     const picked = pickAssignment({
       rules: board.rules,
       issue: toEngineIssue(issue, openBlockers),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: await engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
     });
     const ruleDriven =
       picked !== null &&

@@ -6,7 +6,7 @@ import type { ExecutionProfilePort } from '../../domain/execution-profile/execut
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { hasOpenBlockers } from '../../domain/issue/dependency-cycle.ts';
+
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import type { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
@@ -28,7 +28,7 @@ import type { SourceRegistryPort } from '../../domain/source/source-registry.por
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
-import { engineRefs, issueClosedChecker } from './issue-rule-support.ts';
+import { engineRefs, hasOpenBlockersAsync, issueClosedChecker } from './issue-rule-support.ts';
 import { persistRuleOutcome } from './persist-rule-outcome.ts';
 
 export interface IssueRuleFireDeps {
@@ -59,22 +59,31 @@ export interface IssueFireResult {
 const FIRE_SUPPRESSION_MESSAGE =
   'no agent was fired: open blockers suppress agent firing (an explicit assignee included); the status change itself was applied';
 
-export function openBlockerRefs(input: {
+export async function openBlockerRefs(input: {
   orgId: string;
   issueId: string;
   ports: Pick<IssueRuleFireDeps, 'issues' | 'dependencies' | 'boards'>;
-}): IssueBlockerRef[] {
+}): Promise<IssueBlockerRef[]> {
   const isClosed = issueClosedChecker({
     orgId: input.orgId,
     issues: input.ports.issues,
     boards: input.ports.boards,
   });
-  return input.ports.dependencies
-    .listAll(input.orgId)
-    .filter((dependency) => hasOpenBlockers([dependency], input.issueId, isClosed))
-    .map((dependency) => input.ports.issues.findById(input.orgId, dependency.dependsOnIssueId))
-    .filter((blocker): blocker is IssueRecord => blocker !== undefined)
-    .map((blocker) => ({ id: blocker.id, title: blocker.title }));
+  const dependencies = await input.ports.dependencies.listAll(input.orgId);
+  const refs: IssueBlockerRef[] = [];
+  for (const dependency of dependencies) {
+    if (
+      !(await hasOpenBlockersAsync([dependency], input.issueId, isClosed)) ||
+      refs.some((ref) => ref.id === dependency.dependsOnIssueId)
+    ) {
+      continue;
+    }
+    const blocker = await input.ports.issues.findById(input.orgId, dependency.dependsOnIssueId);
+    if (blocker !== undefined) {
+      refs.push({ id: blocker.id, title: blocker.title });
+    }
+  }
+  return refs;
 }
 
 export function fireSuppressionForBlockers(input: {
@@ -101,7 +110,7 @@ export async function fireIssueRules(
   },
 ): Promise<IssueFireResult> {
   const { orgId, issue, board, explicitAssignee } = input;
-  const blockers = openBlockerRefs({ orgId, issueId: issue.id, ports: deps });
+  const blockers = await openBlockerRefs({ orgId, issueId: issue.id, ports: deps });
   const resolved = resolveFire({
     rules: board.rules,
     event: [{ type: 'issue_created' }, { type: 'status_entered', statusKey: issue.statusKey }],
@@ -112,7 +121,7 @@ export async function fireIssueRules(
       type: issue.type,
       hasOpenBlockers: blockers.length > 0,
     },
-    refs: engineRefs({ board, labels: deps.labels, agents: deps.agents, orgId }),
+    refs: await engineRefs({ board, labels: deps.labels, agents: deps.agents, orgId }),
     explicitAssignee,
     hasOpenBlockers: blockers.length > 0,
   });
@@ -121,7 +130,7 @@ export async function fireIssueRules(
   const labelIds = applyLabelMutations(issue.labels, resolved);
   if (resolved.agentId === null) {
     emitNotifications(deps, orgId, board.id, issue.id, resolved);
-    const persisted = persistRuleOutcome(deps, {
+    const persisted = await persistRuleOutcome(deps, {
       orgId,
       issue,
       finalStatusKey: resolved.finalStatusKey,
@@ -137,7 +146,7 @@ export async function fireIssueRules(
   )?.category;
   if (finalCategory !== 'started') {
     emitNotifications(deps, orgId, board.id, issue.id, resolved);
-    const persisted = persistRuleOutcome(deps, {
+    const persisted = await persistRuleOutcome(deps, {
       orgId,
       issue,
       finalStatusKey: resolved.finalStatusKey,
@@ -167,8 +176,8 @@ export async function fireIssueRules(
     ruleId: resolved.ruleId,
     issueRuleProfileId: resolved.executionProfileId,
     profileId: effective.profileId,
-    onReserved: () => {
-      updated = persistRuleOutcome(deps, {
+    onReserved: async () => {
+      updated = await persistRuleOutcome(deps, {
         orgId,
         issue,
         finalStatusKey: resolved.finalStatusKey,
@@ -189,7 +198,7 @@ export async function fireIssueRules(
     driver: deps.driver,
   });
   if (dispatch.kind === 'blocked') {
-    updated = persistRuleOutcome(deps, {
+    updated = await persistRuleOutcome(deps, {
       orgId,
       issue,
       finalStatusKey: resolved.finalStatusKey,
@@ -199,7 +208,7 @@ export async function fireIssueRules(
     });
   }
   emitNotifications(deps, orgId, board.id, issue.id, resolved);
-  const result = deps.issues.findById(orgId, issue.id) ?? updated ?? issue;
+  const result = (await deps.issues.findById(orgId, issue.id)) ?? updated ?? issue;
   await applyResolvedWakes(deps, orgId, issue.id, resolved);
   return { issue: result, fireSuppressed };
 }

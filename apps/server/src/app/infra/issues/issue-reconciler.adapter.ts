@@ -77,18 +77,16 @@ export class IssueReconcilerAdapter
 
   async reconcileOrg(orgId: string): Promise<void> {
     const startedKeys = new Map(
-      this.boards
-        .listByOrg(orgId)
-        .map((board) => [
-          board.id,
-          new Set(
-            board.statuses
-              .filter((status) => status.category === 'started')
-              .map((status) => status.key),
-          ),
-        ]),
+      (await this.boards.listByOrg(orgId)).map((board) => [
+        board.id,
+        new Set(
+          board.statuses
+            .filter((status) => status.category === 'started')
+            .map((status) => status.key),
+        ),
+      ]),
     );
-    for (const issue of this.issues.listByOrg(orgId)) {
+    for (const issue of await this.issues.listByOrg(orgId)) {
       if (issue.archivedAt !== null) {
         continue;
       }

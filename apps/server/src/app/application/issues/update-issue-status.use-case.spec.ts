@@ -116,15 +116,15 @@ class MemoryDependencyRows extends IssueDependencyRepositoryPort {
     super();
   }
 
-  listByIssue(): [] {
+  async listByIssue(): Promise<[]> {
     return [];
   }
 
-  listDependents(): [] {
+  async listDependents(): Promise<[]> {
     return [];
   }
 
-  listAll(): IssueDependencyRecord[] {
+  async listAll(): Promise<IssueDependencyRecord[]> {
     return this.rows;
   }
 
@@ -132,7 +132,7 @@ class MemoryDependencyRows extends IssueDependencyRepositoryPort {
     throw new Error('not used');
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 class SilentLogger extends Logger {
@@ -149,14 +149,14 @@ class SilentLogger extends Logger {
   error(): void {}
 }
 
-function buildHarness(parts: {
+async function buildHarness(parts: {
   issues: IssueRecord[];
   dependencies: IssueDependencyRecord[];
   rules?: BoardRuleRecord[];
 }) {
   const issues = new MemoryIssues();
   for (const record of parts.issues) {
-    issues.insert(record);
+    await issues.insert(record);
   }
   const fire = new StubIssueFire();
   const contentProxy: FleetContentProxyPort = {
@@ -208,10 +208,10 @@ function moveBody(partial: Partial<UpdateIssueStatusBody>): UpdateIssueStatusBod
 }
 
 describe('UpdateIssueStatusUseCase unknown statusKey', () => {
-  test('move fails with the invalid key, the board keys and issue_board_list guidance', () => {
-    const { useCase } = buildHarness({ issues: openIssues(), dependencies: [] });
+  test('move fails with the invalid key, the board keys and issue_board_list guidance', async () => {
+    const { useCase } = await buildHarness({ issues: openIssues(), dependencies: [] });
 
-    expect(
+    await expect(
       useCase.execute({
         orgId: ORG_ID,
         issueId: 'issue-1',
@@ -225,7 +225,7 @@ describe('UpdateIssueStatusUseCase unknown statusKey', () => {
 
 describe('UpdateIssueStatusUseCase fire suppression', () => {
   test('open blockers suppress an explicit assignee and the result names the blockers', async () => {
-    const { useCase, fire } = buildHarness({
+    const { useCase, fire } = await buildHarness({
       issues: openIssues(),
       dependencies: [blockerDependency()],
     });
@@ -244,7 +244,7 @@ describe('UpdateIssueStatusUseCase fire suppression', () => {
   });
 
   test('open blockers suppress a rule assignment and the result names the blockers', async () => {
-    const { useCase, fire } = buildHarness({
+    const { useCase, fire } = await buildHarness({
       issues: openIssues(),
       dependencies: [blockerDependency()],
       rules: [
@@ -274,7 +274,7 @@ describe('UpdateIssueStatusUseCase fire suppression', () => {
   });
 
   test('a clean move carries no fireSuppressed field', async () => {
-    const { useCase } = buildHarness({ issues: openIssues(), dependencies: [] });
+    const { useCase } = await buildHarness({ issues: openIssues(), dependencies: [] });
 
     const result = await useCase.execute({
       orgId: ORG_ID,

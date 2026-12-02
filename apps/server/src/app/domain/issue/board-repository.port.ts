@@ -8,21 +8,25 @@ import type {
 } from './board.ts';
 
 export abstract class IssueBoardRepositoryPort {
-  abstract listByOrg(orgId: string): IssueBoardRecord[];
-  abstract findById(orgId: string, id: string): IssueBoardRecord | undefined;
-  abstract insert(rec: IssueBoardInsert): IssueBoardRecord;
-  abstract update(orgId: string, id: string, patch: IssueBoardPatch): IssueBoardRecord;
-  abstract delete(orgId: string, id: string): void;
-  abstract addStatus(orgId: string, boardId: string, input: BoardStatusInput): BoardStatus;
+  abstract listByOrg(orgId: string): Promise<IssueBoardRecord[]>;
+  abstract findById(orgId: string, id: string): Promise<IssueBoardRecord | undefined>;
+  abstract insert(rec: IssueBoardInsert): Promise<IssueBoardRecord>;
+  abstract update(orgId: string, id: string, patch: IssueBoardPatch): Promise<IssueBoardRecord>;
+  abstract delete(orgId: string, id: string): Promise<void>;
+  abstract addStatus(orgId: string, boardId: string, input: BoardStatusInput): Promise<BoardStatus>;
   abstract updateStatus(
     orgId: string,
     boardId: string,
     key: string,
     input: BoardStatusInput,
-  ): BoardStatus;
-  abstract removeStatus(orgId: string, boardId: string, key: string): void;
-  abstract reorderStatuses(orgId: string, boardId: string, order: string[]): void;
-  abstract saveRule(orgId: string, boardId: string, input: BoardRuleWrite): BoardRuleRecord;
-  abstract removeRule(orgId: string, boardId: string, ruleId: string): void;
-  abstract reorderRules(orgId: string, boardId: string, order: string[]): void;
+  ): Promise<BoardStatus>;
+  abstract removeStatus(orgId: string, boardId: string, key: string): Promise<void>;
+  abstract reorderStatuses(orgId: string, boardId: string, order: string[]): Promise<void>;
+  abstract saveRule(
+    orgId: string,
+    boardId: string,
+    input: BoardRuleWrite,
+  ): Promise<BoardRuleRecord>;
+  abstract removeRule(orgId: string, boardId: string, ruleId: string): Promise<void>;
+  abstract reorderRules(orgId: string, boardId: string, order: string[]): Promise<void>;
 }

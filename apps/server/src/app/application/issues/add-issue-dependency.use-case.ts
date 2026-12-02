@@ -25,23 +25,23 @@ export class AddIssueDependencyUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: AddIssueDependencyRequest): void {
+  async execute(request: AddIssueDependencyRequest): Promise<void> {
     const { orgId, issueId } = request;
-    const issue = this.issues.findById(orgId, issueId);
+    const issue = await this.issues.findById(orgId, issueId);
     if (!issue) {
       throw new IssueNotFoundException(issueId);
     }
     if (request.body.dependsOnIssueId === issueId) {
       throw new IssueValidationException('issue cannot depend on itself');
     }
-    const target = this.issues.findById(orgId, request.body.dependsOnIssueId);
+    const target = await this.issues.findById(orgId, request.body.dependsOnIssueId);
     if (!target) {
       throw new IssueNotFoundException(request.body.dependsOnIssueId);
     }
     const type = request.body.type ?? 'blocks';
     if (
       type === 'blocks' &&
-      createsBlocksCycle(this.dependencies.listAll(orgId), issueId, target.id)
+      createsBlocksCycle(await this.dependencies.listAll(orgId), issueId, target.id)
     ) {
       throw new IssueDependencyCycleException();
     }
@@ -52,7 +52,7 @@ export class AddIssueDependencyUseCase {
       type,
       createdAt: new Date().toISOString(),
     };
-    this.dependencies.insert(record);
+    await this.dependencies.insert(record);
     this.events.emit(orgId, { type: 'issue', issue });
   }
 }

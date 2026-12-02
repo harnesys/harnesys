@@ -73,37 +73,35 @@ const LIST_LIMIT_MAX = 200;
 export class OrgIssuePort implements IssueTrackerPort {
   constructor(private readonly deps: OrgIssueDeps) {}
 
-  listBoards(scope: CapabilityScope): Promise<IssueBoardRecord[]> {
-    return Promise.resolve(this.deps.listBoards.execute(scope.orgId).items);
+  async listBoards(scope: CapabilityScope): Promise<IssueBoardRecord[]> {
+    return (await this.deps.listBoards.execute(scope.orgId)).items;
   }
 
-  listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]> {
+  async listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]> {
     const res = this.deps.listSources.execute({ orgId: scope.orgId, surfaceHostId: null });
-    return Promise.resolve(res.sources.map(issueSourceSummaryOf));
+    return res.sources.map(issueSourceSummaryOf);
   }
 
-  list(scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> {
-    const res = this.deps.listIssues.execute({
+  async list(scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> {
+    const res = await this.deps.listIssues.execute({
       orgId: scope.orgId,
       ...(filter?.boardId ? { boardId: filter.boardId } : {}),
     });
     const limit = Math.min(filter?.limit ?? LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX);
-    return Promise.resolve(
-      res.items
-        .filter((issue) => (filter?.statusKey ? issue.statusKey === filter.statusKey : true))
-        .filter((issue) =>
-          filter?.assigneeAgentId ? issue.assigneeAgentId === filter.assigneeAgentId : true,
-        )
-        .filter((issue) => (filter?.labelId ? issue.labels.includes(filter.labelId) : true))
-        .filter((issue) => (filter?.priority ? issue.priority === filter.priority : true))
-        .filter((issue) => (filter?.type ? issue.type === filter.type : true))
-        .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
-        .slice(0, limit),
-    );
+    return res.items
+      .filter((issue) => (filter?.statusKey ? issue.statusKey === filter.statusKey : true))
+      .filter((issue) =>
+        filter?.assigneeAgentId ? issue.assigneeAgentId === filter.assigneeAgentId : true,
+      )
+      .filter((issue) => (filter?.labelId ? issue.labels.includes(filter.labelId) : true))
+      .filter((issue) => (filter?.priority ? issue.priority === filter.priority : true))
+      .filter((issue) => (filter?.type ? issue.type === filter.type : true))
+      .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
+      .slice(0, limit);
   }
 
-  get(scope: CapabilityScope, issueId: string): Promise<IssueDetail> {
-    return Promise.resolve(this.deps.getIssue.execute({ orgId: scope.orgId, issueId }));
+  async get(scope: CapabilityScope, issueId: string): Promise<IssueDetail> {
+    return this.deps.getIssue.execute({ orgId: scope.orgId, issueId });
   }
 
   async create(scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
@@ -138,8 +136,12 @@ export class OrgIssuePort implements IssueTrackerPort {
     };
   }
 
-  update(scope: CapabilityScope, issueId: string, patch: IssueUpdateInput): Promise<IssueRecord> {
-    const res = this.deps.updateIssue.execute({
+  async update(
+    scope: CapabilityScope,
+    issueId: string,
+    patch: IssueUpdateInput,
+  ): Promise<IssueRecord> {
+    return this.deps.updateIssue.execute({
       orgId: scope.orgId,
       issueId,
       actorAgentId: scope.agentId,
@@ -162,11 +164,14 @@ export class OrgIssuePort implements IssueTrackerPort {
           : {}),
       },
     });
-    return Promise.resolve(res);
   }
 
   async archive(scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
-    const res = this.deps.setIssueArchive.execute({ orgId: scope.orgId, issueId, archived });
+    const res = await this.deps.setIssueArchive.execute({
+      orgId: scope.orgId,
+      issueId,
+      archived,
+    });
     return res.issue;
   }
 
@@ -225,29 +230,25 @@ export class OrgIssuePort implements IssueTrackerPort {
     return last;
   }
 
-  addDependency(
+  async addDependency(
     scope: CapabilityScope,
     issueId: string,
     dependsOnIssueId: string,
     type?: IssueDependencyType,
   ): Promise<void> {
-    return Promise.resolve(
-      this.deps.addDependency.execute({
-        orgId: scope.orgId,
-        issueId,
-        body: { dependsOnIssueId, ...(type ? { type } : {}) },
-      }),
-    );
+    await this.deps.addDependency.execute({
+      orgId: scope.orgId,
+      issueId,
+      body: { dependsOnIssueId, ...(type ? { type } : {}) },
+    });
   }
 
-  removeDependency(
+  async removeDependency(
     scope: CapabilityScope,
     issueId: string,
     dependsOnIssueId: string,
   ): Promise<void> {
-    return Promise.resolve(
-      this.deps.removeDependency.execute({ orgId: scope.orgId, issueId, dependsOnIssueId }),
-    );
+    await this.deps.removeDependency.execute({ orgId: scope.orgId, issueId, dependsOnIssueId });
   }
 
   addSourceAttachment(
@@ -255,7 +256,7 @@ export class OrgIssuePort implements IssueTrackerPort {
     issueId: string,
     input: IssueSourceAttachmentInput,
   ): Promise<IssueAttachmentRecord> {
-    const res = this.deps.addSourceAttachment.execute({
+    return this.deps.addSourceAttachment.execute({
       orgId: scope.orgId,
       issueId,
       threadId: scope.threadId,
@@ -265,26 +266,28 @@ export class OrgIssuePort implements IssueTrackerPort {
         ...(input.name ? { name: input.name } : {}),
       },
     });
-    return Promise.resolve(res);
   }
 
-  listLabels(scope: CapabilityScope): Promise<IssueLabelRecord[]> {
-    return Promise.resolve(this.deps.listLabels.execute(scope.orgId).items);
+  async listLabels(scope: CapabilityScope): Promise<IssueLabelRecord[]> {
+    return (await this.deps.listLabels.execute(scope.orgId)).items;
   }
 
-  createLabel(
+  async createLabel(
     scope: CapabilityScope,
     input: { title: string; color?: string },
   ): Promise<IssueLabelRecord> {
-    const res = this.deps.createLabel.execute({
+    const res = await this.deps.createLabel.execute({
       orgId: scope.orgId,
       body: { title: input.title, ...(input.color ? { color: input.color } : {}) },
     });
-    return Promise.resolve(res.label);
+    return res.label;
   }
 
-  createBoard(scope: CapabilityScope, input: IssueBoardCreateInput): Promise<IssueBoardRecord> {
-    const res = this.deps.createBoard.execute({
+  async createBoard(
+    scope: CapabilityScope,
+    input: IssueBoardCreateInput,
+  ): Promise<IssueBoardRecord> {
+    const res = await this.deps.createBoard.execute({
       orgId: scope.orgId,
       body: {
         name: input.name,
@@ -294,15 +297,15 @@ export class OrgIssuePort implements IssueTrackerPort {
         ...(input.icon !== undefined ? { icon: input.icon } : {}),
       },
     });
-    return Promise.resolve(res.board);
+    return res.board;
   }
 
-  updateBoard(
+  async updateBoard(
     scope: CapabilityScope,
     boardId: string,
     patch: IssueBoardUpdateInput,
   ): Promise<IssueBoardRecord> {
-    const res = this.deps.updateBoard.execute({
+    const res = await this.deps.updateBoard.execute({
       orgId: scope.orgId,
       boardId,
       body: {
@@ -312,7 +315,7 @@ export class OrgIssuePort implements IssueTrackerPort {
         ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
       },
     });
-    return Promise.resolve(res.board);
+    return res.board;
   }
 
   async deleteBoard(scope: CapabilityScope, boardId: string): Promise<void> {
@@ -323,19 +326,19 @@ export class OrgIssuePort implements IssueTrackerPort {
     await this.deps.deleteLabel.execute({ orgId: scope.orgId, labelId });
   }
 
-  saveBoardRule(
+  async saveBoardRule(
     scope: CapabilityScope,
     boardId: string,
     input: BoardRuleInput,
     ruleId?: string,
   ): Promise<IssueBoardRecord> {
-    const res = this.deps.saveBoardRule.execute({
+    const res = await this.deps.saveBoardRule.execute({
       orgId: scope.orgId,
       boardId,
       ...(ruleId !== undefined ? { ruleId } : {}),
       input,
     });
-    return Promise.resolve(res.board);
+    return res.board;
   }
 
   async deleteBoardRule(scope: CapabilityScope, boardId: string, ruleId: string): Promise<void> {

@@ -185,11 +185,11 @@ describe('dispatchIssueExecution', () => {
   });
 });
 
-function seedActiveExecution(
+async function seedActiveExecution(
   executions: MemoryIssueExecutions,
   parts: { agentId: string; statusKey: string; runId: string },
-): void {
-  const reserved = executions.reserve({
+): Promise<void> {
+  const reserved = await executions.reserve({
     id: 'exec-active',
     orgId: 'org-1',
     issueId: 'issue-1',
@@ -199,13 +199,17 @@ function seedActiveExecution(
     createdAt: NOW,
     updatedAt: NOW,
   });
-  executions.activate('org-1', reserved.id, parts.runId, NOW);
+  await executions.activate('org-1', reserved.id, parts.runId, NOW);
 }
 
 describe('dispatchIssueExecution with active execution', () => {
   test('own active execution + actor match → released, new dispatch fires', async () => {
     const executions = new MemoryIssueExecutions();
-    seedActiveExecution(executions, { agentId: 'agent-1', statusKey: 'todo', runId: 'run-old' });
+    await seedActiveExecution(executions, {
+      agentId: 'agent-1',
+      statusKey: 'todo',
+      runId: 'run-old',
+    });
     const fire = new StubIssueFire();
     const events = new RecordingEvents();
     const result = await dispatchIssueExecution(
@@ -225,7 +229,11 @@ describe('dispatchIssueExecution with active execution', () => {
 
   test("other agent's active execution → conflict, nothing fires", async () => {
     const executions = new MemoryIssueExecutions();
-    seedActiveExecution(executions, { agentId: 'agent-2', statusKey: 'todo', runId: 'run-old' });
+    await seedActiveExecution(executions, {
+      agentId: 'agent-2',
+      statusKey: 'todo',
+      runId: 'run-old',
+    });
     const fire = new StubIssueFire();
     const events = new RecordingEvents();
     expect(

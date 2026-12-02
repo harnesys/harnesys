@@ -16,10 +16,10 @@ export interface PersistRuleOutcomeInput {
   unassign: boolean;
 }
 
-export function persistRuleOutcome(
+export async function persistRuleOutcome(
   deps: PersistRuleOutcomeDeps,
   input: PersistRuleOutcomeInput,
-): IssueRecord {
+): Promise<IssueRecord> {
   const { orgId, issue, finalStatusKey, firedAgentId, labelIds, unassign } = input;
   const labelsChanged =
     labelIds.length !== issue.labels.length ||
@@ -27,7 +27,7 @@ export function persistRuleOutcome(
   if (finalStatusKey === issue.statusKey && firedAgentId === null && !unassign && !labelsChanged) {
     return issue;
   }
-  const board = deps.boards.findById(orgId, issue.boardId);
+  const board = await deps.boards.findById(orgId, issue.boardId);
   const category = board?.statuses.find((status) => status.key === finalStatusKey)?.category;
   const now = new Date().toISOString();
   let assigneeAgentId = issue.assigneeAgentId;

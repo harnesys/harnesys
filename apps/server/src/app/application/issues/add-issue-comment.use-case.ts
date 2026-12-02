@@ -30,8 +30,8 @@ export class AddIssueCommentUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: AddIssueCommentRequest): ListIssueCommentsResponse {
-    const issue = this.issues.findById(request.orgId, request.issueId);
+  async execute(request: AddIssueCommentRequest): Promise<ListIssueCommentsResponse> {
+    const issue = await this.issues.findById(request.orgId, request.issueId);
     if (!issue) {
       throw new IssueNotFoundException(request.issueId);
     }
@@ -48,7 +48,7 @@ export class AddIssueCommentUseCase {
       body: request.body.body,
       createdAt: new Date().toISOString(),
     };
-    const comment = this.comments.insert(record);
+    const comment = await this.comments.insert(record);
     this.events.emit(request.orgId, {
       type: 'issue',
       issue,

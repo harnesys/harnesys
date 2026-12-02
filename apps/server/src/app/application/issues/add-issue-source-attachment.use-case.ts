@@ -48,7 +48,7 @@ export class AddIssueSourceAttachmentUseCase {
   ) {}
 
   async execute(request: AddIssueSourceAttachmentRequest): Promise<IssueAttachmentPublic> {
-    const issue = loadActiveIssue(this.issues, this.boards, request.orgId, request.issueId);
+    const issue = await loadActiveIssue(this.issues, this.boards, request.orgId, request.issueId);
     const source = resolveSource(this.sources, request.orgId, request.body.sourceId);
     const location = this.sourceLocation.resolve({
       orgId: request.orgId,
@@ -65,14 +65,14 @@ export class AddIssueSourceAttachmentUseCase {
     return this.insertSnapshot(request, issue.id, file);
   }
 
-  private insertPointer(
+  private async insertPointer(
     request: AddIssueSourceAttachmentRequest,
     issueId: string,
     sourceId: string,
     file: { relativePath: string; sizeBytes: number },
-  ): IssueAttachmentPublic {
+  ): Promise<IssueAttachmentPublic> {
     const mediaType = mediaTypeFromFileName(file.relativePath);
-    const record = this.attachments.insert({
+    const record = await this.attachments.insert({
       id: crypto.randomUUID(),
       orgId: request.orgId,
       issueId,
@@ -104,7 +104,7 @@ export class AddIssueSourceAttachmentUseCase {
       fileName,
       bytes,
     );
-    const record = this.attachments.insert({
+    const record = await this.attachments.insert({
       id,
       orgId: request.orgId,
       issueId,

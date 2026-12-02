@@ -23,13 +23,13 @@ export class DeleteIssueUseCase {
   ) {}
 
   async execute(request: DeleteIssueRequest): Promise<void> {
-    const issue = this.issues.findById(request.orgId, request.issueId);
+    const issue = await this.issues.findById(request.orgId, request.issueId);
     if (!issue) {
       throw new IssueNotFoundException(request.issueId);
     }
     await this.deleteThread.deleteByIssue(request.orgId, issue.id);
     await this.storage.removeAll(issueDir(this.layout, request.orgId, issue.id));
-    this.issues.delete(request.orgId, issue.id);
+    await this.issues.delete(request.orgId, issue.id);
     this.events.emit(request.orgId, {
       type: 'issue-deleted',
       issueId: issue.id,

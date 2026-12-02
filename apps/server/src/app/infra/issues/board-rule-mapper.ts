@@ -7,12 +7,12 @@ import {
 } from '@harnesys/contracts';
 import { RuleValidationException } from '../../domain/issue/board.error.ts';
 import type { BoardRuleRecord, BoardRuleWrite } from '../../domain/issue/board.ts';
-import type { BoardRuleRow } from '../org-sqlite/schema/index.ts';
+import type { BoardRulesTable } from '../persistence/schema/org-db.ts';
 
-export function toRuleRecord(row: BoardRuleRow): BoardRuleRecord {
+export function toRuleRecord(row: BoardRulesTable): BoardRuleRecord {
   const parsedTrigger = RuleTriggerSchema.safeParse({
-    type: row.triggerType,
-    ...parseObject(row.triggerPayload, `broken rule trigger: ${row.id}`),
+    type: row.trigger_type,
+    ...parseObject(row.trigger_payload, `broken rule trigger: ${row.id}`),
   });
   if (!parsedTrigger.success) {
     throw new RuleValidationException(`broken rule trigger: ${row.id}`);
@@ -37,9 +37,9 @@ export function toRuleRecord(row: BoardRuleRow): BoardRuleRecord {
     guards: parsedGuards.data,
     actions: parsedActions.data,
     position: row.position,
-    enabled: row.enabled,
-    createdByUserId: row.createdByUserId,
-    createdAt: row.createdAt,
+    enabled: row.enabled === 1,
+    createdByUserId: row.created_by_user_id,
+    createdAt: row.created_at,
   };
 }
 

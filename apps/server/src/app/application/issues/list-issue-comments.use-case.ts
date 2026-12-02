@@ -12,10 +12,12 @@ export class ListIssueCommentsUseCase {
     private readonly comments: IssueCommentRepositoryPort,
   ) {}
 
-  execute(orgId: string, issueId: string): ListIssueCommentsResponse {
-    if (!this.issues.findById(orgId, issueId)) {
+  async execute(orgId: string, issueId: string): Promise<ListIssueCommentsResponse> {
+    if (!(await this.issues.findById(orgId, issueId))) {
       throw new IssueNotFoundException(issueId);
     }
-    return { items: this.comments.listByIssue(orgId, issueId).map(toCommentPublic) };
+    return {
+      items: (await this.comments.listByIssue(orgId, issueId)).map(toCommentPublic),
+    };
   }
 }

@@ -19,11 +19,10 @@ export class CreateIssueLabelUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: CreateIssueLabelRequest): CreateIssueLabelResponse {
+  async execute(request: CreateIssueLabelRequest): Promise<CreateIssueLabelResponse> {
     const title = request.body.title;
-    const duplicate = this.labels
-      .listByOrg(request.orgId)
-      .some((label) => label.title.toLowerCase() === title.toLowerCase());
+    const existing = await this.labels.listByOrg(request.orgId);
+    const duplicate = existing.some((label) => label.title.toLowerCase() === title.toLowerCase());
     if (duplicate) {
       throw new IssueValidationException(`label already exists: ${title}`);
     }
@@ -37,10 +36,10 @@ export class CreateIssueLabelUseCase {
       createdAt: now,
       updatedAt: now,
     };
-    const created = this.labels.insert(record);
+    const created = await this.labels.insert(record);
     this.events.emit(request.orgId, { type: 'label', label: created });
     return {
-      items: this.labels.listByOrg(request.orgId).map(toLabelPublic),
+      items: (await this.labels.listByOrg(request.orgId)).map(toLabelPublic),
       label: toLabelPublic(created),
     };
   }

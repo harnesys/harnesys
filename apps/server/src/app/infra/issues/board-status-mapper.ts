@@ -1,38 +1,56 @@
-import type { BoardStatus, BoardStatusInput } from '@harnesys/contracts';
+import type { BoardStatus, BoardStatusInput, StatusCategory } from '@harnesys/contracts';
 import { BoardValidationException } from '../../domain/issue/board.error.ts';
-import type { BoardStatusRow } from '../org-sqlite/schema/index.ts';
+import type { BoardStatusesTable } from '../persistence/schema/org-db.ts';
 
-export function toStatus(row: BoardStatusRow): BoardStatus {
+type StatusRow = Pick<
+  BoardStatusesTable,
+  'key' | 'label' | 'category' | 'order' | 'color' | 'is_entry'
+>;
+
+export interface BoardStatusPatch {
+  label: string;
+  category: string;
+  order: number;
+  color: string | null;
+  is_entry: number;
+}
+
+export function toStatus(row: StatusRow): BoardStatus {
   return {
     key: row.key,
     label: row.label,
-    category: row.category,
+    category: row.category as StatusCategory,
     order: row.order,
     ...(row.color !== null ? { color: row.color } : {}),
-    isEntry: row.isEntry,
+    isEntry: row.is_entry === 1,
   };
 }
 
-export function toStatusRow(boardId: string, status: BoardStatus) {
+export function toStatusRow(
+  orgId: string,
+  boardId: string,
+  status: BoardStatus,
+): BoardStatusesTable {
   return {
     id: crypto.randomUUID(),
-    boardId,
+    org_id: orgId,
+    board_id: boardId,
     key: status.key,
     label: status.label,
     category: status.category,
     order: status.order,
     color: status.color ?? null,
-    isEntry: status.isEntry,
+    is_entry: status.isEntry ? 1 : 0,
   };
 }
 
-export function toStatusPatch(status: BoardStatus) {
+export function toStatusPatch(status: BoardStatus): BoardStatusPatch {
   return {
     label: status.label,
     category: status.category,
     order: status.order,
     color: status.color ?? null,
-    isEntry: status.isEntry,
+    is_entry: status.isEntry ? 1 : 0,
   };
 }
 

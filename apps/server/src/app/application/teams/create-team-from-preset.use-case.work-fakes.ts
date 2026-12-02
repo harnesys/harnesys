@@ -21,15 +21,15 @@ export class FakeBoards extends IssueBoardRepositoryPort {
   readonly rules = new Map<string, BoardRuleRecord[]>();
   failInsert = false;
 
-  listByOrg(orgId: string): IssueBoardRecord[] {
+  async listByOrg(orgId: string): Promise<IssueBoardRecord[]> {
     return [...this.items.values()].filter((board) => board.orgId === orgId);
   }
 
-  findById(orgId: string, id: string): IssueBoardRecord | undefined {
-    return this.listByOrg(orgId).find((board) => board.id === id);
+  async findById(orgId: string, id: string): Promise<IssueBoardRecord | undefined> {
+    return (await this.listByOrg(orgId)).find((board) => board.id === id);
   }
 
-  insert(rec: IssueBoardInsert): IssueBoardRecord {
+  async insert(rec: IssueBoardInsert): Promise<IssueBoardRecord> {
     if (this.failInsert) {
       throw new Error('board insert failed');
     }
@@ -38,8 +38,8 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     return { ...record };
   }
 
-  update(orgId: string, id: string, patch: IssueBoardPatch): IssueBoardRecord {
-    const current = this.findById(orgId, id);
+  async update(orgId: string, id: string, patch: IssueBoardPatch): Promise<IssueBoardRecord> {
+    const current = await this.findById(orgId, id);
     if (!current) {
       throw new Error('board not found');
     }
@@ -48,12 +48,12 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     return next;
   }
 
-  delete(_orgId: string, id: string): void {
+  async delete(_orgId: string, id: string): Promise<void> {
     this.items.delete(id);
     this.rules.delete(id);
   }
 
-  addStatus(_orgId: string, boardId: string, input: BoardStatusInput): BoardStatus {
+  async addStatus(_orgId: string, boardId: string, input: BoardStatusInput): Promise<BoardStatus> {
     const board = this.items.get(boardId);
     if (!board) {
       throw new Error('board not found');
@@ -70,7 +70,12 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     return status;
   }
 
-  updateStatus(_orgId: string, boardId: string, key: string, input: BoardStatusInput): BoardStatus {
+  async updateStatus(
+    _orgId: string,
+    boardId: string,
+    key: string,
+    input: BoardStatusInput,
+  ): Promise<BoardStatus> {
     const board = this.items.get(boardId);
     if (!board) {
       throw new Error('board not found');
@@ -91,7 +96,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     return merged;
   }
 
-  removeStatus(_orgId: string, boardId: string, key: string): void {
+  async removeStatus(_orgId: string, boardId: string, key: string): Promise<void> {
     const board = this.items.get(boardId);
     if (!board) {
       throw new Error('board not found');
@@ -99,7 +104,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     board.statuses = board.statuses.filter((status) => status.key !== key);
   }
 
-  reorderStatuses(_orgId: string, boardId: string, order: string[]): void {
+  async reorderStatuses(_orgId: string, boardId: string, order: string[]): Promise<void> {
     const board = this.items.get(boardId);
     if (!board) {
       throw new Error('board not found');
@@ -113,7 +118,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     });
   }
 
-  saveRule(_orgId: string, boardId: string, input: BoardRuleWrite): BoardRuleRecord {
+  async saveRule(_orgId: string, boardId: string, input: BoardRuleWrite): Promise<BoardRuleRecord> {
     const current = this.rules.get(boardId) ?? [];
     const record: BoardRuleRecord = {
       id: input.id ?? crypto.randomUUID(),
@@ -137,7 +142,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     return record;
   }
 
-  removeRule(_orgId: string, boardId: string, ruleId: string): void {
+  async removeRule(_orgId: string, boardId: string, ruleId: string): Promise<void> {
     const board = this.items.get(boardId);
     const next = (this.rules.get(boardId) ?? []).filter((rule) => rule.id !== ruleId);
     this.rules.set(boardId, next);
@@ -146,7 +151,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     }
   }
 
-  reorderRules(_orgId: string, boardId: string, order: string[]): void {
+  async reorderRules(_orgId: string, boardId: string, order: string[]): Promise<void> {
     const current = this.rules.get(boardId) ?? [];
     const next = order.map((id, index) => {
       const rule = current.find((item) => item.id === id);
@@ -164,23 +169,23 @@ export class FakeBoards extends IssueBoardRepositoryPort {
 }
 
 export class FakeLabels extends IssueLabelRepositoryPort {
-  listByOrg(): IssueLabelRecord[] {
+  async listByOrg(): Promise<IssueLabelRecord[]> {
     return [];
   }
 
-  findById(): IssueLabelRecord | undefined {
+  async findById(): Promise<IssueLabelRecord | undefined> {
     return undefined;
   }
 
-  insert(_rec: IssueLabelInsert): IssueLabelRecord {
+  insert(_rec: IssueLabelInsert): never {
     throw new Error('not implemented');
   }
 
-  update(_orgId: string, _id: string, _patch: IssueLabelPatch): IssueLabelRecord {
+  update(_orgId: string, _id: string, _patch: IssueLabelPatch): never {
     throw new Error('not implemented');
   }
 
-  delete(): void {}
+  async delete(): Promise<void> {}
 }
 
 export class FakeEvents extends IssueEventsPort {

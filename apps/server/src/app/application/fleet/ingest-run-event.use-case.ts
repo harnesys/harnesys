@@ -108,7 +108,7 @@ export class IngestRunEventUseCase {
       if (released) {
         this.fleetEvents.emit(input.orgId);
       }
-      releaseIssueExecution(
+      await releaseIssueExecution(
         {
           orgId: input.orgId,
           issueExecutions: this.issueExecutions,

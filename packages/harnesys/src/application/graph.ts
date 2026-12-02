@@ -485,7 +485,7 @@ export interface GraphOpts {
   backgroundSpawns?: BackgroundSpawnRegistry;
   backgroundReport?: (input: BackgroundReportInput) => void;
   runControl?: RunToolControl;
-  awaitGuard?: (wakeKey: string) => string | null;
+  awaitGuard?: (wakeKey: string) => string | null | Promise<string | null>;
   steerFor?: (runId: string) => Promise<SteerMessage[]>;
   compactionRequest?: CompactionRequestChannel;
   settleCompactionRequest?: CompactionRequestSettle;

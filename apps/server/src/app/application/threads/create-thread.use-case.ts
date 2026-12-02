@@ -67,7 +67,7 @@ export class CreateThreadUseCase {
 
   async execute(request: CreateThreadRequest): Promise<ThreadPublic> {
     const { agent, agentIds, kind } = this.resolveAgents(request);
-    const issueId = this.resolveIssue(request, kind);
+    const issueId = await this.resolveIssue(request, kind);
     const fork = await this.resolveFork(request, kind);
     const now = new Date().toISOString();
     const threadId = crypto.randomUUID();
@@ -184,14 +184,17 @@ export class CreateThreadUseCase {
     return { agent, agentIds, kind: agentIds.length > 1 ? 'group' : requestedKind };
   }
 
-  private resolveIssue(request: CreateThreadRequest, kind: ThreadKind): string | null {
+  private async resolveIssue(
+    request: CreateThreadRequest,
+    kind: ThreadKind,
+  ): Promise<string | null> {
     if (!request.body.issueId) {
       return null;
     }
     if (kind !== 'issue') {
       throw new ThreadValidationException('issueId requires kind "issue"');
     }
-    if (!this.issues.findById(request.orgId, request.body.issueId)) {
+    if (!(await this.issues.findById(request.orgId, request.body.issueId))) {
       throw new IssueNotFoundException(request.body.issueId);
     }
     return request.body.issueId;

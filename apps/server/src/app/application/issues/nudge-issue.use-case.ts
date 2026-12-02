@@ -65,12 +65,12 @@ export class NudgeIssueUseCase {
 
   async execute(request: NudgeIssueRequest): Promise<IssuePublic> {
     const { orgId } = request;
-    const issue = this.loadIssue(orgId, request.issueId);
-    const board = this.loadBoard(orgId, issue);
+    const issue = await this.loadIssue(orgId, request.issueId);
+    const board = await this.loadBoard(orgId, issue);
     this.assertStarted(board, issue);
     this.assertNotGuardBlocked(issue);
-    const target = this.resolveTarget(orgId, board, issue);
-    this.assertNoActiveExecution(orgId, issue);
+    const target = await this.resolveTarget(orgId, board, issue);
+    await this.assertNoActiveExecution(orgId, issue);
     const agent = this.agents.findById(orgId, target.agentId);
     const issueRuleProfileId = target.assigned?.executionProfileId ?? null;
     const effective = resolveEffectiveProfile({
@@ -78,11 +78,11 @@ export class NudgeIssueUseCase {
       agentProfileId: agent?.executionProfileId ?? null,
       orgDefaultProfileId: this.profiles.getDefault(orgId) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
-    this.issues.update(orgId, issue.id, {
+    await this.issues.update(orgId, issue.id, {
       assigneeAgentId: target.agentId,
       updatedAt: new Date().toISOString(),
     });
-    const refreshed = this.issues.findById(orgId, issue.id) ?? issue;
+    const refreshed = (await this.issues.findById(orgId, issue.id)) ?? issue;
     await dispatchIssueExecution({
       orgId,
       issue: refreshed,
@@ -107,23 +107,23 @@ export class NudgeIssueUseCase {
       driver: this.driver,
       contentProxy: this.contentProxy,
     });
-    return toIssuePublic(this.issues.findById(orgId, issue.id) ?? refreshed, {
+    return toIssuePublic((await this.issues.findById(orgId, issue.id)) ?? refreshed, {
       worktrees: this.worktrees,
       layout: this.layout,
       hostId: this.machineConfig.get().id,
     });
   }
 
-  private loadIssue(orgId: string, issueId: string): IssueRecord {
-    const issue = this.issues.findById(orgId, issueId);
+  private async loadIssue(orgId: string, issueId: string): Promise<IssueRecord> {
+    const issue = await this.issues.findById(orgId, issueId);
     if (!issue) {
       throw new IssueNotFoundException(issueId);
     }
     return issue;
   }
 
-  private loadBoard(orgId: string, issue: IssueRecord): IssueBoardRecord {
-    const board = this.boards.findById(orgId, issue.boardId);
+  private async loadBoard(orgId: string, issue: IssueRecord): Promise<IssueBoardRecord> {
+    const board = await this.boards.findById(orgId, issue.boardId);
     if (!board) {
       throw new IssueBoardNotFoundException(issue.boardId);
     }
@@ -152,14 +152,18 @@ export class NudgeIssueUseCase {
     );
   }
 
-  private resolveTarget(orgId: string, board: IssueBoardRecord, issue: IssueRecord): NudgeTarget {
+  private async resolveTarget(
+    orgId: string,
+    board: IssueBoardRecord,
+    issue: IssueRecord,
+  ): Promise<NudgeTarget> {
     if (issue.assigneeAgentId !== null) {
       return { agentId: issue.assigneeAgentId, assigned: null };
     }
     const assigned = pickAssignment({
       rules: board.rules,
       issue: toEngineIssue(issue, false),
-      refs: engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
+      refs: await engineRefs({ board, labels: this.labels, agents: this.agents, orgId }),
     });
     const agentId = assigned?.agentId ?? null;
     if (agentId === null) {
@@ -168,8 +172,8 @@ export class NudgeIssueUseCase {
     return { agentId, assigned };
   }
 
-  private assertNoActiveExecution(orgId: string, issue: IssueRecord): void {
-    const active = this.executions.findActiveByIssue(orgId, issue.id);
+  private async assertNoActiveExecution(orgId: string, issue: IssueRecord): Promise<void> {
+    const active = await this.executions.findActiveByIssue(orgId, issue.id);
     if (active) {
       throw new IssueExecutionActiveException(issue.id, active.id);
     }

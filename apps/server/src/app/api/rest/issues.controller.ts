@@ -86,7 +86,7 @@ export class IssuesController {
   list(
     @Param('orgId') orgId: string,
     @Query(ListIssuesQuerySchema) query: ListIssuesQuery,
-  ): { items: IssuePublic[] } {
+  ): Promise<{ items: IssuePublic[] }> {
     return this.listIssues.execute({
       orgId,
       boardId: query.boardId ?? null,
@@ -113,7 +113,7 @@ export class IssuesController {
   }
 
   @Get(':issueId')
-  get(@Param('orgId') orgId: string, @Param('issueId') issueId: string): GetIssueResponse {
+  get(@Param('orgId') orgId: string, @Param('issueId') issueId: string): Promise<GetIssueResponse> {
     return this.getIssue.execute({ orgId, issueId });
   }
 
@@ -139,7 +139,7 @@ export class IssuesController {
   archive(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
-  ): { issue: IssuePublic } {
+  ): Promise<{ issue: IssuePublic }> {
     return this.setIssueArchive.execute({ orgId, issueId, archived: true });
   }
 
@@ -147,7 +147,7 @@ export class IssuesController {
   unarchive(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
-  ): { issue: IssuePublic } {
+  ): Promise<{ issue: IssuePublic }> {
     return this.setIssueArchive.execute({ orgId, issueId, archived: false });
   }
 
@@ -179,7 +179,7 @@ export class IssuesController {
   listIssueComments(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
-  ): ListIssueCommentsResponse {
+  ): Promise<ListIssueCommentsResponse> {
     return this.listComments.execute(orgId, issueId);
   }
 
@@ -189,37 +189,37 @@ export class IssuesController {
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
     @Body(AddIssueCommentBodySchema) body: AddIssueCommentBody,
-  ): ListIssueCommentsResponse {
+  ): Promise<ListIssueCommentsResponse> {
     return this.addComment.execute({ orgId, issueId, body });
   }
 
   @Post(':issueId/dependencies')
   @HttpCode(201)
-  addIssueDependency(
+  async addIssueDependency(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
     @Body(AddIssueDependencyBodySchema) body: AddIssueDependencyBody,
-  ): { ok: true } {
-    this.addDependency.execute({ orgId, issueId, body });
+  ): Promise<{ ok: true }> {
+    await this.addDependency.execute({ orgId, issueId, body });
     return { ok: true };
   }
 
   @Delete(':issueId/dependencies/:dependsOnIssueId')
   @HttpCode(204)
-  removeIssueDependency(
+  async removeIssueDependency(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
     @Param('dependsOnIssueId') dependsOnIssueId: string,
-  ): void {
-    this.removeDependency.execute({ orgId, issueId, dependsOnIssueId });
+  ): Promise<void> {
+    await this.removeDependency.execute({ orgId, issueId, dependsOnIssueId });
   }
 
   @Get(':issueId/attachments')
-  listAttachments(
+  async listAttachments(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
-  ): { items: IssueAttachmentPublic[] } {
-    return { items: this.getIssue.execute({ orgId, issueId }).attachments };
+  ): Promise<{ items: IssueAttachmentPublic[] }> {
+    return { items: (await this.getIssue.execute({ orgId, issueId })).attachments };
   }
 
   @Post(':issueId/attachments')

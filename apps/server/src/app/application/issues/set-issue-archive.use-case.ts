@@ -18,13 +18,13 @@ export class SetIssueArchiveUseCase {
     private readonly events: IssueEventsPort,
   ) {}
 
-  execute(request: SetIssueArchiveRequest): { issue: IssuePublic } {
-    const issue = this.issues.findById(request.orgId, request.issueId);
+  async execute(request: SetIssueArchiveRequest): Promise<{ issue: IssuePublic }> {
+    const issue = await this.issues.findById(request.orgId, request.issueId);
     if (!issue) {
       throw new IssueNotFoundException(request.issueId);
     }
     const now = new Date().toISOString();
-    const updated = this.issues.update(request.orgId, issue.id, {
+    const updated = await this.issues.update(request.orgId, issue.id, {
       archivedAt: request.archived ? (issue.archivedAt ?? now) : null,
       updatedAt: now,
     });

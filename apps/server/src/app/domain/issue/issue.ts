@@ -120,6 +120,8 @@ export interface IssueDependencyInsert {
   createdAt: string;
 }
 
+export type IssueAttachmentMediaKind = 'image' | 'audio' | 'video' | 'file';
+
 export interface IssueAttachmentRecord {
   id: string;
   orgId: string;
@@ -127,7 +129,7 @@ export interface IssueAttachmentRecord {
   kind: IssueAttachmentKind;
   name: string;
   mediaType: string;
-  kindMedia: 'image' | 'audio' | 'video' | 'file';
+  kindMedia: IssueAttachmentMediaKind;
   sizeBytes: number;
   path: string | null;
   sourceId: string | null;

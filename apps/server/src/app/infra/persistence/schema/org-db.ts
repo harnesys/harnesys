@@ -1,4 +1,27 @@
 import type { Generated } from 'kysely';
+import type {
+  BoardRulesTable,
+  BoardStatusesTable,
+  IssueAttachmentsTable,
+  IssueBoardsTable,
+  IssueCommentsTable,
+  IssueDependenciesTable,
+  IssueExecutionsTable,
+  IssueLabelsTable,
+  IssuesTable,
+} from './org-db.issues.ts';
+
+export type {
+  BoardRulesTable,
+  BoardStatusesTable,
+  IssueAttachmentsTable,
+  IssueBoardsTable,
+  IssueCommentsTable,
+  IssueDependenciesTable,
+  IssueExecutionsTable,
+  IssueLabelsTable,
+  IssuesTable,
+};
 
 export interface RunsTable {
   run_id: string;
@@ -304,4 +327,13 @@ export interface OrgDB {
   org_ticket_keys: OrgTicketKeysTable;
   orgs: OrgsTable;
   nodes: NodesTable;
+  issue_boards: IssueBoardsTable;
+  board_statuses: BoardStatusesTable;
+  board_rules: BoardRulesTable;
+  issues: IssuesTable;
+  issue_labels: IssueLabelsTable;
+  issue_comments: IssueCommentsTable;
+  issue_dependencies: IssueDependenciesTable;
+  issue_attachments: IssueAttachmentsTable;
+  issue_executions: IssueExecutionsTable;
 }

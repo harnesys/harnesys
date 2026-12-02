@@ -154,6 +154,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0010_notifications',
       '0011_org_ticket_keys',
       '0013_orgs_nodes',
+      '0015_issues_boards',
       '0016_plans_approvals_mode_presets',
     ]);
 
@@ -162,7 +163,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(13);
+    expect(second.rows).toHaveLength(14);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -185,13 +186,31 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'thread_participants',
           'attachments',
           'thread_plans',
-          'secrets'
+          'secrets',
+          'issue_boards',
+          'board_statuses',
+          'board_rules',
+          'issues',
+          'issue_labels',
+          'issue_comments',
+          'issue_dependencies',
+          'issue_attachments',
+          'issue_executions'
         )
       ORDER BY table_name
     `.execute(session.kysely);
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       'attachments',
+      'board_rules',
+      'board_statuses',
       'event_claims',
+      'issue_attachments',
+      'issue_boards',
+      'issue_comments',
+      'issue_dependencies',
+      'issue_executions',
+      'issue_labels',
+      'issues',
       'org_schema_migrations',
       'org_ticket_keys',
       'run_events',
@@ -233,11 +252,28 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'thread_agents_agent_idx',
           'attachments_thread_idx',
           'thread_plans_thread_idx',
-          'thread_plans_org_idx'
+          'thread_plans_org_idx',
+          'issue_boards_org_idx',
+          'board_statuses_board_key_idx',
+          'board_statuses_board_order_idx',
+          'board_rules_board_idx',
+          'issues_org_idx',
+          'issues_board_idx',
+          'issues_assignee_idx',
+          'issues_parent_idx',
+          'issue_labels_org_idx',
+          'issue_labels_title_idx',
+          'issue_comments_issue_idx',
+          'issue_dependencies_issue_idx',
+          'issue_dependencies_depends_on_idx',
+          'issue_attachments_issue_idx',
+          'issue_executions_active_issue_unique',
+          'issue_executions_org_correlation_unique',
+          'issue_executions_run_idx'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(24);
+    expect(indexes.rows).toHaveLength(41);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

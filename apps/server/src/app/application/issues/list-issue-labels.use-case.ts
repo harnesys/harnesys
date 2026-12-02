@@ -7,7 +7,7 @@ import { toLabelPublic } from './issue-mappers.ts';
 export class ListIssueLabelsUseCase {
   constructor(private readonly labels: IssueLabelRepositoryPort) {}
 
-  execute(orgId: string): ListIssueLabelsResponse {
-    return { items: this.labels.listByOrg(orgId).map(toLabelPublic) };
+  async execute(orgId: string): Promise<ListIssueLabelsResponse> {
+    return { items: (await this.labels.listByOrg(orgId)).map(toLabelPublic) };
   }
 }

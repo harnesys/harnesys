@@ -19,12 +19,12 @@ interface SuppressInput {
   now: string;
 }
 
-export function recordGuardBlock(input: SuppressInput, reason: string): void {
+export async function recordGuardBlock(input: SuppressInput, reason: string): Promise<void> {
   const { ports, orgId, issue, agentId, ruleId, now } = input;
   if (issue.blockedReason === reason) {
     return;
   }
-  const updated = persistSuppressedGuardFire(ports.issues, {
+  const updated = await persistSuppressedGuardFire(ports.issues, {
     orgId,
     issue,
     agentId,
@@ -38,7 +38,7 @@ export function recordGuardBlock(input: SuppressInput, reason: string): void {
   ports.events.emit(orgId, { type: 'issue', issue: updated });
 }
 
-export function recordGuardSkip(input: SuppressInput): void {
+export async function recordGuardSkip(input: SuppressInput): Promise<void> {
   const { ports, orgId, issue, agentId, ruleId, now } = input;
   const last = issue.fireTrail.at(-1);
   if (
@@ -49,7 +49,7 @@ export function recordGuardSkip(input: SuppressInput): void {
   ) {
     return;
   }
-  const updated = persistSuppressedGuardFire(ports.issues, {
+  const updated = await persistSuppressedGuardFire(ports.issues, {
     orgId,
     issue,
     agentId,
@@ -62,9 +62,11 @@ export function recordGuardSkip(input: SuppressInput): void {
   ports.events.emit(orgId, { type: 'issue', issue: updated });
 }
 
-export function recordBlockedAttempt(input: SuppressInput & { notification: string }): void {
+export async function recordBlockedAttempt(
+  input: SuppressInput & { notification: string },
+): Promise<void> {
   const { ports, orgId, issue, agentId, ruleId, now, notification } = input;
-  const updated = ports.issues.update(orgId, issue.id, {
+  const updated = await ports.issues.update(orgId, issue.id, {
     blockedReason: null,
     retryAt: new Date(Date.parse(now) + FAILED_RETRY_MS).toISOString(),
     fireTrail: appendFireTrail(issue.fireTrail, {
@@ -81,16 +83,16 @@ export function recordBlockedAttempt(input: SuppressInput & { notification: stri
   ports.events.emit(orgId, { type: 'issue', issue: updated });
 }
 
-export function clearReconcileState(
+export async function clearReconcileState(
   ports: ReconcileStatePorts,
   orgId: string,
   issue: IssueRecord,
   now: string,
-): void {
+): Promise<void> {
   if (issue.blockedReason === null && issue.retryAt === null) {
     return;
   }
-  const updated = ports.issues.update(orgId, issue.id, {
+  const updated = await ports.issues.update(orgId, issue.id, {
     blockedReason: null,
     retryAt: null,
     updatedAt: now,
@@ -98,15 +100,18 @@ export function clearReconcileState(
   ports.events.emit(orgId, { type: 'issue', issue: updated });
 }
 
-export function clearReconcileBlock(
+export async function clearReconcileBlock(
   ports: ReconcileStatePorts,
   orgId: string,
   issue: IssueRecord,
   now: string,
-): void {
+): Promise<void> {
   if (issue.blockedReason === null) {
     return;
   }
-  const updated = ports.issues.update(orgId, issue.id, { blockedReason: null, updatedAt: now });
+  const updated = await ports.issues.update(orgId, issue.id, {
+    blockedReason: null,
+    updatedAt: now,
+  });
   ports.events.emit(orgId, { type: 'issue', issue: updated });
 }

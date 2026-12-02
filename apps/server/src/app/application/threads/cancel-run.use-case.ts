@@ -49,7 +49,7 @@ export class CancelRunUseCase {
     await this.queueWorkerCancel(request.orgId, request.runId);
     const result = await this.executor.cancel(request.orgId, request.runId);
     const now = new Date().toISOString();
-    releaseIssueExecution(
+    await releaseIssueExecution(
       {
         orgId: request.orgId,
         issueExecutions: this.issueExecutions,
