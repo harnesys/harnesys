@@ -82,7 +82,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): voi
   migrateThreadMessageQueueOrgId(exec, all, orgId);
   migrateThreadPeripheralsOrgId(exec, all, orgId);
   migrateRuntimeAuxOrgId(exec, all, orgId);
-  ensureOrgSchema(exec, all);
+  ensureOrgSchema(exec, all, orgId);
   migrateBoardStatusesOrgId(exec, all);
   migrateUsageOrgId(exec, all, orgId);
   ensuredOrgPaths.add(path);

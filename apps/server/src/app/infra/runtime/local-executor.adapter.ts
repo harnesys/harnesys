@@ -222,15 +222,11 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       ...(sqliteDomains ? { triggerInstances: this.triggerInstances } : {}),
       triggerScripts: this.triggerScripts,
       ...(sqliteDomains ? { automations: this.automations } : {}),
-      ...(sqliteDomains
-        ? {
-            knowledge: {
-              search: this.knowledgeSearch,
-              store: this.knowledgeStore,
-              sources: this.sources,
-            },
-          }
-        : {}),
+      knowledge: {
+        search: this.knowledgeSearch,
+        store: this.knowledgeStore,
+        sources: this.sources,
+      },
       waitGate: this.waitGate,
       issueExecutions: this.issueExecutions,
       issueEvents: this.issueEvents,

@@ -205,21 +205,25 @@ export class FakeKnowledgeSearch extends KnowledgeSearchPort {
 }
 
 export class FakeKnowledgeStore extends KnowledgeStorePort {
-  listRoots(): never[] {
-    return [];
+  listRoots(): Promise<never[]> {
+    return Promise.resolve([]);
   }
   upsertRoot(input: UpsertKnowledgeRootInput) {
-    return { sourceId: input.sourceId, path: input.path, enabled: input.enabled ?? true };
+    return Promise.resolve({
+      sourceId: input.sourceId,
+      path: input.path,
+      enabled: input.enabled ?? true,
+    });
   }
-  deleteRoot(): void {}
-  countChunks(): number {
-    return 0;
+  async deleteRoot(): Promise<void> {}
+  countChunks(): Promise<number> {
+    return Promise.resolve(0);
   }
   countFilesByStatus() {
-    return { pending: 0, indexed: 0, skipped: 0, error: 0 };
+    return Promise.resolve({ pending: 0, indexed: 0, skipped: 0, error: 0 });
   }
-  getSettings(_orgId: string, sourceId: string): KnowledgeSettings {
-    return {
+  getSettings(_orgId: string, sourceId: string): Promise<KnowledgeSettings> {
+    return Promise.resolve({
       sourceId,
       entireSource: false,
       backend: 'fts',
@@ -227,20 +231,20 @@ export class FakeKnowledgeStore extends KnowledgeStorePort {
       embedModel: null,
       watchEnabled: false,
       updatedAt: '2026-01-01T00:00:00.000Z',
-    };
+    });
   }
-  putSettings(
+  async putSettings(
     orgId: string,
     sourceId: string,
     patch: UpsertKnowledgeSettingsRequest,
-  ): KnowledgeSettings {
-    return { ...this.getSettings(orgId, sourceId), ...patch };
+  ): Promise<KnowledgeSettings> {
+    return { ...(await this.getSettings(orgId, sourceId)), ...patch };
   }
-  listFiles(): never[] {
-    return [];
+  listFiles(): Promise<never[]> {
+    return Promise.resolve([]);
   }
-  getIndexState(_orgId: string, sourceId: string): KnowledgeIndexState {
-    return {
+  getIndexState(_orgId: string, sourceId: string): Promise<KnowledgeIndexState> {
+    return Promise.resolve({
       sourceId,
       status: 'idle',
       phase: null,
@@ -249,15 +253,18 @@ export class FakeKnowledgeStore extends KnowledgeStorePort {
       lastError: null,
       startedAt: null,
       finishedAt: null,
-    };
+    });
   }
   getStats() {
-    return { chunkCount: 0, filesByStatus: { pending: 0, indexed: 0, skipped: 0, error: 0 } };
+    return Promise.resolve({
+      chunkCount: 0,
+      filesByStatus: { pending: 0, indexed: 0, skipped: 0, error: 0 },
+    });
   }
   readChunk() {
-    return { id: 'chunk-1', text: '' };
+    return Promise.resolve({ id: 'chunk-1', text: '' });
   }
-  deleteForSource(): void {}
+  async deleteForSource(): Promise<void> {}
 }
 
 export function memoryDb(): OrgSqliteDb {

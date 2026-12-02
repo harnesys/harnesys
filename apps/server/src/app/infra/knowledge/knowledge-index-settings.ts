@@ -1,49 +1,67 @@
-import { eq, sql } from 'drizzle-orm';
+import type { Kysely, Transaction } from 'kysely';
+import { sql } from 'kysely';
 import { DEFAULT_KNOWLEDGE_SETTINGS } from '../../../const.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  type KnowledgeIndexStateRow,
-  type KnowledgeSettingsRow,
-  knowledgeIndexStateTable,
-  knowledgeSettingsTable,
-} from '../org-sqlite/schema/index.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
 import type {
   KnowledgeIndexStatePatch,
   KnowledgeIndexStateRecord,
+  KnowledgeIndexStatus,
   KnowledgeSettingsRecord,
+  MemorySearchBackend,
   UpsertKnowledgeSettingsRequest,
 } from './knowledge-index-types.ts';
-export function getSettingsOrDefault(db: OrgSqliteDb, sourceId: string): KnowledgeSettingsRecord {
-  const row = db
-    .select()
-    .from(knowledgeSettingsTable)
-    .where(eq(knowledgeSettingsTable.sourceId, sourceId))
-    .get();
+
+export type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+export async function getSettingsOrDefault(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+): Promise<KnowledgeSettingsRecord> {
+  const row = await executor
+    .selectFrom('knowledge_settings')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .executeTakeFirst();
   if (row) {
     return toSettings(row);
   }
   const now = new Date().toISOString();
-  const inserted = db
-    .insert(knowledgeSettingsTable)
+  const inserted = await executor
+    .insertInto('knowledge_settings')
     .values({
-      sourceId,
-      entireSource: DEFAULT_KNOWLEDGE_SETTINGS.entireSource,
+      org_id: orgId,
+      source_id: sourceId,
+      entire_source: DEFAULT_KNOWLEDGE_SETTINGS.entireSource,
       backend: DEFAULT_KNOWLEDGE_SETTINGS.backend,
-      embedProvider: DEFAULT_KNOWLEDGE_SETTINGS.embedProvider,
-      embedModel: DEFAULT_KNOWLEDGE_SETTINGS.embedModel,
-      watchEnabled: DEFAULT_KNOWLEDGE_SETTINGS.watchEnabled,
-      updatedAt: now,
+      embed_provider: DEFAULT_KNOWLEDGE_SETTINGS.embedProvider,
+      embed_model: DEFAULT_KNOWLEDGE_SETTINGS.embedModel,
+      watch_enabled: DEFAULT_KNOWLEDGE_SETTINGS.watchEnabled,
+      updated_at: now,
     })
-    .returning()
-    .get();
-  return toSettings(inserted);
+    .onConflict((conflict) => conflict.columns(['org_id', 'source_id']).doNothing())
+    .returningAll()
+    .executeTakeFirst();
+  if (inserted) {
+    return toSettings(inserted);
+  }
+  const raced = await executor
+    .selectFrom('knowledge_settings')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .executeTakeFirstOrThrow();
+  return toSettings(raced);
 }
-export function putSettings(
-  db: OrgSqliteDb,
+
+export async function putSettings(
+  executor: OrgExecutor,
+  orgId: string,
   sourceId: string,
   patch: UpsertKnowledgeSettingsRequest,
-): KnowledgeSettingsRecord {
-  const current = getSettingsOrDefault(db, sourceId);
+): Promise<KnowledgeSettingsRecord> {
+  const current = await getSettingsOrDefault(executor, orgId, sourceId);
   const next: KnowledgeSettingsRecord = {
     sourceId,
     entireSource: patch.entireSource ?? current.entireSource,
@@ -53,28 +71,43 @@ export function putSettings(
     watchEnabled: patch.watchEnabled ?? current.watchEnabled,
     updatedAt: new Date().toISOString(),
   };
-  db.insert(knowledgeSettingsTable)
-    .values(next)
-    .onConflictDoUpdate({
-      target: knowledgeSettingsTable.sourceId,
-      set: {
-        entireSource: next.entireSource,
-        backend: next.backend,
-        embedProvider: next.embedProvider,
-        embedModel: next.embedModel,
-        watchEnabled: next.watchEnabled,
-        updatedAt: next.updatedAt,
-      },
+  await executor
+    .insertInto('knowledge_settings')
+    .values({
+      org_id: orgId,
+      source_id: next.sourceId,
+      entire_source: next.entireSource,
+      backend: next.backend,
+      embed_provider: next.embedProvider,
+      embed_model: next.embedModel,
+      watch_enabled: next.watchEnabled,
+      updated_at: next.updatedAt,
     })
-    .run();
+    .onConflict((conflict) =>
+      conflict.columns(['org_id', 'source_id']).doUpdateSet({
+        entire_source: next.entireSource,
+        backend: next.backend,
+        embed_provider: next.embedProvider,
+        embed_model: next.embedModel,
+        watch_enabled: next.watchEnabled,
+        updated_at: next.updatedAt,
+      }),
+    )
+    .execute();
   return next;
 }
-export function getIndexState(db: OrgSqliteDb, sourceId: string): KnowledgeIndexStateRecord {
-  const row = db
-    .select()
-    .from(knowledgeIndexStateTable)
-    .where(eq(knowledgeIndexStateTable.sourceId, sourceId))
-    .get();
+
+export async function getIndexState(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+): Promise<KnowledgeIndexStateRecord> {
+  const row = await executor
+    .selectFrom('knowledge_index_state')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .executeTakeFirst();
   if (row) {
     return toState(row);
   }
@@ -89,16 +122,27 @@ export function getIndexState(db: OrgSqliteDb, sourceId: string): KnowledgeIndex
     finishedAt: null,
   };
 }
-export function listIndexStates(db: OrgSqliteDb): KnowledgeIndexStateRecord[] {
-  return db.select().from(knowledgeIndexStateTable).all().map(toState);
+
+export async function listIndexStates(
+  executor: OrgExecutor,
+  orgId: string,
+): Promise<KnowledgeIndexStateRecord[]> {
+  const rows = await executor
+    .selectFrom('knowledge_index_state')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .execute();
+  return rows.map(toState);
 }
-export function upsertIndexState(
-  db: OrgSqliteDb,
+
+export async function upsertIndexState(
+  executor: OrgExecutor,
+  orgId: string,
   sourceId: string,
   patch: KnowledgeIndexStatePatch,
-): KnowledgeIndexStateRecord {
-  const current = getIndexState(db, sourceId);
-  const next = {
+): Promise<KnowledgeIndexStateRecord> {
+  const current = await getIndexState(executor, orgId, sourceId);
+  const next: KnowledgeIndexStateRecord = {
     sourceId,
     status: patch.status ?? current.status,
     phase: patch.phase === undefined ? current.phase : patch.phase,
@@ -108,49 +152,128 @@ export function upsertIndexState(
     startedAt: patch.startedAt === undefined ? current.startedAt : patch.startedAt,
     finishedAt: patch.finishedAt === undefined ? current.finishedAt : patch.finishedAt,
   };
-  db.insert(knowledgeIndexStateTable)
-    .values(next)
-    .onConflictDoUpdate({
-      target: knowledgeIndexStateTable.sourceId,
-      set: {
+  await executor
+    .insertInto('knowledge_index_state')
+    .values({
+      org_id: orgId,
+      source_id: sourceId,
+      status: next.status,
+      phase: next.phase,
+      processed: next.processed,
+      total: next.total,
+      last_error: next.lastError,
+      started_at: next.startedAt,
+      finished_at: next.finishedAt,
+    })
+    .onConflict((conflict) =>
+      conflict.columns(['org_id', 'source_id']).doUpdateSet({
         status: next.status,
         phase: next.phase,
         processed: next.processed,
         total: next.total,
-        lastError: next.lastError,
-        startedAt: next.startedAt,
-        finishedAt: next.finishedAt,
-      },
-    })
-    .run();
+        last_error: next.lastError,
+        started_at: next.startedAt,
+        finished_at: next.finishedAt,
+      }),
+    )
+    .execute();
   return next;
 }
-export function bumpProcessed(db: OrgSqliteDb, sourceId: string): void {
-  db.update(knowledgeIndexStateTable)
-    .set({ processed: sql`${knowledgeIndexStateTable.processed} + 1` })
-    .where(eq(knowledgeIndexStateTable.sourceId, sourceId))
-    .run();
+
+export async function finishIndexState(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+  patch: KnowledgeIndexStatePatch,
+): Promise<KnowledgeIndexStateRecord> {
+  const next = await executor
+    .updateTable('knowledge_index_state')
+    .set({
+      status: patch.status ?? 'idle',
+      ...(patch.phase === undefined ? {} : { phase: patch.phase }),
+      ...(patch.processed === undefined ? {} : { processed: patch.processed }),
+      ...(patch.total === undefined ? {} : { total: patch.total }),
+      ...(patch.lastError === undefined ? {} : { last_error: patch.lastError }),
+      ...(patch.startedAt === undefined ? {} : { started_at: patch.startedAt }),
+      ...(patch.finishedAt === undefined ? {} : { finished_at: patch.finishedAt }),
+    })
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .where('status', '=', 'running')
+    .returningAll()
+    .executeTakeFirst();
+  if (next) {
+    return toState(next);
+  }
+  return getIndexState(executor, orgId, sourceId);
 }
-function toSettings(row: KnowledgeSettingsRow): KnowledgeSettingsRecord {
+
+export async function bumpProcessed(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+): Promise<void> {
+  await executor
+    .updateTable('knowledge_index_state')
+    .set({ processed: sql`processed + 1` })
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .where('status', '=', 'running')
+    .execute();
+}
+
+function toSettings(row: {
+  source_id: string;
+  entire_source: boolean | number;
+  backend: string;
+  embed_provider: string | null;
+  embed_model: string | null;
+  watch_enabled: boolean | number;
+  updated_at: string;
+}): KnowledgeSettingsRecord {
   return {
-    sourceId: row.sourceId,
-    entireSource: row.entireSource,
-    backend: row.backend,
-    embedProvider: row.embedProvider,
-    embedModel: row.embedModel,
-    watchEnabled: row.watchEnabled,
-    updatedAt: row.updatedAt,
+    sourceId: row.source_id,
+    entireSource: Boolean(row.entire_source),
+    backend: backendOf(row.backend),
+    embedProvider: row.embed_provider,
+    embedModel: row.embed_model,
+    watchEnabled: Boolean(row.watch_enabled),
+    updatedAt: row.updated_at,
   };
 }
-function toState(row: KnowledgeIndexStateRow): KnowledgeIndexStateRecord {
+
+function toState(row: {
+  source_id: string;
+  status: string;
+  phase: string | null;
+  processed: number;
+  total: number;
+  last_error: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+}): KnowledgeIndexStateRecord {
   return {
-    sourceId: row.sourceId,
-    status: row.status,
+    sourceId: row.source_id,
+    status: statusOf(row.status),
     phase: row.phase,
     processed: row.processed,
     total: row.total,
-    lastError: row.lastError,
-    startedAt: row.startedAt,
-    finishedAt: row.finishedAt,
+    lastError: row.last_error,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
   };
+}
+
+function backendOf(value: string): MemorySearchBackend {
+  return value === 'vector' ? 'vector' : 'fts';
+}
+
+function statusOf(value: string): KnowledgeIndexStatus {
+  if (value === 'running') {
+    return 'running';
+  }
+  if (value === 'error') {
+    return 'error';
+  }
+  return 'idle';
 }

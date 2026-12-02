@@ -76,26 +76,30 @@ class MemoryKnowledgeStore extends KnowledgeStorePort {
     { id: 'chunk-1', sourceId: 'src-1', text: 'hello world', uri: 'docs/hello.md' },
   ];
 
-  listRoots(): KnowledgeRootRecord[] {
-    return [];
+  listRoots(): Promise<KnowledgeRootRecord[]> {
+    return Promise.resolve([]);
   }
 
-  upsertRoot(input: UpsertKnowledgeRootInput): KnowledgeRootRecord {
-    return { sourceId: input.sourceId, path: input.path, enabled: input.enabled ?? true };
+  upsertRoot(input: UpsertKnowledgeRootInput): Promise<KnowledgeRootRecord> {
+    return Promise.resolve({
+      sourceId: input.sourceId,
+      path: input.path,
+      enabled: input.enabled ?? true,
+    });
   }
 
-  deleteRoot(): void {}
+  async deleteRoot(): Promise<void> {}
 
-  countChunks(): number {
-    return 0;
+  countChunks(): Promise<number> {
+    return Promise.resolve(0);
   }
 
-  countFilesByStatus(): KnowledgeFilesByStatus {
-    return { ...EMPTY_FILES_BY_STATUS };
+  countFilesByStatus(): Promise<KnowledgeFilesByStatus> {
+    return Promise.resolve({ ...EMPTY_FILES_BY_STATUS });
   }
 
-  getSettings(_orgId: string, sourceId: string): KnowledgeSettings {
-    return {
+  getSettings(_orgId: string, sourceId: string): Promise<KnowledgeSettings> {
+    return Promise.resolve({
       sourceId,
       entireSource: false,
       backend: 'fts',
@@ -103,23 +107,23 @@ class MemoryKnowledgeStore extends KnowledgeStorePort {
       embedModel: null,
       watchEnabled: false,
       updatedAt: '2026-01-01T00:00:00.000Z',
-    };
+    });
   }
 
-  putSettings(
+  async putSettings(
     orgId: string,
     sourceId: string,
     patch: UpsertKnowledgeSettingsRequest,
-  ): KnowledgeSettings {
-    return { ...this.getSettings(orgId, sourceId), ...patch };
+  ): Promise<KnowledgeSettings> {
+    return { ...(await this.getSettings(orgId, sourceId)), ...patch };
   }
 
-  listFiles(): KnowledgeFileRecord[] {
-    return [];
+  listFiles(): Promise<KnowledgeFileRecord[]> {
+    return Promise.resolve([]);
   }
 
-  getIndexState(_orgId: string, sourceId: string): KnowledgeIndexState {
-    return {
+  getIndexState(_orgId: string, sourceId: string): Promise<KnowledgeIndexState> {
+    return Promise.resolve({
       sourceId,
       status: 'idle',
       phase: null,
@@ -128,14 +132,14 @@ class MemoryKnowledgeStore extends KnowledgeStorePort {
       lastError: null,
       startedAt: null,
       finishedAt: null,
-    };
+    });
   }
 
-  getStats(): KnowledgeStats {
-    return { chunkCount: 0, filesByStatus: { ...EMPTY_FILES_BY_STATUS } };
+  getStats(): Promise<KnowledgeStats> {
+    return Promise.resolve({ chunkCount: 0, filesByStatus: { ...EMPTY_FILES_BY_STATUS } });
   }
 
-  readChunk(_orgId: string, sourceId: string, id: string): KnowledgeReadResult {
+  async readChunk(_orgId: string, sourceId: string, id: string): Promise<KnowledgeReadResult> {
     const row = this.chunks.find((chunk) => chunk.id === id && chunk.sourceId === sourceId);
     if (!row) {
       throw new KnowledgeSourceNotFoundException('knowledge chunk not found');
@@ -144,7 +148,7 @@ class MemoryKnowledgeStore extends KnowledgeStorePort {
     return result;
   }
 
-  deleteForSource(): void {}
+  async deleteForSource(): Promise<void> {}
 }
 
 class MemorySources extends SourceRegistryPort {

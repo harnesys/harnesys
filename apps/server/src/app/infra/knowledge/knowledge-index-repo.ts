@@ -1,250 +1,232 @@
-import { and, count, eq, sql } from 'drizzle-orm';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import type {
+  KnowledgeFileStatus,
+  KnowledgeFilesByStatus,
+  KnowledgeRootRecord,
+} from '@harnesys/studio-shared';
+import type { KnowledgeHit, KnowledgeReadResult } from 'harnesys';
+import type { UpsertKnowledgeRootInput } from '../../domain/knowledge/knowledge-store.port.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import {
-  type KnowledgeFileRow,
-  knowledgeChunksTable,
-  knowledgeFilesTable,
-} from '../org-sqlite/schema/index.ts';
+  countChunks as countChunkRows,
+  countStaleChunks as countStaleChunkRows,
+  deleteChunksForUri as deleteChunkRowsForUri,
+  deleteOrphanChunks as deleteOrphanChunkRows,
+  insertChunks as insertChunkRows,
+  type KnowledgeChunkInsertInput,
+  readChunk as readChunkRow,
+  uriHasEmbeddings as uriHasEmbeddingRows,
+} from './knowledge-chunk-store.ts';
+import { deleteKnowledgeForSource } from './knowledge-delete.ts';
+import {
+  countFilesByStatus as countFileStatuses,
+  deleteFileAndChunks as deleteFileRowsAndChunks,
+  deleteUriPrefix as deleteFileRowsByPrefix,
+  deleteMissingFiles as deleteMissingFileRows,
+  getFile as getFileRow,
+  listFiles as listFileRows,
+  listFileUris as listFileUrisOf,
+  upsertFile as upsertFileRow,
+} from './knowledge-file-store.ts';
 import {
   bumpProcessed as bumpProcessedRow,
+  finishIndexState,
   getIndexState,
   getSettingsOrDefault,
   listIndexStates,
+  type OrgExecutor,
   putSettings as putSettingsRow,
   upsertIndexState,
 } from './knowledge-index-settings.ts';
 import type {
   KnowledgeFileRecord,
-  KnowledgeFileStatus,
-  KnowledgeFilesByStatus,
   KnowledgeIndexStatePatch,
   KnowledgeIndexStateRecord,
   KnowledgeSettingsRecord,
   UpsertKnowledgeFileInput,
   UpsertKnowledgeSettingsRequest,
 } from './knowledge-index-types.ts';
-export interface KnowledgeChunkInsertInput {
-  id: string;
-  sourceId: string;
-  uri: string;
-  title: string;
-  text: string;
-  embedding: Buffer | null;
-  embedModel: string | null;
-  updatedAt: string;
-}
-export class SqliteKnowledgeIndexRepo {
-  constructor(private readonly db: OrgSqliteDb) {}
-  getSettingsOrDefault(sourceId: string): KnowledgeSettingsRecord {
-    return getSettingsOrDefault(this.db, sourceId);
+import {
+  deleteKnowledgeRoot,
+  listKnowledgeRoots,
+  upsertKnowledgeRoot,
+} from './knowledge-root-store.ts';
+import {
+  type KnowledgeQueryVector,
+  searchKnowledgeFts,
+  searchKnowledgeVector,
+} from './knowledge-search.ts';
+
+export class KnowledgeIndexRepo {
+  constructor(private readonly session: OrgSession) {}
+
+  get orgId(): string {
+    return this.session.orgId;
   }
-  putSettings(sourceId: string, patch: UpsertKnowledgeSettingsRequest): KnowledgeSettingsRecord {
-    return putSettingsRow(this.db, sourceId, patch);
+
+  private readExecutor(): OrgExecutor {
+    return kyselyExecutorFor(this.orgId, this.session);
   }
-  getState(sourceId: string): KnowledgeIndexStateRecord {
-    return getIndexState(this.db, sourceId);
+
+  private writeExecutor(): OrgExecutor {
+    return transactionExecutorOf(this.orgId) ?? this.session.kysely;
   }
-  listStates(): KnowledgeIndexStateRecord[] {
-    return listIndexStates(this.db);
+
+  listRoots(sourceId: string): Promise<KnowledgeRootRecord[]> {
+    return listKnowledgeRoots(this.readExecutor(), this.orgId, sourceId);
   }
-  upsertState(sourceId: string, patch: KnowledgeIndexStatePatch): KnowledgeIndexStateRecord {
-    return upsertIndexState(this.db, sourceId, patch);
+
+  upsertRoot(input: UpsertKnowledgeRootInput): Promise<KnowledgeRootRecord> {
+    return upsertKnowledgeRoot(this.writeExecutor(), input);
   }
-  bumpProcessed(sourceId: string): void {
-    bumpProcessedRow(this.db, sourceId);
+
+  async deleteRoot(sourceId: string, path: string): Promise<void> {
+    await deleteKnowledgeRoot(this.writeExecutor(), this.orgId, sourceId, path);
   }
-  listFiles(sourceId: string, status?: KnowledgeFileStatus): KnowledgeFileRecord[] {
-    const rows =
-      status === undefined
-        ? this.db
-            .select()
-            .from(knowledgeFilesTable)
-            .where(eq(knowledgeFilesTable.sourceId, sourceId))
-            .all()
-        : this.db
-            .select()
-            .from(knowledgeFilesTable)
-            .where(
-              and(
-                eq(knowledgeFilesTable.sourceId, sourceId),
-                eq(knowledgeFilesTable.status, status),
-              ),
-            )
-            .all();
-    return rows.map(toFile);
+
+  countChunks(sourceId: string): Promise<number> {
+    return countChunkRows(this.readExecutor(), this.orgId, sourceId);
   }
-  countFilesByStatus(sourceId: string): KnowledgeFilesByStatus {
-    const rows = this.db
-      .select({
-        status: knowledgeFilesTable.status,
-        value: sql<number>`count(*)`,
-      })
-      .from(knowledgeFilesTable)
-      .where(eq(knowledgeFilesTable.sourceId, sourceId))
-      .groupBy(knowledgeFilesTable.status)
-      .all();
-    const out: KnowledgeFilesByStatus = { pending: 0, indexed: 0, skipped: 0, error: 0 };
-    for (const row of rows) {
-      out[row.status] = Number(row.value);
-    }
-    return out;
+
+  readChunk(sourceId: string, id: string): Promise<KnowledgeReadResult> {
+    return readChunkRow(this.readExecutor(), this.orgId, sourceId, id);
   }
-  getFile(sourceId: string, uri: string): KnowledgeFileRecord | undefined {
-    const row = this.db
-      .select()
-      .from(knowledgeFilesTable)
-      .where(and(eq(knowledgeFilesTable.sourceId, sourceId), eq(knowledgeFilesTable.uri, uri)))
-      .get();
-    return row ? toFile(row) : undefined;
+
+  async deleteForSource(sourceId: string): Promise<void> {
+    await deleteKnowledgeForSource(this.writeExecutor(), this.orgId, sourceId);
   }
-  uriHasEmbeddings(sourceId: string, uri: string): boolean {
-    const row = this.db
-      .select({ id: knowledgeChunksTable.id })
-      .from(knowledgeChunksTable)
-      .where(
-        and(
-          eq(knowledgeChunksTable.sourceId, sourceId),
-          eq(knowledgeChunksTable.uri, uri),
-          sql`${knowledgeChunksTable.embedding} IS NOT NULL`,
-        ),
-      )
-      .get();
-    return row != null;
+
+  getSettingsOrDefault(sourceId: string): Promise<KnowledgeSettingsRecord> {
+    return getSettingsOrDefault(this.writeExecutor(), this.orgId, sourceId);
   }
-  upsertFile(input: UpsertKnowledgeFileInput): void {
-    this.db
-      .insert(knowledgeFilesTable)
-      .values({
-        sourceId: input.sourceId,
-        uri: input.uri,
-        status: input.status,
-        skipReason: input.skipReason ?? null,
-        mtimeMs: input.mtimeMs ?? null,
-        sizeBytes: input.sizeBytes ?? null,
-        contentHash: input.contentHash ?? null,
-        chunkCount: input.chunkCount ?? 0,
-        lastError: input.lastError ?? null,
-        updatedAt: input.updatedAt,
-      })
-      .onConflictDoUpdate({
-        target: [knowledgeFilesTable.sourceId, knowledgeFilesTable.uri],
-        set: {
-          status: input.status,
-          skipReason: input.skipReason ?? null,
-          mtimeMs: input.mtimeMs ?? null,
-          sizeBytes: input.sizeBytes ?? null,
-          contentHash: input.contentHash ?? null,
-          chunkCount: input.chunkCount ?? 0,
-          lastError: input.lastError ?? null,
-          updatedAt: input.updatedAt,
-        },
-      })
-      .run();
+
+  putSettings(
+    sourceId: string,
+    patch: UpsertKnowledgeSettingsRequest,
+  ): Promise<KnowledgeSettingsRecord> {
+    return putSettingsRow(this.writeExecutor(), this.orgId, sourceId, patch);
   }
-  listFileUris(sourceId: string): string[] {
-    return this.db
-      .select({ uri: knowledgeFilesTable.uri })
-      .from(knowledgeFilesTable)
-      .where(eq(knowledgeFilesTable.sourceId, sourceId))
-      .all()
-      .map((row) => row.uri);
+
+  getState(sourceId: string): Promise<KnowledgeIndexStateRecord> {
+    return getIndexState(this.readExecutor(), this.orgId, sourceId);
   }
-  deleteFileAndChunks(sourceId: string, uri: string): void {
-    const variants = new Set([uri, uri.normalize('NFC'), uri.normalize('NFD')]);
-    for (const v of variants) {
-      this.deleteChunksForUri(sourceId, v);
-      this.db
-        .delete(knowledgeFilesTable)
-        .where(and(eq(knowledgeFilesTable.sourceId, sourceId), eq(knowledgeFilesTable.uri, v)))
-        .run();
-    }
+
+  listStates(): Promise<KnowledgeIndexStateRecord[]> {
+    return listIndexStates(this.readExecutor(), this.orgId);
   }
-  deleteUriPrefix(sourceId: string, prefix: string): void {
-    for (const uri of this.listFileUris(sourceId)) {
-      if (uri === prefix || uri.startsWith(`${prefix}/`)) {
-        this.deleteFileAndChunks(sourceId, uri);
-      }
-    }
+
+  upsertState(
+    sourceId: string,
+    patch: KnowledgeIndexStatePatch,
+  ): Promise<KnowledgeIndexStateRecord> {
+    return upsertIndexState(this.writeExecutor(), this.orgId, sourceId, patch);
   }
-  purgeByFirstSegment(sourceId: string, names: ReadonlySet<string>): void {
-    for (const uri of this.listFileUris(sourceId)) {
-      const slash = uri.indexOf('/');
-      const segment = slash === -1 ? uri : uri.slice(0, slash);
-      if (names.has(segment)) {
-        this.deleteFileAndChunks(sourceId, uri);
-      }
-    }
+
+  finishState(
+    sourceId: string,
+    patch: KnowledgeIndexStatePatch,
+  ): Promise<KnowledgeIndexStateRecord> {
+    return finishIndexState(this.writeExecutor(), this.orgId, sourceId, patch);
   }
-  deleteMissingFiles(sourceId: string, seenUris: ReadonlySet<string>): void {
-    const existing = this.listFileUris(sourceId);
-    for (const uri of existing) {
-      if (!seenUris.has(uri)) {
-        this.deleteFileAndChunks(sourceId, uri);
-      }
-    }
+
+  async bumpProcessed(sourceId: string): Promise<void> {
+    await bumpProcessedRow(this.writeExecutor(), this.orgId, sourceId);
   }
-  deleteChunksForUri(sourceId: string, uri: string): void {
-    this.db
-      .delete(knowledgeChunksTable)
-      .where(and(eq(knowledgeChunksTable.sourceId, sourceId), eq(knowledgeChunksTable.uri, uri)))
-      .run();
+
+  listFiles(sourceId: string, status?: KnowledgeFileStatus): Promise<KnowledgeFileRecord[]> {
+    return listFileRows(this.readExecutor(), this.orgId, sourceId, status);
   }
-  deleteAllChunks(sourceId: string): void {
-    this.db.delete(knowledgeChunksTable).where(eq(knowledgeChunksTable.sourceId, sourceId)).run();
+
+  countFilesByStatus(sourceId: string): Promise<KnowledgeFilesByStatus> {
+    return countFileStatuses(this.readExecutor(), this.orgId, sourceId);
   }
-  deleteOrphanChunks(sourceId: string, seenUris: ReadonlySet<string>): void {
-    const chunkUris = this.db
-      .selectDistinct({ uri: knowledgeChunksTable.uri })
-      .from(knowledgeChunksTable)
-      .where(eq(knowledgeChunksTable.sourceId, sourceId))
-      .all()
-      .map((r) => r.uri);
-    const fileUris = new Set(this.listFileUris(sourceId));
-    for (const uri of chunkUris) {
-      const normalized = uri.normalize('NFC');
-      if (!seenUris.has(normalized) && !fileUris.has(uri) && !fileUris.has(normalized)) {
-        this.deleteChunksForUri(sourceId, uri);
-        const alt = normalized !== uri ? normalized : undefined;
-        if (alt) {
-          this.deleteChunksForUri(sourceId, alt);
-        }
-      }
-    }
+
+  getFile(sourceId: string, uri: string): Promise<KnowledgeFileRecord | undefined> {
+    return getFileRow(this.readExecutor(), this.orgId, sourceId, uri);
   }
-  insertChunks(rows: KnowledgeChunkInsertInput[]): void {
-    if (rows.length === 0) {
-      return;
-    }
-    this.db.insert(knowledgeChunksTable).values(rows).run();
+
+  uriHasEmbeddings(sourceId: string, uri: string): Promise<boolean> {
+    return uriHasEmbeddingRows(
+      this.readExecutor(),
+      this.session.dialect,
+      this.orgId,
+      sourceId,
+      uri,
+    );
   }
-  countStaleChunks(sourceId: string, embedRef: string | null): number {
-    const row = this.db
-      .select({ value: count() })
-      .from(knowledgeChunksTable)
-      .where(
-        and(
-          eq(knowledgeChunksTable.sourceId, sourceId),
-          sql`${knowledgeChunksTable.embedding} IS NOT NULL`,
-          embedRef === null
-            ? sql`1`
-            : sql`(${knowledgeChunksTable.embedModel} IS NULL OR ${knowledgeChunksTable.embedModel} != ${embedRef})`,
-        ),
-      )
-      .get();
-    return row?.value ?? 0;
+
+  async upsertFile(input: UpsertKnowledgeFileInput): Promise<void> {
+    await upsertFileRow(this.writeExecutor(), this.orgId, input);
   }
-}
-function toFile(row: KnowledgeFileRow): KnowledgeFileRecord {
-  return {
-    sourceId: row.sourceId,
-    uri: row.uri,
-    status: row.status,
-    skipReason: row.skipReason,
-    mtimeMs: row.mtimeMs,
-    sizeBytes: row.sizeBytes,
-    contentHash: row.contentHash,
-    chunkCount: row.chunkCount,
-    lastError: row.lastError,
-    updatedAt: row.updatedAt,
-  };
+
+  listFileUris(sourceId: string): Promise<string[]> {
+    return listFileUrisOf(this.readExecutor(), this.orgId, sourceId);
+  }
+
+  async deleteFileAndChunks(sourceId: string, uri: string): Promise<void> {
+    await deleteFileRowsAndChunks(this.writeExecutor(), this.orgId, sourceId, uri);
+  }
+
+  async deleteUriPrefix(sourceId: string, prefix: string): Promise<void> {
+    await deleteFileRowsByPrefix(this.writeExecutor(), this.orgId, sourceId, prefix);
+  }
+
+  async deleteMissingFiles(sourceId: string, seenUris: ReadonlySet<string>): Promise<void> {
+    await deleteMissingFileRows(this.writeExecutor(), this.orgId, sourceId, seenUris);
+  }
+
+  async deleteChunksForUri(sourceId: string, uri: string): Promise<void> {
+    await deleteChunkRowsForUri(this.writeExecutor(), this.orgId, sourceId, uri);
+  }
+
+  async deleteOrphanChunks(sourceId: string, seenUris: ReadonlySet<string>): Promise<void> {
+    await deleteOrphanChunkRows(
+      this.writeExecutor(),
+      this.orgId,
+      sourceId,
+      seenUris,
+      new Set(await this.listFileUris(sourceId)),
+    );
+  }
+
+  async insertChunks(rows: KnowledgeChunkInsertInput[]): Promise<void> {
+    await insertChunkRows(this.writeExecutor(), this.session.dialect, this.orgId, rows);
+  }
+
+  countStaleChunks(sourceId: string, embedRef: string | null): Promise<number> {
+    return countStaleChunkRows(
+      this.readExecutor(),
+      this.session.dialect,
+      this.orgId,
+      sourceId,
+      embedRef,
+    );
+  }
+
+  searchFts(sourceId: string, query: string, limit: number): Promise<KnowledgeHit[]> {
+    return searchKnowledgeFts({
+      executor: this.readExecutor(),
+      dialect: this.session.dialect,
+      orgId: this.orgId,
+      sourceId,
+      query,
+      limit,
+    });
+  }
+
+  searchVector(
+    sourceId: string,
+    limit: number,
+    queryVector: KnowledgeQueryVector,
+  ): Promise<KnowledgeHit[]> {
+    return searchKnowledgeVector({
+      executor: this.readExecutor(),
+      dialect: this.session.dialect,
+      orgId: this.orgId,
+      sourceId,
+      limit,
+      queryVector,
+    });
+  }
 }

@@ -326,6 +326,7 @@ CREATE TABLE IF NOT EXISTS addon_config (
 export const CREATE_KNOWLEDGE_SQL = `
 CREATE TABLE IF NOT EXISTS knowledge_chunks (
   id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
   source_id TEXT NOT NULL,
   uri TEXT NOT NULL,
   title TEXT,
@@ -338,15 +339,21 @@ CREATE INDEX IF NOT EXISTS knowledge_chunks_source_idx
   ON knowledge_chunks(source_id);
 CREATE INDEX IF NOT EXISTS knowledge_chunks_source_uri_idx
   ON knowledge_chunks(source_id, uri);
+CREATE UNIQUE INDEX IF NOT EXISTS knowledge_chunks_org_id_uq
+  ON knowledge_chunks(org_id, id);
 
 CREATE TABLE IF NOT EXISTS knowledge_roots (
+  org_id TEXT NOT NULL,
   source_id TEXT NOT NULL,
   path TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (source_id, path)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS knowledge_roots_org_source_path_uq
+  ON knowledge_roots(org_id, source_id, path);
 
 CREATE TABLE IF NOT EXISTS knowledge_settings (
+  org_id TEXT NOT NULL,
   source_id TEXT PRIMARY KEY NOT NULL,
   entire_source INTEGER NOT NULL DEFAULT 0,
   backend TEXT NOT NULL DEFAULT 'fts',
@@ -356,8 +363,11 @@ CREATE TABLE IF NOT EXISTS knowledge_settings (
   updated_at TEXT NOT NULL,
   CHECK(backend IN ('fts', 'vector'))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS knowledge_settings_org_source_uq
+  ON knowledge_settings(org_id, source_id);
 
 CREATE TABLE IF NOT EXISTS knowledge_files (
+  org_id TEXT NOT NULL,
   source_id TEXT NOT NULL,
   uri TEXT NOT NULL,
   status TEXT NOT NULL,
@@ -373,8 +383,11 @@ CREATE TABLE IF NOT EXISTS knowledge_files (
 );
 CREATE INDEX IF NOT EXISTS knowledge_files_source_status_idx
   ON knowledge_files(source_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS knowledge_files_org_source_uri_uq
+  ON knowledge_files(org_id, source_id, uri);
 
 CREATE TABLE IF NOT EXISTS knowledge_index_state (
+  org_id TEXT NOT NULL,
   source_id TEXT PRIMARY KEY NOT NULL,
   status TEXT NOT NULL DEFAULT 'idle',
   phase TEXT,
@@ -385,6 +398,8 @@ CREATE TABLE IF NOT EXISTS knowledge_index_state (
   finished_at TEXT,
   CHECK(status IN ('idle', 'running', 'error'))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS knowledge_index_state_org_source_uq
+  ON knowledge_index_state(org_id, source_id);
 `;
 
 export const CREATE_KNOWLEDGE_FTS_SQL = [

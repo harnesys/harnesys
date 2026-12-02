@@ -20,6 +20,6 @@ export class GetKnowledgeIndexStateUseCase {
     if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
-    return this.indexer.getState(request.orgId, request.sourceId);
+    return await this.indexer.getState(request.orgId, request.sourceId);
   }
 }

@@ -4,24 +4,36 @@ import { KNOWLEDGE_EMBED_BATCH_SIZE, KNOWLEDGE_EMBED_SLOW_MS } from '../../../co
 import type { EmbeddingsPort } from '../../domain/knowledge/embeddings.ts';
 import { trace } from '../../libs/trace.ts';
 import { chunkText } from './chunk-text.ts';
-import { encodeEmbedding } from './embedding-vec.ts';
 import { embedRefOf } from './knowledge-embeddings.ts';
-import type { SqliteKnowledgeIndexRepo } from './knowledge-index-repo.ts';
+import type { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import type { KnowledgePath } from './knowledge-walk.ts';
+
 export function sha1Hex(content: string): string {
   return createHash('sha1').update(content).digest('hex');
 }
+
 export function knowledgeContentHash(raw: string): string {
   return sha1Hex(raw);
 }
-export function upsertWalkEntry(
-  repo: SqliteKnowledgeIndexRepo,
+
+export function knowledgeChunkId(
+  orgId: string,
+  sourceId: string,
+  uri: string,
+  index: number,
+  text: string,
+): string {
+  return sha1Hex(`${orgId}\u0000${sourceId}\u0000${uri}\u0000${index}\u0000${text}`);
+}
+
+export async function upsertWalkEntry(
+  repo: KnowledgeIndexRepo,
   sourceId: string,
   entry: KnowledgePath,
   updatedAt: string,
-): void {
+): Promise<void> {
   if (entry.kind === 'skip') {
-    repo.upsertFile({
+    await repo.upsertFile({
       sourceId,
       uri: entry.uri,
       status: 'skipped',
@@ -35,7 +47,7 @@ export function upsertWalkEntry(
     });
     return;
   }
-  const existing = repo.getFile(sourceId, entry.uri);
+  const existing = await repo.getFile(sourceId, entry.uri);
   if (
     existing?.status === 'indexed' &&
     existing.mtimeMs === entry.mtimeMs &&
@@ -43,7 +55,7 @@ export function upsertWalkEntry(
   ) {
     return;
   }
-  repo.upsertFile({
+  await repo.upsertFile({
     sourceId,
     uri: entry.uri,
     status: 'pending',
@@ -56,9 +68,11 @@ export function upsertWalkEntry(
     updatedAt,
   });
 }
+
 export type IndexFileResult = 'unchanged' | 'indexed' | 'error';
+
 export async function indexKnowledgeFile(input: {
-  repo: SqliteKnowledgeIndexRepo;
+  repo: KnowledgeIndexRepo;
   sourceId: string;
   entry: Extract<
     KnowledgePath,
@@ -77,7 +91,7 @@ export async function indexKnowledgeFile(input: {
     throw new DOMException('Aborted', 'AbortError');
   }
   try {
-    const existing = repo.getFile(sourceId, entry.uri);
+    const existing = await repo.getFile(sourceId, entry.uri);
     const raw = await readFile(entry.absPath, 'utf8');
     const contentHash = knowledgeContentHash(raw);
     if (
@@ -86,7 +100,11 @@ export async function indexKnowledgeFile(input: {
       existing.contentHash === contentHash &&
       existing.mtimeMs === entry.mtimeMs
     ) {
-      if (!wantVector || existing.chunkCount === 0 || repo.uriHasEmbeddings(sourceId, entry.uri)) {
+      if (
+        !wantVector ||
+        existing.chunkCount === 0 ||
+        (await repo.uriHasEmbeddings(sourceId, entry.uri))
+      ) {
         return 'unchanged';
       }
     }
@@ -139,23 +157,23 @@ export async function indexKnowledgeFile(input: {
         vectors.push(...batchVectors);
       }
     }
-    repo.deleteChunksForUri(sourceId, entry.uri);
+    await repo.deleteChunksForUri(sourceId, entry.uri);
     if (pieces.length > 0) {
       const embedRef = wantVector ? embedRefOf(embeddings) : null;
-      repo.insertChunks(
-        pieces.map((text, i) => ({
-          id: crypto.randomUUID(),
+      await repo.insertChunks(
+        pieces.map((text, index) => ({
+          id: knowledgeChunkId(repo.orgId, sourceId, entry.uri, index, text),
           sourceId,
           uri: entry.uri,
           title,
           text,
-          embedding: vectors ? encodeEmbedding(vectors[i] ?? []) : null,
+          embedding: vectors?.[index] ?? null,
           embedModel: embedRef,
           updatedAt,
         })),
       );
     }
-    repo.upsertFile({
+    await repo.upsertFile({
       sourceId,
       uri: entry.uri,
       status: 'indexed',
@@ -178,7 +196,7 @@ export async function indexKnowledgeFile(input: {
       uri: entry.uri,
       error: message.slice(0, 500),
     });
-    repo.upsertFile({
+    await repo.upsertFile({
       sourceId,
       uri: entry.uri,
       status: 'error',
@@ -193,6 +211,7 @@ export async function indexKnowledgeFile(input: {
     return 'error';
   }
 }
+
 function isAbortError(err: unknown): boolean {
   return (
     (err instanceof DOMException && err.name === 'AbortError') ||

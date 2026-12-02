@@ -20,6 +20,6 @@ export class CancelKnowledgeIndexUseCase {
     if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
-    return this.indexer.cancel(request.orgId, request.sourceId);
+    return await this.indexer.cancel(request.orgId, request.sourceId);
   }
 }

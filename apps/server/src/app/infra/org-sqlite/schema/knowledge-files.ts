@@ -4,6 +4,7 @@ import { check, index, integer, primaryKey, sqliteTable, text } from 'drizzle-or
 export const knowledgeFilesTable = sqliteTable(
   'knowledge_files',
   {
+    orgId: text('org_id').notNull(),
     sourceId: text('source_id').notNull(),
     uri: text('uri').notNull(),
     status: text('status', { enum: ['pending', 'indexed', 'skipped', 'error'] }).notNull(),

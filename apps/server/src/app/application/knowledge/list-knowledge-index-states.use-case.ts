@@ -10,7 +10,7 @@ export interface ListKnowledgeIndexStatesRequest {
 export class ListKnowledgeIndexStatesUseCase {
   constructor(private readonly indexer: KnowledgeIndexerPort) {}
 
-  execute(request: ListKnowledgeIndexStatesRequest): KnowledgeIndexState[] {
+  execute(request: ListKnowledgeIndexStatesRequest): Promise<KnowledgeIndexState[]> {
     return this.indexer.listIndexStates(request.orgId);
   }
 }

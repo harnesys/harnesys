@@ -48,8 +48,8 @@ export class PutKnowledgeSettingsUseCase {
     if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       throw new KnowledgeSourceNotFoundException(request.sourceId);
     }
-    const before = this.knowledge.getSettings(request.orgId, request.sourceId);
+    const before = await this.knowledge.getSettings(request.orgId, request.sourceId);
     validateKnowledgeSettingsPatch(request, before);
-    return this.knowledge.putSettings(request.orgId, request.sourceId, request);
+    return await this.knowledge.putSettings(request.orgId, request.sourceId, request);
   }
 }

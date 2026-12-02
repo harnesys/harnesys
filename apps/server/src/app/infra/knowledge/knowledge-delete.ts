@@ -1,17 +1,33 @@
-import { eq } from 'drizzle-orm';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  knowledgeChunksTable,
-  knowledgeFilesTable,
-  knowledgeIndexStateTable,
-  knowledgeRootsTable,
-  knowledgeSettingsTable,
-} from '../org-sqlite/schema/index.ts';
+import type { OrgExecutor } from './knowledge-index-settings.ts';
 
-export function deleteKnowledgeForSource(db: OrgSqliteDb, sourceId: string): void {
-  db.delete(knowledgeChunksTable).where(eq(knowledgeChunksTable.sourceId, sourceId)).run();
-  db.delete(knowledgeFilesTable).where(eq(knowledgeFilesTable.sourceId, sourceId)).run();
-  db.delete(knowledgeRootsTable).where(eq(knowledgeRootsTable.sourceId, sourceId)).run();
-  db.delete(knowledgeSettingsTable).where(eq(knowledgeSettingsTable.sourceId, sourceId)).run();
-  db.delete(knowledgeIndexStateTable).where(eq(knowledgeIndexStateTable.sourceId, sourceId)).run();
+export async function deleteKnowledgeForSource(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+): Promise<void> {
+  await executor
+    .deleteFrom('knowledge_chunks')
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .execute();
+  await executor
+    .deleteFrom('knowledge_files')
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .execute();
+  await executor
+    .deleteFrom('knowledge_roots')
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .execute();
+  await executor
+    .deleteFrom('knowledge_settings')
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .execute();
+  await executor
+    .deleteFrom('knowledge_index_state')
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .execute();
 }

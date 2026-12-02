@@ -29,9 +29,13 @@ export class OrgKnowledgePort implements KnowledgePort {
   constructor(private readonly deps: OrgKnowledgePortDeps) {}
 
   async indexedSources(sourceIds: readonly string[]): Promise<readonly string[]> {
-    return sourceIds.filter(
-      (sourceId) => this.deps.store.countChunks(this.deps.orgId, sourceId) > 0,
-    );
+    const indexed: string[] = [];
+    for (const sourceId of sourceIds) {
+      if ((await this.deps.store.countChunks(this.deps.orgId, sourceId)) > 0) {
+        indexed.push(sourceId);
+      }
+    }
+    return indexed;
   }
 
   async sourceNames(sourceIds: readonly string[]): Promise<Record<string, string>> {
@@ -52,7 +56,7 @@ export class OrgKnowledgePort implements KnowledgePort {
 
   async read(input: KnowledgeReadInput): Promise<KnowledgeReadResult> {
     const sourceId = await this.requireSource(input.sourceId);
-    return Promise.resolve(this.deps.store.readChunk(this.deps.orgId, sourceId, input.id));
+    return await this.deps.store.readChunk(this.deps.orgId, sourceId, input.id);
   }
 
   private async requireSource(sourceId: string): Promise<string> {

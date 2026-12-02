@@ -9,17 +9,17 @@ import { isAbortError, type KnowledgeIndexerHost } from './knowledge-indexer-sha
 import { collectKnowledgePaths, type KnowledgePath } from './knowledge-walk.ts';
 
 export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: string): Promise<void> {
-  const projectPath = host.options.resolveProjectPath(sourceId);
+  const projectPath = await host.options.resolveProjectPath(sourceId);
   if (!projectPath) {
     throw new KnowledgeSourceNotFoundException('project not found');
   }
-  const settings = host.repo.getSettingsOrDefault(sourceId);
+  const settings = await host.repo.getSettingsOrDefault(sourceId);
   const wantVector = settings.backend === 'vector';
   const embeddings = host.resolveEmbeddings(sourceId, settings);
   if (wantVector && !(await embeddings?.available())) {
     const message =
       'knowledge vector backend needs an embeddings model; use backend "fts" or configure embed model';
-    host.upsertState(sourceId, {
+    await host.upsertState(sourceId, {
       status: 'error',
       phase: null,
       lastError: message,
@@ -28,7 +28,7 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
     throw new KnowledgeValidationException(message);
   }
   const startedAt = new Date().toISOString();
-  host.upsertState(sourceId, {
+  await host.upsertState(sourceId, {
     status: 'running',
     phase: 'scan',
     processed: 0,
@@ -49,9 +49,9 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
     embeddingsAvailable: (await embeddings?.available()) ?? false,
   });
   try {
-    const roots = settings.entireSource ? ['.'] : host.options.listEnabledRoots(sourceId);
+    const roots = settings.entireSource ? ['.'] : await host.options.listEnabledRoots(sourceId);
     if (!settings.entireSource && roots.length === 0) {
-      host.upsertState(sourceId, {
+      await host.upsertState(sourceId, {
         status: 'idle',
         phase: null,
         processed: 0,
@@ -82,7 +82,7 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
       let scannedSkip = 0;
       for (const entry of entries) {
         seen.add(entry.uri);
-        upsertWalkEntry(host.repo, sourceId, entry, now);
+        await upsertWalkEntry(host.repo, sourceId, entry, now);
         if (entry.kind === 'index') {
           indexable.push(entry);
           scannedIndex += 1;
@@ -104,7 +104,11 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
       totalFiles: indexable.length,
       skippedParents: seen.size - indexable.length,
     });
-    host.upsertState(sourceId, { phase: 'index', total: indexable.length, processed: 0 });
+    await host.upsertState(sourceId, {
+      phase: 'index',
+      total: indexable.length,
+      processed: 0,
+    });
     trace('knowledge-indexer', 'index phase start', {
       sourceId,
       total: indexable.length,
@@ -122,7 +126,7 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
         break;
       }
       job.currentUri = entry.uri;
-      host.emitState(sourceId);
+      await host.emitState(sourceId);
       const fileStart = Date.now();
       trace('knowledge-indexer', 'index file start', {
         sourceId,
@@ -165,25 +169,33 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
             : false,
       });
       job.currentUri = null;
-      host.bumpProcessed(sourceId);
+      await host.bumpProcessed(sourceId);
     }
     if (!job.cancel && !signal?.aborted) {
-      host.repo.deleteMissingFiles(sourceId, seen);
-      host.repo.deleteOrphanChunks(sourceId, seen);
+      await host.repo.deleteMissingFiles(sourceId, seen);
+      await host.repo.deleteOrphanChunks(sourceId, seen);
     }
-    const cur = host.repo.getState(sourceId);
-    if (cur.status === 'running' || job.cancel || signal?.aborted) {
-      host.upsertState(sourceId, {
+    const cur = await host.repo.getState(sourceId);
+    if (cur.status === 'running') {
+      await host.repo.finishState(sourceId, {
         status: 'idle',
         phase: null,
         lastError: job.cancel || signal?.aborted ? 'cancelled' : null,
+        finishedAt: new Date().toISOString(),
+      });
+      await host.emitState(sourceId);
+    } else if (job.cancel || signal?.aborted) {
+      await host.upsertState(sourceId, {
+        status: 'idle',
+        phase: null,
+        lastError: 'cancelled',
         finishedAt: new Date().toISOString(),
       });
     }
   } catch (err) {
     if (isAbortError(err)) {
       trace('knowledge-indexer', 'runFullReindex aborted', { sourceId });
-      host.upsertState(sourceId, {
+      await host.upsertState(sourceId, {
         status: 'idle',
         phase: null,
         lastError: 'cancelled',
@@ -196,7 +208,7 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
       sourceId,
       error: message.slice(0, 500),
     });
-    host.upsertState(sourceId, {
+    await host.upsertState(sourceId, {
       status: 'error',
       phase: null,
       lastError: message.slice(0, 500),

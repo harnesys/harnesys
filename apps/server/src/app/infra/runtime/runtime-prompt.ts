@@ -152,20 +152,20 @@ async function promptSourcesOf(
       name: record?.name ?? sourceId,
       path: materialization.localPath,
       description: record?.description ?? null,
-      indexState: indexStateOf(deps, sourceId),
+      indexState: await indexStateOf(deps, sourceId),
     });
   }
   return out;
 }
 
-function indexStateOf(deps: RuntimePromptDeps, sourceId: string): SourceIndexState {
+async function indexStateOf(deps: RuntimePromptDeps, sourceId: string): Promise<SourceIndexState> {
   const store = deps.knowledge?.store;
   if (!store) {
     return 'not-indexed';
   }
-  const files = store.countFilesByStatus(deps.orgId, sourceId);
-  const settings = store.getSettings(deps.orgId, sourceId);
-  const index = store.getIndexState(deps.orgId, sourceId);
+  const files = await store.countFilesByStatus(deps.orgId, sourceId);
+  const settings = await store.getSettings(deps.orgId, sourceId);
+  const index = await store.getIndexState(deps.orgId, sourceId);
   return sourceIndexStateOf({
     entireSource: settings.entireSource,
     indexed: files.indexed,

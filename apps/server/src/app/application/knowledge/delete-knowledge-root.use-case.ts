@@ -26,6 +26,6 @@ export class DeleteKnowledgeRootUseCase {
     if (!request.path.trim()) {
       throw new KnowledgeValidationException('path required');
     }
-    this.knowledge.deleteRoot(request.orgId, request.sourceId, request.path);
+    await this.knowledge.deleteRoot(request.orgId, request.sourceId, request.path);
   }
 }
