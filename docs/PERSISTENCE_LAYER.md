@@ -1,8 +1,8 @@
 # Persistence layer: SQLite and Postgres
 
 Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
-section 11.5), P3a (section 9.1), and P3c1 (section 11.6) are implemented on this branch. P3b,
-P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
+section 11.5), P3a (section 9.1), P3c1 (section 11.6), and P3c2 (section 11.7) are implemented on
+this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
 plus an import of the exported org database, with no in-place migration (section 10.1).
@@ -808,6 +808,58 @@ This is SQLite-only work. There is no Postgres provider yet, and the
 `usage`, `thread_log_deletions`, and `thread_message_queue` tables still lack `org_id` (P4).
 Run-event readers outside the converted run path (thread history, export, manager tail) keep their
 thread/run-keyed queries until P4; their behavior is unchanged in the single-org SQLite file.
+
+### 11.7 P3c2: Postgres provider and org schema migrations
+
+P3c2 adds the Postgres provider foundation in `infra/persistence/postgres/` and nothing else. It is
+not wired into `PersistenceModule`: `SqlitePersistenceProvider` remains the only constructed
+provider, no feature is gated or switched, and production behavior is unchanged. Postgres is not
+usable in production after this slice.
+
+Provider contract (`postgres-persistence-provider.ts`):
+
+- `PostgresPersistenceProvider` takes `@Configuration() AppConfig`, reads
+  `config.storage.databaseUrl`, and opens lazily on the first `openOrg`. An empty or absent URL
+  rejects with `PostgresConfigurationException` (`POSTGRES_CONFIGURATION_INVALID`); there is no
+  fallback to SQLite.
+- One `pg.Pool` per process with `max = 10` (`POSTGRES_POOL_MAX`), one `Kysely<OrgDB>` through
+  `PostgresDialect`, and the same instance for `kysely` and `kyselyReader` because Postgres MVCC
+  needs no separate reader. `postgres-dialect.ts` is the only file that constructs the Kysely
+  instance, mirroring `sqlite/bun-sqlite-dialect.ts`. The session carries no `sqlite` and no Drizzle `db`. `onModuleDestroy`
+  awaits `pool.end()` and is a no-op before the first open.
+- The `pg` int8 parser is set to `Number` once at module load, so epoch-ms `bigint` columns
+  (`runs.wait_fire_at`, `runs.lease_expires_at`, `run_events.timestamp`) stay numbers instead of
+  strings.
+
+Migration contract (`postgres-migrations.ts`):
+
+- `org_schema_migrations(version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`
+  is the database-wide ledger; the database is shared by every org.
+- Each migration runs in one Kysely transaction holding `pg_advisory_xact_lock(hashtext(
+  'harnesys_org_schema_migrations'))`, so concurrent processes serialize and a failure rolls the
+  whole set back. Applied versions are skipped; a second provider against the same database is a
+  no-op.
+- The single set `0001_org_run_path` creates `threads`, `runs`, `run_events`, and `event_claims`
+  with `org_id NOT NULL`. It mirrors the SQLite primary keys, in-set foreign keys
+  (`runs.thread_id`, `run_events.thread_id`, `run_events.run_id`, `threads.parent_thread_id`),
+  defaults (`attempt = 1`, `lease_epoch = 0`, `last_seq = 0`, `via = 'direct'`,
+  `kind = 'chat'`, `policy`, `metadata`), the kind check, and the index set from
+  `org-sql-run-org.ts` plus the `run_events` indexes.
+- `threads.auto_reply_agent_id`, `threads.issue_id`, and `runs.agent_id` are plain text columns:
+  `agents` and `issues` are not part of the Postgres schema yet, and a foreign key cannot name a
+  missing table. Their foreign keys land with those domains in P4. ISO timestamps
+  (`created_at`, `lease_until`, ...) stay `text` to match the `OrgDB` row types; converting them to
+  `timestamptz` belongs to the runtime row mapping, not to the provider foundation.
+
+The integration spec (`postgres-persistence-provider.integration.spec.ts`) runs only when
+`DATABASE_URL` is set and skips otherwise, so the default SQLite suite never needs Docker. Against
+the dev Postgres it covers the one-time migration and no-op second provider, the session shape,
+thread/run/event insert and read, two-org isolation, Kysely commit and rollback, the typed empty-URL
+error, and pool close.
+
+Next: a session-neutral runtime (the transaction store and run adapters still branch on the SQLite
+handle) and wiring the provider into `PersistenceModule`. Until that slice, `STORAGE=postgres` with a
+URL still opens SQLite, as recorded in section 9.1.
 
 ## 12. Acceptance
 

@@ -1,0 +1,310 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { Kysely, sql } from 'kysely';
+import type { AppConfig } from '../../../../config.schema.ts';
+import { AppConfigSchema } from '../../../../config.schema.ts';
+import type { OrgSession } from '../persistence-provider.ts';
+import type { OrgDB } from '../schema/org-db.ts';
+import { PostgresPersistenceProvider } from './postgres-persistence-provider.ts';
+
+const DATABASE_URL = process.env.DATABASE_URL?.trim() ?? '';
+const RUN_POSTGRES = /^postgres(ql)?:\/\//.test(DATABASE_URL);
+const describePostgres = RUN_POSTGRES ? describe : describe.skip;
+
+function configWith(databaseUrl: string): AppConfig {
+  return AppConfigSchema.parse({
+    server: {},
+    app: { name: 'Harnesys', version: 'test' },
+    storage: { mode: '', databaseUrl },
+  });
+}
+
+function providerAt(databaseUrl: string): PostgresPersistenceProvider {
+  return new PostgresPersistenceProvider(configWith(databaseUrl));
+}
+
+function now(): string {
+  return new Date().toISOString();
+}
+
+function uniqueId(label: string): string {
+  return `p3c2-${label}-${crypto.randomUUID()}`;
+}
+
+async function captureThrown(work: () => unknown): Promise<unknown> {
+  try {
+    await work();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+async function insertThread(kysely: Kysely<OrgDB>, orgId: string, threadId: string): Promise<void> {
+  await kysely
+    .insertInto('threads')
+    .values({
+      id: threadId,
+      org_id: orgId,
+      title: 'P3c2 thread',
+      created_at: now(),
+      updated_at: now(),
+      last_read_at: now(),
+    })
+    .execute();
+}
+
+async function insertRun(
+  kysely: Kysely<OrgDB>,
+  orgId: string,
+  threadId: string,
+  runId: string,
+): Promise<void> {
+  await kysely
+    .insertInto('runs')
+    .values({
+      run_id: runId,
+      org_id: orgId,
+      thread_id: threadId,
+      agent_name: 'P3c2 agent',
+      status: 'queued',
+      wait_fire_at: 1_700_000_000_123,
+      created_at: now(),
+      updated_at: now(),
+    })
+    .execute();
+}
+
+async function insertEvent(
+  kysely: Kysely<OrgDB>,
+  orgId: string,
+  threadId: string,
+  runId: string,
+  timestamp: number,
+): Promise<void> {
+  await kysely
+    .insertInto('run_events')
+    .values({
+      org_id: orgId,
+      thread_id: threadId,
+      thread_seq: 1,
+      run_id: runId,
+      seq: 1,
+      type: 'message',
+      timestamp,
+    })
+    .execute();
+}
+
+describePostgres('PostgresPersistenceProvider against Postgres', () => {
+  const createdOrgIds: string[] = [];
+  let provider: PostgresPersistenceProvider;
+  let session: OrgSession;
+
+  function orgId(label: string): string {
+    const id = uniqueId(label);
+    createdOrgIds.push(id);
+    return id;
+  }
+
+  beforeAll(async () => {
+    provider = providerAt(DATABASE_URL);
+    session = await provider.openOrg(orgId('main'));
+  });
+
+  afterAll(async () => {
+    if (createdOrgIds.length > 0) {
+      await session.kysely
+        .deleteFrom('event_claims')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely.deleteFrom('run_events').where('org_id', 'in', createdOrgIds).execute();
+      await session.kysely.deleteFrom('runs').where('org_id', 'in', createdOrgIds).execute();
+      await session.kysely.deleteFrom('threads').where('org_id', 'in', createdOrgIds).execute();
+    }
+    await provider.onModuleDestroy();
+  });
+
+  test('openOrg returns the Postgres session shape', () => {
+    expect(session.dialect).toBe('postgres');
+    expect(session.kysely).toBeDefined();
+    expect(session.kyselyReader).toBe(session.kysely);
+    expect(session.sqlite).toBeUndefined();
+    expect(session.db).toBeUndefined();
+  });
+
+  test('applies the org schema once and a second provider is a no-op', async () => {
+    const first = await sql<{ version: string; applied_at: Date }>`
+      SELECT version, applied_at FROM org_schema_migrations ORDER BY version
+    `.execute(session.kysely);
+    expect(first.rows).toHaveLength(1);
+    expect(first.rows[0]?.version).toBe('0001_org_run_path');
+
+    const secondProvider = providerAt(DATABASE_URL);
+    const secondSession = await secondProvider.openOrg(orgId('migration-probe'));
+    const second = await sql<{ version: string; applied_at: Date }>`
+      SELECT version, applied_at FROM org_schema_migrations ORDER BY version
+    `.execute(secondSession.kysely);
+    expect(second.rows).toHaveLength(1);
+    expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
+    await secondProvider.onModuleDestroy();
+  });
+
+  test('creates the converted tables and org-scoped indexes', async () => {
+    const tables = await sql<{ table_name: string }>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_name IN ('threads', 'runs', 'run_events', 'event_claims', 'org_schema_migrations')
+      ORDER BY table_name
+    `.execute(session.kysely);
+    expect(tables.rows.map((row) => row.table_name)).toEqual([
+      'event_claims',
+      'org_schema_migrations',
+      'run_events',
+      'runs',
+      'threads',
+    ]);
+
+    const indexes = await sql<{ indexname: string }>`
+      SELECT indexname FROM pg_indexes
+      WHERE schemaname = 'public'
+        AND indexname IN (
+          'runs_active_root_idx',
+          'runs_claim_idx',
+          'runs_ask_ttl_idx',
+          'runs_wait_fire_idx',
+          'runs_wake_key_idx',
+          'runs_thread_idx',
+          'runs_parent_idx',
+          'event_claims_node_idx',
+          'event_claims_lease_idx',
+          'run_events_run_seq_idx',
+          'run_events_client_idx',
+          'run_events_client_lookup_idx',
+          'run_events_conversation_idx',
+          'run_events_thread_run_idx'
+        )
+      ORDER BY indexname
+    `.execute(session.kysely);
+    expect(indexes.rows).toHaveLength(14);
+  });
+
+  test('inserts and reads a thread, run, and event with org_id', async () => {
+    const org = orgId('read');
+    const threadId = uniqueId('thread');
+    const runId = uniqueId('run');
+    const timestamp = 1_700_000_000_456;
+
+    await insertThread(session.kysely, org, threadId);
+    await insertRun(session.kysely, org, threadId, runId);
+    await insertEvent(session.kysely, org, threadId, runId, timestamp);
+
+    const thread = await session.kysely
+      .selectFrom('threads')
+      .selectAll()
+      .where('org_id', '=', org)
+      .where('id', '=', threadId)
+      .executeTakeFirstOrThrow();
+    const run = await session.kysely
+      .selectFrom('runs')
+      .selectAll()
+      .where('org_id', '=', org)
+      .where('run_id', '=', runId)
+      .executeTakeFirstOrThrow();
+    const event = await session.kysely
+      .selectFrom('run_events')
+      .selectAll()
+      .where('org_id', '=', org)
+      .where('thread_id', '=', threadId)
+      .where('thread_seq', '=', 1)
+      .executeTakeFirstOrThrow();
+
+    expect(thread.org_id).toBe(org);
+    expect(thread.kind).toBe('chat');
+    expect(run.org_id).toBe(org);
+    expect(run.attempt).toBe(1);
+    expect(run.lease_epoch).toBe(0);
+    expect(run.last_seq).toBe(0);
+    expect(run.via).toBe('direct');
+    expect(typeof run.wait_fire_at).toBe('number');
+    expect(run.wait_fire_at).toBe(1_700_000_000_123);
+    expect(event.org_id).toBe(org);
+    expect(typeof event.timestamp).toBe('number');
+    expect(event.timestamp).toBe(timestamp);
+  });
+
+  test('keeps two orgs isolated', async () => {
+    const orgA = orgId('isolation-a');
+    const orgB = orgId('isolation-b');
+    const threadA = uniqueId('thread-a');
+    const threadB = uniqueId('thread-b');
+
+    await insertThread(session.kysely, orgA, threadA);
+    await insertThread(session.kysely, orgB, threadB);
+
+    const rowsA = await session.kysely
+      .selectFrom('threads')
+      .select('id')
+      .where('org_id', '=', orgA)
+      .execute();
+    const rowsB = await session.kysely
+      .selectFrom('threads')
+      .select('id')
+      .where('org_id', '=', orgB)
+      .execute();
+
+    expect(rowsA.map((row) => row.id)).toEqual([threadA]);
+    expect(rowsB.map((row) => row.id)).toEqual([threadB]);
+  });
+
+  test('commits a Kysely transaction', async () => {
+    const org = orgId('commit');
+    const threadId = uniqueId('thread');
+
+    await session.kysely.transaction().execute(async (transaction) => {
+      await insertThread(transaction, org, threadId);
+    });
+
+    const row = await session.kysely
+      .selectFrom('threads')
+      .select('id')
+      .where('org_id', '=', org)
+      .where('id', '=', threadId)
+      .executeTakeFirst();
+    expect(row?.id).toBe(threadId);
+  });
+
+  test('rolls back a Kysely transaction', async () => {
+    const org = orgId('rollback');
+    const threadId = uniqueId('thread');
+
+    const error = await captureThrown(() =>
+      session.kysely.transaction().execute(async (transaction) => {
+        await insertThread(transaction, org, threadId);
+        throw new Error('rollback probe');
+      }),
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    const row = await session.kysely
+      .selectFrom('threads')
+      .select('id')
+      .where('org_id', '=', org)
+      .where('id', '=', threadId)
+      .executeTakeFirst();
+    expect(row).toBeUndefined();
+  });
+
+  test('closes the pool on module destroy', async () => {
+    const closingProvider = providerAt(DATABASE_URL);
+    const closingSession = await closingProvider.openOrg(orgId('pool-close'));
+    await closingSession.kysely.selectFrom('threads').select('id').limit(1).execute();
+
+    await closingProvider.onModuleDestroy();
+    await closingProvider.onModuleDestroy();
+
+    const error = await captureThrown(() =>
+      closingSession.kysely.selectFrom('threads').select('id').limit(1).execute(),
+    );
+    expect(error).toBeInstanceOf(Error);
+  });
+});

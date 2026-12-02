@@ -12,7 +12,10 @@ const databaseOwners = new Set([
   'apps/server/src/app/infra/addons/storage/addon-migrations.ts',
 ]);
 
-const kyselyOwners = new Set(['apps/server/src/app/infra/persistence/sqlite/bun-sqlite-dialect.ts']);
+const kyselyOwners = new Set([
+  'apps/server/src/app/infra/persistence/sqlite/bun-sqlite-dialect.ts',
+  'apps/server/src/app/infra/persistence/postgres/postgres-dialect.ts',
+]);
 
 const testFilePattern = /\.(spec|fakes|fixture|test-layout)\.tsx?$/;
 
