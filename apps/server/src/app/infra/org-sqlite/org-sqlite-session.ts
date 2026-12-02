@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { rmSync } from 'node:fs';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { Kysely, Transaction } from 'kysely';
@@ -36,8 +37,23 @@ export interface OrgSqliteHandle {
   readonly kyselyReader: Kysely<OrgDB>;
 }
 
+export interface OrgTeardownHook {
+  drain?(orgId: string): Promise<void> | void;
+  evict?(orgId: string): void;
+}
+
+export class OrgTeardownInProgressError extends Error {
+  constructor(orgId: string) {
+    super(`org ${orgId} database is being torn down`);
+  }
+}
+
 const orgHandles = new Map<string, OrgSqliteHandle>();
+const handleClosers = new WeakMap<OrgSqliteHandle, (strict: boolean) => void>();
 const ensuredOrgPaths = new Set<string>();
+const teardownsByLayout = new WeakMap<HostFsLayoutPort, Map<string, Promise<unknown>>>();
+const tearingDownByLayout = new WeakMap<HostFsLayoutPort, Set<string>>();
+const teardownHooksByLayout = new WeakMap<HostFsLayoutPort, OrgTeardownHook[]>();
 
 function ensureOrgSchemaOnce(sqlite: Database, path: string): void {
   if (ensuredOrgPaths.has(path)) {
@@ -55,6 +71,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string): void {
 function createHandle(path: string, sqlite: Database): OrgSqliteHandle {
   let reader: Database | undefined;
   let kyselyReader: Kysely<OrgDB> | undefined;
+  let closed = false;
   const handle: OrgSqliteHandle = {
     sqlite,
     db: drizzle(sqlite, { schema: knowledgeSchema }),
@@ -73,10 +90,30 @@ function createHandle(path: string, sqlite: Database): OrgSqliteHandle {
       return kyselyReader;
     },
   };
+  handleClosers.set(handle, (strict) => {
+    if (closed) {
+      return;
+    }
+    void handle.kysely.destroy();
+    void kyselyReader?.destroy();
+    reader?.close(strict);
+    if (strict) {
+      Bun.gc(true);
+    }
+    sqlite.close(strict);
+    closed = true;
+  });
   return handle;
 }
 
+function isTearingDown(layout: HostFsLayoutPort, orgId: string): boolean {
+  return tearingDownByLayout.get(layout)?.has(orgId) === true;
+}
+
 export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
+  if (isTearingDown(layout, orgId)) {
+    throw new OrgTeardownInProgressError(orgId);
+  }
   const path = layout.orgDbPath(orgId);
   const cached = orgHandles.get(path);
   if (cached !== undefined) {
@@ -163,7 +200,86 @@ export async function withOrgSqliteAsync<T>(
 }
 
 export function invalidateOrgSqliteCache(layout: HostFsLayoutPort, orgId: string): void {
+  closeOrgSqlite(layout, orgId, false);
+}
+
+export function registerOrgTeardownHook(layout: HostFsLayoutPort, hook: OrgTeardownHook): void {
+  const hooks = teardownHooksByLayout.get(layout) ?? [];
+  hooks.push(hook);
+  teardownHooksByLayout.set(layout, hooks);
+}
+
+export function teardownOrgSqlite(layout: HostFsLayoutPort, orgId: string): Promise<void>;
+export function teardownOrgSqlite<T>(
+  layout: HostFsLayoutPort,
+  orgId: string,
+  work: () => T | Promise<T>,
+): Promise<T>;
+export function teardownOrgSqlite<T>(
+  layout: HostFsLayoutPort,
+  orgId: string,
+  work?: () => T | Promise<T>,
+): Promise<T | undefined> {
+  const pending = teardownsByLayout.get(layout)?.get(orgId);
+  if (pending !== undefined) {
+    return pending as Promise<T | undefined>;
+  }
+  const tearingDown = tearingDownByLayout.get(layout) ?? new Set<string>();
+  tearingDown.add(orgId);
+  tearingDownByLayout.set(layout, tearingDown);
+  const run = runOrgTeardown(layout, orgId, work).finally(() => {
+    teardownRunsOf(layout).delete(orgId);
+    tearingDown.delete(orgId);
+  });
+  teardownRunsOf(layout).set(orgId, run);
+  return run as Promise<T | undefined>;
+}
+
+function teardownRunsOf(layout: HostFsLayoutPort): Map<string, Promise<unknown>> {
+  const runs = teardownsByLayout.get(layout) ?? new Map<string, Promise<unknown>>();
+  teardownsByLayout.set(layout, runs);
+  return runs;
+}
+
+function closeOrgSqlite(layout: HostFsLayoutPort, orgId: string, strict: boolean): void {
   const path = layout.orgDbPath(orgId);
-  orgHandles.delete(path);
+  const handle = orgHandles.get(path);
+  if (handle !== undefined) {
+    handleClosers.get(handle)?.(strict);
+    orgHandles.delete(path);
+  }
   ensuredOrgPaths.delete(path);
+  rmSync(`${path}-wal`, { force: true });
+  rmSync(`${path}-shm`, { force: true });
+}
+
+async function runOrgTeardown<T>(
+  layout: HostFsLayoutPort,
+  orgId: string,
+  work?: () => T | Promise<T>,
+): Promise<T | undefined> {
+  const hooks = teardownHooksByLayout.get(layout) ?? [];
+  const drained = await Promise.allSettled(hooks.map((hook) => hook.drain?.(orgId)));
+  const release = await acquireOrgMutex(orgId);
+  const evictErrors: unknown[] = [];
+  try {
+    closeOrgSqlite(layout, orgId, true);
+    for (const hook of hooks) {
+      try {
+        hook.evict?.(orgId);
+      } catch (error) {
+        evictErrors.push(error);
+      }
+    }
+  } finally {
+    release();
+  }
+  const failures: unknown[] = [
+    ...drained.filter((result) => result.status === 'rejected').map((result) => result.reason),
+    ...evictErrors,
+  ];
+  if (failures.length > 0) {
+    throw new AggregateError(failures, `org teardown failed for ${orgId}`);
+  }
+  return work === undefined ? undefined : work();
 }

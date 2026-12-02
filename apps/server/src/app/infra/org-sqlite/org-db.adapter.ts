@@ -5,7 +5,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { sqliteClient } from '../knowledge/sqlite-client.ts';
 import { nodes, orgs } from './org.schema.ts';
-import { withOrgSqlite } from './org-sqlite-session.ts';
+import { teardownOrgSqlite, withOrgSqlite } from './org-sqlite-session.ts';
 
 @Injectable()
 export class OrgDbAdapter extends OrgDbPort {
@@ -56,5 +56,9 @@ export class OrgDbAdapter extends OrgDbPort {
     withOrgSqlite(this.layout, orgId, (db) => {
       sqliteClient(db).exec(`VACUUM INTO '${outPath.replaceAll("'", "''")}'`);
     });
+  }
+
+  teardown<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
+    return teardownOrgSqlite(this.layout, orgId, work);
   }
 }

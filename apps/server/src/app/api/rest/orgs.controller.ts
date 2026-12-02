@@ -72,8 +72,8 @@ export class OrgsController {
 
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('id') id: string): void {
-    this.deleteOrg.execute({ orgId: id });
+  async remove(@Param('id') id: string): Promise<void> {
+    await this.deleteOrg.execute({ orgId: id });
   }
 
   @Post(':id/activate')

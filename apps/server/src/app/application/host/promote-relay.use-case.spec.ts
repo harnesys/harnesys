@@ -15,6 +15,7 @@ import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgDataPackPort } from '../../domain/machine/org-data-pack.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { PromoteRelayUseCase, shouldImportDataArchive } from './promote-relay.use-case.ts';
 
 describe('shouldImportDataArchive', () => {
@@ -204,6 +205,15 @@ class FakeDataPack extends OrgDataPackPort {
   async unpack(_orgId: string, _archivePath: string): Promise<void> {}
 }
 
+class FakeOrgDb extends OrgDbPort {
+  bootstrap(): void {}
+  rename(): void {}
+  snapshot(): void {}
+  teardown<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
+    return Promise.resolve(work());
+  }
+}
+
 function userRecord(id: string, updatedAt: string): UserRecord {
   return {
     id,
@@ -273,6 +283,7 @@ describe('PromoteRelayUseCase identity slice', () => {
       memberships,
       sessions,
       new FakeTicketKeys(),
+      new FakeOrgDb(),
     );
 
     const slice = useCase.exportIdentitySlice('org-1');

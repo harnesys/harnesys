@@ -39,6 +39,15 @@ export class KnowledgeSourceWatch {
     this.stop(`${orgId}:${sourceId}`);
   }
 
+  stopOrg(orgId: string): void {
+    const prefix = `${orgId}:`;
+    for (const key of [...this.stops.keys()]) {
+      if (key.startsWith(prefix)) {
+        this.stop(key);
+      }
+    }
+  }
+
   private stop(key: string): void {
     const stop = this.stops.get(key);
     if (!stop) {

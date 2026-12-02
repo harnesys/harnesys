@@ -11,6 +11,7 @@ import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
 import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
 import {
   deletePlacedRunRecord,
   readPlacedRunRecord,
@@ -37,10 +38,64 @@ import {
 } from './work-executor.ts';
 import { notifyWorkerRunFailed } from './work-executor.util.ts';
 
+interface ActivePlacedRun {
+  readonly orgId: string;
+  readonly handle: PlaceRunHandle;
+  readonly settled: Promise<void>;
+}
+
+export class PlacedRunSessions {
+  private readonly runs = new Map<string, ActivePlacedRun>();
+
+  add(runId: string, orgId: string, handle: PlaceRunHandle, settled: Promise<void>): void {
+    this.runs.set(runId, { orgId, handle, settled });
+  }
+
+  get(runId: string): PlaceRunHandle | undefined {
+    return this.runs.get(runId)?.handle;
+  }
+
+  remove(runId: string, handle: PlaceRunHandle): void {
+    if (this.runs.get(runId)?.handle === handle) {
+      this.runs.delete(runId);
+    }
+  }
+
+  cancel(runId: string): void {
+    const run = this.runs.get(runId);
+    if (run === undefined) {
+      return;
+    }
+    run.handle.cancel();
+    this.runs.delete(runId);
+  }
+
+  async cancelOrg(orgId: string): Promise<void> {
+    const settled: Promise<void>[] = [];
+    for (const [runId, run] of [...this.runs]) {
+      if (run.orgId !== orgId) {
+        continue;
+      }
+      run.handle.cancel();
+      this.runs.delete(runId);
+      settled.push(run.settled);
+    }
+    await Promise.all(settled);
+  }
+}
+
+function settlementOf(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = (): void => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 @Injectable()
 export class WorkerWorkExecutor {
   private readonly log: Logger;
-  private readonly active = new Map<string, PlaceRunHandle>();
+  private readonly sessions = new PlacedRunSessions();
 
   constructor(
     private readonly replica: OrgExecutionReplicaPort,
@@ -56,6 +111,9 @@ export class WorkerWorkExecutor {
     logger: Logger,
   ) {
     this.log = logger.child('worker-work-executor');
+    registerOrgTeardownHook(layout, {
+      drain: (orgId) => this.sessions.cancelOrg(orgId),
+    });
   }
 
   place(input: PlaceRunInput): void {
@@ -84,19 +142,16 @@ export class WorkerWorkExecutor {
       );
       return;
     }
-    const existing = this.active.get(input.envelope.runId);
-    if (existing) {
-      existing.cancel();
-    }
+    this.sessions.get(input.envelope.runId)?.cancel();
     const runId = input.envelope.runId;
     writePlacedRunRecord(this.layout, input.identity.orgId, input.envelope);
+    const settlement = settlementOf();
     const handle = executePlacedRun(this.depsFor(input.identity, input.envelope), input, () => {
-      if (this.active.get(runId) === handle) {
-        this.active.delete(runId);
-      }
+      this.sessions.remove(runId, handle);
       deletePlacedRunRecord(this.layout, input.identity.orgId, runId);
+      settlement.resolve();
     });
-    this.active.set(runId, handle);
+    this.sessions.add(runId, input.identity.orgId, handle, settlement.promise);
   }
 
   private depsFor(identity: OrgNodeIdentity, envelope: TaskEnvelope): WorkExecutorDeps {
@@ -157,7 +212,7 @@ export class WorkerWorkExecutor {
     },
     ctx: ResumeAskContext,
   ): Promise<void> {
-    const handle = this.active.get(command.runId);
+    const handle = this.sessions.get(command.runId);
     if (handle) {
       return handle.resumeAsk(toPlacedResume(command));
     }
@@ -204,6 +259,7 @@ export class WorkerWorkExecutor {
       });
       return Promise.resolve();
     }
+    const settlement = settlementOf();
     const handle = resumePlacedRun(
       this.depsFor(ctx.identity, envelope),
       {
@@ -216,22 +272,20 @@ export class WorkerWorkExecutor {
         leaseEpoch,
       },
       () => {
-        if (this.active.get(command.runId) === handle) {
-          this.active.delete(command.runId);
-        }
+        this.sessions.remove(command.runId, handle);
+        settlement.resolve();
       },
     );
-    this.active.set(command.runId, handle);
+    this.sessions.add(command.runId, ctx.identity.orgId, handle, settlement.promise);
     return Promise.resolve();
   }
 
   cancel(runId: string): void {
-    const handle = this.active.get(runId);
-    if (!handle) {
-      return;
-    }
-    handle.cancel();
-    this.active.delete(runId);
+    this.sessions.cancel(runId);
+  }
+
+  cancelOrg(orgId: string): Promise<void> {
+    return this.sessions.cancelOrg(orgId);
   }
 
   resumeApproval(command: {

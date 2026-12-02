@@ -10,21 +10,29 @@ export class BunSqliteConnection implements DatabaseConnection {
 
   async executeQuery<R>(compiledQuery: CompiledQuery): Promise<QueryResult<R>> {
     const statement = this.sqlite.prepare(compiledQuery.sql);
-    if (statement.columnNames.length > 0) {
-      return { rows: statement.all(...bindingsOf(compiledQuery)) as R[] };
+    try {
+      if (statement.columnNames.length > 0) {
+        return { rows: statement.all(...bindingsOf(compiledQuery)) as R[] };
+      }
+      const { changes, lastInsertRowid } = statement.run(...bindingsOf(compiledQuery));
+      return {
+        rows: [],
+        numAffectedRows: BigInt(changes),
+        insertId: BigInt(lastInsertRowid),
+      };
+    } finally {
+      statement.finalize();
     }
-    const { changes, lastInsertRowid } = statement.run(...bindingsOf(compiledQuery));
-    return {
-      rows: [],
-      numAffectedRows: BigInt(changes),
-      insertId: BigInt(lastInsertRowid),
-    };
   }
 
   async *streamQuery<R>(compiledQuery: CompiledQuery): AsyncIterableIterator<QueryResult<R>> {
     const statement = this.sqlite.prepare(compiledQuery.sql);
-    for (const row of statement.iterate(...bindingsOf(compiledQuery))) {
-      yield { rows: [row as R] };
+    try {
+      for (const row of statement.iterate(...bindingsOf(compiledQuery))) {
+        yield { rows: [row as R] };
+      }
+    } finally {
+      statement.finalize();
     }
   }
 }

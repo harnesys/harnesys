@@ -171,6 +171,9 @@ function specOrgDb(): OrgDbPortLike {
       sqlite.exec(`VACUUM INTO '${outPath}'`);
       sqlite.close();
     },
+    teardown: <T>(_orgId: string, work: () => T | Promise<T>): Promise<T> => {
+      return Promise.resolve(work());
+    },
   };
 }
 
@@ -178,6 +181,7 @@ interface OrgDbPortLike {
   bootstrap(orgId: string, name: string): void;
   rename(orgId: string, name: string): void;
   snapshot(orgId: string, outPath: string): void;
+  teardown<T>(orgId: string, work: () => T | Promise<T>): Promise<T>;
 }
 
 class MapOrgMachineStore extends OrgMachineStore {

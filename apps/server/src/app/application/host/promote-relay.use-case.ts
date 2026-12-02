@@ -29,6 +29,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgDataPackPort } from '../../domain/machine/org-data-pack.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgNotFoundException } from '../../domain/org/org.error.ts';
+import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { hashNodeToken } from '../fleet/hash-node-token.ts';
 
 const PROMOTE_TTL_MS = 15 * 60_000;
@@ -67,6 +68,7 @@ export class PromoteRelayUseCase {
     private readonly memberships: MembershipRepository,
     private readonly identitySessions: SessionStore,
     private readonly keys: TicketKeyStore,
+    private readonly orgDb: OrgDbPort,
   ) {}
 
   start(input: PromoteStartInput): PromoteStartResponse {
@@ -255,7 +257,9 @@ export class PromoteRelayUseCase {
       throw new PromoteInvalidException();
     }
     const bytes = new Uint8Array(await dbResponse.arrayBuffer());
-    this.nodes.importDbBytes(input.orgId, bytes);
+    await this.orgDb.teardown(input.orgId, () => {
+      this.nodes.importDbBytes(input.orgId, bytes);
+    });
     await this.importIdentitySliceTransfer(sourceRelayUrl, input.promoteToken);
     await this.importDataArchive(input.orgId, sourceRelayUrl, input.promoteToken);
     const ticketKey = this.keys.rotate(input.orgId);

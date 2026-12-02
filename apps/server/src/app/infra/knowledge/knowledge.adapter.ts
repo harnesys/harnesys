@@ -28,6 +28,7 @@ import { SourceLocationPort } from '../../domain/source/source-location.port.ts'
 import { trace } from '../../libs/trace.ts';
 import {
   openOrgSqlite,
+  registerOrgTeardownHook,
   withOrgSqlite,
   withOrgSqliteAsync,
 } from '../org-sqlite/org-sqlite-session.ts';
@@ -76,6 +77,23 @@ export class KnowledgeAdapter
   ) {
     super();
     this.sourceWatch = new KnowledgeSourceWatch(filesWatcher);
+    registerOrgTeardownHook(this.layout, {
+      drain: (orgId) => this.stopOrgWork(orgId),
+      evict: (orgId) => {
+        this.runtimes.delete(orgId);
+      },
+    });
+  }
+
+  private stopOrgWork(orgId: string): void {
+    this.sourceWatch.stopOrg(orgId);
+    const runtime = this.runtimes.get(orgId);
+    if (runtime === undefined) {
+      return;
+    }
+    for (const state of runtime.indexer.listStates()) {
+      runtime.indexer.cancel(state.sourceId);
+    }
   }
 
   private embeddingsDeps(orgId: string, modelRef?: { provider: string; model: string }) {

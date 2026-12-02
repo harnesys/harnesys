@@ -3,6 +3,7 @@ import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgNotFoundException } from '../../domain/org/org.error.ts';
+import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 
 export interface DeleteOrgInput {
   orgId: string;
@@ -14,9 +15,10 @@ export class DeleteOrgUseCase {
     private readonly store: OrgMachineStore,
     private readonly layout: HostFsLayoutPort,
     private readonly hub: FleetHubPort,
+    private readonly orgDb: OrgDbPort,
   ) {}
 
-  execute(input: DeleteOrgInput): void {
+  async execute(input: DeleteOrgInput): Promise<void> {
     const existing = this.store.get(input.orgId);
     if (!existing) {
       throw new OrgNotFoundException(input.orgId);
@@ -30,8 +32,10 @@ export class DeleteOrgUseCase {
         }
       }
     }
-    this.store.remove(input.orgId);
-    this.layout.removeOrgDir(input.orgId);
-    this.layout.removeOrgDataDir(input.orgId);
+    await this.orgDb.teardown(input.orgId, () => {
+      this.store.remove(input.orgId);
+      this.layout.removeOrgDir(input.orgId);
+      this.layout.removeOrgDataDir(input.orgId);
+    });
   }
 }

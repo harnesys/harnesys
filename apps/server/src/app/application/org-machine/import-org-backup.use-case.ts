@@ -62,8 +62,10 @@ export class ImportOrgBackupUseCase {
       if (manifest.data) {
         await this.verifyArchiveEntry(join(unpacked, 'data.tgz'), manifest.data, 'data.tgz');
       }
-      this.layout.ensureOrgDir(manifest.orgId);
-      copyFileSync(join(unpacked, 'org.db'), this.layout.orgDbPath(manifest.orgId));
+      await this.orgDb.teardown(manifest.orgId, () => {
+        this.layout.ensureOrgDir(manifest.orgId);
+        copyFileSync(join(unpacked, 'org.db'), this.layout.orgDbPath(manifest.orgId));
+      });
       restoredOrgId = manifest.orgId;
       if (manifest.data) {
         await this.dataPack.unpack(manifest.orgId, join(unpacked, 'data.tgz'));
@@ -71,7 +73,7 @@ export class ImportOrgBackupUseCase {
       return this.registerOrg(manifest.orgId, manifest.orgName, input.userId);
     } catch (error) {
       if (restoredOrgId !== null) {
-        this.discardRestored(restoredOrgId);
+        await this.discardRestored(restoredOrgId);
       }
       throw error;
     } finally {
@@ -136,8 +138,10 @@ export class ImportOrgBackupUseCase {
     return entry;
   }
 
-  private discardRestored(orgId: string): void {
-    this.layout.removeOrgDir(orgId);
-    this.layout.removeOrgDataDir(orgId);
+  private async discardRestored(orgId: string): Promise<void> {
+    await this.orgDb.teardown(orgId, () => {
+      this.layout.removeOrgDir(orgId);
+      this.layout.removeOrgDataDir(orgId);
+    });
   }
 }

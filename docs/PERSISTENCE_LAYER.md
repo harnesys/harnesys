@@ -1,7 +1,7 @@
 # Persistence layer: SQLite and Postgres
 
-Status: phase 0 (section 5), P1 (section 4.1), and P2 (P2.0-P2.5, section 11.5) are implemented on
-this branch. P0.5 (section 5.1), P3, P4, P5, and P6 and later are proposals. Decided:
+Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), and P2 (P2.0-P2.5,
+section 11.5) are implemented on this branch. P3, P4, P5, and P6 and later are proposals. Decided:
 delivery shape is `docker compose` with a bundled Postgres (section 9), all persistence lives in
 one Postgres database scoped by `org_id` (sections 7 and 10), the query layer is Kysely
 (section 3), and production moves to Postgres by a clean deploy plus an import of the exported
@@ -300,7 +300,8 @@ These hold for every phase; a change that breaks one is a regression even if the
 - One connection per store, opened by the registry, never per call and never per event. A second
   `new Database(path)` for the same org outside the owner is a defect.
 - One Kysely instance per handle. Compiling a query per call is expected; connecting per call is
-  not. `destroy()` on our dialect is a no-op because the registry owns the lifetime.
+  not. The registry destroys the instance on org teardown; the dialect driver itself holds no
+  connection of its own.
 - Writes for one org batch into one transaction per window (group commit). A per-event transaction
   is the pattern phase 0 removed.
 - Reads do not queue behind an open write transaction: the WAL reader connection is the P2 answer,
@@ -316,27 +317,32 @@ These hold for every phase; a change that breaks one is a regression even if the
   land (section 11.3).
 
 
-### 5.1 Org teardown seam (P0.5, separate change)
+### 5.1 Org teardown seam (P0.5)
 
-The registry drops the cached handle on invalidation. It does not close it: three production paths
-replace or delete an org database while a cached runtime still holds the handle, and nothing stops
-the runtime first.
+`invalidateOrgSqliteCache` used to drop the cached handle without closing it, so three production
+paths replaced or deleted an org database while a cached runtime still held the handle. P0.5 makes
+`teardownOrgSqlite(layout, orgId, work?)` the only seam for replacing or removing an org database;
+`invalidateOrgSqliteCache` remains as the synchronous close for legacy callers that already drained
+the org runtime.
 
-| Path | Who holds the handle | Drain today | Failure if the handle were closed |
-|---|---|---|---|
-| `POST /discovery/promote/accept` → `promote-relay.use-case.ts:258` → `node-repository.adapter.ts#importDbBytes` | `LocalExecutorAdapter.runtimes` (`org-runtime.ts:56`), knowledge index, model quota | none; the runtime cache key is org plus pack revision, so `ensure()` returns the same runtime | every append and read throws `database is closed`; other adapters open the new file, so the process splits across two databases |
-| `DELETE /orgs/:id` → `delete-org.use-case.ts:33-34` → `layout.removeOrgDir` | same | none | the runtime keeps a closed handle and a late `withOrgSqlite` recreates `org.db` with `create: true`, resurrecting an empty org |
-| worker `ORG_DELETED` → `worker-dialer.commands.ts:140` | active `WorkerWorkExecutor` runs, cached local runtime | the dialer socket drops, runs are not cancelled | pending-event inserts recreate the deleted database and lose the events written to the old inode |
+| Path | Caller | Drain |
+|---|---|---|
+| `POST /discovery/promote/accept` | `promote-relay.use-case.ts` → `OrgDbPort.teardown` before `node-repository.adapter.ts#importDbBytes` | hard runtime close, worker `cancelOrg`, knowledge indexers stopped |
+| `DELETE /orgs/:id` | `delete-org.use-case.ts` → `OrgDbPort.teardown` before `removeOrgDir` | same |
+| worker `ORG_DELETED` | `worker-dialer.commands.ts` → `teardownOrgSqlite` before the local removal | `WorkerWorkExecutor.cancelOrg` stops placed runs and awaits their settlement |
 
-`closeWhenIdle` is not enough for these paths: it resolves before `engine.whenIdle()` settles, so an
-active run survives the replacement.
+The seam marks the org as tearing down so `orgSqliteHandle` rejects new opens, runs registered hooks
+(`LocalExecutorAdapter` hard-closes its runtime through `closeRuntime`, `WorkerWorkExecutor` cancels
+the org's placed runs, `KnowledgeAdapter` stops file watches and index jobs), takes the org mutex to
+wait for an in-flight transaction, closes the writer, the lazy reader, and both Kysely instances,
+deletes the `-wal`/`-shm` sidecars, evicts the knowledge and model-quota per-org caches, then runs the
+file operation inside the closed window. `drainRuntimes` on shutdown uses the same `closeRuntime`
+path. Teardown is idempotent and safe for orgs whose parts were never opened.
 
-The fix is one teardown function per org, called before the file operation in all three paths: hard
-runtime close (the `drainRuntimes` semantics, not `closeWhenIdle`), evict the knowledge and model
-quota caches for that org, invalidate the registry entry, then replace or delete the file. The
-worker path also needs `cancelOrg(orgId)` on `WorkerWorkExecutor` so placed runs stop before their
-database disappears. Until that exists, invalidation leaves the old handle open and the runtime sees
-stale data, which is the behavior that shipped before the registry.
+Bun's SQLite driver finalizes `BunSqliteConnection` statements per query; the strict close also calls
+`Bun.gc(true)` before `Database.close(true)` because Drizzle's bun driver leaves `prepare()` handles
+unfinalized until GC, and a retained handle keeps the file locked and makes sidecar deletion fail.
+
 
 ## 6. Async boundary
 
@@ -640,12 +646,11 @@ Debt found while migrating, to close by P4:
 | `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
 | `org_id` is missing on `runs`, `run_events`, `usage`, `thread_log_deletions`, `thread_message_queue` | schema | P3 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
-| `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P0.5/P4 |
+| `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
 | Run lifecycle `create`/`transition` still read back and write through Drizzle | `sqlite-run-lifecycle.adapter.ts`, `sqlite-run-records.ts` | P4 |
 | `appendWithinTx` is Drizzle-only, so the run-event write path cannot move to Kysely yet | `sqlite-run-events.adapter.ts`, `run-events-*.ts` | P4 |
 | Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `send-thread-message.use-case.ts:57`, `thread-message-queue.use-case.ts:55`, `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
 | The worker-claim guard has a Kysely and a Drizzle form in one owner; the Drizzle form remains for `recover-orphaned-runs.ts` | `worker-claims.ts` | P4 |
-| Teardown closes neither the writer nor the reader and leaves `-wal`/`-shm` behind | `org-sqlite-session.ts`, `host-fs-layout.adapter.ts` | P0.5 |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
 
 Three memory debts are closed in P2: consolidation and reflection read their snapshot through

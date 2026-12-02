@@ -36,6 +36,9 @@ class FakeOrgDb extends OrgDbPort {
     this.renamed.push({ orgId, name });
   }
   snapshot(): void {}
+  teardown<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
+    return Promise.resolve(work());
+  }
 }
 
 describe('UpdateOrgUseCase', () => {

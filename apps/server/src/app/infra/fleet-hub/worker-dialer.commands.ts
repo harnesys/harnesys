@@ -4,6 +4,7 @@ import { PendingRunEventPort } from '../../domain/fleet/pending-run-event.port.t
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import type { WorkerContentHandler } from '../content/worker-content.handler.ts';
+import { teardownOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import {
   isApprovalResumeCommand,
   isNodeRemovedCommand,
@@ -110,12 +111,15 @@ export function handleWorkerCommand(input: {
   } else if (isSourceWorktreeRemoveCommand(frame.command)) {
     void runSourceWorktreeRemove(input.worktreeDeps, session, frame.command);
   } else if (isNodeRemovedCommand(frame.command) || isOrgDeletedCommand(frame.command)) {
-    dropLocalOrg({
-      orgId: frame.command.orgId,
+    const orgId = frame.command.orgId;
+    void dropLocalOrg({
+      orgId,
       store: input.store,
       identities: input.identities,
       layout: input.layout,
       onOrgDropped: input.onOrgDropped,
+    }).catch((err: unknown) => {
+      input.log.warn({ orgId, err }, 'worker org teardown failed');
     });
   }
   try {
@@ -125,18 +129,20 @@ export function handleWorkerCommand(input: {
   }
 }
 
-function dropLocalOrg(input: {
+async function dropLocalOrg(input: {
   orgId: string;
   store: OrgMachineStore;
   identities: NodeIdentityStore;
   layout: HostFsLayoutPort;
   onOrgDropped: (orgId: string) => void;
-}): void {
+}): Promise<void> {
   input.onOrgDropped(input.orgId);
-  if (input.store.get(input.orgId)) {
-    input.store.remove(input.orgId);
-  }
-  input.identities.remove(input.orgId);
-  input.layout.removeOrgDir(input.orgId);
-  input.layout.removeOrgDataDir(input.orgId);
+  await teardownOrgSqlite(input.layout, input.orgId, () => {
+    if (input.store.get(input.orgId)) {
+      input.store.remove(input.orgId);
+    }
+    input.identities.remove(input.orgId);
+    input.layout.removeOrgDir(input.orgId);
+    input.layout.removeOrgDataDir(input.orgId);
+  });
 }

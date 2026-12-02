@@ -76,6 +76,7 @@ import {
   cachedRuntimeOf,
   drainRuntimes,
   type OrgRuntimeCache,
+  registerRuntimeTeardown,
   releaseRuntime,
   storeRuntime,
 } from './org-runtime-cache.ts';
@@ -143,11 +144,10 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     private readonly recordLoginResult?: RecordBrowserLoginResultUseCase,
   ) {
     super();
+    registerRuntimeTeardown(this.layout, this.runtimes);
   }
 
-  onModuleDestroy(): Promise<void> {
-    return drainRuntimes(this.runtimes);
-  }
+  onModuleDestroy = (): Promise<void> => drainRuntimes(this.runtimes);
 
   private ensure(orgId: string): Promise<OrgRuntime> {
     const revision = this.packRegistry.revision();

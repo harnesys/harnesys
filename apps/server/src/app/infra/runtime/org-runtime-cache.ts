@@ -1,3 +1,5 @@
+import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgRuntime } from './org-runtime.types.ts';
 
 export interface OrgRuntimeEntry {
@@ -68,10 +70,22 @@ export async function releaseRuntime(cache: OrgRuntimeCache, orgId: string): Pro
   }
 }
 
+export async function closeRuntime(cache: OrgRuntimeCache, orgId: string): Promise<void> {
+  const pending = takeRuntime(cache, orgId);
+  if (pending === undefined) {
+    return;
+  }
+  const runtime = await pending.catch(() => undefined);
+  if (runtime === undefined) {
+    return;
+  }
+  await runtime.close();
+}
+
 export async function drainRuntimes(cache: OrgRuntimeCache): Promise<void> {
-  const pending = [...cache.values()].map((entry) =>
-    entry.promise.then((runtime) => runtime.close()).catch(() => {}),
-  );
-  cache.clear();
-  await Promise.all(pending);
+  await Promise.all([...cache.keys()].map((orgId) => closeRuntime(cache, orgId)));
+}
+
+export function registerRuntimeTeardown(layout: HostFsLayoutPort, cache: OrgRuntimeCache): void {
+  registerOrgTeardownHook(layout, { drain: (orgId) => closeRuntime(cache, orgId) });
 }
