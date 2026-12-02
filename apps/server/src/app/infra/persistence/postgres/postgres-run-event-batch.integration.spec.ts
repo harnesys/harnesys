@@ -39,6 +39,20 @@ async function insertRun(
 ): Promise<void> {
   const at = new Date().toISOString();
   await session.kysely
+    .insertInto('agents')
+    .values({
+      org_id: org,
+      id: 'agent-1',
+      name: 'agent-1',
+      role: 'coder',
+      instructions: '',
+      model: 'test-model',
+      created_at: at,
+      updated_at: at,
+    })
+    .onConflict((conflict) => conflict.columns(['org_id', 'id']).doNothing())
+    .execute();
+  await session.kysely
     .insertInto('runs')
     .values({
       run_id: runId,
