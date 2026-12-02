@@ -32,7 +32,7 @@ export class ExportOrgDbUseCase {
     try {
       const fileName = `harnesys-org-db-${orgNameSlug(entry.name)}-${archiveStamp()}.db`;
       const filePath = join(workDir, fileName);
-      this.orgDb.snapshot(input.orgId, filePath);
+      await this.orgDb.snapshot(input.orgId, filePath);
       scheduleCleanup(workDir);
       return { filePath, fileName };
     } catch (error) {

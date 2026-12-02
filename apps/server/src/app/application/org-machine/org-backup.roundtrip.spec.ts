@@ -1,7 +1,15 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { execFile } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { MachineOrgEntry } from '@harnesys/contracts';
@@ -167,10 +175,15 @@ function specOrgDb(): OrgDbPortLike {
     },
     rename: async () => undefined,
     remove: async () => undefined,
-    snapshot: (orgId: string, outPath: string) => {
+    exists: async (orgId: string) => existsSync(layout.orgDbPath(orgId)),
+    snapshot: async (orgId: string, outPath: string) => {
       const sqlite = new Database(layout.orgDbPath(orgId), { readonly: true });
       sqlite.exec(`VACUUM INTO '${outPath}'`);
       sqlite.close();
+    },
+    restore: async (orgId: string, artifactPath: string) => {
+      layout.ensureOrgDir(orgId);
+      copyFileSync(artifactPath, layout.orgDbPath(orgId));
     },
     teardown: <T>(_orgId: string, work: () => T | Promise<T>): Promise<T> => {
       return Promise.resolve(work());
@@ -182,7 +195,9 @@ interface OrgDbPortLike {
   bootstrap(orgId: string, name: string): Promise<void>;
   rename(orgId: string, name: string): Promise<void>;
   remove(orgId: string): Promise<void>;
-  snapshot(orgId: string, outPath: string): void;
+  exists(orgId: string): Promise<boolean>;
+  snapshot(orgId: string, outPath: string): Promise<void>;
+  restore(orgId: string, artifactPath: string): Promise<void>;
   teardown<T>(orgId: string, work: () => T | Promise<T>): Promise<T>;
 }
 

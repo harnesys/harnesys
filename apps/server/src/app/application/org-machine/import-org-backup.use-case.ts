@@ -1,5 +1,4 @@
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -57,15 +56,12 @@ export class ImportOrgBackupUseCase {
       mkdirSync(unpacked);
       await this.archive.extract(sourceArchive, unpacked);
       const manifest = this.readManifest(unpacked);
-      this.assertAvailable(manifest.orgId);
+      await this.assertAvailable(manifest.orgId);
       await this.verifyArchiveEntry(join(unpacked, 'org.db'), manifest.orgDb, 'org.db');
       if (manifest.data) {
         await this.verifyArchiveEntry(join(unpacked, 'data.tgz'), manifest.data, 'data.tgz');
       }
-      await this.orgDb.teardown(manifest.orgId, () => {
-        this.layout.ensureOrgDir(manifest.orgId);
-        copyFileSync(join(unpacked, 'org.db'), this.layout.orgDbPath(manifest.orgId));
-      });
+      await this.orgDb.restore(manifest.orgId, join(unpacked, 'org.db'));
       restoredOrgId = manifest.orgId;
       if (manifest.data) {
         await this.dataPack.unpack(manifest.orgId, join(unpacked, 'data.tgz'));
@@ -99,8 +95,8 @@ export class ImportOrgBackupUseCase {
     return parsed.data;
   }
 
-  private assertAvailable(orgId: string): void {
-    if (this.store.get(orgId) !== undefined || existsSync(this.layout.orgDbPath(orgId))) {
+  private async assertAvailable(orgId: string): Promise<void> {
+    if (this.store.get(orgId) !== undefined || (await this.orgDb.exists(orgId))) {
       throw new OrgBackupConflictException(orgId);
     }
   }
@@ -139,6 +135,7 @@ export class ImportOrgBackupUseCase {
   }
 
   private async discardRestored(orgId: string): Promise<void> {
+    await this.orgDb.remove(orgId);
     await this.orgDb.teardown(orgId, () => {
       this.layout.removeOrgDir(orgId);
       this.layout.removeOrgDataDir(orgId);
