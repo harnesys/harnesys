@@ -1,5 +1,4 @@
 import {
-  codedRunError,
   type PendingSessionEvent,
   type RunEventAppendSink,
   type RunEventStore,
@@ -8,7 +7,6 @@ import {
 } from 'harnesys';
 import type { Kysely, Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import type { RunStoreSession, RunWriteExecutor } from './run-append-context.ts';
@@ -88,17 +86,6 @@ export class SqliteRunEventStore implements RunEventStore {
 
   private executor(): Kysely<OrgDB> | Transaction<OrgDB> {
     return kyselyExecutorFor(this.deps.orgId, this.deps.session);
-  }
-
-  private requireDb(): OrgSqliteDb {
-    const db = this.deps.session.db;
-    if (db === undefined) {
-      throw codedRunError(
-        'run_event_store_sqlite_required',
-        'run event store operation requires a sqlite session',
-      );
-    }
-    return db;
   }
 
   next(runId: string): number {
@@ -244,8 +231,13 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   truncateThreadFrom(threadId: string, threadSeq: number): Promise<TruncateThreadResult> {
-    return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-      const result = truncateThreadEvents(this.requireDb(), this.deps.orgId, threadId, threadSeq);
+    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
+      const result = await truncateThreadEvents(
+        this.executor(),
+        this.deps.orgId,
+        threadId,
+        threadSeq,
+      );
       for (const id of result.removedRunIds) {
         this.seqByRun.delete(id);
       }
@@ -254,8 +246,13 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   removeEvent(threadId: string, threadSeq: number): Promise<SessionEvent | null> {
-    return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-      const result = removeThreadEventRow(this.requireDb(), this.deps.orgId, threadId, threadSeq);
+    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
+      const result = await removeThreadEventRow(
+        this.executor(),
+        this.deps.orgId,
+        threadId,
+        threadSeq,
+      );
       if (result.runDeleted && result.removed?.runId) {
         this.seqByRun.delete(result.removed.runId);
       }
@@ -268,9 +265,9 @@ export class SqliteRunEventStore implements RunEventStore {
     fromThreadSeq: number,
     toThreadSeq: number,
   ): Promise<SessionEvent | null> {
-    return this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-      const result = removeThreadEventRange(
-        this.requireDb(),
+    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
+      const result = await removeThreadEventRange(
+        this.executor(),
         this.deps.orgId,
         threadId,
         fromThreadSeq,

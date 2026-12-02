@@ -131,9 +131,25 @@ const ORG_THREAD_AGENTS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_THREAD_LOG_DELETIONS_MIGRATION: PostgresMigration = {
+  version: '0003_thread_log_deletions',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS thread_log_deletions (
+  org_id text NOT NULL,
+  thread_id text NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  from_thread_seq integer NOT NULL,
+  to_thread_seq integer NOT NULL,
+  deleted_at bigint NOT NULL,
+  PRIMARY KEY (thread_id, from_thread_seq)
+)`,
+    'CREATE INDEX IF NOT EXISTS thread_log_deletions_thread_idx ON thread_log_deletions(org_id, thread_id)',
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
+  ORG_THREAD_LOG_DELETIONS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

@@ -11,6 +11,7 @@ import { threadsTable } from './threads.ts';
 export const threadLogDeletionsTable = sqliteTable(
   'thread_log_deletions',
   {
+    orgId: text('org_id').notNull(),
     threadId: text('thread_id')
       .notNull()
       .references((): AnySQLiteColumn => threadsTable.id, { onDelete: 'cascade' }),
@@ -20,7 +21,7 @@ export const threadLogDeletionsTable = sqliteTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.threadId, table.fromThreadSeq] }),
-    threadIdx: index('thread_log_deletions_thread_idx').on(table.threadId),
+    threadIdx: index('thread_log_deletions_thread_idx').on(table.orgId, table.threadId),
   }),
 );
 

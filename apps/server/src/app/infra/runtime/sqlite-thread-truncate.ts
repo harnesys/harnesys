@@ -1,14 +1,27 @@
-import { and, eq, gte, lte } from 'drizzle-orm';
 import { codedRunError, type SessionEvent, type TruncateThreadResult } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  type RunEventRow,
-  runEventsTable,
-  runsTable,
-  threadLogDeletionsTable,
-  threadsTable,
-} from '../org-sqlite/schema/index.ts';
-import { bumpConversationCount } from '../org-sqlite/thread-transcript.store.ts';
+import type { Kysely, Transaction } from 'kysely';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { bumpRunThreadConversationCount } from './thread-conversation-count.ts';
+
+type ThreadWriteExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+interface EventRow {
+  metadata: string | null;
+  type: string;
+  seq: number | null;
+  run_id: string | null;
+  thread_seq: number;
+  conversational: number;
+}
+
+export interface RunEventRecord {
+  metadata: string | null;
+  type: string;
+  seq: number | null;
+  runId: string | null;
+  threadSeq: number;
+  conversational: number;
+}
 
 export interface RemoveThreadEventResult {
   removed: SessionEvent | null;
@@ -16,7 +29,7 @@ export interface RemoveThreadEventResult {
 }
 
 export function rowToEvent(
-  row: RunEventRow,
+  row: RunEventRecord,
   agent?: { id?: string | null; name?: string | null },
 ): SessionEvent {
   const meta = row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : {};
@@ -32,200 +45,214 @@ export function rowToEvent(
   } as SessionEvent;
 }
 
-export function truncateThreadEvents(
-  tx: OrgSqliteDb,
+function eventRecordOf(row: EventRow): RunEventRecord {
+  return {
+    metadata: row.metadata,
+    type: row.type,
+    seq: row.seq,
+    runId: row.run_id,
+    threadSeq: row.thread_seq,
+    conversational: row.conversational,
+  };
+}
+
+async function eventAtOf(
+  executor: ThreadWriteExecutor,
   orgId: string,
   threadId: string,
   threadSeq: number,
-): TruncateThreadResult {
-  const target = tx
-    .select()
-    .from(runEventsTable)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.threadId, threadId),
-        eq(runEventsTable.threadSeq, threadSeq),
-      ),
-    )
-    .get();
-  if (!target) {
+): Promise<EventRow | undefined> {
+  return executor
+    .selectFrom('run_events')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('thread_seq', '=', threadSeq)
+    .executeTakeFirst();
+}
+
+export async function truncateThreadEvents(
+  executor: ThreadWriteExecutor,
+  orgId: string,
+  threadId: string,
+  threadSeq: number,
+): Promise<TruncateThreadResult> {
+  const target = await eventAtOf(executor, orgId, threadId, threadSeq);
+  if (target === undefined) {
     throw codedRunError('unknown_event', `event ${threadId}:${threadSeq} not found`);
   }
-  const cutoff = rowToEvent(target);
-  const tail = tx
-    .select()
-    .from(runEventsTable)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.threadId, threadId),
-        gte(runEventsTable.threadSeq, threadSeq),
-      ),
-    )
-    .all();
-  for (const row of tail) {
-    tx.delete(runEventsTable)
-      .where(
-        and(
-          eq(runEventsTable.orgId, orgId),
-          eq(runEventsTable.threadId, threadId),
-          eq(runEventsTable.threadSeq, row.threadSeq),
-        ),
-      )
-      .run();
-  }
+  const cutoff = rowToEvent(eventRecordOf(target));
+  const tail = await executor
+    .selectFrom('run_events')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('thread_seq', '>=', threadSeq)
+    .orderBy('thread_seq')
+    .execute();
+  await executor
+    .deleteFrom('run_events')
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('thread_seq', '>=', threadSeq)
+    .execute();
   const conversational = tail.filter((row) => row.conversational === 1).length;
-  bumpConversationCount(tx, threadId, -conversational);
-  const lastThreadSeq = tail.reduce((max, row) => Math.max(max, row.threadSeq), threadSeq);
+  await bumpRunThreadConversationCount(executor, orgId, threadId, -conversational);
+  const lastThreadSeq = tail.reduce((max, row) => Math.max(max, row.thread_seq), threadSeq);
   const tailRunIds = new Set(
-    tail.map((row) => row.runId).filter((runId): runId is string => runId !== null),
+    tail.map((row) => row.run_id).filter((runId): runId is string => runId !== null),
   );
-  const removedRunIds = deleteEmptiedRuns(tx, orgId, tailRunIds);
-  clearThreadLastErrorForRuns(tx, threadId, tailRunIds);
-  const remainingUserCount = tx
-    .select({ threadSeq: runEventsTable.threadSeq })
-    .from(runEventsTable)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.threadId, threadId),
-        eq(runEventsTable.type, 'user'),
-      ),
-    )
-    .all().length;
-  tx.insert(threadLogDeletionsTable)
+  const removedRunIds = await deleteEmptiedRuns(executor, orgId, tailRunIds);
+  await clearThreadLastErrorForRuns(executor, orgId, threadId, tailRunIds);
+  const remainingUserCount = (
+    await executor
+      .selectFrom('run_events')
+      .select('thread_seq')
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .where('type', '=', 'user')
+      .execute()
+  ).length;
+  await executor
+    .insertInto('thread_log_deletions')
     .values({
-      threadId,
-      fromThreadSeq: threadSeq,
-      toThreadSeq: lastThreadSeq,
-      deletedAt: Date.now(),
+      org_id: orgId,
+      thread_id: threadId,
+      from_thread_seq: threadSeq,
+      to_thread_seq: lastThreadSeq,
+      deleted_at: Date.now(),
     })
-    .run();
+    .execute();
   return { cutoff, lastThreadSeq, removedEvents: tail.length, removedRunIds, remainingUserCount };
 }
 
-export function removeThreadEventRow(
-  tx: OrgSqliteDb,
+export async function removeThreadEventRow(
+  executor: ThreadWriteExecutor,
   orgId: string,
   threadId: string,
   threadSeq: number,
-): RemoveThreadEventResult {
-  const target = tx
-    .select()
-    .from(runEventsTable)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.threadId, threadId),
-        eq(runEventsTable.threadSeq, threadSeq),
-      ),
-    )
-    .get();
-  if (!target) {
+): Promise<RemoveThreadEventResult> {
+  const target = await eventAtOf(executor, orgId, threadId, threadSeq);
+  if (target === undefined) {
     return { removed: null, runDeleted: false };
   }
-  const removed = rowToEvent(target);
-  tx.delete(runEventsTable)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.threadId, threadId),
-        eq(runEventsTable.threadSeq, threadSeq),
-      ),
-    )
-    .run();
+  const removed = rowToEvent(eventRecordOf(target));
+  await executor
+    .deleteFrom('run_events')
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('thread_seq', '=', threadSeq)
+    .execute();
   if (target.conversational === 1) {
-    bumpConversationCount(tx, threadId, -1);
+    await bumpRunThreadConversationCount(executor, orgId, threadId, -1);
   }
-  const runIds = target.runId === null ? new Set<string>() : new Set([target.runId]);
-  const deleted = deleteEmptiedRuns(tx, orgId, runIds).length > 0;
+  const runIds = target.run_id === null ? new Set<string>() : new Set([target.run_id]);
+  const deleted = (await deleteEmptiedRuns(executor, orgId, runIds)).length > 0;
   if (target.type === 'run.failed' || target.type === 'error') {
-    clearThreadLastErrorForRuns(tx, threadId, runIds);
+    await clearThreadLastErrorForRuns(executor, orgId, threadId, runIds);
   }
-  tx.insert(threadLogDeletionsTable)
-    .values({ threadId, fromThreadSeq: threadSeq, toThreadSeq: threadSeq, deletedAt: Date.now() })
-    .run();
+  await executor
+    .insertInto('thread_log_deletions')
+    .values({
+      org_id: orgId,
+      thread_id: threadId,
+      from_thread_seq: threadSeq,
+      to_thread_seq: threadSeq,
+      deleted_at: Date.now(),
+    })
+    .execute();
   return { removed, runDeleted: deleted };
 }
 
-export function removeThreadEventRange(
-  tx: OrgSqliteDb,
+export async function removeThreadEventRange(
+  executor: ThreadWriteExecutor,
   orgId: string,
   threadId: string,
   fromThreadSeq: number,
   toThreadSeq: number,
-): { removed: SessionEvent | null; removedRunIds: string[] } {
-  const rows = tx
-    .select()
-    .from(runEventsTable)
-    .where(
-      and(
-        eq(runEventsTable.orgId, orgId),
-        eq(runEventsTable.threadId, threadId),
-        gte(runEventsTable.threadSeq, fromThreadSeq),
-        lte(runEventsTable.threadSeq, toThreadSeq),
-      ),
-    )
-    .all();
+): Promise<{ removed: SessionEvent | null; removedRunIds: string[] }> {
+  const rows = await executor
+    .selectFrom('run_events')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('thread_seq', '>=', fromThreadSeq)
+    .where('thread_seq', '<=', toThreadSeq)
+    .execute();
   if (rows.length === 0) {
     return { removed: null, removedRunIds: [] };
   }
-  const cutoffRow = rows.find((row) => row.threadSeq === toThreadSeq) ?? rows[rows.length - 1];
-  const removed = cutoffRow ? rowToEvent(cutoffRow) : null;
-  for (const row of rows) {
-    tx.delete(runEventsTable)
-      .where(
-        and(
-          eq(runEventsTable.orgId, orgId),
-          eq(runEventsTable.threadId, threadId),
-          eq(runEventsTable.threadSeq, row.threadSeq),
-        ),
-      )
-      .run();
-  }
+  const cutoffRow = rows.find((row) => row.thread_seq === toThreadSeq) ?? rows[rows.length - 1];
+  const removed = cutoffRow ? rowToEvent(eventRecordOf(cutoffRow)) : null;
+  await executor
+    .deleteFrom('run_events')
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('thread_seq', '>=', fromThreadSeq)
+    .where('thread_seq', '<=', toThreadSeq)
+    .execute();
   const conversational = rows.filter((row) => row.conversational === 1).length;
-  bumpConversationCount(tx, threadId, -conversational);
+  await bumpRunThreadConversationCount(executor, orgId, threadId, -conversational);
   const runIds = new Set(
-    rows.map((row) => row.runId).filter((runId): runId is string => runId !== null),
+    rows.map((row) => row.run_id).filter((runId): runId is string => runId !== null),
   );
-  const removedRunIds = deleteEmptiedRuns(tx, orgId, runIds);
-  clearThreadLastErrorForRuns(tx, threadId, runIds);
-  tx.insert(threadLogDeletionsTable)
-    .values({ threadId, fromThreadSeq, toThreadSeq, deletedAt: Date.now() })
-    .run();
+  const removedRunIds = await deleteEmptiedRuns(executor, orgId, runIds);
+  await clearThreadLastErrorForRuns(executor, orgId, threadId, runIds);
+  await executor
+    .insertInto('thread_log_deletions')
+    .values({
+      org_id: orgId,
+      thread_id: threadId,
+      from_thread_seq: fromThreadSeq,
+      to_thread_seq: toThreadSeq,
+      deleted_at: Date.now(),
+    })
+    .execute();
   return { removed, removedRunIds };
 }
 
-function deleteEmptiedRuns(tx: OrgSqliteDb, orgId: string, runIds: Set<string>): string[] {
+async function deleteEmptiedRuns(
+  executor: ThreadWriteExecutor,
+  orgId: string,
+  runIds: Set<string>,
+): Promise<string[]> {
   const removed: string[] = [];
   for (const id of runIds) {
-    const left = tx
-      .select({ threadSeq: runEventsTable.threadSeq })
-      .from(runEventsTable)
-      .where(and(eq(runEventsTable.orgId, orgId), eq(runEventsTable.runId, id)))
+    const left = await executor
+      .selectFrom('run_events')
+      .select('thread_seq')
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', id)
       .limit(1)
-      .get();
-    if (!left) {
-      tx.delete(runsTable)
-        .where(and(eq(runsTable.orgId, orgId), eq(runsTable.runId, id)))
-        .run();
+      .executeTakeFirst();
+    if (left === undefined) {
+      await executor
+        .deleteFrom('runs')
+        .where('org_id', '=', orgId)
+        .where('run_id', '=', id)
+        .execute();
       removed.push(id);
     }
   }
   return removed;
 }
 
-function clearThreadLastErrorForRuns(tx: OrgSqliteDb, threadId: string, runIds: Set<string>): void {
+async function clearThreadLastErrorForRuns(
+  executor: ThreadWriteExecutor,
+  orgId: string,
+  threadId: string,
+  runIds: Set<string>,
+): Promise<void> {
   if (runIds.size === 0) {
     return;
   }
-  const row = tx
-    .select({ metadata: threadsTable.metadata })
-    .from(threadsTable)
-    .where(eq(threadsTable.id, threadId))
-    .get();
-  if (!row) {
+  const row = await executor
+    .selectFrom('threads')
+    .select('metadata')
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .executeTakeFirst();
+  if (row === undefined) {
     return;
   }
   const metadata = parseThreadMetadata(row.metadata);
@@ -238,10 +265,12 @@ function clearThreadLastErrorForRuns(tx: OrgSqliteDb, threadId: string, runIds: 
     return;
   }
   delete metadata.lastError;
-  tx.update(threadsTable)
+  await executor
+    .updateTable('threads')
     .set({ metadata: JSON.stringify(metadata) })
-    .where(eq(threadsTable.id, threadId))
-    .run();
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .execute();
 }
 
 function parseThreadMetadata(raw: string): Record<string, unknown> {

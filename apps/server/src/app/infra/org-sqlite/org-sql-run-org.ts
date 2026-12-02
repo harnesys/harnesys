@@ -153,6 +153,6 @@ export function migrateRunPathOrgId(
   }
 }
 
-function sqlLiteral(value: string): string {
+export function sqlLiteral(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }

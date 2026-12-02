@@ -3,11 +3,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SessionEvent } from 'harnesys';
+import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { ThreadHistoryPageAdapter } from './thread-history-page.adapter.ts';
 import {
   createThreadHistoryHarness,
   type ThreadHistoryHarness,
 } from './thread-history-page.fixture.ts';
-import { ORG_1 } from './thread-repository.fixture.ts';
+import { ORG_1, ORG_2 } from './thread-repository.fixture.ts';
 
 function seqsOf(events: SessionEvent[]): Array<number | undefined> {
   return events.map((event) => event.threadSeq);
@@ -259,5 +262,56 @@ describe('ThreadHistoryPageAdapter', () => {
       'agent.failed',
     ]);
     expect(await h.adapter.listRunSubtree(ORG_1, 'thread-subtree', 'run-missing')).toEqual([]);
+  });
+
+  test('scopes every history read to the org when both orgs share one database file', async () => {
+    const sharedLayout = {
+      orgDbPath: (_orgId: string) => h.repo.layout.orgDbPath(ORG_1),
+      ensureOrgDir: (orgId: string) => {
+        h.repo.layout.ensureOrgDir(orgId);
+      },
+    } as HostFsLayoutPort;
+    const shared = new ThreadHistoryPageAdapter(new SqlitePersistenceProvider(sharedLayout));
+
+    await h.seedThread('org-a-thread');
+    h.seedRunTree('org-a-thread', [['org-a-run']]);
+    h.seedRunEvents('org-a-thread', 'org-a-run', [[1, 'user', { text: 'a' }]]);
+    h.seedLooseEvents('org-a-thread', [[2, 'user', { text: 'foreign' }]], ORG_2);
+    h.seedDeletion('org-a-thread', 5, 5);
+
+    h.repo.seedThreadRow('org-b-thread', ORG_2);
+    h.seedRunTree('org-b-thread', [['org-b-run']], ORG_2);
+    h.seedRunEvents('org-b-thread', 'org-b-run', [[1, 'user', { text: 'b' }]], ORG_2);
+    h.seedDeletion('org-b-thread', 1, 1, ORG_2);
+
+    const orgA = await shared.listPage(ORG_1, 'org-a-thread', {});
+    expect(seqsOf(orgA.events)).toEqual([1]);
+    expect(await shared.listPage(ORG_1, 'org-b-thread', {})).toMatchObject({
+      events: [],
+      minThreadSeq: 0,
+      maxThreadSeq: 0,
+    });
+    expect(seqsOf((await shared.listPage(ORG_2, 'org-b-thread', {})).events)).toEqual([1]);
+
+    const syncA = await shared.syncSlice(ORG_1, 'org-a-thread', 0, 10);
+    expect(seqsOf(syncA.rows)).toEqual([1]);
+    expect(syncA.deletions).toEqual([{ from: 5, to: 5 }]);
+    const syncB = await shared.syncSlice(ORG_2, 'org-b-thread', 0, 10);
+    expect(seqsOf(syncB.rows)).toEqual([1]);
+    expect(syncB.deletions).toEqual([{ from: 1, to: 1 }]);
+    expect(seqsOf((await shared.syncSlice(ORG_2, 'org-a-thread', 0, 10)).rows)).toEqual([2]);
+
+    expect(await shared.listRunSubtree(ORG_1, 'org-a-thread', 'org-b-run')).toEqual([]);
+    expect(seqsOf(await shared.listRunSubtree(ORG_2, 'org-b-thread', 'org-b-run'))).toEqual([1]);
+    expect(await shared.listAround(ORG_2, 'org-a-thread', 1)).toMatchObject({
+      events: [],
+      minThreadSeq: 0,
+      maxThreadSeq: 0,
+    });
+    expect(await shared.listRange(ORG_1, 'org-b-thread', 1, 10)).toMatchObject({
+      events: [],
+      complete: true,
+    });
+    expect(await shared.listToolEvents(ORG_2, 'org-a-thread')).toEqual([]);
   });
 });

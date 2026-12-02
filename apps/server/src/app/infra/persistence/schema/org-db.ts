@@ -79,6 +79,14 @@ export interface ThreadsTable {
   last_read_at: string;
 }
 
+export interface ThreadLogDeletionsTable {
+  org_id: string;
+  thread_id: string;
+  from_thread_seq: number;
+  to_thread_seq: number;
+  deleted_at: number;
+}
+
 export interface ThreadAgentsTable {
   org_id: Generated<string>;
   thread_id: string;
@@ -107,5 +115,6 @@ export interface OrgDB {
   run_snapshots: RunSnapshotsTable;
   threads: ThreadsTable;
   thread_agents: ThreadAgentsTable;
+  thread_log_deletions: ThreadLogDeletionsTable;
   source_materializations: SourceMaterializationsTable;
 }

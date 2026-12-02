@@ -18,36 +18,36 @@ export interface ThreadHistoryHarness {
   repo: ThreadRepoHarness;
   adapter: ThreadHistoryPageAdapter;
   seedThread(id: string, overrides?: Partial<ThreadInsert>): Promise<void>;
-  seedRunTree(threadId: string, runs: RunTuple[]): void;
-  seedRunEvents(threadId: string, runId: string, events: EventTuple[]): void;
-  seedLooseEvents(threadId: string, events: EventTuple[]): void;
-  seedDeletion(threadId: string, from: number, to: number): void;
-  seedRangeEvents(threadId: string, runId: string, count: number): void;
+  seedRunTree(threadId: string, runs: RunTuple[], orgId?: string): void;
+  seedRunEvents(threadId: string, runId: string, events: EventTuple[], orgId?: string): void;
+  seedLooseEvents(threadId: string, events: EventTuple[], orgId?: string): void;
+  seedDeletion(threadId: string, from: number, to: number, orgId?: string): void;
+  seedRangeEvents(threadId: string, runId: string, count: number, orgId?: string): void;
   dispose(): void;
 }
 
 export function createThreadHistoryHarness(home: string): ThreadHistoryHarness {
   const repo = createThreadRepoHarness(home);
-  const adapter = new ThreadHistoryPageAdapter(repo.layout);
+  const adapter = new ThreadHistoryPageAdapter(repo.provider);
   const db = () => openOrgSqlite(repo.layout, ORG_1).db;
   const insertEvent = (
+    orgId: string,
     threadId: string,
     threadSeq: number,
     type: string,
-    metadata: Record<string, unknown> = {},
-    runId: string | null = null,
+    options: { metadata?: Record<string, unknown>; runId?: string | null } = {},
   ): void => {
     db()
       .insert(runEventsTable)
       .values({
-        orgId: ORG_1,
+        orgId,
         threadId,
         threadSeq,
-        runId,
+        runId: options.runId ?? null,
         seq: threadSeq,
         type,
         timestamp: EVENT_TIMESTAMP + threadSeq,
-        metadata: JSON.stringify(metadata),
+        metadata: JSON.stringify(options.metadata ?? {}),
         conversational: 0,
       })
       .run();
@@ -59,10 +59,11 @@ export function createThreadHistoryHarness(home: string): ThreadHistoryHarness {
     seedThread: async (id, overrides = {}) => {
       await repo.adapter.insert(repo.baseThread(id, overrides));
     },
-    seedRunTree: (threadId, runs) => {
+    seedRunTree: (threadId, runs, orgId = ORG_1) => {
       for (const [runId, parentRunId] of runs) {
         repo.seedRun({
           runId,
+          orgId,
           threadId,
           status: 'completed',
           createdAt: RUN_CREATED_AT,
@@ -70,23 +71,29 @@ export function createThreadHistoryHarness(home: string): ThreadHistoryHarness {
         });
       }
     },
-    seedRunEvents: (threadId, runId, events) => {
+    seedRunEvents: (threadId, runId, events, orgId = ORG_1) => {
       for (const [threadSeq, type, metadata] of events) {
-        insertEvent(threadId, threadSeq, type, metadata, runId);
+        insertEvent(orgId, threadId, threadSeq, type, { metadata, runId });
       }
     },
-    seedLooseEvents: (threadId, events) => {
+    seedLooseEvents: (threadId, events, orgId = ORG_1) => {
       for (const [threadSeq, type, metadata] of events) {
-        insertEvent(threadId, threadSeq, type, metadata);
+        insertEvent(orgId, threadId, threadSeq, type, { metadata });
       }
     },
-    seedDeletion: (threadId, from, to) => {
+    seedDeletion: (threadId, from, to, orgId = ORG_1) => {
       db()
         .insert(threadLogDeletionsTable)
-        .values({ threadId, fromThreadSeq: from, toThreadSeq: to, deletedAt: EVENT_TIMESTAMP })
+        .values({
+          orgId,
+          threadId,
+          fromThreadSeq: from,
+          toThreadSeq: to,
+          deletedAt: EVENT_TIMESTAMP,
+        })
         .run();
     },
-    seedRangeEvents: (threadId, runId, count) => {
+    seedRangeEvents: (threadId, runId, count, orgId = ORG_1) => {
       openOrgSqlite(repo.layout, ORG_1)
         .sqlite.query(
           `WITH RECURSIVE n(x) AS (
@@ -99,7 +106,7 @@ export function createThreadHistoryHarness(home: string): ThreadHistoryHarness {
            )
            SELECT ?, ?, x, ?, x, 'text-delta', ?, '{"text":"x"}', 0 FROM n`,
         )
-        .run(count, ORG_1, threadId, runId, EVENT_TIMESTAMP);
+        .run(count, orgId, threadId, runId, EVENT_TIMESTAMP);
     },
     dispose: () => {
       repo.dispose();

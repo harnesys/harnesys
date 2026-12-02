@@ -14,6 +14,7 @@ export {
   CREATE_ISSUE_LABELS_SQL,
   CREATE_ISSUES_SQL,
 } from './org-sql-issues.ts';
+export { CREATE_THREAD_LOG_DELETIONS_SQL } from './org-sql-thread-log-deletions.ts';
 export { migrateUsageTable } from './org-sql-usage.ts';
 
 export const CREATE_ORGS_SQL = `
@@ -645,18 +646,6 @@ export function migrateIssueExecutionCorrelationIndex(
 }
 
 export { CREATE_RUN_EVENTS_SQL, CREATE_RUNS_SQL } from './org-sql-run-org.ts';
-
-export const CREATE_THREAD_LOG_DELETIONS_SQL = `
-CREATE TABLE IF NOT EXISTS thread_log_deletions (
-  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-  from_thread_seq INTEGER NOT NULL,
-  to_thread_seq INTEGER NOT NULL,
-  deleted_at INTEGER NOT NULL,
-  PRIMARY KEY (thread_id, from_thread_seq)
-);
-CREATE INDEX IF NOT EXISTS thread_log_deletions_thread_idx
-  ON thread_log_deletions(thread_id);
-`;
 
 export const CREATE_RUN_SNAPSHOTS_SQL = `
 CREATE TABLE IF NOT EXISTS run_snapshots (

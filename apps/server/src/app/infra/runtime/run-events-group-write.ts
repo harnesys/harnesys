@@ -7,7 +7,6 @@ import {
   applyRunEventPreparer,
   type BuiltRunEvent,
   buildRunEventRow,
-  bumpRunThreadConversationCount,
   type ClientEventKey,
   clientEventIdOf,
   findClientEvents,
@@ -16,6 +15,7 @@ import {
 } from './run-events-append.ts';
 import { stampFinalAnswer } from './run-events-final-answer.ts';
 import { type PlannedEntry, type PlannedEvent, planEvents } from './run-events-group-plan.ts';
+import { bumpRunThreadConversationCount } from './thread-conversation-count.ts';
 
 const RUN_EVENT_INSERT_CHUNK = 100;
 

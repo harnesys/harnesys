@@ -136,15 +136,18 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const first = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(session.kysely);
-    expect(first.rows).toHaveLength(1);
-    expect(first.rows[0]?.version).toBe('0001_org_run_path');
+    expect(first.rows.map((row) => row.version)).toEqual([
+      '0001_org_run_path',
+      '0002_thread_agents_source_materializations',
+      '0003_thread_log_deletions',
+    ]);
 
     const secondProvider = providerAt(DATABASE_URL);
     const secondSession = await secondProvider.openOrg(orgId('migration-probe'));
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(1);
+    expect(second.rows).toHaveLength(3);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -153,7 +156,16 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const tables = await sql<{ table_name: string }>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public'
-        AND table_name IN ('threads', 'runs', 'run_events', 'event_claims', 'org_schema_migrations')
+        AND table_name IN (
+          'threads',
+          'runs',
+          'run_events',
+          'event_claims',
+          'org_schema_migrations',
+          'thread_agents',
+          'source_materializations',
+          'thread_log_deletions'
+        )
       ORDER BY table_name
     `.execute(session.kysely);
     expect(tables.rows.map((row) => row.table_name)).toEqual([
@@ -161,6 +173,9 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'org_schema_migrations',
       'run_events',
       'runs',
+      'source_materializations',
+      'thread_agents',
+      'thread_log_deletions',
       'threads',
     ]);
 
@@ -181,11 +196,12 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'run_events_client_idx',
           'run_events_client_lookup_idx',
           'run_events_conversation_idx',
-          'run_events_thread_run_idx'
+          'run_events_thread_run_idx',
+          'thread_log_deletions_thread_idx'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(14);
+    expect(indexes.rows).toHaveLength(15);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

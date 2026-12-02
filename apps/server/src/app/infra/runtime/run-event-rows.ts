@@ -1,7 +1,9 @@
 import type { SessionEvent } from 'harnesys';
-import type { Kysely } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { rowToEvent } from './sqlite-thread-truncate.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 export interface RunEventAgentRow {
   org_id: string;
@@ -33,25 +35,25 @@ const RUN_EVENT_AGENT_COLUMNS = [
   'runs.agent_name',
 ] as const;
 
-export function runEventRowsQuery(kysely: Kysely<OrgDB>) {
-  return kysely
+export function runEventRowsQuery(executor: OrgExecutor) {
+  return executor
     .selectFrom('run_events')
-    .leftJoin('runs', 'runs.run_id', 'run_events.run_id')
+    .leftJoin('runs', (join) =>
+      join
+        .onRef('runs.run_id', '=', 'run_events.run_id')
+        .onRef('runs.org_id', '=', 'run_events.org_id'),
+    )
     .select(RUN_EVENT_AGENT_COLUMNS);
 }
 
 export function runEventRowToSessionEvent(row: RunEventAgentRow): SessionEvent {
   return rowToEvent(
     {
-      orgId: row.org_id,
-      threadId: row.thread_id,
       threadSeq: row.thread_seq,
       runId: row.run_id,
       seq: row.seq,
       type: row.type,
-      timestamp: row.timestamp,
       metadata: row.metadata,
-      clientEventId: row.client_event_id,
       conversational: row.conversational,
     },
     { id: row.agent_id, name: row.agent_name },

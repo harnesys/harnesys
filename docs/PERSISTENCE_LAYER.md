@@ -2,7 +2,8 @@
 
 Status: phase 0 (section 5), P1 (section 4.1), P0.5 (section 5.1), P2 (P2.0-P2.5,
 section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1b
-(section 11.8), and threads phase 1 (section 11.9) are implemented on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
+(section 11.8), threads phase 1 (section 11.9), and threads phase 2b (section 11.10) are implemented
+on this branch. P3b, P4, P5, P6, and later are proposals. Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
 plus an import of the exported org database, with no in-place migration (section 10.1).
@@ -692,8 +693,8 @@ Debt found while migrating, to close by P4:
 | Five session patterns for identity, machine, plugins, addons | `infra/*-session.ts`, `infra/addons/storage/*` | P4 |
 | Raw `openOrgSqlite` adapters that bypass the handle, reader, and transaction seam | addon repos, model quota, work executor | P4 |
 | `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
-| `org_id` is missing on `usage`, `thread_log_deletions`, `thread_message_queue` (`runs`, `run_events`, and `event_claims` are scoped in P3c1) | schema | P4 |
-| Run-event readers outside the converted run path (thread history, export, manager tail) do not filter by `org_id` yet | `infra/thread/*`, `manager-tail.adapter.ts` | P4 |
+| `org_id` is missing on `usage` and `thread_message_queue` (`runs`, `run_events`, and `event_claims` are scoped in P3c1; `thread_log_deletions` is scoped in threads phase 2b) | schema | P4 |
+| Run-event readers outside the converted run path (export, manager tail) do not filter by `org_id` yet | `infra/thread/*`, `manager-tail.adapter.ts` | P4 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | `org.db` import and promotion are file copies, not logical imports | `node-repository.adapter.ts`, `import-org-backup.use-case.ts` | P4 |
 | Run-event prepare hooks (usage pricing, compaction cursor lookup) still run through Drizzle on the SQLite session | `prepare-usage-events.ts`, `prepare-compaction-cursors.ts` | P4 |
@@ -930,6 +931,38 @@ Foreign keys to `agents` and `sources` wait for those domains in P4, matching th
 `threads.auto_reply_agent_id` and `threads.issue_id`. The provider is still not wired into
 `PersistenceModule`, there is no feature gate or 503 path, and the history/queue phases are
 unchanged.
+
+### 11.10 Threads phase 2b: history and transcript reads
+
+`ThreadHistoryPagePort` keeps its org-first signatures. `ThreadHistoryPageAdapter` opens the org
+through `PersistenceProvider` and runs every method through `kyselyExecutorFor` (the transaction
+executor inside a unit of work, the WAL reader outside). No `withOrgSqlite`, `OrgSqliteDb`, or
+Drizzle query remains in the adapter, its event/run query modules, or the truncate helpers.
+`run-events-append` keeps the write-path row builders; the joined read moved to the existing Kysely
+`runEventRowsQuery`, whose run join is also keyed by `org_id`.
+
+Every history query filters by `org_id`: run events by thread and range, runs in the root/subtree
+CTEs, threads in the last-error clear, and thread log deletions in sync and truncate. The root-start
+CTE, subtree recursion, hidden-run count, straddling check, and loose-event scans carry the scope
+through to every join and subquery.
+
+`listRunSubtree` no longer calls SQLite `json_extract`. It reads the parent run's
+`agent.spawned`/`agent.completed`/`agent.failed` rows for the thread, then keeps rows whose metadata
+`spawnId` equals the requested run in JS. The bound is three rows per direct child of the parent run
+(one spawned, one completed or failed per child); no other event types are read.
+
+Locked behavior is unchanged: `beforeThreadSeq` is a root-start cursor that includes the whole
+subtree, `listAround` requires the exact seq (a loose row falls through to the next run-bearing
+event), `listRange` returns at most 8,001 rows and sets `hasMoreAfter` when capped, byte trim drops
+whole oldest run groups, deletions are ordered by `from`, and `hiddenRunsBefore`,
+`firstUserThreadSeq`, and `complete` keep their values. `thread-history-page.adapter.spec.ts` keeps
+the ten characterization tests and adds one cross-org test over a single SQLite file.
+
+`thread_log_deletions` gains `org_id`: the SQLite DDL, an idempotent open-time migration that adds
+the column, backfills the org id of the opening org, and replaces the thread index with
+`(org_id, thread_id)`; the `OrgDB` table type; and Postgres migration
+`0003_thread_log_deletions`. Truncate and remove write the scope in the same transaction as the
+events.
 
 ## 12. Acceptance
 

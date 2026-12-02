@@ -40,6 +40,7 @@ const BOARD_ID = '33333333-3333-4333-8333-333333333333';
 
 export interface RunSeed {
   runId: string;
+  orgId?: string;
   threadId: string;
   status: string;
   createdAt: string;
@@ -124,7 +125,7 @@ function insertRun(database: OrgSqliteDb, run: RunSeed): void {
     .insert(runsTable)
     .values({
       runId: run.runId,
-      orgId: ORG_1,
+      orgId: run.orgId ?? ORG_1,
       threadId: run.threadId,
       agentName: 'agent',
       status: run.status,
@@ -282,7 +283,7 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
         .run();
       database
         .insert(threadLogDeletionsTable)
-        .values({ threadId, fromThreadSeq: 1, toThreadSeq: 1, deletedAt: 1 })
+        .values({ orgId: ORG_1, threadId, fromThreadSeq: 1, toThreadSeq: 1, deletedAt: 1 })
         .run();
       database
         .insert(compactionRequestsTable)

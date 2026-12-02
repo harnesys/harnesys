@@ -1,14 +1,12 @@
-import { eq } from 'drizzle-orm';
 import { codedRunError, type PendingSessionEvent, type SessionEvent } from 'harnesys';
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runEventsTable, runsTable } from '../org-sqlite/schema/index.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import type { RunWriteExecutor } from './run-append-context.ts';
 import { runEventRowsQuery, runEventRowToSessionEvent } from './run-event-rows.ts';
-import { rowToEvent } from './sqlite-thread-truncate.ts';
+import { bumpRunThreadConversationCount } from './thread-conversation-count.ts';
 
 export interface AppendOneInput {
   orgId: string;
@@ -94,23 +92,6 @@ export function applyRunEventPreparer(
     );
   }
   return prepare(db, runId, threadId, events);
-}
-
-export function joinedRows(tx: OrgSqliteDb) {
-  return tx
-    .select({ event: runEventsTable, agentId: runsTable.agentId, agentName: runsTable.agentName })
-    .from(runEventsTable)
-    .leftJoin(runsTable, eq(runsTable.runId, runEventsTable.runId));
-}
-
-export function rowsToEvents(
-  rows: Array<{
-    event: typeof runEventsTable.$inferSelect;
-    agentId: string | null;
-    agentName: string | null;
-  }>,
-): SessionEvent[] {
-  return rows.map((row) => rowToEvent(row.event, { id: row.agentId, name: row.agentName }));
 }
 
 export function clientEventIdOf(event: PendingSessionEvent): string | undefined {
@@ -217,25 +198,6 @@ export async function nextRunThreadSeq(
     throw new ThreadValidationException(`thread not found: ${threadId}`);
   }
   return row.last_thread_seq;
-}
-
-export async function bumpRunThreadConversationCount(
-  executor: RunWriteExecutor,
-  orgId: string,
-  threadId: string,
-  delta: number,
-): Promise<void> {
-  if (delta === 0) {
-    return;
-  }
-  await executor
-    .updateTable('threads')
-    .set({
-      conversation_count: sql<number>`MAX(0, conversation_count + ${delta})`,
-    })
-    .where('org_id', '=', orgId)
-    .where('id', '=', threadId)
-    .execute();
 }
 
 export async function appendOneEvent(
