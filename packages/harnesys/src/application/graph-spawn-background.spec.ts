@@ -264,6 +264,8 @@ describe('background spawn calls', () => {
     }[];
     const note = messages.find((m) => m.content.startsWith('Background spawns started'));
     expect(note?.content).toContain('spawn-note');
+    expect(note?.content).toContain('steering message');
+    expect(note?.content).toContain('do not call wait or poll for them');
     closeGate();
     await waitUntil(() => reports.length > 0);
   });

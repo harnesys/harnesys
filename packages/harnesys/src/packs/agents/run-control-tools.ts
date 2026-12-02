@@ -109,7 +109,7 @@ function agentsStatusTool(): ToolDefinition {
     group: 'agents',
     sideEffect: 'read',
     description:
-      'Board of background subagents started in this thread. No spawnId: cheap dashboard — counts {running, done, failed} plus one row per child {spawnId, name, status, idleSec and a last-activity snippet for running, errorCode for failed}; never returns outputs or full tails, safe to poll. With spawnId: one child in detail — status, full activity tail, error, blocked tool calls, write-effects journal; add output: true only for its final output (this is the only full-output collection path; each settled child also auto-reports into this thread). Unknown spawnId replies with the list of known ids. Use idleSec/last to spot a stalled child (agents_send to nudge, agents_stop to kill, agents_spawn to rerun a dead one with a summary brief).',
+      'Board of background subagents started in this thread. No spawnId: cheap dashboard — counts {running, done, failed} plus one row per child {spawnId, name, status, idleSec and a last-activity snippet for running, errorCode for failed}; never returns outputs or full tails. Use it for a current snapshot, not to poll for completion: each settled child auto-reports into this thread as a steering message and wakes a new run. With spawnId: one child in detail — status, full activity tail, error, blocked tool calls, write-effects journal; add output: true only for its final output (this is the only full-output collection path). Unknown spawnId replies with the list of known ids. Use idleSec/last to spot a stalled child (agents_send to nudge, agents_stop to kill, agents_spawn to rerun a dead one with a summary brief).',
     input: {
       type: 'object',
       properties: {

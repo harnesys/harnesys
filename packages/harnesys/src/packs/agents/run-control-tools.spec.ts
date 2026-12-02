@@ -108,4 +108,10 @@ describe('run control tool set', () => {
     const described = tools.map((tool) => tool.description).join('\n');
     expect(described).not.toContain('agents_wait');
   });
+
+  test('agents_status points the parent at steering reports instead of polling', () => {
+    const status = createAgentsRunControlTools().find((tool) => tool.name === 'agents_status');
+    expect(status?.description).toContain('not to poll for completion');
+    expect(status?.description).toContain('steering message');
+  });
 });

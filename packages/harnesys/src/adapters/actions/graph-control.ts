@@ -171,10 +171,12 @@ function waitResumeResult(resume: unknown): WaitResumeResult {
     cause: waitResumeCause(payload.cause),
   };
 }
+export const WAIT_TOOL_DESCRIPTION =
+  "Park this run on a timer or a signal — never on a subagent or any other background run. Provide exactly one of delayMs (1 ms–7 d) or signal ('<kind>:<id>', e.g. 'issue:<issueId>', which resumes when the issue's dispatched execution is no longer active); optional timeoutMs bounds a signal wait, default 30 min. Parking on the issue this run is itself dispatched to is rejected: that execution settles only when this run ends, so finish the turn instead. On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' | 'respond' }: cause 'signal' when the awaited signal settled (timedOut false), cause 'timer' when the delay elapsed or a signal wait expired on timeoutMs (timedOut true in that last case), cause 'respond' when a human reply resumed the run. Legitimate uses: a one-time pause, or joining work that must continue in THIS run (a map fan-out result, another run's issue execution). Never wait for agents_spawn children: they run in the background, their settle reports enter this thread as steering messages (they join your next model step while you keep working, or wake a new run after you finish), and while parked this thread holds those messages until the timer or signal resolves the wait — sleeping only delays the report. Do not poll or sleep for a child: end the turn, continue independent work, or finish. For 'tell me when something happens elsewhere', do not park — end the turn and let a subscription or a background report wake you. Does not replace ask_user.";
+
 export function wait(): ToolDefinition {
   return tool(WAIT_TOOL, {
-    description:
-      "Park this run until a wall-clock delay elapses (delayMs, 1 ms–7 d) or until a signal settles (signal, e.g. 'issue:<issueId>' resumes when the issue's dispatched execution is no longer active; optional timeoutMs bounds a signal wait, default 30 min). Parking on the issue this run is itself dispatched to is rejected: that execution settles only when this run ends, so finish the turn instead. On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' | 'respond' }: cause 'signal' when the awaited signal settled (timedOut false), cause 'timer' when the delay elapsed or a signal wait expired on timeoutMs (timedOut true in that last case), cause 'respond' when a human reply resumed the run. Use it to join work that must continue in THIS run (a fan-out result, another run's issue execution) or for a one-time pause; while parked, this thread's queued messages are held until the run resumes. For 'tell me when something happens elsewhere', do not park — end the turn and let a subscription or a background report wake you. Does not replace ask_user.",
+    description: WAIT_TOOL_DESCRIPTION,
     group: 'control',
     interactive: true,
     input: {
@@ -185,13 +187,13 @@ export function wait(): ToolDefinition {
           minimum: 1,
           maximum: WAIT_DELAY_MS_MAX,
           description:
-            'Milliseconds to sleep before the run continues. Mutually exclusive with signal.',
+            'Milliseconds to sleep before the run continues. This never awaits a subagent. Mutually exclusive with signal.',
         },
         signal: {
           type: 'string',
           minLength: 1,
           description:
-            "Wake key to park on, format '<kind>:<id>' (e.g. 'issue:<issueId>'). Mutually exclusive with delayMs.",
+            "Wake key to park on, format '<kind>:<id>' (e.g. 'issue:<issueId>'). A spawned child's settle report is not a signal. Mutually exclusive with delayMs.",
         },
         timeoutMs: {
           type: 'integer',

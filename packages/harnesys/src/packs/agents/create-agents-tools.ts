@@ -232,7 +232,9 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
         'and trim with object assignments like packs: { files: { disabledTools: ["delete_file"] } } — ' +
         'unused tools still cost tokens every step and invite wrong calls. ' +
         'Delegates are one-shot spawn targets: they cannot ask the user questions, their permissions ' +
-        'never exceed yours, and the "agents" pack is forbidden for them. Spawn them with agents_spawn. ' +
+        'never exceed yours, and the "agents" pack is forbidden for them. Spawn them with agents_spawn: ' +
+        'a spawned delegate runs in the background and its settle report enters this thread as a steering ' +
+        'message that wakes a new run — never wait or poll for it. ' +
         'Use agents_create instead for a standalone project agent visible to the user.',
       input: {
         type: 'object',
