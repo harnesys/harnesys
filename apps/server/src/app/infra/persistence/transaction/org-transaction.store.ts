@@ -69,11 +69,11 @@ export class OrgTransactionStore extends OrgTransactionPort {
         registerActiveTransaction(scope, session.sqlite, trx);
         try {
           const value = await runInTransactionScope(scope, work);
-          aliveAfterBody = session.sqlite.inTransaction;
+          aliveAfterBody = session.sqlite?.inTransaction;
           return value;
         } catch (error) {
           if (aliveAfterBody === undefined) {
-            aliveAfterBody = session.sqlite.inTransaction;
+            aliveAfterBody = session.sqlite?.inTransaction;
           }
           throw error;
         }

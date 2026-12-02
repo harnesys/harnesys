@@ -136,9 +136,9 @@ export function openOrgSqlite(layout: HostFsLayoutPort, orgId: string): OrgSqlit
 
 export function kyselyExecutorFor(
   orgId: string,
-  handle: OrgSqliteHandle,
+  session: { readonly kyselyReader: Kysely<OrgDB> },
 ): Kysely<OrgDB> | Transaction<OrgDB> {
-  return transactionExecutorOf(orgId) ?? handle.kyselyReader;
+  return transactionExecutorOf(orgId) ?? session.kyselyReader;
 }
 
 export function withOrgSqlite<T>(

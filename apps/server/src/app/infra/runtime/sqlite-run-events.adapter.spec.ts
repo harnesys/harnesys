@@ -10,6 +10,7 @@ import {
 } from '../org-sqlite/org-sql.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
+import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { handleOf, transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
@@ -55,11 +56,14 @@ function storeWithDbOf(): { store: SqliteRunEventStore; db: Database; orm: OrgSq
       '2026-11-05T00:00:00.000Z',
     );
   const orm = drizzle(sqlite, { schema });
-  const session = {
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  const session: SqliteOrgSession = {
     orgId: 'org-1',
+    dialect: 'sqlite',
     db: orm,
     sqlite,
-    kysely: createBunSqliteKysely<OrgDB>(sqlite),
+    kysely,
+    kyselyReader: kysely,
   };
   return {
     store: new SqliteRunEventStore({

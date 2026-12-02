@@ -5,9 +5,17 @@ import type { OrgDB } from './schema/org-db.ts';
 
 export interface OrgSession {
   readonly orgId: string;
-  readonly db: OrgSqliteDb;
-  readonly sqlite: Database;
+  readonly dialect: 'sqlite' | 'postgres';
   readonly kysely: Kysely<OrgDB>;
+  readonly kyselyReader: Kysely<OrgDB>;
+  readonly sqlite?: Database;
+  readonly db?: OrgSqliteDb;
+}
+
+export interface SqliteOrgSession extends OrgSession {
+  readonly dialect: 'sqlite';
+  readonly sqlite: Database;
+  readonly db: OrgSqliteDb;
 }
 
 export abstract class PersistenceProvider {

@@ -8,6 +8,7 @@ import {
   CREATE_THREADS_SQL,
 } from '../org-sqlite/org-sql.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
+import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { handleOf, transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
@@ -38,11 +39,14 @@ function storeOf(): SqliteRunEventStore {
     )
     .run(RUN_ID, THREAD_ID, at, at);
   const prepare = createCompactionCursorPreparer();
-  const session = {
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  const session: SqliteOrgSession = {
     orgId: ORG_ID,
+    dialect: 'sqlite',
     db: drizzle(sqlite, { schema }),
     sqlite,
-    kysely: createBunSqliteKysely<OrgDB>(sqlite),
+    kysely,
+    kyselyReader: kysely,
   };
   return new SqliteRunEventStore({
     session: handleOf(session),

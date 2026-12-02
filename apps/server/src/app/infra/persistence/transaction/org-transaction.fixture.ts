@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import { sqliteClient } from '../../knowledge/sqlite-client.ts';
-import type { OrgSqliteDb } from '../../org-sqlite/org-sqlite-session.ts';
-import { invalidateOrgSqliteCache } from '../../org-sqlite/org-sqlite-session.ts';
-import type { OrgSession } from '../persistence-provider.ts';
+import type { OrgSqliteDb, OrgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
+import { invalidateOrgSqliteCache, orgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
+import type { OrgSession, SqliteOrgSession } from '../persistence-provider.ts';
+import { sessionProvider } from '../sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from './org-transaction.store.ts';
 
@@ -15,8 +16,17 @@ const CREATE_PROBE_SQL = 'CREATE TABLE tx_probe (value TEXT NOT NULL)';
 export interface OrgTransactionHarness {
   readonly layout: HostFsLayoutPort;
   readonly store: OrgTransactionStore;
+  readonly sessions: Map<string, SqliteOrgSession>;
+  sessionOf(orgId: string): SqliteOrgSession;
+  probePath(orgId: string): string;
+  dispose(): void;
+}
+
+export interface PostgresShapedHarness {
+  readonly store: OrgTransactionStore;
   readonly sessions: Map<string, OrgSession>;
   sessionOf(orgId: string): OrgSession;
+  handleOf(orgId: string): OrgSqliteHandle;
   probePath(orgId: string): string;
   dispose(): void;
 }
@@ -95,7 +105,7 @@ export async function createOrgTransactionHarness(
   const layout = layoutAt(home);
   const provider = new SqlitePersistenceProvider(layout);
   const store = new OrgTransactionStore(provider);
-  const sessions = new Map<string, OrgSession>();
+  const sessions = new Map<string, SqliteOrgSession>();
   for (const orgId of orgIds) {
     const session = await provider.openOrg(orgId);
     session.sqlite.exec(CREATE_PROBE_SQL);
@@ -105,7 +115,7 @@ export async function createOrgTransactionHarness(
     layout,
     store,
     sessions,
-    sessionOf(orgId: string): OrgSession {
+    sessionOf(orgId: string): SqliteOrgSession {
       const session = sessions.get(orgId);
       if (session === undefined) {
         throw new Error(`session for ${orgId} is not open`);
@@ -120,6 +130,55 @@ export async function createOrgTransactionHarness(
         invalidateOrgSqliteCache(layout, orgId);
         sessions.get(orgId)?.sqlite.close();
       }
+      sessions.clear();
+      rmSync(home, { recursive: true, force: true });
+    },
+  };
+}
+
+export async function createPostgresShapedHarness(
+  orgIds: readonly string[],
+): Promise<PostgresShapedHarness> {
+  const home = mkdtempSync(join(tmpdir(), 'harnesys-postgres-session-'));
+  const layout = layoutAt(home);
+  const handles = new Map<string, OrgSqliteHandle>();
+  const sessions = new Map<string, OrgSession>();
+  for (const orgId of orgIds) {
+    const handle = orgSqliteHandle(layout, orgId);
+    handle.sqlite.exec(CREATE_PROBE_SQL);
+    handles.set(orgId, handle);
+    sessions.set(orgId, {
+      orgId,
+      dialect: 'postgres',
+      kysely: handle.kysely,
+      kyselyReader: handle.kyselyReader,
+    });
+  }
+  return {
+    store: new OrgTransactionStore(sessionProvider(sessions)),
+    sessions,
+    sessionOf(orgId: string): OrgSession {
+      const session = sessions.get(orgId);
+      if (session === undefined) {
+        throw new Error(`session for ${orgId} is not open`);
+      }
+      return session;
+    },
+    handleOf(orgId: string): OrgSqliteHandle {
+      const handle = handles.get(orgId);
+      if (handle === undefined) {
+        throw new Error(`handle for ${orgId} is not open`);
+      }
+      return handle;
+    },
+    probePath(orgId: string): string {
+      return layout.orgDbPath(orgId);
+    },
+    dispose(): void {
+      for (const orgId of orgIds) {
+        invalidateOrgSqliteCache(layout, orgId);
+      }
+      handles.clear();
       sessions.clear();
       rmSync(home, { recursive: true, force: true });
     },

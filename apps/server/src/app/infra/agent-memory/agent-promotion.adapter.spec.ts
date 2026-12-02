@@ -5,7 +5,7 @@ import { OrgMemoryPromotionStore } from '../memory/org-memory-promotion.store.ts
 import { OrgMemoryTraceStore } from '../memory/org-memory-trace.store.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { memoryFactsTable } from '../org-sqlite/schema/agent-memory.ts';
-import type { OrgSession } from '../persistence/persistence-provider.ts';
+import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import {
   captureThrown,
   createOrgTransactionHarness,
@@ -19,7 +19,7 @@ const STAMP = '2026-12-02T00:00:00.000Z';
 
 interface PromotionHarness {
   readonly harness: OrgTransactionHarness;
-  readonly session: OrgSession;
+  readonly session: SqliteOrgSession;
   readonly db: OrgSqliteDb;
   readonly adapter: AgentPromotionAdapter;
 }

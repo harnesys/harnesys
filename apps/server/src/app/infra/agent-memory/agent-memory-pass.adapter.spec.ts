@@ -8,7 +8,7 @@ import { OrgMemoryConsolidationStore } from '../memory/org-memory-consolidation.
 import { OrgMemoryReflectStore } from '../memory/org-memory-reflect.store.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { memoryFactsTable } from '../org-sqlite/schema/agent-memory.ts';
-import type { OrgSession } from '../persistence/persistence-provider.ts';
+import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import {
   captureThrown,
   createOrgTransactionHarness,
@@ -44,7 +44,7 @@ class RecordingEmbeddings implements EmbeddingsPort {
 
 interface PassHarness {
   readonly harness: OrgTransactionHarness;
-  readonly session: OrgSession;
+  readonly session: SqliteOrgSession;
   readonly db: OrgSqliteDb;
   readonly embeddings: RecordingEmbeddings;
   readonly adapter: AgentMemoryPassAdapter;

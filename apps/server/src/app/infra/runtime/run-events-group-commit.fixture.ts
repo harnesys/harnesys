@@ -8,6 +8,7 @@ import {
   CREATE_THREADS_SQL,
 } from '../org-sqlite/org-sql.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
+import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { handleOf, sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
@@ -52,11 +53,14 @@ export function harnessOf(options?: RunEventStoreOptions): Harness {
   insertThread(sqlite, OTHER_THREAD_ID);
   insertRun(sqlite, RUN_ID, THREAD_ID);
   insertRun(sqlite, OTHER_RUN_ID, OTHER_THREAD_ID);
-  const session = {
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  const session: SqliteOrgSession = {
     orgId: ORG_ID,
+    dialect: 'sqlite',
     db: drizzle(sqlite, { schema }),
     sqlite,
-    kysely: createBunSqliteKysely<OrgDB>(sqlite),
+    kysely,
+    kyselyReader: kysely,
   };
   const transactions = new OrgTransactionStore(
     sessionProvider(

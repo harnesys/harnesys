@@ -13,7 +13,7 @@ import type { OrgDB } from '../schema/org-db.ts';
 
 export interface ActiveOrgTransaction {
   readonly orgId: string;
-  readonly sqlite: Database;
+  readonly sqlite?: Database;
   readonly trx: Transaction<OrgDB>;
 }
 
@@ -39,7 +39,7 @@ const accessorHolders = new Set<string>();
 
 function requireActive(scope: TransactionScope, orgId: string): ActiveOrgTransaction {
   const active = activeByScope.get(scope.scopeId);
-  if (active === undefined || !active.sqlite.inTransaction) {
+  if (active === undefined || active.sqlite?.inTransaction === false) {
     throw new TransactionHandleExpiredException(orgId);
   }
   return active;
@@ -102,7 +102,7 @@ export function transactionExecutorOf(orgId: string): Transaction<OrgDB> | undef
 
 export function registerActiveTransaction(
   scope: TransactionScope,
-  sqlite: Database,
+  sqlite: Database | undefined,
   trx: Transaction<OrgDB>,
 ): void {
   activeByScope.set(scope.scopeId, { orgId: scope.orgId, sqlite, trx });
