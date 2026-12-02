@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Transaction } from 'kysely';
+import type { StorageMode } from '../../../domain/persistence/storage-mode.ts';
 import {
   ConcurrentOrgTransactionException,
   CrossOrgTransactionException,
@@ -102,11 +103,14 @@ export function transactionExecutorOf(orgId: string): Transaction<OrgDB> | undef
 
 export function registerActiveTransaction(
   scope: TransactionScope,
+  dialect: StorageMode,
   sqlite: Database | undefined,
   trx: Transaction<OrgDB>,
 ): void {
   activeByScope.set(scope.scopeId, { orgId: scope.orgId, sqlite, trx });
-  scopeIdByOrg.set(scope.orgId, scope.scopeId);
+  if (dialect === 'sqlite') {
+    scopeIdByOrg.set(scope.orgId, scope.scopeId);
+  }
 }
 
 export function unregisterActiveTransaction(scopeId: string): void {

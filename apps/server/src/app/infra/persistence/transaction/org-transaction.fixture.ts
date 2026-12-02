@@ -2,11 +2,28 @@ import { Database } from 'bun:sqlite';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {
+  CompiledQuery,
+  type DatabaseConnection,
+  type DatabaseIntrospector,
+  type Dialect,
+  type DialectAdapter,
+  Kysely,
+  type QueryCompiler,
+  SqliteAdapter,
+  SqliteIntrospector,
+  SqliteQueryCompiler,
+} from 'kysely';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
+import type { StorageMode } from '../../../domain/persistence/storage-mode.ts';
 import { sqliteClient } from '../../knowledge/sqlite-client.ts';
 import type { OrgSqliteDb, OrgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 import { invalidateOrgSqliteCache, orgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
+import { configureSqlite } from '../../sqlite/configure-sqlite.ts';
 import type { OrgSession, SqliteOrgSession } from '../persistence-provider.ts';
+import { PersistenceProvider } from '../persistence-provider.ts';
+import type { OrgDB } from '../schema/org-db.ts';
+import { BunSqliteDriver } from '../sqlite/bun-sqlite-driver.ts';
 import { RecordingLogger, sessionProvider } from '../sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from './org-transaction.store.ts';
@@ -134,6 +151,87 @@ export async function createOrgTransactionHarness(
         sessions.get(orgId)?.sqlite.close();
       }
       sessions.clear();
+      rmSync(home, { recursive: true, force: true });
+    },
+  };
+}
+
+export interface ConcurrentPostgresHarness {
+  readonly store: OrgTransactionStore;
+  probePath(orgId: string): string;
+  dispose(): void;
+}
+
+class DeferredBeginDriver extends BunSqliteDriver {
+  override async beginTransaction(connection: DatabaseConnection): Promise<void> {
+    await connection.executeQuery(CompiledQuery.raw('BEGIN'));
+  }
+}
+
+class DeferredBeginDialect implements Dialect {
+  private readonly driver: DeferredBeginDriver;
+
+  constructor(sqlite: Database) {
+    configureSqlite(sqlite);
+    this.driver = new DeferredBeginDriver(sqlite);
+  }
+
+  createDriver(): DeferredBeginDriver {
+    return this.driver;
+  }
+
+  createQueryCompiler(): QueryCompiler {
+    return new SqliteQueryCompiler();
+  }
+
+  createAdapter(): DialectAdapter {
+    return new SqliteAdapter();
+  }
+
+  createIntrospector(db: Kysely<unknown>): DatabaseIntrospector {
+    return new SqliteIntrospector(db);
+  }
+}
+
+class OpeningSessionProvider extends PersistenceProvider {
+  readonly dialect: StorageMode = 'postgres';
+
+  constructor(private readonly open: (orgId: string) => Promise<OrgSession>) {
+    super();
+  }
+
+  override openOrg(orgId: string): Promise<OrgSession> {
+    return this.open(orgId);
+  }
+}
+
+export async function createConcurrentPostgresHarness(
+  orgId: string,
+): Promise<ConcurrentPostgresHarness> {
+  const home = mkdtempSync(join(tmpdir(), 'harnesys-postgres-concurrent-'));
+  const layout = layoutAt(home);
+  layout.ensureOrgDir(orgId);
+  const path = layout.orgDbPath(orgId);
+  const bootstrap = new Database(path, { create: true });
+  configureSqlite(bootstrap);
+  bootstrap.exec(CREATE_PROBE_SQL);
+  bootstrap.close();
+  const opened: Database[] = [];
+  const provider = new OpeningSessionProvider(async (requested) => {
+    const sqlite = new Database(path, { create: true });
+    const kysely = new Kysely<OrgDB>({ dialect: new DeferredBeginDialect(sqlite) });
+    opened.push(sqlite);
+    return { orgId: requested, dialect: 'postgres', kysely, kyselyReader: kysely };
+  });
+  return {
+    store: new OrgTransactionStore(provider, new RecordingLogger()),
+    probePath(): string {
+      return path;
+    },
+    dispose(): void {
+      for (const sqlite of opened.splice(0)) {
+        sqlite.close();
+      }
       rmSync(home, { recursive: true, force: true });
     },
   };

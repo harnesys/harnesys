@@ -1,4 +1,5 @@
 import { Logger } from '@harnesys/brix';
+import type { StorageMode } from '../../../domain/persistence/storage-mode.ts';
 import type { OrgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession, SqliteOrgSession } from '../persistence-provider.ts';
 import { PersistenceProvider } from '../persistence-provider.ts';
@@ -23,8 +24,15 @@ export class RecordingLogger extends Logger {
 }
 
 class SessionMapProvider extends PersistenceProvider {
+  readonly dialect: StorageMode;
+
   constructor(private readonly sessions: ReadonlyMap<string, OrgSession>) {
     super();
+    const first = sessions.values().next().value;
+    if (first === undefined) {
+      throw new Error('session provider needs at least one session');
+    }
+    this.dialect = first.dialect;
   }
 
   async openOrg(orgId: string): Promise<OrgSession> {

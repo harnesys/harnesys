@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
+import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
 import type { OrgSession, SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
@@ -12,9 +13,11 @@ const ORG_ID = 'org-runtime-session';
 
 class ProbeProvider extends PersistenceProvider {
   readonly opened: string[] = [];
+  readonly dialect: StorageMode;
 
   constructor(private readonly session: OrgSession) {
     super();
+    this.dialect = session.dialect;
   }
 
   override async openOrg(orgId: string): Promise<OrgSession> {

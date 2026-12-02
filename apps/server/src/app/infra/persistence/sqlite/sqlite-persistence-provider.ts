@@ -18,6 +18,8 @@ export class SqlitePersistenceProvider
   extends PersistenceProvider
   implements IdentityPersistenceProvider, MachinePersistenceProvider
 {
+  readonly dialect = 'sqlite';
+
   constructor(private readonly layout: HostFsLayoutPort) {
     super();
   }

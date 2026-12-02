@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { sql } from 'kysely';
 import { CrossOrgTransactionException } from '../../../domain/persistence/transaction.error.ts';
+import { currentTransactionScope } from '../../../domain/persistence/transaction-context.ts';
+import { activeOrgTransaction, transactionExecutorOf } from './active-org-transaction.ts';
 import {
   captureThrown,
   countInFile,
+  createConcurrentPostgresHarness,
   createPostgresShapedHarness,
+  deferred,
   expectErrorCode,
   insertRow,
   type PostgresShapedHarness,
@@ -122,5 +127,86 @@ describe('OrgTransactionStore with a Postgres-shaped session', () => {
     expectErrorCode(error, 'CROSS_ORG_TRANSACTION');
     expect(countInFile(harness.probePath(ORG_A))).toBe(0);
     expect(countInFile(harness.probePath(ORG_B))).toBe(0);
+  });
+});
+
+async function insertInScope(orgId: string, value: string): Promise<void> {
+  const executor = transactionExecutorOf(orgId);
+  if (executor === undefined) {
+    throw new Error('no active transaction executor');
+  }
+  await sql`INSERT INTO tx_probe (value) VALUES (${value})`.execute(executor);
+}
+
+async function countInScope(orgId: string): Promise<number> {
+  const executor = transactionExecutorOf(orgId);
+  if (executor === undefined) {
+    throw new Error('no active transaction executor');
+  }
+  const result = await sql<{ count: number }>`SELECT COUNT(*) AS count FROM tx_probe`.execute(
+    executor,
+  );
+  return result.rows[0]?.count ?? 0;
+}
+
+describe('OrgTransactionStore concurrent Postgres-shaped transactions', () => {
+  test('two concurrent transactions for one org commit independently', async () => {
+    const harness = await createConcurrentPostgresHarness(ORG_A);
+    try {
+      const firstEntered = deferred();
+      const secondEntered = deferred();
+      const firstCommitted = deferred();
+      const order: string[] = [];
+      const scopeIds: string[] = [];
+
+      const first = harness.store.runInTransaction(ORG_A, async () => {
+        const scope = currentTransactionScope();
+        if (scope === undefined) {
+          throw new Error('first transaction has no scope');
+        }
+        scopeIds.push(scope.scopeId);
+        await insertInScope(ORG_A, 'first');
+        const inside = await countInScope(ORG_A);
+        order.push(`first-body:${inside}`);
+        firstEntered.resolve();
+        await secondEntered.promise;
+        harness.store.afterCommit(ORG_A, () => {
+          order.push('first-after');
+          firstCommitted.resolve();
+        });
+      });
+      const second = harness.store.runInTransaction(ORG_A, async () => {
+        const scope = currentTransactionScope();
+        if (scope === undefined) {
+          throw new Error('second transaction has no scope');
+        }
+        scopeIds.push(scope.scopeId);
+        order.push('second-body');
+        secondEntered.resolve();
+        await firstEntered.promise;
+        await firstCommitted.promise;
+        await insertInScope(ORG_A, 'second');
+        const inside = await countInScope(ORG_A);
+        order.push(`second-visible:${inside}`);
+        harness.store.afterCommit(ORG_A, () => {
+          order.push('second-after');
+        });
+      });
+
+      await Promise.all([firstEntered.promise, secondEntered.promise]);
+      expect(activeOrgTransaction(ORG_A)).toBeUndefined();
+      await Promise.all([first, second]);
+
+      expect(scopeIds).toHaveLength(2);
+      expect(new Set(scopeIds).size).toBe(2);
+      expect(order).toContain('first-body:1');
+      expect(order).toContain('second-visible:2');
+      expect(order.indexOf('first-after')).toBeLessThan(order.indexOf('second-visible:2'));
+      expect(order.indexOf('first-after')).toBeLessThan(order.indexOf('second-after'));
+      expect(order).toContain('second-after');
+      expect(countInFile(harness.probePath(ORG_A))).toBe(2);
+    } finally {
+      harness.dispose();
+    }
   });
 });

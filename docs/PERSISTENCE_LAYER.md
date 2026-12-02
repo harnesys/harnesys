@@ -6,8 +6,9 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 (section 11.11), threads phase 3b (section 11.12), P3c3a (section 11.13), P4 secrets
 (section 11.14), P4 usage and notifications (section 11.15), P4 one Kysely identity store
 (section 11.18), E1 provider selection (section 11.21), E2 SQLite domain gates
-(section 11.22), and E3 the Postgres scale bench (section 11.23) are implemented on this branch,
-including the Postgres identity schema and `openIdentity`. P3b, P4, P5, P6, and later are proposals.
+(section 11.22), E3 the Postgres scale bench (section 11.23), and P3b dialect-aware transaction
+ownership (section 11.23) are implemented on this branch, including the Postgres identity schema and
+`openIdentity`. P4, P5, P6, and later are proposals.
 Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -135,17 +136,24 @@ agent A's open `BEGIN IMMEDIATE`, and B's write commits or rolls back together w
 is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transactional()`
 (`Archive/Jax/api/src/app/infra/persistence/transaction/`).
 
-- **One owner for P2 stores.** For the run, run-event, thread, transcript, notification, and usage
-  stores moved in P2, `OrgTransactionStore` is the only place that opens, commits, or rolls back. A
-  top-level call takes the per-org FIFO mutex and runs `kysely.transaction().execute`, whose dialect
-  issues `BEGIN IMMEDIATE`; Kysely commits or rolls back, the mutex is released in `finally`, and a
-  rejected body releases it too. Adapters never issue `BEGIN`/`COMMIT`. Top-level Drizzle
-  transactions remain outside P2 (section 11.2 debt): with no P2 unit active they open directly on
-  the shared connection below the store and its mutex; inside a P2 unit they join it as a
-  savepoint.
+- **One owner per dialect.** For the run, run-event, thread, transcript, notification, and usage
+  stores moved in P2, `OrgTransactionStore` is the only place that opens, commits, or rolls back. On
+  SQLite a top-level call takes the per-org FIFO mutex and runs `kysely.transaction().execute`,
+  whose dialect issues `BEGIN IMMEDIATE`; Kysely commits or rolls back, the mutex is released in
+  `finally`, and a rejected body releases it too. On Postgres there is no per-org mutex: each
+  top-level call opens its own Kysely transaction on a pooled connection, so independent
+  transactions for one org run concurrently, each commits or rolls back on its own connection, and
+  the pool queues above the configured maximum. Reentry, cross-org rejection, and after-commit
+  resolve through the ambient scope in both dialects. Adapters never issue `BEGIN`/`COMMIT`.
+  Top-level Drizzle transactions remain outside P2 (section 11.2 debt): with no P2 unit active they
+  open directly on the shared SQLite connection below the store and its mutex; inside a P2 unit they
+  join it as a savepoint.
 - **Ambient scope.** `AsyncLocalStorage` carries `{ orgId, scopeId }`; infra keeps
   `{ orgId, sqlite, trx }` beside it. A scope is a unit-of-work marker, not a handle, and it is the
-  only process-level state the persistence layer allows.
+  only process-level state the persistence layer allows. The org busy index (`scopeIdByOrg`) used by
+  the scope-less read guard is SQLite-only: it exists because reads share the writer connection.
+  Postgres registers the per-scope handle only, so a scope-less caller and a second transaction for
+  the same org never produce `ORG_TRANSACTION_IN_PROGRESS`.
 - **Reentry.** A nested call for the same org returns the ambient `trx` without touching the mutex
   or opening a second transaction; a nested throw reaches the enclosing body and aborts it when
   uncaught. A different org throws `CROSS_ORG_TRANSACTION`. A captured scope whose transaction has
@@ -184,16 +192,19 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
   commit.
 - **Reader.** One lazy read-only `Database` plus one Kysely per handle, with reader-safe pragmas and
   no write path. Reads outside a transaction use it; a read inside a transaction uses `trx`.
-- **Group commit.** A flush goes through the store, so it waits for the org mutex and writes after a
-  user transaction commits, never inside it.
+- **Group commit.** A flush goes through the store and writes after a user transaction commits,
+  never inside it. On SQLite it waits for the org mutex; on Postgres it opens a pooled transaction.
+  The committer itself still starts one flush at a time (section 11.23 measures that boundary).
 - `@Transactional()` wraps a use-case method in `runInTransaction`. Its first consumer is
   `ApprovePromotionUseCase.execute`: the instruction block and the promotion status commit together,
   and the adapter's transaction-scoped write joins the ambient scope. The decorator accepts
   `mapError` for failures at the transaction boundary (a busy `BEGIN IMMEDIATE`, for example); the
   consumer's domain maps them to its own 409 conflict without the generic decorator importing that
   domain.
-- Postgres provider (P3): a real `BEGIN` per callback at READ COMMITTED, async bodies allowed
-  because each transaction owns a pooled connection; reentrant calls reuse the context.
+- Postgres provider (P3): a real `BEGIN` per callback at READ COMMITTED, no process mutex, async
+  bodies allowed because each transaction owns a pooled connection; concurrent same-org
+  transactions stay isolated by their scope and commit independently, and reentrant calls reuse the
+  context.
 - `SqliteWorkerSession`: a callback cannot cross the worker boundary, so a transaction becomes a
   sequence of messages and the writer lock is held across round trips. The interface stays the
   same; latency does not.
@@ -247,6 +258,13 @@ schema is keyed by `org_id` so ids may repeat in two orgs. The integration spec 
 `postgres-run-path.integration.spec.ts` and `postgres-run-concurrency.integration.spec.ts` runs on
 SQLite by default and on Postgres when `DATABASE_URL` is set. Rows outside the converted run path
 (usage, notifications, issues, knowledge) are still audited only in their SQLite shape.
+
+P3b (section 11.23) removes the remaining process-level writer assumption: the per-org transaction
+mutex is SQLite-only, and Postgres accepts independent same-org transactions. The audit above is
+what makes that safe. Every converted row is guarded by a unique index, a conditional
+`UPDATE ... RETURNING`, `FOR UPDATE`, or a savepoint replay, so same-org concurrency matches the
+state the run path already runs in across nodes. SQLite keeps the mutex because one connection is
+shared; Postgres leaves isolation to the database.
 
 I2b2 closed the identity rows in the same shape: `identity-transaction.store.ts` is the one
 transaction owner. On SQLite it serializes every identity statement and transaction on a mutex
@@ -1533,14 +1551,15 @@ Measured findings:
   and every claim and queue race resolves to one row at 10, 50, and 100 agents. No fix was needed in
   the run, thread, claim, or queue stores.
 - **The append target fails at every point.** The ten-agent P2 gate is missed (31.50 ms host, 16.60 ms
-  network) and the 50/100 target is missed by 2-25x. The failure is the single per-org transaction
-  serializer, not Postgres: `OrgTransactionStore` owns one transaction per org, group commit packs a
-  4 ms window into it, and every append adds about eight SQL statements (preflight, savepoint, run
-  seq update, thread seq update, event insert, release, commit) inside that one transaction. At 50
-  and 100 agents the batch service rate stays around 171-188 appends/s on the host and 224-369/s on
-  the network while the offered load is 250 and 500 appends/s, so the queue grows and append latency
-  tracks the drain time. Peak appends in flight is 50 and 100, and p95 at 100 agents varies with the
-  queue state (103-222 ms across network runs).
+  network) and the 50/100 target is missed by 2-25x. E3 attributed the failure to the per-org
+  transaction serializer, not Postgres: `OrgTransactionStore` owned one transaction per org, group
+  commit packs a 4 ms window into it, and every append adds about eight SQL statements (preflight,
+  savepoint, run seq update, thread seq update, event insert, release, commit) inside that one
+  transaction. At 50 and 100 agents the batch service rate stays around 171-188 appends/s on the host
+  and 224-369/s on the network while the offered load is 250 and 500 appends/s, so the queue grows
+  and append latency tracks the drain time. Peak appends in flight is 50 and 100, and p95 at 100
+  agents varies with the queue state (103-222 ms across network runs). P3b (below) removed the
+  per-org mutex and kept the same numbers, which moves ownership of the cap to the flusher.
 - **The event loop and the pool are not the ceiling.** Event-loop delay p99 is 1.2-3.1 ms and the pool
   peaks at 3-4 connections of the configured 10, with zero lock waits. Postgres is idle; the JS thread
   is free. The old SQLite stall is gone, but the async driver does not remove the one-writer
@@ -1561,6 +1580,59 @@ Measured findings:
   (today each op pays its own savepoint and statements), a larger group-commit window, or splitting
   agents across processes so each replica owns a smaller batch. E3 ships none of them; it records the
   measurement and the serializer.
+
+#### P3b: dialect-aware transaction ownership
+
+`PersistenceProvider` exposes its storage mode, and `OrgTransactionStore` branches on it. On
+`sqlite` a top-level call keeps the per-org FIFO mutex and the `scopeIdByOrg` busy index; on
+`postgres` it opens the Kysely transaction directly on the shared pool with no mutex and registers
+only the per-scope handle, so two independent transactions for one org run at the same time. Reentry,
+cross-org rejection, after-commit, scope registration and expiry, and async bodies are unchanged. The
+Postgres-shaped spec overlaps two transactions for one org, asserts distinct scopes, read-your-own-
+writes, and both after-commit callbacks after their own commit; the SQLite spec still proves one
+`BEGIN IMMEDIATE` and FIFO ordering. `postgres-run-concurrency.integration.spec.ts` now expects a
+same-org peak of two overlapping transactions instead of one;
+`postgres-org-transaction-concurrency.integration.spec.ts` adds a write/write case whose after-commit
+callbacks read the committed row through a second node.
+
+The same bench, same host, same seed, after the store change:
+
+| Agents | append p95 E3 | append p95 P3b | append p50 P3b | append p99 P3b | pool peak active | rejected | result |
+|---|---|---|---|---|---|---|---|
+| 10 | 31.50 ms | 34.71 ms | 18.50 ms | 45.72 ms | 1/10 | 0 | FAIL |
+| 50 | 153.98 ms | 167.52 ms | 99.92 ms | 245.33 ms | 1/10 | 0 | FAIL |
+| 100 | 498.04 ms | 637.97 ms | 359.23 ms | 835.42 ms | 1/10 | 0 | FAIL |
+
+A pre-patch re-run at ten agents measured 36.20 ms p95 (19.58 ms p50), so the ten-agent delta is run
+noise. Fidelity, seq gaps, run and thread counters, FKs, duplicate seqs, the claim and queue probes,
+and the database drop pass at all three points exactly as in E3.
+
+**The mutex was not the serializer the bench exercised.** The pool peak stays at one active
+connection: `RunEventGroupCommit` keeps `flushing` true for the whole `writeBatch`, so one
+`SqliteRunEventStore` starts the next flush only after the previous transaction settles. Removing
+the per-org mutex removes a second queue that was empty in this profile. A direct probe on a
+disposable database measured `runInTransaction` at p50 1.45 ms with no statement, 2.20 ms with one
+`SELECT 1`, and 7.14 ms with eight; one store appending 8-event batches sequentially measured p50
+16.16 ms / p95 18.77 ms, which is the statement path plus the 4 ms window at a single flush. Ten
+independent committers (one per run, ten seconds each) measured 10 agents 19.46/33.91 ms p50/p95 at
+46 appends/s, 50 agents 15.83/33.36 ms at 229 appends/s, and 100 agents 51.04/206.58 ms at 373
+appends/s. Overlapping flushes therefore roughly doubles the 50/100 service rate but still misses the
+20 ms target, and it does not move the ten-agent floor.
+
+**Options to move the append path, in order of expected effect:**
+
+1. Batch the write itself: share one run-seq allocation, one thread-counter update, and one
+   multi-row event insert across the ops in a window, and remove the per-op savepoint when no op
+   failed. This cuts the round trips that set the 12 ms floor and is the only option that can reach
+   the 11.4 ms ten-agent gate.
+2. Overlap group-commit flushes on Postgres with a per-run ordering lane, so independent runs
+   transact concurrently while one run keeps enqueue order. The measured ceiling is about 2x
+   throughput at 50/100 and still fails the 20 ms target; it needs its own ordering design and
+   correctness specs.
+3. Reconsider the ten-agent gate on Postgres or run ten agents across replicas. Both are product
+   decisions, not a persistence patch.
+
+P3b ships none of them. It changes transaction ownership only, and the bench is left as measured.
 
 P4 remains: issues, knowledge, addons, memory, sources, the agent registry writes, the plan
 endpoints, group mentions, the run-event prepare hooks (usage pricing and compaction cursor lookup),
@@ -1672,11 +1744,14 @@ Numbers to confirm in the phase 0 and P3 benchmarks:
 | 50 agents | one process, SQLite or Postgres | event loop and tool execution |
 | 100+ agents | N app replicas plus one Postgres | Postgres connections, SSE fan-out |
 
-E3 (section 11.23) confirmed the one-process shape: at 100 agents the per-org transaction serializer
+E3 (section 11.23) confirmed the one-process shape: at 100 agents the single group-commit flusher
 caps at 188 appends/s (host transport) or 369 appends/s (compose network) while event-loop delay p99
-stays 1.3-1.7 ms and the pool peaks at 3-4 of 10 connections. Postgres is not the ceiling in one
-process; a larger pool does not help, and the next lever is replicas with cross-process lease and
-claim correctness, which the run-path concurrency specs already exercise.
+stays 1.3-1.7 ms and the pool peaks at 3-4 of 10 connections. P3b removed the per-org transaction
+mutex on Postgres and the cap did not move, which places the next serializer in the flusher and the
+per-append statement count, not in connection ownership. Postgres is not the ceiling in one
+process; a larger pool does not help, and the next lever is overlapping flushes or fewer statements
+per append, then replicas with cross-process lease and claim correctness, which the run-path
+concurrency specs already exercise.
 
 Scaling to replicas changes three subsystems that assume a single process:
 

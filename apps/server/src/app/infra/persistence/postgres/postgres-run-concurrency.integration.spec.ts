@@ -286,7 +286,7 @@ describePostgres('Postgres run path concurrency', () => {
     expect(await nodeA.claims.findByRun(org, runId)).toBeNull();
   });
 
-  test('different orgs run transactions in parallel and one org serializes', async () => {
+  test('different orgs and the same org run transactions in parallel', async () => {
     const orgA = orgId('tx-a');
     const orgB = orgId('tx-b');
     const entered: string[] = [];
@@ -330,6 +330,6 @@ describePostgres('Postgres run path concurrency', () => {
       inside -= 1;
     });
     await Promise.all([first, second]);
-    expect(peak).toBe(1);
+    expect(peak).toBe(2);
   });
 });

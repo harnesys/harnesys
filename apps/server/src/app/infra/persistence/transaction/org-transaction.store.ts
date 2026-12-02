@@ -57,6 +57,9 @@ export class OrgTransactionStore extends OrgTransactionPort {
   }
 
   private async runOwned<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
+    if (this.provider.dialect === 'postgres') {
+      return this.executeTransaction(orgId, work);
+    }
     const release = await acquireOrgMutex(orgId);
     try {
       return await this.executeTransaction(orgId, work);
@@ -71,7 +74,7 @@ export class OrgTransactionStore extends OrgTransactionPort {
     let aliveAfterBody: boolean | undefined;
     try {
       const result = await session.kysely.transaction().execute(async (trx) => {
-        registerActiveTransaction(scope, session.sqlite, trx);
+        registerActiveTransaction(scope, session.dialect, session.sqlite, trx);
         try {
           const value = await runInTransactionScope(scope, work);
           aliveAfterBody = session.sqlite?.inTransaction;

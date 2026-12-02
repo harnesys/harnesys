@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import type { Kysely } from 'kysely';
+import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import type { IdentityDB } from './schema/identity-db.ts';
 import type { MachineDB } from './schema/machine-db.ts';
@@ -7,7 +8,7 @@ import type { OrgDB } from './schema/org-db.ts';
 
 export interface OrgSession {
   readonly orgId: string;
-  readonly dialect: 'sqlite' | 'postgres';
+  readonly dialect: StorageMode;
   readonly kysely: Kysely<OrgDB>;
   readonly kyselyReader: Kysely<OrgDB>;
   readonly sqlite?: Database;
@@ -39,5 +40,6 @@ export abstract class MachinePersistenceProvider {
 }
 
 export abstract class PersistenceProvider {
+  abstract readonly dialect: StorageMode;
   abstract openOrg(orgId: string): Promise<OrgSession>;
 }

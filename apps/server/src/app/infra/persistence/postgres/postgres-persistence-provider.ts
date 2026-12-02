@@ -32,6 +32,7 @@ export class PostgresPersistenceProvider
   extends PersistenceProvider
   implements IdentityPersistenceProvider, MachinePersistenceProvider
 {
+  readonly dialect = 'postgres';
   private readonly databaseUrl: string;
   private pool: Pool | null = null;
   private initialization: Promise<PostgresDatabase> | null = null;
