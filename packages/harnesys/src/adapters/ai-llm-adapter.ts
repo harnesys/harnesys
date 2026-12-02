@@ -330,6 +330,6 @@ export async function* callModel(options: CallModelOptions): AsyncGenerator<Stre
     }
   } finally {
     context.signal?.removeEventListener('abort', onOuterAbort);
-    lease.settle(completedUsage);
+    await lease.settle(completedUsage);
   }
 }

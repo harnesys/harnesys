@@ -280,15 +280,17 @@ class EgressProxyInstance {
   }
 
   private appendAudit(resource: string, result: 'ok' | 'denied' | 'failed'): void {
-    this.audit.append(this.input.orgId, {
-      id: crypto.randomUUID(),
-      at: new Date().toISOString(),
-      actorKind: 'system',
-      actorId: `browser-egress:${this.input.scopeKey}`,
-      viaNodeId: null,
-      action: 'browser.egress',
-      resource: `${this.input.credentialId}/${resource}`,
-      result,
-    });
+    void this.audit
+      .append(this.input.orgId, {
+        id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        actorKind: 'system',
+        actorId: `browser-egress:${this.input.scopeKey}`,
+        viaNodeId: null,
+        action: 'browser.egress',
+        resource: `${this.input.credentialId}/${resource}`,
+        result,
+      })
+      .catch(() => {});
   }
 }

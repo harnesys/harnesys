@@ -95,17 +95,20 @@ export class UninstallFleetNodeUseCase {
       this.jobs.removeForHost(input.orgId, input.hostId);
     }
     this.events.emitHostsChanged(input.orgId);
-    this.audit.append(
-      input.orgId,
-      orgAuditRow(new Date().toISOString(), {
-        actorKind: input.principal.kind,
-        actorId: input.principal.kind === 'user' ? input.principal.userId : input.principal.nodeId,
-        viaNodeId: null,
-        action: 'host.uninstall',
-        resource: input.hostId,
-        result: job.state === 'succeeded' ? 'ok' : 'failed',
-      }),
-    );
+    void this.audit
+      .append(
+        input.orgId,
+        orgAuditRow(new Date().toISOString(), {
+          actorKind: input.principal.kind,
+          actorId:
+            input.principal.kind === 'user' ? input.principal.userId : input.principal.nodeId,
+          viaNodeId: null,
+          action: 'host.uninstall',
+          resource: input.hostId,
+          result: job.state === 'succeeded' ? 'ok' : 'failed',
+        }),
+      )
+      .catch(() => {});
   }
 }
 

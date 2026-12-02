@@ -28,7 +28,7 @@ import { createCompactionCursorPreparer } from './prepare-compaction-cursors.ts'
 import { cachedTargetOf, type TargetCache } from './prepare-org-target.ts';
 import { prepareUsageEvents } from './prepare-usage-events.ts';
 import { requestRunParkApprovals } from './request-approval-for-park.ts';
-import type { SqliteRunStoreSession } from './run-append-context.ts';
+import type { RunStoreSession } from './run-append-context.ts';
 import { type RunEventAppendListener, SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 import { withWaitGateSignal } from './wait-ticker.ts';
@@ -55,28 +55,19 @@ export function deferAfterCommit(
 export async function openRunStoreSession(
   provider: PersistenceProvider,
   orgId: string,
-): Promise<SqliteRunStoreSession> {
+): Promise<RunStoreSession> {
   const session = await provider.openOrg(orgId);
-  if (session.sqlite === undefined || session.db === undefined) {
-    throw new RunStoreSqliteSessionRequiredError(orgId);
-  }
   return {
     kysely: session.kysely,
     kyselyReader: session.kyselyReader,
-    sqlite: session.sqlite,
-    db: session.db,
+    ...(session.sqlite === undefined ? {} : { sqlite: session.sqlite }),
+    ...(session.db === undefined ? {} : { db: session.db }),
   };
-}
-
-class RunStoreSqliteSessionRequiredError extends Error {
-  constructor(orgId: string) {
-    super(`org runtime requires a sqlite session for org ${orgId}`);
-  }
 }
 
 export function createOrgRunStores(
   deps: OrgRuntimeDeps,
-  session: SqliteRunStoreSession,
+  session: RunStoreSession,
   parkRuntime?: OrgParkRuntimeDeps,
   onAppend?: RunEventAppendListener,
 ): OrgRunStores {
@@ -109,8 +100,10 @@ export function createOrgRunStores(
     session,
     orgId: deps.orgId,
     transactions: deps.transactions,
-    prepare: (tx, runId, threadId, events) =>
-      prepareCursors(tx, runId, threadId, prepareUsageEvents(tx, runId, threadId, events)),
+    prepare: async (tx, orgId, runId, threadId, events) => {
+      const preparedUsage = await prepareUsageEvents(tx, orgId, runId, threadId, events);
+      return prepareCursors(tx, orgId, runId, threadId, preparedUsage);
+    },
     ...(onAppend === undefined ? {} : { onAppend }),
     observe: async (_tx, runId, threadId, events) => {
       deferAfterCommit(deps.transactions, deps.orgId, () => {
@@ -172,13 +165,16 @@ export function createOrgRunStores(
             );
           }
         });
-        deferAfterCommit(deps.transactions, deps.orgId, () => {
-          consolidate ??= buildConsolidationUseCase(deps, session, modelsPort, runEvents);
-          enqueueConsolidation(consolidationQueues, threadId, () => {
-            const run = consolidate?.execute(deps.orgId, threadId, runId) ?? Promise.resolve();
-            return run;
+        if (session.db !== undefined) {
+          const memoryDb = session.db;
+          deferAfterCommit(deps.transactions, deps.orgId, () => {
+            consolidate ??= buildConsolidationUseCase(deps, memoryDb, modelsPort, runEvents);
+            enqueueConsolidation(consolidationQueues, threadId, () => {
+              const run = consolidate?.execute(deps.orgId, threadId, runId) ?? Promise.resolve();
+              return run;
+            });
           });
-        });
+        }
       }
     },
   });
@@ -241,7 +237,7 @@ function modelCoordsOf(deps: OrgRuntimeDeps) {
 
 function buildConsolidationUseCase(
   deps: OrgRuntimeDeps,
-  session: SqliteRunStoreSession,
+  memoryDb: OrgSqliteDb,
   modelsPort: ReturnType<typeof createOrgModelsPort>,
   runEvents: RunEventStore,
 ): ConsolidateThreadUseCase {
@@ -249,7 +245,7 @@ function buildConsolidationUseCase(
     providers: deps.providers,
     models: deps.models,
     orgId: deps.orgId,
-    modelRef: pinnedEmbeddingRef(deps, session.db),
+    modelRef: pinnedEmbeddingRef(deps, memoryDb),
     resolveApiKey: (provider) =>
       resolveProviderApiKey(deps.secrets, deps.orgId, provider.id, provider.apiKey),
   });
@@ -273,18 +269,18 @@ function buildConsolidationUseCase(
       events: runEvents,
       logger: CONSOLE_LOGGER,
       ...(quota ? { quota } : {}),
-      episodic: new OrgEpisodicPort(session.db),
+      episodic: new OrgEpisodicPort(memoryDb),
       agentModelCoords,
       consolidateModelCoords,
     }),
     promote: new PromoteFactsUseCase({
       promotions,
       logger: CONSOLE_LOGGER,
-      triageRubric: triageRubricOf(session.db, deps.orgId) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
+      triageRubric: triageRubricOf(memoryDb, deps.orgId) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
       models: modelsPort,
       ...(quota ? { quota } : {}),
       decisionCoords: async () =>
-        deps.catalog.decisionCoords(decisionModelIdOf(session.db, deps.orgId)),
+        deps.catalog.decisionCoords(decisionModelIdOf(memoryDb, deps.orgId)),
     }),
   });
 }

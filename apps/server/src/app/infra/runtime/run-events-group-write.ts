@@ -1,7 +1,6 @@
 import { codedRunError, type PendingSessionEvent, type SessionEvent } from 'harnesys';
 import { sql } from 'kysely';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { bumpThreadConversationCount } from '../org-sqlite/thread-conversation-count.ts';
 import type { RunWriteExecutor } from './run-append-context.ts';
 import {
@@ -72,7 +71,6 @@ interface RunOpResult {
 }
 
 export interface RunGroupWriteDeps {
-  db?: OrgSqliteDb;
   prepare?: RunEventPreparer;
   observe?: RunEventObserver;
 }
@@ -94,15 +92,7 @@ export async function writeRunOp(
   state: RunGroupState,
 ): Promise<RunOpResult> {
   const threadId = op.threadId ?? meta?.threadId ?? '';
-  const events = await prepareEvents(
-    executor,
-    deps.db,
-    orgId,
-    op.runId,
-    threadId,
-    op.events,
-    deps.prepare,
-  );
+  const events = await prepareEvents(executor, orgId, op.runId, threadId, op.events, deps.prepare);
   const planned = await planEvents(executor, orgId, threadId, events, {
     runId: op.runId,
     advisorySeq: op.advisorySeq === true,
@@ -211,14 +201,13 @@ async function extendRunSeq(
 
 async function prepareEvents(
   executor: RunWriteExecutor,
-  db: OrgSqliteDb | undefined,
   orgId: string,
   runId: string,
   threadId: string,
   events: PendingSessionEvent[],
   prepare: RunEventPreparer | undefined,
 ): Promise<PendingSessionEvent[]> {
-  const prepared = applyRunEventPreparer(db, prepare, runId, threadId, events);
+  const prepared = await applyRunEventPreparer(executor, orgId, prepare, runId, threadId, events);
   return stampFinalAnswer(executor, orgId, runId, prepared);
 }
 

@@ -88,7 +88,7 @@ export class UpdateHostUseCase {
       this.connections.setFacts(input.orgId, input.hostId, null);
     }
     this.events.emitHostsChanged(input.orgId);
-    this.audit.append(
+    await this.audit.append(
       input.orgId,
       orgAuditRow(now, {
         actorKind: input.principal.kind,

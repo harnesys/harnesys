@@ -101,7 +101,7 @@ export class RunHostDoctorUseCase {
     };
     this.connections.setFacts(input.orgId, input.hostId, facts);
     this.events.emitHostsChanged(input.orgId);
-    this.audit.append(
+    await this.audit.append(
       input.orgId,
       orgAuditRow(collectedAt, {
         actorKind: input.principal.kind,

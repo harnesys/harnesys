@@ -31,10 +31,10 @@ class TempLayout extends StubLayout {
 
 class RecordingAudit extends OrgAudit {
   readonly rows: string[] = [];
-  append(orgId: string): void {
+  async append(orgId: string): Promise<void> {
     this.rows.push(orgId);
   }
-  list(): { items: []; total: number } {
+  async list(): Promise<{ items: []; total: number }> {
     return { items: [], total: 0 };
   }
 }

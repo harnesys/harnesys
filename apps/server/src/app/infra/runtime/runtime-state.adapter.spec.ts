@@ -1,11 +1,12 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, test } from 'bun:test';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { Snapshot } from 'harnesys';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
-import * as schema from '../org-sqlite/schema/index.ts';
-import { runSnapshotsTable } from '../org-sqlite/schema/index.ts';
-import { repairDanglingToolCalls, SqliteRuntimeState } from './sqlite-runtime-state.adapter.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { RuntimeStateStore, repairDanglingToolCalls } from './runtime-state.adapter.ts';
+
+const ORG_ID = 'org-1';
 
 function snapOf(runId: string, status: string, sequence = 5): Snapshot {
   return {
@@ -25,18 +26,45 @@ function snapOf(runId: string, status: string, sequence = 5): Snapshot {
   };
 }
 
-describe('SqliteRuntimeState', () => {
+describe('RuntimeStateStore', () => {
   const sqlite = new Database(':memory:');
+  sqlite.exec('PRAGMA foreign_keys = OFF');
   sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
-  const db = drizzle(sqlite, { schema });
+  const session = { kysely: createBunSqliteKysely<OrgDB>(sqlite) };
   afterAll(() => sqlite.close());
 
+  function store(threadId: string, runId: string | null): RuntimeStateStore {
+    return new RuntimeStateStore(ORG_ID, threadId, runId, session);
+  }
+
+  function insertSnapshot(values: {
+    runId: string;
+    sessionId: string;
+    snapshot: Snapshot;
+    status: string;
+    runtimeVersion: string;
+  }): void {
+    sqlite
+      .prepare(
+        `INSERT INTO run_snapshots (org_id, run_id, session_id, snapshot, status, runtime_version, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        ORG_ID,
+        values.runId,
+        values.sessionId,
+        JSON.stringify(values.snapshot),
+        values.status,
+        values.runtimeVersion,
+        Date.now(),
+      );
+  }
+
   test('roundtrip: commit then load from a fresh instance with the same run binding', async () => {
-    const writer = new SqliteRuntimeState('thread-1', 'run-1', db);
+    const writer = store('thread-1', 'run-1');
     const snapshot = snapOf('run-1', 'running');
     await writer.commit(snapshot, [], { kind: 'recorded', sequence: snapshot.sequence });
-    const reader = new SqliteRuntimeState('thread-1', 'run-1', db);
-    const loaded = await reader.load();
+    const loaded = await store('thread-1', 'run-1').load();
     expect(loaded?.runId).toBe('run-1');
     expect(loaded?.status).toBe('running');
     expect(loaded?.sequence).toBe(5);
@@ -45,60 +73,57 @@ describe('SqliteRuntimeState', () => {
   });
 
   test('load returns null for a different run binding', async () => {
-    const reader = new SqliteRuntimeState('thread-1', 'run-other', db);
-    expect(await reader.load()).toBeNull();
+    expect(await store('thread-1', 'run-other').load()).toBeNull();
   });
 
   test('load ignores a stored seed snapshot and falls back to replay', async () => {
-    const seedRow = {
-      runId: 'run-1',
+    insertSnapshot({
+      runId: 'run-seed',
       sessionId: 'thread-1',
-      snapshot: JSON.stringify({ ...snapOf('run-1', 'idle'), runtimeVersion: 'seed' }),
+      snapshot: { ...snapOf('run-seed', 'idle'), runtimeVersion: 'seed' },
       status: 'idle',
       runtimeVersion: 'seed',
-      updatedAt: Date.now(),
-    };
-    db.insert(runSnapshotsTable)
-      .values(seedRow)
-      .onConflictDoUpdate({ target: runSnapshotsTable.runId, set: seedRow })
-      .run();
-    const reader = new SqliteRuntimeState('thread-1', 'run-1', db);
-    expect(await reader.load()).toBeNull();
+    });
+    expect(await store('thread-1', 'run-seed').load()).toBeNull();
   });
 
   test('terminal commit deletes the stored snapshot row', async () => {
-    const writer = new SqliteRuntimeState('thread-1', 'run-1', db);
+    const writer = store('thread-1', 'run-1');
     const done = { ...snapOf('run-1', 'completed'), sequence: 6 };
     await writer.commit(done, [], { kind: 'recorded', sequence: 6 });
-    const row = sqlite.query('SELECT COUNT(*) AS c FROM run_snapshots').get() as { c: number };
+    const row = sqlite
+      .query("SELECT COUNT(*) AS c FROM run_snapshots WHERE run_id = 'run-1'")
+      .get() as { c: number };
     expect(row.c).toBe(0);
-    const reader = new SqliteRuntimeState('thread-1', 'run-1', db);
-    expect(await reader.load()).toBeNull();
+    expect(await store('thread-1', 'run-1').load()).toBeNull();
   });
 
-  test('load throws on incompatible runtimeVersion', () => {
-    sqlite.exec(
-      `INSERT INTO run_snapshots (run_id, session_id, snapshot, status, runtime_version, updated_at)
-       VALUES ('run-old', 'thread-1', '{}', 'running', '0.0.1', 1)`,
-    );
-    const reader = new SqliteRuntimeState('thread-1', 'run-old', db);
-    expect(reader.load()).rejects.toThrow('not supported');
+  test('load throws on incompatible runtimeVersion', async () => {
+    const oldSnapshot = snapOf('run-old', 'running');
+    oldSnapshot.runtimeVersion = '0.0.1';
+    insertSnapshot({
+      runId: 'run-old',
+      sessionId: 'thread-1',
+      snapshot: oldSnapshot,
+      status: 'running',
+      runtimeVersion: '0.0.1',
+    });
+    expect(store('thread-1', 'run-old').load()).rejects.toThrow('not supported');
   });
 
   test('thread-bound state stays memory-only', async () => {
-    const thread = new SqliteRuntimeState('thread-2', null, db);
+    const thread = store('thread-2', null);
     const snapshot = snapOf('run-9', 'running');
     await thread.commit(snapshot, [], { kind: 'recorded', sequence: 1 });
     const rows = sqlite
       .query("SELECT COUNT(*) AS c FROM run_snapshots WHERE session_id = 'thread-2'")
       .get() as { c: number };
     expect(rows.c).toBe(0);
-    const loaded = await thread.load();
-    expect(loaded?.runId).toBe('run-9');
+    expect((await thread.load())?.runId).toBe('run-9');
   });
 
   test('child state persists a parked snapshot across parent instances', async () => {
-    const parent = new SqliteRuntimeState('thread-1', 'run-child-parent', db);
+    const parent = store('thread-1', 'run-child-parent');
     const parked = snapOf('spawn-1', 'needs_input', 8);
     parked.cursor.interrupt = {
       interruptId: 'perm/spawn-1:act:3/0',
@@ -109,8 +134,7 @@ describe('SqliteRuntimeState', () => {
       output: { toolCalls: [{ id: 'call_1', name: 'shell', args: { command: 'echo hi' } }] },
     };
     await parent.child('spawn-1').commit(parked, [], { kind: 'recorded', sequence: 8 });
-    const revived = new SqliteRuntimeState('thread-1', 'run-child-parent', db).child('spawn-1');
-    const loaded = await revived.load();
+    const loaded = await store('thread-1', 'run-child-parent').child('spawn-1').load();
     expect(loaded?.runId).toBe('spawn-1');
     expect(loaded?.status).toBe('needs_input');
     expect(loaded?.cursor.interrupt?.output).toEqual(parked.cursor.interrupt?.output);
@@ -132,22 +156,14 @@ describe('SqliteRuntimeState', () => {
         },
       ],
     };
-    db.insert(runSnapshotsTable)
-      .values({
-        runId: 'run-1',
-        sessionId: 'thread-1',
-        snapshot: JSON.stringify(snapshot),
-        status: 'running',
-        runtimeVersion: '0.3.0',
-        updatedAt: Date.now(),
-      })
-      .onConflictDoUpdate({
-        target: runSnapshotsTable.runId,
-        set: { snapshot: JSON.stringify(snapshot) },
-      })
-      .run();
-    const reader = new SqliteRuntimeState('thread-1', 'run-1', db);
-    const loaded = await reader.load();
+    insertSnapshot({
+      runId: 'run-1',
+      sessionId: 'thread-1',
+      snapshot,
+      status: 'running',
+      runtimeVersion: '0.3.0',
+    });
+    const loaded = await store('thread-1', 'run-1').load();
     const messages = loaded?.state.messages as Array<{
       role: string;
       toolCallId?: string;
@@ -180,23 +196,14 @@ describe('SqliteRuntimeState', () => {
         },
       ],
     };
-    db.insert(runSnapshotsTable)
-      .values({
-        runId: 'run-hitl',
-        sessionId: 'thread-1',
-        snapshot: JSON.stringify(snapshot),
-        status: 'needs_input',
-        runtimeVersion: '0.3.0',
-        updatedAt: Date.now(),
-      })
-      .onConflictDoUpdate({
-        target: runSnapshotsTable.runId,
-        set: { snapshot: JSON.stringify(snapshot) },
-      })
-      .run();
-    const reader = new SqliteRuntimeState('thread-1', 'run-hitl', db);
-    const loaded = await reader.load();
-    expect(loaded?.state.messages).toHaveLength(2);
+    insertSnapshot({
+      runId: 'run-hitl',
+      sessionId: 'thread-1',
+      snapshot,
+      status: 'needs_input',
+      runtimeVersion: '0.3.0',
+    });
+    expect((await store('thread-1', 'run-hitl').load())?.state.messages).toHaveLength(2);
   });
 
   test('repair keeps answered calls and inserts only the missing ones', () => {

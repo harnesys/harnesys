@@ -26,7 +26,7 @@ import {
   MemoryThreads,
   memoryDb,
 } from './wire-org-packs.fakes.ts';
-import { type WireOrgPacksDeps, wireOrgPacks } from './wire-org-packs.ts';
+import { type WireOrgPacksDeps, wireOrgPackNames, wireOrgPacks } from './wire-org-packs.ts';
 
 const BASE_PACKS = ['core', 'files', 'shell', 'web', 'agents'];
 
@@ -59,8 +59,8 @@ function fullDeps(): WireOrgPacksDeps {
     sourcesPack: {} as OrgSourcesDeps,
     signals: {
       store: new (class extends SignalStorePort {
-        recordFire(): void {}
-        isFired(): boolean {
+        async recordFire(): Promise<void> {}
+        async isFired(): Promise<boolean> {
           return false;
         }
       })(),
@@ -102,6 +102,20 @@ function packNamesOf(deps: WireOrgPacksDeps): string[] {
 describe('wireOrgPacks', () => {
   test('full deps register exactly the host-wired pack set', () => {
     expect(packNamesOf(fullDeps())).toEqual(orgPackNames().filter((name) => isHostWired(name)));
+  });
+
+  test('the postgres filter omits memory, manager and knowledge packs', () => {
+    const names = wireOrgPackNames({
+      threads: {} as never,
+      threadAgents: {} as never,
+      secrets: {} as never,
+      persistence: {} as never,
+      sources: {} as never,
+    });
+    expect(names).not.toContain('pin-memory');
+    expect(names).not.toContain('semantic-memory');
+    expect(names).not.toContain('manager');
+    expect(names).not.toContain('knowledge-memory');
   });
 
   test('minimal deps register only base wired packs without throwing', () => {

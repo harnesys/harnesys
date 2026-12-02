@@ -20,6 +20,18 @@ import type {
   OrgExecutionSettingsTable,
 } from './org-db.providers.ts';
 import type {
+  CompactionRequestsTable,
+  EventClaimsTable,
+  ModelQuotaReservationsTable,
+  ModelQuotaWindowsTable,
+  OrgAuditTable,
+  OrgConfigRevisionsTable,
+  RunSnapshotsTable,
+  SignalsTable,
+  SourceOperationGrantsTable,
+  SourceWriteLeasesTable,
+} from './org-db.runtime.ts';
+import type {
   PermissionRulesTable,
   RepositoryWorktreesTable,
   SourceMaterializationProjectionsTable,
@@ -31,6 +43,8 @@ export type {
   ApprovalsTable,
   BoardRulesTable,
   BoardStatusesTable,
+  CompactionRequestsTable,
+  EventClaimsTable,
   ExecutionProfileNodesTable,
   ExecutionProfilesTable,
   IssueAttachmentsTable,
@@ -42,16 +56,24 @@ export type {
   IssuesTable,
   LlmModelsTable,
   LlmProvidersTable,
+  ModelQuotaReservationsTable,
+  ModelQuotaWindowsTable,
   ModePresetsTable,
   NodesTable,
+  OrgAuditTable,
+  OrgConfigRevisionsTable,
   OrgExecutionSettingsTable,
   OrgsTable,
   OrgTicketKeysTable,
   PermissionRulesTable,
   RepositoryWorktreesTable,
+  RunSnapshotsTable,
+  SignalsTable,
   SourceMaterializationProjectionsTable,
   SourceMaterializationsTable,
+  SourceOperationGrantsTable,
   SourcesTable,
+  SourceWriteLeasesTable,
 };
 
 export interface RunsTable {
@@ -90,25 +112,6 @@ export interface RunEventsTable {
   metadata: string | null;
   client_event_id: string | null;
   conversational: Generated<number>;
-}
-
-export interface RunSnapshotsTable {
-  run_id: string;
-  session_id: string;
-  snapshot: string;
-  status: string;
-  runtime_version: string;
-  updated_at: number;
-}
-
-export interface EventClaimsTable {
-  run_id: string;
-  org_id: string;
-  node_id: string;
-  lease_epoch: Generated<number>;
-  lease_until: string;
-  token: string;
-  done_at: string | null;
 }
 
 export interface ThreadsTable {
@@ -291,6 +294,14 @@ export interface OrgDB {
   run_events: RunEventsTable;
   event_claims: EventClaimsTable;
   run_snapshots: RunSnapshotsTable;
+  org_audit: OrgAuditTable;
+  signals: SignalsTable;
+  compaction_requests: CompactionRequestsTable;
+  source_operation_grants: SourceOperationGrantsTable;
+  source_write_leases: SourceWriteLeasesTable;
+  org_config_revisions: OrgConfigRevisionsTable;
+  model_quota_windows: ModelQuotaWindowsTable;
+  model_quota_reservations: ModelQuotaReservationsTable;
   threads: ThreadsTable;
   attachments: AttachmentsTable;
   thread_agents: ThreadAgentsTable;

@@ -1,8 +1,7 @@
-import { and, eq } from 'drizzle-orm';
 import type { CommitMeta, Event, Snapshot } from 'harnesys';
 import { codedRunError, InMemoryRuntimeState, RUNTIME_VERSION } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runSnapshotsTable } from '../org-sqlite/schema/index.ts';
+import type { Kysely } from 'kysely';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
 
 const TERMINAL_STATUS = new Set<string>(['completed', 'failed', 'cancelled']);
 
@@ -61,13 +60,18 @@ export function repairDanglingToolCalls(snapshot: Snapshot): number {
   return repaired;
 }
 
-export class SqliteRuntimeState extends InMemoryRuntimeState {
-  private readonly sqliteChildren = new Map<string, SqliteRuntimeState>();
+export interface RuntimeStateSession {
+  readonly kysely: Kysely<OrgDB>;
+}
+
+export class RuntimeStateStore extends InMemoryRuntimeState {
+  private readonly childStates = new Map<string, RuntimeStateStore>();
 
   constructor(
+    private readonly orgId: string,
     sessionId: string,
     private readonly runId: string | null,
-    private readonly db: OrgSqliteDb,
+    private readonly session: RuntimeStateSession,
   ) {
     super(sessionId);
   }
@@ -77,8 +81,8 @@ export class SqliteRuntimeState extends InMemoryRuntimeState {
     if (memory !== null || this.runId === null) {
       return memory;
     }
-    const row = this.readRow();
-    if (row === null) {
+    const row = await this.readRow();
+    if (row === undefined) {
       return null;
     }
     const parsed = this.parseRow(row);
@@ -124,48 +128,62 @@ export class SqliteRuntimeState extends InMemoryRuntimeState {
       return;
     }
     if (TERMINAL_STATUS.has(snapshot.status)) {
-      this.db.delete(runSnapshotsTable).where(eq(runSnapshotsTable.runId, snapshot.runId)).run();
+      await this.session.kysely
+        .deleteFrom('run_snapshots')
+        .where('org_id', '=', this.orgId)
+        .where('run_id', '=', snapshot.runId)
+        .execute();
       return;
     }
     const values = {
-      runId: snapshot.runId,
-      sessionId: this.sessionId,
+      org_id: this.orgId,
+      run_id: snapshot.runId,
+      session_id: this.sessionId,
       snapshot: JSON.stringify(snapshot),
       status: snapshot.status,
-      runtimeVersion: snapshot.runtimeVersion,
-      updatedAt: Date.now(),
+      runtime_version: snapshot.runtimeVersion,
+      updated_at: Date.now(),
     };
-    this.db
-      .insert(runSnapshotsTable)
+    await this.session.kysely
+      .insertInto('run_snapshots')
       .values(values)
-      .onConflictDoUpdate({ target: runSnapshotsTable.runId, set: values })
-      .run();
+      .onConflict((conflict) =>
+        conflict.columns(['org_id', 'run_id']).doUpdateSet({
+          session_id: values.session_id,
+          snapshot: values.snapshot,
+          status: values.status,
+          runtime_version: values.runtime_version,
+          updated_at: values.updated_at,
+        }),
+      )
+      .execute();
   }
 
-  override child(spawnId: string): SqliteRuntimeState {
-    const existing = this.sqliteChildren.get(spawnId);
+  override child(spawnId: string): RuntimeStateStore {
+    const existing = this.childStates.get(spawnId);
     if (existing) {
       return existing;
     }
-    const child = new SqliteRuntimeState(`${this.sessionId}:${spawnId}`, spawnId, this.db);
-    this.sqliteChildren.set(spawnId, child);
+    const child = new RuntimeStateStore(
+      this.orgId,
+      `${this.sessionId}:${spawnId}`,
+      spawnId,
+      this.session,
+    );
+    this.childStates.set(spawnId, child);
     return child;
   }
 
-  private readRow(): { snapshot: string } | null {
+  private readRow(): Promise<{ snapshot: string } | undefined> {
     if (this.runId === null) {
-      return null;
+      return Promise.resolve(undefined);
     }
-    const row = this.db
-      .select({ snapshot: runSnapshotsTable.snapshot })
-      .from(runSnapshotsTable)
-      .where(
-        and(
-          eq(runSnapshotsTable.runId, this.runId),
-          eq(runSnapshotsTable.sessionId, this.sessionId),
-        ),
-      )
-      .get();
-    return row ?? null;
+    return this.session.kysely
+      .selectFrom('run_snapshots')
+      .select('snapshot')
+      .where('org_id', '=', this.orgId)
+      .where('run_id', '=', this.runId)
+      .where('session_id', '=', this.sessionId)
+      .executeTakeFirst();
   }
 }

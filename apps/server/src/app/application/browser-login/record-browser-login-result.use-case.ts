@@ -31,7 +31,7 @@ export class RecordBrowserLoginResultUseCase {
       await this.sessions.releaseForCredential(input.credentialId);
       await this.egress.releaseForCredential(input.orgId, input.credentialId);
     }
-    this.audit.append(input.orgId, {
+    await this.audit.append(input.orgId, {
       id: crypto.randomUUID(),
       at: new Date().toISOString(),
       actorKind: 'system',

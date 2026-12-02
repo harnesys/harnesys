@@ -37,10 +37,10 @@ export class FakeMetrics extends MetricsPort {
 
 export class FakeAudit extends OrgAudit {
   readonly rows: OrgAuditRow[] = [];
-  override append(_orgId: string, row: OrgAuditRow): void {
+  override async append(_orgId: string, row: OrgAuditRow): Promise<void> {
     this.rows.push(row);
   }
-  override list() {
+  override async list() {
     return { items: this.rows, total: this.rows.length };
   }
 }

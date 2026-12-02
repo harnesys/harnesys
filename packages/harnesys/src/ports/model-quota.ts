@@ -11,6 +11,6 @@ export interface QuotaAdmission {
 }
 
 export interface ModelQuotaPort {
-  admit(key: string, limits: ModelRateLimits, estTokens: number): QuotaAdmission;
-  settle(key: string, reservation: string, actualTokens: number | undefined): void;
+  admit(key: string, limits: ModelRateLimits, estTokens: number): Promise<QuotaAdmission>;
+  settle(key: string, reservation: string, actualTokens: number | undefined): Promise<void>;
 }

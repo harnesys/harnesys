@@ -160,6 +160,9 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0017_agents_departments',
       '0018_llm_providers_models',
       '0019_execution_profiles',
+      '0020_run_snapshots_org_audit',
+      '0021_model_quota_usage',
+      '0022_runtime_aux',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -167,7 +170,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(18);
+    expect(second.rows).toHaveLength(21);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -201,7 +204,16 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'issue_attachments',
           'issue_executions',
           'agents',
-          'departments'
+          'departments',
+          'run_snapshots',
+          'org_audit',
+          'signals',
+          'compaction_requests',
+          'source_operation_grants',
+          'source_write_leases',
+          'org_config_revisions',
+          'model_quota_windows',
+          'model_quota_reservations'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -210,6 +222,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'attachments',
       'board_rules',
       'board_statuses',
+      'compaction_requests',
       'departments',
       'event_claims',
       'issue_attachments',
@@ -219,12 +232,20 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'issue_executions',
       'issue_labels',
       'issues',
+      'model_quota_reservations',
+      'model_quota_windows',
+      'org_audit',
+      'org_config_revisions',
       'org_schema_migrations',
       'org_ticket_keys',
       'run_events',
+      'run_snapshots',
       'runs',
       'secrets',
+      'signals',
       'source_materializations',
+      'source_operation_grants',
+      'source_write_leases',
       'thread_agents',
       'thread_log_deletions',
       'thread_message_queue',

@@ -1,41 +1,42 @@
 import type { ModelPricingOverride } from '@harnesys/studio-shared';
-import { and, eq } from 'drizzle-orm';
 import { resolveModel } from 'harnesys';
+import { type Kysely, type Transaction } from 'kysely';
 import type { CatalogPricingFields } from '../../application/usage/pricing.ts';
 import type { ManualPrice } from '../../domain/usage/usage-port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { llmModelsTable } from '../org-sqlite/schema/llm-models.ts';
-import { priceOverridesTable } from '../org-sqlite/schema/usage.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 export interface UsagePriceSources {
   catalogPricing: CatalogPricingFields | null;
   override: ManualPrice | null;
 }
 
-export function usagePriceSources(
-  tx: OrgSqliteDb,
+export async function usagePriceSources(
+  executor: OrgExecutor,
   orgId: string,
   input: { model: string; modelId: string | null },
-): UsagePriceSources {
+): Promise<UsagePriceSources> {
   return {
-    catalogPricing: catalogPricingOf(tx, orgId, input.modelId),
-    override: overrideOf(tx, input.modelId),
+    catalogPricing: await catalogPricingOf(executor, orgId, input.modelId),
+    override: await overrideOf(executor, orgId, input.modelId),
   };
 }
 
-function catalogPricingOf(
-  tx: OrgSqliteDb,
+async function catalogPricingOf(
+  executor: OrgExecutor,
   orgId: string,
   modelId: string | null,
-): CatalogPricingFields | null {
+): Promise<CatalogPricingFields | null> {
   if (!modelId) {
     return null;
   }
-  const row = tx
-    .select()
-    .from(llmModelsTable)
-    .where(and(eq(llmModelsTable.orgId, orgId), eq(llmModelsTable.id, modelId)))
-    .get();
+  const row = await executor
+    .selectFrom('llm_models')
+    .select(['name', 'metadata'])
+    .where('org_id', '=', orgId)
+    .where('id', '=', modelId)
+    .executeTakeFirst();
   if (!row) {
     return null;
   }
@@ -45,20 +46,25 @@ function catalogPricingOf(
   return pricingOf(pricing);
 }
 
-function overrideOf(tx: OrgSqliteDb, modelId: string | null): ManualPrice | null {
+async function overrideOf(
+  executor: OrgExecutor,
+  orgId: string,
+  modelId: string | null,
+): Promise<ManualPrice | null> {
   if (!modelId) {
     return null;
   }
-  const row = tx
-    .select()
-    .from(priceOverridesTable)
-    .where(eq(priceOverridesTable.modelId, modelId))
+  const row = await executor
+    .selectFrom('price_overrides')
+    .select(['input_per_1m', 'output_per_1m'])
+    .where('org_id', '=', orgId)
+    .where('model_id', '=', modelId)
     .limit(1)
-    .get();
+    .executeTakeFirst();
   if (!row) {
     return null;
   }
-  return { inputPer1M: row.inputPer1M, outputPer1M: row.outputPer1M };
+  return { inputPer1M: row.input_per_1m, outputPer1M: row.output_per_1m };
 }
 
 function pricingOf(raw: unknown): CatalogPricingFields | null {

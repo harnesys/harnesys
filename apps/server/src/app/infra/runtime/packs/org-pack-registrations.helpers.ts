@@ -101,16 +101,18 @@ export function webRegistration(ctx: WireOrgPackContext) {
             denied?: boolean;
             attemptId?: string;
           }) => {
-            browserLogin.audit.append(entry.orgId, {
-              id: crypto.randomUUID(),
-              at: new Date().toISOString(),
-              actorKind: 'system',
-              actorId: `browser-login:${entry.credentialId}`,
-              viaNodeId: null,
-              action: 'browser.login',
-              resource: `${entry.credentialId}/${entry.targetOrigin}`,
-              result: auditResultOf(entry.denied, entry.ok),
-            });
+            void browserLogin.audit
+              .append(entry.orgId, {
+                id: crypto.randomUUID(),
+                at: new Date().toISOString(),
+                actorKind: 'system',
+                actorId: `browser-login:${entry.credentialId}`,
+                viaNodeId: null,
+                action: 'browser.login',
+                resource: `${entry.credentialId}/${entry.targetOrigin}`,
+                result: auditResultOf(entry.denied, entry.ok),
+              })
+              .catch(() => {});
           },
         };
   return registerPack(webCapability, {

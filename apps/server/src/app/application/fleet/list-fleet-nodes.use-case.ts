@@ -28,7 +28,7 @@ export class ListFleetNodesUseCase {
       throw new NotRelayOrgException(orgId);
     }
     const now = new Date().toISOString();
-    const targetRevision = this.revisions.get(orgId).revision;
+    const targetRevision = (await this.revisions.get(orgId)).revision;
     const nodes = await Promise.all(
       (await this.hub.listPresence(orgId)).map((node) =>
         enrichNode({

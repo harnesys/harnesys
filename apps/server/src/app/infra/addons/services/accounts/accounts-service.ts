@@ -88,7 +88,7 @@ export class AccountsHostService implements HostServiceModule {
     const rows = this.bindings.accountsFor(ctx.orgId, ctx.addonId, params.connection);
     const accountId = resolveBoundAccountId(rows, params.accountId);
     const { credentials, expiresAt, app } = await this.accounts.access(ctx.orgId, accountId);
-    this.audit.append(ctx.orgId, {
+    await this.audit.append(ctx.orgId, {
       id: crypto.randomUUID(),
       at: new Date().toISOString(),
       actorKind: 'system',

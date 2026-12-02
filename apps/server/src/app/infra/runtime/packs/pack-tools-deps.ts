@@ -8,10 +8,12 @@ import { sourcesToolsDeps } from './sources-tools.holder.ts';
 
 export function packToolsDeps(
   executor?: LocalExecutorPort,
+  options: { sqliteDomains?: boolean } = {},
 ): Pick<OrgRuntimeDeps, 'issues' | 'manager' | 'skills' | 'sourcesPack' | 'signals' | 'executor'> {
+  const manager = options.sqliteDomains === false ? undefined : managerToolsDeps();
   return {
     issues: issueToolsDeps(),
-    manager: managerToolsDeps(),
+    ...(manager === undefined ? {} : { manager }),
     skills: skillsToolsDeps(),
     sourcesPack: sourcesToolsDeps(),
     signals: signalToolsDeps(),

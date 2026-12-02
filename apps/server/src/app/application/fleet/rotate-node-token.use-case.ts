@@ -38,7 +38,7 @@ export class RotateNodeTokenUseCase {
       tokenHash: hashNodeToken(token),
     });
     const ticketKey = await this.keys.rotate(input.orgId);
-    this.audit.append(
+    await this.audit.append(
       input.orgId,
       orgAuditRow(new Date().toISOString(), {
         actorKind: input.principal.kind,

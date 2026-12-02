@@ -56,7 +56,7 @@ export class CreateHostTerminalUseCase {
       title: connection.name,
       hostId: connection.id,
     });
-    this.audit.append(
+    await this.audit.append(
       input.orgId,
       orgAuditRow(new Date().toISOString(), {
         actorKind: input.principal.kind,

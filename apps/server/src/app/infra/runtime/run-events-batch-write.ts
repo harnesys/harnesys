@@ -285,7 +285,6 @@ function sequentialDeps(orgId: string, deps: RunEventBatchWriteDeps): Sequential
     orgId,
     cachedSeq: deps.cachedSeq,
     bumpSeq: deps.bumpSeq,
-    ...(deps.db === undefined ? {} : { db: deps.db }),
     ...(deps.prepare === undefined ? {} : { prepare: deps.prepare }),
     ...(deps.observe === undefined ? {} : { observe: deps.observe }),
   };

@@ -1,64 +1,99 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq } from 'drizzle-orm';
 import {
   type AcquireWriteLeaseResult,
   SourceWriteLeasePort,
   type SourceWriteLeaseRecord,
 } from '../../domain/fleet/source-write-lease.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from './org-sqlite-session.ts';
-import { sourceWriteLeasesTable } from './schema/index.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { rowLocked } from '../persistence/row-lock.query.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 @Injectable()
 export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(
+    private readonly provider: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
+  ) {
     super();
   }
 
-  acquire(input: {
+  async acquire(input: {
     orgId: string;
     sourceId: string;
     runId: string;
     nodeId: string;
     expiresAt: string;
-  }): AcquireWriteLeaseResult {
-    return withOrgSqlite(this.layout, input.orgId, (db) => {
+  }): Promise<AcquireWriteLeaseResult> {
+    let attempt = 0;
+    while (true) {
+      try {
+        return await this.acquireOnce(input);
+      } catch (error) {
+        if (attempt === 0 && isUniqueViolation(error)) {
+          attempt += 1;
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
+
+  private acquireOnce(input: {
+    orgId: string;
+    sourceId: string;
+    runId: string;
+    nodeId: string;
+    expiresAt: string;
+  }): Promise<AcquireWriteLeaseResult> {
+    return this.transactions.runInTransaction(input.orgId, async () => {
+      const session = await this.provider.openOrg(input.orgId);
+      const executor = transactionExecutorOf(input.orgId) ?? session.kysely;
       const now = new Date().toISOString();
-      const existing = db
-        .select()
-        .from(sourceWriteLeasesTable)
-        .where(eq(sourceWriteLeasesTable.sourceId, input.sourceId))
-        .get();
-      if (existing && existing.expiresAt > now && existing.runId !== input.runId) {
+      const existing = await rowLocked(
+        executor
+          .selectFrom('source_write_leases')
+          .selectAll()
+          .where('org_id', '=', input.orgId)
+          .where('source_id', '=', input.sourceId),
+        session.dialect,
+      ).executeTakeFirst();
+      if (existing && existing.expires_at > now && existing.run_id !== input.runId) {
         return { ok: false as const, holder: toRecord(existing) };
       }
       if (existing) {
-        const nextEpoch = existing.runId === input.runId ? existing.leaseEpoch + 1 : 1;
-        db.update(sourceWriteLeasesTable)
+        const nextEpoch = existing.run_id === input.runId ? existing.lease_epoch + 1 : 1;
+        await executor
+          .updateTable('source_write_leases')
           .set({
-            runId: input.runId,
-            nodeId: input.nodeId,
-            leaseEpoch: nextEpoch,
-            expiresAt: input.expiresAt,
+            run_id: input.runId,
+            node_id: input.nodeId,
+            lease_epoch: nextEpoch,
+            expires_at: input.expiresAt,
           })
-          .where(eq(sourceWriteLeasesTable.sourceId, input.sourceId))
-          .run();
+          .where('org_id', '=', input.orgId)
+          .where('source_id', '=', input.sourceId)
+          .execute();
       } else {
-        db.insert(sourceWriteLeasesTable)
+        await executor
+          .insertInto('source_write_leases')
           .values({
-            sourceId: input.sourceId,
-            runId: input.runId,
-            nodeId: input.nodeId,
-            leaseEpoch: 1,
-            expiresAt: input.expiresAt,
+            org_id: input.orgId,
+            source_id: input.sourceId,
+            run_id: input.runId,
+            node_id: input.nodeId,
+            lease_epoch: 1,
+            expires_at: input.expiresAt,
           })
-          .run();
+          .execute();
       }
-      const row = db
-        .select()
-        .from(sourceWriteLeasesTable)
-        .where(eq(sourceWriteLeasesTable.sourceId, input.sourceId))
-        .get();
+      const row = await executor
+        .selectFrom('source_write_leases')
+        .selectAll()
+        .where('org_id', '=', input.orgId)
+        .where('source_id', '=', input.sourceId)
+        .executeTakeFirst();
       if (!row) {
         throw new Error('source write lease missing after acquire');
       }
@@ -66,57 +101,62 @@ export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
     });
   }
 
-  release(orgId: string, sourceId: string, runId: string): boolean {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .delete(sourceWriteLeasesTable)
-        .where(
-          and(
-            eq(sourceWriteLeasesTable.sourceId, sourceId),
-            eq(sourceWriteLeasesTable.runId, runId),
-          ),
-        )
-        .returning()
-        .get();
-      return row !== undefined;
-    });
+  async release(orgId: string, sourceId: string, runId: string): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await session.kysely
+      .deleteFrom('source_write_leases')
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .where('run_id', '=', runId)
+      .returning('source_id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
-  find(orgId: string, sourceId: string): SourceWriteLeaseRecord | null {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const row = db
-        .select()
-        .from(sourceWriteLeasesTable)
-        .where(eq(sourceWriteLeasesTable.sourceId, sourceId))
-        .get();
-      return row ? toRecord(row) : null;
-    });
+  async find(orgId: string, sourceId: string): Promise<SourceWriteLeaseRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await session.kysely
+      .selectFrom('source_write_leases')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .executeTakeFirst();
+    return row ? toRecord(row) : null;
   }
 
-  renew(input: { orgId: string; sourceId: string; runId: string; expiresAt: string }): boolean {
-    return withOrgSqlite(this.layout, input.orgId, (db) => {
-      const row = db
-        .update(sourceWriteLeasesTable)
-        .set({ expiresAt: input.expiresAt })
-        .where(
-          and(
-            eq(sourceWriteLeasesTable.sourceId, input.sourceId),
-            eq(sourceWriteLeasesTable.runId, input.runId),
-          ),
-        )
-        .returning()
-        .get();
-      return row !== undefined;
-    });
+  async renew(input: {
+    orgId: string;
+    sourceId: string;
+    runId: string;
+    expiresAt: string;
+  }): Promise<boolean> {
+    const session = await this.provider.openOrg(input.orgId);
+    const row = await session.kysely
+      .updateTable('source_write_leases')
+      .set({ expires_at: input.expiresAt })
+      .where('org_id', '=', input.orgId)
+      .where('source_id', '=', input.sourceId)
+      .where('run_id', '=', input.runId)
+      .returning('source_id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 }
 
-function toRecord(row: typeof sourceWriteLeasesTable.$inferSelect): SourceWriteLeaseRecord {
+interface SourceWriteLeaseRow {
+  source_id: string;
+  run_id: string;
+  node_id: string;
+  lease_epoch: number;
+  expires_at: string;
+}
+
+function toRecord(row: SourceWriteLeaseRow): SourceWriteLeaseRecord {
   return {
-    sourceId: row.sourceId,
-    runId: row.runId,
-    nodeId: row.nodeId,
-    leaseEpoch: row.leaseEpoch,
-    expiresAt: row.expiresAt,
+    sourceId: row.source_id,
+    runId: row.run_id,
+    nodeId: row.node_id,
+    leaseEpoch: row.lease_epoch,
+    expiresAt: row.expires_at,
   };
 }

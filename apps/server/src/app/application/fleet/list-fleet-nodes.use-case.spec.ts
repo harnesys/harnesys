@@ -158,11 +158,11 @@ class FakeNodeSnapshotAckPort extends NodeSnapshotAckPort {
 }
 
 class FakeOrgConfigRevisionPort extends OrgConfigRevisionPort {
-  get(): { revision: number; contentHash: string } {
+  async get(): Promise<{ revision: number; contentHash: string }> {
     return { revision: 2, contentHash: 'hash' };
   }
 
-  sync(): { revision: number; bumped: boolean } {
+  async sync(): Promise<{ revision: number; bumped: boolean }> {
     return { revision: 2, bumped: false };
   }
 }

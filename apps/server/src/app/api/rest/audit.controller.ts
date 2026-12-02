@@ -14,7 +14,7 @@ export class AuditController {
     @Param('orgId') orgId: string,
     @SessionPrincipal() principal: Principal,
     @Query(OrgAuditQuerySchema) query: OrgAuditQuery,
-  ): OrgAuditPage {
+  ): Promise<OrgAuditPage> {
     return this.auditList.execute({
       principal,
       orgId,

@@ -1,14 +1,14 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, test } from 'bun:test';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { RunEventStore, RunLifecycleStore, RunRecord, SessionEvent, Snapshot } from 'harnesys';
 import { RUNTIME_VERSION } from 'harnesys';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
-import * as schema from '../org-sqlite/schema/index.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { MemoryThreads } from './prepare-org-target.fakes.ts';
-import { SqliteRuntimeState } from './sqlite-runtime-state.adapter.ts';
+import { RuntimeStateStore } from './runtime-state.adapter.ts';
 import type { ThreadSessionRef } from './wait-ticker.ts';
 
 const ORG_ID = 'org-1';
@@ -154,7 +154,7 @@ function persistedSnapshot(runId: string): Snapshot {
 
 const sqlite = new Database(':memory:');
 sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
-const db = drizzle(sqlite, { schema });
+const session = { kysely: createBunSqliteKysely<OrgDB>(sqlite) };
 
 function seedHarness(events: SessionEvent[], sessions: Map<string, ThreadSessionRef> = new Map()) {
   const threads = new MemoryThreads();
@@ -165,7 +165,7 @@ function seedHarness(events: SessionEvent[], sessions: Map<string, ThreadSession
     threads,
     events: new StubEvents(events),
     lifecycle: new StubLifecycle(),
-    stateFactory: (threadId, runId) => new SqliteRuntimeState(threadId, runId, db),
+    stateFactory: (threadId, runId) => new RuntimeStateStore(ORG_ID, threadId, runId, session),
   });
 }
 
@@ -185,7 +185,7 @@ describe('branch-state-seed', () => {
   });
 
   test('run seed hydrates the persisted run snapshot instead of replaying the journal', async () => {
-    const writer = new SqliteRuntimeState(THREAD_ID, 'run-2', db);
+    const writer = new RuntimeStateStore(ORG_ID, THREAD_ID, 'run-2', session);
     await writer.commit(persistedSnapshot('run-2'), [], {
       kind: 'recorded',
       sequence: persistedSnapshot('run-2').sequence,

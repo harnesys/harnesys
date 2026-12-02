@@ -86,7 +86,7 @@ export class ResolveFleetSecretsUseCase {
     body: ResolveFleetSecretsBody,
   ): Promise<Set<string>> {
     if (body.operationId) {
-      const grant = this.grants.consume(orgId, body.operationId, nodeId);
+      const grant = await this.grants.consume(orgId, body.operationId, nodeId);
       if (!grant) {
         throw new HttpException(
           403,

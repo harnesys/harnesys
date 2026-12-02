@@ -89,7 +89,7 @@ export class WriteFileUseCase {
     }
     const hostId = this.machine.get().id;
     const runId = randomUUID();
-    const lease = this.writeLeases.acquire({
+    const lease = await this.writeLeases.acquire({
       orgId,
       sourceId,
       runId,
@@ -190,7 +190,7 @@ export class WriteFileUseCase {
         this.materializationEvents.emit({ orgId, sourceId, hostId });
       }
     } finally {
-      this.writeLeases.release(orgId, sourceId, runId);
+      await this.writeLeases.release(orgId, sourceId, runId);
     }
   }
 }

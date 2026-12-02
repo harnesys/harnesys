@@ -89,7 +89,7 @@ export async function runAttributionNamesOf(
   };
 }
 
-export function auditRunStart(
+export async function auditRunStart(
   audit: OrgAudit,
   input: {
     orgId: string;
@@ -97,8 +97,8 @@ export function auditRunStart(
     attribution: RunAttribution;
     triggerId: string;
   },
-): void {
-  audit.append(
+): Promise<void> {
+  await audit.append(
     input.orgId,
     orgAuditRow(new Date().toISOString(), {
       actorKind: input.attribution.startedByUserId ? 'user' : 'machine',

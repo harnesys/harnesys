@@ -16,7 +16,7 @@ import { ModelCatalog } from '../runtime/model-catalog.ts';
 import type { OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPlugins } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPacks } from '../runtime/packs/wire-org-packs.ts';
-import { SqliteRuntimeState } from '../runtime/sqlite-runtime-state.adapter.ts';
+import { RuntimeStateStore } from '../runtime/runtime-state.adapter.ts';
 import { createPlacedRunStack, type PlacedRunStack } from './work-executor.claimer.ts';
 import {
   agentDefinitionOf,
@@ -134,7 +134,9 @@ async function runResumed(
   const agentsResolve = await placedAgentsResolve(deps, orgId);
 
   const orgSession = openOrgSqlite(deps.layout, orgId);
-  const state = new SqliteRuntimeState(envelope.threadId, runId, orgSession.db);
+  const state = new RuntimeStateStore(orgId, envelope.threadId, runId, {
+    kysely: orgSession.kysely,
+  });
   if (!(await isResumableSnapshot(state, resume, input))) {
     return;
   }
@@ -187,7 +189,7 @@ async function runResumed(
 }
 
 async function isResumableSnapshot(
-  state: SqliteRuntimeState,
+  state: RuntimeStateStore,
   resume: PlacedAskResume,
   input: ResumePlacedRunInput,
 ): Promise<boolean> {
@@ -267,7 +269,7 @@ interface DeliverResumeArgs {
   lifecycle: InMemoryRunLifecycleStore;
   feed: ReturnType<typeof createRunEventFeed>;
   prepared: Awaited<ReturnType<typeof prepareWorkerTarget>>;
-  state: SqliteRuntimeState;
+  state: RuntimeStateStore;
 }
 
 async function deliverResume(args: DeliverResumeArgs): Promise<void> {

@@ -1,96 +1,91 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { PendingSessionEvent } from 'harnesys';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
-import { agentsTable } from '../org-sqlite/schema/agents.ts';
-import * as schema from '../org-sqlite/schema/index.ts';
-import { llmModelsTable } from '../org-sqlite/schema/llm-models.ts';
-import { llmProvidersTable } from '../org-sqlite/schema/llm-providers.ts';
-import { runsTable } from '../org-sqlite/schema/runs.ts';
-import { threadsTable } from '../org-sqlite/schema/threads.ts';
-import { priceOverridesTable, usageTable } from '../org-sqlite/schema/usage.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { prepareUsageEvents } from './prepare-usage-events.ts';
 
 const NOW = new Date().toISOString();
 const ORG_ID = 'org-1';
 
-function createDb() {
+type OrgExecutor = ReturnType<typeof createBunSqliteKysely<OrgDB>>;
+
+function createDb(): OrgExecutor {
   const sqlite = new Database(':memory:');
-  ensureOrgSchema(
-    (sql) => {
-      sqlite.exec(sql);
-    },
-    (sql) => sqlite.query(sql).all() as { name: string }[],
-  );
-  return drizzle(sqlite, { schema });
+  ensureOrgSchema((sql) => sqlite.exec(sql));
+  return createBunSqliteKysely<OrgDB>(sqlite);
 }
 
-function seedCatalog(db: ReturnType<typeof createDb>): { modelId: string; modelName: string } {
-  db.insert(llmProvidersTable)
+async function seedCatalog(db: OrgExecutor): Promise<{ modelId: string; modelName: string }> {
+  await db
+    .insertInto('llm_providers')
     .values({
+      org_id: ORG_ID,
       id: 'provider-1',
-      orgId: ORG_ID,
       name: 'openrouter',
       driver: 'openai-compatible',
       enabled: true,
-      createdAt: NOW,
-      updatedAt: NOW,
+      created_at: NOW,
+      updated_at: NOW,
     })
-    .run();
+    .execute();
   const modelId = 'model-1';
-  db.insert(llmModelsTable)
+  await db
+    .insertInto('llm_models')
     .values({
+      org_id: ORG_ID,
       id: modelId,
-      orgId: ORG_ID,
-      providerId: 'provider-1',
+      provider_id: 'provider-1',
       name: 'openai/gpt-4o',
       kind: 'chat',
       metadata: JSON.stringify({ pricing: { prompt: '0.0000025', completion: '0.00001' } }),
-      createdAt: NOW,
-      updatedAt: NOW,
+      created_at: NOW,
+      updated_at: NOW,
     })
-    .run();
+    .execute();
   return { modelId, modelName: 'openai/gpt-4o' };
 }
 
-function seedThread(db: ReturnType<typeof createDb>, agentId: string): string {
-  db.insert(agentsTable)
+async function seedThread(db: OrgExecutor, agentId: string): Promise<string> {
+  await db
+    .insertInto('agents')
     .values({
+      org_id: ORG_ID,
       id: agentId,
-      orgId: ORG_ID,
       name: 'coder',
       role: 'coder',
       instructions: '',
       model: 'openai/gpt-4o',
-      createdAt: NOW,
-      updatedAt: NOW,
+      created_at: NOW,
+      updated_at: NOW,
     })
-    .run();
+    .execute();
   const threadId = 'thread-1';
-  db.insert(threadsTable)
+  await db
+    .insertInto('threads')
     .values({
       id: threadId,
-      orgId: ORG_ID,
+      org_id: ORG_ID,
       title: 'thread',
-      createdAt: NOW,
-      updatedAt: NOW,
-      lastReadAt: NOW,
+      created_at: NOW,
+      updated_at: NOW,
+      last_read_at: NOW,
     })
-    .run();
-  db.insert(runsTable)
+    .execute();
+  await db
+    .insertInto('runs')
     .values({
-      runId: 'run-1',
-      orgId: ORG_ID,
-      threadId,
-      agentId,
-      agentName: 'coder',
+      run_id: 'run-1',
+      org_id: ORG_ID,
+      thread_id: threadId,
+      agent_id: agentId,
+      agent_name: 'coder',
       status: 'running',
-      createdAt: NOW,
-      updatedAt: NOW,
+      created_at: NOW,
+      updated_at: NOW,
     })
-    .run();
+    .execute();
   return threadId;
 }
 
@@ -114,84 +109,109 @@ function usageEvent(
 }
 
 describe('prepareUsageEvents', () => {
-  test('catalog price is written to the usage row and to the event', () => {
+  test('catalog price is written to the usage row and to the event', async () => {
     const db = createDb();
-    const { modelId, modelName } = seedCatalog(db);
-    const threadId = seedThread(db, 'agent-1');
+    const { modelId, modelName } = await seedCatalog(db);
+    const threadId = await seedThread(db, 'agent-1');
 
-    const prepared = prepareUsageEvents(db, 'run-1', threadId, [usageEvent(modelId, modelName)]);
+    const prepared = await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
+      usageEvent(modelId, modelName),
+    ]);
 
     const event = prepared[0];
     expect(event?.type).toBe('model.usage');
     expect(event?.type === 'model.usage' ? event.costUsd : null).toBeCloseTo(0.0075, 10);
     expect(event?.type === 'model.usage' ? event.pricingSource : null).toBe('catalog');
 
-    const row = db.select().from(usageTable).all()[0];
-    expect(row?.costUsd).toBeCloseTo(0.0075, 10);
-    expect(row?.pricingSource).toBe('catalog');
-    expect(row?.modelId).toBe(modelId);
-    expect(row?.model).toBe(modelName);
-    expect(row?.runId).toBe('run-1');
-    expect(row?.agentId).toBe('agent-1');
+    const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
+    expect(row.cost_usd).toBeCloseTo(0.0075, 10);
+    expect(row.pricing_source).toBe('catalog');
+    expect(row.model_id).toBe(modelId);
+    expect(row.model).toBe(modelName);
+    expect(row.run_id).toBe('run-1');
+    expect(row.agent_id).toBe('agent-1');
   });
 
-  test('executing agent wins over the run agent', () => {
+  test('executing agent wins over the run agent', async () => {
     const db = createDb();
-    const { modelId, modelName } = seedCatalog(db);
-    const threadId = seedThread(db, 'agent-1');
+    const { modelId, modelName } = await seedCatalog(db);
+    const threadId = await seedThread(db, 'agent-1');
 
-    prepareUsageEvents(db, 'run-1', threadId, [usageEvent(modelId, modelName, 'agent-2')]);
+    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
+      usageEvent(modelId, modelName, 'agent-2'),
+    ]);
 
-    const row = db.select().from(usageTable).all()[0];
-    expect(row?.agentId).toBe('agent-2');
+    const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
+    expect(row.agent_id).toBe('agent-2');
   });
 
-  test('manual override wins over the catalog', () => {
+  test('manual override wins over the catalog', async () => {
     const db = createDb();
-    const { modelId, modelName } = seedCatalog(db);
-    const threadId = seedThread(db, 'agent-1');
-    db.insert(priceOverridesTable).values({ modelId, inputPer1M: 3, outputPer1M: 15 }).run();
+    const { modelId, modelName } = await seedCatalog(db);
+    const threadId = await seedThread(db, 'agent-1');
+    await db
+      .insertInto('price_overrides')
+      .values({ org_id: ORG_ID, model_id: modelId, input_per_1m: 3, output_per_1m: 15 })
+      .execute();
 
-    prepareUsageEvents(db, 'run-1', threadId, [usageEvent(modelId, modelName)]);
+    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [usageEvent(modelId, modelName)]);
 
-    const row = db.select().from(usageTable).all()[0];
-    expect(row?.pricingSource).toBe('manual');
-    expect(row?.costUsd).toBeCloseTo(0.0105, 10);
+    const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
+    expect(row.pricing_source).toBe('manual');
+    expect(row.cost_usd).toBeCloseTo(0.0105, 10);
   });
 
-  test('model without a price stays unpriced', () => {
+  test('manual override of another org does not apply', async () => {
     const db = createDb();
-    const threadId = seedThread(db, 'agent-1');
+    const { modelId, modelName } = await seedCatalog(db);
+    const threadId = await seedThread(db, 'agent-1');
+    await db
+      .insertInto('price_overrides')
+      .values({ org_id: 'org-2', model_id: modelId, input_per_1m: 3, output_per_1m: 15 })
+      .execute();
 
-    const prepared = prepareUsageEvents(db, 'run-1', threadId, [
+    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [usageEvent(modelId, modelName)]);
+
+    const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
+    expect(row.pricing_source).toBe('catalog');
+  });
+
+  test('model without a price stays unpriced', async () => {
+    const db = createDb();
+    const threadId = await seedThread(db, 'agent-1');
+
+    const prepared = await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
       usageEvent('unknown', 'unknown-model'),
     ]);
 
-    const row = db.select().from(usageTable).all()[0];
-    expect(row?.costUsd).toBe(0);
-    expect(row?.pricingSource).toBe('none');
+    const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
+    expect(row.cost_usd).toBe(0);
+    expect(row.pricing_source).toBe('none');
     expect(prepared[0]?.type === 'model.usage' ? (prepared[0]?.pricingSource ?? null) : null).toBe(
       'none',
     );
   });
 
-  test('image count is stored and priced per image', () => {
+  test('image count is stored and priced per image', async () => {
     const db = createDb();
-    const { modelId, modelName } = seedCatalog(db);
-    const threadId = seedThread(db, 'agent-1');
-    db.update(llmModelsTable)
+    const { modelId, modelName } = await seedCatalog(db);
+    const threadId = await seedThread(db, 'agent-1');
+    await db
+      .updateTable('llm_models')
       .set({
         metadata: JSON.stringify({
           pricing: { prompt: '0.0000025', completion: '0.00001', image: '0.003' },
         }),
       })
-      .where(eq(llmModelsTable.id, modelId))
-      .run();
+      .where('id', '=', modelId)
+      .execute();
 
-    prepareUsageEvents(db, 'run-1', threadId, [usageEvent(modelId, modelName, undefined, 2)]);
+    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
+      usageEvent(modelId, modelName, undefined, 2),
+    ]);
 
-    const row = db.select().from(usageTable).all()[0];
-    expect(row?.images).toBe(2);
-    expect(row?.costUsd).toBeCloseTo(0.0075 + 2 * 0.003, 10);
+    const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
+    expect(row.images).toBe(2);
+    expect(row.cost_usd).toBeCloseTo(0.0075 + 2 * 0.003, 10);
   });
 });

@@ -87,7 +87,7 @@ export class DeleteRepositoryWorktreeUseCase {
       type: 'SOURCE_WORKTREE_REMOVE',
       operationId: row.operationId,
       sourceId: input.sourceId,
-      sourceRevision: this.revisions.get(input.orgId).revision,
+      sourceRevision: (await this.revisions.get(input.orgId)).revision,
       worktreeId: input.worktreeId,
     };
     this.commands.enqueue(input.orgId, row.hostId, command);

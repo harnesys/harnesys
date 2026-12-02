@@ -67,7 +67,7 @@ export class CreateHostUseCase {
       updatedAt: now,
     });
     this.events.emitHostsChanged(input.orgId);
-    this.audit.append(
+    await this.audit.append(
       input.orgId,
       orgAuditRow(now, {
         actorKind: input.principal.kind,

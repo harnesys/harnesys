@@ -179,10 +179,10 @@ export class FakeAccounts extends AccountsFacadePort {
 
 export class FakeAudit extends OrgAudit {
   readonly rows: OrgAuditRow[] = [];
-  override append(orgId: string, row: OrgAuditRow): void {
+  override async append(orgId: string, row: OrgAuditRow): Promise<void> {
     this.rows.push({ ...row, resource: `${orgId}:${row.resource}` });
   }
-  override list(): { items: OrgAuditRow[]; total: number } {
+  override async list(): Promise<{ items: OrgAuditRow[]; total: number }> {
     return { items: this.rows, total: this.rows.length };
   }
 }

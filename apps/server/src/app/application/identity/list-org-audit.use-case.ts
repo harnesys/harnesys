@@ -17,7 +17,7 @@ export interface ListOrgAuditInput extends OrgAuditListQuery {
 export class ListOrgAuditUseCase {
   constructor(private readonly audit: OrgAudit) {}
 
-  execute(input: ListOrgAuditInput): OrgAuditPage {
+  async execute(input: ListOrgAuditInput): Promise<OrgAuditPage> {
     if (!authorize(input.principal, AUDIT_READ_CAPABILITY, { orgId: input.orgId })) {
       throw new ForbiddenException(`${AUDIT_READ_CAPABILITY} capability is required`);
     }

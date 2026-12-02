@@ -3,6 +3,7 @@ import { index, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 export const orgAuditTable = sqliteTable(
   'org_audit',
   {
+    orgId: text('org_id').notNull().default(''),
     id: text('id').primaryKey(),
     at: text('at').notNull(),
     actorKind: text('actor_kind').notNull(),

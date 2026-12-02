@@ -42,7 +42,7 @@ export function createSignalFireTool(deps: {
           throw new Error(`invalid signal key ${key}; expected '<kind>:<id>'`);
         }
         const scope = deps.resolveScope();
-        deps.signals.recordFire(scope.orgId, key);
+        await deps.signals.recordFire(scope.orgId, key);
         await deps.wake.wake(scope.orgId, key);
         return { key, fired: true };
       }),

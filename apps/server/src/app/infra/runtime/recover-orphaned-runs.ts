@@ -54,6 +54,7 @@ export async function recoverOrphanedRuns(deps: RecoverOrphanedRunsDeps): Promis
 async function sweepTerminalSnapshots(session: RunStoreSession, orgId: string): Promise<void> {
   await session.kysely
     .deleteFrom('run_snapshots')
+    .where('org_id', '=', orgId)
     .where('run_id', 'in', (eb) =>
       eb
         .selectFrom('runs')

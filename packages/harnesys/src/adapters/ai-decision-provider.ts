@@ -155,7 +155,7 @@ async function admitBudget(
   const key = modelQuotaKey(binding);
   for (;;) {
     signal?.throwIfAborted();
-    const admission = quota.admit(key, limits, estTokens);
+    const admission = await quota.admit(key, limits, estTokens);
     if (admission.granted) {
       return admission.reservation === undefined
         ? undefined
@@ -236,7 +236,7 @@ export async function evaluateDecision(
     };
   } finally {
     if (reservation !== undefined && options.quota !== undefined) {
-      options.quota.settle(
+      await options.quota.settle(
         reservation.key,
         reservation.reservation,
         usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),

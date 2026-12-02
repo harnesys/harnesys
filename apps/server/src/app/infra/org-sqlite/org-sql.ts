@@ -589,9 +589,11 @@ CREATE INDEX IF NOT EXISTS issue_executions_run_idx ON issue_executions(org_id, 
 
 export const CREATE_SIGNALS_SQL = `
 CREATE TABLE IF NOT EXISTS signals (
+  org_id TEXT NOT NULL DEFAULT '',
   key TEXT PRIMARY KEY NOT NULL,
   fired_at TEXT NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS signals_org_key_unique ON signals(org_id, key);
 `;
 
 export function migrateIssueExecutionCorrelationIndex(
@@ -618,6 +620,7 @@ export { CREATE_RUN_EVENTS_SQL, CREATE_RUNS_SQL } from './org-sql-run-org.ts';
 
 export const CREATE_RUN_SNAPSHOTS_SQL = `
 CREATE TABLE IF NOT EXISTS run_snapshots (
+  org_id TEXT NOT NULL DEFAULT '',
   run_id TEXT PRIMARY KEY REFERENCES runs(run_id) ON DELETE CASCADE,
   session_id TEXT NOT NULL,
   snapshot TEXT NOT NULL,
@@ -625,11 +628,13 @@ CREATE TABLE IF NOT EXISTS run_snapshots (
   runtime_version TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS run_snapshots_org_run_unique ON run_snapshots(org_id, run_id);
 CREATE INDEX IF NOT EXISTS run_snapshots_session_idx ON run_snapshots(session_id);
 `;
 
 export const CREATE_COMPACTION_REQUESTS_SQL = `
 CREATE TABLE IF NOT EXISTS compaction_requests (
+  org_id TEXT NOT NULL DEFAULT '',
   request_id TEXT PRIMARY KEY NOT NULL,
   thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
   target_run_id TEXT NOT NULL,
@@ -640,6 +645,8 @@ CREATE TABLE IF NOT EXISTS compaction_requests (
 );
 CREATE INDEX IF NOT EXISTS compaction_requests_thread_idx
   ON compaction_requests(thread_id, status);
+CREATE INDEX IF NOT EXISTS compaction_requests_org_thread_idx
+  ON compaction_requests(org_id, thread_id, status);
 `;
 
 export const CREATE_ATTACHMENTS_SQL = `

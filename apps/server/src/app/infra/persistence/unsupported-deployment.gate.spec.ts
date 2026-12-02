@@ -27,7 +27,6 @@ import {
   withOrgSqlite,
   withOrgSqliteAsync,
 } from '../org-sqlite/org-sqlite-session.ts';
-import { DeploymentStorageAdapter } from '../persistence/deployment-storage.adapter.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
@@ -118,9 +117,7 @@ describe('SQLite access on a postgres deployment', () => {
       sources,
       {} as never,
       machineConfig,
-      new DeploymentStorageAdapter(),
       new OrgTransactionStore(provider, logger),
-      logger,
     );
     const listSources = new ListSourcesUseCase(
       sources,

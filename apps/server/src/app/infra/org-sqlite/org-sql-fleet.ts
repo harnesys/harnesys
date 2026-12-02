@@ -25,12 +25,15 @@ CREATE INDEX IF NOT EXISTS node_commands_node ON node_commands(node_id, created_
 
 export const CREATE_SOURCE_WRITE_LEASES_SQL = `
 CREATE TABLE IF NOT EXISTS source_write_leases (
+  org_id TEXT NOT NULL DEFAULT '',
   source_id TEXT PRIMARY KEY NOT NULL,
   run_id TEXT NOT NULL,
   node_id TEXT NOT NULL,
   lease_epoch INTEGER NOT NULL DEFAULT 0,
   expires_at TEXT NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS source_write_leases_org_source_unique
+  ON source_write_leases(org_id, source_id);
 `;
 
 export const CREATE_SOURCE_OPERATION_GRANTS_SQL = `
@@ -158,6 +161,7 @@ CREATE TABLE IF NOT EXISTS org_ticket_keys (
 
 export const CREATE_ORG_AUDIT_SQL = `
 CREATE TABLE IF NOT EXISTS org_audit (
+  org_id TEXT NOT NULL DEFAULT '',
   id TEXT PRIMARY KEY NOT NULL,
   at TEXT NOT NULL,
   actor_kind TEXT NOT NULL,
@@ -168,6 +172,7 @@ CREATE TABLE IF NOT EXISTS org_audit (
   result TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS org_audit_at_idx ON org_audit(at);
+CREATE INDEX IF NOT EXISTS org_audit_org_at_idx ON org_audit(org_id, at);
 `;
 
 export const CREATE_INVITES_SQL = `

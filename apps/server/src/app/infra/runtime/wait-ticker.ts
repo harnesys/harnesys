@@ -1,4 +1,3 @@
-import type { Database } from 'bun:sqlite';
 import type {
   JsonSchema,
   RunEventStore,
@@ -8,12 +7,19 @@ import type {
   SessionHandle,
 } from 'harnesys';
 import { InMemoryRuntimeState } from 'harnesys';
+import type { Kysely } from 'kysely';
 import { WAIT_TICK_BATCH, WAIT_TICK_SCAN } from '../../domain/thread/run-wait-timer.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
 
-const WAITING_RUNS_SQL = `SELECT COUNT(*) AS c FROM runs WHERE status = 'waiting' AND wait_fire_at IS NOT NULL`;
-
-export function countWaitingRuns(sqlite: Database): number {
-  return (sqlite.query(WAITING_RUNS_SQL).get() as { c: number } | undefined)?.c ?? 0;
+export async function countWaitingRuns(kysely: Kysely<OrgDB>, orgId: string): Promise<number> {
+  const row = await kysely
+    .selectFrom('runs')
+    .select((eb) => eb.fn.countAll<number>().as('count'))
+    .where('org_id', '=', orgId)
+    .where('status', '=', 'waiting')
+    .where('wait_fire_at', 'is not', null)
+    .executeTakeFirst();
+  return Number(row?.count ?? 0);
 }
 
 export interface WaitTickerDeps {
@@ -84,7 +90,7 @@ export interface OrgWaitTickerOptions {
   events: RunEventStore;
   kick: () => void;
   isAwaitSettled: (wakeKey: string) => boolean | Promise<boolean>;
-  countWaitingTimers: () => number;
+  countWaitingTimers: () => number | Promise<number>;
   releaseGate: () => void;
 }
 
@@ -103,7 +109,7 @@ export function createWaitTicker(options: OrgWaitTickerOptions): OrgWaitTicker {
   return {
     async tick(): Promise<number> {
       const resumed = await sweepWaitTimers(deps);
-      if (options.countWaitingTimers() === 0) {
+      if ((await options.countWaitingTimers()) === 0) {
         options.releaseGate();
       }
       return resumed;

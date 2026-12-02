@@ -1,76 +1,86 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { SessionEvent } from 'harnesys';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import * as schema from '../org-sqlite/schema/index.ts';
-import { runsTable, threadsTable } from '../org-sqlite/schema/index.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { observeThreadErrors } from './observe-thread-errors.ts';
 
-function setup(): OrgSqliteDb {
+const ORG_ID = 'org-1';
+const THREAD_ID = 'thread-1';
+
+type OrgExecutor = ReturnType<typeof createBunSqliteKysely<OrgDB>>;
+
+async function setup(): Promise<OrgExecutor> {
   const sqlite = new Database(':memory:');
   ensureOrgSchema((sql) => sqlite.exec(sql));
-  const db = drizzle(sqlite, { schema });
-  db.insert(threadsTable)
+  const db = createBunSqliteKysely<OrgDB>(sqlite);
+  const now = new Date().toISOString();
+  await db
+    .insertInto('threads')
     .values({
-      id: 'thread-1',
-      orgId: 'org-1',
+      id: THREAD_ID,
+      org_id: ORG_ID,
       title: 't',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      lastReadAt: new Date().toISOString(),
+      created_at: now,
+      updated_at: now,
+      last_read_at: now,
     })
-    .run();
+    .execute();
   return db;
 }
 
-function insertRun(db: OrgSqliteDb, runId: string, parentRunId: string | null): void {
+async function insertRun(
+  db: OrgExecutor,
+  runId: string,
+  parentRunId: string | null,
+): Promise<void> {
   const now = new Date().toISOString();
-  db.insert(runsTable)
+  await db
+    .insertInto('runs')
     .values({
-      runId,
-      orgId: 'org-1',
-      threadId: 'thread-1',
-      agentName: 'a',
+      run_id: runId,
+      org_id: ORG_ID,
+      thread_id: THREAD_ID,
+      agent_name: 'a',
       status: 'running',
-      parentRunId,
-      createdAt: now,
-      updatedAt: now,
+      parent_run_id: parentRunId,
+      created_at: now,
+      updated_at: now,
     })
-    .run();
+    .execute();
 }
 
 describe('observeThreadErrors', () => {
-  test('surfaces every recognized event in a batch, not only the first', () => {
-    const db = setup();
+  test('surfaces every recognized event in a batch, not only the first', async () => {
+    const db = await setup();
     const events = [
       { type: 'run.failed', runId: 'run-1', seq: 1, message: 'boom' },
       { type: 'done', runId: 'run-1', seq: 2 },
     ] as SessionEvent[];
-    const observed = observeThreadErrors(db, 'thread-1', 'run-1', events);
+    const observed = await observeThreadErrors(db, ORG_ID, THREAD_ID, 'run-1', events);
     expect(observed.map((event) => event.type)).toEqual(['failed', 'finished']);
   });
 
-  test('records lastError for a failed run', () => {
-    const db = setup();
-    observeThreadErrors(db, 'thread-1', 'run-1', [
+  test('records lastError for a failed run', async () => {
+    const db = await setup();
+    await observeThreadErrors(db, ORG_ID, THREAD_ID, 'run-1', [
       { type: 'run.failed', runId: 'run-1', seq: 1, message: 'boom' },
     ] as SessionEvent[]);
-    const row = db.select().from(threadsTable).get();
-    expect(row?.metadata).toContain('"message":"boom"');
+    const row = await db.selectFrom('threads').selectAll().executeTakeFirstOrThrow();
+    expect(row.metadata).toContain('"message":"boom"');
   });
 
-  test('ignores child runs: their failure is not a thread failure', () => {
-    const db = setup();
-    insertRun(db, 'run-root', null);
-    insertRun(db, 'run-child', 'run-root');
-    const observed = observeThreadErrors(db, 'thread-1', 'run-child', [
+  test('ignores child runs: their failure is not a thread failure', async () => {
+    const db = await setup();
+    await insertRun(db, 'run-root', null);
+    await insertRun(db, 'run-child', 'run-root');
+    const observed = await observeThreadErrors(db, ORG_ID, THREAD_ID, 'run-child', [
       { type: 'run.failed', runId: 'run-child', seq: 1, message: 'delegated_ask' },
       { type: 'done', runId: 'run-child', seq: 2 },
     ] as SessionEvent[]);
     expect(observed).toEqual([]);
-    const row = db.select().from(threadsTable).get();
-    expect(row?.metadata ?? '').not.toContain('delegated_ask');
+    const row = await db.selectFrom('threads').selectAll().executeTakeFirstOrThrow();
+    expect(row.metadata ?? '').not.toContain('delegated_ask');
   });
 });

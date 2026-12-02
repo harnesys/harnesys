@@ -1,107 +1,105 @@
 import { Injectable } from '@harnesys/brix';
-import { and, eq, gte, lte, or, type SQL, sql } from 'drizzle-orm';
+import { type Expression, type SqlBool, sql } from 'kysely';
 import {
   OrgAudit,
   type OrgAuditListQuery,
   type OrgAuditPage,
   type OrgAuditRow,
 } from '../../domain/fleet/org-audit.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from './org-sqlite-session.ts';
-import { orgAuditTable } from './schema/index.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 
 function escapeLike(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
 }
 
-function auditFilter(query: OrgAuditListQuery): SQL | undefined {
-  const conditions: SQL[] = [];
+function auditFilters(query: OrgAuditListQuery): Expression<SqlBool>[] {
+  const conditions: Expression<SqlBool>[] = [];
   if (query.from !== undefined) {
-    conditions.push(gte(orgAuditTable.at, query.from));
+    conditions.push(sql<SqlBool>`at >= ${query.from}`);
   }
   if (query.to !== undefined) {
-    conditions.push(lte(orgAuditTable.at, query.to));
+    conditions.push(sql<SqlBool>`at <= ${query.to}`);
   }
   if (query.action !== undefined) {
-    conditions.push(
-      sql`${orgAuditTable.action} like ${`${escapeLike(query.action)}%`} escape '\\'`,
-    );
+    conditions.push(sql<SqlBool>`action like ${`${escapeLike(query.action)}%`} escape '\\'`);
   }
   if (query.actorKind !== undefined) {
-    conditions.push(eq(orgAuditTable.actorKind, query.actorKind));
+    conditions.push(sql<SqlBool>`actor_kind = ${query.actorKind}`);
   }
   if (query.result !== undefined) {
-    conditions.push(eq(orgAuditTable.result, query.result));
+    conditions.push(sql<SqlBool>`result = ${query.result}`);
   }
   if (query.actorId !== undefined) {
-    conditions.push(eq(orgAuditTable.actorId, query.actorId));
+    conditions.push(sql<SqlBool>`actor_id = ${query.actorId}`);
   }
   if (query.q !== undefined) {
     const pattern = `%${escapeLike(query.q.toLowerCase())}%`;
-    const match = or(
-      sql`lower(${orgAuditTable.resource}) like ${pattern} escape '\\'`,
-      sql`lower(${orgAuditTable.actorId}) like ${pattern} escape '\\'`,
-    );
-    if (match !== undefined) {
-      conditions.push(match);
-    }
+    conditions.push(sql<SqlBool>`(
+      lower(resource) like ${pattern} escape '\\'
+      or lower(actor_id) like ${pattern} escape '\\'
+    )`);
   }
-  if (conditions.length === 0) {
-    return undefined;
-  }
-  return and(...conditions);
+  return conditions;
 }
 
 @Injectable()
 export class OrgAuditAdapter extends OrgAudit {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  constructor(private readonly provider: PersistenceProvider) {
     super();
   }
 
-  append(orgId: string, row: OrgAuditRow): void {
-    withOrgSqlite(this.layout, orgId, (db) => {
-      db.insert(orgAuditTable)
-        .values({
-          id: row.id,
-          at: row.at,
-          actorKind: row.actorKind,
-          actorId: row.actorId,
-          viaNodeId: row.viaNodeId,
-          action: row.action,
-          resource: row.resource,
-          result: row.result,
-        })
-        .run();
-    });
+  async append(orgId: string, row: OrgAuditRow): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await session.kysely
+      .insertInto('org_audit')
+      .values({
+        org_id: orgId,
+        id: row.id,
+        at: row.at,
+        actor_kind: row.actorKind,
+        actor_id: row.actorId,
+        via_node_id: row.viaNodeId,
+        action: row.action,
+        resource: row.resource,
+        result: row.result,
+      })
+      .execute();
   }
 
-  list(orgId: string, query: OrgAuditListQuery): OrgAuditPage {
-    return withOrgSqlite(this.layout, orgId, (db) => {
-      const filter = auditFilter(query);
-      const rows = db
-        .select()
-        .from(orgAuditTable)
-        .where(filter)
-        .orderBy(sql`${orgAuditTable.at} DESC, ${orgAuditTable.id} DESC`)
-        .limit(query.limit)
-        .offset(query.offset)
-        .all();
-      const total =
-        db.select({ value: sql<number>`count(*)` }).from(orgAuditTable).where(filter).get()
-          ?.value ?? 0;
-      return {
-        items: rows.map((row) => ({
-          id: row.id,
-          at: row.at,
-          actorKind: row.actorKind,
-          actorId: row.actorId,
-          viaNodeId: row.viaNodeId,
-          action: row.action,
-          resource: row.resource,
-          result: row.result,
-        })),
-        total,
-      };
-    });
+  async list(orgId: string, query: OrgAuditListQuery): Promise<OrgAuditPage> {
+    const session = await this.provider.openOrg(orgId);
+    const filters = auditFilters(query);
+    let rowsQuery = session.kysely
+      .selectFrom('org_audit')
+      .select(['id', 'at', 'actor_kind', 'actor_id', 'via_node_id', 'action', 'resource', 'result'])
+      .where('org_id', '=', orgId);
+    let countQuery = session.kysely
+      .selectFrom('org_audit')
+      .select((eb) => eb.fn.countAll<number>().as('count'))
+      .where('org_id', '=', orgId);
+    for (const filter of filters) {
+      rowsQuery = rowsQuery.where(filter);
+      countQuery = countQuery.where(filter);
+    }
+    const rows = await rowsQuery
+      .orderBy('at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(query.limit)
+      .offset(query.offset)
+      .execute();
+    const count = await countQuery.executeTakeFirst();
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        at: row.at,
+        actorKind: row.actor_kind,
+        actorId: row.actor_id,
+        viaNodeId: row.via_node_id,
+        action: row.action,
+        resource: row.resource,
+        result: row.result,
+      })),
+      total: Number(count?.count ?? 0),
+    };
   }
 }

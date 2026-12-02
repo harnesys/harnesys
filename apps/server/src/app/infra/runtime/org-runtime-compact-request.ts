@@ -42,7 +42,7 @@ export async function requestThreadCompact(
   signal: AbortSignal,
   onRun?: (runId: string) => void,
 ): Promise<CompactThreadResult> {
-  if (deps.channel.hasPending(threadId)) {
+  if (await deps.channel.hasPending(threadId)) {
     return { compacted: false, reason: 'compaction-in-progress' };
   }
   const active = await deps.lifecycle.activeByThread(threadId);

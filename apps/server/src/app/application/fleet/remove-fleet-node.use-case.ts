@@ -72,10 +72,10 @@ export class RemoveFleetNodeUseCase {
     });
     await this.nodes.remove(input.orgId, input.nodeId);
     await this.keys.rotate(input.orgId);
-    this.bumpRevision(input.orgId, input.nodeId);
+    await this.bumpRevision(input.orgId, input.nodeId);
     await this.buildSnapshot.execute(input.orgId);
     this.events.emit(input.orgId);
-    this.audit.append(
+    await this.audit.append(
       input.orgId,
       orgAuditRow(new Date().toISOString(), {
         actorKind: input.principal.kind,
@@ -88,9 +88,9 @@ export class RemoveFleetNodeUseCase {
     );
   }
 
-  private bumpRevision(orgId: string, nodeId: string): void {
-    const current = this.revisions.get(orgId);
-    this.revisions.sync(orgId, `${current.contentHash}|node-removed:${nodeId}`);
+  private async bumpRevision(orgId: string, nodeId: string): Promise<void> {
+    const current = await this.revisions.get(orgId);
+    await this.revisions.sync(orgId, `${current.contentHash}|node-removed:${nodeId}`);
   }
 
   private async failPendingForNode(orgId: string, nodeId: string): Promise<void> {

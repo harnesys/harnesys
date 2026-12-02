@@ -153,7 +153,7 @@ export class CreateRepositoryWorktreeUseCase {
       type: 'SOURCE_WORKTREE_CREATE',
       operationId: input.operationId,
       sourceId: input.sourceId,
-      sourceRevision: this.revisions.get(input.orgId).revision,
+      sourceRevision: (await this.revisions.get(input.orgId)).revision,
       worktreeId: creating.id,
       branch,
       createBranch: input.createBranch === true,

@@ -4,6 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
 import { SourceWriteLeaseAdapter } from './source-write-lease.adapter.ts';
 
@@ -82,10 +85,14 @@ describe('SourceWriteLeaseAdapter', () => {
     layout.ensureOrgDir(orgId);
   });
 
-  test('acquire then second writer is denied until release', () => {
-    const adapter = new SourceWriteLeaseAdapter(layout);
+  test('acquire then second writer is denied until release', async () => {
+    const provider = new SqlitePersistenceProvider(layout);
+    const adapter = new SourceWriteLeaseAdapter(
+      provider,
+      new OrgTransactionStore(provider, new RecordingLogger()),
+    );
     const expiresAt = new Date(Date.now() + 900_000).toISOString();
-    const first = adapter.acquire({
+    const first = await adapter.acquire({
       orgId,
       sourceId: 'source-1',
       runId: 'run-a',
@@ -93,7 +100,7 @@ describe('SourceWriteLeaseAdapter', () => {
       expiresAt,
     });
     expect(first.ok).toBe(true);
-    const second = adapter.acquire({
+    const second = await adapter.acquire({
       orgId,
       sourceId: 'source-1',
       runId: 'run-b',
@@ -104,8 +111,8 @@ describe('SourceWriteLeaseAdapter', () => {
     if (!second.ok) {
       expect(second.holder.runId).toBe('run-a');
     }
-    expect(adapter.release(orgId, 'source-1', 'run-a')).toBe(true);
-    const third = adapter.acquire({
+    expect(await adapter.release(orgId, 'source-1', 'run-a')).toBe(true);
+    const third = await adapter.acquire({
       orgId,
       sourceId: 'source-1',
       runId: 'run-b',

@@ -11,7 +11,7 @@ export class InMemoryModelQuota implements ModelQuotaPort {
   private readonly state: QuotaState = emptyQuotaState();
   private seq = 0;
 
-  admit(key: string, limits: ModelRateLimits, estTokens: number): QuotaAdmission {
+  async admit(key: string, limits: ModelRateLimits, estTokens: number): Promise<QuotaAdmission> {
     this.seq += 1;
     return admitQuota(
       {
@@ -25,7 +25,7 @@ export class InMemoryModelQuota implements ModelQuotaPort {
     );
   }
 
-  settle(key: string, reservation: string, actualTokens: number | undefined): void {
+  async settle(key: string, reservation: string, actualTokens: number | undefined): Promise<void> {
     settleQuota(this.state, key, reservation, actualTokens, Date.now());
   }
 }

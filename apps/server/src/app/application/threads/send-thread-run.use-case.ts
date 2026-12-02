@@ -184,7 +184,7 @@ export class SendThreadRunUseCase {
           environment,
         },
       );
-      auditRunStart(this.audit, {
+      await auditRunStart(this.audit, {
         orgId: request.orgId,
         runId: accepted.runId,
         attribution: attributedRun(

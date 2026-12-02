@@ -1,6 +1,5 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type {
   CompactionOutcome,
   RunEventFeed,
@@ -8,15 +7,19 @@ import type {
   RunRecord,
   SessionEvent,
 } from 'harnesys';
+import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import {
   enqueueCompactionRequest,
   hasPendingCompactionRequest,
 } from '../org-sqlite/compaction-request.store.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import * as schema from '../org-sqlite/schema/index.ts';
-import { threadsTable } from '../org-sqlite/schema/index.ts';
+import type { OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
+
+const ORG_ID = 'org-1';
+const THREAD_ID = 'thread-1';
 
 const COMPLETED: CompactionOutcome = {
   compacted: true,
@@ -27,27 +30,49 @@ const COMPLETED: CompactionOutcome = {
   tokensAfter: 20,
 };
 
-function setup(): OrgSqliteDb {
+interface Harness {
+  kysely: ReturnType<typeof createBunSqliteKysely<OrgDB>>;
+  provider: PersistenceProvider;
+  transactions: OrgTransactionPort;
+}
+
+async function setup(): Promise<Harness> {
   const sqlite = new Database(':memory:');
   ensureOrgSchema((sql) => sqlite.exec(sql));
-  const db = drizzle(sqlite, { schema });
-  db.insert(threadsTable)
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  const now = new Date().toISOString();
+  await kysely
+    .insertInto('threads')
     .values({
-      id: 'thread-1',
-      orgId: 'org-1',
+      id: THREAD_ID,
+      org_id: ORG_ID,
       title: 't',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      lastReadAt: new Date().toISOString(),
+      created_at: now,
+      updated_at: now,
+      last_read_at: now,
     })
-    .run();
-  return db;
+    .execute();
+  const session: OrgSession = {
+    orgId: ORG_ID,
+    dialect: 'sqlite',
+    kysely,
+    kyselyReader: kysely,
+  };
+  const provider = {
+    dialect: 'sqlite',
+    openOrg: async () => session,
+  } as PersistenceProvider;
+  const transactions = {
+    runInTransaction: async (_orgId: string, work: () => unknown) => work(),
+    afterCommit: () => {},
+  } as OrgTransactionPort;
+  return { kysely, provider, transactions };
 }
 
 function runRecordOf(status: RunLifecycleStatus): RunRecord {
   return {
     runId: 'run-1',
-    threadId: 'thread-1',
+    threadId: THREAD_ID,
     status,
     attempt: 1,
     leaseEpoch: 1,
@@ -68,35 +93,37 @@ function pendingFeed(): Pick<RunEventFeed, 'subscribe'> {
   };
 }
 
-function seedRequest(db: OrgSqliteDb): void {
-  enqueueCompactionRequest(db, {
+async function seedRequest(harness: Harness): Promise<void> {
+  await enqueueCompactionRequest(harness.kysely, ORG_ID, {
     requestId: 'req-1',
-    threadId: 'thread-1',
+    threadId: THREAD_ID,
     targetRunId: 'run-1',
   });
 }
 
-test('settle resolves a waiting awaitOutcome and persists the outcome', async () => {
-  const db = setup();
-  seedRequest(db);
-  const channel = createCompactionChannel({
-    db,
-    lifecycle: { get: () => Promise.resolve(runRecordOf('running')) },
+function channelOf(harness: Harness, status: RunLifecycleStatus | null) {
+  return createCompactionChannel({
+    orgId: ORG_ID,
+    provider: harness.provider,
+    transactions: harness.transactions,
+    lifecycle: { get: () => Promise.resolve(status === null ? null : runRecordOf(status)) },
     feed: pendingFeed(),
   });
+}
+
+test('settle resolves a waiting awaitOutcome and persists the outcome', async () => {
+  const harness = await setup();
+  await seedRequest(harness);
+  const channel = channelOf(harness, 'running');
   const waiting = channel.awaitOutcome('req-1');
   await channel.settle('req-1', COMPLETED);
   expect(await waiting).toEqual(COMPLETED);
 });
 
 test('a run that ends unsettled yields an error outcome', async () => {
-  const db = setup();
-  seedRequest(db);
-  const channel = createCompactionChannel({
-    db,
-    lifecycle: { get: () => Promise.resolve(runRecordOf('completed')) },
-    feed: pendingFeed(),
-  });
+  const harness = await setup();
+  await seedRequest(harness);
+  const channel = channelOf(harness, 'completed');
   expect(await channel.awaitOutcome('req-1')).toEqual({
     compacted: false,
     error: 'run ended before compaction settled',
@@ -104,14 +131,10 @@ test('a run that ends unsettled yields an error outcome', async () => {
 });
 
 test('abort resolves cancelled and a pre-settled outcome is returned without waiting', async () => {
-  const db = setup();
-  seedRequest(db);
+  const harness = await setup();
+  await seedRequest(harness);
   const controller = new AbortController();
-  const channel = createCompactionChannel({
-    db,
-    lifecycle: { get: () => Promise.resolve(runRecordOf('running')) },
-    feed: pendingFeed(),
-  });
+  const channel = channelOf(harness, 'running');
   const waiting = channel.awaitOutcome('req-1', controller.signal);
   controller.abort();
   expect(await waiting).toEqual({ compacted: false, reason: 'cancelled' });
@@ -121,16 +144,12 @@ test('abort resolves cancelled and a pre-settled outcome is returned without wai
 });
 
 test('a missing run record is treated as terminal and clears the pending request', async () => {
-  const db = setup();
-  seedRequest(db);
-  const channel = createCompactionChannel({
-    db,
-    lifecycle: { get: () => Promise.resolve(null) },
-    feed: pendingFeed(),
-  });
+  const harness = await setup();
+  await seedRequest(harness);
+  const channel = channelOf(harness, null);
   expect(await channel.awaitOutcome('req-1')).toEqual({
     compacted: false,
     error: 'run ended before compaction settled',
   });
-  expect(hasPendingCompactionRequest(db, 'thread-1')).toBe(false);
+  expect(await hasPendingCompactionRequest(harness.kysely, ORG_ID, THREAD_ID)).toBe(false);
 });

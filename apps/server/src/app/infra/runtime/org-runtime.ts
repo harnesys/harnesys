@@ -10,10 +10,8 @@ import {
   type RuntimeHandle,
   type SessionHandle,
 } from 'harnesys';
-import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
 import { type ApprovalResumeSweep, createApprovalResumeSweep } from './approval-resume-sweep.ts';
-import { createAwaitSignalCheck } from './await-signal-resolvers.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
 import { wireOrgPlugins } from './org-plugin-wiring.ts';
@@ -40,20 +38,20 @@ import {
 } from './org-runtime-run-control.ts';
 import { createRunTargetResolver } from './org-runtime-run-target.ts';
 import { cancelThreadRun, retryThreadRun, sendThreadMessage } from './org-runtime-runs.ts';
-import { prepareSessionTarget } from './org-runtime-session-target.ts';
+import { createRuntimeSessionFor } from './org-runtime-session-for.ts';
+import { createOrgWaitTicker } from './org-runtime-wait.ts';
 import { orgPackInputs, wireOrgPacks } from './packs/wire-org-packs.ts';
 import { scopeOf, type TargetCache } from './prepare-org-target.ts';
 import { recoverIssueExecutionsIfPresent } from './recover-issue-executions.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
 import { recoverStaleWorktrees } from './recover-stale-worktrees.ts';
-import { SqliteRuntimeState } from './sqlite-runtime-state.adapter.ts';
-import { threadSessionKey } from './thread-session-key.ts';
+import { RuntimeStateStore } from './runtime-state.adapter.ts';
 import {
   removeThreadHistoryEvent,
   truncateThreadHistory,
   undoThreadCompaction,
 } from './truncate-thread-state.ts';
-import { countWaitingRuns, createWaitTicker, type ThreadSessionRef } from './wait-ticker.ts';
+import type { ThreadSessionRef } from './wait-ticker.ts';
 import { reconcileWorkspaces } from './workspace-target.ts';
 
 export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> {
@@ -63,7 +61,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   const eventBus = createRunEventBus({
     onPublish: createOrgEventPublisher({
       orgId: deps.orgId,
-      db: session.db,
+      kysely: session.kysely,
       threadDirOf: (threadId) => deps.layout.threadDir(deps.orgId, threadId),
       ...(deps.threadEvents === undefined ? {} : { threadEvents: deps.threadEvents }),
       ...(deps.logger === undefined ? {} : { logger: deps.logger }),
@@ -150,7 +148,13 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   const agentRunControl = createOrgRunControl(engine, runEvents, storeScope);
 
   const steering = createSteeringChannel(deps.persistence, deps.orgId);
-  const compaction = createCompactionChannel({ db: session.db, lifecycle: runLifecycle, feed });
+  const compaction = createCompactionChannel({
+    orgId: deps.orgId,
+    provider: deps.persistence,
+    transactions: deps.transactions,
+    lifecycle: runLifecycle,
+    feed,
+  });
   const resolveRunTarget = createRunTargetResolver({
     deps,
     plugin,
@@ -174,8 +178,10 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     threads: deps.threads,
     events: runEvents,
     lifecycle: runLifecycle,
-    stateFactory: (threadId, runId) => new SqliteRuntimeState(threadId, runId, session.db),
+    stateFactory: (threadId, runId) =>
+      new RuntimeStateStore(deps.orgId, threadId, runId, { kysely: session.kysely }),
   });
+  let sessionFor!: (threadId: string, agentId: string) => Promise<SessionHandle>;
   const resumeSweep: ApprovalResumeSweep | undefined =
     deps.approvals && deps.claims && deps.commands
       ? createApprovalResumeSweep({
@@ -196,10 +202,13 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     instanceId,
     withScope: (target, execute) => runInHostToolScope(scopeOf(deps.orgId, target), execute),
     targets: {
-      resolve: (threadId, runId) =>
-        branchSeed
-          .seededRunState(threadId, runId ?? null)
-          .then((state) => resolveRunTarget(threadId, state, { runId })),
+      resolve: async (threadId, runId) => {
+        if (runId !== undefined) {
+          await runEvents.latestSeq(runId);
+        }
+        const state = await branchSeed.seededRunState(threadId, runId ?? null);
+        return resolveRunTarget(threadId, state, runId === undefined ? {} : { runId });
+      },
     },
     onComplete: (record) =>
       drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), record.threadId),
@@ -231,39 +240,11 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     logger: CONSOLE_LOGGER,
   });
 
-  async function sessionFor(threadId: string, agentId: string): Promise<SessionHandle> {
-    const key = threadSessionKey(threadId, agentId);
-    const existing = threadSessions.get(key);
-    if (existing?.handle) {
-      return existing.handle;
-    }
-    const prepared = await prepareSessionTarget(deps, threadId, agentId, targetCache);
-    if (!prepared) {
-      throw new ThreadNotFoundException(threadId);
-    }
-    const state = await branchSeed.seededThreadState(threadId, agentId);
-    const handle = Promise.resolve(
-      runtime.session(prepared.agentDef, {
-        state,
-        permissions: prepared.permissions,
-        paths: prepared.paths,
-      }),
-    );
-    threadSessions.set(key, { state, handle });
-    return handle;
-  }
+  sessionFor = createRuntimeSessionFor(deps, runtime, branchSeed, targetCache, threadSessions);
 
-  const waitTicker = createWaitTicker({
-    lifecycle: runLifecycle,
-    events: runEvents,
-    kick: () => claimer?.kick(),
-    isAwaitSettled: createAwaitSignalCheck(deps.orgId, {
-      issueExecutions: deps.issueExecutions,
-      signals: deps.signals?.store,
-    }),
-    countWaitingTimers: () => countWaitingRuns(session.sqlite),
-    releaseGate: () => deps.waitGate?.release(deps.orgId),
-  });
+  const waitTicker = createOrgWaitTicker(deps, session, runLifecycle, runEvents, () =>
+    claimer?.kick(),
+  );
 
   const runControl = {
     lifecycle: runLifecycle,

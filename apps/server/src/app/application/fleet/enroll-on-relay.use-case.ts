@@ -70,7 +70,7 @@ export class EnrollOnRelayUseCase {
     });
     this.invites.markUsed(input.orgId, invite.id, now);
     const ticketKey = await this.keys.ensure(input.orgId);
-    this.audit.append(
+    await this.audit.append(
       input.orgId,
       orgAuditRow(now, {
         actorKind: 'public',

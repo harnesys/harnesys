@@ -28,6 +28,7 @@ import { ensureOrgSchema } from './org-sql-ensure.ts';
 import { migrateBoardStatusesOrgId } from './org-sql-issue-migrations.ts';
 import { migrateLlmModelsOrgId } from './org-sql-llm.ts';
 import { migrateRunPathOrgId } from './org-sql-run-org.ts';
+import { migrateRuntimeAuxOrgId } from './org-sql-runtime-aux.ts';
 import { migrateSecretsOrgId } from './org-sql-secrets.ts';
 import { migrateThreadLogDeletionsOrgId } from './org-sql-thread-log-deletions.ts';
 import { migrateThreadMessageQueueOrgId } from './org-sql-thread-message-queue.ts';
@@ -80,6 +81,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): voi
   migrateThreadLogDeletionsOrgId(exec, all, orgId);
   migrateThreadMessageQueueOrgId(exec, all, orgId);
   migrateThreadPeripheralsOrgId(exec, all, orgId);
+  migrateRuntimeAuxOrgId(exec, all, orgId);
   ensureOrgSchema(exec, all);
   migrateBoardStatusesOrgId(exec, all);
   migrateUsageOrgId(exec, all, orgId);

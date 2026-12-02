@@ -223,7 +223,7 @@ export class HostDispatcher {
         resource: `${target.addonId}/${method}`,
         result: outcome,
       };
-      this.audit.append(target.orgId, row);
+      void this.audit.append(target.orgId, row).catch(() => {});
     }
   }
 

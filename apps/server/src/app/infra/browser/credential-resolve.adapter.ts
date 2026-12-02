@@ -175,16 +175,18 @@ export class LocalCredentialResolveAdapter extends CredentialResolvePort {
     result: 'ok' | 'denied',
     action: string,
   ): void {
-    this.audit.append(orgId, {
-      id: crypto.randomUUID(),
-      at: new Date().toISOString(),
-      actorKind: 'system',
-      actorId: `browser-credential:${credentialId}`,
-      viaNodeId: null,
-      action: `browser.${action}`,
-      resource: credentialId,
-      result,
-    });
+    void this.audit
+      .append(orgId, {
+        id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        actorKind: 'system',
+        actorId: `browser-credential:${credentialId}`,
+        viaNodeId: null,
+        action: `browser.${action}`,
+        resource: credentialId,
+        result,
+      })
+      .catch(() => {});
   }
 }
 

@@ -88,7 +88,7 @@ export class SendThreadMessageUseCase {
     if (drained.status !== 'delivered') {
       return { status: 'stored', reason: 'deferred', threadId: thread.id, threadSeq };
     }
-    auditRunStart(this.audit, {
+    await auditRunStart(this.audit, {
       orgId: request.orgId,
       runId: drained.runId,
       attribution: attributedRun(request.attribution, null),

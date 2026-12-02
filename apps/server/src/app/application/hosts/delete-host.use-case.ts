@@ -65,7 +65,7 @@ export class DeleteHostUseCase {
     this.connections.remove(input.orgId, input.hostId);
     this.jobs.removeForHost(input.orgId, input.hostId);
     this.events.emitHostsChanged(input.orgId);
-    this.audit.append(
+    await this.audit.append(
       input.orgId,
       orgAuditRow(new Date().toISOString(), {
         actorKind: input.principal.kind,

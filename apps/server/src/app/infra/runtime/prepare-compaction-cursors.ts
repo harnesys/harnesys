@@ -1,7 +1,8 @@
-import { and, eq } from 'drizzle-orm';
 import type { PendingSessionEvent } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runEventsTable } from '../org-sqlite/schema/index.ts';
+import { type Kysely, type Transaction } from 'kysely';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 type CursorCompaction = Extract<PendingSessionEvent, { type: 'compaction' }>;
 
@@ -15,20 +16,29 @@ function needsThreadCursor(event: PendingSessionEvent): event is CursorCompactio
 }
 
 export function createCompactionCursorPreparer() {
-  return function prepareCompactionCursors(
-    tx: OrgSqliteDb,
+  return async function prepareCompactionCursors(
+    executor: OrgExecutor,
+    orgId: string,
     _runId: string,
     _threadId: string,
     events: PendingSessionEvent[],
-  ): PendingSessionEvent[] {
+  ): Promise<PendingSessionEvent[]> {
     if (!events.some(needsThreadCursor)) {
       return events;
     }
-    return events.map((event) => stampThreadCursor(tx, event));
+    const prepared: PendingSessionEvent[] = [];
+    for (const event of events) {
+      prepared.push(await stampThreadCursor(executor, orgId, event));
+    }
+    return prepared;
   };
 }
 
-function stampThreadCursor(tx: OrgSqliteDb, event: PendingSessionEvent): PendingSessionEvent {
+async function stampThreadCursor(
+  executor: OrgExecutor,
+  orgId: string,
+  event: PendingSessionEvent,
+): Promise<PendingSessionEvent> {
   if (!needsThreadCursor(event)) {
     return event;
   }
@@ -36,13 +46,15 @@ function stampThreadCursor(tx: OrgSqliteDb, event: PendingSessionEvent): Pending
     runId: event.coveredUntilRunId as string,
     seq: event.coveredUntilSeq as number,
   };
-  const row = tx
-    .select({ threadSeq: runEventsTable.threadSeq })
-    .from(runEventsTable)
-    .where(and(eq(runEventsTable.runId, boundary.runId), eq(runEventsTable.seq, boundary.seq)))
-    .get();
+  const row = await executor
+    .selectFrom('run_events')
+    .select('thread_seq')
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', boundary.runId)
+    .where('seq', '=', boundary.seq)
+    .executeTakeFirst();
   if (!row) {
     return { ...event, durable: false, unresolvedReason: 'boundary-not-persisted' };
   }
-  return { ...event, coveredUntilThreadSeq: row.threadSeq };
+  return { ...event, coveredUntilThreadSeq: row.thread_seq };
 }

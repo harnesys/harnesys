@@ -87,7 +87,7 @@ export class BuildOrgExecutionSnapshotUseCase {
         webSearch: settings.webSearch,
       },
     });
-    const { revision, bumped } = this.revisions.sync(orgId, contentHash);
+    const { revision, bumped } = await this.revisions.sync(orgId, contentHash);
     const snapshot = OrgExecutionSnapshotSchema.parse({
       schemaVersion: 1,
       revision,

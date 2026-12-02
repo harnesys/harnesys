@@ -71,17 +71,19 @@ export class ProvisionFleetNodeUseCase {
       onSettled: (settled) => this.settle(input, settled),
     });
     this.events.emitHostsChanged(input.orgId);
-    this.audit.append(
-      input.orgId,
-      orgAuditRow(new Date().toISOString(), {
-        actorKind: input.principal.kind,
-        actorId: actorIdOf(input.principal),
-        viaNodeId: null,
-        action: 'host.provision.started',
-        resource: input.hostId,
-        result: 'ok',
-      }),
-    );
+    void this.audit
+      .append(
+        input.orgId,
+        orgAuditRow(new Date().toISOString(), {
+          actorKind: input.principal.kind,
+          actorId: actorIdOf(input.principal),
+          viaNodeId: null,
+          action: 'host.provision.started',
+          resource: input.hostId,
+          result: 'ok',
+        }),
+      )
+      .catch(() => {});
     return job;
   }
 
@@ -131,17 +133,19 @@ export class ProvisionFleetNodeUseCase {
 
   private settle(input: ProvisionFleetNodeInput, job: HostJob): void {
     this.events.emitHostsChanged(input.orgId);
-    this.audit.append(
-      input.orgId,
-      orgAuditRow(new Date().toISOString(), {
-        actorKind: input.principal.kind,
-        actorId: actorIdOf(input.principal),
-        viaNodeId: null,
-        action: job.state === 'succeeded' ? 'host.provision.succeeded' : 'host.provision.failed',
-        resource: input.hostId,
-        result: job.state === 'succeeded' ? 'ok' : 'failed',
-      }),
-    );
+    void this.audit
+      .append(
+        input.orgId,
+        orgAuditRow(new Date().toISOString(), {
+          actorKind: input.principal.kind,
+          actorId: actorIdOf(input.principal),
+          viaNodeId: null,
+          action: job.state === 'succeeded' ? 'host.provision.succeeded' : 'host.provision.failed',
+          resource: input.hostId,
+          result: job.state === 'succeeded' ? 'ok' : 'failed',
+        }),
+      )
+      .catch(() => {});
   }
 }
 

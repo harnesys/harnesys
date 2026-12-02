@@ -5,7 +5,6 @@ import {
   currentTransactionScope,
   exitTransactionScope,
 } from '../../domain/persistence/transaction-context.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { requireTransactionScope } from '../persistence/transaction/active-org-transaction.ts';
 import { type RunStoreSession, requireRunTransactionExecutor } from './run-append-context.ts';
 import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
@@ -308,12 +307,10 @@ export class RunEventGroupCommit {
   }
 
   private writeDeps(): {
-    db?: OrgSqliteDb;
     prepare?: RunEventPreparer;
     observe?: RunEventObserver;
   } {
     return {
-      ...(this.deps.session.db === undefined ? {} : { db: this.deps.session.db }),
       ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
       ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
     };

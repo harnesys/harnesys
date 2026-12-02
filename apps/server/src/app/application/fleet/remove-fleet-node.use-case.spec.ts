@@ -239,10 +239,10 @@ class FakeKeys extends TicketKeyStore {
 
 class FakeAudit extends OrgAudit {
   rows: Array<{ orgId: string; row: OrgAuditRow }> = [];
-  append(orgId: string, row: OrgAuditRow): void {
+  async append(orgId: string, row: OrgAuditRow): Promise<void> {
     this.rows.push({ orgId, row });
   }
-  list(): OrgAuditPage {
+  async list(): Promise<OrgAuditPage> {
     return { items: [], total: 0 };
   }
 }
@@ -250,10 +250,10 @@ class FakeAudit extends OrgAudit {
 class FakeRevisions extends OrgConfigRevisionPort {
   private revision = 1;
   private contentHash = 'hash';
-  get(): { revision: number; contentHash: string } {
+  async get(): Promise<{ revision: number; contentHash: string }> {
     return { revision: this.revision, contentHash: this.contentHash };
   }
-  sync(_orgId: string, contentHash: string): { revision: number; bumped: boolean } {
+  async sync(_orgId: string, contentHash: string): Promise<{ revision: number; bumped: boolean }> {
     if (contentHash === this.contentHash) {
       return { revision: this.revision, bumped: false };
     }

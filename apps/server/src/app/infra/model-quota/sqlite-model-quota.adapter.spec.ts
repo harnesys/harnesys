@@ -39,17 +39,17 @@ describe('SqliteModelQuotaFactory teardown', () => {
     const factory = new SqliteModelQuotaFactory(layout);
     const quota = factory.forOrg(ORG_ID);
 
-    expect(quota.admit('model-1', { rpm: 10 }, 5).granted).toBe(true);
+    expect((await quota.admit('model-1', { rpm: 10 }, 5)).granted).toBe(true);
     expect(factory.forOrg(ORG_ID)).toBe(quota);
 
     await teardownOrgSqlite(layout, ORG_ID, () => {
       rmSync(layout.orgDir(ORG_ID), { recursive: true, force: true });
     });
 
-    expect(() => quota.admit('model-1', { rpm: 10 }, 5)).toThrow();
+    await expect(quota.admit('model-1', { rpm: 10 }, 5)).rejects.toThrow();
     const fresh = factory.forOrg(ORG_ID);
     expect(fresh).not.toBe(quota);
-    expect(fresh.admit('model-2', { rpm: 10 }, 5).granted).toBe(true);
+    expect((await fresh.admit('model-2', { rpm: 10 }, 5)).granted).toBe(true);
     const rows = openOrgSqlite(layout, ORG_ID)
       .sqlite.query('SELECT model_key FROM model_quota_windows ORDER BY model_key')
       .all() as Array<{ model_key: string }>;

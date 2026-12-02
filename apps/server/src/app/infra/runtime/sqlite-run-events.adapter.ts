@@ -126,7 +126,6 @@ export class SqliteRunEventStore implements RunEventStore {
       { runId, threadId, events },
       meta,
       {
-        ...(this.deps.session.db === undefined ? {} : { db: this.deps.session.db }),
         ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
         ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
       },

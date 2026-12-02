@@ -1,5 +1,4 @@
 import type { Transaction } from 'kysely';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
 import { metaOf, preflightRuns, type RunPreflightRow } from './run-events-group-preflight.ts';
@@ -16,7 +15,6 @@ export interface SequentialWriteDeps {
   orgId: string;
   cachedSeq: (runId: string) => number | undefined;
   bumpSeq: (runId: string, seq: number) => void;
-  db?: OrgSqliteDb;
   prepare?: RunEventPreparer;
   observe?: RunEventObserver;
 }
@@ -58,7 +56,6 @@ export async function writeSequentialOps(
       state,
       savepoint: `${input.savepointPrefix}_${index}`,
       deps: {
-        ...(deps.db === undefined ? {} : { db: deps.db }),
         ...(deps.prepare === undefined ? {} : { prepare: deps.prepare }),
         ...(deps.observe === undefined ? {} : { observe: deps.observe }),
       },

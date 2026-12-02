@@ -1,21 +1,21 @@
-import { eq } from 'drizzle-orm';
 import type { SessionEvent } from 'harnesys';
+import type { Kysely } from 'kysely';
 import type { ThreadRunEvent } from '../../domain/thread/thread-events.port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { runsTable, threadsTable } from '../org-sqlite/schema/index.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
 
-export function observeThreadErrors(
-  tx: OrgSqliteDb,
+export async function observeThreadErrors(
+  executor: Kysely<OrgDB>,
+  orgId: string,
   threadId: string,
   runId: string,
   events: SessionEvent[],
-): ThreadRunEvent[] {
-  if (isChildRun(tx, runId)) {
+): Promise<ThreadRunEvent[]> {
+  if (await isChildRun(executor, orgId, runId)) {
     return [];
   }
   const observed: ThreadRunEvent[] = [];
   for (const event of events) {
-    const threadEvent = observeThreadEvent(tx, threadId, runId, event);
+    const threadEvent = await observeThreadEvent(executor, orgId, threadId, runId, event);
     if (threadEvent !== null) {
       observed.push(threadEvent);
     }
@@ -23,25 +23,27 @@ export function observeThreadErrors(
   return observed;
 }
 
-function isChildRun(tx: OrgSqliteDb, runId: string): boolean {
-  const row = tx
-    .select({ parentRunId: runsTable.parentRunId })
-    .from(runsTable)
-    .where(eq(runsTable.runId, runId))
-    .get();
-  return row?.parentRunId != null;
+async function isChildRun(executor: Kysely<OrgDB>, orgId: string, runId: string): Promise<boolean> {
+  const row = await executor
+    .selectFrom('runs')
+    .select('parent_run_id')
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .executeTakeFirst();
+  return row?.parent_run_id != null;
 }
 
-function observeThreadEvent(
-  tx: OrgSqliteDb,
+async function observeThreadEvent(
+  executor: Kysely<OrgDB>,
+  orgId: string,
   threadId: string,
   runId: string,
   event: SessionEvent,
-): ThreadRunEvent | null {
+): Promise<ThreadRunEvent | null> {
   if (event.type === 'run.failed') {
     const message = readMessage(event);
     const at = new Date().toISOString();
-    writeLastError(tx, threadId, { runId, message, at });
+    await writeLastError(executor, orgId, threadId, { runId, message, at });
     return { type: 'failed', threadId, runId, message, at };
   }
   if (event.type === 'run.completed' || event.type === 'run.cancelled' || event.type === 'done') {
@@ -57,7 +59,7 @@ function observeThreadEvent(
     };
   }
   if (event.type === 'run.started') {
-    clearLastError(tx, threadId);
+    await clearLastError(executor, orgId, threadId);
     return { type: 'cleared', threadId, runId };
   }
   return null;
@@ -74,33 +76,42 @@ function readMessage(event: SessionEvent): string {
   return typeof message === 'string' && message ? message : 'run failed';
 }
 
-function writeLastError(
-  tx: OrgSqliteDb,
+async function writeLastError(
+  executor: Kysely<OrgDB>,
+  orgId: string,
   threadId: string,
   lastError: { runId: string; message: string; at: string },
-): void {
-  const row = tx
-    .select({ metadata: threadsTable.metadata })
-    .from(threadsTable)
-    .where(eq(threadsTable.id, threadId))
-    .get() as ThreadMetadataRow | undefined;
+): Promise<void> {
+  const row = await executor
+    .selectFrom('threads')
+    .select('metadata')
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .executeTakeFirst();
   if (!row) {
     return;
   }
   const metadata = parseMetadata(row.metadata);
   metadata.lastError = lastError;
-  tx.update(threadsTable)
+  await executor
+    .updateTable('threads')
     .set({ metadata: JSON.stringify(metadata) })
-    .where(eq(threadsTable.id, threadId))
-    .run();
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .execute();
 }
 
-function clearLastError(tx: OrgSqliteDb, threadId: string): void {
-  const row = tx
-    .select({ metadata: threadsTable.metadata })
-    .from(threadsTable)
-    .where(eq(threadsTable.id, threadId))
-    .get() as ThreadMetadataRow | undefined;
+async function clearLastError(
+  executor: Kysely<OrgDB>,
+  orgId: string,
+  threadId: string,
+): Promise<void> {
+  const row = await executor
+    .selectFrom('threads')
+    .select('metadata')
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .executeTakeFirst();
   if (!row) {
     return;
   }
@@ -109,14 +120,12 @@ function clearLastError(tx: OrgSqliteDb, threadId: string): void {
     return;
   }
   delete metadata.lastError;
-  tx.update(threadsTable)
+  await executor
+    .updateTable('threads')
     .set({ metadata: JSON.stringify(metadata) })
-    .where(eq(threadsTable.id, threadId))
-    .run();
-}
-
-interface ThreadMetadataRow {
-  metadata: string;
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .execute();
 }
 
 function parseMetadata(raw: string): Record<string, unknown> {

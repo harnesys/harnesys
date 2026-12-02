@@ -58,7 +58,7 @@ test('the runtime opens its org session through the persistence provider', async
   }
 });
 
-test('a non-sqlite provider session is rejected before the runtime opens', async () => {
+test('a postgres provider session opens without sqlite or a legacy db handle', async () => {
   const { store, close } = sqliteSession(ORG_ID);
   const provider = new ProbeProvider({
     orgId: ORG_ID,
@@ -67,9 +67,10 @@ test('a non-sqlite provider session is rejected before the runtime opens', async
     kyselyReader: store.kyselyReader,
   });
   try {
-    await expect(openRunStoreSession(provider, ORG_ID)).rejects.toThrow(
-      'org runtime requires a sqlite session',
-    );
+    const session = await openRunStoreSession(provider, ORG_ID);
+    expect(session.kysely).toBe(store.kysely);
+    expect(session.sqlite).toBeUndefined();
+    expect(session.db).toBeUndefined();
   } finally {
     close();
   }

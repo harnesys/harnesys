@@ -15,8 +15,8 @@ import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { wireOrgPlugins } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPacks } from '../runtime/packs/wire-org-packs.ts';
+import { RuntimeStateStore } from '../runtime/runtime-state.adapter.ts';
 import { providerApiKeySecretNames } from '../runtime/secret-resolver.adapter.ts';
-import { SqliteRuntimeState } from '../runtime/sqlite-runtime-state.adapter.ts';
 import { createFleetSecretResolver } from './fleet-secret-resolver.ts';
 import { rejectPlacedRun } from './reject-placed-run.ts';
 import { createPlacedRunStack } from './work-executor.claimer.ts';
@@ -173,7 +173,9 @@ async function runPlaced(
     return;
   }
   const skills = await runSkillsOf(deps, plugin, orgId, prepared);
-  const state = new SqliteRuntimeState(envelope.threadId, envelope.runId, orgSession.db);
+  const state = new RuntimeStateStore(orgId, envelope.threadId, envelope.runId, {
+    kysely: orgSession.kysely,
+  });
   const { claimer, engine, runtime } = await createPlacedRunStack({
     deps,
     orgId,

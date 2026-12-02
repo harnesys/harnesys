@@ -4,6 +4,7 @@ import { runsTable } from './runs.ts';
 export const runSnapshotsTable = sqliteTable(
   'run_snapshots',
   {
+    orgId: text('org_id').notNull().default(''),
     runId: text('run_id')
       .primaryKey()
       .references(() => runsTable.runId, { onDelete: 'cascade' }),

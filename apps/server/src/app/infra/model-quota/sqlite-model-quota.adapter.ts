@@ -46,7 +46,7 @@ export class SqliteModelQuota implements ModelQuotaPort {
     this.sqlite = openOrgSqlite(layout, orgId).sqlite;
   }
 
-  admit(key: string, limits: ModelRateLimits, estTokens: number): QuotaAdmission {
+  async admit(key: string, limits: ModelRateLimits, estTokens: number): Promise<QuotaAdmission> {
     this.ensureLoaded(key);
     this.seq += 1;
     const admission = admitQuota(
@@ -63,7 +63,7 @@ export class SqliteModelQuota implements ModelQuotaPort {
     return admission;
   }
 
-  settle(key: string, reservation: string, actualTokens: number | undefined): void {
+  async settle(key: string, reservation: string, actualTokens: number | undefined): Promise<void> {
     this.ensureLoaded(key);
     settleQuota(this.state, key, reservation, actualTokens, Date.now());
     this.persistKey(key);

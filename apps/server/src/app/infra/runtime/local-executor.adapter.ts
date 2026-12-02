@@ -72,6 +72,7 @@ import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { browserLoginDepsOf, engineSnapshotDepsOf } from './browser-login-runtime.deps.ts';
 import { sendInputOf } from './local-executor-send.ts';
+import { streamRunEvents } from './local-executor-stream.ts';
 import { ModelCatalog } from './model-catalog.ts';
 import { openOrgRuntime } from './org-runtime.ts';
 import type { OrgRuntime } from './org-runtime.types.ts';
@@ -166,6 +167,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       recordLoginResult: this.recordLoginResult,
     });
     const engineSnapshotDeps = engineSnapshotDepsOf(this.browserHost);
+    const sqliteDomains = this.persistence.dialect === 'sqlite';
     const vaultLookup = (key: string) => this.secrets.get(orgId, key);
     const pending = openOrgRuntime({
       orgId,
@@ -217,18 +219,22 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       terminalSessions: this.terminalSessions,
       hostConnections: this.hostConnections,
       sshMaster: this.sshMaster,
-      triggerInstances: this.triggerInstances,
+      ...(sqliteDomains ? { triggerInstances: this.triggerInstances } : {}),
       triggerScripts: this.triggerScripts,
-      automations: this.automations,
-      knowledge: {
-        search: this.knowledgeSearch,
-        store: this.knowledgeStore,
-        sources: this.sources,
-      },
+      ...(sqliteDomains ? { automations: this.automations } : {}),
+      ...(sqliteDomains
+        ? {
+            knowledge: {
+              search: this.knowledgeSearch,
+              store: this.knowledgeStore,
+              sources: this.sources,
+            },
+          }
+        : {}),
       waitGate: this.waitGate,
       issueExecutions: this.issueExecutions,
       issueEvents: this.issueEvents,
-      ...packToolsDeps(this),
+      ...packToolsDeps(this, { sqliteDomains }),
       ...(this.lsp ? { lsp: this.lsp } : {}),
       transactions: this.transactions,
       persistence: this.persistence,
@@ -324,7 +330,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   }
 
   async countWaitingTimers(orgId: string): Promise<number> {
-    return countWaitingTimersOf(this.layout, orgId);
+    return countWaitingTimersOf(this.persistence, orgId);
   }
 
   async stream(
@@ -332,19 +338,12 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     runId: string,
     fromSeq?: number,
   ): Promise<AsyncIterable<SessionEvent>> {
-    const rt = await this.ensure(orgId);
-    const rec = await rt.lifecycle.get(runId);
-    if (!rec && !(await rt.events.hasRun(runId))) {
-      throw new RunNotFoundException(runId);
-    }
-    return rt.stream(runId, fromSeq ?? 0);
+    return streamRunEvents((id) => this.ensure(id), orgId, runId, fromSeq);
   }
 
   async listMcpServers(orgId: string): Promise<McpServerInfo[]> {
     return (await this.ensure(orgId)).listMcpServers();
   }
 
-  async invalidateRuntime(orgId: string): Promise<void> {
-    await releaseRuntime(this.runtimes, orgId);
-  }
+  invalidateRuntime = (orgId: string): Promise<void> => releaseRuntime(this.runtimes, orgId);
 }

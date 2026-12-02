@@ -1,8 +1,9 @@
-import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { CompactionOutcome, CompactionRequest } from 'harnesys';
 import { RUN_NON_TERMINAL } from 'harnesys';
-import type { OrgSqliteDb } from './org-sqlite-session.ts';
-import { compactionRequestsTable, runsTable } from './schema/index.ts';
+import { type Kysely, type Transaction } from 'kysely';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 export type CompactionRequestStatus = 'pending' | 'consumed' | 'settled' | 'withdrawn';
 
@@ -15,136 +16,150 @@ export interface CompactionRequestRecord {
   settledAt: string | null;
 }
 
-export function enqueueCompactionRequest(db: OrgSqliteDb, request: CompactionRequest): void {
-  db.insert(compactionRequestsTable)
+export async function enqueueCompactionRequest(
+  executor: OrgExecutor,
+  orgId: string,
+  request: CompactionRequest,
+): Promise<void> {
+  await executor
+    .insertInto('compaction_requests')
     .values({
-      requestId: request.requestId,
-      threadId: request.threadId,
-      targetRunId: request.targetRunId,
+      org_id: orgId,
+      request_id: request.requestId,
+      thread_id: request.threadId,
+      target_run_id: request.targetRunId,
       status: 'pending',
-      queuedAt: new Date().toISOString(),
+      queued_at: new Date().toISOString(),
     })
-    .onConflictDoNothing()
-    .run();
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
 }
 
-export function takePendingCompactionRequest(
-  db: OrgSqliteDb,
+export async function takePendingCompactionRequest(
+  executor: OrgExecutor,
+  orgId: string,
   threadId: string,
   runId: string,
-): CompactionRequest | null {
-  const head = sql`(SELECT ${compactionRequestsTable.requestId} FROM ${compactionRequestsTable}
-    WHERE ${compactionRequestsTable.threadId} = ${threadId}
-      AND ${compactionRequestsTable.targetRunId} = ${runId}
-      AND ${compactionRequestsTable.status} = 'pending'
-    ORDER BY ${compactionRequestsTable.queuedAt} LIMIT 1)`;
-  const row = db
-    .update(compactionRequestsTable)
+): Promise<CompactionRequest | null> {
+  const head = executor
+    .selectFrom('compaction_requests')
+    .select('request_id')
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('target_run_id', '=', runId)
+    .where('status', '=', 'pending')
+    .orderBy('queued_at')
+    .limit(1);
+  const row = await executor
+    .updateTable('compaction_requests')
     .set({ status: 'consumed' })
-    .where(eq(compactionRequestsTable.requestId, head))
-    .returning({
-      requestId: compactionRequestsTable.requestId,
-      threadId: compactionRequestsTable.threadId,
-      targetRunId: compactionRequestsTable.targetRunId,
-    })
-    .get();
-  return row ?? null;
+    .where('org_id', '=', orgId)
+    .where('request_id', 'in', head)
+    .returning(['request_id', 'thread_id', 'target_run_id'])
+    .executeTakeFirst();
+  return row === undefined
+    ? null
+    : { requestId: row.request_id, threadId: row.thread_id, targetRunId: row.target_run_id };
 }
 
-export function settleCompactionRequest(
-  db: OrgSqliteDb,
+export async function settleCompactionRequest(
+  executor: OrgExecutor,
+  orgId: string,
   requestId: string,
   outcome: CompactionOutcome,
-): void {
-  db.update(compactionRequestsTable)
+): Promise<void> {
+  await executor
+    .updateTable('compaction_requests')
     .set({
       status: 'settled',
-      outcomeJson: JSON.stringify(outcome),
-      settledAt: new Date().toISOString(),
+      outcome_json: JSON.stringify(outcome),
+      settled_at: new Date().toISOString(),
     })
-    .where(
-      and(
-        eq(compactionRequestsTable.requestId, requestId),
-        inArray(compactionRequestsTable.status, ['pending', 'consumed']),
-      ),
-    )
-    .run();
+    .where('org_id', '=', orgId)
+    .where('request_id', '=', requestId)
+    .where('status', 'in', ['pending', 'consumed'])
+    .execute();
 }
 
-export function readCompactionOutcome(
-  db: OrgSqliteDb,
+export async function readCompactionOutcome(
+  executor: OrgExecutor,
+  orgId: string,
   requestId: string,
-): CompactionOutcome | null {
-  const row = db
-    .select({ outcomeJson: compactionRequestsTable.outcomeJson })
-    .from(compactionRequestsTable)
-    .where(
-      and(
-        eq(compactionRequestsTable.requestId, requestId),
-        eq(compactionRequestsTable.status, 'settled'),
-      ),
-    )
-    .get();
-  if (!row?.outcomeJson) {
+): Promise<CompactionOutcome | null> {
+  const row = await executor
+    .selectFrom('compaction_requests')
+    .select('outcome_json')
+    .where('org_id', '=', orgId)
+    .where('request_id', '=', requestId)
+    .where('status', '=', 'settled')
+    .executeTakeFirst();
+  if (!row?.outcome_json) {
     return null;
   }
   try {
-    return JSON.parse(row.outcomeJson) as CompactionOutcome;
+    return JSON.parse(row.outcome_json) as CompactionOutcome;
   } catch {
     return null;
   }
 }
 
-export function readCompactionRequest(
-  db: OrgSqliteDb,
+export async function readCompactionRequest(
+  executor: OrgExecutor,
+  orgId: string,
   requestId: string,
-): CompactionRequestRecord | null {
-  const row = db
-    .select()
-    .from(compactionRequestsTable)
-    .where(eq(compactionRequestsTable.requestId, requestId))
-    .get();
+): Promise<CompactionRequestRecord | null> {
+  const row = await executor
+    .selectFrom('compaction_requests')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('request_id', '=', requestId)
+    .executeTakeFirst();
   if (!row) {
     return null;
   }
   return {
-    requestId: row.requestId,
-    threadId: row.threadId,
-    targetRunId: row.targetRunId,
+    requestId: row.request_id,
+    threadId: row.thread_id,
+    targetRunId: row.target_run_id,
     status: row.status as CompactionRequestStatus,
-    queuedAt: row.queuedAt,
-    settledAt: row.settledAt,
+    queuedAt: row.queued_at,
+    settledAt: row.settled_at,
   };
 }
 
-export function withdrawCompactionRequest(db: OrgSqliteDb, requestId: string): void {
-  db.update(compactionRequestsTable)
-    .set({ status: 'withdrawn', settledAt: new Date().toISOString() })
-    .where(
-      and(
-        eq(compactionRequestsTable.requestId, requestId),
-        eq(compactionRequestsTable.status, 'pending'),
-      ),
-    )
-    .run();
+export async function withdrawCompactionRequest(
+  executor: OrgExecutor,
+  orgId: string,
+  requestId: string,
+): Promise<void> {
+  await executor
+    .updateTable('compaction_requests')
+    .set({ status: 'withdrawn', settled_at: new Date().toISOString() })
+    .where('org_id', '=', orgId)
+    .where('request_id', '=', requestId)
+    .where('status', '=', 'pending')
+    .execute();
 }
 
-export function hasPendingCompactionRequest(db: OrgSqliteDb, threadId: string): boolean {
-  const terminalRuns = db
-    .select({ runId: runsTable.runId })
-    .from(runsTable)
-    .where(notInArray(runsTable.status, [...RUN_NON_TERMINAL]));
-  const row = db
-    .select({ requestId: compactionRequestsTable.requestId })
-    .from(compactionRequestsTable)
-    .where(
-      and(
-        eq(compactionRequestsTable.threadId, threadId),
-        eq(compactionRequestsTable.status, 'pending'),
-        notInArray(compactionRequestsTable.targetRunId, terminalRuns),
-      ),
+export async function hasPendingCompactionRequest(
+  executor: OrgExecutor,
+  orgId: string,
+  threadId: string,
+): Promise<boolean> {
+  const row = await executor
+    .selectFrom('compaction_requests')
+    .select('request_id')
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('status', '=', 'pending')
+    .where('target_run_id', 'not in', (eb) =>
+      eb
+        .selectFrom('runs')
+        .select('run_id')
+        .where('org_id', '=', orgId)
+        .where('status', 'not in', [...RUN_NON_TERMINAL]),
     )
     .limit(1)
-    .get();
+    .executeTakeFirst();
   return row !== undefined;
 }

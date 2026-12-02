@@ -29,7 +29,7 @@ export function createAwaitSignalCheck(orgId: string, deps: AwaitSignalDeps): Aw
         return resolver.isSettled(orgId, wakeKey);
       }
     }
-    return deps.signals?.isFired(orgId, wakeKey) ?? false;
+    return deps.signals === undefined ? false : deps.signals.isFired(orgId, wakeKey);
   };
 }
 

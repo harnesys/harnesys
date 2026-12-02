@@ -131,7 +131,7 @@ export interface WiredOrgPacks {
 
 export function orgPackInputs(
   deps: OrgRuntimeDeps,
-  db: OrgSqliteDb,
+  db: OrgSqliteDb | undefined,
   engineSnapshot?: HostEngineEntry[],
   events?: RunEventStore,
 ): WireOrgPacksDeps {
@@ -154,7 +154,7 @@ export function orgPackInputs(
     sourceLocation: deps.sourceLocation,
     machineConfig: deps.machineConfig,
     planEvents: deps.planEvents,
-    memoryDb: db,
+    ...(db === undefined ? {} : { memoryDb: db }),
     ...optionalInputs(deps),
     createAgent: agentCatalogCreate({
       orgId: deps.orgId,

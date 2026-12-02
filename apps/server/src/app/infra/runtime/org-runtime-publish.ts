@@ -1,13 +1,14 @@
 import type { Logger } from '@harnesys/brix';
 import type { SessionEvent } from 'harnesys';
+import type { Kysely } from 'kysely';
 import { threadFileRootsFromEvents } from '../../application/threads/thread-files-changed.ts';
-import type { ThreadEventsPort, ThreadRunEvent } from '../../domain/thread/thread-events.port.ts';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import type { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { observeThreadErrors } from './observe-thread-errors.ts';
 
 export interface OrgEventPublisherDeps {
   orgId: string;
-  db: OrgSqliteDb;
+  kysely: Kysely<OrgDB>;
   threadEvents?: ThreadEventsPort;
   threadDirOf: (threadId: string) => string;
   logger?: Logger;
@@ -45,6 +46,7 @@ function markFrame(seen: Set<string>, frame: FrameIdentity): boolean {
 
 export function createOrgEventPublisher(deps: OrgEventPublisherDeps): OrgEventPublisher {
   const seen = new Set<string>();
+  let threadWork = Promise.resolve();
   const warnOnDuplicate = process.env.NODE_ENV !== 'test';
   const noteFrames = (threadId: string, events: SessionEvent[]): void => {
     for (const event of events) {
@@ -67,14 +69,21 @@ export function createOrgEventPublisher(deps: OrgEventPublisherDeps): OrgEventPu
     if (roots.length > 0) {
       deps.threadEvents?.emit(deps.orgId, { type: 'files-changed', threadId, roots });
     }
-    let threadEvents: ThreadRunEvent[] = [];
-    try {
-      threadEvents = observeThreadErrors(deps.db, threadId, runId, events);
-    } catch {
-      // lastError bookkeeping is best-effort and must not break live fan-out
-    }
-    for (const event of threadEvents) {
-      deps.threadEvents?.emit(deps.orgId, event);
-    }
+    threadWork = threadWork
+      .then(async () => {
+        const threadEvents = await observeThreadErrors(
+          deps.kysely,
+          deps.orgId,
+          threadId,
+          runId,
+          events,
+        );
+        for (const event of threadEvents) {
+          deps.threadEvents?.emit(deps.orgId, event);
+        }
+      })
+      .catch(() => {
+        // lastError bookkeeping is best-effort and must not break live fan-out
+      });
   };
 }

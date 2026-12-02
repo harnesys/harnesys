@@ -21,6 +21,6 @@ export class OrgAuditAddonAdapter extends AddonAuditPort {
       resource: entry.target,
       result: entry.outcome,
     };
-    this.audit.append(orgId, row);
+    void this.audit.append(orgId, row).catch(() => {});
   }
 }

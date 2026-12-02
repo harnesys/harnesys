@@ -231,7 +231,8 @@ export class ReschedulePlacementQueueUseCase {
     const reason =
       decision.kind === 'unavailable' ? decision.reason : `selected ${decision.nodeId} deferred`;
     const candidatesJson = JSON.stringify(decision.candidates);
-    const revision = this.revisions.get(orgId)?.revision ?? row.configRevision;
+    const currentRevision = await this.revisions.get(orgId);
+    const revision = currentRevision?.revision ?? row.configRevision;
     if (reason !== row.lastReason || candidatesJson !== row.lastCandidatesJson) {
       const events = await this.executor.events(orgId);
       const worktreeHostId = await this.worktreeHostIdOf(orgId, row);

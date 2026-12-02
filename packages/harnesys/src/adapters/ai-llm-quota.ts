@@ -43,10 +43,10 @@ function throttleChunk(reason: QuotaBucket, waitMs: number): StreamChunk {
 export interface QuotaLease {
   reservation?: string;
   aborted: boolean;
-  settle(actualTokens: number | undefined): void;
+  settle(actualTokens: number | undefined): Promise<void>;
 }
-const idleLease: QuotaLease = { aborted: false, settle() {} };
-const abortedLease: QuotaLease = { aborted: true, settle() {} };
+const idleLease: QuotaLease = { aborted: false, settle: async () => {} };
+const abortedLease: QuotaLease = { aborted: true, settle: async () => {} };
 export async function* acquireLease(input: {
   quota?: ModelQuotaPort;
   binding: ModelBinding;
@@ -69,7 +69,7 @@ export async function* acquireLease(input: {
     if (signal?.aborted) {
       return abortedLease;
     }
-    const admission = quota.admit(key, limits, estTokens);
+    const admission = await quota.admit(key, limits, estTokens);
     if (admission.granted && admission.reservation !== undefined) {
       const reservation = admission.reservation;
       return {

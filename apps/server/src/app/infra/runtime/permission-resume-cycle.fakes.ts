@@ -1,5 +1,4 @@
 import { Database } from 'bun:sqlite';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
 import {
   type AgentDefinition,
   createRunClaimer,
@@ -14,10 +13,11 @@ import {
   type ToolDefinition,
 } from 'harnesys';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
-import * as schema from '../org-sqlite/schema/index.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { MemoryThreads } from './prepare-org-target.fakes.ts';
-import { SqliteRuntimeState } from './sqlite-runtime-state.adapter.ts';
+import { RuntimeStateStore } from './runtime-state.adapter.ts';
 
 export const THREAD_ID = 'thread-hitl';
 export const CWD = '/private/var/folders/9n/rd8dcm_j16g_hg2pv661mn3w0000gn/T/opencode';
@@ -157,7 +157,7 @@ const MODELS: ModelsPort = {
 
 const sqlite = new Database(':memory:');
 sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
-const db = drizzle(sqlite, { schema });
+const stateSession = { kysely: createBunSqliteKysely<OrgDB>(sqlite) };
 
 export interface Stack {
   claimer: RunClaimer;
@@ -237,7 +237,8 @@ export function buildStack(): Stack {
     threads,
     events,
     lifecycle,
-    stateFactory: (threadId, runId) => new SqliteRuntimeState(threadId, runId, db),
+    stateFactory: (threadId, runId) =>
+      new RuntimeStateStore('org-1', threadId, runId, stateSession),
   });
   const claimer = createRunClaimer({
     lifecycle,

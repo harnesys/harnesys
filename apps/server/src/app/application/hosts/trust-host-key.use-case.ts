@@ -75,7 +75,7 @@ export class TrustHostKeyUseCase {
     this.connections.setHostKeys(input.orgId, input.connectionId, selected);
     await this.master.close(input.orgId, input.connectionId);
     this.events.emitHostsChanged(input.orgId);
-    this.audit.append(
+    await this.audit.append(
       input.orgId,
       orgAuditRow(new Date().toISOString(), {
         actorKind: input.principal.kind,

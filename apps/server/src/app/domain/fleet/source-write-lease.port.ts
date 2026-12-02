@@ -17,13 +17,13 @@ export abstract class SourceWriteLeasePort {
     runId: string;
     nodeId: string;
     expiresAt: string;
-  }): AcquireWriteLeaseResult;
-  abstract release(orgId: string, sourceId: string, runId: string): boolean;
-  abstract find(orgId: string, sourceId: string): SourceWriteLeaseRecord | null;
+  }): Promise<AcquireWriteLeaseResult>;
+  abstract release(orgId: string, sourceId: string, runId: string): Promise<boolean>;
+  abstract find(orgId: string, sourceId: string): Promise<SourceWriteLeaseRecord | null>;
   abstract renew(input: {
     orgId: string;
     sourceId: string;
     runId: string;
     expiresAt: string;
-  }): boolean;
+  }): Promise<boolean>;
 }

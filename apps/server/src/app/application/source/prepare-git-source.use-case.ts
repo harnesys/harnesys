@@ -86,7 +86,7 @@ export class PrepareGitSourceUseCase {
     }
     const operationId = randomUUID();
     const worktreeId = randomUUID();
-    const sourceRevision = this.revisions.get(input.orgId).revision;
+    const sourceRevision = (await this.revisions.get(input.orgId)).revision;
     const now = new Date().toISOString();
     const nextRevision = Math.max(existing?.revision ?? 0, existingProjection?.revision ?? 0) + 1;
     await this.materializations.upsertProjection({
@@ -113,7 +113,7 @@ export class PrepareGitSourceUseCase {
       throw new HostOfflineException(input.hostId);
     }
     if (row.vcs?.credRef) {
-      this.grants.create({
+      await this.grants.create({
         operationId,
         orgId: input.orgId,
         nodeId: input.hostId,

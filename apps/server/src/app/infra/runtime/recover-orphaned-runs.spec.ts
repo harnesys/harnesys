@@ -143,7 +143,9 @@ describe('recoverOrphanedRuns', () => {
       seed(root);
       seed(runningChild);
       seed(completedChild);
-      db.insert(runSnapshotsTable).values(snapshotRow('run-child-2')).run();
+      db.insert(runSnapshotsTable)
+        .values({ ...snapshotRow('run-child-2'), orgId: ORG_ID })
+        .run();
 
       const resumed = await recover();
 

@@ -18,10 +18,10 @@ export interface CreateSourceOperationGrantInput {
 }
 
 export abstract class SourceOperationGrantPort {
-  abstract create(input: CreateSourceOperationGrantInput): void;
+  abstract create(input: CreateSourceOperationGrantInput): Promise<void>;
   abstract consume(
     orgId: string,
     operationId: string,
     nodeId: string,
-  ): SourceOperationGrantRecord | null;
+  ): Promise<SourceOperationGrantRecord | null>;
 }

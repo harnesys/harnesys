@@ -84,7 +84,7 @@ function fakeChannel(calls: string[]): FakeChannel {
       withdrawn.push(requestId);
       return Promise.resolve();
     },
-    hasPending: () => pending,
+    hasPending: () => Promise.resolve(pending),
   };
   return {
     channel,

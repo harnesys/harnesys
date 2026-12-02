@@ -1,5 +1,4 @@
-import { codedRunError, type PendingSessionEvent, type SessionEvent } from 'harnesys';
-import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
+import type { PendingSessionEvent, SessionEvent } from 'harnesys';
 import type { RunWriteExecutor } from './run-append-context.ts';
 import { runEventRowsQuery, runEventRowToSessionEvent } from './run-event-rows.ts';
 
@@ -46,29 +45,25 @@ export type RunEventObserver = (
 ) => void | Promise<void>;
 
 export type RunEventPreparer = (
-  db: OrgSqliteDb,
+  executor: RunWriteExecutor,
+  orgId: string,
   runId: string,
   threadId: string,
   events: PendingSessionEvent[],
-) => PendingSessionEvent[];
+) => PendingSessionEvent[] | Promise<PendingSessionEvent[]>;
 
-export function applyRunEventPreparer(
-  db: OrgSqliteDb | undefined,
+export async function applyRunEventPreparer(
+  executor: RunWriteExecutor,
+  orgId: string,
   prepare: RunEventPreparer | undefined,
   runId: string,
   threadId: string,
   events: PendingSessionEvent[],
-): PendingSessionEvent[] {
+): Promise<PendingSessionEvent[]> {
   if (prepare === undefined) {
     return events;
   }
-  if (db === undefined) {
-    throw codedRunError(
-      'run_event_prepare_unavailable',
-      'run-event prepare hook requires a sqlite session',
-    );
-  }
-  return prepare(db, runId, threadId, events);
+  return prepare(executor, orgId, runId, threadId, events);
 }
 
 export function clientEventIdOf(event: PendingSessionEvent): string | undefined {

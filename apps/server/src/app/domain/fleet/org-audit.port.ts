@@ -27,6 +27,6 @@ export interface OrgAuditListQuery {
 }
 
 export abstract class OrgAudit {
-  abstract append(orgId: string, row: OrgAuditRow): void;
-  abstract list(orgId: string, query: OrgAuditListQuery): OrgAuditPage;
+  abstract append(orgId: string, row: OrgAuditRow): Promise<void>;
+  abstract list(orgId: string, query: OrgAuditListQuery): Promise<OrgAuditPage>;
 }

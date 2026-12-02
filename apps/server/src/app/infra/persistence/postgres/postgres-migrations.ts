@@ -873,6 +873,122 @@ const ORG_EXECUTION_PROFILES_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_RUN_SNAPSHOTS_AUDIT_MIGRATION: PostgresMigration = {
+  version: '0020_run_snapshots_org_audit',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS run_snapshots (
+  org_id text NOT NULL,
+  run_id text NOT NULL,
+  session_id text NOT NULL,
+  snapshot text NOT NULL,
+  status text NOT NULL,
+  runtime_version text NOT NULL,
+  updated_at bigint NOT NULL,
+  PRIMARY KEY (org_id, run_id),
+  FOREIGN KEY (org_id, run_id) REFERENCES runs(org_id, run_id) ON DELETE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS run_snapshots_org_session_idx
+  ON run_snapshots(org_id, session_id)`,
+    `CREATE TABLE IF NOT EXISTS org_audit (
+  org_id text NOT NULL,
+  id text NOT NULL,
+  at text NOT NULL,
+  actor_kind text NOT NULL,
+  actor_id text NOT NULL,
+  via_node_id text,
+  action text NOT NULL,
+  resource text NOT NULL,
+  result text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE INDEX IF NOT EXISTS org_audit_org_at_idx ON org_audit(org_id, at)`,
+    `CREATE INDEX IF NOT EXISTS org_audit_at_idx ON org_audit(at)`,
+  ],
+};
+
+const ORG_MODEL_QUOTA_USAGE_MIGRATION: PostgresMigration = {
+  version: '0021_model_quota_usage',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS model_quota_windows (
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  model_key text NOT NULL,
+  bucket text NOT NULL,
+  window_start bigint NOT NULL,
+  requests integer NOT NULL DEFAULT 0,
+  tokens bigint NOT NULL DEFAULT 0,
+  reserved_requests integer NOT NULL DEFAULT 0,
+  reserved_tokens bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (org_id, model_key, bucket)
+)`,
+    `CREATE TABLE IF NOT EXISTS model_quota_reservations (
+  org_id text NOT NULL,
+  reservation_id text NOT NULL,
+  model_key text NOT NULL,
+  est_tokens integer NOT NULL,
+  buckets text NOT NULL DEFAULT '[]',
+  created_at text NOT NULL,
+  PRIMARY KEY (org_id, reservation_id)
+)`,
+    `CREATE INDEX IF NOT EXISTS model_quota_reservations_org_key_idx
+  ON model_quota_reservations(org_id, model_key)`,
+  ],
+};
+
+const ORG_RUNTIME_AUX_MIGRATION: PostgresMigration = {
+  version: '0022_runtime_aux',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS signals (
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  key text NOT NULL,
+  fired_at text NOT NULL,
+  PRIMARY KEY (org_id, key)
+)`,
+    `CREATE TABLE IF NOT EXISTS compaction_requests (
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  request_id text NOT NULL,
+  thread_id text NOT NULL,
+  target_run_id text NOT NULL,
+  status text NOT NULL,
+  outcome_json text,
+  queued_at text NOT NULL,
+  settled_at text,
+  PRIMARY KEY (org_id, request_id),
+  FOREIGN KEY (org_id, thread_id) REFERENCES threads(org_id, id) ON DELETE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS compaction_requests_org_thread_idx
+  ON compaction_requests(org_id, thread_id, status)`,
+    `CREATE INDEX IF NOT EXISTS compaction_requests_org_run_idx
+  ON compaction_requests(org_id, target_run_id)`,
+    `CREATE TABLE IF NOT EXISTS source_operation_grants (
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  operation_id text NOT NULL,
+  node_id text NOT NULL,
+  source_id text NOT NULL,
+  cred_ref text NOT NULL,
+  expires_at text NOT NULL,
+  consumed_at text,
+  PRIMARY KEY (org_id, operation_id)
+)`,
+    `CREATE INDEX IF NOT EXISTS source_operation_grants_org_node
+  ON source_operation_grants(org_id, node_id, expires_at)`,
+    `CREATE TABLE IF NOT EXISTS source_write_leases (
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  source_id text NOT NULL,
+  run_id text NOT NULL,
+  node_id text NOT NULL,
+  lease_epoch integer NOT NULL DEFAULT 0,
+  expires_at text NOT NULL,
+  PRIMARY KEY (org_id, source_id)
+)`,
+    `CREATE TABLE IF NOT EXISTS org_config_revisions (
+  org_id text PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+  revision integer NOT NULL DEFAULT 0,
+  content_hash text NOT NULL DEFAULT '',
+  updated_at text NOT NULL
+)`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -892,6 +1008,9 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_AGENTS_DEPARTMENTS_MIGRATION,
   ORG_LLM_PROVIDERS_MODELS_MIGRATION,
   ORG_EXECUTION_PROFILES_MIGRATION,
+  ORG_RUN_SNAPSHOTS_AUDIT_MIGRATION,
+  ORG_MODEL_QUOTA_USAGE_MIGRATION,
+  ORG_RUNTIME_AUX_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

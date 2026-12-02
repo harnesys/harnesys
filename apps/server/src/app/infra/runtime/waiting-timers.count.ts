@@ -1,15 +1,16 @@
-import { and, count, eq, isNotNull } from 'drizzle-orm';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { runsTable } from '../org-sqlite/schema/index.ts';
+import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 
-export function countWaitingTimersOf(layout: HostFsLayoutPort, orgId: string): number {
-  const row = withOrgSqlite(layout, orgId, (db) =>
-    db
-      .select({ value: count() })
-      .from(runsTable)
-      .where(and(eq(runsTable.status, 'waiting'), isNotNull(runsTable.waitFireAt)))
-      .get(),
-  );
-  return row?.value ?? 0;
+export async function countWaitingTimersOf(
+  provider: PersistenceProvider,
+  orgId: string,
+): Promise<number> {
+  const session = await provider.openOrg(orgId);
+  const row = await session.kysely
+    .selectFrom('runs')
+    .select((eb) => eb.fn.countAll<number>().as('count'))
+    .where('org_id', '=', orgId)
+    .where('status', '=', 'waiting')
+    .where('wait_fire_at', 'is not', null)
+    .executeTakeFirst();
+  return Number(row?.count ?? 0);
 }

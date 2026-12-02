@@ -1,10 +1,9 @@
 import { mkdirSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { Injectable, Logger } from '@harnesys/brix';
+import { Injectable } from '@harnesys/brix';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgWorkspacePathInvalidException } from '../../domain/org/org.error.ts';
-import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import {
   SourceAlreadyExistsException,
@@ -21,28 +20,15 @@ export interface EnsureWorkspaceOptions {
 
 @Injectable()
 export class EnsureWorkspaceUseCase {
-  private readonly log: Logger;
-
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly machineConfig: MachineConfigPort,
-    private readonly storage: DeploymentStoragePort,
     private readonly transactions: OrgTransactionPort,
-    logger: Logger,
-  ) {
-    this.log = logger.child('ensure-workspace');
-  }
+  ) {}
 
   async execute(orgId: string, opts?: EnsureWorkspaceOptions): Promise<boolean> {
-    if (!this.storage.sqliteAvailable()) {
-      this.log.info(
-        { orgId, storageMode: this.storage.mode() },
-        'skipped default workspace: sources and workspaces still use the per-org SQLite database, which this deployment does not create; use STORAGE=sqlite for those domains or wait for their Postgres conversion',
-      );
-      return false;
-    }
     try {
       return await this.transactions.runInTransaction(orgId, async () => {
         const existing = await this.sources.findManagedWorkspace(orgId);

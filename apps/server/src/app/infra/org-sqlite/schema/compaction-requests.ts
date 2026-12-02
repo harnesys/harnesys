@@ -4,6 +4,7 @@ import { threadsTable } from './threads.ts';
 export const compactionRequestsTable = sqliteTable(
   'compaction_requests',
   {
+    orgId: text('org_id').notNull().default(''),
     requestId: text('request_id').primaryKey(),
     threadId: text('thread_id')
       .notNull()
