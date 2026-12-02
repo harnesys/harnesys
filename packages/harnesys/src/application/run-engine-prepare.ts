@@ -100,6 +100,7 @@ export interface PrepareExecuteGraphOptsArgs {
   hookCache: Map<string, HookEmitCtx>;
   runLogger: Logger;
   childJournal: (spawnId: string, ev: Event) => void;
+  ensureChildRun: (spawnId: string, agentId: string, agentName?: string) => Promise<void>;
   childAborts?: ChildAbortRegistry;
   backgroundSpawns?: BackgroundSpawnRegistry;
   backgroundReport?: (input: BackgroundReportInput) => void;
@@ -115,6 +116,7 @@ export async function prepareExecuteGraphOpts(
     hookCache,
     runLogger,
     childJournal,
+    ensureChildRun,
     childAborts,
     backgroundSpawns,
     backgroundReport,
@@ -203,6 +205,7 @@ export async function prepareExecuteGraphOpts(
     ...(opts.permissionGrants !== undefined ? { permissionGrants: opts.permissionGrants } : {}),
     ...(answer?.note !== undefined ? { resumeNote: answer.note } : {}),
     childJournal,
+    ensureChildRun,
     ...(childAborts !== undefined ? { childAborts } : {}),
     ...(backgroundSpawns !== undefined ? { backgroundSpawns } : {}),
     ...(backgroundReport !== undefined ? { backgroundReport } : {}),

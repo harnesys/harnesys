@@ -480,6 +480,7 @@ export interface GraphOpts {
   };
   agents: AgentsResolve;
   childJournal?: (spawnId: string, ev: Event) => void;
+  ensureChildRun?: (spawnId: string, agentId: string, agentName?: string) => Promise<void>;
   childRunner?: ChildRunner;
   childAborts?: ChildAbortRegistry;
   backgroundSpawns?: BackgroundSpawnRegistry;
