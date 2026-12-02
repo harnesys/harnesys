@@ -1,0 +1,127 @@
+export interface IssueBoardsTable {
+  id: string;
+  org_id: string;
+  name: string;
+  description: string;
+  color: string;
+  icon: string;
+  status: string;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BoardStatusesTable {
+  id: string;
+  org_id: string;
+  board_id: string;
+  key: string;
+  label: string;
+  category: string;
+  order: number;
+  color: string | null;
+  is_entry: number;
+}
+
+export interface BoardRulesTable {
+  id: string;
+  org_id: string;
+  board_id: string;
+  name: string | null;
+  trigger_type: string;
+  trigger_payload: string;
+  conditions: string;
+  guards: string;
+  actions: string;
+  position: number;
+  enabled: number;
+  created_by_user_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IssuesTable {
+  id: string;
+  org_id: string;
+  board_id: string;
+  title: string;
+  description: string;
+  status_key: string;
+  priority: number;
+  type: string;
+  assignee_agent_id: string | null;
+  labels: string;
+  parent_issue_id: string | null;
+  due_date: string | null;
+  closed_at: string | null;
+  fire_trail: string;
+  blocked_reason: string | null;
+  retry_at: string | null;
+  source_id: string | null;
+  workspace_subpath: string | null;
+  worktree_base_branch: string | null;
+  branch: string | null;
+  worktree_on_status: string | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IssueLabelsTable {
+  id: string;
+  org_id: string;
+  title: string;
+  color: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IssueCommentsTable {
+  id: string;
+  org_id: string;
+  issue_id: string;
+  author_type: string;
+  author_agent_id: string | null;
+  body: string;
+  created_at: string;
+}
+
+export interface IssueDependenciesTable {
+  org_id: string;
+  issue_id: string;
+  depends_on_issue_id: string;
+  type: string;
+  created_at: string;
+}
+
+export interface IssueAttachmentsTable {
+  id: string;
+  org_id: string;
+  issue_id: string;
+  kind: string;
+  name: string;
+  media_type: string;
+  kind_media: string;
+  size_bytes: number;
+  path: string | null;
+  source_id: string | null;
+  source_path: string | null;
+  created_at: string;
+}
+
+export interface IssueExecutionsTable {
+  id: string;
+  org_id: string;
+  issue_id: string;
+  run_id: string | null;
+  agent_id: string;
+  worktree_id: string | null;
+  correlation_id: string;
+  lease_epoch: number;
+  state: string;
+  requested_status: string;
+  rule_id: string | null;
+  profile_id: string | null;
+  created_at: string;
+  updated_at: string;
+}

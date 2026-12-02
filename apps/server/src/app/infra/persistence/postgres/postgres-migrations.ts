@@ -421,6 +421,197 @@ const ORG_REGISTRY_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ISSUES_BOARDS_MIGRATION: PostgresMigration = {
+  version: '0015_issues_boards',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS issue_boards (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  name text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  color text NOT NULL DEFAULT '#6366f1',
+  icon text NOT NULL DEFAULT 'kanban-square',
+  status text NOT NULL DEFAULT 'active',
+  archived_at text,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id),
+  CONSTRAINT issue_boards_status_check CHECK (status IN ('active', 'archived'))
+)`,
+    'CREATE INDEX IF NOT EXISTS issue_boards_org_idx ON issue_boards(org_id)',
+    `CREATE TABLE IF NOT EXISTS board_statuses (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  board_id text NOT NULL,
+  key text NOT NULL,
+  label text NOT NULL,
+  category text NOT NULL,
+  "order" integer NOT NULL DEFAULT 0,
+  color text,
+  is_entry integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (org_id, id),
+  CONSTRAINT board_statuses_category_check
+    CHECK (category IN ('backlog', 'started', 'finished', 'cancelled')),
+  CONSTRAINT board_statuses_board_id_fkey
+    FOREIGN KEY (org_id, board_id) REFERENCES issue_boards(org_id, id) ON DELETE CASCADE
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS board_statuses_board_key_idx
+  ON board_statuses(org_id, board_id, key)`,
+    `CREATE INDEX IF NOT EXISTS board_statuses_board_order_idx
+  ON board_statuses(org_id, board_id, "order")`,
+    `CREATE TABLE IF NOT EXISTS board_rules (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  board_id text NOT NULL,
+  name text,
+  trigger_type text NOT NULL,
+  trigger_payload text NOT NULL DEFAULT '{}',
+  conditions text NOT NULL DEFAULT '[]',
+  guards text NOT NULL DEFAULT '[]',
+  actions text NOT NULL DEFAULT '[]',
+  position integer NOT NULL DEFAULT 0,
+  enabled integer NOT NULL DEFAULT 1,
+  created_by_user_id text,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id),
+  CONSTRAINT board_rules_board_id_fkey
+    FOREIGN KEY (org_id, board_id) REFERENCES issue_boards(org_id, id) ON DELETE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS board_rules_board_idx
+  ON board_rules(org_id, board_id, position)`,
+    `CREATE TABLE IF NOT EXISTS issues (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  board_id text NOT NULL,
+  title text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  status_key text NOT NULL,
+  priority integer NOT NULL DEFAULT 3,
+  type text NOT NULL DEFAULT 'task',
+  assignee_agent_id text,
+  labels text NOT NULL DEFAULT '[]',
+  parent_issue_id text,
+  due_date text,
+  closed_at text,
+  fire_trail text NOT NULL DEFAULT '[]',
+  blocked_reason text,
+  retry_at text,
+  source_id text,
+  workspace_subpath text,
+  worktree_base_branch text,
+  branch text,
+  worktree_on_status text,
+  archived_at text,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id),
+  CONSTRAINT issues_priority_check CHECK (priority BETWEEN 1 AND 4),
+  CONSTRAINT issues_type_check
+    CHECK (type IN ('task', 'bug', 'research', 'feature', 'improvement', 'review')),
+  CONSTRAINT issues_board_id_fkey
+    FOREIGN KEY (org_id, board_id) REFERENCES issue_boards(org_id, id) ON DELETE CASCADE,
+  CONSTRAINT issues_parent_issue_id_fkey
+    FOREIGN KEY (org_id, parent_issue_id) REFERENCES issues(org_id, id) ON DELETE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS issues_org_idx ON issues(org_id, status_key)`,
+    `CREATE INDEX IF NOT EXISTS issues_board_idx ON issues(org_id, board_id, status_key)`,
+    'CREATE INDEX IF NOT EXISTS issues_assignee_idx ON issues(org_id, assignee_agent_id)',
+    'CREATE INDEX IF NOT EXISTS issues_parent_idx ON issues(org_id, parent_issue_id)',
+    `CREATE TABLE IF NOT EXISTS issue_labels (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  title text NOT NULL,
+  color text NOT NULL DEFAULT '#6b7280',
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    'CREATE INDEX IF NOT EXISTS issue_labels_org_idx ON issue_labels(org_id)',
+    'CREATE INDEX IF NOT EXISTS issue_labels_title_idx ON issue_labels(org_id, title)',
+    `CREATE TABLE IF NOT EXISTS issue_comments (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  issue_id text NOT NULL,
+  author_type text NOT NULL,
+  author_agent_id text,
+  body text NOT NULL,
+  created_at text NOT NULL,
+  PRIMARY KEY (org_id, id),
+  CONSTRAINT issue_comments_author_type_check CHECK (author_type IN ('human', 'agent')),
+  CONSTRAINT issue_comments_issue_id_fkey
+    FOREIGN KEY (org_id, issue_id) REFERENCES issues(org_id, id) ON DELETE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS issue_comments_issue_idx
+  ON issue_comments(org_id, issue_id, created_at)`,
+    `CREATE TABLE IF NOT EXISTS issue_dependencies (
+  org_id text NOT NULL,
+  issue_id text NOT NULL,
+  depends_on_issue_id text NOT NULL,
+  type text NOT NULL DEFAULT 'blocks',
+  created_at text NOT NULL,
+  PRIMARY KEY (org_id, issue_id, depends_on_issue_id),
+  CONSTRAINT issue_dependencies_self_check CHECK (issue_id <> depends_on_issue_id),
+  CONSTRAINT issue_dependencies_type_check CHECK (type IN ('blocks', 'relates', 'duplicate')),
+  CONSTRAINT issue_dependencies_issue_id_fkey
+    FOREIGN KEY (org_id, issue_id) REFERENCES issues(org_id, id) ON DELETE CASCADE,
+  CONSTRAINT issue_dependencies_depends_on_issue_id_fkey
+    FOREIGN KEY (org_id, depends_on_issue_id) REFERENCES issues(org_id, id) ON DELETE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS issue_dependencies_issue_idx
+  ON issue_dependencies(org_id, issue_id)`,
+    `CREATE INDEX IF NOT EXISTS issue_dependencies_depends_on_idx
+  ON issue_dependencies(org_id, depends_on_issue_id)`,
+    `CREATE TABLE IF NOT EXISTS issue_attachments (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  issue_id text NOT NULL,
+  kind text NOT NULL,
+  name text NOT NULL,
+  media_type text NOT NULL DEFAULT 'application/octet-stream',
+  kind_media text NOT NULL DEFAULT 'file',
+  size_bytes integer NOT NULL DEFAULT 0,
+  path text,
+  source_id text,
+  source_path text,
+  created_at text NOT NULL,
+  PRIMARY KEY (org_id, id),
+  CONSTRAINT issue_attachments_kind_check CHECK (kind IN ('file', 'source')),
+  CONSTRAINT issue_attachments_kind_media_check
+    CHECK (kind_media IN ('image', 'audio', 'video', 'file')),
+  CONSTRAINT issue_attachments_issue_id_fkey
+    FOREIGN KEY (org_id, issue_id) REFERENCES issues(org_id, id) ON DELETE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS issue_attachments_issue_idx
+  ON issue_attachments(org_id, issue_id)`,
+    `CREATE TABLE IF NOT EXISTS issue_executions (
+  id text NOT NULL,
+  org_id text NOT NULL,
+  issue_id text NOT NULL,
+  run_id text,
+  agent_id text NOT NULL,
+  worktree_id text,
+  correlation_id text NOT NULL,
+  lease_epoch integer NOT NULL DEFAULT 1,
+  state text NOT NULL,
+  requested_status text NOT NULL,
+  rule_id text,
+  profile_id text,
+  created_at text NOT NULL,
+  updated_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS issue_executions_active_issue_unique
+  ON issue_executions(org_id, issue_id)
+  WHERE state IN ('reserved', 'active', 'handoff')`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS issue_executions_org_correlation_unique
+  ON issue_executions(org_id, correlation_id)
+  WHERE state IN ('reserved', 'active', 'handoff')`,
+    `CREATE INDEX IF NOT EXISTS issue_executions_run_idx
+  ON issue_executions(org_id, run_id)`,
+  ],
+};
+
 const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_PATH_MIGRATION,
   ORG_THREAD_AGENTS_MIGRATION,
@@ -434,6 +625,7 @@ const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_NOTIFICATIONS_MIGRATION,
   ORG_TICKET_KEYS_MIGRATION,
   ORG_REGISTRY_MIGRATION,
+  ISSUES_BOARDS_MIGRATION,
 ];
 
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

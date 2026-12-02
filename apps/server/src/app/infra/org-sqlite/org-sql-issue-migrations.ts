@@ -38,6 +38,31 @@ export function migrateBoardRulesGuardsColumn(
   }
 }
 
+export function migrateBoardStatusesOrgId(
+  exec: (sql: string) => void,
+  all?: (sql: string) => ColumnInfo[],
+): void {
+  if (!all) {
+    return;
+  }
+  const present = all('PRAGMA table_info(board_statuses)');
+  if (present.length === 0) {
+    return;
+  }
+  if (!present.some((column) => column.name === 'org_id')) {
+    exec(`ALTER TABLE board_statuses ADD COLUMN org_id TEXT NOT NULL DEFAULT ''`);
+  }
+  exec(`UPDATE board_statuses
+    SET org_id = COALESCE((SELECT org_id FROM issue_boards WHERE id = board_id), '')
+    WHERE org_id = '' OR org_id IS NULL`);
+  exec('DROP INDEX IF EXISTS board_statuses_board_key_idx');
+  exec(`CREATE UNIQUE INDEX IF NOT EXISTS board_statuses_board_key_idx
+    ON board_statuses(org_id, board_id, key)`);
+  exec('DROP INDEX IF EXISTS board_statuses_board_order_idx');
+  exec(`CREATE INDEX IF NOT EXISTS board_statuses_board_order_idx
+    ON board_statuses(org_id, board_id, "order")`);
+}
+
 export function migrateBoardRulesNameColumn(
   exec: (sql: string) => void,
   all?: (sql: string) => ColumnInfo[],

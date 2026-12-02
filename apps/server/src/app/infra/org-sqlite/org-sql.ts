@@ -551,6 +551,7 @@ export function migrateThreadLogDeletionsClosedRange(exec: (sql: string) => void
 export const CREATE_BOARD_STATUSES_SQL = `
 CREATE TABLE IF NOT EXISTS board_statuses (
   id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
   board_id TEXT NOT NULL REFERENCES issue_boards(id) ON DELETE CASCADE,
   key TEXT NOT NULL,
   label TEXT NOT NULL,
@@ -559,8 +560,10 @@ CREATE TABLE IF NOT EXISTS board_statuses (
   color TEXT,
   is_entry INTEGER NOT NULL DEFAULT 0
 );
-CREATE UNIQUE INDEX IF NOT EXISTS board_statuses_board_key_idx ON board_statuses(board_id, key);
-CREATE INDEX IF NOT EXISTS board_statuses_board_order_idx ON board_statuses(board_id, "order");
+CREATE UNIQUE INDEX IF NOT EXISTS board_statuses_board_key_idx
+  ON board_statuses(org_id, board_id, key);
+CREATE INDEX IF NOT EXISTS board_statuses_board_order_idx
+  ON board_statuses(org_id, board_id, "order");
 `;
 
 export const CREATE_BOARD_RULES_SQL = `
