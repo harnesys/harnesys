@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "dev": "bun run scripts/dev.ts",
-    "dev:pg": "DATABASE_URL=${DATABASE_URL:-postgres://harnesys:harnesys-dev@127.0.0.1:55432/harnesys} STORAGE=postgres bun run dev",
+    "dev:pg": "docker compose -f deploy/dev/docker-compose.yml up -d --build",
     "dev:server": "bun run --cwd apps/server dev",
     "dev:webui": "bun run --cwd apps/webui dev",
     "dev:desktop": "bun run scripts/dev-desktop.ts",
