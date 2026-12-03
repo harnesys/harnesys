@@ -9,7 +9,7 @@ import {
   isReplicaReadyForRevision,
 } from '../../domain/fleet/org-execution-snapshot.apply.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 @Injectable()
@@ -36,7 +36,7 @@ export class OrgExecutionReplicaAdapter extends OrgExecutionReplicaPort {
       payload_json: payloadJson,
       accepted_at: now,
     };
-    await (transactionExecutorOf(orgId) ?? session.kysely)
+    await writeExecutorFor(orgId, session)
       .insertInto('org_execution_replica')
       .values({ org_id: orgId, ...values })
       .onConflict((conflict) => conflict.columns(['org_id']).doUpdateSet(values))

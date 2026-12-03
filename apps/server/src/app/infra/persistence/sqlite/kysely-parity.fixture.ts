@@ -17,7 +17,6 @@ import {
   SqliteRunLifecycleStore,
 } from '../../runtime/sqlite-run-lifecycle.adapter.ts';
 import { rowToRecord } from '../../runtime/sqlite-run-records.ts';
-import { notWorkerClaimedRun } from '../../runtime/worker-claims.ts';
 import type { OrgDB } from '../schema/org-db.ts';
 import { createBunSqliteKysely } from './bun-sqlite-dialect.ts';
 import { sessionOfOrg, transactionStoreOf } from './persistence-session.fixture.ts';
@@ -282,6 +281,15 @@ export function oracleRenewLease(
     sql`UPDATE runs SET lease_expires_at = ${Date.now() + ttlMs}, updated_at = ${new Date().toISOString()} WHERE org_id = ${ORG_ID} AND run_id = ${runId} AND lease_instance_id = ${instanceId} AND lease_epoch = (SELECT lease_epoch FROM runs WHERE org_id = ${ORG_ID} AND run_id = ${runId}) RETURNING run_id`,
   );
   return row !== undefined;
+}
+
+function notWorkerClaimedRun(): SQL {
+  return sql`NOT EXISTS (
+    SELECT 1 FROM ${schema.eventClaimsTable}
+    WHERE ${schema.eventClaimsTable.runId} = ${runs.runId}
+      AND ${schema.eventClaimsTable.orgId} = ${runs.orgId}
+      AND ${schema.eventClaimsTable.doneAt} IS NULL
+  )`;
 }
 
 export function claimableWhere(before?: string): SQL | undefined {

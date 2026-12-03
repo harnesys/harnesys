@@ -26,6 +26,6 @@ export class InMemoryModelQuota implements ModelQuotaPort {
   }
 
   async settle(key: string, reservation: string, actualTokens: number | undefined): Promise<void> {
-    settleQuota(this.state, key, reservation, actualTokens, Date.now());
+    settleQuota(this.state, key, reservation, actualTokens);
   }
 }

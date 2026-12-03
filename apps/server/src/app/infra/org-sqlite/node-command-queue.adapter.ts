@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@harnesys/brix';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import {
+  NODE_COMMANDS_CLAIM_TTL_SEC,
   NODE_COMMANDS_MAX_PER_NODE,
   NODE_COMMANDS_TTL_SEC,
 } from '../../domain/fleet/work-claim.constants.ts';
@@ -10,7 +11,7 @@ import { isQueueableCommand, type WorkerCommand } from '../../domain/fleet/worke
 import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 const COMMAND_COLUMNS = [
@@ -36,7 +37,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async enqueue(orgId: string, nodeId: string, command: WorkerCommand): Promise<void> {
@@ -78,6 +79,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
     const session = await this.provider.openOrg(orgId);
     const executor = this.writeExecutor(orgId, session);
     await this.pruneExpired(orgId, session, executor, nodeId);
+    await this.reclaimStaleClaims(orgId, session, executor, nodeId);
     const base = executor
       .selectFrom('node_commands')
       .select(COMMAND_COLUMNS)
@@ -155,6 +157,36 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
     await query.execute();
   }
 
+  async removeByRunPlace(
+    orgId: string,
+    nodeId: string,
+    runId: string,
+    maxLeaseEpoch?: number,
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.writeExecutor(orgId, session);
+    const base = executor
+      .selectFrom('node_commands')
+      .select(COMMAND_COLUMNS)
+      .where('node_id', '=', nodeId);
+    const rows = await scopeByOrg(base, session, orgId).execute();
+    const ids = rows.flatMap((row) => {
+      const command = parseCommand(row.command_json);
+      if (command?.type !== 'RUN_PLACE' || command.envelope.runId !== runId) {
+        return [];
+      }
+      if (maxLeaseEpoch !== undefined && command.envelope.leaseEpoch > maxLeaseEpoch) {
+        return [];
+      }
+      return [row.id];
+    });
+    if (ids.length === 0) {
+      return;
+    }
+    const deleteBase = executor.deleteFrom('node_commands').where('id', 'in', ids);
+    await scopeByOrg(deleteBase, session, orgId).execute();
+  }
+
   async drain(
     orgId: string,
     nodeId: string,
@@ -192,6 +224,22 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
     if (dropped.length > 0) {
       this.log.warn({ nodeId, dropped: dropped.length }, 'dropped expired queued commands');
     }
+  }
+
+  private async reclaimStaleClaims(
+    orgId: string,
+    session: OrgSession,
+    executor: OrgExecutor,
+    nodeId: string,
+  ): Promise<void> {
+    const cutoff = new Date(Date.now() - NODE_COMMANDS_CLAIM_TTL_SEC * 1000).toISOString();
+    const base = executor
+      .updateTable('node_commands')
+      .set({ status: 'pending', claimed_at: null, claimed_by: null })
+      .where('node_id', '=', nodeId)
+      .where('status', '=', 'claimed')
+      .where('claimed_at', '<', cutoff);
+    await scopeByOrg(base, session, orgId).execute();
   }
 
   private async enforceLimit(

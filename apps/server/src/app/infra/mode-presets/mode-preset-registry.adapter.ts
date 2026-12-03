@@ -13,11 +13,11 @@ import type {
   ModePresetRecord,
 } from '../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { ModePresetsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type ModePresetRow = Selectable<ModePresetsTable>;
@@ -33,7 +33,7 @@ export class ModePresetRegistryAdapter extends ModePresetRegistryPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async list(orgId: string): Promise<ModePresetRecord[]> {

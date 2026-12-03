@@ -1,21 +1,28 @@
 import type { SessionEvent } from 'harnesys';
 import type { Kysely } from 'kysely';
 import type { ThreadRunEvent } from '../../domain/thread/thread-events.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 
+export interface ThreadErrorSession {
+  readonly kysely: Kysely<OrgDB>;
+  readonly kyselyReader: Kysely<OrgDB>;
+}
+
 export async function observeThreadErrors(
-  executor: Kysely<OrgDB>,
+  session: ThreadErrorSession,
   orgId: string,
   threadId: string,
   runId: string,
   events: SessionEvent[],
 ): Promise<ThreadRunEvent[]> {
-  if (await isChildRun(executor, orgId, runId)) {
+  if (await isChildRun(session, orgId, runId)) {
     return [];
   }
   const observed: ThreadRunEvent[] = [];
   for (const event of events) {
-    const threadEvent = await observeThreadEvent(executor, orgId, threadId, runId, event);
+    const threadEvent = await observeThreadEvent(session, orgId, threadId, runId, event);
     if (threadEvent !== null) {
       observed.push(threadEvent);
     }
@@ -23,8 +30,12 @@ export async function observeThreadErrors(
   return observed;
 }
 
-async function isChildRun(executor: Kysely<OrgDB>, orgId: string, runId: string): Promise<boolean> {
-  const row = await executor
+async function isChildRun(
+  session: ThreadErrorSession,
+  orgId: string,
+  runId: string,
+): Promise<boolean> {
+  const row = await kyselyExecutorFor(orgId, session)
     .selectFrom('runs')
     .select('parent_run_id')
     .where('org_id', '=', orgId)
@@ -34,7 +45,7 @@ async function isChildRun(executor: Kysely<OrgDB>, orgId: string, runId: string)
 }
 
 async function observeThreadEvent(
-  executor: Kysely<OrgDB>,
+  session: ThreadErrorSession,
   orgId: string,
   threadId: string,
   runId: string,
@@ -43,7 +54,7 @@ async function observeThreadEvent(
   if (event.type === 'run.failed') {
     const message = readMessage(event);
     const at = new Date().toISOString();
-    await writeLastError(executor, orgId, threadId, { runId, message, at });
+    await writeLastError(session, orgId, threadId, { runId, message, at });
     return { type: 'failed', threadId, runId, message, at };
   }
   if (event.type === 'run.completed' || event.type === 'run.cancelled' || event.type === 'done') {
@@ -59,7 +70,7 @@ async function observeThreadEvent(
     };
   }
   if (event.type === 'run.started') {
-    await clearLastError(executor, orgId, threadId);
+    await clearLastError(session, orgId, threadId);
     return { type: 'cleared', threadId, runId };
   }
   return null;
@@ -77,12 +88,12 @@ function readMessage(event: SessionEvent): string {
 }
 
 async function writeLastError(
-  executor: Kysely<OrgDB>,
+  session: ThreadErrorSession,
   orgId: string,
   threadId: string,
   lastError: { runId: string; message: string; at: string },
 ): Promise<void> {
-  const row = await executor
+  const row = await kyselyExecutorFor(orgId, session)
     .selectFrom('threads')
     .select('metadata')
     .where('org_id', '=', orgId)
@@ -93,7 +104,7 @@ async function writeLastError(
   }
   const metadata = parseMetadata(row.metadata);
   metadata.lastError = lastError;
-  await executor
+  await writeExecutorFor(orgId, session)
     .updateTable('threads')
     .set({ metadata: JSON.stringify(metadata) })
     .where('org_id', '=', orgId)
@@ -102,11 +113,11 @@ async function writeLastError(
 }
 
 async function clearLastError(
-  executor: Kysely<OrgDB>,
+  session: ThreadErrorSession,
   orgId: string,
   threadId: string,
 ): Promise<void> {
-  const row = await executor
+  const row = await kyselyExecutorFor(orgId, session)
     .selectFrom('threads')
     .select('metadata')
     .where('org_id', '=', orgId)
@@ -120,7 +131,7 @@ async function clearLastError(
     return;
   }
   delete metadata.lastError;
-  await executor
+  await writeExecutorFor(orgId, session)
     .updateTable('threads')
     .set({ metadata: JSON.stringify(metadata) })
     .where('org_id', '=', orgId)

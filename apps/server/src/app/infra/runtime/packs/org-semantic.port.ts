@@ -13,10 +13,10 @@ import { formatFactLine } from 'harnesys';
 import type { ExpressionBuilder, Kysely, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
+import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import type { MemoryFactsTable, OrgDB } from '../../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../../persistence/transaction/active-org-transaction.ts';
 import { selectForQuery, writeEmbedding } from './org-semantic-embedding.ts';
 import { toMemoryRecord, toMemorySource } from './org-semantic-rows.ts';
 
@@ -72,7 +72,13 @@ export class OrgSemanticPort implements SemanticMemoryPort {
           .where('id', '=', existing.id)
           .where('org_id', '=', scopeId.orgId)
           .execute();
-        const embedding = await writeEmbedding(executor, this.embeddings, existing.id, input.text);
+        const embedding = await writeEmbedding(
+          scopeId,
+          session,
+          this.embeddings,
+          existing.id,
+          input.text,
+        );
         return {
           ...toMemoryRecord(existing),
           text: input.text,
@@ -104,7 +110,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
         embed_error: null,
       })
       .execute();
-    const embedding = await writeEmbedding(executor, this.embeddings, id, input.text);
+    const embedding = await writeEmbedding(scopeId, session, this.embeddings, id, input.text);
     return {
       id,
       scope: input.scope,
@@ -138,7 +144,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       .where('id', '=', input.id)
       .where('org_id', '=', scopeId.orgId)
       .execute();
-    const embedding = await writeEmbedding(executor, this.embeddings, input.id, input.text);
+    const embedding = await writeEmbedding(scopeId, session, this.embeddings, input.id, input.text);
     return { ...toMemoryRecord(row), text: input.text, updatedAt, ...embedding };
   }
 
@@ -269,7 +275,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
   }
 
   private writerOf(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   private async touch(

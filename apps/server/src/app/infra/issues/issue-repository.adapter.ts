@@ -6,11 +6,11 @@ import type { IssueInsert, IssuePatch, IssueRecord } from '../../domain/issue/is
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { resolveIssueBranch } from '../../domain/issue/issue-worktree-binding.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssuesTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type IssueRow = IssuesTable;
@@ -97,7 +97,7 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
   async clearLabelFromAll(orgId: string, labelId: string): Promise<void> {
     await this.transactions.runInTransaction(orgId, async () => {
       const session = await this.provider.openOrg(orgId);
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const rows = await executor
         .selectFrom('issues')
         .select(['id', 'labels'])
@@ -123,7 +123,7 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { sql } from 'kysely';
 import { FakeLayout } from '../addons/catalog/fake-layout.ts';
 import { OrgDbAdapter } from '../persistence/org-db.adapter.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
@@ -17,7 +18,7 @@ import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixtu
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { countTargetRows, seedOrg, tableCounts } from './org-artifact.postgres.fixture.ts';
 import { clearPostgresOrg, readOrgArtifact } from './org-artifact-reader.ts';
-import { writeOrgArtifact } from './org-artifact-writer.ts';
+import { beginRepeatableReadExport, writeOrgArtifact } from './org-artifact-writer.ts';
 
 const describePostgres = RUN_POSTGRES ? describe : describe.skip;
 const createdOrgIds: string[] = [];
@@ -100,7 +101,13 @@ describePostgres('logical org artifact on Postgres', () => {
       .execute((transaction) => readOrgArtifact(transaction, target, artifactPath));
 
     expect(report.sourceOrgId).toBe(source);
+    expect(report.sourceOrgName).toBe('Import Source');
     expect(report.orgId).toBe(target);
+    expect(report.artifact.integrity).toBe('ok');
+    expect(report.artifact.foreignKeys).toBe('ok');
+    expect(report.artifact.sizeBytes).toBeGreaterThan(0);
+    expect(report.artifact.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(report.artifact.schemaVersion).toBeNull();
     expect(report.skippedArtifactTables).toEqual(
       expect.arrayContaining(['addons', 'integrations']),
     );
@@ -178,7 +185,14 @@ describePostgres('logical org artifact on Postgres', () => {
     await seedOrg(session.kysely, source, 'Adapter Source');
     const layout = new FakeLayout();
     const transactions = new OrgTransactionStore(provider, new RecordingLogger());
-    const orgDb = new OrgDbAdapter(layout, null as never, provider, transactions, null as never);
+    const orgDb = new OrgDbAdapter(
+      layout,
+      null as never,
+      provider,
+      transactions,
+      null as never,
+      new RecordingLogger(),
+    );
     const artifactPath = join(layout.root, 'adapter.db');
     try {
       await orgDb.snapshot(source, artifactPath);
@@ -200,6 +214,118 @@ describePostgres('logical org artifact on Postgres', () => {
       await clearPostgresOrg(session.kysely, target);
       rmSync(layout.root, { recursive: true, force: true });
     }
+  });
+
+  test('a repeatable-read export ignores rows committed between selects', async () => {
+    const source = addOrg('snapshot-source');
+    await seedOrg(session.kysely, source, 'Snapshot Source');
+    const observed = await session.kysely.transaction().execute(async (transaction) => {
+      await beginRepeatableReadExport(transaction);
+      const before = await transaction
+        .selectFrom('agents')
+        .select('id')
+        .where('org_id', '=', source)
+        .execute();
+      await session.kysely
+        .insertInto('agents')
+        .values({
+          org_id: source,
+          id: 'agent-3',
+          name: 'Agent Three',
+          role: 'worker',
+          instructions: 'third',
+          model: 'model-c',
+          level: 'top',
+          placement: '{"prefer":"any"}',
+          status: 'active',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .execute();
+      const after = await transaction
+        .selectFrom('agents')
+        .select('id')
+        .where('org_id', '=', source)
+        .execute();
+      return { before: before.length, after: after.length };
+    });
+
+    expect(observed).toEqual({ before: 2, after: 2 });
+    expect(await countTargetRows(session.kysely, 'agents', 'org_id', source)).toBe(3);
+  });
+
+  test('cleanup removes Postgres-only org tables such as model_quota_reservations', async () => {
+    const source = addOrg('cleanup-source');
+    await seedOrg(session.kysely, source, 'Cleanup Source');
+    await sql`
+      INSERT INTO model_quota_reservations
+        (org_id, reservation_id, model_key, est_tokens, created_at)
+      VALUES (${source}, 'reservation-1', 'model-a', 10, ${new Date().toISOString()})
+    `.execute(session.kysely);
+
+    await clearPostgresOrg(session.kysely, source);
+
+    const remaining = await sql<{ count: number }>`
+      SELECT COUNT(*)::int AS count
+      FROM model_quota_reservations
+      WHERE org_id = ${source}
+    `.execute(session.kysely);
+    expect(remaining.rows[0]?.count).toBe(0);
+    expect(await countTargetRows(session.kysely, 'orgs', 'id', source)).toBe(0);
+  });
+
+  test('cleanup leaves identity memberships for the org in place', async () => {
+    const source = addOrg('cleanup-identity');
+    const userId = uniqueId('cleanup-user');
+    const now = new Date().toISOString();
+    await seedOrg(session.kysely, source, 'Cleanup Identity');
+    await sql`
+      INSERT INTO users (id, login, name, password_hash, created_at, updated_at)
+      VALUES (${userId}, ${userId}, 'Cleanup User', 'hash', ${now}, ${now})
+    `.execute(session.kysely);
+    await sql`
+      INSERT INTO memberships (user_id, org_id, capabilities_json, updated_at)
+      VALUES (${userId}, ${source}, '[]', ${now})
+    `.execute(session.kysely);
+
+    await clearPostgresOrg(session.kysely, source);
+
+    const memberships = await sql<{ count: number }>`
+      SELECT COUNT(*)::int AS count FROM memberships WHERE org_id = ${source}
+    `.execute(session.kysely);
+    expect(memberships.rows[0]?.count).toBe(1);
+
+    await sql`DELETE FROM memberships WHERE org_id = ${source}`.execute(session.kysely);
+    await sql`DELETE FROM users WHERE id = ${userId}`.execute(session.kysely);
+  });
+
+  test('replace clears Postgres-only org tables before importing', async () => {
+    const source = addOrg('replace-source');
+    const target = addOrg('replace-target');
+    await seedOrg(session.kysely, source, 'Replace Source');
+    await seedOrg(session.kysely, target, 'Replace Target');
+    const artifactPath = join(workDir, 'replace.db');
+    await writeOrgArtifact(session.kysely, source, artifactPath);
+    await clearPostgresOrg(session.kysely, source);
+    await sql`
+      INSERT INTO model_quota_reservations
+        (org_id, reservation_id, model_key, est_tokens, created_at)
+      VALUES (${target}, 'reservation-target', 'model-a', 10, ${new Date().toISOString()})
+    `.execute(session.kysely);
+
+    const report = await session.kysely
+      .transaction()
+      .execute((transaction) =>
+        readOrgArtifact(transaction, target, artifactPath, { replace: true }),
+      );
+
+    expect(report.orgId).toBe(target);
+    const remaining = await sql<{ count: number }>`
+      SELECT COUNT(*)::int AS count
+      FROM model_quota_reservations
+      WHERE org_id = ${target}
+    `.execute(session.kysely);
+    expect(remaining.rows[0]?.count).toBe(0);
   });
 });
 

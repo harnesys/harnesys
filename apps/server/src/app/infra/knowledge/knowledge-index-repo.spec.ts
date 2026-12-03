@@ -151,6 +151,49 @@ describe('KnowledgeIndexRepo on SQLite', () => {
     expect(await otherRepo.countChunks('src-1')).toBe(1);
   });
 
+  test('marks chunks without expected vectors as stale and reports missing vectors', async () => {
+    setup();
+    await repo.putSettings('src-1', {
+      entireSource: true,
+      backend: 'vector',
+      embedProvider: 'test',
+      embedModel: 'embed',
+    });
+    const indexer = new KnowledgeIndexer(repo, {
+      resolveProjectPath: async () => project,
+      listEnabledRoots: async () => ['.'],
+      embeddings: {
+        available: async () => true,
+        configuredModelRef: () => ({ provider: 'test', model: 'embed' }),
+        embed: async () => [[1, 0]],
+      },
+    });
+    expect((await indexer.getState('src-1')).stale).toBe(false);
+
+    const row = {
+      id: knowledgeChunkId(ORG_ID, 'src-1', 'docs/guide.md', 0, 'vector chunk'),
+      sourceId: 'src-1',
+      uri: 'docs/guide.md',
+      title: 'guide.md',
+      text: 'vector chunk',
+      embedding: null,
+      embedModel: null,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    await repo.insertChunks([row]);
+
+    expect((await indexer.getState('src-1')).stale).toBe(true);
+    await expect(
+      repo.searchVector('src-1', 5, { embedding: [1, 0], embedRef: 'test/embed' }),
+    ).rejects.toThrow('no vectors');
+
+    await repo.insertChunks([{ ...row, embedding: [1, 0], embedModel: 'test/embed' }]);
+    expect((await indexer.getState('src-1')).stale).toBe(false);
+    expect(
+      await repo.searchVector('src-1', 5, { embedding: [1, 0], embedRef: 'test/embed' }),
+    ).toHaveLength(1);
+  });
+
   test('upserts concurrent duplicate chunks without duplicates', async () => {
     setup();
     const rows = [0, 1, 2].map((index) => ({

@@ -14,7 +14,9 @@ import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts'
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import type { EventClaimRecord } from '../../domain/fleet/event-claim.port.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
+import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
+import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { PermissionRuleStorePort } from '../../domain/permissions/permission-rule-store.port.ts';
@@ -77,6 +79,7 @@ export class DecideApprovalUseCase {
     private readonly executor: LocalExecutorPort,
     private readonly claims: EventClaimPort,
     private readonly commands: NodeCommandQueuePort,
+    private readonly hub: FleetHubPort,
     private readonly agents: AgentRegistryPort,
     private readonly modes: ModePresetRegistryPort,
     private readonly fileRules: FileAccessRulePort,
@@ -170,7 +173,7 @@ export class DecideApprovalUseCase {
     nodeId: string,
   ): Promise<void> {
     const { row, plan, note } = input;
-    await this.commands.enqueue(orgId, nodeId, {
+    const command: WorkerCommand = {
       type: 'APPROVAL_RESUME',
       approvalId: row.id,
       runId: row.runId,
@@ -179,7 +182,9 @@ export class DecideApprovalUseCase {
       ...(plan.extend === undefined ? {} : { extend: plan.extend }),
       ...(plan.scope === undefined ? {} : { scope: plan.scope }),
       ...(note === undefined ? {} : { note }),
-    });
+    };
+    await this.commands.enqueue(orgId, nodeId, command);
+    await this.hub.routeCommand(nodeId, command);
   }
 
   private async resumeLocal(

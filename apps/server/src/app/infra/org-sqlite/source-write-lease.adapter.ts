@@ -8,7 +8,8 @@ import { OrgTransactionPort } from '../../domain/persistence/org-transaction.por
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 @Injectable()
 export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
@@ -49,7 +50,7 @@ export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
   }): Promise<AcquireWriteLeaseResult> {
     return this.transactions.runInTransaction(input.orgId, async () => {
       const session = await this.provider.openOrg(input.orgId);
-      const executor = transactionExecutorOf(input.orgId) ?? session.kysely;
+      const executor = writeExecutorFor(input.orgId, session);
       const now = new Date().toISOString();
       const existing = await rowLocked(
         executor
@@ -103,7 +104,7 @@ export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
 
   async release(orgId: string, sourceId: string, runId: string): Promise<boolean> {
     const session = await this.provider.openOrg(orgId);
-    const row = await session.kysely
+    const row = await writeExecutorFor(orgId, session)
       .deleteFrom('source_write_leases')
       .where('org_id', '=', orgId)
       .where('source_id', '=', sourceId)
@@ -115,7 +116,7 @@ export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
 
   async find(orgId: string, sourceId: string): Promise<SourceWriteLeaseRecord | null> {
     const session = await this.provider.openOrg(orgId);
-    const row = await session.kysely
+    const row = await kyselyExecutorFor(orgId, session)
       .selectFrom('source_write_leases')
       .selectAll()
       .where('org_id', '=', orgId)
@@ -131,7 +132,7 @@ export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
     expiresAt: string;
   }): Promise<boolean> {
     const session = await this.provider.openOrg(input.orgId);
-    const row = await session.kysely
+    const row = await writeExecutorFor(input.orgId, session)
       .updateTable('source_write_leases')
       .set({ expires_at: input.expiresAt })
       .where('org_id', '=', input.orgId)

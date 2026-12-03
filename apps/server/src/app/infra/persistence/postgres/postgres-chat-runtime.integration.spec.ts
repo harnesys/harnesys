@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SessionEvent } from 'harnesys';
 import { RuntimeStateStore } from '../../runtime/runtime-state.adapter.ts';
+import { directTransactions } from '../transaction/org-transaction.fixture.ts';
 import { type ChatRuntimeHarness, openChatRuntime } from './postgres-chat-runtime.fixture.ts';
 import { cleanupChatOrg, seedChat } from './postgres-chat-seed.fixture.ts';
 
@@ -215,9 +216,16 @@ describePostgres('Postgres chat runtime end to end', () => {
       { runId, threadId, agentId: agent.id, agentName: 'Snapshot' },
       [],
     );
-    const state = new RuntimeStateStore(harness.orgId, threadId, runId, {
-      kysely: (await provider.openOrg(harness.orgId)).kysely,
-    });
+    const state = new RuntimeStateStore(
+      harness.orgId,
+      threadId,
+      runId,
+      {
+        kysely: (await provider.openOrg(harness.orgId)).kysely,
+        kyselyReader: (await provider.openOrg(harness.orgId)).kyselyReader,
+      },
+      directTransactions(),
+    );
     await state.commit(
       {
         sessionId: threadId,

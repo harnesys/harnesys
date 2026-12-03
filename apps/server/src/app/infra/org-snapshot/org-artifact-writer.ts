@@ -12,6 +12,10 @@ import { quoteSqlIdentifier } from './org-sql-identifier.ts';
 import { loadSqliteArtifactCatalog } from './org-sqlite-catalog.ts';
 import { type OrgTransferTable, planOrgTransfer } from './org-transfer-plan.ts';
 
+export async function beginRepeatableReadExport(executor: OrgExecutor): Promise<void> {
+  await sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`.execute(executor);
+}
+
 export async function writeOrgArtifact(
   executor: OrgExecutor,
   orgId: string,

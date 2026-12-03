@@ -172,9 +172,16 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     return closed;
   }
 
-  async listResumable(_orgId: string, olderThan: string, limit: number): Promise<ApprovalRecord[]> {
+  async listResumable(
+    _orgId: string,
+    olderThan: string,
+    limit: number,
+    after?: { decidedAt: string },
+  ): Promise<ApprovalRecord[]> {
     return [...this.rows.values()]
       .filter((row) => row.resumeState === 'decided' && (row.decidedAt ?? '') <= olderThan)
+      .sort((left, right) => (left.decidedAt ?? '').localeCompare(right.decidedAt ?? ''))
+      .filter((row) => after === undefined || (row.decidedAt ?? '') > after.decidedAt)
       .slice(0, limit)
       .map((row) => ({ ...row }));
   }
@@ -252,6 +259,8 @@ export class StubNodeCommands extends NodeCommandQueuePort {
   async release(): Promise<void> {}
 
   async remove(): Promise<void> {}
+
+  async removeByRunPlace(): Promise<void> {}
 
   drain(): Promise<void> {
     return Promise.resolve();

@@ -10,6 +10,7 @@ import { SourceLocationPort } from '../../domain/source/source-location.port.ts'
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
 import { FakeLayout } from './work-executor.fixtures.ts';
 import { executePlacedRun, type WorkExecutorDeps } from './work-executor.ts';
 
@@ -206,6 +207,7 @@ test('a placed run on Postgres opens the provider session before any SQLite hand
     sourceLocation: new FakeSourceLocation(),
     layout: new ThrowingLayout(),
     persistence: new PostgresProvider(),
+    transactions: directTransactions(),
     machineConfig: new FakeMachineConfig(),
     containers: new FakeContainers(),
     logger,

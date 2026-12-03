@@ -4,7 +4,7 @@ import { type Kysely, sql, type Transaction } from 'kysely';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 import { bumpThreadConversationCount } from './thread-conversation-count.ts';
 
@@ -32,7 +32,7 @@ export interface AppendPeopleMessageResult {
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 function writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-  return transactionExecutorOf(orgId) ?? session.kysely;
+  return writeExecutorFor(orgId, session);
 }
 
 async function nextThreadSeq(

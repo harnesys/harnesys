@@ -56,6 +56,7 @@ describe('CreateRelayOrgUseCase', () => {
       provider,
       transactions,
       new NodeRepositoryAdapter(layout, provider),
+      new RecordingLogger(),
     );
     const profiles = new ExecutionProfileAdapter(provider, transactions);
     const useCase = new CreateRelayOrgUseCase(

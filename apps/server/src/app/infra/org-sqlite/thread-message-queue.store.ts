@@ -5,7 +5,7 @@ import type { OrgTransactionPort } from '../../domain/persistence/org-transactio
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 import { duplicateThreadMessage } from './thread-message-queue.duplicate.ts';
 import { mapQueueRow, type QueuedThreadMessage } from './thread-message-queue.row.ts';
@@ -37,7 +37,7 @@ export interface EnqueueThreadMessageResult {
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 function writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-  return transactionExecutorOf(orgId) ?? session.kysely;
+  return writeExecutorFor(orgId, session);
 }
 
 async function insertTargets(

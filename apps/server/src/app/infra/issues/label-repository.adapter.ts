@@ -6,11 +6,11 @@ import type {
   IssueLabelRecord,
 } from '../../domain/issue/label.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssueLabelsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type LabelRow = IssueLabelsTable;
@@ -95,7 +95,7 @@ export class IssueLabelRepositoryAdapter extends IssueLabelRepositoryPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

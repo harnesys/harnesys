@@ -11,6 +11,10 @@ const THREAD_ID = 'thread-1';
 
 type OrgExecutor = ReturnType<typeof createBunSqliteKysely<OrgDB>>;
 
+function sessionOf(db: OrgExecutor) {
+  return { kysely: db, kyselyReader: db };
+}
+
 async function setup(): Promise<OrgExecutor> {
   const sqlite = new Database(':memory:');
   ensureOrgSchema((sql) => sqlite.exec(sql));
@@ -58,13 +62,13 @@ describe('observeThreadErrors', () => {
       { type: 'run.failed', runId: 'run-1', seq: 1, message: 'boom' },
       { type: 'done', runId: 'run-1', seq: 2 },
     ] as SessionEvent[];
-    const observed = await observeThreadErrors(db, ORG_ID, THREAD_ID, 'run-1', events);
+    const observed = await observeThreadErrors(sessionOf(db), ORG_ID, THREAD_ID, 'run-1', events);
     expect(observed.map((event) => event.type)).toEqual(['failed', 'finished']);
   });
 
   test('records lastError for a failed run', async () => {
     const db = await setup();
-    await observeThreadErrors(db, ORG_ID, THREAD_ID, 'run-1', [
+    await observeThreadErrors(sessionOf(db), ORG_ID, THREAD_ID, 'run-1', [
       { type: 'run.failed', runId: 'run-1', seq: 1, message: 'boom' },
     ] as SessionEvent[]);
     const row = await db.selectFrom('threads').selectAll().executeTakeFirstOrThrow();
@@ -75,7 +79,7 @@ describe('observeThreadErrors', () => {
     const db = await setup();
     await insertRun(db, 'run-root', null);
     await insertRun(db, 'run-child', 'run-root');
-    const observed = await observeThreadErrors(db, ORG_ID, THREAD_ID, 'run-child', [
+    const observed = await observeThreadErrors(sessionOf(db), ORG_ID, THREAD_ID, 'run-child', [
       { type: 'run.failed', runId: 'run-child', seq: 1, message: 'delegated_ask' },
       { type: 'done', runId: 'run-child', seq: 2 },
     ] as SessionEvent[]);

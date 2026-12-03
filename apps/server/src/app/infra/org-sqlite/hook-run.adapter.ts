@@ -3,9 +3,10 @@ import type { AgentHookEffect, HookRun } from '@harnesys/contracts';
 import { HookEffectSchema, HookEventNameSchema, HookRunStatusSchema } from '@harnesys/contracts';
 import type { Selectable } from 'kysely';
 import { type HookRunInput, HookRunStorePort } from '../../domain/agent/hook-run-store.port.ts';
-import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { HookRunsTable } from '../persistence/schema/org-db.ts';
+import { writeExecutorFor } from './org-executor.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 @Injectable()
 export class HookRunAdapter extends HookRunStorePort {
@@ -15,7 +16,7 @@ export class HookRunAdapter extends HookRunStorePort {
 
   async record(orgId: string, input: HookRunInput): Promise<void> {
     const session = await this.provider.openOrg(orgId);
-    await session.kysely
+    await writeExecutorFor(orgId, session)
       .insertInto('hook_runs')
       .values({
         id: crypto.randomUUID(),

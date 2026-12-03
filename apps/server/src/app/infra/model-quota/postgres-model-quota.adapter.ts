@@ -12,19 +12,17 @@ import {
 import { sql, type Transaction } from 'kysely';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
+import {
+  parseReservationBuckets,
+  type ReservationBucket,
+  reconcileReservations,
+} from './postgres-quota-reconciliation.ts';
 
-interface ReservationBucket {
-  bucket: QuotaBucket;
-  tokens: boolean;
-  est: number;
-}
-
-interface ReservationRow {
-  est_tokens: number;
-  buckets: string;
-}
+const QUOTA_RECONCILE_INTERVAL_MS = 60_000;
 
 export class PostgresModelQuota implements ModelQuotaPort {
+  private readonly reconciledAt = new Map<string, number>();
+
   constructor(
     private readonly orgId: string,
     private readonly provider: PersistenceProvider,
@@ -33,8 +31,10 @@ export class PostgresModelQuota implements ModelQuotaPort {
   async admit(key: string, limits: ModelRateLimits, estTokens: number): Promise<QuotaAdmission> {
     const now = Date.now();
     const session = await this.provider.openOrg(this.orgId);
-    return session.kysely.transaction().execute(async (trx) => {
+    let reconciled = false;
+    const admission = await session.kysely.transaction().execute(async (trx) => {
       await lockKey(trx, this.orgId, key);
+      reconciled = await this.reconcileIfDue(trx, key, now);
       const state = emptyQuotaState();
       await loadKey(trx, this.orgId, key, state);
       const reservationId = `${this.orgId}-quota-${crypto.randomUUID()}`;
@@ -48,23 +48,29 @@ export class PostgresModelQuota implements ModelQuotaPort {
             reservation_id: admission.reservation,
             model_key: key,
             est_tokens: estTokens,
-            buckets: JSON.stringify(planOf(limits, estTokens)),
+            buckets: JSON.stringify(planOf(limits, estTokens, now)),
             created_at: new Date(now).toISOString(),
           })
           .execute();
       }
       return admission;
     });
+    if (reconciled) {
+      this.reconciledAt.set(key, now);
+    }
+    return admission;
   }
 
   async settle(key: string, reservation: string, actualTokens: number | undefined): Promise<void> {
     const now = Date.now();
     const session = await this.provider.openOrg(this.orgId);
+    let reconciled = false;
     await session.kysely.transaction().execute(async (trx) => {
       await lockKey(trx, this.orgId, key);
+      reconciled = await this.reconcileIfDue(trx, key, now);
       const reservationRow = await trx
         .selectFrom('model_quota_reservations')
-        .select(['est_tokens', 'buckets'])
+        .select(['est_tokens', 'buckets', 'created_at'])
         .where('org_id', '=', this.orgId)
         .where('reservation_id', '=', reservation)
         .where('model_key', '=', key)
@@ -72,9 +78,8 @@ export class PostgresModelQuota implements ModelQuotaPort {
       if (!reservationRow) {
         return;
       }
-      const buckets = parseReservationBuckets(reservationRow);
-      for (const entry of buckets) {
-        await settleBucket(trx, this.orgId, key, entry, actualTokens, now);
+      for (const entry of parseReservationBuckets(reservationRow)) {
+        await settleBucket(trx, this.orgId, key, entry, actualTokens);
       }
       await trx
         .deleteFrom('model_quota_reservations')
@@ -82,6 +87,22 @@ export class PostgresModelQuota implements ModelQuotaPort {
         .where('reservation_id', '=', reservation)
         .execute();
     });
+    if (reconciled) {
+      this.reconciledAt.set(key, now);
+    }
+  }
+
+  private async reconcileIfDue(
+    trx: Transaction<OrgDB>,
+    key: string,
+    now: number,
+  ): Promise<boolean> {
+    const last = this.reconciledAt.get(key) ?? 0;
+    if (now - last < QUOTA_RECONCILE_INTERVAL_MS) {
+      return false;
+    }
+    await reconcileReservations(trx, this.orgId, key, now);
+    return true;
   }
 }
 
@@ -151,7 +172,7 @@ async function persistKey(
   }
 }
 
-function planOf(limits: ModelRateLimits, estTokens: number): ReservationBucket[] {
+function planOf(limits: ModelRateLimits, estTokens: number, nowMs: number): ReservationBucket[] {
   const est = Math.max(0, Math.round(estTokens));
   const plan: ReservationBucket[] = [];
   for (const bucket of QUOTA_BUCKETS) {
@@ -159,28 +180,14 @@ function planOf(limits: ModelRateLimits, estTokens: number): ReservationBucket[]
       continue;
     }
     const tokens = bucket === 'tpm' || bucket === 'tpd';
-    plan.push({ bucket, tokens, est: tokens ? est : 1 });
+    plan.push({
+      bucket,
+      windowStartMs: bucketWindowStartMs(bucket, nowMs),
+      tokens,
+      est: tokens ? est : 1,
+    });
   }
   return plan;
-}
-
-function parseReservationBuckets(row: ReservationRow): ReservationBucket[] {
-  try {
-    const parsed = JSON.parse(row.buckets) as unknown;
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed.filter(
-      (entry): entry is ReservationBucket =>
-        entry !== null &&
-        typeof entry === 'object' &&
-        typeof (entry as ReservationBucket).bucket === 'string' &&
-        typeof (entry as ReservationBucket).tokens === 'boolean' &&
-        typeof (entry as ReservationBucket).est === 'number',
-    );
-  } catch {
-    return [];
-  }
 }
 
 async function settleBucket(
@@ -189,7 +196,6 @@ async function settleBucket(
   key: string,
   entry: ReservationBucket,
   actualTokens: number | undefined,
-  now: number,
 ): Promise<void> {
   const row = await trx
     .selectFrom('model_quota_windows')
@@ -198,15 +204,14 @@ async function settleBucket(
     .where('model_key', '=', key)
     .where('bucket', '=', entry.bucket)
     .executeTakeFirst();
-  if (!row) {
+  if (!row || Number(row.window_start) !== entry.windowStartMs) {
     return;
   }
-  const sameWindow = Number(row.window_start) === bucketWindowStartMs(entry.bucket, now);
   const actual = actualTokens === undefined ? undefined : Math.max(0, Math.round(actualTokens));
   const requests =
-    sameWindow && actual !== undefined ? Number(row.requests) + 1 : Number(row.requests);
+    !entry.tokens && actual !== undefined ? Number(row.requests) + 1 : Number(row.requests);
   const tokens =
-    sameWindow && actual !== undefined ? Number(row.tokens) + actual : Number(row.tokens);
+    entry.tokens && actual !== undefined ? Number(row.tokens) + actual : Number(row.tokens);
   const reservedRequests = entry.tokens
     ? Number(row.reserved_requests)
     : Math.max(0, Number(row.reserved_requests) - 1);

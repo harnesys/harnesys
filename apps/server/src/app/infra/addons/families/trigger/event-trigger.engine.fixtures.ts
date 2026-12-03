@@ -195,14 +195,15 @@ export class FakeOrgStore extends OrgMachineStore {
   }
 }
 
-export function fixture(): Fixture {
+export function fixture(
+  instances: FakeTriggerInstanceRepository = new FakeTriggerInstanceRepository(),
+): Fixture {
   const bus = new SpyBus();
   const gate = new CountingGate();
   const catalog = new StubCatalog();
   const fires = new RecordingFires();
   const automation = new StubAutomationEvents();
   const registry = new StubRegistry();
-  const instances = new FakeTriggerInstanceRepository();
   const contributor = new AddonTriggerCatalogContributor(
     instances,
     new FakeBindingRepository(),

@@ -3,11 +3,11 @@ import type { IssueDependencyType } from '@harnesys/contracts';
 import type { Kysely, Transaction } from 'kysely';
 import type { IssueDependencyInsert, IssueDependencyRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssueDependenciesTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type DependencyRow = IssueDependenciesTable;
@@ -88,7 +88,7 @@ export class IssueDependencyRepositoryAdapter extends IssueDependencyRepositoryP
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

@@ -9,12 +9,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { MachineOrgEntry, OrgBackupFileDigest, OrgBackupManifest } from '@harnesys/contracts';
 import { OrgBackupManifestSchema } from '@harnesys/contracts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { ROLE_PRESETS } from '../../domain/identity/role-presets.ts';
+import { KnowledgeIndexerPort } from '../../domain/knowledge/knowledge-indexer.port.ts';
+import { KnowledgeStorePort } from '../../domain/knowledge/knowledge-store.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgBackupArchivePort } from '../../domain/machine/org-backup-archive.port.ts';
@@ -25,7 +27,10 @@ import {
   OrgBackupInvalidException,
 } from '../../domain/org/org.error.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
+import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { EnsureWorkspaceUseCase } from '../source/ensure-workspace.use-case.ts';
+import { reindexVectorSourcesAfterRestore } from './reindex-restored-org.ts';
 
 export interface ImportOrgBackupInput {
   bytes: Uint8Array;
@@ -34,6 +39,8 @@ export interface ImportOrgBackupInput {
 
 @Injectable()
 export class ImportOrgBackupUseCase {
+  private readonly logger: Logger;
+
   constructor(
     private readonly store: OrgMachineStore,
     private readonly layout: HostFsLayoutPort,
@@ -44,7 +51,14 @@ export class ImportOrgBackupUseCase {
     private readonly machineConfig: MachineConfigPort,
     private readonly memberships: MembershipRepository,
     private readonly ensureWorkspace: EnsureWorkspaceUseCase,
-  ) {}
+    private readonly sources: SourceRegistryPort,
+    private readonly knowledge: KnowledgeStorePort,
+    private readonly indexer: KnowledgeIndexerPort,
+    private readonly storage: DeploymentStoragePort,
+    @Inject(Logger) logger: Logger,
+  ) {
+    this.logger = logger.child('org-import');
+  }
 
   async execute(input: ImportOrgBackupInput): Promise<MachineOrgEntry> {
     const workDir = mkdtempSync(join(tmpdir(), 'harnesys-org-restore-'));
@@ -66,7 +80,16 @@ export class ImportOrgBackupUseCase {
       if (manifest.data) {
         await this.dataPack.unpack(manifest.orgId, join(unpacked, 'data.tgz'));
       }
-      return await this.registerOrg(manifest.orgId, manifest.orgName, input.userId);
+      const entry = await this.registerOrg(manifest.orgId, manifest.orgName, input.userId);
+      await reindexVectorSourcesAfterRestore(manifest.orgId, {
+        sources: this.sources,
+        knowledge: this.knowledge,
+        indexer: this.indexer,
+        storage: this.storage,
+        machineConfig: this.machineConfig,
+        logger: this.logger,
+      });
+      return entry;
     } catch (error) {
       if (restoredOrgId !== null) {
         await this.discardRestored(restoredOrgId);
@@ -119,7 +142,7 @@ export class ImportOrgBackupUseCase {
   }
 
   private async registerOrg(orgId: string, name: string, userId: string): Promise<MachineOrgEntry> {
-    await this.orgDb.bootstrap(orgId, name);
+    await this.orgDb.bootstrapForImport(orgId, name);
     await this.ensureWorkspace.execute(orgId);
     const host = this.machineConfig.get();
     await this.profiles.ensureLocalDefault(orgId, host.id);

@@ -172,9 +172,13 @@ async function runPlaced(
     return;
   }
   const skills = await runSkillsOf(deps, plugin, orgId, prepared);
-  const state = new RuntimeStateStore(orgId, envelope.threadId, envelope.runId, {
-    kysely: orgSession.kysely,
-  });
+  const state = new RuntimeStateStore(
+    orgId,
+    envelope.threadId,
+    envelope.runId,
+    { kysely: orgSession.kysely, kyselyReader: orgSession.kyselyReader },
+    deps.transactions,
+  );
   const { claimer, engine, runtime } = await createPlacedRunStack({
     deps,
     orgId,

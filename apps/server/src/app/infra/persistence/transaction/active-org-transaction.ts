@@ -1,12 +1,10 @@
 import type { Database } from 'bun:sqlite';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Transaction } from 'kysely';
 import type { StorageMode } from '../../../domain/persistence/storage-mode.ts';
 import {
   ConcurrentOrgTransactionException,
   CrossOrgTransactionException,
   TransactionHandleExpiredException,
-  TransactionInsideAccessorException,
 } from '../../../domain/persistence/transaction.error.ts';
 import type { TransactionScope } from '../../../domain/persistence/transaction-context.ts';
 import { currentTransactionScope } from '../../../domain/persistence/transaction-context.ts';
@@ -16,10 +14,6 @@ export interface ActiveOrgTransaction {
   readonly orgId: string;
   readonly sqlite?: Database;
   readonly trx: Transaction<OrgDB>;
-}
-
-interface AccessorScope {
-  readonly orgId: string;
 }
 
 interface MutexGate {
@@ -35,8 +29,6 @@ interface OrgMutexState {
 const activeByScope = new Map<string, ActiveOrgTransaction>();
 const scopeIdByOrg = new Map<string, string>();
 const orgMutexes = new Map<string, OrgMutexState>();
-const accessorStorage = new AsyncLocalStorage<AccessorScope>();
-const accessorHolders = new Set<string>();
 
 function requireActive(scope: TransactionScope, orgId: string): ActiveOrgTransaction {
   const active = activeByScope.get(scope.scopeId);
@@ -70,24 +62,6 @@ export function requireTransactionScope(orgId: string): TransactionScope {
   }
   requireActive(scope, orgId);
   return scope;
-}
-
-export function runInAccessorScope<T>(orgId: string, work: () => T): T {
-  return accessorStorage.run({ orgId }, work);
-}
-
-export function requireNoAccessorScope(orgId: string): void {
-  if (accessorStorage.getStore()?.orgId === orgId || accessorHolders.has(orgId)) {
-    throw new TransactionInsideAccessorException(orgId);
-  }
-}
-
-export function registerAccessorHolder(orgId: string): void {
-  accessorHolders.add(orgId);
-}
-
-export function unregisterAccessorHolder(orgId: string): void {
-  accessorHolders.delete(orgId);
 }
 
 export function transactionExecutorOf(orgId: string): Transaction<OrgDB> | undefined {

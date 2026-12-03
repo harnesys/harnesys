@@ -15,6 +15,7 @@ import { sessionOfOrg } from '../persistence/sqlite/persistence-session.fixture.
 import { runRuntimePromptInfo } from '../runtime/runtime-prompt.ts';
 import { knowledgeChunkId } from './knowledge-index-file.ts';
 import { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
+import { KnowledgeIndexer } from './knowledge-indexer.ts';
 import {
   FakeMachineConfig,
   FakeMaterializations,
@@ -175,6 +176,36 @@ describePostgres('knowledge on Postgres', () => {
         embedRef: 'other:embed',
       }),
     ).rejects.toThrow('different embed model');
+  });
+
+  test('reports chunks without vectors as stale and blocks a silent vector search', async () => {
+    const orgId = await createOrg('missing-vectors');
+    const repo = await repoFor(orgId);
+    await repo.putSettings(KNOWLEDGE_SOURCE_ID, {
+      entireSource: true,
+      backend: 'vector',
+      embedProvider: 'test',
+      embedModel: 'embed',
+    });
+    await repo.insertChunks(corpus(orgId));
+
+    const indexer = new KnowledgeIndexer(repo, {
+      resolveProjectPath: async () => undefined,
+      listEnabledRoots: async () => [],
+      embeddings: {
+        available: async () => true,
+        configuredModelRef: () => ({ provider: 'test', model: 'embed' }),
+        embed: async () => [[1, 0, 0]],
+      },
+    });
+    expect((await indexer.getState(KNOWLEDGE_SOURCE_ID)).stale).toBe(true);
+
+    await expect(
+      repo.searchVector(KNOWLEDGE_SOURCE_ID, 5, {
+        embedding: [1, 0, 0],
+        embedRef: 'test/embed',
+      }),
+    ).rejects.toThrow('no vectors');
   });
 
   test('runtime prompt reads the Postgres index state', async () => {

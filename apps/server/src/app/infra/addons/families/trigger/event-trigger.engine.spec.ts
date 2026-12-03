@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import type { TriggerInstanceRow } from '../../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { FakeTriggerInstanceRepository } from '../testing/repo-fakes.ts';
 import {
   envelope,
   fixture,
@@ -8,6 +10,35 @@ import {
   platformRow,
   triggerKind,
 } from './event-trigger.engine.fixtures.ts';
+
+interface Deferred {
+  readonly promise: Promise<void>;
+  resolve(): void;
+}
+
+function deferred(): Deferred {
+  let resolve = (): void => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve: () => resolve() };
+}
+
+class DelayedTriggerRepository extends FakeTriggerInstanceRepository {
+  readonly reached = deferred();
+  readonly gate = deferred();
+  private delayed = true;
+
+  override async list(orgId: string, addonId?: string): Promise<TriggerInstanceRow[]> {
+    const rows = await super.list(orgId, addonId);
+    if (this.delayed) {
+      this.delayed = false;
+      this.reached.resolve();
+      await this.gate.promise;
+    }
+    return rows;
+  }
+}
 
 describe('EventTriggerEngine.rescan', () => {
   test('diff-subscribes bus patterns on rescan', async () => {
@@ -104,6 +135,21 @@ describe('EventTriggerEngine.rescan', () => {
     await engine.rescan(ORG);
     const items = await contributor.items(ORG);
     expect(items.map((item) => [item.kind, item.id])).toEqual([['subscription', 'i1']]);
+  });
+
+  test('an overlapping rescan cannot publish a stale index over a fresh subscription', async () => {
+    const triggers = new DelayedTriggerRepository();
+    const { engine, bus, instances } = fixture(triggers);
+    instances.rows.set(`${ORG}/i1`, platformRow('platform:issues:*'));
+    const first = engine.rescan(ORG);
+    await triggers.reached.promise;
+    instances.rows.delete(`${ORG}/i1`);
+    instances.rows.set(`${ORG}/i2`, platformRow('platform:runs:failed'));
+    await engine.rescan(ORG);
+    triggers.gate.resolve();
+    await first;
+    expect(bus.subs.has(`${ORG}::platform:runs:failed`)).toBe(true);
+    expect(bus.subs.has(`${ORG}::platform:issues:*`)).toBe(false);
   });
 });
 

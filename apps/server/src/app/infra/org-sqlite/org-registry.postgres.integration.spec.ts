@@ -69,6 +69,7 @@ describePostgres('org registry on Postgres', () => {
       provider,
       transactions,
       new NodeRepositoryAdapter(layout, provider),
+      logger,
     );
     profiles = new ExecutionProfileAdapter(provider, transactions);
   });
@@ -189,5 +190,31 @@ describePostgres('org registry on Postgres', () => {
     await reconcileOrgRegistry({ machine: provider, machineConfig, store, logger });
     expect(store.list()).toEqual([]);
     expect(store.getActive()).toBeNull();
+  });
+
+  test('keeps a registered org when the local node row is missing', async () => {
+    const create = new CreateRelayOrgUseCase(
+      store,
+      orgDb,
+      { execute: () => undefined } as never,
+      profiles,
+      machineConfig,
+      { upsert: async () => undefined } as never,
+    );
+    const entry = await create.execute({ name: 'Cutover', userId: uniqueId('user') });
+    const host = machineConfig.get();
+    const session = await provider.openOrg(entry.orgId);
+    await session.kysely
+      .deleteFrom('nodes')
+      .where('org_id', '=', entry.orgId)
+      .where('id', '=', host.id)
+      .execute();
+
+    await reconcileOrgRegistry({ machine: provider, machineConfig, store, logger });
+
+    expect(store.get(entry.orgId)).toMatchObject({ orgId: entry.orgId, name: 'Cutover' });
+
+    await orgDb.remove(entry.orgId);
+    store.remove(entry.orgId);
   });
 });

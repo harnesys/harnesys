@@ -6,21 +6,21 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { PlaceRunInput } from './work-executor.compose.ts';
 import type { DialerSession } from './worker-dialer.session.ts';
 import { fetchRunAttachments, persistRunEventBatch } from './worker-dialer.sync.ts';
-import type { WorkerWorkExecutor } from './worker-work-executor.ts';
+
+export interface PlaceWorker {
+  place(input: PlaceRunInput): Promise<void>;
+}
 
 export async function placeWorkerRun(input: {
   session: DialerSession;
   envelope: TaskEnvelope;
   log: Logger;
-  workExecutor: WorkerWorkExecutor;
+  workExecutor: PlaceWorker;
   pendingEvents: PendingRunEventPort;
   layout: HostFsLayoutPort;
 }): Promise<void> {
   if (!input.session.snapshotReady) {
-    const pending = input.session.pendingPlaces;
-    const without = pending.filter((item) => item.runId !== input.envelope.runId);
-    without.push(input.envelope);
-    input.session.pendingPlaces = without;
+    input.session.pendingPlaces = mergeDeferredPlace(input.session.pendingPlaces, input.envelope);
     input.log.info(
       { orgId: input.session.identity.orgId, runId: input.envelope.runId },
       'RUN_PLACE deferred until snapshot accepted',
@@ -32,12 +32,13 @@ export async function placeWorkerRun(input: {
     'received RUN_PLACE',
   );
   await input.workExecutor.place(buildPlaceInput(input, input.envelope));
+  sendRunPlaceAck(input.session, input.envelope);
 }
 
 export async function flushDeferredPlaces(input: {
   session: DialerSession;
   log: Logger;
-  workExecutor: WorkerWorkExecutor;
+  workExecutor: PlaceWorker;
   pendingEvents: PendingRunEventPort;
   layout: HostFsLayoutPort;
 }): Promise<void> {
@@ -52,6 +53,32 @@ export async function flushDeferredPlaces(input: {
       'flushing deferred RUN_PLACE',
     );
     await input.workExecutor.place(buildPlaceInput(input, envelope));
+    sendRunPlaceAck(input.session, envelope);
+  }
+}
+
+export function mergeDeferredPlace(
+  pending: TaskEnvelope[],
+  envelope: TaskEnvelope,
+): TaskEnvelope[] {
+  const existing = pending.find((item) => item.runId === envelope.runId);
+  if (existing !== undefined && existing.leaseEpoch > envelope.leaseEpoch) {
+    return pending;
+  }
+  return [...pending.filter((item) => item.runId !== envelope.runId), envelope];
+}
+
+function sendRunPlaceAck(session: DialerSession, envelope: TaskEnvelope): void {
+  try {
+    session.socket?.send(
+      JSON.stringify({
+        kind: 'RUN_PLACE_ACK',
+        runId: envelope.runId,
+        leaseEpoch: envelope.leaseEpoch,
+      }),
+    );
+  } catch {
+    // the relay redelivers the queued command after reconnect
   }
 }
 

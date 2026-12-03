@@ -22,12 +22,7 @@ import {
   closeMachineSqlite,
   machineSqliteHandle,
 } from '../machine-sqlite/machine-sqlite-session.ts';
-import {
-  openOrgSqlite,
-  orgSqliteHandle,
-  withOrgSqlite,
-  withOrgSqliteAsync,
-} from '../org-sqlite/org-sqlite-session.ts';
+import { openOrgSqlite, orgSqliteHandle, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { PostgresPersistenceProvider } from '../persistence/postgres/postgres-persistence-provider.ts';
 import {
   DATABASE_URL,
@@ -97,7 +92,6 @@ describe('SQLite file access on a postgres deployment', () => {
       capture(() => orgSqliteHandle(layout, ORG_ID)),
       capture(() => openOrgSqlite(layout, ORG_ID)),
       capture(() => withOrgSqlite(layout, ORG_ID, () => 'unreachable')),
-      await captureAsync(() => withOrgSqliteAsync(layout, ORG_ID, () => 'unreachable')),
       capture(() => identitySqliteHandle(layout)),
       capture(() => machineSqliteHandle(layout)),
     ];
@@ -202,15 +196,6 @@ describePostgres('org data route on a postgres deployment', () => {
     expectDBFilesAbsent(layout, orgId);
   });
 });
-
-async function captureAsync(work: () => Promise<unknown>): Promise<unknown> {
-  try {
-    await work();
-    return undefined;
-  } catch (error) {
-    return error;
-  }
-}
 
 function expectDBFilesAbsent(layout: HostFsLayoutAdapter, orgId: string): void {
   const orgDb = layout.orgDbPath(orgId);

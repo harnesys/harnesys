@@ -9,12 +9,12 @@ import type { DepartmentPatch, DepartmentRecord } from '../../domain/department/
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { DepartmentsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -33,7 +33,7 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async list(orgId: string): Promise<DepartmentRecord[]> {
@@ -94,13 +94,7 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
     const session = await this.provider.openOrg(orgId);
     try {
       const record = await this.transactions.runInTransaction(orgId, () =>
-        this.updateWithin(
-          transactionExecutorOf(orgId) ?? session.kysely,
-          session,
-          orgId,
-          id,
-          patch,
-        ),
+        this.updateWithin(writeExecutorFor(orgId, session), session, orgId, id, patch),
       );
       this.deskEvents.emit(orgId, { type: 'department', department: toDepartmentPublic(record) });
       return record;

@@ -280,6 +280,44 @@ describe('recoverOrphanedRuns', () => {
     }
   });
 
+  test('fails non-terminal children whose parent is terminal or missing', async () => {
+    const { lifecycle, seed, queuedReports, recover, close } = setup();
+    try {
+      const terminalParent = record({
+        runId: 'run-done',
+        threadId: 'thread-1',
+        status: 'completed',
+        agentId: 'parent-agent',
+      });
+      const runningChild = record({
+        runId: 'run-child-1',
+        threadId: 'thread-1',
+        parentRunId: 'run-done',
+        agentName: 'Researcher',
+      });
+      const missingParentChild = record({
+        runId: 'run-child-2',
+        threadId: 'thread-1',
+        parentRunId: 'run-gone',
+      });
+      seed(terminalParent);
+      seed(runningChild);
+      seed(missingParentChild);
+
+      expect(await recover()).toBe(0);
+      expect(['run-child-1', 'run-child-2'].map((id) => lifecycle.runs.get(id)?.status)).toEqual([
+        'failed',
+        'failed',
+      ]);
+      const reports = queuedReports();
+      expect(reports).toHaveLength(1);
+      expect(reports[0]?.clientEventId).toBe('bg-report:run-child-1');
+      expect(reports[0]?.text).toContain('`restart_orphaned`: parent run is terminal');
+    } finally {
+      close();
+    }
+  });
+
   test('another org claim cannot suppress recovery and another org run is untouched', async () => {
     const { db, lifecycle, seed, recover, close } = setup();
     try {

@@ -72,17 +72,15 @@ export async function runAttributionNamesOf(
     }
   }
   const userNames = new Map<string, string | undefined>();
-  const nodeNames = new Map<string, string | undefined>();
   await Promise.all(
     [...userIds].map(async (userId) => {
       userNames.set(userId, (await users.findById(userId))?.name);
     }),
   );
-  await Promise.all(
-    [...nodeIds].map(async (nodeId) => {
-      nodeNames.set(nodeId, (await nodes.findById(orgId, nodeId))?.name);
-    }),
-  );
+  const nodeNames =
+    nodeIds.size === 0
+      ? new Map<string, string>()
+      : new Map((await nodes.list(orgId)).map((node) => [node.id, node.name] as const));
   return {
     userNameOf: (userId) => userNames.get(userId),
     nodeNameOf: (nodeId) => nodeNames.get(nodeId),

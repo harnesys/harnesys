@@ -480,7 +480,12 @@ export interface GraphOpts {
   };
   agents: AgentsResolve;
   childJournal?: (spawnId: string, ev: Event) => void;
-  ensureChildRun?: (spawnId: string, agentId: string, agentName?: string) => Promise<void>;
+  ensureChildRun?: (
+    spawnId: string,
+    agentId: string,
+    agentName?: string,
+    runtimeOnly?: boolean,
+  ) => Promise<void>;
   childRunner?: ChildRunner;
   childAborts?: ChildAbortRegistry;
   backgroundSpawns?: BackgroundSpawnRegistry;
@@ -2187,9 +2192,14 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     } else if (node.type === 'control:handoff') {
       let prepared: ReturnType<typeof prepareHandoff>;
       try {
+        // Handoff target selection is live: an agent created earlier in this run is visible here; the run's capability universe stays snapshotted.
+        const handoffAgents =
+          opts.sandbox === true || opts.agents.refresh === undefined
+            ? opts.agents
+            : await opts.agents.refresh();
         prepared = prepareHandoff(
           node as HandoffNodeSpec,
-          { ...opts, agent, plan, input, toolRegistry },
+          { ...opts, agent, plan, input, toolRegistry, agents: handoffAgents },
           slots,
         );
       } catch (err) {

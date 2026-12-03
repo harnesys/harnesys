@@ -11,12 +11,12 @@ import { isLockedOut, nextLockoutState } from '../../domain/browser/lockout.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { BROWSER_LOGIN_PREFIX } from '../../domain/secret/vault-keys.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { BrowserCredentialsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -133,7 +133,7 @@ export class BrowserCredentialRepositoryAdapter extends BrowserCredentialReposit
   async recordResult(orgId: string, id: string, ok: boolean): Promise<BrowserCredentialRecord> {
     const session = await this.provider.openOrg(orgId);
     return this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const current = await rowLocked(
         executor
           .selectFrom('browser_credentials')
@@ -203,7 +203,7 @@ export class BrowserCredentialRepositoryAdapter extends BrowserCredentialReposit
   }
 
   private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

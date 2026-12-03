@@ -53,6 +53,7 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
   private readonly log: Logger;
   private readonly orgs = new Map<string, OrgEngineState>();
   private readonly changeReleases = new Map<string, () => void>();
+  private readonly rescanGenerations = new Map<string, number>();
   private readonly dispatched = new WeakMap<HostEventEnvelope, Set<string>>();
   private unsubscribeAutomation: (() => void) | null = null;
 
@@ -99,6 +100,8 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
 
   async rescan(orgId: string): Promise<void> {
     this.ensureChangeSubscription(orgId);
+    const generation = (this.rescanGenerations.get(orgId) ?? 0) + 1;
+    this.rescanGenerations.set(orgId, generation);
     const index = new Map<string, SubscriptionEntry[]>();
     for (const row of await this.triggers.list(orgId)) {
       if (!row.enabled) {
@@ -110,12 +113,29 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
         index.set(entry.pattern, bucket);
       }
     }
+    if (this.rescanGenerations.get(orgId) !== generation) {
+      return;
+    }
     const state = this.orgs.get(orgId) ?? {
       index: new Map<string, SubscriptionEntry[]>(),
       subs: new Map<string, HostEventSubscription>(),
       gateReleases: new Map<string, () => void>(),
       dedupByName: new Map<string, EventDedup | undefined>(),
     };
+    const dedupByName = await this.loadDedupCache(orgId);
+    if (this.rescanGenerations.get(orgId) !== generation) {
+      return;
+    }
+    this.syncSubscriptions(orgId, state, index);
+    state.index = index;
+    state.dedupByName = dedupByName ?? state.dedupByName;
+    this.orgs.set(orgId, state);
+  }
+  private syncSubscriptions(
+    orgId: string,
+    state: OrgEngineState,
+    index: Map<string, SubscriptionEntry[]>,
+  ): void {
     for (const [pattern, sub] of state.subs) {
       if (index.has(pattern)) {
         continue;
@@ -138,9 +158,6 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
         state.gateReleases.set(pattern, this.watchGate.acquire(orgId));
       }
     }
-    await this.refreshDedupCache(state, orgId);
-    state.index = index;
-    this.orgs.set(orgId, state);
   }
 
   onEvent(orgId: string, envelope: HostEventEnvelope): void {
@@ -289,19 +306,19 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
         ),
       );
   }
-
-  private async refreshDedupCache(state: OrgEngineState, orgId: string): Promise<void> {
+  private async loadDedupCache(orgId: string): Promise<DedupCache | null> {
     try {
-      const dedupByName = new Map<string, EventDedup | undefined>();
+      const dedupByName: DedupCache = new Map();
       for (const entry of await this.catalog.list(orgId)) {
         dedupByName.set(entry.name, entry.dedup);
       }
-      state.dedupByName = dedupByName;
+      return dedupByName;
     } catch (error) {
       this.log.warn(
         { orgId, err: errorText(error) },
         'event catalog listing failed; keeping previous dedup cache',
       );
+      return null;
     }
   }
 
@@ -327,6 +344,7 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
     }
     this.changeReleases.get(orgId)?.();
     this.changeReleases.delete(orgId);
+    this.rescanGenerations.delete(orgId);
     this.orgs.delete(orgId);
   }
 }

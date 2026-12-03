@@ -8,8 +8,9 @@ import { CREATE_EVENT_CLAIMS_SQL } from '../org-sqlite/org-sql-fleet.ts';
 import { CREATE_RUNS_SQL } from '../org-sqlite/org-sql-run-org.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
-import { runStoreSessionOf } from './run-append-context.ts';
+import { requireRunTransactionExecutor, runStoreSessionOf } from './run-append-context.ts';
 
 const ORG_ID = 'org-recovery-relay';
 
@@ -54,15 +55,17 @@ function setup() {
   sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
   sqlite.exec(CREATE_EVENT_CLAIMS_SQL);
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
-  const session = runStoreSessionOf({
+  const orgSession = {
     orgId: ORG_ID,
-    dialect: 'sqlite',
+    dialect: 'sqlite' as const,
     kysely,
     kyselyReader: kysely,
     sqlite,
-  });
+  };
+  const session = runStoreSessionOf(orgSession);
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
   const logger = new CapturingLogger();
+  const transactions = transactionStoreOf(orgSession, logger);
   const seed = (rec: RunRecord): void => {
     lifecycle.runs.set(rec.runId, { ...rec });
     void kysely
@@ -93,7 +96,15 @@ function setup() {
       logger,
       enqueueReport: async () => {},
     });
-  return { lifecycle, logger, seed, recover, close: () => sqlite.close() };
+  return {
+    lifecycle,
+    logger,
+    seed,
+    recover,
+    session,
+    transactions,
+    close: () => sqlite.close(),
+  };
 }
 
 test('requeues a running relay-leased parent with no worker claim, idempotently', async () => {
@@ -145,6 +156,81 @@ test('logs a recovery failure with the run id and reason', async () => {
           String(entry.obj.reason).includes('disk on fire'),
       ),
     ).toBe(true);
+  } finally {
+    close();
+  }
+});
+
+test('reads rows held by an ambient transaction and leaves nothing after rollback', async () => {
+  const { lifecycle, recover, session, transactions, close } = setup();
+  try {
+    const now = new Date().toISOString();
+    lifecycle.runs.set('run-tx', record({ runId: 'run-tx', threadId: 'thread-tx' }));
+    let seen = 0;
+    await expect(
+      transactions.runInTransaction(ORG_ID, async () => {
+        await requireRunTransactionExecutor(ORG_ID)
+          .insertInto('runs')
+          .values({
+            org_id: ORG_ID,
+            run_id: 'run-tx',
+            thread_id: 'thread-tx',
+            agent_id: null,
+            agent_name: 'agent',
+            status: 'running',
+            parent_run_id: null,
+            attempt: 1,
+            lease_instance_id: null,
+            lease_expires_at: null,
+            lease_epoch: 1,
+            last_seq: 0,
+            created_at: now,
+            updated_at: now,
+          })
+          .execute();
+        seen = await recover();
+        throw new Error('rollback');
+      }),
+    ).rejects.toThrow('rollback');
+    expect(seen).toBe(1);
+    const after = await session.kysely
+      .selectFrom('runs')
+      .select('run_id')
+      .where('run_id', '=', 'run-tx')
+      .executeTakeFirst();
+    expect(after).toBeUndefined();
+    expect(await recover()).toBe(0);
+  } finally {
+    close();
+  }
+});
+
+test('fails children of a parked parent but leaves a claimed running parent child alive', async () => {
+  const { lifecycle, seed, recover, session, close } = setup();
+  try {
+    seed(record({ runId: 'run-parked', threadId: 'thread-1', status: 'needs_input' }));
+    seed(record({ runId: 'run-parked-child', threadId: 'thread-1', parentRunId: 'run-parked' }));
+    seed(record({ runId: 'run-live', threadId: 'thread-2' }));
+    seed(record({ runId: 'run-live-child', threadId: 'thread-2', parentRunId: 'run-live' }));
+    await session.kysely
+      .insertInto('event_claims')
+      .values({
+        run_id: 'run-live',
+        org_id: ORG_ID,
+        node_id: 'node-live',
+        lease_epoch: 1,
+        lease_until: new Date(Date.now() + 60_000).toISOString(),
+        token: 'live-token',
+        done_at: null,
+      })
+      .execute();
+
+    expect(await recover()).toBe(0);
+
+    expect(lifecycle.runs.get('run-parked')?.status).toBe('needs_input');
+    expect(lifecycle.runs.get('run-parked-child')?.status).toBe('failed');
+    expect(lifecycle.runs.get('run-live')?.status).toBe('running');
+    expect(lifecycle.runs.get('run-live-child')?.status).toBe('running');
   } finally {
     close();
   }

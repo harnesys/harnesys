@@ -27,14 +27,21 @@ export function createOrgRuntimeCloser(deps: OrgRuntimeCloserDeps): OrgRuntimeCl
     deps.logger?.child('org-runtime').warn({ error }, 'org runtime close failed');
   }
 
-  async function dispose(): Promise<void> {
-    await deps.drainRunEvents?.();
-    void deps.runtime.close();
-    void deps.plugin.close();
-    deps.threadSessions.clear();
-    deps.targetCache.clear();
-    deps.sessionRequested.clear();
-    deps.sessionRequestedModes.clear();
+  let disposal: Promise<void> | null = null;
+
+  function dispose(): Promise<void> {
+    disposal ??= (async () => {
+      try {
+        await deps.drainRunEvents?.();
+        await Promise.allSettled([deps.runtime.close(), deps.plugin.close()]);
+      } finally {
+        deps.threadSessions.clear();
+        deps.targetCache.clear();
+        deps.sessionRequested.clear();
+        deps.sessionRequestedModes.clear();
+      }
+    })();
+    return disposal;
   }
 
   return {

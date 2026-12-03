@@ -11,10 +11,10 @@ import {
 } from 'harnesys';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import {
   isThreadBusyError,
   type RunEventAppendWithinTx,
@@ -50,7 +50,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
   }
 
   private writeExecutor(): Kysely<OrgDB> | Transaction<OrgDB> {
-    return transactionExecutorOf(this.deps.orgId) ?? this.deps.session.kysely;
+    return writeExecutorFor(this.deps.orgId, this.deps.session);
   }
 
   private appendCaptured(captured: SessionEvent[]): RunEventAppendWithinTx {

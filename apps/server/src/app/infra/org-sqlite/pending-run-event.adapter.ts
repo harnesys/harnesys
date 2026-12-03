@@ -7,7 +7,7 @@ import {
 import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 import { runAttributionOf } from './run-attribution.ts';
 
@@ -46,7 +46,7 @@ export class PendingRunEventAdapter extends PendingRunEventPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async insert(orgId: string, event: PendingRunEvent): Promise<void> {

@@ -10,11 +10,11 @@ import {
   ProviderConflictException,
   ProviderModelNotFoundException,
 } from '../../domain/provider/provider.error.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { LlmModelsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type ModelRow = Selectable<LlmModelsTable>;
@@ -30,7 +30,7 @@ export class LlmModelAdapter extends LlmModelPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async listByProvider(orgId: string, providerId: string): Promise<LlmModel[]> {

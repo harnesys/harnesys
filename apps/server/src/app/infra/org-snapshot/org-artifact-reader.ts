@@ -7,18 +7,22 @@ import {
 import type { OrgArtifactImportReport, OrgArtifactTableReport } from './org-artifact.types.ts';
 import { type PostgresBinding, sqliteValueToPostgres } from './org-artifact-codec.ts';
 import {
+  artifactFileFacts,
+  artifactFileReport,
   assertArtifactReadable,
   assertNoDroppedTables,
   inMemoryArtifactCatalog,
   openArtifact,
 } from './org-artifact-validation.ts';
 import type { OrgExecutor } from './org-executor.ts';
-import { loadPostgresOrgCatalog } from './org-postgres-catalog.ts';
+import { loadPostgresOrgCatalog, orgCatalogTableNames } from './org-postgres-catalog.ts';
 import { quoteSqlIdentifier } from './org-sql-identifier.ts';
 import { loadSqliteArtifactCatalog } from './org-sqlite-catalog.ts';
 import {
+  type OrgCleanupTable,
   type OrgTransferPlan,
   type OrgTransferTable,
+  planOrgCleanup,
   planOrgTransfer,
 } from './org-transfer-plan.ts';
 
@@ -42,21 +46,32 @@ export async function readOrgArtifact(
 ): Promise<OrgArtifactImportReport> {
   const artifact = openArtifact(artifactPath);
   try {
-    const sourceOrgId = assertArtifactReadable(artifact);
+    const facts = await artifactFileFacts(artifactPath);
+    const source = assertArtifactReadable(artifact);
     const sqlite = loadSqliteArtifactCatalog(artifact);
-    const postgres = await loadPostgresOrgCatalog(executor, new Set(sqlite.keys()));
+    const postgres = await loadPostgresOrgCatalog(
+      executor,
+      orgCatalogTableNames(new Set(sqlite.keys())),
+    );
     const plan = planOrgTransfer(postgres, sqlite);
     assertNoDroppedTables(artifact, plan);
     if (options.replace === true) {
-      await deleteOrgRows(executor, plan, orgId);
+      await deleteOrgRows(executor, planOrgCleanup(postgres), orgId);
     } else {
       const existing = await countPlanRows(executor, plan, orgId);
       if (existing > 0) {
         throw new OrgBackupConflictException(orgId);
       }
     }
-    const tables = await importTables(executor, artifact, plan, sourceOrgId, orgId);
-    return { sourceOrgId, orgId, tables, skippedArtifactTables: plan.artifactOnlyTables };
+    const tables = await importTables(executor, artifact, plan, source.orgId, orgId);
+    return {
+      sourceOrgId: source.orgId,
+      sourceOrgName: source.orgName,
+      orgId,
+      tables,
+      skippedArtifactTables: plan.artifactOnlyTables,
+      artifact: artifactFileReport(facts),
+    };
   } finally {
     artifact.close();
   }
@@ -69,9 +84,11 @@ export async function countPostgresOrgRows(executor: OrgExecutor, orgId: string)
 }
 
 export async function clearPostgresOrg(executor: OrgExecutor, orgId: string): Promise<void> {
-  const sqlite = inMemoryArtifactCatalog();
-  const postgres = await loadPostgresOrgCatalog(executor, new Set(sqlite.keys()));
-  await deleteOrgRows(executor, planOrgTransfer(postgres, sqlite), orgId);
+  const postgres = await loadPostgresOrgCatalog(
+    executor,
+    orgCatalogTableNames(new Set(inMemoryArtifactCatalog().keys())),
+  );
+  await deleteOrgRows(executor, planOrgCleanup(postgres), orgId);
 }
 
 async function importTables(
@@ -332,13 +349,12 @@ async function countTableRows(
 
 async function deleteOrgRows(
   executor: OrgExecutor,
-  plan: OrgTransferPlan,
+  tables: readonly OrgCleanupTable[],
   orgId: string,
 ): Promise<void> {
-  for (const table of [...plan.tables].reverse()) {
-    const scope = table.name === 'orgs' ? 'id' : 'org_id';
+  for (const table of tables) {
     await sql`
-      DELETE FROM ${sql.table(table.name)} WHERE ${sql.ref(scope)} = ${orgId}
+      DELETE FROM ${sql.table(table.name)} WHERE ${sql.ref(table.scope)} = ${orgId}
     `.execute(executor);
   }
 }

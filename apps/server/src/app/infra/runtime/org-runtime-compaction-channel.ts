@@ -17,8 +17,9 @@ import {
   takePendingCompactionRequest,
   withdrawCompactionRequest,
 } from '../org-sqlite/compaction-request.store.ts';
+import { type OrgExecutor, writeExecutorFor } from '../org-sqlite/org-executor.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 export interface CompactionChannel {
   request: (threadId: string, runId: string) => Promise<CompactionRequest | null>;
@@ -47,6 +48,11 @@ interface OutcomeRace {
   dispose: () => void;
 }
 
+interface WatchIo {
+  readExecutor: () => Promise<OrgExecutor>;
+  withdraw: (requestId: string) => Promise<void>;
+}
+
 const CANCELLED: CompactionOutcome = { compacted: false, reason: 'cancelled' };
 const RUN_ENDED: CompactionOutcome = {
   compacted: false,
@@ -70,29 +76,47 @@ export function createCompactionChannel(deps: CompactionChannelDeps): Compaction
     return waiter;
   }
 
-  const executor = async () => (await deps.provider.openOrg(deps.orgId)).kysely;
+  function resolveWaiter(requestId: string, outcome: CompactionOutcome): void {
+    const waiter = waiters.get(requestId);
+    if (!waiter) {
+      return;
+    }
+    waiters.delete(requestId);
+    waiter.resolve(outcome);
+  }
+
+  const sessionOf = () => deps.provider.openOrg(deps.orgId);
+  const readExecutor = async (): Promise<OrgExecutor> =>
+    kyselyExecutorFor(deps.orgId, await sessionOf());
+  const runWrite = <T>(work: (executor: OrgExecutor) => Promise<T>): Promise<T> =>
+    deps.transactions.runInTransaction(deps.orgId, async () => {
+      const session = await sessionOf();
+      return work(writeExecutorFor(deps.orgId, session));
+    });
 
   const settle: CompactionRequestSettle = async (requestId, outcome) => {
-    await settleCompactionRequest(await executor(), deps.orgId, requestId, outcome);
-    const waiter = waiters.get(requestId);
-    if (waiter) {
-      waiters.delete(requestId);
-      waiter.resolve(outcome);
-    }
+    await runWrite(async (executor) => {
+      await settleCompactionRequest(executor, deps.orgId, requestId, outcome);
+      deps.transactions.afterCommit(deps.orgId, () => resolveWaiter(requestId, outcome));
+    });
   };
+
+  async function withdraw(requestId: string): Promise<void> {
+    await runWrite((executor) => withdrawCompactionRequest(executor, deps.orgId, requestId));
+  }
 
   async function awaitOutcome(requestId: string, signal?: AbortSignal): Promise<CompactionOutcome> {
     if (signal?.aborted) {
       return CANCELLED;
     }
-    const persisted = await readCompactionOutcome(await executor(), deps.orgId, requestId);
+    const persisted = await readCompactionOutcome(await readExecutor(), deps.orgId, requestId);
     if (persisted) {
       return persisted;
     }
     const waiter = waiterOf(requestId);
-    const request = await readCompactionRequest(await executor(), deps.orgId, requestId);
+    const request = await readCompactionRequest(await readExecutor(), deps.orgId, requestId);
     const terminal = request?.targetRunId
-      ? watchRunEnd(deps, request.targetRunId, requestId)
+      ? watchRunEnd(deps, request.targetRunId, requestId, { readExecutor, withdraw })
       : undefined;
     const abort = abortRace(signal);
     try {
@@ -109,27 +133,15 @@ export function createCompactionChannel(deps: CompactionChannelDeps): Compaction
   }
 
   return {
-    request: async (threadId, runId) => {
-      const session = await deps.provider.openOrg(deps.orgId);
-      return deps.transactions.runInTransaction(deps.orgId, async () =>
-        takePendingCompactionRequest(
-          transactionExecutorOf(deps.orgId) ?? session.kysely,
-          deps.orgId,
-          threadId,
-          runId,
-        ),
-      );
-    },
+    request: (threadId, runId) =>
+      runWrite((executor) => takePendingCompactionRequest(executor, deps.orgId, threadId, runId)),
     settle,
-    enqueue: async (request) => {
-      await enqueueCompactionRequest(await executor(), deps.orgId, request);
-    },
+    enqueue: (request) =>
+      runWrite((executor) => enqueueCompactionRequest(executor, deps.orgId, request)),
     awaitOutcome,
-    withdraw: async (requestId) => {
-      await withdrawCompactionRequest(await executor(), deps.orgId, requestId);
-    },
+    withdraw,
     hasPending: async (threadId) =>
-      hasPendingCompactionRequest(await executor(), deps.orgId, threadId),
+      hasPendingCompactionRequest(await readExecutor(), deps.orgId, threadId),
   };
 }
 
@@ -148,7 +160,12 @@ function abortRace(signal: AbortSignal | undefined): OutcomeRace {
   return { promise, dispose: () => signal.removeEventListener('abort', onAbort) };
 }
 
-function watchRunEnd(deps: CompactionChannelDeps, runId: string, requestId: string): OutcomeRace {
+function watchRunEnd(
+  deps: CompactionChannelDeps,
+  runId: string,
+  requestId: string,
+  io: WatchIo,
+): OutcomeRace {
   let iterator: AsyncIterator<SessionEvent> | undefined;
   let releaseDispose = () => {};
   const disposed = new Promise<void>((resolve) => {
@@ -156,12 +173,11 @@ function watchRunEnd(deps: CompactionChannelDeps, runId: string, requestId: stri
   });
   const disposeSignal = disposed.then(() => null);
   const settleOrWithdraw = async (): Promise<CompactionOutcome> => {
-    const executor = (await deps.provider.openOrg(deps.orgId)).kysely;
-    const persisted = await readCompactionOutcome(executor, deps.orgId, requestId);
+    const persisted = await readCompactionOutcome(await io.readExecutor(), deps.orgId, requestId);
     if (persisted) {
       return persisted;
     }
-    await withdrawCompactionRequest(executor, deps.orgId, requestId);
+    await io.withdraw(requestId);
     return RUN_ENDED;
   };
   const promise = (async () => {

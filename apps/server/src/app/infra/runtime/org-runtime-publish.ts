@@ -9,6 +9,7 @@ import { observeThreadErrors } from './observe-thread-errors.ts';
 export interface OrgEventPublisherDeps {
   orgId: string;
   kysely: Kysely<OrgDB>;
+  kyselyReader: Kysely<OrgDB>;
   threadEvents?: ThreadEventsPort;
   threadDirOf: (threadId: string) => string;
   logger?: Logger;
@@ -72,7 +73,7 @@ export function createOrgEventPublisher(deps: OrgEventPublisherDeps): OrgEventPu
     threadWork = threadWork
       .then(async () => {
         const threadEvents = await observeThreadErrors(
-          deps.kysely,
+          { kysely: deps.kysely, kyselyReader: deps.kyselyReader },
           deps.orgId,
           threadId,
           runId,
@@ -82,8 +83,16 @@ export function createOrgEventPublisher(deps: OrgEventPublisherDeps): OrgEventPu
           deps.threadEvents?.emit(deps.orgId, event);
         }
       })
-      .catch(() => {
-        // lastError bookkeeping is best-effort and must not break live fan-out
+      .catch((error: unknown) => {
+        deps.logger?.warn(
+          {
+            orgId: deps.orgId,
+            threadId,
+            runId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'thread error observation failed',
+        );
       });
   };
 }

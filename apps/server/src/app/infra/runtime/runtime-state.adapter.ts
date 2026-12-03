@@ -1,6 +1,9 @@
 import type { CommitMeta, Event, Snapshot } from 'harnesys';
 import { codedRunError, InMemoryRuntimeState, RUNTIME_VERSION } from 'harnesys';
 import type { Kysely } from 'kysely';
+import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 
 const TERMINAL_STATUS = new Set<string>(['completed', 'failed', 'cancelled']);
@@ -62,6 +65,7 @@ export function repairDanglingToolCalls(snapshot: Snapshot): number {
 
 export interface RuntimeStateSession {
   readonly kysely: Kysely<OrgDB>;
+  readonly kyselyReader: Kysely<OrgDB>;
 }
 
 export class RuntimeStateStore extends InMemoryRuntimeState {
@@ -72,6 +76,7 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
     sessionId: string,
     private readonly runId: string | null,
     private readonly session: RuntimeStateSession,
+    private readonly transactions: OrgTransactionPort,
   ) {
     super(sessionId);
   }
@@ -127,36 +132,38 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
     if (snapshot.runtimeVersion === 'seed') {
       return;
     }
-    if (TERMINAL_STATUS.has(snapshot.status)) {
-      await this.session.kysely
-        .deleteFrom('run_snapshots')
-        .where('org_id', '=', this.orgId)
-        .where('run_id', '=', snapshot.runId)
+    await this.transactions.runInTransaction(this.orgId, async () => {
+      if (TERMINAL_STATUS.has(snapshot.status)) {
+        await writeExecutorFor(this.orgId, this.session)
+          .deleteFrom('run_snapshots')
+          .where('org_id', '=', this.orgId)
+          .where('run_id', '=', snapshot.runId)
+          .execute();
+        return;
+      }
+      const values = {
+        org_id: this.orgId,
+        run_id: snapshot.runId,
+        session_id: this.sessionId,
+        snapshot: JSON.stringify(snapshot),
+        status: snapshot.status,
+        runtime_version: snapshot.runtimeVersion,
+        updated_at: Date.now(),
+      };
+      await writeExecutorFor(this.orgId, this.session)
+        .insertInto('run_snapshots')
+        .values(values)
+        .onConflict((conflict) =>
+          conflict.columns(['org_id', 'run_id']).doUpdateSet({
+            session_id: values.session_id,
+            snapshot: values.snapshot,
+            status: values.status,
+            runtime_version: values.runtime_version,
+            updated_at: values.updated_at,
+          }),
+        )
         .execute();
-      return;
-    }
-    const values = {
-      org_id: this.orgId,
-      run_id: snapshot.runId,
-      session_id: this.sessionId,
-      snapshot: JSON.stringify(snapshot),
-      status: snapshot.status,
-      runtime_version: snapshot.runtimeVersion,
-      updated_at: Date.now(),
-    };
-    await this.session.kysely
-      .insertInto('run_snapshots')
-      .values(values)
-      .onConflict((conflict) =>
-        conflict.columns(['org_id', 'run_id']).doUpdateSet({
-          session_id: values.session_id,
-          snapshot: values.snapshot,
-          status: values.status,
-          runtime_version: values.runtime_version,
-          updated_at: values.updated_at,
-        }),
-      )
-      .execute();
+    });
   }
 
   override child(spawnId: string): RuntimeStateStore {
@@ -169,6 +176,7 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
       `${this.sessionId}:${spawnId}`,
       spawnId,
       this.session,
+      this.transactions,
     );
     this.childStates.set(spawnId, child);
     return child;
@@ -178,7 +186,7 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
     if (this.runId === null) {
       return Promise.resolve(undefined);
     }
-    return this.session.kysely
+    return kyselyExecutorFor(this.orgId, this.session)
       .selectFrom('run_snapshots')
       .select('snapshot')
       .where('org_id', '=', this.orgId)

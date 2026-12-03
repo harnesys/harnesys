@@ -9,10 +9,14 @@ import type {
 import { InMemoryRuntimeState } from 'harnesys';
 import type { Kysely } from 'kysely';
 import { WAIT_TICK_BATCH, WAIT_TICK_SCAN } from '../../domain/thread/run-wait-timer.ts';
+import { readExecutorFor } from '../org-sqlite/org-executor.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 
-export async function countWaitingRuns(kysely: Kysely<OrgDB>, orgId: string): Promise<number> {
-  const row = await kysely
+export async function countWaitingRuns(
+  session: { readonly kyselyReader: Kysely<OrgDB> },
+  orgId: string,
+): Promise<number> {
+  const row = await readExecutorFor(orgId, session)
     .selectFrom('runs')
     .select((eb) => eb.fn.countAll<number>().as('count'))
     .where('org_id', '=', orgId)

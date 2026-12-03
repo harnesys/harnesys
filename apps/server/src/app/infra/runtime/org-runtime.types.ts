@@ -29,6 +29,7 @@ import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
+import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
@@ -168,6 +169,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   approvalEvents?: ApprovalEventsPort;
   claims?: EventClaimPort;
   commands?: NodeCommandQueuePort;
+  hub?: FleetHubPort;
   planEvents?: PlanEventsPort;
   threadEvents?: ThreadEventsPort;
   deskEvents?: DeskEventsPort;

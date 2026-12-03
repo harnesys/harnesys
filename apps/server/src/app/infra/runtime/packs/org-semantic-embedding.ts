@@ -1,8 +1,9 @@
-import { relevanceScore, type SemanticProjectQueryInput } from 'harnesys';
+import { type MemoryScopeId, relevanceScore, type SemanticProjectQueryInput } from 'harnesys';
 import type { Selectable } from 'kysely';
 import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
 import { cosineSimilarity, decodeEmbedding } from '../../knowledge/embedding-vec.ts';
-import type { OrgExecutor } from '../../memory/org-memory-consolidation.store.ts';
+import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
+import type { OrgSession } from '../../persistence/persistence-provider.ts';
 import type { MemoryFactsTable } from '../../persistence/schema/org-db.ts';
 import { storeEmbedding, storeEmbeddingFailure } from './org-semantic-index.ts';
 import { idOrder } from './org-semantic-rows.ts';
@@ -61,7 +62,8 @@ export async function selectForQuery(
 }
 
 export async function writeEmbedding(
-  executor: OrgExecutor,
+  scopeId: MemoryScopeId,
+  session: OrgSession,
   embeddings: EmbeddingsPort | undefined,
   id: string,
   text: string,
@@ -72,22 +74,29 @@ export async function writeEmbedding(
   }
   try {
     const [vec] = await embeddings.embed([text]);
+    const writer = () => writeExecutorFor(scopeId.orgId, session);
     if (vec === undefined) {
       return {
         embeddingModel: null,
         embeddingError: await storeEmbeddingFailure(
-          executor,
+          writer(),
+          scopeId,
           id,
           new Error('no embedding returned'),
         ),
       };
     }
-    await storeEmbedding(executor, id, vec, model);
+    await storeEmbedding(writer(), scopeId, id, vec, model);
     return { embeddingModel: model, embeddingError: null };
   } catch (error) {
     return {
       embeddingModel: null,
-      embeddingError: await storeEmbeddingFailure(executor, id, error),
+      embeddingError: await storeEmbeddingFailure(
+        writeExecutorFor(scopeId.orgId, session),
+        scopeId,
+        id,
+        error,
+      ),
     };
   }
 }

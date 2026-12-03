@@ -2,11 +2,11 @@ import { Injectable } from '@harnesys/brix';
 import { type Kysely, type Selectable, type Transaction } from 'kysely';
 import type { ThreadPlanRow } from '../../domain/threads/thread-plan-row.ts';
 import { ThreadPlanStorePort } from '../../domain/threads/thread-plan-store.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { conflictColumns } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB, ThreadPlansTable } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type ThreadPlanDbRow = Selectable<ThreadPlansTable>;
@@ -22,7 +22,7 @@ export class ThreadPlanStoreAdapter extends ThreadPlanStorePort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async get(orgId: string, threadId: string): Promise<ThreadPlanRow | null> {

@@ -136,23 +136,28 @@ export async function appendPromotionInstructionBlock(
   agentName: string,
   block: string,
 ): Promise<boolean> {
-  const row = await executor
-    .selectFrom('agents')
-    .select('instructions')
-    .where('org_id', '=', orgId)
-    .where('name', '=', agentName)
-    .executeTakeFirst();
-  if (row === undefined || instructionBlockPresent(row.instructions, block)) {
-    return false;
+  for (;;) {
+    const row = await executor
+      .selectFrom('agents')
+      .select('instructions')
+      .where('org_id', '=', orgId)
+      .where('name', '=', agentName)
+      .executeTakeFirst();
+    if (row === undefined || instructionBlockPresent(row.instructions, block)) {
+      return false;
+    }
+    const next = row.instructions.length === 0 ? block : `${row.instructions}\n\n${block}`;
+    const updated = await executor
+      .updateTable('agents')
+      .set({ instructions: next, updated_at: new Date().toISOString() })
+      .where('org_id', '=', orgId)
+      .where('name', '=', agentName)
+      .where('instructions', '=', row.instructions)
+      .executeTakeFirst();
+    if (Number(updated.numUpdatedRows) > 0) {
+      return true;
+    }
   }
-  const next = row.instructions.length === 0 ? block : `${row.instructions}\n\n${block}`;
-  await executor
-    .updateTable('agents')
-    .set({ instructions: next, updated_at: new Date().toISOString() })
-    .where('org_id', '=', orgId)
-    .where('name', '=', agentName)
-    .execute();
-  return true;
 }
 
 function instructionBlockPresent(instructions: string, block: string): boolean {

@@ -117,7 +117,12 @@ export class AddonJobScheduler {
   }
 
   async patch(orgId: string, addonId: string, jobId: string, enabled: boolean): Promise<void> {
-    await this.jobs.setEnabled(orgId, addonId, jobId, enabled);
+    await this.enqueue(
+      () => this.jobs.setEnabled(orgId, addonId, jobId, enabled),
+      orgId,
+      addonId,
+      jobId,
+    );
     const state = this.states.get(this.key(orgId, addonId, jobId));
     if (state !== undefined) {
       this.states.set(this.key(orgId, addonId, jobId), { ...state, enabled });
@@ -204,7 +209,12 @@ export class AddonJobScheduler {
       status = error instanceof Error ? error.message : 'error';
       this.logger.warn({ orgId, addonId, jobId, status }, 'addon job failed');
     }
-    await this.jobs.recordRun(orgId, addonId, jobId, ranAt, status);
+    await this.enqueue(
+      () => this.jobs.recordRun(orgId, addonId, jobId, ranAt, status),
+      orgId,
+      addonId,
+      jobId,
+    );
     const state = this.states.get(this.key(orgId, addonId, jobId));
     if (state !== undefined) {
       this.states.set(this.key(orgId, addonId, jobId), {
@@ -226,24 +236,33 @@ export class AddonJobScheduler {
     const nextRunAt = this.nextRunAt(descriptor, this.clock.now());
     const next = { ...state, nextRunAt };
     this.states.set(this.key(orgId, addonId, jobId), next);
-    await this.jobs.upsert(next);
+    await this.enqueue(
+      () => this.jobs.setNextRunAt(orgId, addonId, jobId, nextRunAt),
+      orgId,
+      addonId,
+      jobId,
+    );
   }
 
   private persist(row: JobStateRow): void {
     this.states.set(this.key(row.orgId, row.addonId, row.jobId), row);
-    this.writeTail = this.writeTail
-      .then(() => this.jobs.upsert(row))
-      .catch((error: unknown) => {
-        this.logger.error(
-          {
-            orgId: row.orgId,
-            addonId: row.addonId,
-            jobId: row.jobId,
-            error: error instanceof Error ? error.message : String(error),
-          },
-          'addon job state write failed',
-        );
-      });
+    void this.enqueue(() => this.jobs.upsert(row), row.orgId, row.addonId, row.jobId);
+  }
+
+  private enqueue(
+    write: () => Promise<void>,
+    orgId: string,
+    addonId: string,
+    jobId: string,
+  ): Promise<void> {
+    const run = this.writeTail.then(write);
+    this.writeTail = run.catch((error: unknown) => {
+      this.logger.error(
+        { orgId, addonId, jobId, error: error instanceof Error ? error.message : String(error) },
+        'addon job state write failed',
+      );
+    });
+    return run;
   }
 
   private nextRunAt(descriptor: JobDescriptor, now: number): number | null {

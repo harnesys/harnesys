@@ -7,7 +7,11 @@ import type {
   MemoryFactWrite,
 } from '../../domain/agent/agent-memory.port.ts';
 import type { OrgExecutor } from '../memory/org-memory-consolidation.store.ts';
-import { storeEmbedding, storeEmbeddingFailure } from '../runtime/packs/org-semantic-index.ts';
+import {
+  type EmbeddingOwner,
+  storeEmbedding,
+  storeEmbeddingFailure,
+} from '../runtime/packs/org-semantic-index.ts';
 
 export type MemoryFactVector = { vector: number[]; model: string } | { error: string };
 
@@ -72,8 +76,8 @@ async function updateFact(
     .where('id', '=', fact.factId)
     .where('org_id', '=', orgId)
     .execute();
-  await setFactImportance(executor, fact.factId, fact.importance);
-  await writeVector(executor, fact.factId, vector);
+  await setFactImportance(executor, { orgId, agentName }, fact.factId, fact.importance);
+  await writeVector(executor, { orgId, agentName }, fact.factId, vector);
   return { factId: fact.factId, action: 'updated', text: fact.text };
 }
 
@@ -126,8 +130,8 @@ async function upsertFact(
       })
       .execute();
   }
-  await setFactImportance(executor, factId, fact.importance);
-  await writeVector(executor, factId, vector);
+  await setFactImportance(executor, { orgId, agentName }, factId, fact.importance);
+  await writeVector(executor, { orgId, agentName }, factId, vector);
   if (fact.action === 'supersede' && fact.supersedes !== undefined) {
     await executor
       .updateTable('memory_facts')
@@ -162,17 +166,25 @@ async function findKeyed(
 
 async function setFactImportance(
   executor: OrgExecutor,
+  owner: EmbeddingOwner,
   id: string,
   importance: number | undefined,
 ): Promise<void> {
   if (importance === undefined) {
     return;
   }
-  await executor.updateTable('memory_facts').set({ importance }).where('id', '=', id).execute();
+  await executor
+    .updateTable('memory_facts')
+    .set({ importance })
+    .where('org_id', '=', owner.orgId)
+    .where('agent_name', '=', owner.agentName)
+    .where('id', '=', id)
+    .execute();
 }
 
 async function writeVector(
   executor: OrgExecutor,
+  owner: EmbeddingOwner,
   id: string,
   vector: MemoryFactVector | undefined,
 ): Promise<void> {
@@ -180,10 +192,10 @@ async function writeVector(
     return;
   }
   if ('error' in vector) {
-    await storeEmbeddingFailure(executor, id, new Error(vector.error));
+    await storeEmbeddingFailure(executor, owner, id, new Error(vector.error));
     return;
   }
-  await storeEmbedding(executor, id, vector.vector, vector.model);
+  await storeEmbedding(executor, owner, id, vector.vector, vector.model);
 }
 
 export function embeddingErrorMessage(error: unknown): string {

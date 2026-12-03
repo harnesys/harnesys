@@ -16,12 +16,12 @@ import type {
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { validateStatuses } from '../../domain/issue/board-validation.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { lockRow } from '../persistence/org-sql.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { assertExactOrder } from './board-order.ts';
 import {
   hydrateBoard,
@@ -284,11 +284,11 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   private transactionExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

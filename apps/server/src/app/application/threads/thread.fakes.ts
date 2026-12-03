@@ -151,6 +151,10 @@ export class StubThreadParticipants extends ThreadParticipantRepositoryPort {
     return [];
   }
 
+  async listByThreads(): Promise<ThreadParticipantRecord[]> {
+    return [];
+  }
+
   async findById(): Promise<ThreadParticipantRecord | undefined> {
     return undefined;
   }

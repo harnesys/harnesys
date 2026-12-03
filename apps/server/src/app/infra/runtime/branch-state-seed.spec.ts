@@ -6,6 +6,7 @@ import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { MemoryThreads } from './prepare-org-target.fakes.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
@@ -154,7 +155,10 @@ function persistedSnapshot(runId: string): Snapshot {
 
 const sqlite = new Database(':memory:');
 sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
-const session = { kysely: createBunSqliteKysely<OrgDB>(sqlite) };
+const session = (() => {
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  return { kysely, kyselyReader: kysely };
+})();
 
 function seedHarness(events: SessionEvent[], sessions: Map<string, ThreadSessionRef> = new Map()) {
   const threads = new MemoryThreads();
@@ -165,7 +169,8 @@ function seedHarness(events: SessionEvent[], sessions: Map<string, ThreadSession
     threads,
     events: new StubEvents(events),
     lifecycle: new StubLifecycle(),
-    stateFactory: (threadId, runId) => new RuntimeStateStore(ORG_ID, threadId, runId, session),
+    stateFactory: (threadId, runId) =>
+      new RuntimeStateStore(ORG_ID, threadId, runId, session, directTransactions()),
   });
 }
 
@@ -185,7 +190,7 @@ describe('branch-state-seed', () => {
   });
 
   test('run seed hydrates the persisted run snapshot instead of replaying the journal', async () => {
-    const writer = new RuntimeStateStore(ORG_ID, THREAD_ID, 'run-2', session);
+    const writer = new RuntimeStateStore(ORG_ID, THREAD_ID, 'run-2', session, directTransactions());
     await writer.commit(persistedSnapshot('run-2'), [], {
       kind: 'recorded',
       sequence: persistedSnapshot('run-2').sequence,

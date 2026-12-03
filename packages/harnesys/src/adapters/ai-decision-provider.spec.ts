@@ -144,11 +144,13 @@ describe('evaluateDecision quota', () => {
     const admitted: string[] = [];
     const settled: Array<{ key: string; tokens: number | undefined }> = [];
     const quota: ModelQuotaPort = {
-      admit: (key) => {
+      admit: async (key) => {
         admitted.push(key);
         return { granted: true, reservation: 'r1' };
       },
-      settle: (key, _reservation, tokens) => settled.push({ key, tokens }),
+      settle: async (key, _reservation, tokens) => {
+        settled.push({ key, tokens });
+      },
     };
     const result = await evaluateDecision(
       binding({ model: { name: 'dec', kind: 'decision', rateLimits: { rpm: 60 } } }),
@@ -166,8 +168,10 @@ describe('evaluateDecision quota', () => {
     });
     const settled: Array<number | undefined> = [];
     const quota: ModelQuotaPort = {
-      admit: () => ({ granted: true, reservation: 'r1' }),
-      settle: (_key, _reservation, tokens) => settled.push(tokens),
+      admit: async () => ({ granted: true, reservation: 'r1' }),
+      settle: async (_key, _reservation, tokens) => {
+        settled.push(tokens);
+      },
     };
     await expect(
       evaluateDecision(

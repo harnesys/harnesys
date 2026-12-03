@@ -54,9 +54,6 @@ export class AddonJobStateStore {
       .onConflict((oc) =>
         oc.columns(['org_id', 'addon_id', 'job_id']).doUpdateSet((eb) => ({
           next_run_at: eb.ref('excluded.next_run_at'),
-          last_run_at: eb.ref('excluded.last_run_at'),
-          last_status: eb.ref('excluded.last_status'),
-          enabled: eb.ref('excluded.enabled'),
         })),
       )
       .execute();
@@ -82,6 +79,21 @@ export class AddonJobStateStore {
     await this.db
       .updateTable('addon_job_state')
       .set({ enabled: enabled ? 1 : 0 })
+      .where('org_id', '=', orgId)
+      .where('addon_id', '=', addonId)
+      .where('job_id', '=', jobId)
+      .execute();
+  }
+
+  async setNextRunAt(
+    orgId: string,
+    addonId: string,
+    jobId: string,
+    nextRunAt: number | null,
+  ): Promise<void> {
+    await this.db
+      .updateTable('addon_job_state')
+      .set({ next_run_at: nextRunAt })
       .where('org_id', '=', orgId)
       .where('addon_id', '=', addonId)
       .where('job_id', '=', jobId)

@@ -18,12 +18,12 @@ import {
   type UpdateHostJobPatch,
 } from '../../domain/host/host-job-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { HostJobsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 const LOG_TAIL_MAX_BYTES = 64 * 1024;
 const STEPS_SCHEMA = z.array(HostJobStepSchema);
@@ -42,7 +42,7 @@ export class HostJobStoreAdapter extends HostJobStorePort {
   async claim(input: ClaimHostJobInput): Promise<HostJobClaim> {
     const session = await this.provider.openOrg(input.orgId);
     return this.transactions.runInTransaction(input.orgId, async () => {
-      const executor = transactionExecutorOf(input.orgId) ?? session.kysely;
+      const executor = writeExecutorFor(input.orgId, session);
       const latest = await rowLocked(
         executor
           .selectFrom('host_jobs')
@@ -109,7 +109,7 @@ export class HostJobStoreAdapter extends HostJobStorePort {
 
   async create(orgId: string, input: CreateHostJobInput): Promise<HostJob> {
     const session = await this.provider.openOrg(orgId);
-    const executor = transactionExecutorOf(orgId) ?? session.kysely;
+    const executor = writeExecutorFor(orgId, session);
     await executor
       .insertInto('host_jobs')
       .values({
@@ -142,7 +142,7 @@ export class HostJobStoreAdapter extends HostJobStorePort {
 
   async update(orgId: string, jobId: string, patch: UpdateHostJobPatch): Promise<HostJob> {
     const session = await this.provider.openOrg(orgId);
-    const executor = transactionExecutorOf(orgId) ?? session.kysely;
+    const executor = writeExecutorFor(orgId, session);
     const updates: Partial<HostJobsTable> = {};
     if (patch.state !== undefined) {
       updates.state = patch.state;
@@ -178,7 +178,7 @@ export class HostJobStoreAdapter extends HostJobStorePort {
   async appendLog(orgId: string, jobId: string, chunk: string): Promise<HostJob> {
     const session = await this.provider.openOrg(orgId);
     return this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const current = await rowLocked(
         executor
           .selectFrom('host_jobs')
@@ -260,7 +260,7 @@ export class HostJobStoreAdapter extends HostJobStorePort {
   }
 
   private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

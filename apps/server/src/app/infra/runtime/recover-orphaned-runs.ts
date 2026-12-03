@@ -1,6 +1,8 @@
 import type { Logger } from '@harnesys/brix';
 import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
-import type { RunLifecycleStore, RunRecord } from 'harnesys';
+import { RUN_NON_TERMINAL, type RunLifecycleStore, type RunRecord } from 'harnesys';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
+import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import {
   backgroundReportClientEventId,
   backgroundReportTextOf,
@@ -25,12 +27,19 @@ export interface RecoverOrphanedRunsDeps {
 }
 
 const ORPHAN_STATUSES = ['running'] as const;
-const CHILD_NON_TERMINAL = ['queued', 'running', 'needs_input', 'waiting'];
+const LIVE_PARENT_STATUS = 'running';
+const TERMINAL_STATUSES: readonly string[] = ['completed', 'failed', 'cancelled', 'dead_lettered'];
 const RECOVERY_LIMIT = 500;
 const RESUME_EVENT = {
   type: 'run.resumed',
   message: 'server restarted; resuming from last checkpoint',
 } as const;
+
+interface OrphanChildRow {
+  runId: string;
+  threadId: string;
+  parentRunId: string;
+}
 
 export function isOrphanedParentStatus(status: string): boolean {
   return status === 'running';
@@ -38,7 +47,7 @@ export function isOrphanedParentStatus(status: string): boolean {
 
 export async function recoverOrphanedRuns(deps: RecoverOrphanedRunsDeps): Promise<number> {
   await sweepTerminalSnapshots(deps.session, deps.orgId);
-  const rows = await deps.session.kysely
+  const rows = await kyselyExecutorFor(deps.orgId, deps.session)
     .selectFrom('runs')
     .select(['run_id', 'thread_id'])
     .where('org_id', '=', deps.orgId)
@@ -51,11 +60,93 @@ export async function recoverOrphanedRuns(deps: RecoverOrphanedRunsDeps): Promis
   for (const row of rows) {
     resumed += await resumeOrphan(deps, row.run_id, row.thread_id);
   }
+  for (const child of await selectOrphanedChildren(deps)) {
+    await failOrphanedChild(deps, child);
+  }
   return resumed;
 }
 
+async function selectOrphanedChildren(deps: RecoverOrphanedRunsDeps): Promise<OrphanChildRow[]> {
+  const rows = await kyselyExecutorFor(deps.orgId, deps.session)
+    .selectFrom('runs as child')
+    .leftJoin('runs as parent', (join) =>
+      join
+        .onRef('parent.run_id', '=', 'child.parent_run_id')
+        .onRef('parent.org_id', '=', 'child.org_id'),
+    )
+    .select([
+      'child.run_id as runId',
+      'child.thread_id as threadId',
+      'child.parent_run_id as parentRunId',
+    ])
+    .where('child.org_id', '=', deps.orgId)
+    .where('child.parent_run_id', 'is not', null)
+    .where('child.status', 'in', [...RUN_NON_TERMINAL])
+    .where((eb) =>
+      eb.or([eb('parent.run_id', 'is', null), eb('parent.status', '!=', LIVE_PARENT_STATUS)]),
+    )
+    .limit(RECOVERY_LIMIT)
+    .execute();
+  return rows.flatMap((row) =>
+    row.parentRunId === null
+      ? []
+      : [{ runId: row.runId, threadId: row.threadId, parentRunId: row.parentRunId }],
+  );
+}
+
+function orphanedChildReason(parent: RunRecord | null): string {
+  if (parent === null) {
+    return 'parent run is missing';
+  }
+  return TERMINAL_STATUSES.includes(parent.status)
+    ? 'parent run is terminal'
+    : `parent run is ${parent.status}`;
+}
+
+async function failOrphanedChild(
+  deps: RecoverOrphanedRunsDeps,
+  row: OrphanChildRow,
+): Promise<void> {
+  try {
+    const rec = await deps.lifecycle.get(row.runId);
+    if (rec === null || !RUN_NON_TERMINAL.includes(rec.status)) {
+      return;
+    }
+    const parent = await deps.lifecycle.get(row.parentRunId);
+    if (parent !== null && parent.status === LIVE_PARENT_STATUS) {
+      return;
+    }
+    const reason = orphanedChildReason(parent);
+    await deps.lifecycle.transition(rec.runId, rec.leaseEpoch, {
+      from: rec.status,
+      to: 'failed',
+      interruptId: null,
+      waitFireAt: null,
+      events: [{ type: 'run.failed', message: reason }],
+    });
+    if (parent !== null) {
+      await reportFailedChild(deps, parent, rec, reason);
+    }
+    deps.logger?.info(
+      { orgId: deps.orgId, runId: rec.runId, parentRunId: row.parentRunId, reason },
+      'orphaned child run failed',
+    );
+  } catch (error) {
+    deps.logger?.warn(
+      {
+        orgId: deps.orgId,
+        runId: row.runId,
+        parentRunId: row.parentRunId,
+        reason: error instanceof Error ? error.message : String(error),
+        code: (error as { code?: unknown }).code,
+      },
+      'orphaned child recovery failed',
+    );
+  }
+}
+
 async function sweepTerminalSnapshots(session: RunWriteSession, orgId: string): Promise<void> {
-  await session.kysely
+  await writeExecutorFor(orgId, session)
     .deleteFrom('run_snapshots')
     .where('org_id', '=', orgId)
     .where('run_id', 'in', (eb) =>
@@ -139,7 +230,7 @@ async function failChildren(
 ): Promise<void> {
   const children = await deps.lifecycle.childrenByParent(parent.runId).catch(() => []);
   for (const child of children) {
-    if (!CHILD_NON_TERMINAL.includes(child.status)) {
+    if (!RUN_NON_TERMINAL.includes(child.status)) {
       continue;
     }
     await deps.lifecycle

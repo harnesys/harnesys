@@ -26,6 +26,14 @@ interface KnowledgeVectorInsert {
   updatedAt: string;
 }
 
+export interface KnowledgeVectorInput {
+  readonly sourceId: string;
+  readonly chunkId: string;
+  readonly modelRef: string;
+  readonly embedding: number[];
+  readonly updatedAt: string;
+}
+
 export async function countChunks(
   executor: OrgExecutor,
   orgId: string,
@@ -169,29 +177,36 @@ export async function insertChunks(
       }),
     )
     .execute();
-  await upsertVectors(executor, orgId, rows);
-}
-
-async function upsertVectors(
-  executor: OrgExecutor,
-  orgId: string,
-  rows: KnowledgeChunkInsertInput[],
-): Promise<void> {
-  const vectors: KnowledgeVectorInsert[] = [];
+  const vectors: KnowledgeVectorInput[] = [];
   for (const row of rows) {
     if (row.embedding === null) {
       continue;
     }
     vectors.push({
-      orgId,
       sourceId: row.sourceId,
       chunkId: row.id,
       modelRef: row.embedModel ?? '',
-      dim: row.embedding.length,
-      embedding: `[${row.embedding.join(',')}]`,
+      embedding: row.embedding,
       updatedAt: row.updatedAt,
     });
   }
+  await upsertKnowledgeVectors(executor, orgId, vectors);
+}
+
+export async function upsertKnowledgeVectors(
+  executor: OrgExecutor,
+  orgId: string,
+  inputs: readonly KnowledgeVectorInput[],
+): Promise<void> {
+  const vectors: KnowledgeVectorInsert[] = inputs.map((input) => ({
+    orgId,
+    sourceId: input.sourceId,
+    chunkId: input.chunkId,
+    modelRef: input.modelRef,
+    dim: input.embedding.length,
+    embedding: `[${input.embedding.join(',')}]`,
+    updatedAt: input.updatedAt,
+  }));
   if (vectors.length === 0) {
     return;
   }
@@ -224,26 +239,44 @@ export async function countStaleChunks(
       .selectFrom('knowledge_chunks')
       .select((expression) => expression.fn.countAll<number>().as('value'))
       .where('org_id', '=', orgId)
-      .where('source_id', '=', sourceId)
-      .where('embedding', 'is not', null);
-    const query =
-      embedRef === null
-        ? base
-        : base.where((expression) =>
-            expression.or([
-              expression('embed_model', 'is', null),
-              expression('embed_model', '!=', embedRef),
-            ]),
-          );
-    const row = await query.executeTakeFirst();
+      .where('source_id', '=', sourceId);
+    if (embedRef === null) {
+      const row = await base.where('embedding', 'is not', null).executeTakeFirst();
+      return Number(row?.value ?? 0);
+    }
+    const row = await base
+      .where((expression) =>
+        expression.or([
+          expression('embedding', 'is', null),
+          expression('embed_model', 'is', null),
+          expression('embed_model', '!=', embedRef),
+        ]),
+      )
+      .executeTakeFirst();
     return Number(row?.value ?? 0);
   }
+  if (embedRef === null) {
+    const row = await sql<{ value: number | string }>`
+      SELECT count(DISTINCT chunk_id) AS value
+      FROM knowledge_vectors
+      WHERE org_id = ${orgId}
+        AND source_id = ${sourceId}
+    `.execute(executor);
+    return Number(row.rows[0]?.value ?? 0);
+  }
   const row = await sql<{ value: number | string }>`
-    SELECT count(DISTINCT chunk_id) AS value
-    FROM knowledge_vectors
-    WHERE org_id = ${orgId}
-      AND source_id = ${sourceId}
-      AND (${embedRef === null ? sql`true` : sql`model_ref <> ${embedRef}`})
+    SELECT count(*) AS value
+    FROM knowledge_chunks c
+    WHERE c.org_id = ${orgId}
+      AND c.source_id = ${sourceId}
+      AND NOT EXISTS (
+        SELECT 1
+        FROM knowledge_vectors v
+        WHERE v.org_id = c.org_id
+          AND v.chunk_id = c.id
+          AND v.source_id = c.source_id
+          AND v.model_ref = ${embedRef}
+      )
   `.execute(executor);
   return Number(row.rows[0]?.value ?? 0);
 }

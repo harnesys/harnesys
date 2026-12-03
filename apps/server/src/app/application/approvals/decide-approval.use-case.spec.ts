@@ -16,6 +16,7 @@ import {
 } from './approval-fakes.ts';
 import { AgentsStub, ModesStub } from './approval-registry-fakes.ts';
 import { DecideApprovalUseCase } from './decide-approval.use-case.ts';
+import { StubFleetHub } from './fleet-hub-fakes.ts';
 import { StubLocalExecutor } from './local-executor-fakes.ts';
 
 function approvalRow(): ApprovalRecord {
@@ -131,6 +132,7 @@ function build(): {
     new StubLocalExecutor(),
     new StubEventClaims(),
     new StubNodeCommands(),
+    new StubFleetHub(),
     agents,
     modes,
     fileRules,

@@ -25,6 +25,7 @@ import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
+import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
@@ -74,17 +75,18 @@ import { browserLoginDepsOf, engineSnapshotDepsOf } from './browser-login-runtim
 import { sendInputOf } from './local-executor-send.ts';
 import { streamRunEvents } from './local-executor-stream.ts';
 import { ModelCatalog } from './model-catalog.ts';
+import { runtimeMcpManageOf } from './org-mcp-runtime-manage.ts';
 import { openOrgRuntime } from './org-runtime.ts';
 import type { OrgRuntime } from './org-runtime.types.ts';
 import {
-  cachedRuntimeOf,
   drainRuntimes,
   type OrgRuntimeCache,
   registerRuntimeTeardown,
   releaseRuntime,
+  runtimeUseOf,
+  snapshotRuntime,
   storeRuntime,
 } from './org-runtime-cache.ts';
-import { orgMcpManageOf } from './packs/org-mcp-manage.port.ts';
 import { packToolsDeps } from './packs/pack-tools-deps.ts';
 import { countWaitingTimersOf } from './waiting-timers.count.ts';
 
@@ -147,18 +149,28 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     private readonly browserAttempts?: BrowserLoginAttemptPort,
     private readonly browserAudit?: OrgAudit,
     private readonly recordLoginResult?: RecordBrowserLoginResultUseCase,
+    private readonly fleetHub?: FleetHubPort,
   ) {
     super();
     registerRuntimeTeardown(this.layout, this.runtimes);
   }
 
   onModuleDestroy = (): Promise<void> => drainRuntimes(this.runtimes);
-  private ensure(orgId: string): Promise<OrgRuntime> {
-    const revision = this.packRegistry.revision();
-    const cached = cachedRuntimeOf(this.runtimes, orgId, revision);
-    if (cached !== undefined) {
-      return cached;
+  private async ensure(orgId: string): Promise<OrgRuntime> {
+    for (;;) {
+      const revision = this.packRegistry.revision();
+      const use = runtimeUseOf(this.runtimes, orgId, revision);
+      if (use === undefined) {
+        return this.startRuntime(orgId, revision);
+      }
+      if (use.kind === 'ready') {
+        return use.runtime;
+      }
+      await use.done;
     }
+  }
+
+  private startRuntime(orgId: string, revision: number): Promise<OrgRuntime> {
     const browserLogin = browserLoginDepsOf({
       resolve: this.browserResolve,
       egress: this.browserEgress,
@@ -169,6 +181,13 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     const engineSnapshotDeps = engineSnapshotDepsOf(this.browserHost);
     const addonDomains = this.persistence.features.addonAutomations;
     const vaultLookup = (key: string) => this.secrets.get(orgId, key);
+    const mcp = runtimeMcpManageOf({
+      orgId,
+      config: this.mcpConfig,
+      invalidateBundle: () => this.plugins.invalidate(orgId),
+      vaultLookup,
+      warn: (message) => this.log.warn({}, message),
+    });
     const pending = openOrgRuntime({
       orgId,
       logger: this.log.child('org-runtime'),
@@ -199,20 +218,13 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       packRegistry: this.packRegistry,
       sourceSkills: this.sourceSkills,
       orgSettings: this.orgSettings,
-      mcpManage: orgMcpManageOf({
-        orgId,
-        config: this.mcpConfig,
-        listLive: () => this.listMcpServers(orgId),
-        invalidateBundle: () => this.plugins.invalidate(orgId),
-        vaultLookup,
-        warn: (message) => this.log.warn({}, message),
-        runtime: (id) => this.ensure(id),
-      }),
+      mcpManage: mcp.manage,
       ...(engineSnapshotDeps !== undefined ? { browserEngines: engineSnapshotDeps } : {}),
       approvals: this.approvals,
       approvalEvents: this.approvalEvents,
       claims: this.claims,
       commands: this.commands,
+      ...(this.fleetHub === undefined ? {} : { hub: this.fleetHub }),
       planEvents: this.planEvents,
       threadEvents: this.threadEvents,
       deskEvents: this.deskEvents,
@@ -236,15 +248,13 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       persistence: this.persistence,
       ...(browserLogin !== undefined ? { browserLogin } : {}),
     });
+    pending.then((runtime) => mcp.attach(runtime)).catch(() => {});
     storeRuntime(this.runtimes, orgId, pending, revision);
     return pending;
   }
-  async lifecycle(orgId: string): Promise<RunLifecycleStore> {
-    return (await this.ensure(orgId)).lifecycle;
-  }
-  async events(orgId: string): Promise<RunEventStore> {
-    return (await this.ensure(orgId)).events;
-  }
+  lifecycle = async (orgId: string): Promise<RunLifecycleStore> =>
+    (await this.ensure(orgId)).lifecycle;
+  events = async (orgId: string): Promise<RunEventStore> => (await this.ensure(orgId)).events;
   async sessionFor(orgId: string, threadId: string, agentId: string): Promise<SessionHandle> {
     return (await this.ensure(orgId)).sessionFor(threadId, agentId);
   }
@@ -267,13 +277,10 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   ): Promise<CompactThreadResult> {
     return (await this.ensure(orgId)).compact(threadId, signal, onRun);
   }
-
   cancelCompact = (orgId: string, threadId: string): Promise<boolean> =>
     this.ensure(orgId).then((runtime) => runtime.cancelCompact(threadId));
-
   undoThreadCompact = (orgId: string, threadId: string): Promise<SessionEvent> =>
     this.ensure(orgId).then((runtime) => runtime.undoThreadCompact(threadId));
-
   async drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult> {
     return (await this.ensure(orgId)).drainMessageQueue(threadId);
   }
@@ -321,13 +328,11 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     return rt.tickWaitTimers();
   }
 
-  async wakeRuns(orgId: string, wakeKey: string, agentId?: string): Promise<number> {
-    return (await this.ensure(orgId)).wakeRuns(wakeKey, agentId);
-  }
+  wakeRuns = async (orgId: string, wakeKey: string, agentId?: string): Promise<number> =>
+    (await this.ensure(orgId)).wakeRuns(wakeKey, agentId);
 
-  async countWaitingTimers(orgId: string): Promise<number> {
-    return countWaitingTimersOf(this.persistence, orgId);
-  }
+  countWaitingTimers = async (orgId: string): Promise<number> =>
+    countWaitingTimersOf(this.persistence, orgId);
 
   async stream(
     orgId: string,
@@ -337,9 +342,9 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     return streamRunEvents((id) => this.ensure(id), orgId, runId, fromSeq);
   }
 
-  async listMcpServers(orgId: string): Promise<McpServerInfo[]> {
-    return (await this.ensure(orgId)).listMcpServers();
-  }
+  listMcpServers = async (orgId: string): Promise<McpServerInfo[]> =>
+    (await snapshotRuntime(this.runtimes, orgId))?.listMcpServers() ??
+    (await this.ensure(orgId)).listMcpServers();
 
   invalidateRuntime = (orgId: string): Promise<void> => releaseRuntime(this.runtimes, orgId);
 }

@@ -54,8 +54,8 @@ against.
    then a map lookup (`host-fs-layout.adapter.ts:222-240`, `org-sqlite-session.ts:64-80`). There
    were 332 `withOrgSqlite(` call sites in `app/infra` before phase 0, 357 after the source
    adapters moved onto the registry.
-5. **Five session patterns, three of them open a connection per call.** `withOrgSqliteAsync`
-   (`org-sqlite-session.ts:97-108`) opens and closes a new `Database` per call;
+5. **Five session patterns at the time, three of them opened a connection per call.** An async
+   accessor (the later-removed `withOrgSqliteAsync`) opened and closed a new `Database` per call;
    `withMachineSqlite` opens, runs three schema ensures, and closes per call
    (`machine-sqlite-session.ts:16-40`); fleet work (`work-executor.ts:156`,
    `work-executor.resume.ts:134`) and addon job state
@@ -155,9 +155,16 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
 - **Ambient scope.** `AsyncLocalStorage` carries `{ orgId, scopeId }`; infra keeps
   `{ orgId, sqlite, trx }` beside it. A scope is a unit-of-work marker, not a handle, and it is the
   only process-level state the persistence layer allows. The org busy index (`scopeIdByOrg`) used by
-  the scope-less read guard is SQLite-only: it exists because reads share the writer connection.
+  the scope-less write guard is SQLite-only: it exists because root writes share the writer connection.
   Postgres registers the per-scope handle only, so a scope-less caller and a second transaction for
   the same org never produce `ORG_TRANSACTION_IN_PROGRESS`.
+- **Root opens and writes.** `SqlitePersistenceProvider.openOrg` returns the shared
+  `Kysely<OrgDB>` handle without acquiring the org; root reads resolve through
+  `kyselyExecutorFor` to the read-only connection and never join a writer transaction. A root
+  write resolves through `writeExecutorFor`: inside the ambient scope it returns the ambient
+  `trx`; a scope-less call while a SQLite transaction holds the org throws
+  `ORG_TRANSACTION_IN_PROGRESS` instead of running on the shared connection. Postgres keeps its
+  shared pool handle, where independent same-org transactions remain allowed.
 - **Reentry.** A nested call for the same org returns the ambient `trx` without touching the mutex
   or opening a second transaction; a nested throw reaches the enclosing body and aborts it when
   uncaught. A different org throws `CROSS_ORG_TRANSACTION`. A captured scope whose transaction has
@@ -171,29 +178,20 @@ is explicit, and it adapts the Jax project's `TransactionStore` plus `@Transacti
   must see the unit's own writes.
 - **Sync accessors.** `withOrgSqlite` (Drizzle, synchronous) joins the ambient transaction; a
   caller with no scope while another unit of work holds the org throws `ORG_TRANSACTION_IN_PROGRESS`
-  rather than reading uncommitted rows through the shared connection. While a
-  `withOrgSqliteAsync` callback holds the org, another sync accessor rejects with
-  `TRANSACTION_INSIDE_ACCESSOR`: the holder is tracked per org, not only in the caller's ambient
-  context.
-- **Async accessor.** `withOrgSqliteAsync` is the short exclusive accessor: it waits for the org
-  mutex outside a transaction, runs a synchronous callback under it, and releases it in `finally`.
-  It is for database work only. An `AsyncFunction` callback rejects with `ASYNC_WORK_INSIDE_ACCESSOR`
-  before it runs, and any other thenable return rejects with the same error after the holder is
-  released. Starting a transaction inside it rejects with `TRANSACTION_INSIDE_ACCESSOR`, and calling
-  it inside a transaction rejects with `ASYNC_ACCESSOR_INSIDE_TRANSACTION`. Model, HTTP, and tool
-  work runs outside it; holding the mutex across an LLM round trip was a measured liveness defect.
+  rather than reading uncommitted rows through the shared connection.
 - **Writes inside a transaction.** An async `append`/`appendForThread` inside a transaction rejects
   with `TRANSACTION_SCOPED_WRITE_REQUIRED` before writing: a promise resolved at write time would
   claim durability the transaction has not granted. The transaction-scoped writer is the synchronous
   `appendWithinTx`, whose durability follows COMMIT.
 - **After-commit notifications.** `afterCommit(orgId, work)` registers a callback on the active
-  scope and returns; the store runs it after the COMMIT that owns the scope, and drops it when the
-  body rolls back. A callback registered by a reentrant call rides the outer scope, so it cannot
-  fire before the outer commit. Callbacks are fire-and-forget notifications: the consumer owns the
-  error handling, and a throwing callback does not change the committed outcome. Run-event observers
-  use it for deferred work (issue release, agent mentions, memory consolidation); a run cancellation
-  writes its approval rows synchronously inside the transaction and emits the notification after the
-  commit.
+  scope and returns; the store runs it after the COMMIT that owns the scope, after the scope is
+  unregistered and, on SQLite, after the org mutex is released, so a callback may open its own org
+  transaction. It drops the callback when the body rolls back. A callback registered by a reentrant
+  call rides the outer scope, so it cannot fire before the outer commit. Callbacks are fire-and-forget
+  notifications: the consumer owns the error handling, and a throwing callback does not change the
+  committed outcome. Run-event observers use it for deferred work (issue release, agent mentions,
+  memory consolidation); a run cancellation writes its approval rows synchronously inside the
+  transaction and emits the notification after the commit.
 - **Reader.** One lazy read-only `Database` plus one Kysely per handle, with reader-safe pragmas and
   no write path. Reads outside a transaction use it; a read inside a transaction uses `trx`.
 - **Group commit.** A flush goes through the store and writes after a user transaction commits,
@@ -300,8 +298,8 @@ asynchronous and commits are batched (see the measured block below).
    corruption. Acceptable for the event log, and recorded here as a deliberate choice.
 2. Session registry replaces the cache plus the per-call opens: one writer connection per org, one
    per machine DB, `ensureHome`/`ensureOrgDir`/`existsSync` only when a handle is created. The
-   org registry serves `withOrgSqliteAsync`, fleet work, addon job state, knowledge, model quota,
-   and the source adapters; `withMachineSqlite` has its own handle. Invalidation drops the registry
+   org registry serves fleet work, addon job state, knowledge, model quota, and the source adapters;
+   `withMachineSqlite` has its own handle. Invalidation drops the registry
    entry without closing the old handle, because a live runtime may still use it (section 5.1).
 3. Group commit: one queue per org runtime store coalesces `append` calls for every run of that org
    inside a 4 ms window and writes them in one `BEGIN IMMEDIATE` transaction. The writer lock is per
@@ -578,10 +576,13 @@ Tenancy:
   constraint is prefixed by it. Identity, machine tables, presets, eula consents, plugin catalog, and
   secrets live in the same database in their own tables. No `CREATEDB`, one connection pool, one
   migration set, `CREATE EXTENSION vector` once.
-- The org scope is applied by the session: `openOrg(orgId)` returns a handle whose queries are
-  filtered by `org_id`, and the adapter test asserts that no org query runs without it. A missing
-  predicate is a cross-tenant read, which is why the filter belongs to the session and not to each
-  caller.
+- The org scope is applied by each statement, not by the session: `openOrg(orgId)` returns the
+  shared `Kysely<OrgDB>` for the dialect, every query must carry its own `org_id` predicate, and
+  inserts supply `org_id`. There is no automatic filter and no repository seam that adds one;
+  `scopeByOrg` is an opt-in helper used by a few adapters, not a guard, and no global test asserts
+  that an org query is scoped. On Postgres a missing predicate is a cross-tenant read; SQLite stays
+  isolated by the file-per-org split. RLS is the durable answer for multi-tenant Postgres and is not
+  implemented.
 - SQLite keeps the current file split (`org.db` per org, `identity.db`, `machine.db`). The org
   schema still carries `org_id` with a constant value per file, so both dialects run the same Kysely
   queries and a copy into Postgres is a straight row copy. A single-file SQLite mode is possible
@@ -657,13 +658,18 @@ deploys the new stack empty, and imports the file with one command:
 
 1. Drain: stop accepting new runs, wait for active runs to finish or park them.
 2. Download `org.db` from the UI. This file is the source of truth for the import.
-3. Deploy the new stack with Postgres, start it, and create the admin account and the org with the
-   same id as the file.
+3. Deploy the new stack with Postgres, start it, create the admin account, and create an org in the
+   UI. The imported org may use a different id from the file; use the id of the org created here.
 4. Put a one-off script next to the file and run it:
    `bun scripts/oneoff/restore-org-sqlite.ts --file ./org.db --org <id> --replace`, with a `.env`
-   beside it holding `DATABASE_URL`. If the target org was created in step 3, `--replace` clears it
-   before writing. The script imports the rows through the same logical reader, verifies per-table
-   counts, and prints the report. It is not part of the CLI, the app image, or the release.
+   beside it holding `DATABASE_URL` and the target server's `HARNESYS_HOME`. The script requires an
+   initialized target home (booting the app once creates it), imports the rows through the same
+   logical reader, rebinds the imported relay node and its host-bound source references to the
+   target host, bootstraps the self-node, writes the local execution profile, registers the org in
+   `machine.json`, rebuilds `knowledge_vectors` from the imported chunk embeddings, verifies
+   per-table counts, and prints the report. `missing` vectors in the report need a UI source
+   reindex; FTS is the generated `search_vector` column. `--replace` clears the target org before
+   writing. It is not part of the CLI, the app image, or the release.
 5. Sign in again and re-issue node tokens. Identity sessions and fleet tokens are not imported.
    Integration `secrets` do move as ciphertext: they decrypt only when the target uses the same
    `master.key`/`HARNESYS_MASTER_KEY`. Without that key, re-enter the affected values.
@@ -729,7 +735,7 @@ Database and import:
 psql "$PG_ADMIN_URL" -c 'DROP DATABASE IF EXISTS harnesys_cutover;'
 psql "$PG_ADMIN_URL" -c 'CREATE DATABASE harnesys_cutover;'
 export DATABASE_URL='postgres://harnesys:...@127.0.0.1:55432/harnesys_cutover'
-bun scripts/oneoff/restore-org-sqlite.ts --file "$ORG_DB" --org "$ORG_ID"
+HARNESYS_HOME="$CUTOVER_HOME" bun scripts/oneoff/restore-org-sqlite.ts --file "$ORG_DB" --org "$ORG_ID"
 ```
 
 Measured report after the three preflight rows were quarantined: `rows=28943`, `tables=63`,
@@ -884,9 +890,12 @@ Steps, after P4 (a fresh deployment, not an in-place migration):
 2. Export `org.db` from the old instance (the existing download button) and keep the old volume as
    the rollback.
 3. Create the admin account and the org on the new instance, then run
-   `bun scripts/oneoff/restore-org-sqlite.ts --file ./org.db --org <id>` from the workspace, with a
-   `.env` beside the script holding `DATABASE_URL`. It imports the rows and verifies counts; the app
-   rebuilds FTS and vectors afterwards.
+   `bun scripts/oneoff/restore-org-sqlite.ts --file ./org.db --org <id> --replace` from the
+   workspace, with a `.env` beside the script holding `DATABASE_URL` and the target server's
+   `HARNESYS_HOME`. `<id>` is the target org id and may differ from the file. It imports the rows,
+   rebinds the source relay/source-host references to the target host, bootstraps the self-node,
+   rebuilds `knowledge_vectors` from the imported chunk embeddings, and verifies counts. FTS is a
+   generated column on Postgres; chunks without a stored embedding need a source reindex in the UI.
 4. `/health` must report `db.provider=postgres`. Sign in, check issues, threads, runs, and uploaded
    files.
 5. Re-enter integration secrets and re-enroll workers; sessions and tokens are not portable.
@@ -1695,7 +1704,7 @@ different mode throws `STORAGE_MODE_REBOUND`. The readiness side is `currentStor
 SQLite/Postgres choice.
 
 The assertion is the single gate at every SQLite entry point: `orgSqliteHandle`, `openOrgSqlite`,
-`withOrgSqlite`, `withOrgSqliteAsync`, `identitySqliteHandle`, `machineSqliteHandle`, and
+`withOrgSqlite`, `identitySqliteHandle`, `machineSqliteHandle`, and
 `SqlitePersistenceProvider.openOrg`/`openIdentity`/`openMachine`. In postgres mode no org, identity,
 or machine SQLite file is created or opened. The default error filter maps the exception into the
 standard `ErrorResponse` (`statusCode`, `errorCode`, `message`, `path`, `timestamp`, optional
@@ -1938,10 +1947,10 @@ SQLite-backed. E2 gated them with `503 UNSUPPORTED_ON_THIS_DEPLOYMENT` in postgr
 the gate is removed in 11.30.
 
 Cutover stays the section 10.1/10.2/16 sequence: clean deploy, export `org.db`, create the admin
-account and the org with the same id, run `scripts/oneoff/restore-org-sqlite.ts`, re-enter
-integration secrets, and re-enroll workers. P4 is complete, so the Postgres release serves the org
-data domains; 11.30 records the release behavior. The old SQLite volume and image remain the
-rollback.
+account and an org (the target id may differ from the file), run
+`scripts/oneoff/restore-org-sqlite.ts --replace`, re-enter integration secrets, and re-enroll
+workers. P4 is complete, so the Postgres release serves the org data domains; 11.30 records the
+release behavior. The old SQLite volume and image remain the rollback.
 
 ### 11.24 P4.2b: agents and departments on Kysely
 
@@ -2044,8 +2053,9 @@ table. The Postgres integration specs leave no rows after cleanup; the dedicated
   to start.
 - Existing SQLite orgs open without a data migration at every phase.
 - A desktop org exported and imported into an empty Postgres instance with the one-off
-  `scripts/oneoff/restore-org-sqlite.ts` passes the checksum report, and the reindex job rebuilds FTS
-  and vectors.
+  `scripts/oneoff/restore-org-sqlite.ts` passes the checksum report; the script rebuilds
+  `knowledge_vectors` from the imported chunk embeddings, FTS is the generated `search_vector`
+  column, and chunks without a stored embedding require a UI source reindex.
 - No file-backed org store remains in the Postgres deployment except add-on `data.db`,
   attachments, workspaces, skills, and toolchains under `/data`; add-on data moves in P6 if
   scheduled.
@@ -2070,7 +2080,7 @@ table. The Postgres integration specs leave no rows after cleanup; the dedicated
 | Cutover with in-flight runs | Export refuses while a lease is active; drain step precedes export (section 10). |
 | Two artifacts drift (desktop and server features) | One code path, same migrations ledger, capability flags instead of build-specific branches. |
 | Bundled Postgres lifecycle (backup, major upgrade) | Pinned major, `pg_dump` before upgrade, scheduled dumps with retention, documented restore drill. |
-| A query forgets `org_id` in the shared database | The scope lives in the session, not the caller; a spec fails if an org table is queried without the predicate, and every unique index is prefixed by `org_id`. |
+| A query forgets `org_id` in the shared database | Not enforced yet: `openOrg` returns a shared Kysely and scoping is a per-query convention across adapters; only per-domain isolation tests exist. Reviewed id-only updates are reached after an org-scoped lookup. Durable fixes are RLS (`SET LOCAL app.org_id`) or a repository seam that applies the scope; both are open. Every unique index is prefixed by `org_id`. |
 | Async transaction interleaving on one SQLite connection | Ambient context plus per-org writer mutex (4.1); spec for two concurrent transactions. |
 | Single-writer assumptions become races on Postgres | Audit table in 4.2 with unique constraints, `FOR UPDATE`, and rechecks; a Postgres-only race blocks P3. |
 | Type divergence between drivers | One row-mapping layer per provider, conformance fixtures, no driver value above the adapter. |
@@ -2183,22 +2193,32 @@ Steps (fresh deploy, no in-place migration):
 3. Deploy the new stack with
    `DATABASE_URL: postgres://harnesys:<secret>@harnesys-postgres:5432/harnesys`. Do not publish the
    Postgres port; it stays on the compose network.
-4. Boot `app` empty; it creates the schema and `deployment.json`. Create the admin account and the
-   org with the same id as the exported file.
+4. Boot `app` empty; it creates the schema and `deployment.json`. Create the admin account and an
+   org. The target org id is passed to the script and may differ from the id inside the exported
+   file; the file's org id is the source id and is rewritten by the import.
 5. Copy `org.db` and the one-off script into the workspace and run
-   `bun scripts/oneoff/restore-org-sqlite.ts --file ./org.db --org <id> --replace` with a `.env`
-   holding `DATABASE_URL`. `--replace` clears the org created in step 4. It imports the rows and
-   verifies counts; a failure rolls back the transaction, never half-written. The app rebuilds FTS
-   and vectors afterwards.
+   `bun scripts/oneoff/restore-org-sqlite.ts --file ./org.db --org <target-id> --replace` with a
+   `.env` holding `DATABASE_URL` and `HARNESYS_HOME` pointing at the target server home.
+   `--replace` clears the org created in step 4. The script imports the rows, rebinds the source
+   relay node and its host-bound source references to the target host, bootstraps the self-node,
+   writes the local execution profile, registers the org in `machine.json`, and rebuilds
+   `knowledge_vectors` from the imported chunk embeddings. A failure rolls back the import
+   transaction; the vector step runs after commit and reports a warning instead of undoing a
+   successful import. Source `local_path` values are preserved; a path that does not exist on the
+   target host must be re-materialized from the source UI.
 6. `/health` must report `db.provider=postgres`. Check issues, threads, runs, transcripts, and
    attachments. Re-enter integration secrets and re-enroll workers; sessions and tokens are not
    portable.
 7. Keep the old volume and image for one release cycle. Rollback is redeploying the previous image
    against the untouched `/data`.
 
-What is verified by the report: row counts per table, checksum per file, foreign-key check, and the
-schema version recorded in `org_schema_migrations` inside the imported file. A mismatch stops the
-import and names the table.
+What is verified by the report: row counts per table, file size and SHA-256, the SQLite
+`integrity_check`/`foreign_key_check` result, and a `schemaVersion` field. SQLite artifacts carry no
+`org_schema_migrations` ledger, so the report prints `schemaVersion: unavailable`; the schema is
+validated structurally by the same reader that imports it. A count, integrity, or FK mismatch stops
+the import and names the table. The source and target org ids may differ; the mismatch is expected
+and is not a stop condition. The report also prints `vectors: { rebuilt, missing }`; `missing > 0`
+means those chunks have no stored embedding and need a source reindex in the UI.
 
 Expected cost: the import is I/O bound and runs once for one org; seconds for a dataset of this size,
 and the app keeps running. Postgres and the app share the compose network, so no firewall change is
@@ -2612,7 +2632,9 @@ host; the compose-network addendum below is the production-like result.
 
 - Add-on data: each integration's `data.db` stays on the `HARNESYS_HOME` volume and is not in the
   Postgres dump (section 11.30). Back up the volume with `pg_dump`.
-- Knowledge reindex: an imported org still needs the FTS/vector reindex job after import.
+- Knowledge reindex: the one-off cutover script rebuilds `knowledge_vectors` from the imported
+  chunk embeddings; chunks without a stored embedding need a UI source reindex. The backup-import
+  UI path starts a full reindex for vector sources; FTS is the generated `search_vector` column.
 - Legacy relay: `GET /api/fleet/promote/:token/org.db` returns `503 UNSUPPORTED_ON_THIS_DEPLOYMENT`
   on Postgres; promotion uses the logical `org-data.tgz` path.
 

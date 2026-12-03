@@ -5,7 +5,7 @@ import { TicketKeyStore } from '../../domain/identity/ticket-key-store.port.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
@@ -65,6 +65,6 @@ export class TicketKeyStoreAdapter extends TicketKeyStore {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }

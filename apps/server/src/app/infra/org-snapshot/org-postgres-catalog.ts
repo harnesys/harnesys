@@ -48,6 +48,12 @@ interface MutableForeignKey {
   readonly columns: string[];
 }
 
+const POSTGRES_ONLY_ORG_TABLES = ['knowledge_vectors', 'model_quota_reservations'] as const;
+
+export function orgCatalogTableNames(artifactTables: ReadonlySet<string>): ReadonlySet<string> {
+  return new Set([...artifactTables, ...POSTGRES_ONLY_ORG_TABLES]);
+}
+
 export async function loadPostgresOrgCatalog(
   executor: OrgExecutor,
   includeTables?: ReadonlySet<string>,

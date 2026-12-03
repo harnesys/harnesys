@@ -1,6 +1,7 @@
 import {
   CHARS_PER_TOKEN_ESTIMATE,
   MAP_ITEM_LIMIT,
+  RUN_TERMINAL_EVENT_TYPES,
   STATE_HANDOFF_AGENT_ID_KEY,
   STATE_MAP_INSTRUCTION_KEY,
   STATE_MAP_ITEMS_KEY,
@@ -23,6 +24,7 @@ import { compileOrThrow } from './compile.ts';
 import { evalExpr } from './expr-eval.ts';
 import type { GraphOpts } from './graph.ts';
 import { mkSnap, type SnapCtx } from './graph-snap.ts';
+import { childFailureEvent } from './graph-spawn.ts';
 import type { LlmNoteProvider } from './llm-notes.ts';
 import type { PackRunMap } from './packs/pack-run.ts';
 export interface MapNodeSpec {
@@ -261,6 +263,23 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
   } = args;
   const child = parent.state.child(workerId);
   const runId = crypto.randomUUID();
+  let terminalEventSeen = false;
+  const failChild = (error: { code: string; message: string }): void => {
+    if (terminalEventSeen) {
+      return;
+    }
+    terminalEventSeen = true;
+    parent.childJournal?.(
+      workerId,
+      childFailureEvent({
+        spawnId: workerId,
+        agentId: workerDef.id,
+        sessionId: child.sessionId,
+        code: error.code,
+        message: error.message,
+      }),
+    );
+  };
   try {
     await parent.ensureChildRun?.(workerId, workerDef.id, workerDef.name);
     await seedWorkerState({
@@ -273,11 +292,13 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
       instruction,
     });
   } catch (err) {
+    const error = { code: errorCodeOf(err), message: errorMessageOf(err) };
+    failChild(error);
     return {
       index,
       item,
       output: null,
-      error: { code: errorCodeOf(err), message: errorMessageOf(err) },
+      error,
     };
   }
   const workerPackOutputs: PackRunMap = new Map(
@@ -317,14 +338,19 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
   };
   try {
     for await (const ev of runChild(childOpts)) {
+      if (RUN_TERMINAL_EVENT_TYPES.has(ev.type)) {
+        terminalEventSeen = true;
+      }
       parent.childJournal?.(workerId, ev);
     }
   } catch (err) {
+    const error = { code: errorCodeOf(err), message: errorMessageOf(err) };
+    failChild(error);
     return {
       index,
       item,
       output: null,
-      error: { code: errorCodeOf(err), message: errorMessageOf(err) },
+      error,
     };
   }
   const snap = await child.load();
@@ -334,6 +360,7 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     const out = workerOutputFromState(rec, snap);
     const invalid = validateWorkerOutput(out);
     if (invalid) {
+      failChild(invalid);
       return { index, item, output: null, error: invalid };
     }
     if (maxTokensPerItem !== undefined) {
@@ -348,18 +375,22 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     return { index, item, output: out };
   }
   if (status === 'cancelled' || signal.aborted) {
+    const error = { code: 'timeout', message: 'map worker aborted' };
+    failChild(error);
     return {
       index,
       item,
       output: null,
-      error: { code: 'timeout', message: 'map worker aborted' },
+      error,
     };
   }
+  const error = { code: status, message: `map worker ended with status ${status}` };
+  failChild(error);
   return {
     index,
     item,
     output: null,
-    error: { code: status, message: `map worker ended with status ${status}` },
+    error,
   };
 }
 export interface PreparedMap {

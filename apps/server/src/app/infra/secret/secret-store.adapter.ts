@@ -7,11 +7,11 @@ import {
   SecretValueTooLargeException,
 } from '../../domain/secret/secret.error.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { conflictColumns } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { loadOrCreateMasterKey, type SecretKeyMaterial } from './master-key.ts';
 
 const MAX_SECRET_VALUE_BYTES = 64 * 1024;
@@ -120,7 +120,7 @@ export class SecretStoreAdapter extends SecretStorePort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   private requireKey(): SecretKeyMaterial {

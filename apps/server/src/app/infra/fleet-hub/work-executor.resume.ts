@@ -133,9 +133,13 @@ async function runResumed(
   const agentsResolve = await placedAgentsResolve(deps, orgId);
 
   const orgSession = await deps.persistence.openOrg(orgId);
-  const state = new RuntimeStateStore(orgId, envelope.threadId, runId, {
-    kysely: orgSession.kysely,
-  });
+  const state = new RuntimeStateStore(
+    orgId,
+    envelope.threadId,
+    runId,
+    { kysely: orgSession.kysely, kyselyReader: orgSession.kyselyReader },
+    deps.transactions,
+  );
   if (!(await isResumableSnapshot(state, resume, input))) {
     return;
   }

@@ -1,6 +1,8 @@
 import { Injectable } from '@harnesys/brix';
 import { SignalStorePort } from 'harnesys';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { writeExecutorFor } from './org-executor.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 @Injectable()
 export class SignalStoreAdapter extends SignalStorePort {
@@ -11,7 +13,7 @@ export class SignalStoreAdapter extends SignalStorePort {
   async recordFire(orgId: string, key: string): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     const firedAt = new Date().toISOString();
-    await session.kysely
+    await writeExecutorFor(orgId, session)
       .insertInto('signals')
       .values({ org_id: orgId, key, fired_at: firedAt })
       .onConflict((conflict) =>
@@ -22,7 +24,7 @@ export class SignalStoreAdapter extends SignalStorePort {
 
   async isFired(orgId: string, key: string): Promise<boolean> {
     const session = await this.provider.openOrg(orgId);
-    const row = await session.kysely
+    const row = await kyselyExecutorFor(orgId, session)
       .selectFrom('signals')
       .select('key')
       .where('org_id', '=', orgId)

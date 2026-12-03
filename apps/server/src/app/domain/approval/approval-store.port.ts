@@ -3,6 +3,7 @@ import type {
   ApprovalListFilter,
   ApprovalRecord,
   ApprovalRequestInput,
+  ApprovalResumeCursor,
   ApprovalResumeState,
   ApprovalStatus,
 } from './approval.ts';
@@ -25,6 +26,7 @@ export abstract class ApprovalStorePort {
     orgId: string,
     olderThan: string,
     limit: number,
+    after?: ApprovalResumeCursor,
   ): Promise<ApprovalRecord[]>;
   abstract markResumeApplied(orgId: string, approvalId: string): Promise<ApprovalRecord | null>;
   abstract markResumeCancelled(orgId: string, approvalId: string): Promise<ApprovalRecord | null>;

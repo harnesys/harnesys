@@ -100,6 +100,7 @@ export interface SpawnTarget {
   def: AgentDefinition;
   spawnId: string;
   quota?: AgentBudget;
+  runtimeOnly?: boolean;
 }
 export interface PreparedSpawn {
   targets: SpawnTarget[];
@@ -155,6 +156,25 @@ export interface BackgroundReportInput {
   blocked?: DeniedToolEntry[];
   effects?: SpawnEffectsJournal;
   caps?: string[];
+}
+export interface ChildFailureEventInput {
+  spawnId: string;
+  agentId: string;
+  sessionId: string;
+  code: string;
+  message: string;
+}
+export function childFailureEvent(input: ChildFailureEventInput): Event {
+  return {
+    eventId: crypto.randomUUID(),
+    type: EVENT_TYPES.RUN_FAILED,
+    timestamp: Date.now(),
+    sessionId: input.sessionId,
+    runId: input.spawnId,
+    agentId: input.agentId,
+    sequence: 0,
+    metadata: { code: input.code, message: input.message },
+  };
 }
 export function parseSpawnBudget(raw: unknown): {
   budget?: AgentBudget;
@@ -325,7 +345,17 @@ function resolveTargets(
     }
     const persistedId = call.spawnId ?? crypto.randomUUID();
     const spawnId = attempted.has(persistedId) ? crypto.randomUUID() : persistedId;
-    targets.push({ call: { ...call, spawnId }, def, spawnId });
+    const targetEntry = roster.find((entry) => entry.id === def.id) ?? rosterEntry;
+    const namedDef =
+      def.name === undefined && targetEntry !== undefined
+        ? { ...def, name: targetEntry.name }
+        : def;
+    targets.push({
+      call: { ...call, spawnId },
+      def: namedDef,
+      spawnId,
+      ...(targetEntry?.plugin !== undefined ? { runtimeOnly: true } : {}),
+    });
   }
   return { targets, denied };
 }
@@ -691,29 +721,36 @@ async function runOneChild(input: {
     if (error === undefined || terminalEventSeen) {
       return;
     }
-    parent.childJournal?.(target.spawnId, {
-      eventId: crypto.randomUUID(),
-      type: EVENT_TYPES.RUN_FAILED,
-      timestamp: Date.now(),
-      sessionId: childState.sessionId,
-      runId: target.spawnId,
-      agentId: target.def.id,
-      sequence: 0,
-      metadata: { code: error.code, message: error.message },
-    });
+    parent.childJournal?.(
+      target.spawnId,
+      childFailureEvent({
+        spawnId: target.spawnId,
+        agentId: target.def.id,
+        sessionId: childState.sessionId,
+        code: error.code,
+        message: error.message,
+      }),
+    );
   };
   try {
-    await parent.ensureChildRun?.(target.spawnId, target.def.id, target.def.name);
+    await parent.ensureChildRun?.(
+      target.spawnId,
+      target.def.id,
+      target.def.name,
+      target.runtimeOnly === true,
+    );
   } catch (err) {
+    const error = {
+      code: errorCodeOf(err),
+      message: errorMessageOf(err),
+    };
+    journalTerminalFallback(error);
     return {
       agentId: target.call.agentId,
       spawnId: target.spawnId,
       ...quotaProp(target),
       output: null,
-      error: {
-        code: errorCodeOf(err),
-        message: errorMessageOf(err),
-      },
+      error,
     };
   }
   parent.childJournal?.(target.spawnId, {

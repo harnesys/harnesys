@@ -15,7 +15,7 @@ import { NotificationStorePort } from '../../domain/notifications/notification-s
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { NotificationsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type NotificationRow = Selectable<NotificationsTable>;
@@ -113,7 +113,7 @@ export class NotificationStore extends NotificationStorePort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

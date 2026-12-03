@@ -5,6 +5,7 @@ import type {
 } from '@harnesys/studio-shared';
 import type { KnowledgeHit, KnowledgeReadResult } from 'harnesys';
 import type { UpsertKnowledgeRootInput } from '../../domain/knowledge/knowledge-store.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import {
   countChunks as countChunkRows,
@@ -22,7 +23,6 @@ import {
   searchKnowledgeVector,
 } from '../persistence/knowledge/knowledge-search.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { deleteKnowledgeForSource } from './knowledge-delete.ts';
 import {
   countFilesByStatus as countFileStatuses,
@@ -70,7 +70,7 @@ export class KnowledgeIndexRepo {
   }
 
   private writeExecutor(): OrgExecutor {
-    return transactionExecutorOf(this.orgId) ?? this.session.kysely;
+    return writeExecutorFor(this.orgId, this.session);
   }
 
   listRoots(sourceId: string): Promise<KnowledgeRootRecord[]> {

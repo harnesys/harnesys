@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { FakeTransactions } from '../addons.fakes.stores.ts';
 import {
   FakeAudit,
@@ -13,7 +14,36 @@ import { SetConfigUseCase } from './set-config.use-case.ts';
 
 const ACTOR = { kind: 'user' as const, id: 'admin' };
 
-function build() {
+class RollingBackTransactions extends OrgTransactionPort {
+  constructor(private readonly addons: InMemoryOrgAddons) {
+    super();
+  }
+
+  async runInTransaction<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
+    const snapshot = new Map(this.addons.rows);
+    try {
+      return await work();
+    } catch (error) {
+      this.addons.rows = snapshot;
+      throw error;
+    }
+  }
+
+  afterCommit(): void {}
+}
+
+class FailingSecrets extends FakeSecrets {
+  override async set(): Promise<void> {
+    throw new Error('vault unavailable');
+  }
+}
+
+interface BuildOptions {
+  secrets?: FakeSecrets;
+  transactions?: (addons: InMemoryOrgAddons) => OrgTransactionPort;
+}
+
+function build(options: BuildOptions = {}) {
   const { pkg } = testManifest({
     contributions: [
       {
@@ -44,15 +74,16 @@ function build() {
     createdAt: 't0',
     updatedAt: 't0',
   });
-  const secrets = new FakeSecrets();
+  const secrets = options.secrets ?? new FakeSecrets();
   const events = new FakeEvents();
+  const transactions = options.transactions?.(orgAddons) ?? new FakeTransactions();
   const setConfig = new SetConfigUseCase(
     catalog,
     orgAddons,
     secrets,
     events,
     new FakeAudit(),
-    new FakeTransactions(),
+    transactions,
     new NullLogger(),
   );
   return { setConfig, orgAddons, secrets, events };
@@ -70,6 +101,26 @@ describe('SetConfigUseCase', () => {
     expect(await secrets.get('org1', 'addon:org1:acme.tool:token')).toBe('s3cret');
     const config = JSON.parse((await orgAddons.find('org1', 'acme.tool'))?.configJson ?? '{}');
     expect(config).toEqual({ region: 'eu' });
+  });
+
+  test('a secret write failure rolls back the config change', async () => {
+    const secrets = new FailingSecrets();
+    const { setConfig, orgAddons, events } = build({
+      secrets,
+      transactions: (addons) => new RollingBackTransactions(addons),
+    });
+    await expect(
+      setConfig.execute({
+        orgId: 'org1',
+        addonId: 'acme.tool',
+        values: { token: 's3cret', region: 'eu' },
+        actor: ACTOR,
+      }),
+    ).rejects.toThrow('vault unavailable');
+    const row = await orgAddons.find('org1', 'acme.tool');
+    expect(JSON.parse(row?.configJson ?? '{}')).toEqual({});
+    expect(await secrets.get('org1', 'addon:org1:acme.tool:token')).toBeNull();
+    expect(events.published).toEqual([]);
   });
 
   test('publishes config.changed without restart', async () => {

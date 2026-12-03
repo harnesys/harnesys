@@ -14,11 +14,11 @@ import type {
 } from '../../domain/dashboards/dashboard.ts';
 import { DashboardStorePort } from '../../domain/dashboards/dashboard-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { DashboardWidgetsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import {
   parseJson,
   parseRect,
@@ -114,7 +114,7 @@ export class DashboardStoreAdapter extends DashboardStorePort {
   override async deleteDashboard(orgId: string, dashboardId: string): Promise<boolean> {
     const session = await this.provider.openOrg(orgId);
     return this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const widgetIds = (
         await executor
           .selectFrom('dashboard_widgets')
@@ -217,7 +217,7 @@ export class DashboardStoreAdapter extends DashboardStorePort {
   ): Promise<boolean> {
     const session = await this.provider.openOrg(orgId);
     return this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const removed = await executor
         .deleteFrom('dashboard_widgets')
         .where('org_id', '=', orgId)
@@ -242,7 +242,7 @@ export class DashboardStoreAdapter extends DashboardStorePort {
   ): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     await this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       for (const item of items) {
         await executor
           .updateTable('dashboard_widgets')
@@ -271,7 +271,7 @@ export class DashboardStoreAdapter extends DashboardStorePort {
   ): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     await this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       await rowLocked(
         executor
           .selectFrom('dashboard_widgets')
@@ -289,7 +289,7 @@ export class DashboardStoreAdapter extends DashboardStorePort {
   }
 
   private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   private toWidgetRecord(row: Selectable<DashboardWidgetsTable>): DashboardWidgetRecord {

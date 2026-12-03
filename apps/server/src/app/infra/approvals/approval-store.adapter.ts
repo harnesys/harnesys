@@ -1,28 +1,27 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
-import type { ApprovalKind, ApprovalOption, ApprovalStatus } from '@harnesys/contracts';
-import { type Kysely, type Selectable, sql, type Transaction } from 'kysely';
+import type { ApprovalStatus } from '@harnesys/contracts';
+import { type Kysely, sql, type Transaction } from 'kysely';
 import { ApprovalNotFoundException } from '../../domain/approval/approval.error.ts';
 import {
   APPROVAL_LIST_DEFAULT_LIMIT,
   APPROVAL_LIST_MAX_LIMIT,
-  type ApprovalContext,
   type ApprovalDecideInput,
   type ApprovalListFilter,
   type ApprovalRecord,
   type ApprovalRequestInput,
-  type ApprovalResumeState,
+  type ApprovalResumeCursor,
 } from '../../domain/approval/approval.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { advisoryLock } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { ApprovalsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { type ApprovalRow, contextForDecision, rowToRecord } from './approval-row.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
-type ApprovalRow = Selectable<ApprovalsTable>;
 
 @Injectable()
 export class ApprovalStoreAdapter extends ApprovalStorePort {
@@ -38,7 +37,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async request(orgId: string, input: ApprovalRequestInput): Promise<{ id: string }> {
@@ -48,14 +47,22 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
       await lockRunRequests(executor, session, orgId, input.runId);
       const existing = await executor
         .selectFrom('approvals')
-        .select('id')
+        .select(['id', 'status'])
         .where('org_id', '=', orgId)
         .where('run_id', '=', input.runId)
         .where('interrupt_id', '=', input.interruptId)
         .where('status', '<>', 'superseded')
         .executeTakeFirst();
-      if (existing !== undefined) {
+      if (existing !== undefined && existing.status !== 'cancelled') {
         return { id: existing.id };
+      }
+      if (existing !== undefined) {
+        await executor
+          .updateTable('approvals')
+          .set({ status: 'superseded' })
+          .where('org_id', '=', orgId)
+          .where('id', '=', existing.id)
+          .execute();
       }
       await executor
         .updateTable('approvals')
@@ -135,7 +142,20 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     if (filter.status !== undefined) {
       query = query.where('status', '=', filter.status);
     }
-    const rows = await query.orderBy('created_at', 'desc').limit(limit).execute();
+    if (filter.before !== undefined) {
+      const before = filter.before;
+      query = query.where((eb) =>
+        eb.or([
+          eb('created_at', '<', before.createdAt),
+          eb.and([eb('created_at', '=', before.createdAt), eb('id', '<', before.id)]),
+        ]),
+      );
+    }
+    const rows = await query
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(limit)
+      .execute();
     return rows.map(rowToRecord);
   }
 
@@ -163,68 +183,89 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
   }
 
   async markRunCancelled(orgId: string, runId: string): Promise<ApprovalRecord[]> {
-    const session = await this.provider.openOrg(orgId);
-    const rows = await this.writeExecutor(orgId, session)
-      .updateTable('approvals')
-      .set({
-        status: 'cancelled',
-        decided_by: 'system',
-        decided_at: new Date().toISOString(),
-        decision_seq: sql<number>`decision_seq + 1`,
-      })
-      .where('org_id', '=', orgId)
-      .where('run_id', '=', runId)
-      .where('status', '=', 'pending')
-      .returningAll()
-      .execute();
-    return rows.map(rowToRecord);
+    return this.transactions.runInTransaction(orgId, async () => {
+      const session = await this.provider.openOrg(orgId);
+      const rows = await this.writeExecutor(orgId, session)
+        .updateTable('approvals')
+        .set({
+          status: 'cancelled',
+          decided_by: 'system',
+          decided_at: new Date().toISOString(),
+          decision_seq: sql<number>`decision_seq + 1`,
+        })
+        .where('org_id', '=', orgId)
+        .where('run_id', '=', runId)
+        .where('status', '=', 'pending')
+        .returningAll()
+        .execute();
+      return rows.map(rowToRecord);
+    });
   }
 
-  async listResumable(orgId: string, olderThan: string, limit: number): Promise<ApprovalRecord[]> {
+  async listResumable(
+    orgId: string,
+    olderThan: string,
+    limit: number,
+    after?: ApprovalResumeCursor,
+  ): Promise<ApprovalRecord[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
+    let query = this.readExecutor(orgId, session)
       .selectFrom('approvals')
       .selectAll()
       .where('org_id', '=', orgId)
       .where('resume_state', '=', 'decided')
       .where('status', 'in', ['approved', 'denied'])
-      .where('decided_at', '<=', olderThan)
+      .where('decided_at', '<=', olderThan);
+    if (after !== undefined) {
+      query = query.where((eb) =>
+        eb.or([
+          eb('decided_at', '>', after.decidedAt),
+          eb.and([eb('decided_at', '=', after.decidedAt), eb('id', '>', after.id)]),
+        ]),
+      );
+    }
+    const rows = await query
       .orderBy('decided_at', 'asc')
+      .orderBy('id', 'asc')
       .limit(limit)
       .execute();
     return rows.map(rowToRecord);
   }
 
   async markResumeApplied(orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writeExecutor(orgId, session)
-      .updateTable('approvals')
-      .set({ resume_state: 'applied' })
-      .where('org_id', '=', orgId)
-      .where('id', '=', approvalId)
-      .where('resume_state', '=', 'decided')
-      .returningAll()
-      .executeTakeFirst();
-    return row === undefined ? null : rowToRecord(row);
+    return this.transactions.runInTransaction(orgId, async () => {
+      const session = await this.provider.openOrg(orgId);
+      const row = await this.writeExecutor(orgId, session)
+        .updateTable('approvals')
+        .set({ resume_state: 'applied' })
+        .where('org_id', '=', orgId)
+        .where('id', '=', approvalId)
+        .where('resume_state', '=', 'decided')
+        .returningAll()
+        .executeTakeFirst();
+      return row === undefined ? null : rowToRecord(row);
+    });
   }
 
   async markResumeCancelled(orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writeExecutor(orgId, session)
-      .updateTable('approvals')
-      .set({
-        status: 'cancelled',
-        decided_by: 'system',
-        decided_at: new Date().toISOString(),
-        decision_seq: sql<number>`decision_seq + 1`,
-        resume_state: 'applied',
-      })
-      .where('org_id', '=', orgId)
-      .where('id', '=', approvalId)
-      .where('resume_state', '=', 'decided')
-      .returningAll()
-      .executeTakeFirst();
-    return row === undefined ? null : rowToRecord(row);
+    return this.transactions.runInTransaction(orgId, async () => {
+      const session = await this.provider.openOrg(orgId);
+      const row = await this.writeExecutor(orgId, session)
+        .updateTable('approvals')
+        .set({
+          status: 'cancelled',
+          decided_by: 'system',
+          decided_at: new Date().toISOString(),
+          decision_seq: sql<number>`decision_seq + 1`,
+          resume_state: 'applied',
+        })
+        .where('org_id', '=', orgId)
+        .where('id', '=', approvalId)
+        .where('resume_state', '=', 'decided')
+        .returningAll()
+        .executeTakeFirst();
+      return row === undefined ? null : rowToRecord(row);
+    });
   }
 }
 
@@ -266,56 +307,4 @@ async function statusOf(
     throw new ApprovalNotFoundException(approvalId);
   }
   return fresh.status as ApprovalStatus;
-}
-
-function contextForDecision(row: ApprovalRow, input: ApprovalDecideInput): ApprovalContext {
-  const context = parseContext(row.context);
-  if (input.note !== undefined) {
-    context.note = input.note;
-  }
-  if (input.decision === 'approve' || input.decision === 'approve_once') {
-    context.override = { ops: context.ops ?? [] };
-  }
-  if (input.resume !== undefined) {
-    context.resume = input.resume;
-  }
-  return context;
-}
-
-function parseContext(raw: string): ApprovalContext {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as ApprovalContext) : { source: '' };
-  } catch {
-    return { source: '' };
-  }
-}
-
-function parseJsonArray(raw: string): unknown[] {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function rowToRecord(row: ApprovalRow): ApprovalRecord {
-  return {
-    id: row.id,
-    runId: row.run_id,
-    agentId: row.agent_id,
-    threadId: row.thread_id,
-    interruptId: row.interrupt_id,
-    kind: row.kind as ApprovalKind,
-    question: row.question,
-    options: parseJsonArray(row.options) as ApprovalOption[],
-    context: parseContext(row.context),
-    status: row.status as ApprovalStatus,
-    decidedBy: row.decided_by,
-    decidedAt: row.decided_at,
-    decisionSeq: row.decision_seq,
-    resumeState: (row.resume_state ?? 'pending') as ApprovalResumeState,
-    createdAt: row.created_at,
-  };
 }

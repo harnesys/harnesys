@@ -6,10 +6,10 @@ import {
   AccountRepositoryPort,
 } from '../../domain/apps/ports/account-repository.port.ts';
 import type { AccountRecord, AccountUpdatePatch } from '../../domain/apps/records.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { AppAccountsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { toAccount } from './apps.mappers.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
@@ -135,7 +135,7 @@ export class AccountRepositoryAdapter extends AccountRepositoryPort {
   }
 
   private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

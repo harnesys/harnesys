@@ -32,5 +32,12 @@ export abstract class JobStateRepositoryPort {
     enabled: boolean,
   ): Promise<void>;
 
+  abstract setNextRunAt(
+    orgId: string,
+    addonId: string,
+    jobId: string,
+    nextRunAt: number | null,
+  ): Promise<void>;
+
   abstract removeAddon(orgId: string, addonId: string): Promise<void>;
 }

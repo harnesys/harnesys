@@ -2,7 +2,7 @@ import { Injectable } from '@harnesys/brix';
 import type { SnapshotAckStatus } from '@harnesys/contracts';
 import { NodeSnapshotAckPort } from '../../domain/fleet/node-snapshot-ack.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 @Injectable()
@@ -19,7 +19,7 @@ export class NodeSnapshotAckAdapter extends NodeSnapshotAckPort {
   ): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     const now = new Date().toISOString();
-    await (transactionExecutorOf(orgId) ?? session.kysely)
+    await writeExecutorFor(orgId, session)
       .insertInto('node_snapshot_acks')
       .values({ org_id: orgId, node_id: nodeId, revision, status, updated_at: now })
       .onConflict((conflict) =>

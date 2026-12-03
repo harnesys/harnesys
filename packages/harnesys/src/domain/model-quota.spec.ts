@@ -73,13 +73,13 @@ describe('admitQuota', () => {
       { state, key: 'p:m', limits: { tpm: 10_000 }, estTokens: 8_000, reservationId: 'r1' },
       nowMs,
     );
-    settleQuota(state, 'p:m', first.reservation ?? '', 3_000, nowMs);
+    settleQuota(state, 'p:m', first.reservation ?? '', 3_000);
     const second = admitQuota(
       { state, key: 'p:m', limits: { tpm: 10_000 }, estTokens: 6_000, reservationId: 'r2' },
       nowMs,
     );
     expect(second.granted).toBe(true);
-    settleQuota(state, 'p:m', second.reservation ?? '', 6_000, nowMs);
+    settleQuota(state, 'p:m', second.reservation ?? '', 6_000);
     const third = admitQuota(
       { state, key: 'p:m', limits: { tpm: 10_000 }, estTokens: 8_000, reservationId: 'r3' },
       nowMs,
@@ -93,7 +93,7 @@ describe('admitQuota', () => {
       { state, key: 'p:m', limits: { tpm: 10_000 }, estTokens: 8_000, reservationId: 'r1' },
       nowMs,
     );
-    settleQuota(state, 'p:m', first.reservation ?? '', undefined, nowMs);
+    settleQuota(state, 'p:m', first.reservation ?? '', undefined);
     const second = admitQuota(
       { state, key: 'p:m', limits: { tpm: 10_000 }, estTokens: 8_000, reservationId: 'r2' },
       nowMs,
@@ -127,12 +127,62 @@ describe('admitQuota', () => {
     );
     expect(first.granted).toBe(true);
     const afterMidnight = beforeMidnight + 2_000;
-    settleQuota(state, 'p:m', first.reservation ?? '', 9_000, afterMidnight);
+    settleQuota(state, 'p:m', first.reservation ?? '', 9_000);
     const second = admitQuota(
       { state, key: 'p:m', limits: { tpd: 10_000 }, estTokens: 9_000, reservationId: 'r2' },
       afterMidnight,
     );
     expect(second.granted).toBe(true);
+  });
+
+  test('settling a previous-window reservation leaves the token reserve of the new window intact', () => {
+    const state = emptyQuotaState();
+    const w1 = Date.UTC(2026, 4, 19, 10, 0, 0);
+    const w2 = w1 + MINUTE_MS;
+    const first = admitQuota(
+      { state, key: 'p:m', limits: { tpm: 10_000 }, estTokens: 8_000, reservationId: 'r1' },
+      w1,
+    );
+    expect(first.granted).toBe(true);
+    const second = admitQuota(
+      { state, key: 'p:m', limits: { tpm: 10_000 }, estTokens: 8_000, reservationId: 'r2' },
+      w2,
+    );
+    expect(second.granted).toBe(true);
+
+    settleQuota(state, 'p:m', 'r1', 8_000);
+
+    const third = admitQuota(
+      { state, key: 'p:m', limits: { tpm: 10_000 }, estTokens: 8_000, reservationId: 'r3' },
+      w2,
+    );
+    expect(third.granted).toBe(false);
+    expect(third.reason).toBe('tpm');
+  });
+
+  test('settling a previous-window reservation leaves the request reserve of the new window intact', () => {
+    const state = emptyQuotaState();
+    const w1 = Date.UTC(2026, 4, 19, 10, 0, 0);
+    const w2 = w1 + MINUTE_MS;
+    const first = admitQuota(
+      { state, key: 'p:m', limits: { rpm: 1 }, estTokens: 0, reservationId: 'r1' },
+      w1,
+    );
+    expect(first.granted).toBe(true);
+    const second = admitQuota(
+      { state, key: 'p:m', limits: { rpm: 1 }, estTokens: 0, reservationId: 'r2' },
+      w2,
+    );
+    expect(second.granted).toBe(true);
+
+    settleQuota(state, 'p:m', 'r1', undefined);
+
+    const third = admitQuota(
+      { state, key: 'p:m', limits: { rpm: 1 }, estTokens: 0, reservationId: 'r3' },
+      w2,
+    );
+    expect(third.granted).toBe(false);
+    expect(third.reason).toBe('rpm');
   });
 
   test('ignores unset and zero limits', () => {

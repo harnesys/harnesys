@@ -66,14 +66,33 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
   attachPeer(orgId: string, nodeId: string, send: (data: string) => void): void {
     this.peers.set(nodeId, send);
     this.peerOrgs.set(nodeId, orgId);
-    void this.commands.drain(orgId, nodeId, (command) => {
+    void this.drainQueued(orgId, nodeId).catch((error: unknown) => {
+      CONSOLE_LOGGER.error(`fleet command drain failed: ${String(error)}`);
+    });
+  }
+
+  private async drainQueued(orgId: string, nodeId: string): Promise<void> {
+    for (const row of await this.commands.list(orgId, nodeId)) {
       const peer = this.peers.get(nodeId);
       if (!peer) {
-        return Promise.resolve(false);
+        return;
       }
-      peer(JSON.stringify({ kind: 'COMMAND', commandId: randomUUID(), command }));
-      return Promise.resolve(true);
-    });
+      const command = await this.commands.claim(orgId, nodeId, row.id);
+      if (command === null) {
+        continue;
+      }
+      try {
+        peer(JSON.stringify({ kind: 'COMMAND', commandId: randomUUID(), command }));
+      } catch {
+        await this.commands.release(orgId, row.id);
+        return;
+      }
+      if (command.type === 'RUN_PLACE') {
+        await this.commands.release(orgId, row.id);
+      } else {
+        await this.commands.complete(orgId, row.id);
+      }
+    }
   }
 
   detachPeer(nodeId: string): void {
@@ -120,14 +139,41 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
 
   async routeCommand(nodeId: string, command: WorkerCommand): Promise<void> {
     const send = this.peers.get(nodeId);
-    if (!send) {
-      const orgId = this.peerOrgs.get(nodeId) ?? (await this.orgIdForNode(nodeId));
-      if (orgId) {
-        await this.commands.enqueue(orgId, nodeId, command);
+    if (send) {
+      try {
+        send(JSON.stringify({ kind: 'COMMAND', commandId: randomUUID(), command }));
+      } catch {
+        // socket closed between attach and send: keep the durable queue path
+        await this.enqueueCommand(nodeId, command);
+        return;
       }
       return;
     }
-    send(JSON.stringify({ kind: 'COMMAND', commandId: randomUUID(), command }));
+    await this.enqueueCommand(nodeId, command);
+  }
+
+  private async enqueueCommand(nodeId: string, command: WorkerCommand): Promise<void> {
+    const orgId = this.peerOrgs.get(nodeId) ?? (await this.orgIdForNode(nodeId));
+    if (!orgId) {
+      return;
+    }
+    if (command.type === 'RUN_PLACE' && (await this.hasQueuedRunPlace(orgId, nodeId, command))) {
+      return;
+    }
+    await this.commands.enqueue(orgId, nodeId, command);
+  }
+
+  private async hasQueuedRunPlace(
+    orgId: string,
+    nodeId: string,
+    command: Extract<WorkerCommand, { type: 'RUN_PLACE' }>,
+  ): Promise<boolean> {
+    return (await this.commands.list(orgId, nodeId)).some(
+      (row) =>
+        row.command.type === 'RUN_PLACE' &&
+        row.command.envelope.runId === command.envelope.runId &&
+        row.command.envelope.leaseEpoch === command.envelope.leaseEpoch,
+    );
   }
 
   requestHttpProxy(

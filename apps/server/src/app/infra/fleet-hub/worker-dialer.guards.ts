@@ -62,7 +62,8 @@ export function isApprovalResumeCommand(value: unknown): value is {
   approvalId: string;
   runId: string;
   interruptId: string;
-  decision: 'approve' | 'approve_once' | 'deny';
+  decision: 'approve' | 'approve_once' | 'deny' | 'close';
+  extend?: number;
   scope?: 'once' | 'run' | 'always';
   note?: string;
 } {
@@ -77,7 +78,9 @@ export function isApprovalResumeCommand(value: unknown): value is {
     typeof record.interruptId === 'string' &&
     (record.decision === 'approve' ||
       record.decision === 'approve_once' ||
-      record.decision === 'deny') &&
+      record.decision === 'deny' ||
+      record.decision === 'close') &&
+    (record.extend === undefined || typeof record.extend === 'number') &&
     (record.scope === undefined ||
       record.scope === 'once' ||
       record.scope === 'run' ||

@@ -138,10 +138,20 @@ export class IngestRunEventUseCase {
   ): Promise<void> {
     for (const park of observedParks(threadId, runId, events)) {
       try {
+        if (runAgentId === undefined) {
+          this.log.debug(
+            { orgId, runId, askId: park.askId },
+            'plugin run has no agent; inbox approval skipped',
+          );
+          continue;
+        }
+        if ((await this.approvals.getByRunInterrupt(orgId, runId, park.askId)) !== null) {
+          continue;
+        }
         const input = approvalRequestForPark(park, runAgentId);
         const { id } = await this.approvals.request(orgId, input);
         const row = await this.approvals.get(orgId, id);
-        if (row) {
+        if (row?.status === 'pending') {
           this.approvalEvents.emit(orgId, { type: 'requested', approval: row });
         }
       } catch (error) {

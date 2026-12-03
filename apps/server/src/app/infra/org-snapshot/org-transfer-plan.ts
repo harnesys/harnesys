@@ -14,6 +14,11 @@ export interface OrgTransferPlan {
   readonly artifactOnlyTables: readonly string[];
 }
 
+export interface OrgCleanupTable {
+  readonly name: string;
+  readonly scope: 'id' | 'org_id';
+}
+
 export function planOrgTransfer(
   postgres: ReadonlyMap<string, PgTableMeta>,
   sqlite: ReadonlyMap<string, SqliteTableMeta>,
@@ -60,6 +65,29 @@ export function planOrgTransfer(
     return table;
   });
   return { tables, artifactOnlyTables };
+}
+
+export function planOrgCleanup(
+  postgres: ReadonlyMap<string, PgTableMeta>,
+): readonly OrgCleanupTable[] {
+  const dependencies = new Map<string, Set<string>>();
+  for (const [name, table] of postgres) {
+    const parents = new Set<string>();
+    for (const foreignKey of table.foreignKeys) {
+      if (foreignKey.parentTable !== name && postgres.has(foreignKey.parentTable)) {
+        parents.add(foreignKey.parentTable);
+      }
+    }
+    dependencies.set(name, parents);
+  }
+  return orderTables(dependencies)
+    .reverse()
+    .map(
+      (name): OrgCleanupTable => ({
+        name,
+        scope: name === 'orgs' ? 'id' : 'org_id',
+      }),
+    );
 }
 
 function collectForeignKeyRules(

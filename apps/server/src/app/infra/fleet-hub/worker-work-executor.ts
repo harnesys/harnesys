@@ -7,12 +7,18 @@ import { KnowledgeStorePort } from '../../domain/knowledge/knowledge-store.port.
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
 import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import {
+  isPlacementExpired,
+  PlacedRunSessions,
+  type PlacementPermit,
+} from './placed-run-placements.ts';
 import {
   deletePlacedRunRecord,
   readPlacedRunRecord,
@@ -30,60 +36,17 @@ import {
   createSnapshotSourceRegistry,
 } from './snapshot-registry.ts';
 import { resumePlacedRun } from './work-executor.resume.ts';
-import {
-  executePlacedRun,
-  type PlacedAskResume,
-  type PlaceRunHandle,
-  type PlaceRunInput,
-  type WorkExecutorDeps,
-} from './work-executor.ts';
+import { executePlacedRun, type PlaceRunInput, type WorkExecutorDeps } from './work-executor.ts';
 import { notifyWorkerRunFailed } from './work-executor.util.ts';
-
-interface ActivePlacedRun {
-  readonly orgId: string;
-  readonly handle: PlaceRunHandle;
-  readonly settled: Promise<void>;
-}
-
-export class PlacedRunSessions {
-  private readonly runs = new Map<string, ActivePlacedRun>();
-
-  add(runId: string, orgId: string, handle: PlaceRunHandle, settled: Promise<void>): void {
-    this.runs.set(runId, { orgId, handle, settled });
-  }
-
-  get(runId: string): PlaceRunHandle | undefined {
-    return this.runs.get(runId)?.handle;
-  }
-
-  remove(runId: string, handle: PlaceRunHandle): void {
-    if (this.runs.get(runId)?.handle === handle) {
-      this.runs.delete(runId);
-    }
-  }
-
-  cancel(runId: string): void {
-    const run = this.runs.get(runId);
-    if (run === undefined) {
-      return;
-    }
-    run.handle.cancel();
-    this.runs.delete(runId);
-  }
-
-  async cancelOrg(orgId: string): Promise<void> {
-    const settled: Promise<void>[] = [];
-    for (const [runId, run] of [...this.runs]) {
-      if (run.orgId !== orgId) {
-        continue;
-      }
-      run.handle.cancel();
-      this.runs.delete(runId);
-      settled.push(run.settled);
-    }
-    await Promise.all(settled);
-  }
-}
+import {
+  deliverApprovalResume,
+  type PlacedApprovalResumeCommand,
+} from './worker-approval-resume.ts';
+import {
+  type PlacedResumeAskCommand,
+  type ResumeAskContext,
+  toPlacedResume,
+} from './worker-ask-resume.ts';
 
 function settlementOf(): { promise: Promise<void>; resolve: () => void } {
   let resolve = (): void => {};
@@ -103,6 +66,7 @@ export class WorkerWorkExecutor {
     private readonly materializations: SourceMaterializationPort,
     private readonly layout: HostFsLayoutPort,
     private readonly persistence: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly containers: WorkspaceContainerPort,
     private readonly knowledgeSearch: KnowledgeSearchPort,
@@ -118,45 +82,89 @@ export class WorkerWorkExecutor {
     });
   }
 
-  async place(input: PlaceRunInput): Promise<void> {
-    const snapshot = await this.replica.get(input.identity.orgId);
-    if (!snapshot) {
+  place(input: PlaceRunInput): Promise<void> {
+    return this.sessions.runStart(input.envelope.runId, () => this.placeLocked(input));
+  }
+
+  private async placeLocked(input: PlaceRunInput): Promise<void> {
+    const runId = input.envelope.runId;
+    if (isPlacementExpired(input.envelope)) {
       this.log.warn(
-        { orgId: input.identity.orgId, runId: input.envelope.runId },
-        'RUN_PLACE refused: no compatible org execution snapshot',
+        { orgId: input.identity.orgId, runId, expiresAt: input.envelope.expiresAt },
+        'expired RUN_PLACE ignored',
       );
+      return;
+    }
+    const start = this.sessions.startPlacement(
+      runId,
+      input.identity.orgId,
+      input.envelope.leaseEpoch,
+    );
+    if (start.kind === 'ignore') {
+      this.log.info(
+        { orgId: input.identity.orgId, runId, leaseEpoch: input.envelope.leaseEpoch },
+        'stale or duplicate RUN_PLACE ignored',
+      );
+      return;
+    }
+    if (start.kind === 'await') {
+      await start.promise;
+      return;
+    }
+    const placed = this.placeOnce(input, start.permit);
+    start.permit.attach(placed);
+    try {
+      await placed;
+    } finally {
+      start.permit.finish();
+    }
+  }
+
+  private async placeOnce(input: PlaceRunInput, permit: PlacementPermit): Promise<void> {
+    const orgId = input.identity.orgId;
+    const runId = input.envelope.runId;
+    const snapshot = await this.replica.get(orgId);
+    if (!permit.isCurrent()) {
+      return;
+    }
+    if (!snapshot) {
+      this.log.warn({ orgId, runId }, 'RUN_PLACE refused: no compatible org execution snapshot');
       rejectPlacedRun(input, 'org execution snapshot missing on worker');
       return;
     }
-    if (
-      !(await this.replica.isReadyForRevision(input.identity.orgId, input.envelope.configRevision))
-    ) {
+    if (!(await this.replica.isReadyForRevision(orgId, input.envelope.configRevision))) {
+      const accepted = await this.replica.acceptedRevision(orgId);
+      if (!permit.isCurrent()) {
+        return;
+      }
       this.log.warn(
         {
-          orgId: input.identity.orgId,
-          runId: input.envelope.runId,
+          orgId,
+          runId,
           configRevision: input.envelope.configRevision,
-          accepted: await this.replica.acceptedRevision(input.identity.orgId),
+          accepted,
         },
         'RUN_PLACE refused: snapshot revision mismatch',
       );
       rejectPlacedRun(
         input,
-        `snapshot revision mismatch: need ${input.envelope.configRevision}, accepted ${(await this.replica.acceptedRevision(input.identity.orgId)) ?? 'none'}`,
+        `snapshot revision mismatch: need ${input.envelope.configRevision}, accepted ${accepted ?? 'none'}`,
       );
       return;
     }
-    this.sessions.get(input.envelope.runId)?.cancel();
-    const runId = input.envelope.runId;
-    writePlacedRunRecord(this.layout, input.identity.orgId, input.envelope);
-    const settlement = settlementOf();
     const deps = await this.depsFor(input.identity, input.envelope);
+    if (!permit.isCurrent()) {
+      return;
+    }
+    writePlacedRunRecord(this.layout, orgId, input.envelope);
+    const settlement = settlementOf();
     const handle = executePlacedRun(deps, input, () => {
       this.sessions.remove(runId, handle);
-      deletePlacedRunRecord(this.layout, input.identity.orgId, runId);
+      this.sessions.markSettled(runId, input.envelope.leaseEpoch);
+      deletePlacedRunRecord(this.layout, orgId, runId, input.envelope.leaseEpoch);
       settlement.resolve();
     });
-    this.sessions.add(runId, input.identity.orgId, handle, settlement.promise);
+    this.sessions.add(runId, orgId, input.envelope.leaseEpoch, handle, settlement.promise);
   }
 
   private async depsFor(
@@ -185,6 +193,7 @@ export class WorkerWorkExecutor {
       sourceLocation,
       layout: this.layout,
       persistence: this.persistence,
+      transactions: this.transactions,
       machineConfig: this.machineConfig,
       containers: this.containers,
       fileRules: createSnapshotFileRules(snapshot),
@@ -207,39 +216,24 @@ export class WorkerWorkExecutor {
     };
   }
 
-  resumeAsk(
-    command: {
-      runId: string;
-      askId: string;
-      action: 'respond' | 'reject';
-      payload?: unknown;
-      note?: string;
-      clientEventId?: string;
-      threadId?: string;
-      relayLastSeq?: number;
-      leaseEpoch?: number;
-    },
-    ctx: ResumeAskContext,
-  ): Promise<void> {
-    const handle = this.sessions.get(command.runId);
-    if (handle) {
-      return handle.resumeAsk(toPlacedResume(command));
+  resumeAsk(command: PlacedResumeAskCommand, ctx: ResumeAskContext): Promise<void> {
+    const active = this.sessions.get(command.runId);
+    if (active) {
+      return active.resumeAsk(toPlacedResume(command));
     }
-    return this.rebuildAndResume(command, ctx);
+    return this.sessions.runStart(command.runId, async () => {
+      const handle = this.sessions.get(command.runId);
+      if (handle) {
+        return handle.resumeAsk(toPlacedResume(command));
+      }
+      return this.rebuildAndResume(command, ctx);
+    });
   }
 
   private async rebuildAndResume(
-    command: {
-      runId: string;
-      askId: string;
-      action: 'respond' | 'reject';
-      payload?: unknown;
-      note?: string;
-      clientEventId?: string;
-      relayLastSeq?: number;
-      leaseEpoch?: number;
-    },
+    command: PlacedResumeAskCommand,
     ctx: ResumeAskContext,
+    missing: 'fail' | 'leave' = 'fail',
   ): Promise<void> {
     const orgId = ctx.identity.orgId;
     const envelope = readPlacedRunRecord(this.layout, orgId, command.runId);
@@ -256,8 +250,11 @@ export class WorkerWorkExecutor {
     ) {
       this.log.warn(
         { orgId, runId: command.runId, askId: command.askId },
-        'WORK_ASK_RESUME cannot rebuild: placement record or snapshot missing',
+        'run resume cannot rebuild: placement record or snapshot missing',
       );
+      if (missing === 'leave') {
+        return;
+      }
       notifyWorkerRunFailed({
         runId: command.runId,
         leaseEpoch,
@@ -283,10 +280,11 @@ export class WorkerWorkExecutor {
       },
       () => {
         this.sessions.remove(command.runId, handle);
+        this.sessions.markSettled(command.runId, leaseEpoch);
         settlement.resolve();
       },
     );
-    this.sessions.add(command.runId, ctx.identity.orgId, handle, settlement.promise);
+    this.sessions.add(command.runId, ctx.identity.orgId, leaseEpoch, handle, settlement.promise);
     return Promise.resolve();
   }
 
@@ -298,53 +296,23 @@ export class WorkerWorkExecutor {
     return this.sessions.cancelOrg(orgId);
   }
 
-  resumeApproval(command: {
-    approvalId: string;
-    runId: string;
-    interruptId: string;
-    decision: 'approve' | 'approve_once' | 'deny';
-    scope?: 'once' | 'run' | 'always';
-  }): void {
-    this.log.info(
-      {
-        runId: command.runId,
-        approvalId: command.approvalId,
-        interruptId: command.interruptId,
-        decision: command.decision,
-      },
-      'APPROVAL_RESUME received on worker',
-    );
+  async resumeApproval(command: PlacedApprovalResumeCommand, ctx: ResumeAskContext): Promise<void> {
+    try {
+      await deliverApprovalResume({
+        sessions: this.sessions,
+        command,
+        rebuild: (resume) =>
+          this.rebuildAndResume({ runId: command.runId, ...resume }, ctx, 'leave'),
+      });
+    } catch (error) {
+      this.log.warn(
+        { runId: command.runId, interruptId: command.interruptId, error },
+        'APPROVAL_RESUME failed on worker',
+      );
+    }
   }
 
   expireRun(runId: string): void {
     this.cancel(runId);
   }
-}
-
-export interface ResumeAskContext {
-  identity: OrgNodeIdentity;
-  sendFrame: (payload: string) => void;
-  persistEvents?: (runId: string, leaseEpoch: number, events: SessionEvent[]) => void;
-}
-
-function toPlacedResume(command: {
-  askId: string;
-  action: 'respond' | 'reject';
-  payload?: unknown;
-  note?: string;
-  clientEventId?: string;
-}): PlacedAskResume {
-  return command.action === 'reject'
-    ? {
-        action: 'reject',
-        askId: command.askId,
-        note: command.note,
-        clientEventId: command.clientEventId,
-      }
-    : {
-        action: 'respond',
-        askId: command.askId,
-        payload: command.payload,
-        clientEventId: command.clientEventId,
-      };
 }

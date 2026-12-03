@@ -2,6 +2,7 @@ import type { Logger } from '@harnesys/brix';
 import type { ApprovalBudget } from '@harnesys/contracts';
 import type { RunRecord } from 'harnesys';
 import { type Kysely, type Transaction } from 'kysely';
+import type { ApprovalListCursor } from '../../domain/approval/approval.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import {
@@ -11,7 +12,7 @@ import {
   type ParkFileRuntime,
 } from '../../domain/approval/park-observer.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
-import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { requestApprovalForPark } from './request-approval-for-park.ts';
 
@@ -24,6 +25,16 @@ const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+interface ParkCursor {
+  updatedAt: string;
+  runId: string;
+}
+
+interface ReconcileCursors {
+  parks?: ParkCursor;
+  pending?: ApprovalListCursor;
+}
 
 export interface ApprovalReconcileDeps {
   provider: PersistenceProvider;
@@ -40,45 +51,67 @@ export interface ApprovalReconcile {
 }
 
 export function createApprovalReconcile(deps: ApprovalReconcileDeps): ApprovalReconcile {
+  let cursors: ReconcileCursors = {};
   return {
-    reconcile: () => reconcileRuns(deps),
+    reconcile: async () => {
+      cursors = await reconcileRuns(deps, cursors);
+    },
     shouldReap: (record) => shouldReapRecord(deps, record),
   };
 }
 
-async function reconcileRuns(deps: ApprovalReconcileDeps): Promise<void> {
+async function reconcileRuns(
+  deps: ApprovalReconcileDeps,
+  cursors: ReconcileCursors,
+): Promise<ReconcileCursors> {
   const approvals = deps.approvals;
   if (approvals === undefined) {
-    return;
+    return cursors;
   }
   try {
-    await restoreMissingApprovals(deps, approvals);
-    await discardApprovalsOfTerminalRuns(deps, approvals);
+    const parks = await restoreMissingApprovals(deps, approvals, cursors.parks);
+    const pending = await discardApprovalsOfTerminalRuns(deps, approvals, cursors.pending);
+    return {
+      ...(parks === undefined ? {} : { parks }),
+      ...(pending === undefined ? {} : { pending }),
+    };
   } catch (error) {
     deps.logger?.warn({ error, orgId: deps.orgId }, 'approval reconcile sweep failed');
+    return cursors;
   }
 }
 
 async function restoreMissingApprovals(
   deps: ApprovalReconcileDeps,
   approvals: ApprovalStorePort,
-): Promise<void> {
+  cursor: ParkCursor | undefined,
+): Promise<ParkCursor | undefined> {
   const session = await deps.provider.openOrg(deps.orgId);
   const executor = kyselyExecutorFor(deps.orgId, session);
-  const parked = await executor
+  let query = executor
     .selectFrom('runs')
-    .select(['run_id', 'thread_id', 'agent_id'])
+    .select(['run_id', 'thread_id', 'agent_id', 'updated_at'])
     .where('org_id', '=', deps.orgId)
-    .where('status', '=', 'needs_input')
+    .where('status', '=', 'needs_input');
+  if (cursor !== undefined) {
+    query = query.where((eb) =>
+      eb.or([
+        eb('updated_at', '<', cursor.updatedAt),
+        eb.and([eb('updated_at', '=', cursor.updatedAt), eb('run_id', '<', cursor.runId)]),
+      ]),
+    );
+  }
+  const parked = await query
     .orderBy('updated_at', 'desc')
+    .orderBy('run_id', 'desc')
     .limit(RECONCILE_LIMIT)
     .execute();
   for (const row of parked) {
-    const park = await lastParkAskOf(deps.orgId, executor, row.run_id, row.thread_id);
-    if (park === null) {
+    if (row.agent_id === null) {
       continue;
     }
-    if ((await approvals.getByRunInterrupt(deps.orgId, row.run_id, park.askId)) !== null) {
+    const park = await lastParkAskOf(deps.orgId, executor, row.run_id, row.thread_id);
+    if (park === null) {
       continue;
     }
     await requestApprovalForPark({
@@ -86,19 +119,29 @@ async function restoreMissingApprovals(
       approvals,
       ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
       park,
-      ...(row.agent_id === null ? {} : { runAgentId: row.agent_id }),
+      runAgentId: row.agent_id,
       ...runtimeOf(deps, row.thread_id),
+      ...(deps.logger === undefined ? {} : { logger: deps.logger }),
     });
   }
+  const last = parked.at(-1);
+  return parked.length < RECONCILE_LIMIT || last === undefined
+    ? undefined
+    : { updatedAt: last.updated_at, runId: last.run_id };
 }
 
 async function discardApprovalsOfTerminalRuns(
   deps: ApprovalReconcileDeps,
   approvals: ApprovalStorePort,
-): Promise<void> {
-  const pending = await approvals.list(deps.orgId, { status: 'pending', limit: RECONCILE_LIMIT });
+  cursor: ApprovalListCursor | undefined,
+): Promise<ApprovalListCursor | undefined> {
+  const pending = await approvals.list(deps.orgId, {
+    status: 'pending',
+    limit: RECONCILE_LIMIT,
+    ...(cursor === undefined ? {} : { before: cursor }),
+  });
   if (pending.length === 0) {
-    return;
+    return undefined;
   }
   const runIds = [...new Set(pending.map((approval) => approval.runId))];
   const session = await deps.provider.openOrg(deps.orgId);
@@ -116,6 +159,10 @@ async function discardApprovalsOfTerminalRuns(
       deps.approvalEvents?.emit(deps.orgId, { type: 'cancelled', approval });
     }
   }
+  const last = pending.at(-1);
+  return pending.length < RECONCILE_LIMIT || last === undefined
+    ? undefined
+    : { createdAt: last.createdAt, id: last.id };
 }
 
 async function shouldReapRecord(deps: ApprovalReconcileDeps, record: RunRecord): Promise<boolean> {

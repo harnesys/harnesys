@@ -265,7 +265,7 @@ export function ensureOrgSchema(
   exec(CREATE_ATTACHMENTS_SQL);
   exec(CREATE_THREAD_MESSAGE_QUEUE_SQL);
   exec(CREATE_COMPACTION_REQUESTS_SQL);
-  ensureBrowserSchema(exec, all);
+  ensureBrowserSchema(exec, all, orgId);
   exec(CREATE_APPROVALS_SQL);
   exec(CREATE_NOTIFICATIONS_SQL);
   if (all) {

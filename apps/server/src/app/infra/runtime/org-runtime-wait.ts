@@ -19,7 +19,7 @@ export function createOrgWaitTicker(
       issueExecutions: deps.issueExecutions,
       signals: deps.signals?.store,
     }),
-    countWaitingTimers: () => countWaitingRuns(session.kysely, deps.orgId),
+    countWaitingTimers: () => countWaitingRuns(session, deps.orgId),
     releaseGate: () => deps.waitGate?.release(deps.orgId),
   });
 }

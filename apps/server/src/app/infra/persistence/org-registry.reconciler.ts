@@ -44,15 +44,14 @@ function applyRows(
   return changed;
 }
 
-function removeMissing(
+function removeUnowned(
   deps: OrgRegistryReconcileDeps,
-  rows: readonly RegistryRow[],
   cache: ReadonlyMap<string, MachineOrgEntry>,
+  existingOrgIds: ReadonlySet<string>,
 ): boolean {
-  const known = new Set(rows.map((row) => row.org_id));
   let changed = false;
   for (const entry of cache.values()) {
-    if (known.has(entry.orgId)) {
+    if (existingOrgIds.has(entry.orgId)) {
       continue;
     }
     deps.store.remove(entry.orgId);
@@ -74,9 +73,10 @@ export async function reconcileOrgRegistry(deps: OrgRegistryReconcileDeps): Prom
     WHERE n.id = ${host.id}
     ORDER BY o.created_at, o.id
   `.execute(session.kysely);
+  const existing = await sql<{ id: string }>`SELECT id FROM orgs`.execute(session.kysely);
   const cache = new Map(deps.store.list().map((entry) => [entry.orgId, entry]));
   const added = applyRows(deps, rows.rows, cache);
-  const removed = removeMissing(deps, rows.rows, cache);
+  const removed = removeUnowned(deps, cache, new Set(existing.rows.map((row) => row.id)));
   if (deps.store.getActive() === null) {
     const first = deps.store.list()[0];
     if (first !== undefined) {

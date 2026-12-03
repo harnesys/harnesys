@@ -59,15 +59,20 @@ async function collectRun(harness: ChatRuntimeHarness, runId: string): Promise<S
 
 async function waitIdle(harness: ChatRuntimeHarness, threadId: string): Promise<void> {
   const session = await harness.provider.openOrg(harness.orgId);
+  let idleSince = 0;
   for (let attempt = 0; attempt < 500; attempt += 1) {
     const active = await session.kysely
       .selectFrom('runs')
       .select('run_id')
       .where('org_id', '=', harness.orgId)
       .where('thread_id', '=', threadId)
-      .where('status', 'in', ['queued', 'running', 'waiting'])
+      .where('status', 'in', ['queued', 'running', 'needs_input', 'waiting'])
       .executeTakeFirst();
-    if (active === undefined) {
+    if (active !== undefined) {
+      idleSince = 0;
+    } else if (idleSince === 0) {
+      idleSince = Date.now();
+    } else if (Date.now() - idleSince >= 100) {
       return;
     }
     await Bun.sleep(10);
@@ -85,6 +90,16 @@ const spawnCall = (agentId: string) => ({
 const createDelegate = (name: string) => ({
   name: 'agents_create_subagent',
   args: { name, role: 'worker', instructions: 'x', packs: { core: true } },
+});
+
+const createAgent = (name: string) => ({
+  name: 'agents_create',
+  args: { name, role: 'assistant', instructions: 'x', packs: { core: true } },
+});
+
+const handoffCall = (agentId: string) => ({
+  name: 'agents_handoff',
+  args: { agentId },
 });
 
 describePostgres('spawn roster new-run snapshots on Postgres', () => {
@@ -206,6 +221,13 @@ describePostgres('spawn roster new-run snapshots on Postgres', () => {
       ).toBe(true);
       expect(spawnEvents(batch).filter((event) => event.type === 'agent.failed')).toEqual([]);
 
+      const handedOff = await run('create-handoff', [
+        createAgent('handoff-target'),
+        handoffCall('handoff-target'),
+      ]);
+      expect(handedOff.some((event) => event.type === 'agent.handoff')).toBe(true);
+      expect(handedOff.filter((event) => event.type === 'run.failed')).toEqual([]);
+
       await run('create', [createDelegate('web-scout'), createDelegate('file-auditor')]);
 
       const web = await run('spawn-web', [spawnCall('web-scout')]);
@@ -226,7 +248,15 @@ describePostgres('spawn roster new-run snapshots on Postgres', () => {
 
       const rows = await harness.agents.list(harness.orgId);
       expect(rows.map((row) => row.name).sort()).toEqual(
-        ['Genie', 'batch-agent', 'file-auditor', 'mid-run', 'smoke-tester', 'web-scout'].sort(),
+        [
+          'Genie',
+          'batch-agent',
+          'file-auditor',
+          'handoff-target',
+          'mid-run',
+          'smoke-tester',
+          'web-scout',
+        ].sort(),
       );
     } finally {
       restoreFetch();

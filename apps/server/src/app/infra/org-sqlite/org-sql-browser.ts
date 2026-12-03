@@ -56,23 +56,34 @@ CREATE TABLE IF NOT EXISTS browser_login_attempts (
 
 export function migrateBrowserLoginAttemptsOrgId(
   exec: (sql: string) => void,
-  all?: (sql: string) => { name: string }[],
+  all?: (sql: string) => ColumnInfo[],
+  orgId = '',
 ): void {
   if (!all) {
     return;
   }
   const present = new Set(all('PRAGMA table_info(browser_login_attempts)').map((col) => col.name));
-  if (present.size > 0 && !present.has('org_id')) {
+  if (present.size === 0) {
+    return;
+  }
+  if (!present.has('org_id')) {
     exec(`ALTER TABLE browser_login_attempts ADD COLUMN org_id TEXT NOT NULL DEFAULT ''`);
   }
+  if (orgId === '') {
+    return;
+  }
+  exec(
+    `UPDATE browser_login_attempts SET org_id = '${orgId.replaceAll("'", "''")}' WHERE org_id = ''`,
+  );
 }
 
 export function ensureBrowserSchema(
   exec: (sql: string) => void,
   all?: (sql: string) => ColumnInfo[],
+  orgId = '',
 ): void {
   exec(CREATE_BROWSER_CREDENTIALS_SQL);
   migrateBrowserCredentialPreLoginColumn(exec, all);
   exec(CREATE_BROWSER_LOGIN_ATTEMPTS_SQL);
-  migrateBrowserLoginAttemptsOrgId(exec, all);
+  migrateBrowserLoginAttemptsOrgId(exec, all, orgId);
 }

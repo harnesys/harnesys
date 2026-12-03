@@ -11,10 +11,10 @@ import {
   type BrowserLoginAttemptStart,
   type BrowserLoginAttemptSubmit,
 } from '../../domain/browser/login-attempt.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { BrowserLoginAttemptsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 const ATTEMPT_TTL_MS = 10 * 60_000;
 
@@ -173,6 +173,6 @@ export class BrowserLoginAttemptAdapter extends BrowserLoginAttemptPort {
   }
 
   private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }

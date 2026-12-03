@@ -1,10 +1,14 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { sql } from 'kysely';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { NodeRepositoryAdapter } from './node-repository.adapter.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
 import {
@@ -26,8 +30,7 @@ function layoutAt(home: string): HostFsLayoutPort {
   } as HostFsLayoutPort;
 }
 
-function importedDbBytes(home: string, name: string): Uint8Array {
-  const path = join(home, 'import-source.db');
+function orgDbBytes(path: string, orgId: string, name: string): Uint8Array {
   const sqlite = new Database(path, { create: true });
   ensureOrgSchema(
     (sql) => {
@@ -37,7 +40,7 @@ function importedDbBytes(home: string, name: string): Uint8Array {
   );
   sqlite
     .query('INSERT INTO orgs (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
-    .run(ORG_ID, name, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+    .run(orgId, name, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
   sqlite.close();
   return new Uint8Array(readFileSync(path));
 }
@@ -64,7 +67,7 @@ describe('NodeRepositoryAdapter import', () => {
     const repo = new NodeRepositoryAdapter(layout, provider);
     handle = openOrgSqlite(layout, ORG_ID);
     const stale = handle;
-    const bytes = importedDbBytes(home, 'Imported');
+    const bytes = orgDbBytes(join(home, 'import-source.db'), ORG_ID, 'Imported');
 
     await teardownOrgSqlite(layout, ORG_ID);
     await repo.importDbBytes(ORG_ID, bytes);
@@ -174,5 +177,134 @@ describe('NodeRepositoryAdapter SQLite CRUD and presence', () => {
     expect((await repo.findById(ORG_ID, 'node-shared'))?.status).toBe('offline');
     await repo.remove(otherOrg, 'node-shared');
     expect(await repo.findById(ORG_ID, 'node-shared')).not.toBeNull();
+  });
+});
+
+describe('NodeRepositoryAdapter promotion transfer', () => {
+  let home = '';
+  let layout: HostFsLayoutPort;
+  let provider: SqlitePersistenceProvider;
+  let repo: NodeRepositoryAdapter;
+
+  afterEach(() => {
+    if (home) {
+      invalidateOrgSqliteCache(layout, ORG_ID);
+      rmSync(home, { recursive: true, force: true });
+      home = '';
+    }
+  });
+
+  async function setup(): Promise<void> {
+    home = mkdtempSync(join(tmpdir(), 'harnesys-node-snapshot-'));
+    layout = layoutAt(home);
+    provider = new SqlitePersistenceProvider(layout);
+    repo = new NodeRepositoryAdapter(layout, provider);
+    const session = await provider.openOrg(ORG_ID);
+    session.sqlite
+      .query('INSERT INTO orgs (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run(ORG_ID, 'Acme', '2026-01-01', '2026-01-01');
+  }
+
+  test('exportDbBytes includes committed rows that still live in the WAL', async () => {
+    await setup();
+    await repo.insert(ORG_ID, {
+      id: 'worker-1',
+      name: 'Worker One',
+      role: 'worker',
+      tokenHash: 'hash-1',
+      enrolledAt: '2026-01-01T00:00:00.000Z',
+      status: 'online',
+    });
+    expect(existsSync(`${layout.orgDbPath(ORG_ID)}-wal`)).toBe(true);
+
+    const snapshotPath = join(home, 'promotion.db');
+    writeFileSync(snapshotPath, await repo.exportDbBytes(ORG_ID));
+
+    const snapshot = new Database(snapshotPath, { readonly: true });
+    try {
+      expect(snapshot.query('PRAGMA integrity_check').all()).toEqual([{ integrity_check: 'ok' }]);
+      expect(snapshot.query('SELECT id, name FROM orgs').all()).toEqual([
+        { id: ORG_ID, name: 'Acme' },
+      ]);
+      expect(snapshot.query('SELECT id FROM nodes WHERE id = ?').get('worker-1')).toEqual({
+        id: 'worker-1',
+      });
+    } finally {
+      snapshot.close();
+    }
+    expect(existsSync(`${snapshotPath}-wal`)).toBe(false);
+  });
+
+  test('exportDbBytes snapshots committed rows while a write transaction is held', async () => {
+    await setup();
+    await repo.insert(ORG_ID, {
+      id: 'committed-node',
+      name: 'Committed',
+      role: 'worker',
+      tokenHash: 'hash-committed',
+      enrolledAt: '2026-01-01T00:00:00.000Z',
+      status: 'online',
+    });
+    expect((await repo.list(ORG_ID)).map((node) => node.id)).toEqual(['committed-node']);
+
+    const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered = (): void => {};
+    const enteredGate = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const held = transactions
+      .runInTransaction(ORG_ID, async () => {
+        const executor = transactionExecutorOf(ORG_ID);
+        if (executor === undefined) {
+          throw new Error('expected an active transaction');
+        }
+        await sql`
+          INSERT INTO nodes (id, name, role, token_hash, last_seen_at, status, enrolled_at)
+          VALUES (${'pending-node'}, ${'Pending'}, ${'worker'}, ${null}, ${null}, ${'offline'},
+            ${'2026-01-01T00:00:00.000Z'})
+        `.execute(executor);
+        entered();
+        await gate;
+      })
+      .catch((error: unknown) => {
+        entered();
+        throw error;
+      });
+    await enteredGate;
+
+    const snapshotPath = join(home, 'held-transaction.db');
+    try {
+      writeFileSync(snapshotPath, await repo.exportDbBytes(ORG_ID));
+
+      const snapshot = new Database(snapshotPath, { readonly: true });
+      try {
+        expect(snapshot.query('PRAGMA integrity_check').all()).toEqual([{ integrity_check: 'ok' }]);
+        expect(snapshot.query('SELECT id FROM nodes ORDER BY id').all()).toEqual([
+          { id: 'committed-node' },
+        ]);
+      } finally {
+        snapshot.close();
+      }
+    } finally {
+      release();
+      await held;
+    }
+
+    expect((await repo.list(ORG_ID)).map((node) => node.id)).toEqual([
+      'committed-node',
+      'pending-node',
+    ]);
+  });
+
+  test('importDbBytes rejects a snapshot that belongs to another org', async () => {
+    await setup();
+    const bytes = orgDbBytes(join(home, 'foreign.db'), 'another-org', 'Foreign');
+
+    await expect(repo.importDbBytes(ORG_ID, bytes)).rejects.toThrow('belongs to org another-org');
+    expect(existsSync(`${layout.orgDbPath(ORG_ID)}.promote-tmp`)).toBe(false);
   });
 });

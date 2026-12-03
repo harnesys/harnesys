@@ -1,9 +1,22 @@
 import { Database } from 'bun:sqlite';
+import { createHash } from 'node:crypto';
+import { createReadStream, statSync } from 'node:fs';
 import { OrgBackupInvalidException } from '../../domain/org/org.error.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
+import type { OrgArtifactFileReport } from './org-artifact.types.ts';
 import { quoteSqlIdentifier } from './org-sql-identifier.ts';
 import { loadSqliteArtifactCatalog, type SqliteTableMeta } from './org-sqlite-catalog.ts';
 import type { OrgTransferPlan } from './org-transfer-plan.ts';
+
+export interface OrgArtifactFacts {
+  readonly orgId: string;
+  readonly orgName: string;
+}
+
+export interface OrgArtifactFileFacts {
+  readonly sizeBytes: number;
+  readonly sha256: string;
+}
 
 export function openArtifact(artifactPath: string): Database {
   try {
@@ -15,10 +28,32 @@ export function openArtifact(artifactPath: string): Database {
   }
 }
 
-export function assertArtifactReadable(artifact: Database): string {
+export async function artifactFileFacts(artifactPath: string): Promise<OrgArtifactFileFacts> {
+  const hash = createHash('sha256');
+  const stream = createReadStream(artifactPath);
+  for await (const chunk of stream) {
+    hash.update(chunk);
+  }
+  return { sizeBytes: statSync(artifactPath).size, sha256: hash.digest('hex') };
+}
+
+export function artifactFileReport(facts: OrgArtifactFileFacts): OrgArtifactFileReport {
+  return {
+    sizeBytes: facts.sizeBytes,
+    sha256: facts.sha256,
+    integrity: 'ok',
+    foreignKeys: 'ok',
+    schemaVersion: null,
+  };
+}
+
+export function assertArtifactReadable(artifact: Database): OrgArtifactFacts {
   try {
     assertArtifactIntegrity(artifact);
-    const rows = artifact.query('SELECT id FROM orgs').all() as Array<{ id: string }>;
+    const rows = artifact.query('SELECT id, name FROM orgs').all() as Array<{
+      id: string;
+      name: string;
+    }>;
     if (rows.length !== 1) {
       throw new OrgBackupInvalidException('org.db must contain exactly one organization row');
     }
@@ -26,7 +61,7 @@ export function assertArtifactReadable(artifact: Database): string {
     if (row === undefined) {
       throw new OrgBackupInvalidException('org.db must contain an organization row');
     }
-    return row.id;
+    return { orgId: row.id, orgName: row.name };
   } catch (error) {
     if (error instanceof OrgBackupInvalidException) {
       throw error;
@@ -36,6 +71,20 @@ export function assertArtifactReadable(artifact: Database): string {
         error instanceof Error ? error.message : 'unknown error'
       }`,
     );
+  }
+}
+
+export function assertSqliteArtifactMatchesOrg(artifactPath: string, expectedOrgId: string): void {
+  const artifact = openArtifact(artifactPath);
+  try {
+    const facts = assertArtifactReadable(artifact);
+    if (facts.orgId !== expectedOrgId) {
+      throw new OrgBackupInvalidException(
+        `org.db belongs to org ${facts.orgId}, expected ${expectedOrgId}`,
+      );
+    }
+  } finally {
+    artifact.close();
   }
 }
 

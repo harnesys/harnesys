@@ -75,6 +75,20 @@ export async function participantsOf(
   return (await deps.participants.listByThread(orgId, threadId)).map(toParticipant);
 }
 
+export async function participantsByThread(
+  deps: ThreadSummaryDeps,
+  orgId: string,
+  threadIds: string[],
+): Promise<Map<string, ThreadParticipant[]>> {
+  const out = new Map<string, ThreadParticipant[]>();
+  for (const row of await deps.participants.listByThreads(orgId, threadIds)) {
+    const list = out.get(row.threadId) ?? [];
+    list.push(toParticipant(row));
+    out.set(row.threadId, list);
+  }
+  return out;
+}
+
 export function toParticipant(record: ThreadParticipantRecord): ThreadParticipant {
   return {
     id: record.id,

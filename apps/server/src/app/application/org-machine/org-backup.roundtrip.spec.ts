@@ -28,8 +28,10 @@ const execFileAsync = promisify(execFile);
 
 let layout: FakeLayout;
 let store: MapOrgMachineStore;
+let storageMode: 'sqlite' | 'postgres' = 'sqlite';
 const ensuredWorkspaces: string[] = [];
 const upsertedMemberships: Array<{ userId: string; orgId: string }> = [];
+const reindexedSources: string[] = [];
 
 beforeEach(() => {
   layout = new FakeLayout();
@@ -39,6 +41,8 @@ beforeEach(() => {
   mkdirSync(join(layout.orgDataDir(ORG_ID), 'threads'), { recursive: true });
   writeFileSync(join(layout.orgDataDir(ORG_ID), 'threads', 'a.txt'), 'thread payload');
   createOrgDb(ORG_ID, 'Acme Org');
+  storageMode = 'sqlite';
+  reindexedSources.length = 0;
 });
 
 afterAll(() => {
@@ -91,6 +95,32 @@ describe('OrgBackup roundtrip', () => {
     expect(readFileSync(join(layout.orgDataDir(ORG_ID), 'threads', 'a.txt'), 'utf8')).toBe(
       'thread payload',
     );
+  });
+
+  test('queues vector sources for reindex after a Postgres restore', async () => {
+    storageMode = 'postgres';
+    const { archivePath } = await exportUseCase().execute({ orgId: ORG_ID });
+    const bytes = new Uint8Array(readFileSync(archivePath));
+    layout.removeOrgDir(ORG_ID);
+    layout.removeOrgDataDir(ORG_ID);
+    store.remove(ORG_ID);
+
+    const result = await importUseCase().execute({ bytes, userId: USER_ID });
+
+    expect(result.orgId).toBe(ORG_ID);
+    expect(reindexedSources).toEqual(['src-vector']);
+  });
+
+  test('does not reindex vector sources after a SQLite restore', async () => {
+    const { archivePath } = await exportUseCase().execute({ orgId: ORG_ID });
+    const bytes = new Uint8Array(readFileSync(archivePath));
+    layout.removeOrgDir(ORG_ID);
+    layout.removeOrgDataDir(ORG_ID);
+    store.remove(ORG_ID);
+
+    await importUseCase().execute({ bytes, userId: USER_ID });
+
+    expect(reindexedSources).toEqual([]);
   });
 
   test('import rejects when the organization id already exists', async () => {
@@ -150,6 +180,40 @@ function importUseCase(): ImportOrgBackupUseCase {
         ensuredWorkspaces.push(orgId);
       },
     } as never,
+    {
+      list: async () => [
+        {
+          id: 'src-vector',
+          distribution: { kind: 'host-bound', hostId: 'host-1' },
+        },
+        {
+          id: 'src-fts',
+          distribution: { kind: 'host-bound', hostId: 'host-1' },
+        },
+      ],
+    } as never,
+    {
+      getSettings: async (_orgId: string, sourceId: string) => ({
+        sourceId,
+        entireSource: true,
+        backend: sourceId === 'src-vector' ? 'vector' : 'fts',
+        embedProvider: 'test',
+        embedModel: 'embed',
+        watchEnabled: false,
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      }),
+      getStats: async () => ({
+        chunkCount: 1,
+        filesByStatus: { pending: 0, indexed: 1, skipped: 0, error: 0 },
+      }),
+    } as never,
+    {
+      startFullReindex: async (_orgId: string, sourceId: string) => {
+        reindexedSources.push(sourceId);
+      },
+    } as never,
+    { mode: () => storageMode } as never,
+    { child: () => ({ warn: () => {} }) } as never,
   );
 }
 
@@ -173,6 +237,9 @@ function specOrgDb(): OrgDbPortLike {
     bootstrap: async (orgId: string, name: string) => {
       createOrgDb(orgId, name);
     },
+    bootstrapForImport: async (orgId: string, name: string) => {
+      createOrgDb(orgId, name);
+    },
     rename: async () => undefined,
     remove: async () => undefined,
     exists: async (orgId: string) => existsSync(layout.orgDbPath(orgId)),
@@ -193,6 +260,7 @@ function specOrgDb(): OrgDbPortLike {
 
 interface OrgDbPortLike {
   bootstrap(orgId: string, name: string): Promise<void>;
+  bootstrapForImport(orgId: string, name: string): Promise<void>;
   rename(orgId: string, name: string): Promise<void>;
   remove(orgId: string): Promise<void>;
   exists(orgId: string): Promise<boolean>;

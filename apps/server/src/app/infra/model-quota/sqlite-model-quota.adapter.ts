@@ -1,112 +1,181 @@
-import type { Database } from 'bun:sqlite';
 import type { ModelQuotaPort, ModelRateLimits, QuotaAdmission } from 'harnesys';
 import {
   admitQuota,
-  emptyQuotaState,
+  type QuotaBucket,
   type QuotaBucketState,
   type QuotaKeyState,
+  type QuotaReservation,
   type QuotaState,
   settleQuota,
 } from 'harnesys';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { sql } from 'kysely';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { currentTransactionScope } from '../../domain/persistence/transaction-context.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 
-const LOAD_WINDOWS_SQL =
-  'SELECT bucket, window_start, requests, tokens FROM model_quota_windows WHERE model_key = ?';
-
-const UPSERT_WINDOW_SQL = `
-INSERT INTO model_quota_windows
-  (model_key, bucket, window_start, requests, tokens, reserved_requests, reserved_tokens)
-VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(model_key, bucket) DO UPDATE SET
-  window_start = excluded.window_start,
-  requests = excluded.requests,
-  tokens = excluded.tokens,
-  reserved_requests = excluded.reserved_requests,
-  reserved_tokens = excluded.reserved_tokens
-`;
-
-interface WindowRow {
-  bucket: string;
-  window_start: number;
-  requests: number;
-  tokens: number;
-}
+const PENDING_SCOPES_MAX = 64;
 
 export class SqliteModelQuota implements ModelQuotaPort {
-  private readonly sqlite: Database;
-  private readonly state: QuotaState = emptyQuotaState();
-  private readonly loadedKeys = new Set<string>();
+  private readonly state = new Map<string, QuotaKeyState>();
+  private readonly pendingByScope = new Map<string, Map<string, QuotaKeyState>>();
   private seq = 0;
+  private closed = false;
 
   constructor(
     private readonly orgId: string,
-    layout: HostFsLayoutPort,
-  ) {
-    this.sqlite = openOrgSqlite(layout, orgId).sqlite;
+    private readonly provider: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
+  ) {}
+
+  dispose(): void {
+    this.closed = true;
+    this.state.clear();
+    this.pendingByScope.clear();
   }
 
   async admit(key: string, limits: ModelRateLimits, estTokens: number): Promise<QuotaAdmission> {
-    this.ensureLoaded(key);
+    this.assertOpen();
     this.seq += 1;
-    const admission = admitQuota(
-      {
-        state: this.state,
-        key,
-        limits,
-        estTokens,
-        reservationId: `${this.orgId}-quota-${this.seq}`,
-      },
-      Date.now(),
-    );
-    this.persistKey(key);
+    const reservationId = `${this.orgId}-quota-${this.seq}`;
+    const now = Date.now();
+    const scopeId = this.activeScopeId();
+    let committed: QuotaKeyState | undefined;
+    const admission = await this.transactions.runInTransaction(this.orgId, async () => {
+      this.assertOpen();
+      const keyState = await this.stateOf(key, scopeId);
+      const admission = admitQuota(
+        { state: stateWith(key, keyState), key, limits, estTokens, reservationId },
+        now,
+      );
+      await this.persistKey(key, keyState);
+      if (scopeId === undefined) {
+        committed = keyState;
+      } else {
+        this.stagePending(scopeId, key, keyState);
+      }
+      return admission;
+    });
+    if (committed !== undefined && !this.closed) {
+      this.state.set(key, committed);
+    }
     return admission;
   }
 
   async settle(key: string, reservation: string, actualTokens: number | undefined): Promise<void> {
-    this.ensureLoaded(key);
-    settleQuota(this.state, key, reservation, actualTokens, Date.now());
-    this.persistKey(key);
+    this.assertOpen();
+    const scopeId = this.activeScopeId();
+    let committed: QuotaKeyState | undefined;
+    await this.transactions.runInTransaction(this.orgId, async () => {
+      this.assertOpen();
+      const keyState = await this.stateOf(key, scopeId);
+      settleQuota(stateWith(key, keyState), key, reservation, actualTokens);
+      await this.persistKey(key, keyState);
+      if (scopeId === undefined) {
+        committed = keyState;
+      } else {
+        this.stagePending(scopeId, key, keyState);
+      }
+    });
+    if (committed !== undefined && !this.closed) {
+      this.state.set(key, committed);
+    }
   }
 
-  private ensureLoaded(key: string): void {
-    if (this.loadedKeys.has(key)) {
-      return;
-    }
-    const rows = this.sqlite.query(LOAD_WINDOWS_SQL).all(key) as WindowRow[];
+  private activeScopeId(): string | undefined {
+    const scope = currentTransactionScope();
+    return scope !== undefined && scope.orgId === this.orgId ? scope.scopeId : undefined;
+  }
+
+  private async stateOf(key: string, scopeId: string | undefined): Promise<QuotaKeyState> {
+    const scoped = scopeId === undefined ? undefined : this.pendingByScope.get(scopeId)?.get(key);
+    const cached = scoped ?? this.state.get(key);
+    return cached === undefined ? await this.loadKeyState(key) : cloneKeyState(cached);
+  }
+
+  private async loadKeyState(key: string): Promise<QuotaKeyState> {
+    const session = await this.provider.openOrg(this.orgId);
+    const rows = await writeExecutorFor(this.orgId, session)
+      .selectFrom('model_quota_windows')
+      .select(['bucket', 'window_start', 'requests', 'tokens'])
+      .where('model_key', '=', key)
+      .execute();
     const keyState: QuotaKeyState = { buckets: new Map(), reservations: new Map() };
     for (const row of rows) {
-      const bucket: QuotaBucketState = {
-        windowStartMs: row.window_start,
-        requests: row.requests,
-        tokens: row.tokens,
+      keyState.buckets.set(row.bucket as QuotaBucket, {
+        windowStartMs: Number(row.window_start),
+        requests: Number(row.requests),
+        tokens: Number(row.tokens),
         reservedRequests: 0,
         reservedTokens: 0,
-      };
-      keyState.buckets.set(row.bucket as 'rpm' | 'rpd' | 'tpm' | 'tpd', bucket);
+      });
     }
-    this.state.keys.set(key, keyState);
-    this.loadedKeys.add(key);
+    return keyState;
   }
 
-  private persistKey(key: string): void {
-    const keyState = this.state.keys.get(key);
-    if (keyState === undefined) {
-      return;
+  private async persistKey(key: string, keyState: QuotaKeyState): Promise<void> {
+    const session = await this.provider.openOrg(this.orgId);
+    const executor = writeExecutorFor(this.orgId, session);
+    for (const [bucket, state] of keyState.buckets) {
+      await sql`
+        INSERT INTO model_quota_windows
+          (model_key, bucket, window_start, requests, tokens, reserved_requests, reserved_tokens)
+        VALUES (
+          ${key}, ${bucket}, ${state.windowStartMs}, ${state.requests}, ${state.tokens},
+          ${state.reservedRequests}, ${state.reservedTokens}
+        )
+        ON CONFLICT(model_key, bucket) DO UPDATE SET
+          window_start = excluded.window_start,
+          requests = excluded.requests,
+          tokens = excluded.tokens,
+          reserved_requests = excluded.reserved_requests,
+          reserved_tokens = excluded.reserved_tokens
+      `.execute(executor);
     }
-    const upsert = this.sqlite.prepare(UPSERT_WINDOW_SQL);
-    this.sqlite.transaction(() => {
-      for (const [bucket, state] of keyState.buckets) {
-        upsert.run(
-          key,
-          bucket,
-          state.windowStartMs,
-          state.requests,
-          state.tokens,
-          state.reservedRequests,
-          state.reservedTokens,
-        );
-      }
-    })();
   }
+
+  private stagePending(scopeId: string, key: string, keyState: QuotaKeyState): void {
+    const keys = this.pendingByScope.get(scopeId) ?? new Map<string, QuotaKeyState>();
+    keys.set(key, keyState);
+    this.pendingByScope.set(scopeId, keys);
+    if (this.pendingByScope.size > PENDING_SCOPES_MAX) {
+      const oldest = this.pendingByScope.keys().next().value;
+      if (oldest !== undefined) {
+        this.pendingByScope.delete(oldest);
+      }
+    }
+    this.transactions.afterCommit(this.orgId, () => {
+      if (this.closed) {
+        return;
+      }
+      this.state.set(key, keyState);
+      const current = this.pendingByScope.get(scopeId);
+      current?.delete(key);
+      if (current !== undefined && current.size === 0) {
+        this.pendingByScope.delete(scopeId);
+      }
+    });
+  }
+
+  private assertOpen(): void {
+    if (this.closed) {
+      throw new Error(`model quota store for org ${this.orgId} is closed`);
+    }
+  }
+}
+
+function stateWith(key: string, keyState: QuotaKeyState): QuotaState {
+  return { keys: new Map([[key, keyState]]) };
+}
+
+function cloneKeyState(keyState: QuotaKeyState): QuotaKeyState {
+  const buckets = new Map<QuotaBucket, QuotaBucketState>();
+  for (const [bucket, state] of keyState.buckets) {
+    buckets.set(bucket, { ...state });
+  }
+  const reservations = new Map<string, QuotaReservation>();
+  for (const [id, reservation] of keyState.reservations) {
+    reservations.set(id, { buckets: reservation.buckets.map((entry) => ({ ...entry })) });
+  }
+  return { buckets, reservations };
 }

@@ -4,7 +4,7 @@ import { OrgTransactionPort } from '../../domain/persistence/org-transaction.por
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
 export class OrgConfigRevisionAdapter extends OrgConfigRevisionPort {
@@ -17,7 +17,7 @@ export class OrgConfigRevisionAdapter extends OrgConfigRevisionPort {
 
   async get(orgId: string): Promise<{ revision: number; contentHash: string }> {
     const session = await this.provider.openOrg(orgId);
-    const row = await session.kysely
+    const row = await readExecutorFor(orgId, session)
       .selectFrom('org_config_revisions')
       .select(['revision', 'content_hash'])
       .where('org_id', '=', orgId)
@@ -49,7 +49,7 @@ export class OrgConfigRevisionAdapter extends OrgConfigRevisionPort {
   ): Promise<{ revision: number; bumped: boolean }> {
     return this.transactions.runInTransaction(orgId, async () => {
       const session = await this.provider.openOrg(orgId);
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const now = new Date().toISOString();
       const row = await rowLocked(
         executor.selectFrom('org_config_revisions').selectAll().where('org_id', '=', orgId),

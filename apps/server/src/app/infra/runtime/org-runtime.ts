@@ -62,6 +62,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     onPublish: createOrgEventPublisher({
       orgId: deps.orgId,
       kysely: session.kysely,
+      kyselyReader: session.kyselyReader,
       threadDirOf: (threadId) => deps.layout.threadDir(deps.orgId, threadId),
       ...(deps.threadEvents === undefined ? {} : { threadEvents: deps.threadEvents }),
       ...(deps.logger === undefined ? {} : { logger: deps.logger }),
@@ -179,7 +180,13 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     events: runEvents,
     lifecycle: runLifecycle,
     stateFactory: (threadId, runId) =>
-      new RuntimeStateStore(deps.orgId, threadId, runId, { kysely: session.kysely }),
+      new RuntimeStateStore(
+        deps.orgId,
+        threadId,
+        runId,
+        { kysely: session.kysely, kyselyReader: session.kyselyReader },
+        deps.transactions,
+      ),
   });
   let sessionFor!: (threadId: string, agentId: string) => Promise<SessionHandle>;
   let resumeSweep: ApprovalResumeSweep | undefined;
@@ -237,6 +244,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
           approvals: deps.approvals,
           claims: deps.claims,
           commands: deps.commands,
+          hub: deps.hub,
           lifecycle: runLifecycle,
           sessionFor,
           ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),

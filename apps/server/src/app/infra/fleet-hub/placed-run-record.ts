@@ -37,7 +37,12 @@ export function deletePlacedRunRecord(
   layout: HostFsLayoutPort,
   orgId: string,
   runId: string,
+  leaseEpoch: number,
 ): void {
+  const current = readPlacedRunRecord(layout, orgId, runId);
+  if (current !== null && current.leaseEpoch !== leaseEpoch) {
+    return;
+  }
   try {
     unlinkSync(recordPath(layout, orgId, runId));
   } catch {

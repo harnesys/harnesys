@@ -167,6 +167,17 @@ export class FakeJobStateRepository extends JobStateRepositoryPort {
       row.enabled = enabled;
     }
   }
+  override async setNextRunAt(
+    orgId: string,
+    addonId: string,
+    jobId: string,
+    nextRunAt: number | null,
+  ): Promise<void> {
+    const row = this.rows.get(`${orgId}/${addonId}/${jobId}`);
+    if (row !== undefined) {
+      row.nextRunAt = nextRunAt;
+    }
+  }
   override async removeAddon(orgId: string, addonId: string): Promise<void> {
     for (const key of this.rows.keys()) {
       if (key.startsWith(`${orgId}/${addonId}/`)) {

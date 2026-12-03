@@ -16,6 +16,7 @@ import type { OrgSession, PersistenceProvider } from '../persistence/persistence
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { deferred } from '../persistence/transaction/org-transaction.fixture.ts';
 import type { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
 
@@ -117,6 +118,46 @@ test('settle resolves a waiting awaitOutcome and persists the outcome', async ()
   const waiting = channel.awaitOutcome('req-1');
   await channel.settle('req-1', COMPLETED);
   expect(await waiting).toEqual(COMPLETED);
+});
+
+test('settle waits for a held run transaction and resolves the waiter after commit', async () => {
+  const harness = await setup();
+  await seedRequest(harness);
+  const channel = channelOf(harness, 'running');
+  const waiting = channel.awaitOutcome('req-1');
+
+  const entered = deferred();
+  const release = deferred();
+  const holding = harness.transactions.runInTransaction(ORG_ID, async () => {
+    entered.resolve();
+    await release.promise;
+  });
+  await entered.promise;
+
+  let outcome: CompactionOutcome | undefined;
+  void waiting.then((value) => {
+    outcome = value;
+  });
+  let settled = false;
+  const settling = channel.settle('req-1', COMPLETED).then(() => {
+    settled = true;
+  });
+  await Bun.sleep(20);
+
+  expect(settled).toBe(false);
+  expect(outcome).toBeUndefined();
+
+  release.resolve();
+  await holding;
+  await settling;
+  expect(await waiting).toEqual(COMPLETED);
+  const row = await harness.kysely
+    .selectFrom('compaction_requests')
+    .select('status')
+    .where('org_id', '=', ORG_ID)
+    .where('request_id', '=', 'req-1')
+    .executeTakeFirstOrThrow();
+  expect(row.status).toBe('settled');
 });
 
 test('a run that ends unsettled yields an error outcome', async () => {

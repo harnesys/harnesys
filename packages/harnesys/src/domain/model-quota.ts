@@ -11,9 +11,18 @@ export interface QuotaBucketState {
   reservedRequests: number;
   reservedTokens: number;
 }
+export interface QuotaReservationBucket {
+  bucket: QuotaBucket;
+  windowStartMs: number;
+  tokens: boolean;
+  est: number;
+}
+export interface QuotaReservation {
+  buckets: QuotaReservationBucket[];
+}
 export interface QuotaKeyState {
   buckets: Map<QuotaBucket, QuotaBucketState>;
-  reservations: Map<string, { estTokens: number }>;
+  reservations: Map<string, QuotaReservation>;
 }
 export interface QuotaState {
   keys: Map<string, QuotaKeyState>;
@@ -62,6 +71,7 @@ function bucketStateOf(
   return fresh;
 }
 interface BucketPlan {
+  bucket: QuotaBucket;
   state: QuotaBucketState;
   tokens: boolean;
   est: number;
@@ -94,7 +104,7 @@ function evaluateBucket(
   if (used + checkEst > limit) {
     return { blockedMs: windowEndMs(bucket, nowMs) - nowMs };
   }
-  return { entry: { state: bucketState, tokens: isToken, est: checkEst } };
+  return { entry: { bucket, state: bucketState, tokens: isToken, est: checkEst } };
 }
 function collectPlan(
   keyState: QuotaKeyState,
@@ -152,7 +162,14 @@ export function admitQuota(
       entry.state.reservedRequests += 1;
     }
   }
-  keyState.reservations.set(input.reservationId, { estTokens: est });
+  keyState.reservations.set(input.reservationId, {
+    buckets: entries.map((entry) => ({
+      bucket: entry.bucket,
+      windowStartMs: entry.state.windowStartMs,
+      tokens: entry.tokens,
+      est: entry.est,
+    })),
+  });
   return { granted: true, reservation: input.reservationId };
 }
 export function settleQuota(
@@ -160,7 +177,6 @@ export function settleQuota(
   key: string,
   reservationId: string,
   actualTokens: number | undefined,
-  nowMs: number,
 ): void {
   const keyState = state.keys.get(key);
   if (!keyState) {
@@ -171,30 +187,29 @@ export function settleQuota(
     return;
   }
   keyState.reservations.delete(reservationId);
-  for (const bucket of ['rpm', 'rpd'] as QuotaBucket[]) {
-    const bucketState = keyState.buckets.get(bucket);
-    if (!bucketState) {
+  const actual = actualTokens === undefined ? undefined : Math.max(0, Math.round(actualTokens));
+  for (const entry of reservation.buckets) {
+    const bucketState = keyState.buckets.get(entry.bucket);
+    if (!bucketState || bucketState.windowStartMs !== entry.windowStartMs) {
       continue;
     }
-    bucketState.reservedRequests = Math.max(0, bucketState.reservedRequests - 1);
-    if (
-      actualTokens !== undefined &&
-      bucketState.windowStartMs === bucketWindowStartMs(bucket, nowMs)
-    ) {
-      bucketState.requests += 1;
-    }
+    applySettlement(bucketState, entry, actual);
   }
-  for (const bucket of ['tpm', 'tpd'] as QuotaBucket[]) {
-    const bucketState = keyState.buckets.get(bucket);
-    if (!bucketState) {
-      continue;
+}
+function applySettlement(
+  bucketState: QuotaBucketState,
+  entry: QuotaReservationBucket,
+  actualTokens: number | undefined,
+): void {
+  if (entry.tokens) {
+    bucketState.reservedTokens = Math.max(0, bucketState.reservedTokens - entry.est);
+    if (actualTokens !== undefined) {
+      bucketState.tokens += actualTokens;
     }
-    bucketState.reservedTokens = Math.max(0, bucketState.reservedTokens - reservation.estTokens);
-    if (
-      actualTokens !== undefined &&
-      bucketState.windowStartMs === bucketWindowStartMs(bucket, nowMs)
-    ) {
-      bucketState.tokens += Math.max(0, Math.round(actualTokens));
-    }
+    return;
+  }
+  bucketState.reservedRequests = Math.max(0, bucketState.reservedRequests - 1);
+  if (actualTokens !== undefined) {
+    bucketState.requests += 1;
   }
 }

@@ -6,6 +6,7 @@ import { hashNodeToken } from '../../application/fleet/hash-node-token.ts';
 import { IngestRunEventUseCase } from '../../application/fleet/ingest-run-event.use-case.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import { FleetHubPort, type ProxyHttpResult } from '../../domain/fleet/fleet-hub.port.ts';
+import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { NodeSnapshotAckPort } from '../../domain/fleet/node-snapshot-ack.port.ts';
 import { MaterializationEventsPort } from '../../domain/source/materialization-events.port.ts';
@@ -13,6 +14,7 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { bunWebsocket, upgradeWebSocket } from '../ws/bun-websocket.ts';
 import { handleSourceMaterialization, handleSourceWorktree } from './fleet-worker.source-frames.ts';
+import { acknowledgeQueuedRunPlace, readRunPlaceAck } from './run-place-queue.ts';
 
 export { bunWebsocket as fleetWorkerWebsocket };
 
@@ -38,6 +40,7 @@ export function registerFleetWorkerWs(app: HonoLike, container: Container): void
     BuildOrgExecutionSnapshotUseCase,
   );
   const snapshotAcks = container.resolve<NodeSnapshotAckPort>(NodeSnapshotAckPort);
+  const commands = container.resolve<NodeCommandQueuePort>(NodeCommandQueuePort);
 
   app.get(
     '/api/fleet/worker',
@@ -64,6 +67,7 @@ export function registerFleetWorkerWs(app: HonoLike, container: Container): void
             worktrees,
             buildSnapshot,
             snapshotAcks,
+            commands,
           });
         },
         onClose: () => {
@@ -91,6 +95,7 @@ async function handleFrame(input: {
   worktrees: RepositoryWorktreePort;
   buildSnapshot: BuildOrgExecutionSnapshotUseCase;
   snapshotAcks: NodeSnapshotAckPort;
+  commands: NodeCommandQueuePort;
 }): Promise<void> {
   const {
     data,
@@ -105,6 +110,7 @@ async function handleFrame(input: {
     worktrees,
     buildSnapshot,
     snapshotAcks,
+    commands,
   } = input;
   if (typeof data !== 'string') {
     return;
@@ -133,6 +139,18 @@ async function handleFrame(input: {
   }
   if (frame.kind === 'HTTP_PROXY_RESULT') {
     handleProxyResult(frame, ws, link, hub);
+    return;
+  }
+  if (frame.kind === 'RUN_PLACE_ACK') {
+    const ack = readRunPlaceAck(frame);
+    const current = link.get();
+    if (ack !== null && current !== null) {
+      void acknowledgeQueuedRunPlace(commands, {
+        orgId: current.orgId,
+        nodeId: current.nodeId,
+        ...ack,
+      }).catch(() => ws.close(1011, 'run place ack failed'));
+    }
     return;
   }
   if (frame.kind === 'RUN_EVENT') {
@@ -181,9 +199,10 @@ async function handleConnect(input: {
   }
   link.set({ orgId: frame.orgId, nodeId: row.id });
   hub.attachPeer(frame.orgId, row.id, (payload) => {
-    if (ws.readyState === 1) {
-      ws.send(payload);
+    if (ws.readyState !== 1) {
+      throw new Error('worker socket is not open');
     }
+    ws.send(payload);
   });
   await hub.notePing({
     orgId: frame.orgId,

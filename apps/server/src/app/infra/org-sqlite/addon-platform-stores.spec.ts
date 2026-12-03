@@ -294,4 +294,27 @@ describe('AddonJobStateStore', () => {
     await store.removeAddon('org-1', 'a');
     expect((await store.list('org-1')).length).toBe(0);
   });
+
+  test('a stale upsert cannot resurrect run fields or enabled', async () => {
+    const { db } = openDb();
+    const store = new AddonJobStateStore(db);
+    const stale = {
+      orgId: 'org-1',
+      addonId: 'a',
+      jobId: 'job-1',
+      nextRunAt: 5000,
+      lastRunAt: null,
+      lastStatus: null,
+      enabled: true,
+    };
+    await store.upsert(stale);
+    await store.recordRun('org-1', 'a', 'job-1', 9000, 'ok');
+    await store.setEnabled('org-1', 'a', 'job-1', false);
+    await store.upsert(stale);
+    const row = await store.find('org-1', 'a', 'job-1');
+    expect(row?.lastRunAt).toBe(9000);
+    expect(row?.lastStatus).toBe('ok');
+    expect(row?.enabled).toBe(false);
+    expect(row?.nextRunAt).toBe(5000);
+  });
 });

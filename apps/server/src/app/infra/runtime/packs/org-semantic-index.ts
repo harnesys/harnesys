@@ -1,5 +1,4 @@
 import type { MemoryRecord, MemoryScopeId } from 'harnesys';
-import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { EMBEDDING_ERROR_PREVIEW_CHARS, MEMORY_EMBED_BATCH_SIZE } from '../../../../const.ts';
 import type {
@@ -9,14 +8,27 @@ import type {
 } from '../../../domain/agent/agent-memory.port.ts';
 import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
 import { encodeEmbedding } from '../../knowledge/embedding-vec.ts';
+import { type OrgExecutor, writeExecutorFor } from '../../org-sqlite/org-executor.ts';
+import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../../persistence/persistence-provider.ts';
-import type { OrgDB } from '../../persistence/schema/org-db.ts';
 import { toMemoryRecord } from './org-semantic-rows.ts';
 
-export type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+export interface EmbeddingOwner {
+  readonly orgId: string;
+  readonly agentName: string;
+}
+
+interface ReindexContext {
+  readonly orgId: string;
+  readonly session: OrgSession;
+  readonly owner: EmbeddingOwner;
+  readonly embeddings: EmbeddingsPort;
+  readonly model: string;
+}
 
 export async function storeEmbedding(
   executor: OrgExecutor,
+  owner: EmbeddingOwner,
   id: string,
   vec: number[],
   model: string,
@@ -24,12 +36,15 @@ export async function storeEmbedding(
   await executor
     .updateTable('memory_facts')
     .set({ embedding: encodeEmbedding(vec), embedding_model: model, embed_error: null })
+    .where('org_id', '=', owner.orgId)
+    .where('agent_name', '=', owner.agentName)
     .where('id', '=', id)
     .execute();
 }
 
 export async function storeEmbeddingFailure(
   executor: OrgExecutor,
+  owner: EmbeddingOwner,
   id: string,
   error: unknown,
 ): Promise<string> {
@@ -38,6 +53,8 @@ export async function storeEmbeddingFailure(
   await executor
     .updateTable('memory_facts')
     .set({ embedding: null, embedding_model: null, embed_error: preview })
+    .where('org_id', '=', owner.orgId)
+    .where('agent_name', '=', owner.agentName)
     .where('id', '=', id)
     .execute();
   return preview;
@@ -95,7 +112,7 @@ export async function reindexAllFacts(input: MemoryReindexAllInput): Promise<Mem
   if (embeddings === undefined) {
     return { model, reindexed: 0, failed: 0 };
   }
-  const rows = await session.kysely
+  const rows = await kyselyExecutorFor(orgId, session)
     .selectFrom('memory_facts')
     .select(['id', 'text'])
     .where('org_id', '=', orgId)
@@ -111,10 +128,17 @@ export async function reindexAllFacts(input: MemoryReindexAllInput): Promise<Mem
     .execute();
   let reindexed = 0;
   let failed = 0;
+  const context: ReindexContext = {
+    orgId,
+    session,
+    owner: { orgId, agentName },
+    embeddings,
+    model,
+  };
   onProgress?.({ model, total: rows.length, done: 0, failed: 0 });
   for (let i = 0; i < rows.length; i += MEMORY_EMBED_BATCH_SIZE) {
     const batch = rows.slice(i, i + MEMORY_EMBED_BATCH_SIZE);
-    const counts = await reindexBatch(session, embeddings, model, batch);
+    const counts = await reindexBatch(context, batch);
     reindexed += counts.reindexed;
     failed += counts.failed;
     onProgress?.({ model, total: rows.length, done: reindexed, failed });
@@ -128,17 +152,15 @@ interface ReindexCounts {
 }
 
 async function reindexBatch(
-  session: OrgSession,
-  embeddings: EmbeddingsPort,
-  model: string,
+  context: ReindexContext,
   batch: Array<{ id: string; text: string }>,
 ): Promise<ReindexCounts> {
   try {
-    const vectors = await embeddings.embed(batch.map((row) => row.text));
+    const vectors = await context.embeddings.embed(batch.map((row) => row.text));
     let reindexed = 0;
     let failed = 0;
     for (const [index, row] of batch.entries()) {
-      if (await writeVector(session, model, row, vectors[index])) {
+      if (await writeVector(context, row, vectors[index])) {
         reindexed += 1;
       } else {
         failed += 1;
@@ -146,45 +168,58 @@ async function reindexBatch(
     }
     return { reindexed, failed };
   } catch {
-    return reindexOneByOne(session, embeddings, model, batch);
+    return reindexOneByOne(context, batch);
   }
 }
 
 async function reindexOneByOne(
-  session: OrgSession,
-  embeddings: EmbeddingsPort,
-  model: string,
+  context: ReindexContext,
   batch: Array<{ id: string; text: string }>,
 ): Promise<ReindexCounts> {
   let reindexed = 0;
   let failed = 0;
   for (const row of batch) {
     try {
-      const [vec] = await embeddings.embed([row.text]);
-      if (await writeVector(session, model, row, vec)) {
+      const [vec] = await context.embeddings.embed([row.text]);
+      if (await writeVector(context, row, vec)) {
         reindexed += 1;
       } else {
         failed += 1;
       }
     } catch (error) {
       failed += 1;
-      await storeEmbeddingFailure(session.kysely, row.id, error);
+      await storeEmbeddingFailure(
+        writeExecutorFor(context.orgId, context.session),
+        context.owner,
+        row.id,
+        error,
+      );
     }
   }
   return { reindexed, failed };
 }
 
 async function writeVector(
-  session: OrgSession,
-  model: string,
+  context: ReindexContext,
   row: { id: string },
   vec: number[] | undefined,
 ): Promise<boolean> {
   if (vec === undefined) {
-    await storeEmbeddingFailure(session.kysely, row.id, new Error('no embedding returned'));
+    await storeEmbeddingFailure(
+      writeExecutorFor(context.orgId, context.session),
+      context.owner,
+      row.id,
+      new Error('no embedding returned'),
+    );
     return false;
   }
-  await storeEmbedding(session.kysely, row.id, vec, model);
+  await storeEmbedding(
+    writeExecutorFor(context.orgId, context.session),
+    context.owner,
+    row.id,
+    vec,
+    context.model,
+  );
   return true;
 }
 
@@ -196,11 +231,12 @@ export async function reindexFact(input: {
   id: string;
 }): Promise<MemoryRecord | null> {
   const { session, embeddings, model, scopeId, id } = input;
-  const row = await session.kysely
+  const orgId = scopeId.orgId;
+  const row = await kyselyExecutorFor(orgId, session)
     .selectFrom('memory_facts')
     .selectAll()
     .where('id', '=', id)
-    .where('org_id', '=', scopeId.orgId)
+    .where('org_id', '=', orgId)
     .where('agent_name', '=', scopeId.agentName)
     .executeTakeFirst();
   if (!row) {
@@ -209,9 +245,20 @@ export async function reindexFact(input: {
   if (embeddings === undefined) {
     return toMemoryRecord(row);
   }
-  const [vec] = await embeddings.embed([row.text]);
+  let vec: number[] | undefined;
+  try {
+    [vec] = await embeddings.embed([row.text]);
+  } catch (error) {
+    await storeEmbeddingFailure(writeExecutorFor(orgId, session), scopeId, row.id, error);
+    throw error;
+  }
   if (vec === undefined) {
-    await storeEmbeddingFailure(session.kysely, row.id, new Error('no embedding returned'));
+    await storeEmbeddingFailure(
+      writeExecutorFor(orgId, session),
+      scopeId,
+      row.id,
+      new Error('no embedding returned'),
+    );
     return toMemoryRecord({
       ...row,
       embedding: null,
@@ -219,7 +266,7 @@ export async function reindexFact(input: {
       embed_error: 'no embedding returned',
     });
   }
-  await storeEmbedding(session.kysely, row.id, vec, model);
+  await storeEmbedding(writeExecutorFor(orgId, session), scopeId, row.id, vec, model);
   return toMemoryRecord({
     ...row,
     embedding: encodeEmbedding(vec),

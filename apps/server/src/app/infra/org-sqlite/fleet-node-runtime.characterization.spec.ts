@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import type { TaskEnvelope } from '@harnesys/contracts';
+import { NODE_COMMANDS_CLAIM_TTL_SEC } from '../../domain/fleet/work-claim.constants.ts';
 import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import {
@@ -15,6 +17,24 @@ import { WorkerOrgOperationReceiptAdapter } from './worker-org-operation-receipt
 const HOME = tempFleetHome('node-runtime');
 
 const command: WorkerCommand = { type: 'WORK_CANCEL', runId: 'run-1' };
+
+const RUN_PLACE_THREAD_ID = '11111111-1111-4111-8111-111111111111';
+const RUN_PLACE_AGENT_ID = '22222222-2222-4222-8222-222222222222';
+
+function runPlace(runId: string, leaseEpoch: number): WorkerCommand {
+  const envelope: TaskEnvelope = {
+    threadId: RUN_PLACE_THREAD_ID,
+    runId,
+    agentId: RUN_PLACE_AGENT_ID,
+    secretNames: [],
+    varNames: [],
+    leaseEpoch,
+    expiresAt: '2026-12-03T00:00:00.000Z',
+    configRevision: 1,
+    attachments: [],
+  };
+  return { type: 'RUN_PLACE', envelope };
+}
 
 function nodeRuntimeSuite(createHarness: () => FleetHarness): void {
   let harness: FleetHarness;
@@ -65,6 +85,54 @@ function nodeRuntimeSuite(createHarness: () => FleetHarness): void {
     expect(await commands.claim(orgId, 'node-1', pending[0]?.id ?? '')).not.toBeNull();
     await commands.release(orgId, pending[0]?.id ?? '');
     expect(await commands.claim(orgId, 'node-1', pending[0]?.id ?? '')).not.toBeNull();
+  });
+
+  test('removeByRunPlace deletes claimed rows and keeps newer epochs', async () => {
+    const orgId = await org('ack-claimed');
+    await commands.enqueue(orgId, 'node-1', runPlace('run-1', 1));
+    await commands.enqueue(orgId, 'node-1', runPlace('run-1', 3));
+    const pending = await commands.list(orgId, 'node-1');
+    const old = pending.find(
+      (row) => row.command.type === 'RUN_PLACE' && row.command.envelope.leaseEpoch === 1,
+    );
+    if (!old) {
+      throw new Error('missing epoch 1 placement');
+    }
+    await commands.claim(orgId, 'node-1', old.id);
+
+    await commands.removeByRunPlace(orgId, 'node-1', 'run-1', 1);
+    await commands.release(orgId, old.id);
+
+    const left = await commands.list(orgId, 'node-1');
+    expect(left).toHaveLength(1);
+    expect(left[0]?.command).toMatchObject({
+      type: 'RUN_PLACE',
+      envelope: { runId: 'run-1', leaseEpoch: 3 },
+    });
+  });
+
+  test('stale claimed rows are reclaimed after the claim ttl', async () => {
+    const orgId = await org('claim-reclaim');
+    await commands.enqueue(orgId, 'node-1', runPlace('run-2', 1));
+    const pending = await commands.list(orgId, 'node-1');
+    const row = pending[0];
+    if (!row) {
+      throw new Error('missing queued placement');
+    }
+    await commands.claim(orgId, 'node-1', row.id);
+
+    const session = await harness.provider.openOrg(orgId);
+    await session.kysely
+      .updateTable('node_commands')
+      .set({
+        claimed_at: new Date(Date.now() - (NODE_COMMANDS_CLAIM_TTL_SEC + 10) * 1000).toISOString(),
+      })
+      .where('id', '=', row.id)
+      .execute();
+
+    const reclaimed = await commands.list(orgId, 'node-1');
+    expect(reclaimed).toHaveLength(1);
+    expect(await commands.claim(orgId, 'node-1', row.id)).not.toBeNull();
   });
 
   test('the same command id space stays isolated between orgs', async () => {

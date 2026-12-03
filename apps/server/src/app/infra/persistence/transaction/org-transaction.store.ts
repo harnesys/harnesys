@@ -14,14 +14,20 @@ import { PersistenceProvider } from '../persistence-provider.ts';
 import {
   acquireOrgMutex,
   registerActiveTransaction,
-  requireNoAccessorScope,
   requireTransactionScope,
   unregisterActiveTransaction,
 } from './active-org-transaction.ts';
 
+type AfterCommitCallback = () => void | Promise<void>;
+
+interface TransactionOutcome<T> {
+  readonly result: T;
+  readonly afterCommit: AfterCommitCallback[];
+}
+
 @Injectable()
 export class OrgTransactionStore extends OrgTransactionPort {
-  private readonly afterCommitByScope = new Map<string, Array<() => void | Promise<void>>>();
+  private readonly afterCommitByScope = new Map<string, AfterCommitCallback[]>();
   private readonly logger: Logger;
 
   constructor(
@@ -41,15 +47,10 @@ export class OrgTransactionStore extends OrgTransactionPort {
       }
       return Promise.resolve(work());
     }
-    try {
-      requireNoAccessorScope(orgId);
-    } catch (error) {
-      return Promise.reject(error);
-    }
     return this.runOwned(orgId, work);
   }
 
-  override afterCommit(orgId: string, work: () => void | Promise<void>): void {
+  override afterCommit(orgId: string, work: AfterCommitCallback): void {
     const scope = currentTransactionScope();
     if (scope === undefined) {
       throw new TransactionHandleExpiredException(orgId);
@@ -62,17 +63,20 @@ export class OrgTransactionStore extends OrgTransactionPort {
 
   private async runOwned<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
     if (this.provider.dialect === 'postgres') {
-      return this.executeTransaction(orgId, work);
+      const outcome = await this.executeTransaction(orgId, work);
+      this.dispatchAfterCommit(orgId, outcome.afterCommit);
+      return outcome.result;
     }
     const release = await acquireOrgMutex(orgId);
-    try {
-      return await this.executeTransaction(orgId, work);
-    } finally {
-      release();
-    }
+    const outcome = await this.executeTransaction(orgId, work).finally(release);
+    this.dispatchAfterCommit(orgId, outcome.afterCommit);
+    return outcome.result;
   }
 
-  private async executeTransaction<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
+  private async executeTransaction<T>(
+    orgId: string,
+    work: () => T | Promise<T>,
+  ): Promise<TransactionOutcome<T>> {
     const session = await this.provider.openOrg(orgId);
     const scope = createTransactionScope(orgId);
     let aliveAfterBody: boolean | undefined;
@@ -90,8 +94,7 @@ export class OrgTransactionStore extends OrgTransactionPort {
           throw error;
         }
       });
-      this.runAfterCommit(orgId, scope.scopeId);
-      return result;
+      return { result, afterCommit: this.takeAfterCommit(scope.scopeId) };
     } catch (error) {
       if (aliveAfterBody === false) {
         throw new TransactionHandleExpiredException(orgId);
@@ -106,15 +109,19 @@ export class OrgTransactionStore extends OrgTransactionPort {
     }
   }
 
-  private runAfterCommit(orgId: string, scopeId: string): void {
+  private takeAfterCommit(scopeId: string): AfterCommitCallback[] {
     const pending = this.afterCommitByScope.get(scopeId) ?? [];
     this.afterCommitByScope.delete(scopeId);
+    return pending;
+  }
+
+  private dispatchAfterCommit(orgId: string, pending: AfterCommitCallback[]): void {
     for (const work of pending) {
       this.runAfterCommitCallback(orgId, work);
     }
   }
 
-  private runAfterCommitCallback(orgId: string, work: () => void | Promise<void>): void {
+  private runAfterCommitCallback(orgId: string, work: AfterCommitCallback): void {
     try {
       const result = work();
       if (result !== undefined) {

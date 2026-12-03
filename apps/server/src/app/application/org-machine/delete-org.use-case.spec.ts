@@ -67,6 +67,7 @@ class MemoryStore extends OrgMachineStore {
 
 class FailingTeardown extends OrgDbPort {
   async bootstrap(): Promise<void> {}
+  async bootstrapForImport(): Promise<void> {}
   async rename(): Promise<void> {}
   async remove(): Promise<void> {}
   async exists(): Promise<boolean> {
@@ -100,6 +101,7 @@ describe('DeleteOrgUseCase', () => {
       provider,
       transactions,
       new NodeRepositoryAdapter(layout, provider),
+      new RecordingLogger(),
     );
     const useCase = new DeleteOrgUseCase(
       store,

@@ -10,13 +10,23 @@ import type {
   ThreadParticipantRole,
 } from '../../domain/thread/thread.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB, ThreadParticipantsTable } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type ThreadParticipantRow = Selectable<ThreadParticipantsTable>;
+
+export const THREAD_PARTICIPANT_BATCH_SIZE = 500;
+
+export function chunkThreadIds(threadIds: readonly string[]): string[][] {
+  const batches: string[][] = [];
+  for (let start = 0; start < threadIds.length; start += THREAD_PARTICIPANT_BATCH_SIZE) {
+    batches.push(threadIds.slice(start, start + THREAD_PARTICIPANT_BATCH_SIZE));
+  }
+  return batches;
+}
 
 function toRecord(row: ThreadParticipantRow): ThreadParticipantRecord {
   return {
@@ -42,17 +52,30 @@ export class ThreadParticipantRepositoryAdapter extends ThreadParticipantReposit
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async listByThread(orgId: string, threadId: string): Promise<ThreadParticipantRecord[]> {
+    return this.listByThreads(orgId, [threadId]);
+  }
+
+  async listByThreads(orgId: string, threadIds: string[]): Promise<ThreadParticipantRecord[]> {
+    if (threadIds.length === 0) {
+      return [];
+    }
     const session = await this.provider.openOrg(orgId);
-    const rows = await kyselyExecutorFor(orgId, session)
-      .selectFrom('thread_participants')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .where('thread_id', '=', threadId)
-      .execute();
+    const executor = kyselyExecutorFor(orgId, session);
+    const rows: ThreadParticipantRow[] = [];
+    for (const batch of chunkThreadIds(threadIds)) {
+      rows.push(
+        ...(await executor
+          .selectFrom('thread_participants')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('thread_id', 'in', batch)
+          .execute()),
+      );
+    }
     return rows.map(toRecord);
   }
 

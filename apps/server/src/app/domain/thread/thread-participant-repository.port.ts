@@ -6,6 +6,7 @@ import type {
 
 export abstract class ThreadParticipantRepositoryPort {
   abstract listByThread(orgId: string, threadId: string): Promise<ThreadParticipantRecord[]>;
+  abstract listByThreads(orgId: string, threadIds: string[]): Promise<ThreadParticipantRecord[]>;
   abstract findById(
     orgId: string,
     threadId: string,

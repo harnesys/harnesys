@@ -245,6 +245,28 @@ describe('OrgTransactionStore', () => {
     expect(seen).toEqual([1]);
   });
 
+  test('afterCommit can open an org transaction after the mutex and scope are released', async () => {
+    let callbackScope: string | undefined;
+    let callbackTx: Promise<string> | undefined;
+    await harness.store.runInTransaction(ORG_A, () => {
+      insertRow(harness.sessionOf(ORG_A).db, 'kept');
+      harness.store.afterCommit(ORG_A, () => {
+        callbackScope = currentTransactionScope()?.orgId;
+        callbackTx = harness.store.runInTransaction(ORG_A, async () => {
+          insertRow(harness.sessionOf(ORG_A).db, 'from-callback');
+          return 'callback';
+        });
+      });
+    });
+
+    expect(callbackScope).toBeUndefined();
+    if (callbackTx === undefined) {
+      throw new Error('after-commit callback did not open a transaction');
+    }
+    expect(await callbackTx).toBe('callback');
+    expect(countInFile(harness.probePath(ORG_A))).toBe(2);
+  });
+
   test('afterCommit does not run when the body fails', async () => {
     let ran = false;
     const error = await captureThrown(() =>

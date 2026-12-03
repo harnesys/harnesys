@@ -71,6 +71,7 @@ export class CancelRunUseCase {
     if (!claim || claim.doneAt !== null || claim.leaseUntil <= now) {
       return;
     }
+    await this.commands.removeByRunPlace(orgId, claim.nodeId, runId);
     await this.commands.enqueue(orgId, claim.nodeId, { type: 'WORK_CANCEL', runId });
   }
 }

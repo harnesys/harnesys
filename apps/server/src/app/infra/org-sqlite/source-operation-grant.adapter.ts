@@ -5,6 +5,7 @@ import {
   type SourceOperationGrantRecord,
 } from '../../domain/source/source-operation-grant.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
 export class SourceOperationGrantAdapter extends SourceOperationGrantPort {
@@ -14,7 +15,7 @@ export class SourceOperationGrantAdapter extends SourceOperationGrantPort {
 
   async create(input: CreateSourceOperationGrantInput): Promise<void> {
     const session = await this.provider.openOrg(input.orgId);
-    await session.kysely
+    await writeExecutorFor(input.orgId, session)
       .insertInto('source_operation_grants')
       .values({
         org_id: input.orgId,
@@ -35,7 +36,7 @@ export class SourceOperationGrantAdapter extends SourceOperationGrantPort {
   ): Promise<SourceOperationGrantRecord | null> {
     const session = await this.provider.openOrg(orgId);
     const now = new Date().toISOString();
-    const row = await session.kysely
+    const row = await writeExecutorFor(orgId, session)
       .updateTable('source_operation_grants')
       .set({ consumed_at: now })
       .where('org_id', '=', orgId)

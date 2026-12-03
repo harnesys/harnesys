@@ -7,6 +7,7 @@ import type { ApprovalRequestInput } from '../../domain/approval/approval.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { deferred } from '../persistence/transaction/org-transaction.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { ApprovalStoreAdapter } from './approval-store.adapter.ts';
 
@@ -97,6 +98,17 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
     expect(await store.list(orgId)).toHaveLength(1);
   });
 
+  test('a cancelled approval does not block a fresh request for the same park', async () => {
+    const runId = crypto.randomUUID();
+    const req = input({ runId, interruptId: 'perm/1/0' });
+    const first = await store.request(orgId, req);
+    await store.markRunCancelled(orgId, runId);
+    const second = await store.request(orgId, req);
+    expect(second.id).not.toBe(first.id);
+    expect((await store.get(orgId, first.id))?.status).toBe('superseded');
+    expect((await store.get(orgId, second.id))?.status).toBe('pending');
+  });
+
   test('request with new interruptId supersedes pending approval of same run', async () => {
     const runId = crypto.randomUUID();
     const first = await store.request(orgId, input({ runId, interruptId: 'perm/1/0' }));
@@ -173,5 +185,69 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
     const applied = await store.markResumeApplied(orgId, id);
     expect(applied?.resumeState).toBe('applied');
     expect(await store.listResumable(orgId, future, 10)).toEqual([]);
+  });
+
+  test('resume writes outside a transaction wait for the held org transaction', async () => {
+    const cancelledRunId = crypto.randomUUID();
+    const appliedRunId = crypto.randomUUID();
+    const resumeCancelledRunId = crypto.randomUUID();
+    const cancelled = await store.request(
+      orgId,
+      input({ runId: cancelledRunId, interruptId: 'perm/1/0' }),
+    );
+    const applied = await store.request(
+      orgId,
+      input({ runId: appliedRunId, interruptId: 'perm/2/0' }),
+    );
+    const resumeCancelled = await store.request(
+      orgId,
+      input({ runId: resumeCancelledRunId, interruptId: 'perm/3/0' }),
+    );
+    await store.decide(orgId, { approvalId: applied.id, decision: 'approve', surface: 'web' });
+    await store.decide(orgId, {
+      approvalId: resumeCancelled.id,
+      decision: 'approve',
+      surface: 'web',
+    });
+
+    const started = deferred();
+    const release = deferred();
+    const holding = transactions.runInTransaction(orgId, async () => {
+      started.resolve();
+      await release.promise;
+    });
+    await started.promise;
+
+    let settled = 0;
+    const errors: unknown[] = [];
+    const track = <T>(work: Promise<T>): Promise<T | null> =>
+      work.then(
+        (value) => {
+          settled += 1;
+          return value;
+        },
+        (error: unknown) => {
+          settled += 1;
+          errors.push(error);
+          return null;
+        },
+      );
+    const cancelledPromise = track(store.markRunCancelled(orgId, cancelledRunId));
+    const appliedPromise = track(store.markResumeApplied(orgId, applied.id));
+    const resumeCancelledPromise = track(store.markResumeCancelled(orgId, resumeCancelled.id));
+    await Bun.sleep(20);
+    expect(settled).toBe(0);
+
+    release.resolve();
+    await holding;
+    const cancelledRows = await cancelledPromise;
+    const appliedRow = await appliedPromise;
+    const resumeCancelledRow = await resumeCancelledPromise;
+
+    expect(errors).toEqual([]);
+    expect(cancelledRows?.map((row) => row.id)).toEqual([cancelled.id]);
+    expect(appliedRow?.resumeState).toBe('applied');
+    expect(resumeCancelledRow?.status).toBe('cancelled');
+    expect(resumeCancelledRow?.resumeState).toBe('applied');
   });
 });

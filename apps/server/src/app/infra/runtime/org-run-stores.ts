@@ -1,5 +1,5 @@
 import { DEFAULT_PROMOTE_TRIAGE_RUBRIC } from '@harnesys/contracts';
-import type { RunEventStore, RunLifecycleStore, RunRecord } from 'harnesys';
+import type { RunEventStore, RunLifecycleStore, RunRecord, SessionEvent } from 'harnesys';
 import { CONSOLE_LOGGER } from 'harnesys';
 import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/consolidate-thread.use-case.ts';
 import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-facts.use-case.ts';
@@ -24,7 +24,11 @@ import { createCompactionCursorPreparer } from './prepare-compaction-cursors.ts'
 import { cachedTargetOf, type TargetCache } from './prepare-org-target.ts';
 import { prepareUsageEvents } from './prepare-usage-events.ts';
 import { requestRunParkApprovals } from './request-approval-for-park.ts';
-import { type RunStoreSession, runStoreSessionOf } from './run-append-context.ts';
+import {
+  type RunEventAppendWithinTx,
+  type RunStoreSession,
+  runStoreSessionOf,
+} from './run-append-context.ts';
 import { type RunEventAppendListener, SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 import { withWaitGateSignal } from './wait-ticker.ts';
@@ -71,6 +75,21 @@ export function deferAfterCommit(
   transactions.afterCommit(orgId, () => queueMicrotask(work));
 }
 
+export function appendAfterPark(
+  transactions: OrgTransactionPort,
+  orgId: string,
+  append: RunEventAppendWithinTx,
+  dispatch: (runId: string, threadId: string, events: SessionEvent[]) => void,
+): RunEventAppendWithinTx {
+  return async (executor, runId, threadId, events, context) => {
+    const assigned = await append(executor, runId, threadId, events);
+    if (context?.park === true) {
+      deferAfterCommit(transactions, orgId, () => dispatch(runId, threadId, assigned));
+    }
+    return assigned;
+  };
+}
+
 export async function openRunStoreSession(
   provider: PersistenceProvider,
   orgId: string,
@@ -110,6 +129,34 @@ export function createOrgRunStores(
     ...(fileRuntime === undefined ? {} : { fileRuntime }),
   });
   const prepareCursors = createCompactionCursorPreparer();
+  const requestParkApprovals = (runId: string, threadId: string, events: SessionEvent[]): void => {
+    const approvals = deps.approvals;
+    if (approvals === undefined) {
+      return;
+    }
+    void requestRunParkApprovals({
+      orgId: deps.orgId,
+      provider: deps.persistence,
+      approvals,
+      ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
+      runId,
+      threadId,
+      events,
+      ...(fileRuntime === undefined ? {} : { fileRuntime }),
+      ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+      onError: (error, park) =>
+        deps.logger
+          ?.child('run-parks')
+          .warn(
+            { error, orgId: deps.orgId, runId, askId: park.askId },
+            'park approval request failed',
+          ),
+    }).catch((error: unknown) => {
+      deps.logger
+        ?.child('run-parks')
+        .warn({ error, orgId: deps.orgId, runId }, 'park approval dispatch failed');
+    });
+  };
   const runEvents = new SqliteRunEventStore({
     session,
     orgId: deps.orgId,
@@ -208,30 +255,12 @@ export function createOrgRunStores(
       session,
       orgId: deps.orgId,
       transactions: deps.transactions,
-      appendWithinTx: async (tx, runId, threadId, events, context) => {
-        const assigned = await runEvents.appendWithinTx(tx, runId, threadId, events);
-        const approvals = deps.approvals;
-        if (context?.park === true && approvals) {
-          await requestRunParkApprovals({
-            orgId: deps.orgId,
-            provider: deps.persistence,
-            approvals,
-            approvalEvents: deps.approvalEvents,
-            runId,
-            threadId,
-            events: assigned,
-            ...(fileRuntime === undefined ? {} : { fileRuntime }),
-            onError: (error, park) =>
-              deps.logger
-                ?.child('run-parks')
-                .warn(
-                  { error, orgId: deps.orgId, runId, askId: park.askId },
-                  'park approval request failed',
-                ),
-          });
-        }
-        return assigned;
-      },
+      appendWithinTx: appendAfterPark(
+        deps.transactions,
+        deps.orgId,
+        (tx, runId, threadId, events) => runEvents.appendWithinTx(tx, runId, threadId, events),
+        requestParkApprovals,
+      ),
       ...(onAppend === undefined ? {} : { onAppend }),
     }),
     () => deps.waitGate?.hold(deps.orgId),

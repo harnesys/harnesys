@@ -100,7 +100,12 @@ export interface PrepareExecuteGraphOptsArgs {
   hookCache: Map<string, HookEmitCtx>;
   runLogger: Logger;
   childJournal: (spawnId: string, ev: Event) => void;
-  ensureChildRun: (spawnId: string, agentId: string, agentName?: string) => Promise<void>;
+  ensureChildRun: (
+    spawnId: string,
+    agentId: string,
+    agentName?: string,
+    runtimeOnly?: boolean,
+  ) => Promise<void>;
   childAborts?: ChildAbortRegistry;
   backgroundSpawns?: BackgroundSpawnRegistry;
   backgroundReport?: (input: BackgroundReportInput) => void;

@@ -10,13 +10,13 @@ import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { sourceRootsOf } from '../persistence/source-roots.query.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import type { SourceRoot } from '../thread/legacy-workspace-ref.ts';
 import { packConfig, toRecord } from './agent-config-pack.ts';
 
@@ -37,7 +37,7 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async list(orgId: string): Promise<AgentRecord[]> {
@@ -108,13 +108,7 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     const session = await this.provider.openOrg(orgId);
     try {
       const record = await this.transactions.runInTransaction(orgId, () =>
-        this.updateWithin(
-          transactionExecutorOf(orgId) ?? session.kysely,
-          session,
-          orgId,
-          id,
-          patch,
-        ),
+        this.updateWithin(writeExecutorFor(orgId, session), session, orgId, id, patch),
       );
       this.deskEvents.emit(orgId, { type: 'agent', agent: toAgentPublic(record) });
       return record;

@@ -13,12 +13,12 @@ import type {
   PluginServerDisable,
 } from '../../domain/plugin/plugin.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { OrgDB, PluginsTable } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -65,7 +65,7 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
   async delete(orgId: string, name: string): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     await this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       await executor
         .deleteFrom('plugins')
         .where('org_id', '=', orgId)
@@ -91,7 +91,7 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
   ): Promise<PluginInstallRecord> {
     const session = await this.provider.openOrg(orgId);
     return this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const current = await this.findLocked(executor, session, orgId, name);
       if (!current) {
         throw new PluginNotFoundException(name);
@@ -117,7 +117,7 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
   ): Promise<PluginInstallRecord> {
     const session = await this.provider.openOrg(orgId);
     return this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const current = await this.findLocked(executor, session, orgId, name);
       if (!current) {
         throw new PluginNotFoundException(name);
@@ -275,7 +275,7 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
   }
 
   private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

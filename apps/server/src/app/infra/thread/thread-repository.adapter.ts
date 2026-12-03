@@ -9,11 +9,11 @@ import type {
   ThreadRecord,
 } from '../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { sourceRootsOf } from '../persistence/source-roots.query.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { projectLegacyRunDirectory } from './legacy-workspace-ref.ts';
 import { ACTIVE_RUN_STATUSES, toActiveRun } from './thread-active-run.mapping.ts';
 import { mapThreadConstraintError } from './thread-constraint-error.ts';
@@ -33,7 +33,7 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async listByOrg(orgId: string): Promise<ThreadRecord[]> {

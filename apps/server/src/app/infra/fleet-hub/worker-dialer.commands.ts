@@ -5,6 +5,7 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import type { WorkerContentHandler } from '../content/worker-content.handler.ts';
 import { teardownOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import type { ResumeAskContext } from './worker-ask-resume.ts';
 import {
   isApprovalResumeCommand,
   isNodeRemovedCommand,
@@ -77,32 +78,14 @@ export function handleWorkerCommand(input: {
     input.workExecutor.cancel(frame.command.runId);
   } else if (isWorkAskResumeCommand(frame.command)) {
     const command = frame.command;
-    void input.workExecutor
-      .resumeAsk(command, {
-        identity: input.session.identity,
-        sendFrame: (payload) => {
-          try {
-            input.session.socket?.send(payload);
-          } catch {
-            // ignore
-          }
-        },
-        persistEvents: (runId, leaseEpoch, events) => {
-          void persistRunEventBatch({
-            pending: input.pendingEvents,
-            orgId: input.session.identity.orgId,
-            runId,
-            leaseEpoch,
-            attribution: null,
-            events,
-          });
-        },
-      })
-      .catch((err: unknown) => {
-        input.log.warn({ err, runId: command.runId }, 'WORK_ASK_RESUME failed');
-      });
+    void input.workExecutor.resumeAsk(command, resumeCtxOf(input)).catch((err: unknown) => {
+      input.log.warn({ err, runId: command.runId }, 'WORK_ASK_RESUME failed');
+    });
   } else if (isApprovalResumeCommand(frame.command)) {
-    input.workExecutor.resumeApproval(frame.command);
+    const command = frame.command;
+    void input.workExecutor.resumeApproval(command, resumeCtxOf(input)).catch((err: unknown) => {
+      input.log.warn({ err, runId: command.runId }, 'APPROVAL_RESUME failed');
+    });
   } else if (isSourceMaterializeCommand(frame.command)) {
     const command = frame.command;
     void runSourceMaterialize(input.matDeps, session, command).catch((err: unknown) => {
@@ -134,11 +117,32 @@ export function handleWorkerCommand(input: {
       input.log.warn({ orgId, err }, 'worker org teardown failed');
     });
   }
-  try {
-    session.socket?.send(JSON.stringify({ kind: 'COMMAND_ACK', commandId: frame.commandId }));
-  } catch {
-    // ignore
-  }
+}
+
+function resumeCtxOf(input: {
+  session: DialerSession;
+  pendingEvents: PendingRunEventPort;
+}): ResumeAskContext {
+  return {
+    identity: input.session.identity,
+    sendFrame: (payload) => {
+      try {
+        input.session.socket?.send(payload);
+      } catch {
+        // ignore
+      }
+    },
+    persistEvents: (runId, leaseEpoch, events) => {
+      void persistRunEventBatch({
+        pending: input.pendingEvents,
+        orgId: input.session.identity.orgId,
+        runId,
+        leaseEpoch,
+        attribution: null,
+        events,
+      });
+    },
+  };
 }
 
 async function dropLocalOrg(input: {

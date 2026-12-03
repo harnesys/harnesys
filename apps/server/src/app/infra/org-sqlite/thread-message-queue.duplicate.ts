@@ -1,4 +1,5 @@
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 export interface DuplicateThreadMessageInput {
   orgId: string;
@@ -18,8 +19,9 @@ export async function duplicateThreadMessage(
   input: DuplicateThreadMessageInput,
 ): Promise<DuplicateThreadMessage | null> {
   const session = await persistence.openOrg(input.orgId);
+  const executor = kyselyExecutorFor(input.orgId, session);
   if (input.threadScoped) {
-    const row = await session.kysely
+    const row = await executor
       .selectFrom('run_events')
       .select('thread_seq')
       .where('org_id', '=', input.orgId)
@@ -29,7 +31,7 @@ export async function duplicateThreadMessage(
       .executeTakeFirst();
     return row === undefined ? null : { threadSeq: row.thread_seq, itemIds: [], duplicate: true };
   }
-  const row = await session.kysely
+  const row = await executor
     .selectFrom('thread_message_queue')
     .select('item_id')
     .where('org_id', '=', input.orgId)

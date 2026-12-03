@@ -4,6 +4,7 @@ import type { Snapshot } from 'harnesys';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
 import { RuntimeStateStore, repairDanglingToolCalls } from './runtime-state.adapter.ts';
 
 const ORG_ID = 'org-1';
@@ -30,11 +31,12 @@ describe('RuntimeStateStore', () => {
   const sqlite = new Database(':memory:');
   sqlite.exec('PRAGMA foreign_keys = OFF');
   sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
-  const session = { kysely: createBunSqliteKysely<OrgDB>(sqlite) };
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  const session = { kysely, kyselyReader: kysely };
   afterAll(() => sqlite.close());
 
   function store(threadId: string, runId: string | null): RuntimeStateStore {
-    return new RuntimeStateStore(ORG_ID, threadId, runId, session);
+    return new RuntimeStateStore(ORG_ID, threadId, runId, session, directTransactions());
   }
 
   function insertSnapshot(values: {

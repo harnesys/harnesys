@@ -1,3 +1,4 @@
 export const WORK_CLAIM_LEASE_SEC = 900;
 export const NODE_COMMANDS_TTL_SEC = 86_400;
+export const NODE_COMMANDS_CLAIM_TTL_SEC = 60;
 export const NODE_COMMANDS_MAX_PER_NODE = 100;

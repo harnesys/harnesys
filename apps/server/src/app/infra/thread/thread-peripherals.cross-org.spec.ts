@@ -247,6 +247,9 @@ describe('thread peripherals org scope', () => {
     expect((await participants.listByThread(ORG_A, THREAD_A)).map((row) => row.id)).toEqual([
       'participant-a',
     ]);
+    expect(
+      (await participants.listByThreads(ORG_A, [THREAD_A, THREAD_B])).map((row) => row.threadId),
+    ).toEqual([THREAD_A]);
     expect(await participants.findById(ORG_A, THREAD_B, 'participant-b')).toBeUndefined();
 
     const attachments = new AttachmentRepositoryAdapter(provider);

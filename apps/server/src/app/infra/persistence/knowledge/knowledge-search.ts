@@ -7,6 +7,7 @@ import { buildFtsMatchQuery } from '../../knowledge/fts-query.ts';
 import { embedRefOf } from '../../knowledge/knowledge-embeddings.ts';
 import type { OrgExecutor } from '../../knowledge/knowledge-index-settings.ts';
 import type { OrgSession } from '../persistence-provider.ts';
+import { countChunks } from './knowledge-chunk-store.ts';
 
 interface KnowledgeFtsRow {
   id: string;
@@ -134,9 +135,11 @@ async function searchSqliteVector(input: SearchKnowledgeVectorInput): Promise<Kn
     .execute();
   const scored: KnowledgeHit[] = [];
   let foreignChunks = 0;
+  let missingChunks = 0;
   for (const row of rows) {
     const vec = decodeEmbedding(row.embedding);
     if (!vec) {
+      missingChunks += 1;
       continue;
     }
     if (queryVector.embedRef === null || row.embed_model !== queryVector.embedRef) {
@@ -151,8 +154,13 @@ async function searchSqliteVector(input: SearchKnowledgeVectorInput): Promise<Kn
       score: cosineSimilarity(queryVector.embedding, vec),
     });
   }
-  if (scored.length === 0 && foreignChunks > 0) {
-    throw foreignEmbedModel(foreignChunks);
+  if (scored.length === 0) {
+    if (foreignChunks > 0) {
+      throw foreignEmbedModel(foreignChunks);
+    }
+    if (missingChunks > 0) {
+      throw missingEmbeddings(missingChunks);
+    }
   }
   scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
   return scored.slice(0, limit);
@@ -175,6 +183,10 @@ async function searchPostgresVector(input: SearchKnowledgeVectorInput): Promise<
     if (foreign > 0) {
       throw foreignEmbedModel(foreign);
     }
+    const chunks = await countChunks(executor, orgId, sourceId);
+    if (chunks > 0) {
+      throw missingEmbeddings(chunks);
+    }
     return [];
   }
   const result = await sql<PostgresVectorRow>`
@@ -193,6 +205,10 @@ async function searchPostgresVector(input: SearchKnowledgeVectorInput): Promise<
     const foreign = await countForeignVectors(executor, orgId, sourceId, queryVector.embedRef, dim);
     if (foreign > 0) {
       throw foreignEmbedModel(foreign);
+    }
+    const chunks = await countChunks(executor, orgId, sourceId);
+    if (chunks > 0) {
+      throw missingEmbeddings(chunks);
     }
   }
   return result.rows.map((row) => ({
@@ -224,6 +240,12 @@ async function countForeignVectors(
 function foreignEmbedModel(count: number): KnowledgeValidationException {
   return new KnowledgeValidationException(
     `knowledge index was built with a different embed model (${count} chunks); run Reindex all for this source or switch backend to "fts"`,
+  );
+}
+
+function missingEmbeddings(count: number): KnowledgeValidationException {
+  return new KnowledgeValidationException(
+    `knowledge index has no vectors for ${count} chunks (a restore or incomplete indexing may have dropped them); run Reindex all for this source or switch backend to "fts"`,
   );
 }
 

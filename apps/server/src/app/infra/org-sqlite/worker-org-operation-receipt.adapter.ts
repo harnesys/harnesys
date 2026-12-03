@@ -1,7 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import { WorkerOrgOperationReceiptPort } from '../../domain/fleet/worker-org-operation-receipt.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 @Injectable()
@@ -24,7 +24,7 @@ export class WorkerOrgOperationReceiptAdapter extends WorkerOrgOperationReceiptP
 
   async save(orgId: string, runId: string, operationId: string, result: unknown): Promise<unknown> {
     const session = await this.provider.openOrg(orgId);
-    const executor = transactionExecutorOf(orgId) ?? session.kysely;
+    const executor = writeExecutorFor(orgId, session);
     const resultJson = JSON.stringify(result ?? null);
     const inserted = await executor
       .insertInto('worker_org_operation_receipts')

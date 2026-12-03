@@ -21,6 +21,7 @@ import {
   rawShellAssignment,
 } from '../../domain/mode-presets/preset-shell-merge.ts';
 import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
@@ -51,6 +52,7 @@ export interface WorkExecutorDeps {
   sourceLocation: SourceLocationPort;
   layout: HostFsLayoutPort;
   persistence: PersistenceProvider;
+  transactions: OrgTransactionPort;
   machineConfig: MachineConfigPort;
   containers: WorkspaceContainerPort;
   logger: Logger;

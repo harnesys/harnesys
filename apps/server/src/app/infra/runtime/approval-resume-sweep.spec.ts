@@ -1,142 +1,83 @@
-import { afterAll, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { afterAll, afterEach, expect, setSystemTime, test } from 'bun:test';
 import { InMemoryRunEventStore, InMemoryRunLifecycleStore } from 'harnesys';
-import { StubEventClaims, StubNodeCommands } from '../../application/approvals/approval-fakes.ts';
-import {
-  type ApprovalEvent,
-  ApprovalEventsPort,
-} from '../../domain/approval/approval-events.port.ts';
+import { StubFleetHub } from '../../application/approvals/fleet-hub-fakes.ts';
+import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
+import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
+import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import { ApprovalStoreAdapter } from '../approvals/approval-store.adapter.ts';
-import { createTestLayout } from '../issues/board-repository.test-layout.ts';
-import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
-import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
-import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
-import { createApprovalResumeSweep } from './approval-resume-sweep.ts';
+import {
+  createApprovalSweepFixture,
+  RecordingApprovalEvents,
+} from './approval-resume-sweep.fixture.ts';
 
-const home = mkdtempSync(join(tmpdir(), 'harnesys-approval-resume-sweep-'));
-const provider = new SqlitePersistenceProvider(createTestLayout(home));
-const transactions = new OrgTransactionStore(provider, new RecordingLogger());
-const approvals = new ApprovalStoreAdapter(provider, transactions);
-
-class RecordingApprovalEvents extends ApprovalEventsPort {
-  readonly events: ApprovalEvent[] = [];
-
-  subscribe(): () => void {
-    return () => {};
+class LiveClaims extends EventClaimPort {
+  constructor(private readonly nodeId: string) {
+    super();
   }
 
-  emit(_orgId: string, event: ApprovalEvent): void {
-    this.events.push(event);
+  async grant(): Promise<never> {
+    throw new Error('not used');
+  }
+  async findByRun() {
+    return {
+      runId: 'run',
+      nodeId: this.nodeId,
+      leaseEpoch: 1,
+      leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+      token: 'token',
+      doneAt: null,
+    };
+  }
+  async findActiveByNode(): Promise<[]> {
+    return [];
+  }
+  async countActiveByNode(): Promise<0> {
+    return 0;
+  }
+  async renew(): Promise<false> {
+    return false;
+  }
+  async markDone(): Promise<false> {
+    return false;
+  }
+  async findExpired(): Promise<[]> {
+    return [];
+  }
+  async releaseExpired(): Promise<0> {
+    return 0;
   }
 }
+
+class RecordingCommands extends NodeCommandQueuePort {
+  readonly enqueued: WorkerCommand[] = [];
+  readonly queued: Array<{ id: string; command: WorkerCommand }> = [];
+
+  async enqueue(_orgId: string, _nodeId: string, command: WorkerCommand): Promise<void> {
+    this.enqueued.push(command);
+  }
+  async list(): Promise<Array<{ id: string; command: WorkerCommand }>> {
+    return this.queued;
+  }
+  async claim(): Promise<null> {
+    return null;
+  }
+  async complete(): Promise<void> {}
+  async release(): Promise<void> {}
+  async remove(): Promise<void> {}
+  async removeByRunPlace(): Promise<void> {}
+  async drain(): Promise<void> {}
+}
+
+const fixture = createApprovalSweepFixture();
+const { approvals, seedRun, seedDecidedApproval, sweepOf } = fixture;
 
 afterAll(() => {
-  rmSync(home, { recursive: true, force: true });
+  fixture.dispose();
 });
 
-async function seedRun(
-  orgId: string,
-  runId: string,
-  threadId: string,
-  status: string,
-  answer?: { interruptId: string },
-): Promise<void> {
-  const now = new Date().toISOString();
-  const session = await provider.openOrg(orgId);
-  await session.kysely
-    .insertInto('threads')
-    .values({
-      id: threadId,
-      org_id: orgId,
-      title: 'Thread',
-      created_at: now,
-      updated_at: now,
-      last_read_at: now,
-    })
-    .execute();
-  await session.kysely
-    .insertInto('runs')
-    .values({
-      run_id: runId,
-      org_id: orgId,
-      thread_id: threadId,
-      agent_id: null,
-      agent_name: 'Agent',
-      status,
-      created_at: now,
-      updated_at: now,
-    })
-    .execute();
-  if (answer !== undefined) {
-    await session.kysely
-      .insertInto('run_events')
-      .values({
-        org_id: orgId,
-        thread_id: threadId,
-        thread_seq: 1,
-        run_id: runId,
-        seq: 1,
-        type: 'hitl.answer',
-        timestamp: 1,
-        metadata: JSON.stringify({ interruptId: answer.interruptId, payload: { approved: true } }),
-      })
-      .execute();
-  }
-}
-
-async function seedDecidedApproval(
-  orgId: string,
-  runId: string,
-  threadId: string,
-  interruptId: string,
-): Promise<string> {
-  const { id } = await approvals.request(orgId, {
-    runId,
-    agentId: 'agent-1',
-    threadId,
-    interruptId,
-    kind: 'spend',
-    question: 'continue?',
-    options: ['approve', 'deny'],
-    context: { source: 'budget' },
-  });
-  await approvals.decide(orgId, {
-    approvalId: id,
-    decision: 'approve',
-    surface: 'web',
-    resume: { decision: 'approve' },
-  });
-  const session = await provider.openOrg(orgId);
-  await session.kysely
-    .updateTable('approvals')
-    .set({ decided_at: new Date(Date.now() - 60_000).toISOString() })
-    .where('org_id', '=', orgId)
-    .where('id', '=', id)
-    .execute();
-  return id;
-}
-
-function sweepOf(
-  orgId: string,
-  lifecycle: InMemoryRunLifecycleStore,
-  sessionFor: () => Promise<never>,
-  events: RecordingApprovalEvents,
-) {
-  return createApprovalResumeSweep({
-    provider,
-    orgId,
-    approvals,
-    claims: new StubEventClaims(),
-    commands: new StubNodeCommands(),
-    lifecycle,
-    sessionFor,
-    approvalEvents: events,
-    logger: new RecordingLogger(),
-  });
-}
+afterEach(() => {
+  setSystemTime();
+});
 
 test('a decided approval on a running run is applied when the answer is already recorded', async () => {
   const orgId = crypto.randomUUID();
@@ -163,6 +104,70 @@ test('a decided approval on a running run is applied when the answer is already 
   expect(approval?.resumeState).toBe('applied');
   expect(approval?.status).toBe('approved');
   expect(sessionCalls).toBe(0);
+});
+
+test('a queued remote decision is re-routed until the sweep marks it applied', async () => {
+  const orgId = crypto.randomUUID();
+  const runId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const interruptId = 'budget/run/start/queued';
+  await seedRun(orgId, runId, threadId, 'needs_input');
+  const approvalId = await seedDecidedApproval(orgId, runId, threadId, interruptId);
+  const commands = new RecordingCommands();
+  const hub = new StubFleetHub();
+  const queued: WorkerCommand = {
+    type: 'APPROVAL_RESUME',
+    approvalId,
+    runId,
+    interruptId,
+    decision: 'approve',
+  };
+  commands.queued.push({ id: 'queue-row-1', command: queued });
+  const sweep = sweepOf(
+    orgId,
+    new InMemoryRunLifecycleStore(new InMemoryRunEventStore()),
+    async () => {
+      throw new ThreadNotFoundException(threadId);
+    },
+    new RecordingApprovalEvents(),
+    { claims: new LiveClaims('node-1'), commands, hub },
+  );
+
+  await sweep.sweep();
+  expect(hub.routed).toHaveLength(1);
+  expect(hub.routed[0]?.command).toBe(queued);
+
+  await approvals.markResumeApplied(orgId, approvalId);
+  await sweep.sweep();
+  expect(hub.routed).toHaveLength(1);
+  expect(commands.enqueued).toHaveLength(0);
+});
+
+test('a re-enqueued remote decision is routed to the live peer', async () => {
+  const orgId = crypto.randomUUID();
+  const runId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const interruptId = 'budget/run/start/live';
+  await seedRun(orgId, runId, threadId, 'needs_input');
+  await seedDecidedApproval(orgId, runId, threadId, interruptId);
+  const commands = new RecordingCommands();
+  const hub = new StubFleetHub();
+
+  await sweepOf(
+    orgId,
+    new InMemoryRunLifecycleStore(new InMemoryRunEventStore()),
+    async () => {
+      throw new ThreadNotFoundException(threadId);
+    },
+    new RecordingApprovalEvents(),
+    { claims: new LiveClaims('node-1'), commands, hub },
+  ).sweep();
+
+  expect(commands.enqueued).toHaveLength(1);
+  expect(hub.routed).toHaveLength(1);
+  expect(hub.routed[0]?.nodeId).toBe('node-1');
+  expect(hub.routed[0]?.command).toBe(commands.enqueued[0]);
+  expect(commands.enqueued[0]).toMatchObject({ type: 'APPROVAL_RESUME' });
 });
 
 test('a decided approval on a running run without an answer is terminalized once', async () => {
@@ -195,7 +200,7 @@ test('a decided approval on a running run without an answer is terminalized once
   expect(events.events.filter((event) => event.type === 'cancelled')).toHaveLength(1);
 });
 
-test('a decided approval with no local session stops retrying and is terminalized', async () => {
+test('a permanent local resume failure terminalizes the run and cancels the decision', async () => {
   const orgId = crypto.randomUUID();
   const runId = crypto.randomUUID();
   const threadId = crypto.randomUUID();
@@ -227,11 +232,108 @@ test('a decided approval with no local session stops retrying and is terminalize
 
   await sweep.sweep();
   await sweep.sweep();
-  await sweep.sweep();
-  await sweep.sweep();
 
   const approval = await approvals.get(orgId, approvalId);
   expect(approval?.status).toBe('cancelled');
   expect(approval?.resumeState).toBe('applied');
+  expect(sessionCalls).toBe(1);
+  expect((await lifecycle.get(runId))?.status).toBe('failed');
+  expect(events.events.filter((event) => event.type === 'cancelled')).toHaveLength(1);
+});
+
+test('a transient local resume failure keeps the decision and retries with backoff', async () => {
+  const orgId = crypto.randomUUID();
+  const runId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const interruptId = 'budget/run/start/4';
+  await seedRun(orgId, runId, threadId, 'needs_input');
+  const approvalId = await seedDecidedApproval(orgId, runId, threadId, interruptId);
+  const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
+  const record = await lifecycle.create({
+    runId,
+    threadId,
+    agentId: 'agent-1',
+    agentName: 'Agent',
+  });
+  await lifecycle.transition(runId, record.leaseEpoch, {
+    from: 'queued',
+    to: 'needs_input',
+  });
+  const events = new RecordingApprovalEvents();
+  let sessionCalls = 0;
+  const sweep = sweepOf(
+    orgId,
+    lifecycle,
+    async () => {
+      sessionCalls += 1;
+      throw Object.assign(new Error('plugin reload in progress'), { code: 'plugin_reload' });
+    },
+    events,
+  );
+
+  await sweep.sweep();
+  expect(sessionCalls).toBe(1);
+  expect((await approvals.get(orgId, approvalId))?.resumeState).toBe('decided');
+
+  await sweep.sweep();
+  expect(sessionCalls).toBe(1);
+
+  setSystemTime(new Date(Date.now() + 16_000));
+  await sweep.sweep();
+  expect(sessionCalls).toBe(2);
+
+  setSystemTime(new Date(Date.now() + 31_000));
+  await sweep.sweep();
   expect(sessionCalls).toBe(3);
+
+  setSystemTime(new Date(Date.now() + 61_000));
+  await sweep.sweep();
+  expect(sessionCalls).toBe(4);
+
+  const approval = await approvals.get(orgId, approvalId);
+  expect(approval?.status).toBe('approved');
+  expect(approval?.resumeState).toBe('decided');
+  expect((await lifecycle.get(runId))?.status).toBe('needs_input');
+  expect(events.events.filter((event) => event.type === 'cancelled')).toHaveLength(0);
+});
+
+test('a run without an agent is left decided for inline HITL and never terminalized', async () => {
+  const orgId = crypto.randomUUID();
+  const runId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const interruptId = 'budget/run/start/5';
+  await seedRun(orgId, runId, threadId, 'needs_input');
+  const approvalId = await seedDecidedApproval(orgId, runId, threadId, interruptId);
+  const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
+  const record = await lifecycle.create({
+    runId,
+    threadId,
+    agentId: '',
+    agentName: 'Plugin',
+  });
+  await lifecycle.transition(runId, record.leaseEpoch, {
+    from: 'queued',
+    to: 'needs_input',
+  });
+  const events = new RecordingApprovalEvents();
+  let sessionCalls = 0;
+  const sweep = sweepOf(
+    orgId,
+    lifecycle,
+    async () => {
+      sessionCalls += 1;
+      throw new Error('local session must not be requested for an agentless run');
+    },
+    events,
+  );
+
+  await sweep.sweep();
+  await sweep.sweep();
+
+  const approval = await approvals.get(orgId, approvalId);
+  expect(approval?.status).toBe('approved');
+  expect(approval?.resumeState).toBe('decided');
+  expect((await lifecycle.get(runId))?.status).toBe('needs_input');
+  expect(sessionCalls).toBe(0);
+  expect(events.events.filter((event) => event.type === 'cancelled')).toHaveLength(0);
 });

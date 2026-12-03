@@ -15,6 +15,7 @@ import {
   SqliteQueryCompiler,
 } from 'kysely';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import type { StorageMode } from '../../../domain/persistence/storage-mode.ts';
 import type { OrgSqliteDb, OrgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 import { invalidateOrgSqliteCache, orgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
@@ -32,6 +33,7 @@ const CREATE_PROBE_SQL = 'CREATE TABLE tx_probe (value TEXT NOT NULL)';
 
 export interface OrgTransactionHarness {
   readonly layout: HostFsLayoutPort;
+  readonly provider: SqlitePersistenceProvider;
   readonly store: OrgTransactionStore;
   readonly logger: RecordingLogger;
   readonly sessions: Map<string, SqliteOrgSession>;
@@ -60,6 +62,15 @@ export function deferred(): Deferred {
     resolve = done;
   });
   return { promise, resolve };
+}
+
+export function directTransactions(): OrgTransactionPort {
+  return {
+    runInTransaction<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
+      return Promise.resolve(work());
+    },
+    afterCommit(): void {},
+  };
 }
 
 export async function captureThrown(work: () => unknown): Promise<unknown> {
@@ -132,6 +143,7 @@ export async function createOrgTransactionHarness(
   }
   return {
     layout,
+    provider,
     store,
     logger,
     sessions,

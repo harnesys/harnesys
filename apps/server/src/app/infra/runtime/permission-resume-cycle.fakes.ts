@@ -15,6 +15,7 @@ import {
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { MemoryThreads } from './prepare-org-target.fakes.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
@@ -173,7 +174,10 @@ const MODELS: ModelsPort = {
 
 const sqlite = new Database(':memory:');
 sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
-const stateSession = { kysely: createBunSqliteKysely<OrgDB>(sqlite) };
+const stateSession = (() => {
+  const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+  return { kysely, kyselyReader: kysely };
+})();
 
 export interface Stack {
   claimer: RunClaimer;
@@ -254,7 +258,7 @@ export function buildStack(): Stack {
     events,
     lifecycle,
     stateFactory: (threadId, runId) =>
-      new RuntimeStateStore('org-1', threadId, runId, stateSession),
+      new RuntimeStateStore('org-1', threadId, runId, stateSession, directTransactions()),
   });
   const claimer = createRunClaimer({
     lifecycle,

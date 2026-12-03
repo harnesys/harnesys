@@ -393,6 +393,7 @@ export {
   emptyQuotaState,
   type QuotaBucketState,
   type QuotaKeyState,
+  type QuotaReservation,
   type QuotaState,
   settleQuota,
 } from './src/domain/model-quota.ts';

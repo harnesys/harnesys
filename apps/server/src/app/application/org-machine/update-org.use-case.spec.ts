@@ -32,6 +32,7 @@ class FakeStore extends OrgMachineStore {
 class FakeOrgDb extends OrgDbPort {
   renamed: Array<{ orgId: string; name: string }> = [];
   async bootstrap(): Promise<void> {}
+  async bootstrapForImport(): Promise<void> {}
   async rename(orgId: string, name: string): Promise<void> {
     this.renamed.push({ orgId, name });
   }

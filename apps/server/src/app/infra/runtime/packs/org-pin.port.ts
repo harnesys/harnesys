@@ -1,9 +1,9 @@
 import type { MemoryScopeId, PinPort, PinRecord, PinSource, PinUpsertInput } from 'harnesys';
 import type { Kysely, Selectable, Transaction } from 'kysely';
+import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import type { MemoryPinsTable, OrgDB } from '../../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type MemoryPinRow = Selectable<MemoryPinsTable>;
@@ -78,7 +78,7 @@ export class OrgPinPort implements PinPort {
   }
 
   private writerOf(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 }
 

@@ -20,11 +20,11 @@ import type {
   UsageSummaryRequest,
 } from '../../domain/usage/usage-port.ts';
 import { byMemberOf, clampRunsLimit } from '../../domain/usage/usage-port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { conflictColumns } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import {
   keyExpressionOf,
   reportRangeOffset,
@@ -286,7 +286,7 @@ export class UsageAdapter implements UsagePort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   private groupByOf(value: string | undefined): UsageGroupBy {

@@ -237,7 +237,7 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
   const audit = new OrgAuditAdapter(provider);
   const orgSettings = new OrgSettingsAdapter(layout);
   const sourceSkills = new SourceSkillsAdapter();
-  const orgDb = new OrgDbAdapter(layout, machineConfig, provider, transactions, nodes);
+  const orgDb = new OrgDbAdapter(layout, machineConfig, provider, transactions, nodes, logger);
   const ensureWorkspace = new EnsureWorkspaceUseCase(
     layout,
     sources,

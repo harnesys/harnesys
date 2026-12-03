@@ -1,5 +1,15 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { Database } from 'bun:sqlite';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { ConflictException, Injectable } from '@harnesys/brix';
 import type { NodeStatus } from '@harnesys/contracts';
 import { type Kysely, type Selectable, sql, type Transaction } from 'kysely';
@@ -10,12 +20,18 @@ import {
 } from '../../domain/fleet/node-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { assertSqliteStorage } from '../../domain/persistence/storage-mode.ts';
-import { invalidateOrgSqliteCache, kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { assertSqliteArtifactMatchesOrg } from '../org-snapshot/org-artifact-validation.ts';
+import {
+  invalidateOrgSqliteCache,
+  kyselyExecutorFor,
+  orgSqliteHandle,
+} from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { NodesTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import { configureSqliteReader } from '../sqlite/configure-sqlite.ts';
+import { writeExecutorFor } from './org-executor.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -29,7 +45,7 @@ export class NodeRepositoryAdapter extends NodeRepository {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async insert(orgId: string, node: InsertNodeInput): Promise<void> {
@@ -204,13 +220,34 @@ export class NodeRepositoryAdapter extends NodeRepository {
   async exportDbBytes(orgId: string): Promise<Uint8Array> {
     assertSqliteStorage('The org.db relay transfer', orgId);
     const path = this.layout.orgDbPath(orgId);
+    if (!existsSync(path)) {
+      throw new ConflictException(`org.db missing for ${orgId}`);
+    }
+    const dir = mkdtempSync(join(tmpdir(), 'harnesys-promote-snapshot-'));
+    const snapshotPath = join(dir, 'org.db');
     try {
-      return new Uint8Array(readFileSync(path));
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        throw new ConflictException(`org.db missing for ${orgId}`);
-      }
-      throw error;
+      this.vacuumIntoSnapshot(path, orgId, snapshotPath);
+      return new Uint8Array(readFileSync(snapshotPath));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  private vacuumIntoSnapshot(path: string, orgId: string, snapshotPath: string): void {
+    const statement = `VACUUM INTO '${snapshotPath.replaceAll("'", "''")}'`;
+    const handle = orgSqliteHandle(this.layout, orgId);
+    try {
+      handle.reader.exec(statement);
+      return;
+    } catch {
+      rmSync(snapshotPath, { force: true });
+    }
+    const reader = new Database(path, { readonly: true });
+    try {
+      configureSqliteReader(reader);
+      reader.exec(statement);
+    } finally {
+      reader.close();
     }
   }
 
@@ -220,8 +257,14 @@ export class NodeRepositoryAdapter extends NodeRepository {
     const path = this.layout.orgDbPath(orgId);
     const tmp = `${path}.promote-tmp`;
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    invalidateOrgSqliteCache(this.layout, orgId);
     writeFileSync(tmp, bytes);
+    try {
+      assertSqliteArtifactMatchesOrg(tmp, orgId);
+    } catch (error) {
+      rmSync(tmp, { force: true });
+      throw error;
+    }
+    invalidateOrgSqliteCache(this.layout, orgId);
     renameSync(tmp, path);
   }
 }

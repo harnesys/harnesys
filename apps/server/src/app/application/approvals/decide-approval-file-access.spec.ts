@@ -20,6 +20,7 @@ import {
   silentLogger,
 } from './approval-fakes.ts';
 import { DecideApprovalUseCase } from './decide-approval.use-case.ts';
+import { StubFleetHub } from './fleet-hub-fakes.ts';
 import { RecordingExecutor } from './local-executor-fakes.ts';
 
 function fileApprovalRow(): ApprovalRecord {
@@ -136,6 +137,7 @@ describe('DecideApprovalUseCase file access', () => {
       executor,
       new StubEventClaims(),
       new StubNodeCommands(),
+      new StubFleetHub(),
       new AgentsStub(),
       new ModesStub(),
       fileRules,

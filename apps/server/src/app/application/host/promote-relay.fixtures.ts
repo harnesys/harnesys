@@ -261,6 +261,7 @@ export class FakeOrgDb extends OrgDbPort {
   readonly imported: Uint8Array[] = [];
 
   async bootstrap(): Promise<void> {}
+  async bootstrapForImport(): Promise<void> {}
   async rename(): Promise<void> {}
   async remove(): Promise<void> {}
   async exists(): Promise<boolean> {

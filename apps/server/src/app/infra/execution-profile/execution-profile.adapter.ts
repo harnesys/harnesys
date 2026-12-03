@@ -19,9 +19,9 @@ import {
   type UpdateExecutionProfileInput,
 } from '../../domain/execution-profile/execution-profile.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import {
   actionsUseProfile,
   defaultProfileIdOf,
@@ -48,7 +48,7 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async list(orgId: string): Promise<ExecutionProfileRecord[]> {
@@ -154,7 +154,7 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
   ): Promise<ExecutionProfileRecord> {
     const session = await this.provider.openOrg(orgId);
     await this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const existing = await findProfile(executor, orgId, profileId);
       if (!existing) {
         throw new ExecutionProfileNotFoundException(profileId);
@@ -196,7 +196,7 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
   async removeNodeFromAll(orgId: string, nodeId: string): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     await this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       const now = new Date().toISOString();
       await executor
         .updateTable('execution_profiles')
@@ -263,7 +263,7 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
     const session = await this.provider.openOrg(orgId);
     const now = new Date().toISOString();
     await this.transactions.runInTransaction(orgId, async () => {
-      const executor = transactionExecutorOf(orgId) ?? session.kysely;
+      const executor = writeExecutorFor(orgId, session);
       await executor
         .insertInto('execution_profiles')
         .values({

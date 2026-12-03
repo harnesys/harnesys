@@ -7,6 +7,8 @@ import {
   type OrgAuditRow,
 } from '../../domain/fleet/org-audit.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { writeExecutorFor } from './org-executor.ts';
+import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 function escapeLike(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
@@ -50,7 +52,7 @@ export class OrgAuditAdapter extends OrgAudit {
 
   async append(orgId: string, row: OrgAuditRow): Promise<void> {
     const session = await this.provider.openOrg(orgId);
-    await session.kysely
+    await writeExecutorFor(orgId, session)
       .insertInto('org_audit')
       .values({
         org_id: orgId,
@@ -68,12 +70,13 @@ export class OrgAuditAdapter extends OrgAudit {
 
   async list(orgId: string, query: OrgAuditListQuery): Promise<OrgAuditPage> {
     const session = await this.provider.openOrg(orgId);
+    const executor = kyselyExecutorFor(orgId, session);
     const filters = auditFilters(query);
-    let rowsQuery = session.kysely
+    let rowsQuery = executor
       .selectFrom('org_audit')
       .select(['id', 'at', 'actor_kind', 'actor_id', 'via_node_id', 'action', 'resource', 'result'])
       .where('org_id', '=', orgId);
-    let countQuery = session.kysely
+    let countQuery = executor
       .selectFrom('org_audit')
       .select((eb) => eb.fn.countAll<number>().as('count'))
       .where('org_id', '=', orgId);

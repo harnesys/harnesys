@@ -54,6 +54,17 @@ export class InMemoryJobs extends JobStateRepositoryPort {
       this.rows.set(`${orgId}/${addonId}/${jobId}`, { ...row, enabled });
     }
   }
+  async setNextRunAt(
+    orgId: string,
+    addonId: string,
+    jobId: string,
+    nextRunAt: number | null,
+  ): Promise<void> {
+    const row = this.rows.get(`${orgId}/${addonId}/${jobId}`);
+    if (row) {
+      this.rows.set(`${orgId}/${addonId}/${jobId}`, { ...row, nextRunAt });
+    }
+  }
   async removeAddon(orgId: string, addonId: string): Promise<void> {
     for (const [key, row] of [...this.rows]) {
       if (row.orgId === orgId && row.addonId === addonId) {

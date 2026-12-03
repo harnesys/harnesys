@@ -5,11 +5,7 @@ import { join } from 'node:path';
 import type { RunCreateInput, SessionEvent } from 'harnesys';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { OrgSqliteHandle } from '../org-sqlite/org-sqlite-session.ts';
-import {
-  invalidateOrgSqliteCache,
-  openOrgSqlite,
-  withOrgSqliteAsync,
-} from '../org-sqlite/org-sqlite-session.ts';
+import { invalidateOrgSqliteCache, openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { runsTable, threadsTable } from '../org-sqlite/schema/index.ts';
 import {
   sessionOfOrg,
@@ -169,18 +165,6 @@ describe('SqliteRunLifecycleStore unit of work', () => {
     expect(row?.leaseEpoch).toBe(0);
     expect(row?.lastSeq).toBe(0);
     expect(eventCount(harness.handle)).toBe(0);
-  });
-
-  test('create is rejected inside the accessor instead of self-deadlocking', async () => {
-    const harness = harnessOf();
-    let pending: Promise<unknown> | undefined;
-    await withOrgSqliteAsync(harness.layout, ORG_ID, () => {
-      pending = harness.lifecycle.create(runOf('run-1'));
-    });
-
-    const error = await captureThrown(() => pending);
-    expect((error as { errorCode?: string }).errorCode).toBe('TRANSACTION_INSIDE_ACCESSOR');
-    expect(runCount(harness.handle)).toBe(0);
   });
 
   test('a reentrant transition joins the outer transaction and rolls back with it', async () => {

@@ -73,6 +73,21 @@ export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
     );
   }
 
+  override async setNextRunAt(
+    orgId: string,
+    addonId: string,
+    jobId: string,
+    nextRunAt: number | null,
+  ): Promise<void> {
+    const session = await this.provider.openOrg(orgId);
+    await new AddonJobStateStore(writeExecutorFor(orgId, session)).setNextRunAt(
+      orgId,
+      addonId,
+      jobId,
+      nextRunAt,
+    );
+  }
+
   override async removeAddon(orgId: string, addonId: string): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     await new AddonJobStateStore(writeExecutorFor(orgId, session)).removeAddon(orgId, addonId);

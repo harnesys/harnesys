@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { bucketWindowStartMs } from 'harnesys';
 import { PostgresModelQuota } from '../../model-quota/postgres-model-quota.adapter.ts';
+import { QUOTA_RESERVATION_TTL_MS } from '../../model-quota/postgres-quota-reconciliation.ts';
 import {
   enqueueCompactionRequest,
   hasPendingCompactionRequest,
@@ -40,8 +42,8 @@ describePostgres('runtime execution stores on Postgres', () => {
         updated_at: now,
       })
       .execute();
-    expect(await countWaitingRuns(harness.session.kysely, orgA)).toBe(1);
-    expect(await countWaitingRuns(harness.session.kysely, orgB)).toBe(0);
+    expect(await countWaitingRuns(harness.session, orgA)).toBe(1);
+    expect(await countWaitingRuns(harness.session, orgB)).toBe(0);
     expect(await countWaitingTimersOf(harness.provider, orgA)).toBe(1);
     expect(await countWaitingTimersOf(harness.provider, orgB)).toBe(0);
   });
@@ -208,5 +210,112 @@ describePostgres('runtime execution stores on Postgres', () => {
       .where('model_key', '=', 'model-1')
       .execute();
     expect(windows).toHaveLength(2);
+  });
+
+  async function expireReservation(org: string, reservationId: string): Promise<void> {
+    const row = await harness.session.kysely
+      .selectFrom('model_quota_reservations')
+      .select('buckets')
+      .where('org_id', '=', org)
+      .where('reservation_id', '=', reservationId)
+      .executeTakeFirst();
+    if (!row) {
+      throw new Error('reservation not found');
+    }
+    const buckets = JSON.parse(row.buckets) as Array<{ windowStartMs?: number }>;
+    for (const bucket of buckets) {
+      if (typeof bucket.windowStartMs === 'number') {
+        bucket.windowStartMs -= QUOTA_RESERVATION_TTL_MS + 60_000;
+      }
+    }
+    await harness.session.kysely
+      .updateTable('model_quota_reservations')
+      .set({
+        created_at: new Date(Date.now() - QUOTA_RESERVATION_TTL_MS - 60_000).toISOString(),
+        buckets: JSON.stringify(buckets),
+      })
+      .where('org_id', '=', org)
+      .where('reservation_id', '=', reservationId)
+      .execute();
+  }
+
+  async function reservationCount(org: string, modelKey: string): Promise<number> {
+    const rows = await harness.session.kysely
+      .selectFrom('model_quota_reservations')
+      .select('reservation_id')
+      .where('org_id', '=', org)
+      .where('model_key', '=', modelKey)
+      .execute();
+    return rows.length;
+  }
+
+  test('a crashed quota reservation is reconciled after the reservation TTL', async () => {
+    const org = await harness.orgId('quota-recover');
+    const quota = new PostgresModelQuota(org, harness.provider);
+    const crashed = await quota.admit('model-recover', { tpm: 1_000 }, 800);
+    expect(crashed.granted).toBe(true);
+    await expireReservation(org, crashed.reservation ?? '');
+
+    const restarted = new PostgresModelQuota(org, harness.provider);
+    const next = await restarted.admit('model-recover', { tpm: 1_000 }, 800);
+
+    expect(next.granted).toBe(true);
+    expect(await reservationCount(org, 'model-recover')).toBe(1);
+    const windows = await harness.session.kysely
+      .selectFrom('model_quota_windows')
+      .selectAll()
+      .where('org_id', '=', org)
+      .where('model_key', '=', 'model-recover')
+      .where('bucket', '=', 'tpm')
+      .execute();
+    expect(Number(windows[0]?.reserved_tokens)).toBe(800);
+  });
+
+  test('a fresh quota reservation is not reconciled away', async () => {
+    const org = await harness.orgId('quota-fresh');
+    const quota = new PostgresModelQuota(org, harness.provider);
+    expect((await quota.admit('model-fresh', { tpm: 1_000 }, 800)).granted).toBe(true);
+
+    const restarted = new PostgresModelQuota(org, harness.provider);
+    expect((await restarted.admit('model-fresh', { tpm: 1_000 }, 100)).granted).toBe(true);
+
+    expect(await reservationCount(org, 'model-fresh')).toBe(2);
+  });
+
+  test('reconcile keeps a reservation created in the current window', async () => {
+    const org = await harness.orgId('quota-live-window');
+    const dayStart = bucketWindowStartMs('tpd', Date.now());
+    await harness.session.kysely
+      .insertInto('model_quota_reservations')
+      .values({
+        org_id: org,
+        reservation_id: 'live-reservation',
+        model_key: 'model-live',
+        est_tokens: 800,
+        buckets: JSON.stringify([
+          { bucket: 'tpd', windowStartMs: dayStart, tokens: true, est: 800 },
+        ]),
+        created_at: new Date(Date.now() - QUOTA_RESERVATION_TTL_MS - 60_000).toISOString(),
+      })
+      .execute();
+    await harness.session.kysely
+      .insertInto('model_quota_windows')
+      .values({
+        org_id: org,
+        model_key: 'model-live',
+        bucket: 'tpd',
+        window_start: dayStart,
+        requests: 0,
+        tokens: 0,
+        reserved_requests: 0,
+        reserved_tokens: 800,
+      })
+      .execute();
+
+    const quota = new PostgresModelQuota(org, harness.provider);
+    const denied = await quota.admit('model-live', { tpd: 1_000 }, 800);
+
+    expect(denied.granted).toBe(false);
+    expect(await reservationCount(org, 'model-live')).toBe(1);
   });
 });

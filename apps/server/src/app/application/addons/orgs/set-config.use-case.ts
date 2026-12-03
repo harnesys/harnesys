@@ -36,7 +36,7 @@ export class SetConfigUseCase {
   }
 
   async execute(request: SetConfigRequest): Promise<OrgAddonRow> {
-    const valuesSecrets: Array<{ key: string; value: string }> = [];
+    const prefix = addonSecretKeyPrefix(request.orgId, request.addonId);
     const updated = await this.transactions.runInTransaction(request.orgId, async () => {
       const row = requireOrgAddonRow(
         await this.orgAddons.findForUpdate(request.orgId, request.addonId),
@@ -45,6 +45,7 @@ export class SetConfigUseCase {
       const pkg = requirePackage(this.catalog, request.addonId, row.version);
       const secretKeys = this.secretKeysOf(pkg.manifest);
       const config: JsonObject = jsonOf(row.configJson);
+      const valuesSecrets: Array<{ key: string; value: string }> = [];
       for (const [key, value] of Object.entries(request.values)) {
         if (secretKeys.has(key)) {
           valuesSecrets.push({ key, value: String(value) });
@@ -55,19 +56,18 @@ export class SetConfigUseCase {
       const configJson = JSON.stringify(config);
       const updatedAt = new Date().toISOString();
       await this.orgAddons.updateConfig(request.orgId, request.addonId, configJson);
+      for (const secret of valuesSecrets) {
+        await this.secrets.set(request.orgId, `${prefix}${secret.key}`, secret.value);
+      }
+      for (const [key, value] of Object.entries(request.secrets ?? {})) {
+        if (value === null) {
+          await this.secrets.delete(request.orgId, `${prefix}${key}`);
+          continue;
+        }
+        await this.secrets.set(request.orgId, `${prefix}${key}`, value);
+      }
       return { ...row, configJson, updatedAt };
     });
-    const prefix = addonSecretKeyPrefix(request.orgId, request.addonId);
-    for (const secret of valuesSecrets) {
-      await this.secrets.set(request.orgId, `${prefix}${secret.key}`, secret.value);
-    }
-    for (const [key, value] of Object.entries(request.secrets ?? {})) {
-      if (value === null) {
-        await this.secrets.delete(request.orgId, `${prefix}${key}`);
-        continue;
-      }
-      await this.secrets.set(request.orgId, `${prefix}${key}`, value);
-    }
     const touchedKeys = [...Object.keys(request.values), ...Object.keys(request.secrets ?? {})];
     this.events.publish(request.orgId, 'platform:config:changed', {
       orgId: request.orgId,

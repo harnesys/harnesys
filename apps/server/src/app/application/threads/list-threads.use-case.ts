@@ -8,7 +8,12 @@ import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repo
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { runAttributionNamesOf } from './run-attribution.ts';
-import { membersByThread, participantsOf, toThreadSummary } from './thread.helpers.ts';
+import {
+  membersByThread,
+  participantsByThread,
+  type RunAttributionNames,
+  toThreadSummary,
+} from './thread.helpers.ts';
 
 export interface ListThreadsRequest {
   orgId: string;
@@ -28,42 +33,42 @@ export class ListThreadsUseCase {
   ) {}
 
   async execute(request: ListThreadsRequest): Promise<ListThreadsResponse> {
-    return this.transactions.runInTransaction(request.orgId, async () => {
+    const snapshot = await this.transactions.runInTransaction(request.orgId, async () => {
       const rows = await this.threads.listByOrg(request.orgId);
+      const threadIds = rows.map((thread) => thread.id);
       const deps = {
         threadAgents: this.threadAgents,
         participants: this.participants,
         agents: this.agents,
       };
-      const memberMap = await membersByThread(
-        deps,
-        request.orgId,
-        rows.map((thread) => thread.id),
-      );
+      const memberMap = await membersByThread(deps, request.orgId, threadIds);
+      const participantMap = await participantsByThread(deps, request.orgId, threadIds);
       const activeByThread = new Map(
         (await this.threads.listActiveRuns(request.orgId)).map(
           (run) => [run.threadId, run] as const,
         ),
       );
-      const names = await runAttributionNamesOf(this.users, this.nodes, request.orgId, [
-        ...activeByThread.values(),
-      ]);
       const ranThreadIds = await this.threads.threadIdsWithRuns(request.orgId);
-      return {
-        items: await Promise.all(
-          rows.map(async (thread) =>
-            toThreadSummary({
-              thread,
-              members: memberMap.get(thread.id) ?? [],
-              participants: await participantsOf(deps, request.orgId, thread.id),
-              active: activeByThread.get(thread.id) ?? null,
-              names,
-              bindingLocked: ranThreadIds.has(thread.id),
-              userId: request.userId ?? null,
-            }),
-          ),
-        ),
-      };
+      return { rows, memberMap, participantMap, activeByThread, ranThreadIds };
     });
+    const names: RunAttributionNames = await runAttributionNamesOf(
+      this.users,
+      this.nodes,
+      request.orgId,
+      [...snapshot.activeByThread.values()],
+    );
+    return {
+      items: snapshot.rows.map((thread) =>
+        toThreadSummary({
+          thread,
+          members: snapshot.memberMap.get(thread.id) ?? [],
+          participants: snapshot.participantMap.get(thread.id) ?? [],
+          active: snapshot.activeByThread.get(thread.id) ?? null,
+          names,
+          bindingLocked: snapshot.ranThreadIds.has(thread.id),
+          userId: request.userId ?? null,
+        }),
+      ),
+    };
   }
 }

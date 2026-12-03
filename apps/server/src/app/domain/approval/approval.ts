@@ -66,9 +66,20 @@ export interface ApprovalRequestInput {
   context: ApprovalContext;
 }
 
+export interface ApprovalListCursor {
+  createdAt: string;
+  id: string;
+}
+
+export interface ApprovalResumeCursor {
+  decidedAt: string;
+  id: string;
+}
+
 export interface ApprovalListFilter {
   status?: ApprovalStatus;
   limit?: number;
+  before?: ApprovalListCursor;
 }
 
 export interface ApprovalDecideInput {

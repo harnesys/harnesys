@@ -5,22 +5,12 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { Kysely, Transaction } from 'kysely';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { assertSqliteStorage } from '../../domain/persistence/storage-mode.ts';
-import {
-  AsyncAccessorInsideTransactionException,
-  AsyncWorkInsideAccessorException,
-  CrossOrgTransactionException,
-} from '../../domain/persistence/transaction.error.ts';
-import { currentTransactionScope } from '../../domain/persistence/transaction-context.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import {
   acquireOrgMutex,
   activeOrgTransaction,
-  registerAccessorHolder,
-  requireNoAccessorScope,
-  runInAccessorScope,
   transactionExecutorOf,
-  unregisterAccessorHolder,
 } from '../persistence/transaction/active-org-transaction.ts';
 import { configureSqlite, configureSqliteReader } from '../sqlite/configure-sqlite.ts';
 import { migrateApprovalsOrgId } from './org-sql-approvals.ts';
@@ -152,7 +142,6 @@ export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSql
 export function openOrgSqlite(layout: HostFsLayoutPort, orgId: string): OrgSqliteHandle {
   assertSqliteStorage('The org.db file', orgId);
   activeOrgTransaction(orgId);
-  requireNoAccessorScope(orgId);
   return orgSqliteHandle(layout, orgId);
 }
 
@@ -170,57 +159,6 @@ export function withOrgSqlite<T>(
 ): T {
   assertSqliteStorage('The org.db file', orgId);
   return fn(openOrgSqlite(layout, orgId).db);
-}
-
-function isThenable(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'then' in value &&
-    typeof value.then === 'function'
-  );
-}
-
-const asyncFunctionPrototype = Object.getPrototypeOf(async () => {});
-
-function isAsyncFunction(value: unknown): boolean {
-  return typeof value === 'function' && Object.getPrototypeOf(value) === asyncFunctionPrototype;
-}
-
-export async function withOrgSqliteAsync<T>(
-  layout: HostFsLayoutPort,
-  orgId: string,
-  fn: (db: OrgSqliteDb) => T,
-): Promise<T> {
-  assertSqliteStorage('The org.db file', orgId);
-  const ambient = currentTransactionScope();
-  if (ambient !== undefined) {
-    if (ambient.orgId !== orgId) {
-      throw new CrossOrgTransactionException(ambient.orgId, orgId);
-    }
-    throw new AsyncAccessorInsideTransactionException(orgId);
-  }
-  requireNoAccessorScope(orgId);
-  if (isAsyncFunction(fn)) {
-    throw new AsyncWorkInsideAccessorException(orgId);
-  }
-  const release = await acquireOrgMutex(orgId);
-  let result: T;
-  try {
-    registerAccessorHolder(orgId);
-    try {
-      result = runInAccessorScope(orgId, () => fn(orgSqliteHandle(layout, orgId).db));
-    } finally {
-      unregisterAccessorHolder(orgId);
-    }
-  } finally {
-    release();
-  }
-  if (!isThenable(result)) {
-    return result;
-  }
-  await Promise.resolve(result);
-  throw new AsyncWorkInsideAccessorException(orgId);
 }
 
 export function invalidateOrgSqliteCache(layout: HostFsLayoutPort, orgId: string): void {

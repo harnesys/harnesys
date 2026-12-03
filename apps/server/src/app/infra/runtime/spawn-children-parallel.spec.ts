@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   type AgentDefinition,
+  type AgentsResolve,
   createRunEngine,
   type ModelsPort,
   NOOP_LOGGER,
@@ -20,6 +21,7 @@ import {
   sessionOfOrg,
   transactionStoreOf,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
+import type { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { runStoreSessionOf } from './run-append-context.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
@@ -49,14 +51,16 @@ const CHILD: AgentDefinition = {
   },
 };
 
-function parentOf(count: number): AgentDefinition {
+const PLUGIN_CHILD: AgentDefinition = { ...CHILD, id: 'plugin-child' };
+
+function parentOf(count: number, agentId = 'child'): AgentDefinition {
   return {
     id: 'parent',
     prompts: { main: { instructions: 'delegate' } },
     state: {
       initial: {
         spawns: Array.from({ length: count }, (_, index) => ({
-          agentId: 'child',
+          agentId,
           input: `task ${index + 1}`,
           spawnId: `spawn-${index + 1}`,
           budget: { maxSteps: 10 },
@@ -81,6 +85,7 @@ interface Harness {
   home: string;
   layout: HostFsLayoutPort;
   handle: OrgSqliteHandle;
+  transactions: OrgTransactionStore;
   lifecycle: SqliteRunLifecycleStore;
   events: SqliteRunEventStore;
 }
@@ -94,12 +99,12 @@ function layoutOf(home: string): HostFsLayoutPort {
   } as HostFsLayoutPort;
 }
 
-function setup(): Harness {
+function setup(options: { hostChild?: boolean } = {}): Harness {
   const home = mkdtempSync(join(tmpdir(), 'harnesys-spawn-parallel-'));
   const layout = layoutOf(home);
   const handle = openOrgSqlite(layout, ORG_ID);
   const now = new Date().toISOString();
-  for (const id of ['parent', 'child']) {
+  for (const id of options.hostChild === false ? ['parent'] : ['parent', 'child']) {
     handle.db
       .insert(agentsTable)
       .values({
@@ -141,10 +146,19 @@ function setup(): Harness {
     appendWithinTx: (tx, runId, threadId, pending) =>
       events.appendWithinTx(tx, runId, threadId, pending),
   });
-  return { home, layout, handle, lifecycle, events };
+  return { home, layout, handle, transactions, lifecycle, events };
 }
 
-async function executeParent(harness: Harness, spawns: number): Promise<void> {
+interface ExecuteOptions {
+  agentId?: string;
+  agents?: AgentsResolve;
+}
+
+async function executeParent(
+  harness: Harness,
+  spawns: number,
+  options: ExecuteOptions = {},
+): Promise<void> {
   await harness.lifecycle.create({
     runId: PARENT_RUN,
     threadId: THREAD_ID,
@@ -159,15 +173,21 @@ async function executeParent(harness: Harness, spawns: number): Promise<void> {
     models: MODELS,
     toolRegistry: new Map(),
     toolMessages: 'ordered',
-    agents: { resolve: (id) => (id === 'child' ? CHILD : undefined) },
+    agents: options.agents ?? {
+      resolve: (id) => (id === 'child' ? CHILD : undefined),
+    },
     backgroundReport: () => {},
     logger: NOOP_LOGGER,
   });
   await engine.execute(PARENT_RUN, {
-    state: new RuntimeStateStore(ORG_ID, THREAD_ID, PARENT_RUN, {
-      kysely: harness.handle.kysely,
-    }),
-    agent: parentOf(spawns),
+    state: new RuntimeStateStore(
+      ORG_ID,
+      THREAD_ID,
+      PARENT_RUN,
+      { kysely: harness.handle.kysely, kyselyReader: harness.handle.kyselyReader },
+      harness.transactions,
+    ),
+    agent: parentOf(spawns, options.agentId),
     paths: { cwd: tmpdir() },
   });
   await engine.whenIdle();
@@ -236,6 +256,46 @@ describe('background spawn children on SQLite', () => {
       expect(children[0]?.runId).toBe('spawn-1');
       expect(children[0]?.parentRunId).toBe(PARENT_RUN);
       expect(children[0]?.agentId).toBe('child');
+      expect(foreignKeyErrors(harness.handle)).toHaveLength(0);
+      await harness.events.close();
+    } finally {
+      dispose(harness);
+    }
+  });
+
+  test('a plugin child persists a null agent_id and completes', async () => {
+    const harness = setup({ hostChild: false });
+    try {
+      await executeParent(harness, 1, {
+        agentId: 'plugin-child',
+        agents: {
+          resolve: (id) => (id === 'plugin-child' ? PLUGIN_CHILD : undefined),
+          list: () => [{ id: 'plugin-child', name: 'plugin-child', plugin: 'demo' }],
+        },
+      });
+      await waitForChildren(harness.lifecycle, 1, 'completed');
+      const children = await harness.lifecycle.childrenByParent(PARENT_RUN);
+      expect(children).toHaveLength(1);
+      expect(children[0]?.runId).toBe('spawn-1');
+      expect(children[0]?.agentId).toBeUndefined();
+      const rows = harness.handle.db
+        .select({
+          runId: runsTable.runId,
+          parentRunId: runsTable.parentRunId,
+          agentId: runsTable.agentId,
+          agentName: runsTable.agentName,
+        })
+        .from(runsTable)
+        .all()
+        .filter((row) => row.runId === 'spawn-1');
+      expect(rows).toEqual([
+        {
+          runId: 'spawn-1',
+          parentRunId: PARENT_RUN,
+          agentId: null,
+          agentName: 'plugin-child',
+        },
+      ]);
       expect(foreignKeyErrors(harness.handle)).toHaveLength(0);
       await harness.events.close();
     } finally {

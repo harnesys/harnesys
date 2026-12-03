@@ -6,10 +6,10 @@ import type {
   AttachmentRecord,
 } from '../../domain/thread/attachment.ts';
 import { AttachmentRepositoryPort } from '../../domain/thread/attachment-repository.port.ts';
+import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { AttachmentsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type AttachmentRow = Selectable<AttachmentsTable>;
@@ -21,7 +21,7 @@ export class AttachmentRepositoryAdapter extends AttachmentRepositoryPort {
   }
 
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return transactionExecutorOf(orgId) ?? session.kysely;
+    return writeExecutorFor(orgId, session);
   }
 
   async listByThread(orgId: string, threadId: string): Promise<AttachmentRecord[]> {
