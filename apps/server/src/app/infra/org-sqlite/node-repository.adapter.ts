@@ -1,4 +1,3 @@
-import { Database } from 'bun:sqlite';
 import {
   existsSync,
   mkdirSync,
@@ -24,13 +23,12 @@ import { assertSqliteArtifactMatchesOrg } from '../org-snapshot/org-artifact-val
 import {
   invalidateOrgSqliteCache,
   kyselyExecutorFor,
-  orgSqliteHandle,
+  vacuumOrgSqliteInto,
 } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { NodesTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { configureSqliteReader } from '../sqlite/configure-sqlite.ts';
 import { writeExecutorFor } from './org-executor.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
@@ -226,28 +224,10 @@ export class NodeRepositoryAdapter extends NodeRepository {
     const dir = mkdtempSync(join(tmpdir(), 'harnesys-promote-snapshot-'));
     const snapshotPath = join(dir, 'org.db');
     try {
-      this.vacuumIntoSnapshot(path, orgId, snapshotPath);
+      vacuumOrgSqliteInto(this.layout, orgId, snapshotPath);
       return new Uint8Array(readFileSync(snapshotPath));
     } finally {
       rmSync(dir, { recursive: true, force: true });
-    }
-  }
-
-  private vacuumIntoSnapshot(path: string, orgId: string, snapshotPath: string): void {
-    const statement = `VACUUM INTO '${snapshotPath.replaceAll("'", "''")}'`;
-    const handle = orgSqliteHandle(this.layout, orgId);
-    try {
-      handle.reader.exec(statement);
-      return;
-    } catch {
-      rmSync(snapshotPath, { force: true });
-    }
-    const reader = new Database(path, { readonly: true });
-    try {
-      configureSqliteReader(reader);
-      reader.exec(statement);
-    } finally {
-      reader.close();
     }
   }
 

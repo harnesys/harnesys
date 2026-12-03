@@ -53,16 +53,8 @@ export class SendThreadMessageUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    const attachments = request.attachments ?? [];
     const enqueued = await this.transactions.runInTransaction(request.orgId, () =>
-      enqueueUserMessage(
-        this.transactions,
-        this.persistence,
-        request.orgId,
-        thread.id,
-        request,
-        attachments,
-      ),
+      enqueueUserMessage(this.transactions, this.persistence, request),
     );
     const threadSeq = enqueued.result.threadSeq;
     if (threadSeq === null) {
@@ -101,13 +93,11 @@ export class SendThreadMessageUseCase {
 async function enqueueUserMessage(
   transactions: OrgTransactionPort,
   persistence: PersistenceProvider,
-  orgId: string,
-  threadId: string,
   request: SendThreadMessageRequest,
-  attachments: Attachment[],
 ): Promise<{ result: EnqueueThreadMessageResult; row?: ConversationalEventRow }> {
-  const result = await enqueueThreadMessage(transactions, persistence, orgId, {
-    threadId,
+  const attachments = request.attachments ?? [];
+  const result = await enqueueThreadMessage(transactions, persistence, request.orgId, {
+    threadId: request.threadId,
     text: request.text,
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(request.origin ? { origin: request.origin } : {}),
@@ -121,7 +111,12 @@ async function enqueueUserMessage(
   if (result.threadSeq === null) {
     return { result };
   }
-  const row = await getThreadEventRow(persistence, orgId, threadId, result.threadSeq);
+  const row = await getThreadEventRow(
+    persistence,
+    request.orgId,
+    request.threadId,
+    result.threadSeq,
+  );
   return row === undefined ? { result } : { result, row };
 }
 

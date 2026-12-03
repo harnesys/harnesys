@@ -34,7 +34,14 @@ function hasClientEventId(event: PendingSessionEvent): boolean {
 export async function writeRunOpIsolated(input: IsolatedOpWrite): Promise<IsolatedOpOutcome> {
   const attempt = (name: string) =>
     withRunEventSavepoint(input.trx, name, () =>
-      writeRunOp(input.trx, input.orgId, input.op, input.meta, input.deps, input.state),
+      writeRunOp({
+        executor: input.trx,
+        orgId: input.orgId,
+        op: input.op,
+        meta: input.meta,
+        deps: input.deps,
+        state: input.state,
+      }),
     );
   let outcome = await attempt(input.savepoint);
   if (!outcome.ok && isUniqueViolation(outcome.error)) {

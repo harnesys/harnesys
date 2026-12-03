@@ -109,17 +109,17 @@ export class SqliteRunEventStore implements RunEventStore {
             ...(runRow.agent_id === null ? {} : { agentId: runRow.agent_id }),
             agentName: runRow.agent_name,
           };
-    const result = await writeRunOp(
+    const result = await writeRunOp({
       executor,
-      this.deps.orgId,
-      { runId, threadId, events },
+      orgId: this.deps.orgId,
+      op: { runId, threadId, events },
       meta,
-      {
+      deps: {
         ...(this.deps.prepare === undefined ? {} : { prepare: this.deps.prepare }),
         ...(this.deps.observe === undefined ? {} : { observe: this.deps.observe }),
       },
       state,
-    );
+    });
     this.bump(runId, result.counter);
     return result.stored.stored;
   }

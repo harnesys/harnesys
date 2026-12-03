@@ -161,6 +161,28 @@ export function withOrgSqlite<T>(
   return fn(openOrgSqlite(layout, orgId).db);
 }
 
+export function vacuumOrgSqliteInto(
+  layout: HostFsLayoutPort,
+  orgId: string,
+  snapshotPath: string,
+): void {
+  const statement = `VACUUM INTO '${snapshotPath.replaceAll("'", "''")}'`;
+  const handle = orgSqliteHandle(layout, orgId);
+  try {
+    handle.reader.exec(statement);
+    return;
+  } catch {
+    rmSync(snapshotPath, { force: true });
+  }
+  const reader = new Database(layout.orgDbPath(orgId), { readonly: true });
+  try {
+    configureSqliteReader(reader);
+    reader.exec(statement);
+  } finally {
+    reader.close();
+  }
+}
+
 export function invalidateOrgSqliteCache(layout: HostFsLayoutPort, orgId: string): void {
   closeOrgSqlite(layout, orgId, false);
 }

@@ -52,20 +52,6 @@ export type RunEventPreparer = (
   events: PendingSessionEvent[],
 ) => PendingSessionEvent[] | Promise<PendingSessionEvent[]>;
 
-export async function applyRunEventPreparer(
-  executor: RunWriteExecutor,
-  orgId: string,
-  prepare: RunEventPreparer | undefined,
-  runId: string,
-  threadId: string,
-  events: PendingSessionEvent[],
-): Promise<PendingSessionEvent[]> {
-  if (prepare === undefined) {
-    return events;
-  }
-  return prepare(executor, orgId, runId, threadId, events);
-}
-
 export function clientEventIdOf(event: PendingSessionEvent): string | undefined {
   return (event as { clientEventId?: string }).clientEventId;
 }

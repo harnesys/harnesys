@@ -4,7 +4,6 @@ import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import { bumpThreadConversationCount } from '../org-sqlite/thread-conversation-count.ts';
 import type { RunWriteExecutor } from './run-append-context.ts';
 import {
-  applyRunEventPreparer,
   type BuiltRunEvent,
   buildRunEventRow,
   type ClientEventKey,
@@ -83,16 +82,23 @@ export function initialRunState(lastSeq: number, cachedSeq: number | undefined):
   };
 }
 
-export async function writeRunOp(
-  executor: RunWriteExecutor,
-  orgId: string,
-  op: RunEventWriteOp,
-  meta: RunGroupMeta | undefined,
-  deps: RunGroupWriteDeps,
-  state: RunGroupState,
-): Promise<RunOpResult> {
+export interface RunOpWrite {
+  executor: RunWriteExecutor;
+  orgId: string;
+  op: RunEventWriteOp;
+  meta: RunGroupMeta | undefined;
+  deps: RunGroupWriteDeps;
+  state: RunGroupState;
+}
+
+export async function writeRunOp(input: RunOpWrite): Promise<RunOpResult> {
+  const { executor, orgId, op, meta, deps, state } = input;
   const threadId = op.threadId ?? meta?.threadId ?? '';
-  const events = await prepareEvents(executor, orgId, op.runId, threadId, op.events, deps.prepare);
+  const prepared =
+    deps.prepare === undefined
+      ? op.events
+      : await deps.prepare(executor, orgId, op.runId, threadId, op.events);
+  const events = await stampFinalAnswer(executor, orgId, op.runId, prepared);
   const planned = await planEvents(executor, orgId, threadId, events, {
     runId: op.runId,
     advisorySeq: op.advisorySeq === true,
@@ -197,18 +203,6 @@ async function extendRunSeq(
     throw codedRunError('unknown_run', `run ${runId} not found`);
   }
   return row.last_seq;
-}
-
-async function prepareEvents(
-  executor: RunWriteExecutor,
-  orgId: string,
-  runId: string,
-  threadId: string,
-  events: PendingSessionEvent[],
-  prepare: RunEventPreparer | undefined,
-): Promise<PendingSessionEvent[]> {
-  const prepared = await applyRunEventPreparer(executor, orgId, prepare, runId, threadId, events);
-  return stampFinalAnswer(executor, orgId, runId, prepared);
 }
 
 function clientKeysOf(threadId: string, events: PendingSessionEvent[]): ClientEventKey[] {

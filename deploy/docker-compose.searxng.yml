@@ -1,15 +1,41 @@
 # harnesys — unified image + self-hosted SearXNG for the web_search pack.
-# Paste-ready for Dokploy (Compose service, Raw mode).
+# Same stack as deploy/docker-compose.unified.yml (app + bundled Postgres)
+# plus an internal-only SearXNG, reachable only inside the compose network.
 #
 #   1. Dokploy → Create Service → Compose → Raw, paste this file.
-#   2. Environment tab: PUBLIC_URL, OWNER_PASSWORD (see deploy/DOKPLOY.md).
+#   2. Environment tab: PUBLIC_URL=https://your-domain, OWNER_PASSWORD=change-me,
+#      POSTGRES_PASSWORD=<openssl rand -hex 24>. The password must be URL-safe:
+#      use hex, not base64. Optionally SEARXNG_SECRET=<openssl rand -hex 24>.
 #   3. Domains tab: hostname → service `app`, port 8080, HTTPS on.
-#   4. Deploy. Then in the UI: agent web pack settings → provider `searxng`,
-#      URL `http://searxng:8080` (the in-container service name).
+#   4. Deploy — the first owner is created from OWNER_PASSWORD at boot
+#      (only while no users exist, then the variable is ignored).
+#      Then in the UI: Settings → Browser → provider `searxng`,
+#      URL http://searxng:8080 (the in-container service name).
 #
-# SearXNG is reachable only inside the compose network (no published ports).
+# Host-only mode (no UI, worker/relay without the web): set
+# HARNESYS_WEB_ENABLED=false in the environment — the same image then
+# serves the API on 47474 only.
+#
+# SQLite override on the same stack: set STORAGE=sqlite in the environment
+# (the bundled Postgres still starts; it is ignored by the app).
 
 services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: harnesys
+      POSTGRES_USER: harnesys
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?generate POSTGRES_PASSWORD with openssl rand -hex 24}"
+    volumes:
+      - harnesys-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harnesys -d harnesys"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   app:
     image: ghcr.io/harnesys/harnesys:latest
     pull_policy: always
@@ -21,10 +47,18 @@ services:
       OWNER_PASSWORD: ${OWNER_PASSWORD:-}
       OWNER_LOGIN: ${OWNER_LOGIN:-}
       OWNER_NAME: ${OWNER_NAME:-}
+      STORAGE: ${STORAGE:-}
+      DATABASE_URL: "postgres://harnesys:${POSTGRES_PASSWORD:?generate POSTGRES_PASSWORD with openssl rand -hex 24}@postgres:5432/harnesys"
     expose:
       - "8080"
       - "47474"
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
+      # Data home on the host, same dir the desktop app uses (~/.harnesys).
+      # Override with the HARNESYS_DATA_DIR env var (set it in the Dokploy
+      # Environment tab or your shell before running compose).
       - ${HARNESYS_DATA_DIR:-~/.harnesys}:/data
     restart: unless-stopped
 
@@ -43,6 +77,8 @@ services:
       retries: 3
       start_period: 15s
     restart: unless-stopped
+    # No app → searxng dependency on purpose: a broken optional SearXNG must
+    # not block the core app from booting. Search degrades until it recovers.
 
 configs:
   searxng-settings:
@@ -51,10 +87,16 @@ configs:
 
       server:
         secret_key: "${SEARXNG_SECRET:-harnesys-local}"
+        # The limiter blocks bot-like clients without cookies — exactly what
+        # the tool-side JSON client looks like.
         limiter: false
         public_instance: false
 
       search:
+        # Without `json` the /search?format=json endpoint answers HTTP 403.
         formats:
           - html
           - json
+
+volumes:
+  harnesys-postgres:
