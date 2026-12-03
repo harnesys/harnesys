@@ -5,6 +5,7 @@ import {
   currentTransactionScope,
   exitTransactionScope,
 } from '../../domain/persistence/transaction-context.ts';
+import type { RunEventCommitPolicy } from '../persistence/run-event-store.capabilities.ts';
 import { requireTransactionScope } from '../persistence/transaction/active-org-transaction.ts';
 import { type RunStoreSession, requireRunTransactionExecutor } from './run-append-context.ts';
 import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
@@ -19,14 +20,12 @@ import type {
 } from './run-events-group-write.ts';
 import { writeSequentialBatch } from './run-events-sequential-batch.ts';
 
-const RUN_EVENT_GROUP_COMMIT_MS = 4;
 const MAX_PENDING_OPS = 512;
 const MAX_PENDING_EVENTS = 8192;
 const MAX_QUEUED_OPS = 4096;
 const MAX_QUEUED_EVENTS = 32768;
 const MAX_BATCH_OPS = 256;
 const MAX_BATCH_EVENTS = 2048;
-const MAX_POSTGRES_FLUSHES = 6;
 
 interface RunEventGroupCommitDeps {
   orgId: string;
@@ -62,10 +61,10 @@ export class RunEventGroupCommit {
   private inFlightFlushes = 0;
   private closed = false;
   private closePromise: Promise<void> | undefined;
-  private readonly postgres: boolean;
+  private readonly policy: RunEventCommitPolicy;
 
   constructor(private readonly deps: RunEventGroupCommitDeps) {
-    this.postgres = deps.session.sqlite === undefined;
+    this.policy = deps.session.runEvents.commit;
   }
 
   enqueue(request: RunEventAppendRequest): void {
@@ -134,7 +133,7 @@ export class RunEventGroupCommit {
     if (this.closed) {
       return;
     }
-    if (this.postgres) {
+    if (this.policy.scheduling.kind === 'immediate') {
       if (this.immediate === undefined) {
         this.immediate = setImmediate(() => {
           this.immediate = undefined;
@@ -149,7 +148,7 @@ export class RunEventGroupCommit {
     this.timer = setTimeout(() => {
       this.timer = undefined;
       exitTransactionScope(() => this.startFlushes());
-    }, RUN_EVENT_GROUP_COMMIT_MS);
+    }, this.policy.scheduling.delayMs);
   }
 
   private clearTimer(): void {
@@ -172,7 +171,7 @@ export class RunEventGroupCommit {
   }
 
   private startFlushes(): void {
-    const maxFlushes = this.postgres ? MAX_POSTGRES_FLUSHES : 1;
+    const maxFlushes = this.policy.maxConcurrentFlushes;
     while (this.inFlightFlushes < maxFlushes) {
       if (!this.startFlush()) {
         return;
@@ -211,7 +210,7 @@ export class RunEventGroupCommit {
           this.inFlight.delete(promise);
         }
         if (!this.closed && this.queue.length > 0) {
-          if (this.postgres) {
+          if (this.policy.scheduling.kind === 'immediate') {
             exitTransactionScope(() => this.startFlushes());
           } else {
             this.schedule();
@@ -223,7 +222,7 @@ export class RunEventGroupCommit {
   }
 
   private select(): BatchSelection {
-    if (!this.postgres) {
+    if (!this.policy.batchWrites) {
       const entries = this.queue.splice(0, this.queue.length);
       let events = 0;
       for (const entry of entries) {
@@ -265,7 +264,7 @@ export class RunEventGroupCommit {
   }
 
   private async writeBatch(batch: QueuedAppend[]): Promise<Map<RunEventAppendOp, OpOutcome>> {
-    if (!this.postgres) {
+    if (!this.policy.batchWrites) {
       return exitTransactionScope(() =>
         this.deps.transactions.runInTransaction(this.deps.orgId, () => {
           const trx = requireRunTransactionExecutor(this.deps.orgId);

@@ -1,7 +1,8 @@
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
-import type { UsageRunsReport } from '../../domain/usage/usage-port.ts';
-import type { OrgDB } from '../persistence/schema/org-db.ts';
+import type { UsageRunsReport } from '../../../domain/usage/usage-port.ts';
+import type { OrgSession } from '../persistence-provider.ts';
+import type { OrgDB } from '../schema/org-db.ts';
 import { pricingSourceOf } from './usage-report.helpers.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
@@ -9,7 +10,7 @@ type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 export interface RunsReportQuery {
   executor: OrgExecutor;
   orgId: string;
-  dialect: 'sqlite' | 'postgres';
+  session: OrgSession;
   from: string;
   to: string;
   limit: number;
@@ -18,21 +19,21 @@ export interface RunsReportQuery {
 export async function selectRunsReport({
   executor,
   orgId,
-  dialect,
+  session,
   from,
   to,
   limit,
 }: RunsReportQuery): Promise<UsageRunsReport> {
   const agentId =
-    dialect === 'postgres'
+    session.dialect === 'postgres'
       ? sql<string | null>`min(usage.agent_id)`.as('agent_id')
       : sql<string | null>`usage.agent_id`.as('agent_id');
   const modelId =
-    dialect === 'postgres'
+    session.dialect === 'postgres'
       ? sql<string | null>`min(usage.model_id)`.as('model_id')
       : sql<string | null>`usage.model_id`.as('model_id');
   const pricingSource =
-    dialect === 'postgres'
+    session.dialect === 'postgres'
       ? sql<string>`min(usage.pricing_source)`.as('pricing_source')
       : sql<string>`usage.pricing_source`.as('pricing_source');
   const rows = await executor

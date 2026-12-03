@@ -5,7 +5,7 @@ import {
   backgroundReportClientEventId,
   backgroundReportTextOf,
 } from './org-runtime-run-control.ts';
-import type { RunStoreSession } from './run-append-context.ts';
+import type { RunWriteSession } from './run-append-context.ts';
 import { notWorkerClaimedRunKysely } from './worker-claims.ts';
 
 export interface RecoveredRunReport {
@@ -17,7 +17,7 @@ export interface RecoveredRunReport {
 }
 
 export interface RecoverOrphanedRunsDeps {
-  session: RunStoreSession;
+  session: RunWriteSession;
   orgId: string;
   lifecycle: RunLifecycleStore;
   enqueueReport: (input: RecoveredRunReport) => void | Promise<void>;
@@ -54,7 +54,7 @@ export async function recoverOrphanedRuns(deps: RecoverOrphanedRunsDeps): Promis
   return resumed;
 }
 
-async function sweepTerminalSnapshots(session: RunStoreSession, orgId: string): Promise<void> {
+async function sweepTerminalSnapshots(session: RunWriteSession, orgId: string): Promise<void> {
   await session.kysely
     .deleteFrom('run_snapshots')
     .where('org_id', '=', orgId)

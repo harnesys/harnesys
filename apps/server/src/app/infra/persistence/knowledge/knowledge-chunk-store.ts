@@ -1,9 +1,9 @@
 import type { KnowledgeReadResult } from 'harnesys';
 import { sql } from 'kysely';
-import { KnowledgeSourceNotFoundException } from '../../domain/knowledge/knowledge.error.ts';
-import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
-import { encodeEmbedding } from './embedding-vec.ts';
-import type { OrgExecutor } from './knowledge-index-settings.ts';
+import { KnowledgeSourceNotFoundException } from '../../../domain/knowledge/knowledge.error.ts';
+import { encodeEmbedding } from '../../knowledge/embedding-vec.ts';
+import type { OrgExecutor } from '../../knowledge/knowledge-index-settings.ts';
+import type { OrgSession } from '../persistence-provider.ts';
 
 export interface KnowledgeChunkInsertInput {
   id: string;
@@ -75,12 +75,12 @@ export async function deleteChunksForUri(
 
 export async function uriHasEmbeddings(
   executor: OrgExecutor,
-  dialect: StorageMode,
+  session: OrgSession,
   orgId: string,
   sourceId: string,
   uri: string,
 ): Promise<boolean> {
-  if (dialect === 'sqlite') {
+  if (session.dialect === 'sqlite') {
     const row = await executor
       .selectFrom('knowledge_chunks')
       .select('id')
@@ -108,14 +108,14 @@ export async function uriHasEmbeddings(
 
 export async function insertChunks(
   executor: OrgExecutor,
-  dialect: StorageMode,
+  session: OrgSession,
   orgId: string,
   rows: KnowledgeChunkInsertInput[],
 ): Promise<void> {
   if (rows.length === 0) {
     return;
   }
-  if (dialect === 'sqlite') {
+  if (session.dialect === 'sqlite') {
     await executor
       .insertInto('knowledge_chunks')
       .values(
@@ -214,12 +214,12 @@ async function upsertVectors(
 
 export async function countStaleChunks(
   executor: OrgExecutor,
-  dialect: StorageMode,
+  session: OrgSession,
   orgId: string,
   sourceId: string,
   embedRef: string | null,
 ): Promise<number> {
-  if (dialect === 'sqlite') {
+  if (session.dialect === 'sqlite') {
     const base = executor
       .selectFrom('knowledge_chunks')
       .select((expression) => expression.fn.countAll<number>().as('value'))

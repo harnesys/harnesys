@@ -22,6 +22,17 @@ export class ConcurrentOrgTransactionException extends DomainException {
   }
 }
 
+export class DatabaseBusyException extends DomainException {
+  constructor(orgId: string) {
+    super(
+      'DATABASE_BUSY',
+      `Database is busy for org ${orgId}; retry the operation`,
+      { orgId },
+      409,
+    );
+  }
+}
+
 export class TransactionHandleExpiredException extends DomainException {
   constructor(orgId: string) {
     super(

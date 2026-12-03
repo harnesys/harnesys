@@ -7,6 +7,7 @@ import {
   NODE_COMMANDS_TTL_SEC,
 } from '../../domain/fleet/work-claim.constants.ts';
 import { isQueueableCommand, type WorkerCommand } from '../../domain/fleet/worker-command.ts';
+import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -82,7 +83,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
       .select(COMMAND_COLUMNS)
       .where('node_id', '=', nodeId)
       .where('status', '=', 'pending');
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const rows = await query.orderBy('created_at').execute();
     const out: Array<{ id: string; command: WorkerCommand }> = [];
     for (const row of rows) {
@@ -109,7 +110,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
       .where('id', '=', id)
       .where('node_id', '=', nodeId)
       .where('status', '=', 'pending');
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const row = await query.returning(COMMAND_COLUMNS).executeTakeFirst();
     if (row === undefined) {
       return null;
@@ -130,7 +131,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
       .set({ status: 'done' })
       .where('id', '=', id)
       .where('status', '=', 'claimed');
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     await query.execute();
   }
 
@@ -142,7 +143,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
       .set({ status: 'pending', claimed_at: null, claimed_by: null })
       .where('id', '=', id)
       .where('status', '=', 'claimed');
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     await query.execute();
   }
 
@@ -150,7 +151,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
     const session = await this.provider.openOrg(orgId);
     const executor = this.writeExecutor(orgId, session);
     const base = executor.deleteFrom('node_commands').where('id', '=', id);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     await query.execute();
   }
 
@@ -186,7 +187,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
       .deleteFrom('node_commands')
       .where('node_id', '=', nodeId)
       .where('created_at', '<', cutoff);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const dropped = await query.returning('id').execute();
     if (dropped.length > 0) {
       this.log.warn({ nodeId, dropped: dropped.length }, 'dropped expired queued commands');
@@ -204,7 +205,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
       .select(['id', 'created_at'])
       .where('node_id', '=', nodeId)
       .where('status', '=', 'pending');
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const rows = await query.orderBy('created_at').execute();
     if (rows.length < NODE_COMMANDS_MAX_PER_NODE) {
       return;
@@ -218,8 +219,7 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
         excess.map((row) => row.id),
       )
       .where('status', '=', 'pending');
-    const deleteQuery =
-      session.dialect === 'postgres' ? deleteBase.where('org_id', '=', orgId) : deleteBase;
+    const deleteQuery = scopeByOrg(deleteBase, session, orgId);
     const dropped = await deleteQuery.returning('id').execute();
     this.log.warn(
       { nodeId, dropped: dropped.length, limit: NODE_COMMANDS_MAX_PER_NODE },

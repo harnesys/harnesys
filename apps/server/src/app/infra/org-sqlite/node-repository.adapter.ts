@@ -12,6 +12,7 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { assertSqliteStorage } from '../../domain/persistence/storage-mode.ts';
 import { invalidateOrgSqliteCache, kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { NodesTable, OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -73,67 +74,44 @@ export class NodeRepositoryAdapter extends NodeRepository {
   async findById(orgId: string, nodeId: string): Promise<NodeRecord | null> {
     const session = await this.provider.openOrg(orgId);
     const executor = kyselyExecutorFor(orgId, session);
-    const row =
-      session.dialect === 'postgres'
-        ? await executor
-            .selectFrom('nodes')
-            .selectAll()
-            .where('org_id', '=', orgId)
-            .where('id', '=', nodeId)
-            .executeTakeFirst()
-        : await executor
-            .selectFrom('nodes')
-            .selectAll()
-            .where('id', '=', nodeId)
-            .executeTakeFirst();
+    const row = await scopeByOrg(
+      executor.selectFrom('nodes').selectAll().where('id', '=', nodeId),
+      session,
+      orgId,
+    ).executeTakeFirst();
     return row === undefined ? null : mapNode(row);
   }
 
   async findByName(orgId: string, name: string): Promise<NodeRecord | null> {
     const session = await this.provider.openOrg(orgId);
     const executor = kyselyExecutorFor(orgId, session);
-    const row =
-      session.dialect === 'postgres'
-        ? await executor
-            .selectFrom('nodes')
-            .selectAll()
-            .where('org_id', '=', orgId)
-            .where('name', '=', name)
-            .executeTakeFirst()
-        : await executor
-            .selectFrom('nodes')
-            .selectAll()
-            .where('name', '=', name)
-            .executeTakeFirst();
+    const row = await scopeByOrg(
+      executor.selectFrom('nodes').selectAll().where('name', '=', name),
+      session,
+      orgId,
+    ).executeTakeFirst();
     return row === undefined ? null : mapNode(row);
   }
 
   async findByTokenHash(orgId: string, tokenHash: string): Promise<NodeRecord | null> {
     const session = await this.provider.openOrg(orgId);
     const executor = kyselyExecutorFor(orgId, session);
-    const row =
-      session.dialect === 'postgres'
-        ? await executor
-            .selectFrom('nodes')
-            .selectAll()
-            .where('org_id', '=', orgId)
-            .where('token_hash', '=', tokenHash)
-            .executeTakeFirst()
-        : await executor
-            .selectFrom('nodes')
-            .selectAll()
-            .where('token_hash', '=', tokenHash)
-            .executeTakeFirst();
+    const row = await scopeByOrg(
+      executor.selectFrom('nodes').selectAll().where('token_hash', '=', tokenHash),
+      session,
+      orgId,
+    ).executeTakeFirst();
     return row === undefined ? null : mapNode(row);
   }
 
   async list(orgId: string): Promise<NodeRecord[]> {
     const session = await this.provider.openOrg(orgId);
     const executor = kyselyExecutorFor(orgId, session);
-    const rows =
-      session.dialect === 'postgres'
-        ? await executor.selectFrom('nodes').selectAll().where('org_id', '=', orgId).execute()
-        : await executor.selectFrom('nodes').selectAll().execute();
+    const rows = await scopeByOrg(
+      executor.selectFrom('nodes').selectAll(),
+      session,
+      orgId,
+    ).execute();
     return rows.map(mapNode);
   }
 
@@ -169,23 +147,21 @@ export class NodeRepositoryAdapter extends NodeRepository {
     if (patch.dockerAvailable !== undefined) {
       values.docker_available = patch.dockerAvailable;
     }
-    const query = executor.updateTable('nodes').set(values);
-    if (session.dialect === 'postgres') {
-      await query.where('org_id', '=', orgId).where('id', '=', nodeId).execute();
-      return;
-    }
-    await query.where('id', '=', nodeId).execute();
+    await scopeByOrg(
+      executor.updateTable('nodes').set(values).where('id', '=', nodeId),
+      session,
+      orgId,
+    ).execute();
   }
 
   async setStatus(orgId: string, nodeId: string, status: NodeStatus): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.writeExecutor(orgId, session);
-    const query = executor.updateTable('nodes').set({ status });
-    if (session.dialect === 'postgres') {
-      await query.where('org_id', '=', orgId).where('id', '=', nodeId).execute();
-      return;
-    }
-    await query.where('id', '=', nodeId).execute();
+    await scopeByOrg(
+      executor.updateTable('nodes').set({ status }).where('id', '=', nodeId),
+      session,
+      orgId,
+    ).execute();
   }
 
   async updateRoleAndToken(
@@ -195,25 +171,24 @@ export class NodeRepositoryAdapter extends NodeRepository {
   ): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.writeExecutor(orgId, session);
-    const query = executor
-      .updateTable('nodes')
-      .set({ role: patch.role, token_hash: patch.tokenHash });
-    if (session.dialect === 'postgres') {
-      await query.where('org_id', '=', orgId).where('id', '=', nodeId).execute();
-      return;
-    }
-    await query.where('id', '=', nodeId).execute();
+    await scopeByOrg(
+      executor
+        .updateTable('nodes')
+        .set({ role: patch.role, token_hash: patch.tokenHash })
+        .where('id', '=', nodeId),
+      session,
+      orgId,
+    ).execute();
   }
 
   async remove(orgId: string, nodeId: string): Promise<void> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.writeExecutor(orgId, session);
-    const query = executor.deleteFrom('nodes');
-    if (session.dialect === 'postgres') {
-      await query.where('org_id', '=', orgId).where('id', '=', nodeId).execute();
-      return;
-    }
-    await query.where('id', '=', nodeId).execute();
+    await scopeByOrg(
+      executor.deleteFrom('nodes').where('id', '=', nodeId),
+      session,
+      orgId,
+    ).execute();
   }
 
   async readOrgName(orgId: string): Promise<string | null> {

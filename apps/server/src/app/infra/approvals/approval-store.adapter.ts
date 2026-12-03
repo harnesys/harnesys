@@ -16,6 +16,7 @@ import {
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { advisoryLock } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { ApprovalsTable, OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -233,12 +234,7 @@ async function lockRunRequests(
   orgId: string,
   runId: string,
 ): Promise<void> {
-  if (session.dialect !== 'postgres') {
-    return;
-  }
-  await sql`SELECT pg_advisory_xact_lock(hashtext('harnesys_approval'), hashtext(${`${orgId}:${runId}`}))`.execute(
-    executor,
-  );
+  await advisoryLock(executor, session, 'harnesys_approval', `${orgId}:${runId}`);
 }
 
 async function findRow(

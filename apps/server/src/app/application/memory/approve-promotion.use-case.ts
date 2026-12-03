@@ -4,20 +4,12 @@ import { MemoryConflictException } from '../../domain/agent/agent-memory.error.t
 import type { PromotionFactRow } from '../../domain/agent/agent-memory.port.ts';
 import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { DatabaseBusyException } from '../../domain/persistence/transaction.error.ts';
 import { Transactional } from '../../domain/persistence/transactional.decorator.ts';
 import { requireAgent } from '../agents/agent.helpers.ts';
 
-const BUSY_SQLITE_CODES = new Set(['SQLITE_BUSY', 'SQLITE_BUSY_SNAPSHOT', 'SQLITE_LOCKED']);
-
-function isBusySqliteError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('code' in error)) {
-    return false;
-  }
-  return typeof error.code === 'string' && BUSY_SQLITE_CODES.has(error.code);
-}
-
 function mapPromotionWriteError(error: unknown): unknown {
-  return isBusySqliteError(error)
+  return error instanceof DatabaseBusyException
     ? new MemoryConflictException('database busy, retry promotion approval')
     : error;
 }

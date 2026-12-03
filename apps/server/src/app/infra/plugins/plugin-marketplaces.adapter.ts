@@ -9,15 +9,15 @@ import {
   PluginRegistriesPort,
   type PluginRegistryRecord,
 } from '../../domain/plugin/plugin-registries.port.ts';
-import {
-  runMachineTransaction,
-  withMachineExecutor,
-} from '../machine-sqlite/machine-transaction.store.ts';
 import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
 import type {
   PluginCatalogEntriesTable,
   PluginRegistriesTable,
 } from '../persistence/schema/machine-db.ts';
+import {
+  runMachineTransaction,
+  withMachineExecutor,
+} from '../persistence/transaction/machine-transaction.store.ts';
 
 @Injectable()
 export class PluginMarketplacesAdapter extends PluginRegistriesPort {

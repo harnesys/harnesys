@@ -49,8 +49,7 @@ test('the runtime opens its org session through the persistence provider', async
     const session = await openRunStoreSession(provider, ORG_ID);
 
     expect(provider.opened).toEqual([ORG_ID]);
-    expect(session.sqlite).toBe(store.sqlite);
-    expect(session.db).toBe(store.db);
+    expect(session.runEvents.commit.batchWrites).toBe(false);
     expect(session.kysely).toBe(store.kysely);
     expect(session.kyselyReader).toBe(store.kyselyReader);
   } finally {
@@ -69,8 +68,7 @@ test('a postgres provider session opens without sqlite or a legacy db handle', a
   try {
     const session = await openRunStoreSession(provider, ORG_ID);
     expect(session.kysely).toBe(store.kysely);
-    expect(session.sqlite).toBeUndefined();
-    expect(session.db).toBeUndefined();
+    expect(session.runEvents.commit.batchWrites).toBe(true);
   } finally {
     close();
   }

@@ -278,7 +278,7 @@ export class DashboardStoreAdapter extends DashboardStorePort {
           .select('id')
           .where('org_id', '=', orgId)
           .where('id', '=', widgetId),
-        session.dialect,
+        session,
       ).executeTakeFirst();
       await writeWidgetStateRows(executor, orgId, widgetId, state, updatedAt);
     });

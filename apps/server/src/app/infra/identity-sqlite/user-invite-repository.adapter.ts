@@ -6,7 +6,7 @@ import {
 } from '../../domain/identity/user-invite-repository.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { UserInvitesTable } from '../persistence/schema/identity-db.ts';
-import { withIdentityExecutor } from './identity-transaction.store.ts';
+import { withIdentityExecutor } from '../persistence/transaction/identity-transaction.store.ts';
 
 @Injectable()
 export class UserInviteRepositoryAdapter extends UserInviteStore {

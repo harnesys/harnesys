@@ -53,7 +53,7 @@ export class OrgConfigRevisionAdapter extends OrgConfigRevisionPort {
       const now = new Date().toISOString();
       const row = await rowLocked(
         executor.selectFrom('org_config_revisions').selectAll().where('org_id', '=', orgId),
-        session.dialect,
+        session,
       ).executeTakeFirst();
       if (!row) {
         await executor

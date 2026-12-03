@@ -3,7 +3,7 @@ import type { MachineOrgEntry } from '@harnesys/contracts';
 import { sql } from 'kysely';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
-import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
+import { MachinePersistenceProvider } from './persistence-provider.ts';
 
 export interface OrgRegistryReconcileDeps {
   machine: MachinePersistenceProvider;

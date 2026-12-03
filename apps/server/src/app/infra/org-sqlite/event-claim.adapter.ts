@@ -5,6 +5,7 @@ import {
   type EventClaimRecord,
   type GrantEventClaimInput,
 } from '../../domain/fleet/event-claim.port.ts';
+import { conflictColumns } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { EventClaimsTable, OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -26,8 +27,6 @@ export class EventClaimAdapter extends EventClaimPort {
   async grant(input: GrantEventClaimInput): Promise<EventClaimRecord | null> {
     const session = await this.provider.openOrg(input.orgId);
     const now = new Date().toISOString();
-    const conflictColumns =
-      session.dialect === 'postgres' ? (['org_id', 'run_id'] as const) : (['run_id'] as const);
     const row = await this.writeExecutor(input.orgId, session)
       .insertInto('event_claims')
       .values({
@@ -41,7 +40,7 @@ export class EventClaimAdapter extends EventClaimPort {
       })
       .onConflict((conflict) =>
         conflict
-          .columns(conflictColumns)
+          .columns(conflictColumns(session, ['run_id'] as const))
           .doUpdateSet((eb) => ({
             node_id: eb.ref('excluded.node_id'),
             lease_epoch: eb.ref('excluded.lease_epoch'),

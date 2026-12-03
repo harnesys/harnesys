@@ -1,7 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import { OwnerInitStore } from '../../domain/identity/owner-init-store.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
-import { withIdentityExecutor } from './identity-transaction.store.ts';
+import { withIdentityExecutor } from '../persistence/transaction/identity-transaction.store.ts';
 
 const OWNER_SINGLETON = 'owner';
 

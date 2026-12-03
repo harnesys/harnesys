@@ -1,4 +1,3 @@
-import { SQLiteError } from 'bun:sqlite';
 import { Injectable } from '@harnesys/brix';
 import type { CatalogItem, PresetDetail, PresetKind, PresetOrigin } from '@harnesys/contracts';
 import {
@@ -15,8 +14,9 @@ import {
   type PresetSaveInput,
 } from '../../domain/presets/preset-library.port.ts';
 import { toCatalogItem, toPresetDetail } from '../../domain/presets/preset-view.ts';
-import { withMachineExecutor } from '../machine-sqlite/machine-transaction.store.ts';
+import { isConstraintViolation } from '../persistence/db-constraint.ts';
 import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
+import { withMachineExecutor } from '../persistence/transaction/machine-transaction.store.ts';
 import { toPresetRecord, toPresetValues } from './preset-rows.ts';
 
 @Injectable()
@@ -172,7 +172,7 @@ function mapPresetSqliteError(err: unknown): never {
   if (err instanceof PresetConflictException || err instanceof PresetValidationException) {
     throw err;
   }
-  if (err instanceof SQLiteError && err.code?.startsWith('SQLITE_CONSTRAINT')) {
+  if (isConstraintViolation(err)) {
     throw new PresetConflictException('preset id is taken');
   }
   if (err instanceof Error) {

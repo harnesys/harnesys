@@ -1,7 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import { IdentityAudit, type IdentityAuditRow } from '../../domain/identity/identity-audit.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
-import { withIdentityExecutor } from './identity-transaction.store.ts';
+import { withIdentityExecutor } from '../persistence/transaction/identity-transaction.store.ts';
 
 @Injectable()
 export class IdentityAuditAdapter extends IdentityAudit {

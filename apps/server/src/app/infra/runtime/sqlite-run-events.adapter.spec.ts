@@ -13,7 +13,8 @@ import * as schema from '../org-sqlite/schema/index.ts';
 import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
-import { handleOf, transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { runStoreSessionOf } from './run-append-context.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 
 const PARENT_AGENT_ID = 'genie-agent';
@@ -67,7 +68,7 @@ function storeWithDbOf(): { store: SqliteRunEventStore; db: Database; orm: OrgSq
   };
   return {
     store: new SqliteRunEventStore({
-      session: handleOf(session),
+      session: runStoreSessionOf(session),
       orgId: 'org-1',
       transactions: transactionStoreOf(session),
     }),

@@ -13,6 +13,7 @@ import {
   type PermissionRuleWriteInput,
 } from '../../domain/permissions/permission-rule-store.port.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { conflictTargetSql } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -42,10 +43,14 @@ export class PermissionRuleStoreAdapter extends PermissionRuleStorePort {
     const session = await this.provider.openOrg(orgId);
     const id = randomUUID();
     const now = new Date().toISOString();
-    const conflictTarget =
-      session.dialect === 'postgres'
-        ? sql`org_id, kind, pattern, (coalesce(agent_id, '')), (coalesce(action, '')), effect, (coalesce(host_id, ''))`
-        : sql`kind, pattern, coalesce(agent_id, ''), coalesce(action, ''), effect, coalesce(host_id, '')`;
+    const conflictTarget = conflictTargetSql(session, [
+      'kind',
+      'pattern',
+      "coalesce(agent_id, '')",
+      "coalesce(action, '')",
+      'effect',
+      "coalesce(host_id, '')",
+    ]);
     const result = await sql<PermissionRuleRow>`
       insert into permission_rules
         (id, org_id, agent_id, host_id, kind, pattern, action, effect, decided_by, created_at, updated_at)

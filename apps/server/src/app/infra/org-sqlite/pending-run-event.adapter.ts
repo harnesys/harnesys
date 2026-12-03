@@ -4,6 +4,7 @@ import {
   type PendingRunEvent,
   PendingRunEventPort,
 } from '../../domain/fleet/pending-run-event.port.ts';
+import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -92,7 +93,7 @@ export class PendingRunEventAdapter extends PendingRunEventPort {
       .select(EVENT_COLUMNS)
       .where('run_id', '=', runId)
       .where('lease_epoch', '=', leaseEpoch);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const rows = await query.orderBy('seq').execute();
     return (rows as PendingEventRow[]).map(toEvent);
   }
@@ -115,7 +116,7 @@ export class PendingRunEventAdapter extends PendingRunEventPort {
           eb('delivery_expires_at', '<=', nowIso),
         ]),
       );
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const rows = await query.returning(EVENT_COLUMNS).execute();
     return (rows as PendingEventRow[]).map(toEvent);
   }
@@ -133,7 +134,7 @@ export class PendingRunEventAdapter extends PendingRunEventPort {
       .where('run_id', '=', runId)
       .where('lease_epoch', '=', leaseEpoch)
       .where('seq', '<=', lastSeq);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const removed = await query.returning('seq').execute();
     return removed.length;
   }
@@ -143,7 +144,7 @@ export class PendingRunEventAdapter extends PendingRunEventPort {
     const base = kyselyExecutorFor(orgId, session)
       .selectFrom('pending_run_events')
       .select(EVENT_COLUMNS);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const rows = await query.orderBy('run_id').orderBy('lease_epoch').orderBy('seq').execute();
     return (rows as PendingEventRow[]).map(toEvent);
   }
@@ -155,7 +156,7 @@ export class PendingRunEventAdapter extends PendingRunEventPort {
       .deleteFrom('pending_run_events')
       .where('run_id', '=', runId)
       .where('lease_epoch', '=', leaseEpoch);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     await query.execute();
   }
 }

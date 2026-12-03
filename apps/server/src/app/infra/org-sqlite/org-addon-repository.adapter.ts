@@ -5,6 +5,7 @@ import type {
 } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import { canLockRows } from '../persistence/org-sql.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -39,7 +40,7 @@ export class OrgAddonRepositoryAdapter extends OrgAddonRepositoryPort {
 
   override async findForUpdate(orgId: string, addonId: string): Promise<OrgAddonRow | null> {
     const session = await this.provider.openOrg(orgId);
-    const lock = session.dialect === 'postgres' && transactionExecutorOf(orgId) !== undefined;
+    const lock = canLockRows(session) && transactionExecutorOf(orgId) !== undefined;
     return new OrgAddonStore(writeExecutorFor(orgId, session)).findForUpdate(orgId, addonId, lock);
   }
 

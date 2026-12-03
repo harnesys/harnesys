@@ -1,11 +1,15 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
-import { TransactionHandleExpiredException } from '../../../domain/persistence/transaction.error.ts';
+import {
+  DatabaseBusyException,
+  TransactionHandleExpiredException,
+} from '../../../domain/persistence/transaction.error.ts';
 import {
   createTransactionScope,
   currentTransactionScope,
   runInTransactionScope,
 } from '../../../domain/persistence/transaction-context.ts';
+import { isDatabaseBusy } from '../db-constraint.ts';
 import { PersistenceProvider } from '../persistence-provider.ts';
 import {
   acquireOrgMutex,
@@ -91,6 +95,9 @@ export class OrgTransactionStore extends OrgTransactionPort {
     } catch (error) {
       if (aliveAfterBody === false) {
         throw new TransactionHandleExpiredException(orgId);
+      }
+      if (isDatabaseBusy(error)) {
+        throw new DatabaseBusyException(orgId);
       }
       throw error;
     } finally {

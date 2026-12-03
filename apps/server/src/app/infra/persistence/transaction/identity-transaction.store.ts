@@ -1,9 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Injectable } from '@harnesys/brix';
 import type { Kysely, Transaction } from 'kysely';
-import { IdentityTransactionPort } from '../../domain/identity/identity-transaction.port.ts';
-import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { IdentityDB } from '../persistence/schema/identity-db.ts';
+import { IdentityTransactionPort } from '../../../domain/identity/identity-transaction.port.ts';
+import { IdentityPersistenceProvider } from '../persistence-provider.ts';
+import type { IdentityDB } from '../schema/identity-db.ts';
 
 export type IdentityExecutor = Kysely<IdentityDB> | Transaction<IdentityDB>;
 

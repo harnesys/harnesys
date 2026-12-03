@@ -6,6 +6,7 @@ import {
   InviteRepository,
   type IssueInviteRecordInput,
 } from '../../domain/fleet/invite-repository.port.ts';
+import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -59,7 +60,7 @@ export class InviteRepositoryAdapter extends InviteRepository {
       .selectFrom('invites')
       .select(INVITE_COLUMNS)
       .where('code_hash', '=', hashInviteCode(code));
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const row = await query.executeTakeFirst();
     return row ? mapInvite(row) : null;
   }
@@ -75,7 +76,7 @@ export class InviteRepositoryAdapter extends InviteRepository {
       .select(INVITE_COLUMNS)
       .where('used_at', 'is', null)
       .where('expires_at', '>', nowIso);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const rows = await query.orderBy('created_at', 'desc').execute();
     return rows.map(mapInvite);
   }
@@ -98,8 +99,7 @@ export class InviteRepositoryAdapter extends InviteRepository {
       .where('id', '=', inviteId)
       .where('used_at', 'is', null);
     const unexpired = requireUnexpired ? scoped.where('expires_at', '>', usedAt) : scoped;
-    const query =
-      session.dialect === 'postgres' ? unexpired.where('org_id', '=', orgId) : unexpired;
+    const query = scopeByOrg(unexpired, session, orgId);
     const claimed = await query.returning('id').executeTakeFirst();
     return claimed !== undefined;
   }

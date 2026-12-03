@@ -1,12 +1,12 @@
 import type { KnowledgeHit } from 'harnesys';
 import { sql } from 'kysely';
-import type { EmbeddingsPort } from '../../domain/knowledge/embeddings.ts';
-import { KnowledgeValidationException } from '../../domain/knowledge/knowledge.error.ts';
-import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
-import { cosineSimilarity, decodeEmbedding } from './embedding-vec.ts';
-import { buildFtsMatchQuery } from './fts-query.ts';
-import { embedRefOf } from './knowledge-embeddings.ts';
-import type { OrgExecutor } from './knowledge-index-settings.ts';
+import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
+import { KnowledgeValidationException } from '../../../domain/knowledge/knowledge.error.ts';
+import { cosineSimilarity, decodeEmbedding } from '../../knowledge/embedding-vec.ts';
+import { buildFtsMatchQuery } from '../../knowledge/fts-query.ts';
+import { embedRefOf } from '../../knowledge/knowledge-embeddings.ts';
+import type { OrgExecutor } from '../../knowledge/knowledge-index-settings.ts';
+import type { OrgSession } from '../persistence-provider.ts';
 
 interface KnowledgeFtsRow {
   id: string;
@@ -18,7 +18,7 @@ interface KnowledgeFtsRow {
 
 export interface SearchKnowledgeFtsInput {
   executor: OrgExecutor;
-  dialect: StorageMode;
+  session: OrgSession;
   orgId: string;
   sourceId: string;
   query: string;
@@ -30,7 +30,7 @@ export async function searchKnowledgeFts(input: SearchKnowledgeFtsInput): Promis
   if (!match) {
     return [];
   }
-  if (input.dialect === 'sqlite') {
+  if (input.session.dialect === 'sqlite') {
     return searchSqliteFts(input, match);
   }
   return searchPostgresFts(input, match);
@@ -108,7 +108,7 @@ export async function knowledgeQueryVectorOf(
 
 export interface SearchKnowledgeVectorInput {
   executor: OrgExecutor;
-  dialect: StorageMode;
+  session: OrgSession;
   orgId: string;
   sourceId: string;
   limit: number;
@@ -118,7 +118,7 @@ export interface SearchKnowledgeVectorInput {
 export async function searchKnowledgeVector(
   input: SearchKnowledgeVectorInput,
 ): Promise<KnowledgeHit[]> {
-  if (input.dialect === 'sqlite') {
+  if (input.session.dialect === 'sqlite') {
     return searchSqliteVector(input);
   }
   return searchPostgresVector(input);

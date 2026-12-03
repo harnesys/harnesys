@@ -17,6 +17,7 @@ import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.po
 import { validateStatuses } from '../../domain/issue/board-validation.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { lockRow } from '../persistence/org-sql.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
@@ -297,16 +298,14 @@ async function lockBoard(
   orgId: string,
   boardId: string,
 ): Promise<void> {
-  if (session.dialect !== 'postgres') {
-    return;
-  }
-  await executor
-    .selectFrom('issue_boards')
-    .select('id')
-    .where('org_id', '=', orgId)
-    .where('id', '=', boardId)
-    .forUpdate()
-    .executeTakeFirst();
+  await lockRow(
+    executor
+      .selectFrom('issue_boards')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .where('id', '=', boardId),
+    session,
+  ).executeTakeFirst();
 }
 
 function assertValid(statuses: BoardStatus[]): void {

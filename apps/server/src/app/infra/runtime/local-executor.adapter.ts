@@ -167,7 +167,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       recordLoginResult: this.recordLoginResult,
     });
     const engineSnapshotDeps = engineSnapshotDepsOf(this.browserHost);
-    const sqliteDomains = this.persistence.dialect === 'sqlite';
+    const addonDomains = this.persistence.features.addonAutomations;
     const vaultLookup = (key: string) => this.secrets.get(orgId, key);
     const pending = openOrgRuntime({
       orgId,
@@ -219,9 +219,9 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       terminalSessions: this.terminalSessions,
       hostConnections: this.hostConnections,
       sshMaster: this.sshMaster,
-      ...(sqliteDomains ? { triggerInstances: this.triggerInstances } : {}),
+      ...(addonDomains ? { triggerInstances: this.triggerInstances } : {}),
       triggerScripts: this.triggerScripts,
-      ...(sqliteDomains ? { automations: this.automations } : {}),
+      ...(addonDomains ? { automations: this.automations } : {}),
       knowledge: {
         search: this.knowledgeSearch,
         store: this.knowledgeStore,

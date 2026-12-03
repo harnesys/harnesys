@@ -28,7 +28,7 @@ import {
 } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
-import type { SqliteRunStoreSession } from './run-append-context.ts';
+import { runStoreSessionOf } from './run-append-context.ts';
 
 const ORG_ID = 'org-recover';
 const OTHER_ORG_ID = 'org-recover-other';
@@ -56,7 +56,6 @@ function setup() {
   sqlite.exec(CREATE_RUN_EVENTS_SQL);
   const db = drizzle(sqlite, { schema });
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
-  const session: SqliteRunStoreSession = { kysely, kyselyReader: kysely, sqlite, db };
   const orgSession: OrgSession = {
     orgId: ORG_ID,
     dialect: 'sqlite',
@@ -65,6 +64,7 @@ function setup() {
     kysely,
     kyselyReader: kysely,
   };
+  const session = runStoreSessionOf(orgSession);
   const persistence = sessionProvider(new Map([[ORG_ID, orgSession]]));
   const transactions = new OrgTransactionStore(persistence, new RecordingLogger());
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());

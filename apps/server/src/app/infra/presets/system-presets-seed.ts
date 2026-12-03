@@ -11,12 +11,12 @@ import {
 import { z } from 'zod';
 import { bundledAssetsRoot, bundledPresetsPath, PRESET_ID_RE } from '../../../const.ts';
 import type { PresetRecord } from '../../domain/presets/preset-library.port.ts';
+import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { PresetsTable } from '../persistence/schema/machine-db.ts';
 import {
   runMachineTransaction,
   withMachineExecutor,
-} from '../machine-sqlite/machine-transaction.store.ts';
-import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { PresetsTable } from '../persistence/schema/machine-db.ts';
+} from '../persistence/transaction/machine-transaction.store.ts';
 import { toPresetRecord, toPresetValues } from './preset-rows.ts';
 
 const SYSTEM_OWNER = 'harnesys';

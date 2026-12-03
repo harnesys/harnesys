@@ -11,6 +11,7 @@ import type {
 import { isActiveWorktreeState } from '../../domain/source/repository-worktree.ts';
 import { WorktreeBranchInUseException } from '../../domain/source/source.error.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { conflictColumns } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -141,7 +142,7 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
         .insertInto('repository_worktrees')
         .values(values)
         .onConflict((conflict) =>
-          conflict.columns(session.dialect === 'postgres' ? ['org_id', 'id'] : ['id']).doUpdateSet({
+          conflict.columns(conflictColumns(session, ['id'] as const)).doUpdateSet({
             source_id: values.source_id,
             host_id: values.host_id,
             branch: values.branch,

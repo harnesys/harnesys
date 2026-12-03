@@ -5,12 +5,12 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import { sqliteClient } from '../knowledge/sqlite-client.ts';
 import { clearPostgresOrg, readOrgArtifact } from '../org-snapshot/org-artifact-reader.ts';
 import { writeOrgArtifact } from '../org-snapshot/org-artifact-writer.ts';
-import { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
-import { teardownOrgSqlite, withOrgSqlite } from './org-sqlite-session.ts';
+import { teardownOrgSqlite, withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { PersistenceProvider } from './persistence-provider.ts';
+import { sqliteClient } from './sqlite/sqlite-client.ts';
+import { transactionExecutorOf } from './transaction/active-org-transaction.ts';
 
 @Injectable()
 export class OrgDbAdapter extends OrgDbPort {

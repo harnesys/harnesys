@@ -18,7 +18,7 @@ import { transactionExecutorOf } from '../persistence/transaction/active-org-tra
 import {
   isThreadBusyError,
   type RunEventAppendWithinTx,
-  type RunStoreSession,
+  type RunWriteSession,
   requireRunTransactionExecutor,
 } from './run-append-context.ts';
 import { clientEventIdOf } from './run-events-append.ts';
@@ -35,7 +35,7 @@ export const DEFAULT_LIST_LIMIT = 50;
 export const DEFAULT_STALE_RUN_GRACE_MS = 60_000;
 
 export interface RunLifecycleStoreDeps {
-  session: RunStoreSession;
+  session: RunWriteSession;
   orgId: string;
   transactions: OrgTransactionPort;
   appendWithinTx: RunEventAppendWithinTx;

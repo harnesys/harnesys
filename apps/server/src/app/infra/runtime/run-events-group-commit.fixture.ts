@@ -12,11 +12,11 @@ import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import {
-  handleOf,
   RecordingLogger,
   sessionProvider,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { runStoreSessionOf } from './run-append-context.ts';
 import { type RunEventStoreOptions, SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 
 export const ORG_ID = 'org-1';
@@ -75,7 +75,7 @@ export function harnessOf(options?: RunEventStoreOptions): Harness {
     ),
     new RecordingLogger(),
   );
-  const deps = { session: handleOf(session), orgId: ORG_ID, transactions, ...options };
+  const deps = { session: runStoreSessionOf(session), orgId: ORG_ID, transactions, ...options };
   const harness: Harness = {
     store: new SqliteRunEventStore(deps),
     immediate: new ImmediateRunEventStore(deps),

@@ -10,7 +10,10 @@ import {
 } from '../../domain/identity/identity-link.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IdentityLinksTable } from '../persistence/schema/identity-db.ts';
-import { runIdentityTransaction, withIdentityExecutor } from './identity-transaction.store.ts';
+import {
+  runIdentityTransaction,
+  withIdentityExecutor,
+} from '../persistence/transaction/identity-transaction.store.ts';
 
 @Injectable()
 export class IdentityLinkAdapter extends IdentityLinkRepository {

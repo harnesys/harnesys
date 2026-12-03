@@ -10,7 +10,10 @@ import {
 } from '../../domain/identity/user-repository.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { UsersTable } from '../persistence/schema/identity-db.ts';
-import { runIdentityTransaction, withIdentityExecutor } from './identity-transaction.store.ts';
+import {
+  runIdentityTransaction,
+  withIdentityExecutor,
+} from '../persistence/transaction/identity-transaction.store.ts';
 
 @Injectable()
 export class UserRepositoryAdapter extends UserRepository {

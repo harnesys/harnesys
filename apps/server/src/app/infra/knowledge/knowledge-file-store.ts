@@ -1,5 +1,5 @@
 import type { KnowledgeFileStatus, KnowledgeFilesByStatus } from '@harnesys/studio-shared';
-import { deleteChunksForUri } from './knowledge-chunk-store.ts';
+import { deleteChunksForUri } from '../persistence/knowledge/knowledge-chunk-store.ts';
 import type { OrgExecutor } from './knowledge-index-settings.ts';
 import type { KnowledgeFileRecord, UpsertKnowledgeFileInput } from './knowledge-index-types.ts';
 import { truncateMilliseconds } from './knowledge-mtime.ts';

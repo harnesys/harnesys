@@ -57,7 +57,7 @@ export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
           .selectAll()
           .where('org_id', '=', input.orgId)
           .where('source_id', '=', input.sourceId),
-        session.dialect,
+        session,
       ).executeTakeFirst();
       if (existing && existing.expires_at > now && existing.run_id !== input.runId) {
         return { ok: false as const, holder: toRecord(existing) };
