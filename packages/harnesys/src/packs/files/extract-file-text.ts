@@ -222,9 +222,32 @@ function toMarkdownTable(rows: Record<string, unknown>[]): string {
   return lines.join('\n');
 }
 
+function decodeCsvText(buffer: Buffer): string | undefined {
+  try {
+    if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+      return buffer.subarray(3).toString('utf8');
+    }
+    if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+      return buffer.subarray(2).toString('utf16le');
+    }
+    if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
+      const body = Buffer.from(buffer.subarray(2));
+      body.swap16();
+      return body.toString('utf16le');
+    }
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return undefined;
+  }
+}
+
 async function extractCsv(buffer: Buffer): Promise<string> {
   const XLSX = await import('xlsx');
-  const workbook = XLSX.read(buffer, { type: 'buffer' });
+  const text = decodeCsvText(buffer);
+  const workbook =
+    text === undefined
+      ? XLSX.read(buffer, { type: 'buffer' })
+      : XLSX.read(text, { type: 'string' });
   const sheetName = workbook.SheetNames[0];
   if (!sheetName) {
     throw new Error('CSV contains no data.');

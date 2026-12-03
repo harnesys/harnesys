@@ -32,55 +32,50 @@ export function resolveProgressiveTools(
   }
   return { toolNames, deferredPending };
 }
+const DEFERRED_HEADER = 'Deferred tools (schemas via load_tools):';
+
 function deferredCatalogLine(name: string, def: ToolDefinition | undefined): string {
   return `- ${name}: ${def?.description ?? ''}`;
 }
-function clipCatalogLine(line: string, maxChars: number): string {
-  if (line.length <= maxChars) {
-    return line;
-  }
-  const clipped = line.slice(0, Math.max(0, maxChars - 1));
-  const last = clipped.charCodeAt(clipped.length - 1);
-  const safe = last >= 0xd800 && last <= 0xdbff ? clipped.slice(0, -1) : clipped;
-  return `${safe}…`;
-}
 function deferredCatalogLines(
-  deferredPending: string[],
+  deferredPending: readonly string[],
   registry: Map<string, ToolDefinition>,
-  kept: number,
+  described: number,
 ): string[] {
-  const lines = deferredPending.slice(0, kept).map((n) => deferredCatalogLine(n, registry.get(n)));
-  if (deferredPending.length > kept) {
-    lines.push(`+${deferredPending.length - kept} more`);
+  const lines = deferredPending
+    .slice(0, described)
+    .map((n) => deferredCatalogLine(n, registry.get(n)));
+  const namesOnly = deferredPending.slice(described);
+  if (namesOnly.length > 0) {
+    lines.push(`More deferred tools (load_tools by name): ${namesOnly.join(', ')}`);
   }
   return lines;
 }
 function renderDeferredCatalog(
-  deferredPending: string[],
+  deferredPending: readonly string[],
   registry: Map<string, ToolDefinition>,
-  kept: number,
+  described: number,
+  overflow: number,
 ): string {
-  return assembleDeferredCatalog(deferredCatalogLines(deferredPending, registry, kept));
-}
-function assembleDeferredCatalog(lines: string[]): string {
-  return `Deferred tools (schemas via load_tools):\n${lines.join('\n')}`;
+  const lines = deferredCatalogLines(deferredPending, registry, described);
+  if (overflow > 0) {
+    lines.push(
+      `+${overflow} more deferred tools not listed; load_tools with no names lists every deferred tool`,
+    );
+  }
+  return `${DEFERRED_HEADER}\n${lines.join('\n')}`;
 }
 export function formatDeferredCatalog(
   deferredPending: string[],
   registry: Map<string, ToolDefinition>,
 ): string {
-  let kept = Math.min(deferredPending.length, MAX_CATALOG_ENTRIES);
-  let text = renderDeferredCatalog(deferredPending, registry, kept);
-  while (kept > 1 && text.length > MAX_CATALOG_CHARS) {
-    kept -= 1;
-    text = renderDeferredCatalog(deferredPending, registry, kept);
-  }
-  const lone = deferredPending[0];
-  if (kept === 1 && lone !== undefined && text.length > MAX_CATALOG_CHARS) {
-    const line = deferredCatalogLine(lone, registry.get(lone));
-    const lines = deferredCatalogLines(deferredPending, registry, kept);
-    lines[0] = clipCatalogLine(line, MAX_CATALOG_CHARS - (text.length - line.length));
-    text = assembleDeferredCatalog(lines);
+  const listed = deferredPending.slice(0, MAX_CATALOG_ENTRIES);
+  const overflow = deferredPending.length - listed.length;
+  let described = listed.length;
+  let text = renderDeferredCatalog(listed, registry, described, overflow);
+  while (described > 0 && text.length > MAX_CATALOG_CHARS) {
+    described -= 1;
+    text = renderDeferredCatalog(listed, registry, described, overflow);
   }
   return text;
 }

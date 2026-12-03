@@ -24,7 +24,7 @@ A run only sees the subset granted by the agent's `packs` map. This file describ
 ## Exposure: direct, deferred, `load_tools`
 
 - Every tool defaults to `direct`: it appears in the agent's Tools section immediately.
-- `deferred` tools are hidden from the Tools section; a tail note lists them and `load_tools(["name"])` loads the schemas for the rest of the run.
+- `deferred` tools are hidden from the Tools section; a tail note lists every deferred name (full descriptions while they fit) and `load_tools(["name"])` loads the schemas for the rest of the run. Call `load_tools` with no names to list every deferred tool; unknown names return the nearest matches.
 - MCP server tools are created deferred by default (`packages/harnesys/src/application/mcp/create-mcp-tool.ts`), so an agent using MCP must call `load_tools` first.
 - A mode preset's `packs` list marks every pack not in that list as deferred (mode "preload"), and `mode.exposure` can override single tools.
 - `load_tools` is injected by the host only when the run has deferred tools; `load_skill` is injected for skill access. Neither appears in the pack tables below.
