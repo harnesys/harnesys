@@ -1,12 +1,12 @@
 import type { RunEventStore, RunLifecycleStore } from 'harnesys';
 import { createAwaitSignalCheck } from './await-signal-resolvers.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
-import type { RunStoreSession } from './run-append-context.ts';
+import type { RunWriteSession } from './run-append-context.ts';
 import { countWaitingRuns, createWaitTicker, type OrgWaitTicker } from './wait-ticker.ts';
 
 export function createOrgWaitTicker(
   deps: OrgRuntimeDeps,
-  session: RunStoreSession,
+  session: RunWriteSession,
   lifecycle: RunLifecycleStore,
   events: RunEventStore,
   kick: () => void,

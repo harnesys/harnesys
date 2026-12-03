@@ -1,10 +1,9 @@
-import {
-  codedRunError,
-  type PendingSessionEvent,
-  type RunEventAppendSink,
-  type RunEventStore,
-  type SessionEvent,
-  type TruncateThreadResult,
+import type {
+  PendingSessionEvent,
+  RunEventAppendSink,
+  RunEventStore,
+  SessionEvent,
+  TruncateThreadResult,
 } from 'harnesys';
 import type { Kysely, Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
@@ -63,17 +62,7 @@ export class SqliteRunEventStore implements RunEventStore {
     if (known !== undefined) {
       return known;
     }
-    const sqlite = this.deps.session.sqlite;
-    if (sqlite === undefined) {
-      throw codedRunError(
-        'run_event_seq_unavailable',
-        `run ${runId} seq is not loaded for a postgres session`,
-      );
-    }
-    const row = sqlite
-      .query('SELECT last_seq FROM runs WHERE org_id = ? AND run_id = ?')
-      .get(this.deps.orgId, runId) as { last_seq: number } | null;
-    const seq = row?.last_seq ?? 0;
+    const seq = this.deps.session.runEvents.lastSeq(runId);
     this.bump(runId, seq);
     return seq;
   }

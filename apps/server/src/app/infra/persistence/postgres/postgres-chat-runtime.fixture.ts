@@ -32,9 +32,9 @@ import { ModePresetRegistryAdapter } from '../../mode-presets/mode-preset-regist
 import { EventClaimAdapter } from '../../org-sqlite/event-claim.adapter.ts';
 import { NodeRepositoryAdapter } from '../../org-sqlite/node-repository.adapter.ts';
 import { OrgAuditAdapter } from '../../org-sqlite/org-audit.adapter.ts';
-import { OrgDbAdapter } from '../../org-sqlite/org-db.adapter.ts';
 import { RepositoryWorktreeAdapter } from '../../org-sqlite/repository-worktree.adapter.ts';
 import { PermissionRuleStoreAdapter } from '../../permissions/permission-rule-store.adapter.ts';
+import { OrgDbAdapter } from '../../persistence/org-db.adapter.ts';
 import { RecordingLogger } from '../../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../../persistence/transaction/org-transaction.store.ts';
 import { LlmModelAdapter } from '../../provider/llm-model.adapter.ts';

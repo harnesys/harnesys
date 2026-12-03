@@ -9,7 +9,7 @@ import { CREATE_RUNS_SQL } from '../org-sqlite/org-sql-run-org.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
-import type { RunStoreSession } from './run-append-context.ts';
+import { runStoreSessionOf } from './run-append-context.ts';
 
 const ORG_ID = 'org-recovery-relay';
 
@@ -54,7 +54,13 @@ function setup() {
   sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
   sqlite.exec(CREATE_EVENT_CLAIMS_SQL);
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
-  const session: RunStoreSession = { kysely, kyselyReader: kysely, sqlite };
+  const session = runStoreSessionOf({
+    orgId: ORG_ID,
+    dialect: 'sqlite',
+    kysely,
+    kyselyReader: kysely,
+    sqlite,
+  });
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
   const logger = new CapturingLogger();
   const seed = (rec: RunRecord): void => {

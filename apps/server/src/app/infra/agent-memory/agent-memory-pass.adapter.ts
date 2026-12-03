@@ -101,9 +101,10 @@ export class AgentMemoryPassAdapter
 
   async apply(input: ConsolidationApplyInput): Promise<AppliedMemoryFact[]> {
     const vectors = await this.vectorsOf(input.facts);
+    const session = await this.provider.openOrg(input.orgId);
     return this.transactions.runInTransaction(input.orgId, async () => {
       const executor = this.writerOf(input.orgId);
-      const cursor = await lockConsolidationCursor(executor, this.provider.dialect, {
+      const cursor = await lockConsolidationCursor(executor, session, {
         orgId: input.orgId,
         agentName: input.agentName,
         threadId: input.threadId,

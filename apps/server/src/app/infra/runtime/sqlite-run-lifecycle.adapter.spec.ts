@@ -21,6 +21,7 @@ import {
   deferred,
 } from '../persistence/transaction/org-transaction.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { runStoreSessionOf } from './run-append-context.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 
@@ -73,11 +74,16 @@ function harnessOf(options?: HarnessOptions): Harness {
       lastReadAt: AT,
     })
     .run();
-  const store = transactionStoreOf(sessionOfOrg(handle, ORG_ID));
-  const events = new SqliteRunEventStore({ session: handle, orgId: ORG_ID, transactions: store });
+  const session = sessionOfOrg(handle, ORG_ID);
+  const store = transactionStoreOf(session);
+  const events = new SqliteRunEventStore({
+    session: runStoreSessionOf(session),
+    orgId: ORG_ID,
+    transactions: store,
+  });
   const appended: AppendedEvent[] = [];
   const lifecycle = new SqliteRunLifecycleStore({
-    session: handle,
+    session: runStoreSessionOf(session),
     orgId: ORG_ID,
     transactions: store,
     appendWithinTx: (tx, runId, threadId, pending) => {

@@ -10,7 +10,10 @@ import {
 } from '../../domain/identity/session-store.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { ConsumedRefreshesTable, SessionsTable } from '../persistence/schema/identity-db.ts';
-import { runIdentityTransaction, withIdentityExecutor } from './identity-transaction.store.ts';
+import {
+  runIdentityTransaction,
+  withIdentityExecutor,
+} from '../persistence/transaction/identity-transaction.store.ts';
 
 @Injectable()
 export class SessionStoreAdapter extends SessionStore {

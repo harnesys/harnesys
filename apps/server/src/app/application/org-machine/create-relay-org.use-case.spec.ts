@@ -8,8 +8,8 @@ import { HostFsLayoutAdapter } from '../../infra/fs-layout/host-fs-layout.adapte
 import { MachineConfigAdapter } from '../../infra/machine-json/machine-config.adapter.ts';
 import { OrgMachineStoreAdapter } from '../../infra/machine-json/org-machine-store.adapter.ts';
 import { NodeRepositoryAdapter } from '../../infra/org-sqlite/node-repository.adapter.ts';
-import { OrgDbAdapter } from '../../infra/org-sqlite/org-db.adapter.ts';
 import { openOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
+import { OrgDbAdapter } from '../../infra/persistence/org-db.adapter.ts';
 import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../../infra/persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../../infra/persistence/transaction/org-transaction.store.ts';

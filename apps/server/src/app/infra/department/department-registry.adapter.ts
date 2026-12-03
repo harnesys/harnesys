@@ -9,9 +9,8 @@ import type { DepartmentPatch, DepartmentRecord } from '../../domain/department/
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
-import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { DepartmentsTable, OrgDB } from '../persistence/schema/org-db.ts';
@@ -97,7 +96,7 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
       const record = await this.transactions.runInTransaction(orgId, () =>
         this.updateWithin(
           transactionExecutorOf(orgId) ?? session.kysely,
-          session.dialect,
+          session,
           orgId,
           id,
           patch,
@@ -112,7 +111,7 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
 
   private async updateWithin(
     executor: OrgExecutor,
-    dialect: StorageMode,
+    session: OrgSession,
     orgId: string,
     id: string,
     patch: DepartmentPatch,
@@ -123,7 +122,7 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
         .selectAll()
         .where('org_id', '=', orgId)
         .where('id', '=', id),
-      dialect,
+      session,
     ).executeTakeFirst();
     if (existing === undefined) {
       throw new DepartmentNotFoundException(id);
@@ -192,11 +191,7 @@ function mapDepartmentConstraintError(err: unknown): never {
   if (isUniqueViolation(err)) {
     throw new DepartmentConflictException('department name taken in org');
   }
-  if (
-    typeof err === 'object' &&
-    err !== null &&
-    (err as { code?: unknown }).code === 'SQLITE_BUSY'
-  ) {
+  if (isDatabaseBusy(err)) {
     throw new DepartmentConflictException('database busy, retry');
   }
   throw err;

@@ -4,6 +4,7 @@ import { MemoryConflictException } from '../../domain/agent/agent-memory.error.t
 import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { DatabaseBusyException } from '../../domain/persistence/transaction.error.ts';
 import {
   bindOrgTransactions,
   unbindOrgTransactions,
@@ -23,7 +24,7 @@ class FailingTransactionPort extends OrgTransactionPort {
 }
 
 function busyError(): Error {
-  return Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' });
+  return new DatabaseBusyException(ORG_ID);
 }
 
 function useCaseOf(): ApprovePromotionUseCase {

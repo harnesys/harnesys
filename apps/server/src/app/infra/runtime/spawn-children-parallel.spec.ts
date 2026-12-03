@@ -20,6 +20,7 @@ import {
   sessionOfOrg,
   transactionStoreOf,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { runStoreSessionOf } from './run-append-context.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
@@ -128,9 +129,13 @@ function setup(): Harness {
     .run();
   const session = sessionOfOrg(handle, ORG_ID);
   const transactions = transactionStoreOf(session);
-  const events = new SqliteRunEventStore({ session: handle, orgId: ORG_ID, transactions });
+  const events = new SqliteRunEventStore({
+    session: runStoreSessionOf(session),
+    orgId: ORG_ID,
+    transactions,
+  });
   const lifecycle = new SqliteRunLifecycleStore({
-    session: handle,
+    session: runStoreSessionOf(session),
     orgId: ORG_ID,
     transactions,
     appendWithinTx: (tx, runId, threadId, pending) =>

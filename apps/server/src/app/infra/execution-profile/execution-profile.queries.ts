@@ -5,6 +5,7 @@ import {
 } from '../../domain/execution-profile/execution-profile.error.ts';
 import type { ExecutionProfileRecord } from '../../domain/execution-profile/execution-profile.ts';
 import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
+import { scopeByOrg } from '../persistence/org-sql.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import type { ExecutionProfilesTable, OrgDB } from '../persistence/schema/org-db.ts';
 
@@ -124,15 +125,12 @@ export async function validateNodes(
   if (nodeIds.length === 0) {
     return;
   }
-  const rows =
-    session.dialect === 'postgres'
-      ? await executor
-          .selectFrom('nodes')
-          .select('id')
-          .where('org_id', '=', orgId)
-          .where('id', 'in', nodeIds)
-          .execute()
-      : await executor.selectFrom('nodes').select('id').where('id', 'in', nodeIds).execute();
+  const query = scopeByOrg(
+    executor.selectFrom('nodes').select('id').where('id', 'in', nodeIds),
+    session,
+    orgId,
+  );
+  const rows = await query.execute();
   const found = new Set(rows.map((row) => row.id));
   for (const nodeId of nodeIds) {
     if (!found.has(nodeId)) {

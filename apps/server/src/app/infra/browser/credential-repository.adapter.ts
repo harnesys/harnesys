@@ -140,7 +140,7 @@ export class BrowserCredentialRepositoryAdapter extends BrowserCredentialReposit
           .selectAll()
           .where('org_id', '=', orgId)
           .where('id', '=', id),
-        session.dialect,
+        session,
       ).executeTakeFirst();
       if (current === undefined) {
         throw missingRow(id);

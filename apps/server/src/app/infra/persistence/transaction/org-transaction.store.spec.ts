@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import {
   ConcurrentOrgTransactionException,
   CrossOrgTransactionException,
+  DatabaseBusyException,
   TransactionHandleExpiredException,
 } from '../../../domain/persistence/transaction.error.ts';
 import {
@@ -46,6 +47,17 @@ describe('OrgTransactionStore', () => {
 
     expect(result).toBe('committed');
     expect(countInFile(harness.probePath(ORG_A))).toBe(2);
+  });
+
+  test('a busy transaction error maps to the domain conflict contract', async () => {
+    const error = await captureThrown(() =>
+      harness.store.runInTransaction(ORG_A, () => {
+        throw Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' });
+      }),
+    );
+
+    expect(error).toBeInstanceOf(DatabaseBusyException);
+    expectErrorCode(error, 'DATABASE_BUSY');
   });
 
   test('a body that throws across awaits rolls back every write', async () => {

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { SessionEvent } from 'harnesys';
+import { runStoreSessionOf } from '../../runtime/run-append-context.ts';
 import { SqliteRunEventStore } from '../../runtime/sqlite-run-events.adapter.ts';
 import {
   batch,
@@ -161,7 +162,11 @@ describePostgres('Postgres run event batch writes', () => {
     await createRun(node, org, secondThread, secondRun);
     const session = await node.provider.openOrg(org);
     const gated = new GatedTransactions(node.transactions);
-    const store = new SqliteRunEventStore({ session, orgId: org, transactions: gated });
+    const store = new SqliteRunEventStore({
+      session: runStoreSessionOf(session),
+      orgId: org,
+      transactions: gated,
+    });
     try {
       const started = gated.holdNext();
       const first = store.append(firstRun, 1, batch('first') as SessionEvent[]);
@@ -201,7 +206,7 @@ describePostgres('Postgres run event batch writes', () => {
       signal = resolve;
     });
     const store = new SqliteRunEventStore({
-      session,
+      session: runStoreSessionOf(session),
       orgId: org,
       transactions: node.transactions,
       observe: (_tx, runId, _threadId, events) => {

@@ -11,6 +11,8 @@ import { ExecutionProfileAdapter } from '../execution-profile/execution-profile.
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
 import { MachineConfigAdapter } from '../machine-json/machine-config.adapter.ts';
 import { OrgMachineStoreAdapter } from '../machine-json/org-machine-store.adapter.ts';
+import { OrgDbAdapter } from '../persistence/org-db.adapter.ts';
+import { reconcileOrgRegistry } from '../persistence/org-registry.reconciler.ts';
 import { PostgresPersistenceProvider } from '../persistence/postgres/postgres-persistence-provider.ts';
 import {
   DATABASE_URL,
@@ -20,8 +22,6 @@ import {
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { NodeRepositoryAdapter } from './node-repository.adapter.ts';
-import { OrgDbAdapter } from './org-db.adapter.ts';
-import { reconcileOrgRegistry } from './org-registry.reconciler.ts';
 
 const describePostgres = RUN_POSTGRES ? describe : describe.skip;
 

@@ -12,7 +12,7 @@ import { OrgDataPackAdapter } from '../fs-layout/org-data-pack.adapter.ts';
 import { MachineConfigAdapter } from '../machine-json/machine-config.adapter.ts';
 import { OrgMachineStoreAdapter } from '../machine-json/org-machine-store.adapter.ts';
 import { NodeRepositoryAdapter } from '../org-sqlite/node-repository.adapter.ts';
-import { OrgDbAdapter } from '../org-sqlite/org-db.adapter.ts';
+import { OrgDbAdapter } from '../persistence/org-db.adapter.ts';
 
 @Module({
   global: true,

@@ -50,7 +50,7 @@ export class HostJobStoreAdapter extends HostJobStorePort {
           .where('org_id', '=', input.orgId)
           .where('host_id', '=', input.hostId)
           .orderBy('started_at', 'desc'),
-        session.dialect,
+        session,
       ).executeTakeFirst();
       if (latest !== undefined && latest.state === 'running') {
         return { job: toJob(latest), active: true, resumed: false };
@@ -185,7 +185,7 @@ export class HostJobStoreAdapter extends HostJobStorePort {
           .selectAll()
           .where('org_id', '=', orgId)
           .where('id', '=', jobId),
-        session.dialect,
+        session,
       ).executeTakeFirst();
       if (current === undefined) {
         throw new HostJobNotFoundException(jobId);

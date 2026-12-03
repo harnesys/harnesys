@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeLayout } from '../addons/catalog/fake-layout.ts';
-import { OrgDbAdapter } from '../org-sqlite/org-db.adapter.ts';
+import { OrgDbAdapter } from '../persistence/org-db.adapter.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PostgresPersistenceProvider } from '../persistence/postgres/postgres-persistence-provider.ts';
 import {

@@ -8,6 +8,7 @@ import {
 } from '../../domain/secret/secret.error.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { conflictColumns } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -83,23 +84,11 @@ export class SecretStoreAdapter extends SecretStorePort {
       created_at: now,
       updated_at: now,
     };
-    const insert = this.writeExecutor(orgId, session).insertInto('secrets').values(values);
-    if (session.dialect === 'postgres') {
-      await insert
-        .onConflict((conflict) =>
-          conflict.columns(['org_id', 'key']).doUpdateSet({
-            ciphertext: values.ciphertext,
-            iv: values.iv,
-            tag: values.tag,
-            updated_at: now,
-          }),
-        )
-        .execute();
-      return;
-    }
-    await insert
+    await this.writeExecutor(orgId, session)
+      .insertInto('secrets')
+      .values(values)
       .onConflict((conflict) =>
-        conflict.column('key').doUpdateSet({
+        conflict.columns(conflictColumns(session, ['key'] as const)).doUpdateSet({
           ciphertext: values.ciphertext,
           iv: values.iv,
           tag: values.tag,

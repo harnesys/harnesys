@@ -3,6 +3,7 @@ import { type Kysely, type Selectable, type Transaction } from 'kysely';
 import type { ThreadPlanRow } from '../../domain/threads/thread-plan-row.ts';
 import { ThreadPlanStorePort } from '../../domain/threads/thread-plan-store.port.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { conflictColumns } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB, ThreadPlansTable } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -50,30 +51,18 @@ export class ThreadPlanStoreAdapter extends ThreadPlanStorePort {
       created_at: now,
       updated_at: now,
     };
-    const row =
-      session.dialect === 'postgres'
-        ? await executor
-            .insertInto('thread_plans')
-            .values(values)
-            .onConflict((oc) =>
-              oc
-                .columns(['org_id', 'thread_id'])
-                .doUpdateSet({ snapshot_json: snapshotJson, updated_at: now }),
-            )
-            .returningAll()
-            .executeTakeFirst()
-        : await executor
-            .insertInto('thread_plans')
-            .values(values)
-            .onConflict((oc) =>
-              oc.column('thread_id').doUpdateSet({
-                org_id: orgId,
-                snapshot_json: snapshotJson,
-                updated_at: now,
-              }),
-            )
-            .returningAll()
-            .executeTakeFirst();
+    const row = await executor
+      .insertInto('thread_plans')
+      .values(values)
+      .onConflict((oc) =>
+        oc.columns(conflictColumns(session, ['thread_id'] as const)).doUpdateSet({
+          org_id: orgId,
+          snapshot_json: snapshotJson,
+          updated_at: now,
+        }),
+      )
+      .returningAll()
+      .executeTakeFirst();
     if (row === undefined) {
       throw new Error(`thread plan for ${threadId} was not stored`);
     }

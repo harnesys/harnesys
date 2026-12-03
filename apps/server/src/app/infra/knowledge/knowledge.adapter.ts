@@ -28,12 +28,12 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { trace } from '../../libs/trace.ts';
 import { resolveContentRoot as resolveExistingContentRoot } from '../content/content-root.ts';
 import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
+import { knowledgeQueryVectorOf } from '../persistence/knowledge/knowledge-search.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { materializedRootOf } from '../source/source-location.adapter.ts';
 import { modelRefFromSettings } from './knowledge-embeddings.ts';
 import { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import { KnowledgeIndexer } from './knowledge-indexer.ts';
-import { knowledgeQueryVectorOf } from './knowledge-search.ts';
 import { KnowledgeSourceWatch } from './knowledge-source-watch.ts';
 
 interface OrgRuntime {

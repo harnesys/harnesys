@@ -3,6 +3,7 @@ import type { AppConfig } from '../../../../config.schema.ts';
 import { AppConfigSchema } from '../../../../config.schema.ts';
 import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import { EventClaimAdapter } from '../../org-sqlite/event-claim.adapter.ts';
+import { runStoreSessionOf } from '../../runtime/run-append-context.ts';
 import { SqliteRunEventStore } from '../../runtime/sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from '../../runtime/sqlite-run-lifecycle.adapter.ts';
 import { ThreadHistoryPageAdapter } from '../../thread/thread-history-page.adapter.ts';
@@ -80,7 +81,7 @@ export class PostgresRuntimeNode {
       .onConflict((conflict) => conflict.columns(['org_id', 'id']).doNothing())
       .execute();
     const events = new SqliteRunEventStore({
-      session,
+      session: runStoreSessionOf(session),
       orgId,
       transactions: this.transactions,
     });

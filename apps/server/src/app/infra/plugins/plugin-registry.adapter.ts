@@ -220,7 +220,7 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
         .selectAll()
         .where('org_id', '=', orgId)
         .where('name', '=', name),
-      session.dialect,
+      session,
     ).executeTakeFirst();
   }
 

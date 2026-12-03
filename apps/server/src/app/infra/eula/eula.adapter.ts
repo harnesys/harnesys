@@ -1,8 +1,8 @@
 import { Injectable } from '@harnesys/brix';
 import type { EulaConsent } from '@harnesys/contracts';
 import { EulaPort } from '../../domain/eula/eula.port.ts';
-import { withMachineExecutor } from '../machine-sqlite/machine-transaction.store.ts';
 import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
+import { withMachineExecutor } from '../persistence/transaction/machine-transaction.store.ts';
 
 @Injectable()
 export class EulaAdapter extends EulaPort {

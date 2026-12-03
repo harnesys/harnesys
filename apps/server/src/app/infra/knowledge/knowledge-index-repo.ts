@@ -6,8 +6,6 @@ import type {
 import type { KnowledgeHit, KnowledgeReadResult } from 'harnesys';
 import type { UpsertKnowledgeRootInput } from '../../domain/knowledge/knowledge-store.port.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
-import type { OrgSession } from '../persistence/persistence-provider.ts';
-import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import {
   countChunks as countChunkRows,
   countStaleChunks as countStaleChunkRows,
@@ -17,7 +15,14 @@ import {
   type KnowledgeChunkInsertInput,
   readChunk as readChunkRow,
   uriHasEmbeddings as uriHasEmbeddingRows,
-} from './knowledge-chunk-store.ts';
+} from '../persistence/knowledge/knowledge-chunk-store.ts';
+import {
+  type KnowledgeQueryVector,
+  searchKnowledgeFts,
+  searchKnowledgeVector,
+} from '../persistence/knowledge/knowledge-search.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { deleteKnowledgeForSource } from './knowledge-delete.ts';
 import {
   countFilesByStatus as countFileStatuses,
@@ -52,11 +57,6 @@ import {
   listKnowledgeRoots,
   upsertKnowledgeRoot,
 } from './knowledge-root-store.ts';
-import {
-  type KnowledgeQueryVector,
-  searchKnowledgeFts,
-  searchKnowledgeVector,
-} from './knowledge-search.ts';
 
 export class KnowledgeIndexRepo {
   constructor(private readonly session: OrgSession) {}
@@ -147,13 +147,7 @@ export class KnowledgeIndexRepo {
   }
 
   uriHasEmbeddings(sourceId: string, uri: string): Promise<boolean> {
-    return uriHasEmbeddingRows(
-      this.readExecutor(),
-      this.session.dialect,
-      this.orgId,
-      sourceId,
-      uri,
-    );
+    return uriHasEmbeddingRows(this.readExecutor(), this.session, this.orgId, sourceId, uri);
   }
 
   async upsertFile(input: UpsertKnowledgeFileInput): Promise<void> {
@@ -191,23 +185,17 @@ export class KnowledgeIndexRepo {
   }
 
   async insertChunks(rows: KnowledgeChunkInsertInput[]): Promise<void> {
-    await insertChunkRows(this.writeExecutor(), this.session.dialect, this.orgId, rows);
+    await insertChunkRows(this.writeExecutor(), this.session, this.orgId, rows);
   }
 
   countStaleChunks(sourceId: string, embedRef: string | null): Promise<number> {
-    return countStaleChunkRows(
-      this.readExecutor(),
-      this.session.dialect,
-      this.orgId,
-      sourceId,
-      embedRef,
-    );
+    return countStaleChunkRows(this.readExecutor(), this.session, this.orgId, sourceId, embedRef);
   }
 
   searchFts(sourceId: string, query: string, limit: number): Promise<KnowledgeHit[]> {
     return searchKnowledgeFts({
       executor: this.readExecutor(),
-      dialect: this.session.dialect,
+      session: this.session,
       orgId: this.orgId,
       sourceId,
       query,
@@ -222,7 +210,7 @@ export class KnowledgeIndexRepo {
   ): Promise<KnowledgeHit[]> {
     return searchKnowledgeVector({
       executor: this.readExecutor(),
-      dialect: this.session.dialect,
+      session: this.session,
       orgId: this.orgId,
       sourceId,
       limit,

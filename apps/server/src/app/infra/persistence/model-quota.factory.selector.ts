@@ -1,9 +1,9 @@
 import { Injectable } from '@harnesys/brix';
 import type { ModelQuotaPort } from 'harnesys';
 import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
-import { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { SqliteModelQuotaFactory } from './model-quota-factory.adapter.ts';
-import { PostgresModelQuotaFactory } from './postgres-model-quota.factory.adapter.ts';
+import { SqliteModelQuotaFactory } from '../model-quota/model-quota-factory.adapter.ts';
+import { PostgresModelQuotaFactory } from '../model-quota/postgres-model-quota.factory.adapter.ts';
+import { PersistenceProvider } from './persistence-provider.ts';
 
 @Injectable()
 export class ModelQuotaFactorySelector extends ModelQuotaFactoryPort {

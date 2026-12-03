@@ -10,9 +10,8 @@ import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
-import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
@@ -111,7 +110,7 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
       const record = await this.transactions.runInTransaction(orgId, () =>
         this.updateWithin(
           transactionExecutorOf(orgId) ?? session.kysely,
-          session.dialect,
+          session,
           orgId,
           id,
           patch,
@@ -126,7 +125,7 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
 
   private async updateWithin(
     executor: OrgExecutor,
-    dialect: StorageMode,
+    session: OrgSession,
     orgId: string,
     id: string,
     patch: AgentPatch,
@@ -134,7 +133,7 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     const sourceRoots = await sourceRootsOf(executor, orgId);
     const existing = await rowLocked(
       executor.selectFrom('agents').selectAll().where('org_id', '=', orgId).where('id', '=', id),
-      dialect,
+      session,
     ).executeTakeFirst();
     if (existing === undefined) {
       throw new AgentNotFoundException(id);
@@ -247,11 +246,7 @@ function mapAgentConstraintError(err: unknown): never {
   if (isUniqueViolation(err)) {
     throw new AgentConflictException('agent name taken in org');
   }
-  if (
-    typeof err === 'object' &&
-    err !== null &&
-    (err as { code?: unknown }).code === 'SQLITE_BUSY'
-  ) {
+  if (isDatabaseBusy(err)) {
     throw new AgentConflictException('database busy, retry');
   }
   throw err;

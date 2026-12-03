@@ -1,5 +1,5 @@
 import type { Kysely, Selectable, Transaction } from 'kysely';
-import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { MemoryConsolidationsTable, OrgDB } from '../persistence/schema/org-db.ts';
 
@@ -33,7 +33,7 @@ export async function findConsolidationCursor(
 
 export async function lockConsolidationCursor(
   executor: OrgExecutor,
-  mode: StorageMode,
+  session: OrgSession,
   cursor: ConsolidationCursor,
 ): Promise<ConsolidationCursor> {
   await executor
@@ -55,7 +55,7 @@ export async function lockConsolidationCursor(
       .where('org_id', '=', cursor.orgId)
       .where('agent_name', '=', cursor.agentName)
       .where('thread_id', '=', cursor.threadId),
-    mode,
+    session,
   ).executeTakeFirstOrThrow();
   return toCursor(row);
 }

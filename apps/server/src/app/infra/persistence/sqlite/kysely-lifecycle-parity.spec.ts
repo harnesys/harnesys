@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { RUN_NON_TERMINAL, type RunRecord } from 'harnesys';
 import type { RunRow } from '../../org-sqlite/schema/index.ts';
 import * as schema from '../../org-sqlite/schema/index.ts';
+import { runStoreSessionOf } from '../../runtime/run-append-context.ts';
 import { SqliteRunEventStore } from '../../runtime/sqlite-run-events.adapter.ts';
 import {
   DEFAULT_LIST_LIMIT,
@@ -128,12 +129,12 @@ describe('run lifecycle parity', () => {
     insertRunWithDrizzle(fixture, 'run-a', 'thread-a', ORG_ID);
     insertRunWithDrizzle(fixture, 'run-b', 'thread-b', OTHER_ORG_ID);
     const eventsA = new SqliteRunEventStore({
-      session: fixture.handle,
+      session: runStoreSessionOf(sessionOfOrg(fixture.handle, ORG_ID)),
       orgId: ORG_ID,
       transactions: transactionStoreOf(sessionOfOrg(fixture.handle, ORG_ID)),
     });
     const eventsB = new SqliteRunEventStore({
-      session: fixture.handle,
+      session: runStoreSessionOf(sessionOfOrg(fixture.handle, OTHER_ORG_ID)),
       orgId: OTHER_ORG_ID,
       transactions: transactionStoreOf(sessionOfOrg(fixture.handle, OTHER_ORG_ID)),
     });

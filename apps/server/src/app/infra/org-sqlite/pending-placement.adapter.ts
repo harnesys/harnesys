@@ -7,6 +7,7 @@ import {
   type PlacementTriggerKind,
   upsertPendingPlacement,
 } from '../../domain/fleet/pending-placement.ts';
+import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB, PendingPlacementsTable } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -142,7 +143,7 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
     const base = kyselyExecutorFor(orgId, session)
       .selectFrom('pending_placements')
       .select(PLACEMENT_COLUMNS);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const rows = await query.execute();
     return rows.map((row) => toRecord(orgId, row));
   }
@@ -153,7 +154,7 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
       .selectFrom('pending_placements')
       .select(PLACEMENT_COLUMNS)
       .where('profile_id', '=', profileId);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const rows = await query.execute();
     return rows.map((row) => toRecord(orgId, row));
   }
@@ -178,7 +179,7 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
           eb('claim_expires_at', '<=', nowIso),
         ]),
       );
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const claimed = await query.returning('run_id').executeTakeFirst();
     return claimed !== undefined;
   }
@@ -191,7 +192,7 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
       .set({ claimed_by: null, claimed_at: null, claim_expires_at: null })
       .where('run_id', '=', runId)
       .where('claimed_by', '=', owner);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     await query.execute();
   }
 
@@ -202,7 +203,7 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
       .deleteFrom('pending_placements')
       .where('run_id', '=', runId)
       .where('claimed_by', '=', owner);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     const removed = await query.returning('run_id').execute();
     return removed.length > 0;
   }
@@ -211,7 +212,7 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
     const session = await this.provider.openOrg(orgId);
     const executor = this.writeExecutor(orgId, session);
     const base = executor.deleteFrom('pending_placements').where('run_id', '=', runId);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     await query.execute();
   }
 
@@ -236,7 +237,7 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
         last_candidates_json: input.lastCandidatesJson,
       })
       .where('run_id', '=', runId);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     await query.execute();
   }
 
@@ -250,7 +251,7 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
       .selectFrom('pending_placements')
       .select(PLACEMENT_COLUMNS)
       .where('run_id', '=', runId);
-    const query = session.dialect === 'postgres' ? base.where('org_id', '=', orgId) : base;
+    const query = scopeByOrg(base, session, orgId);
     return await query.executeTakeFirst();
   }
 }

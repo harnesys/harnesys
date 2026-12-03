@@ -12,11 +12,11 @@ import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import {
-  handleOf,
   RecordingLogger,
   sessionProvider,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { runStoreSessionOf } from './run-append-context.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 
@@ -81,13 +81,13 @@ function harnessOf(): Harness {
   );
   const probes: Probe[] = [];
   const events = new SqliteRunEventStore({
-    session: handleOf(session),
+    session: runStoreSessionOf(session),
     orgId: ORG_ID,
     transactions,
   });
   const lifecycle = lifecycleOf(transactions, session, ORG_ID, events, probes);
   const otherEvents = new SqliteRunEventStore({
-    session: handleOf(session),
+    session: runStoreSessionOf(session),
     orgId: OTHER_ORG_ID,
     transactions,
   });
@@ -113,7 +113,7 @@ function lifecycleOf(
   probes: Probe[],
 ): SqliteRunLifecycleStore {
   return new SqliteRunLifecycleStore({
-    session: handleOf(session),
+    session: runStoreSessionOf(session),
     orgId,
     transactions,
     appendWithinTx: (executor, runId, threadId, pending) =>

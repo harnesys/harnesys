@@ -24,7 +24,7 @@ import { createCompactionCursorPreparer } from './prepare-compaction-cursors.ts'
 import { cachedTargetOf, type TargetCache } from './prepare-org-target.ts';
 import { prepareUsageEvents } from './prepare-usage-events.ts';
 import { requestRunParkApprovals } from './request-approval-for-park.ts';
-import type { RunStoreSession } from './run-append-context.ts';
+import { type RunStoreSession, runStoreSessionOf } from './run-append-context.ts';
 import { type RunEventAppendListener, SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 import { withWaitGateSignal } from './wait-ticker.ts';
@@ -76,12 +76,7 @@ export async function openRunStoreSession(
   orgId: string,
 ): Promise<RunStoreSession> {
   const session = await provider.openOrg(orgId);
-  return {
-    kysely: session.kysely,
-    kyselyReader: session.kyselyReader,
-    ...(session.sqlite === undefined ? {} : { sqlite: session.sqlite }),
-    ...(session.db === undefined ? {} : { db: session.db }),
-  };
+  return runStoreSessionOf(session);
 }
 
 export function createOrgRunStores(

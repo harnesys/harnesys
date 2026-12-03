@@ -21,13 +21,18 @@ import type {
 } from '../../domain/usage/usage-port.ts';
 import { byMemberOf, clampRunsLimit } from '../../domain/usage/usage-port.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { conflictColumns } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
+import {
+  keyExpressionOf,
+  reportRangeOffset,
+  type UsageGroupBy,
+} from '../persistence/usage/usage-report.helpers.ts';
+import { selectRunsReport } from '../persistence/usage/usage-runs.report.ts';
 import { selectIssuesReport } from './usage-issues.report.ts';
-import { keyExpressionOf, reportRangeOffset, type UsageGroupBy } from './usage-report.helpers.ts';
 import { selectMemberAggregate, selectUsageReportRows } from './usage-report.query.ts';
-import { selectRunsReport } from './usage-runs.report.ts';
 import { selectUsageSummary } from './usage-summary.report.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
@@ -58,7 +63,7 @@ export class UsageAdapter implements UsagePort {
     const offset = reportRangeOffset(request.timezone, from);
     const session = await this.provider.openOrg(orgId);
     const executor = this.readerOf(orgId, session);
-    const keyExpr = keyExpressionOf(groupBy, session.dialect, offset);
+    const keyExpr = keyExpressionOf(groupBy, session, offset);
     const rows = await selectUsageReportRows({
       orgId,
       executor,
@@ -174,7 +179,7 @@ export class UsageAdapter implements UsagePort {
     return await selectRunsReport({
       executor: this.readerOf(orgId, session),
       orgId,
-      dialect: session.dialect,
+      session,
       from,
       to,
       limit,
@@ -218,21 +223,11 @@ export class UsageAdapter implements UsagePort {
       input_per_1m: price.inputPer1M,
       output_per_1m: price.outputPer1M,
     };
-    const insert = this.writeExecutor(orgId, session).insertInto('price_overrides').values(values);
-    if (session.dialect === 'postgres') {
-      await insert
-        .onConflict((conflict) =>
-          conflict.columns(['org_id', 'model_id']).doUpdateSet({
-            input_per_1m: values.input_per_1m,
-            output_per_1m: values.output_per_1m,
-          }),
-        )
-        .execute();
-      return;
-    }
-    await insert
+    await this.writeExecutor(orgId, session)
+      .insertInto('price_overrides')
+      .values(values)
       .onConflict((conflict) =>
-        conflict.column('model_id').doUpdateSet({
+        conflict.columns(conflictColumns(session, ['model_id'] as const)).doUpdateSet({
           input_per_1m: values.input_per_1m,
           output_per_1m: values.output_per_1m,
         }),

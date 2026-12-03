@@ -1,7 +1,8 @@
 import type { RawBuilder } from 'kysely';
 import { sql } from 'kysely';
-import { offsetModifierOf, zoneOffsetMinutes } from '../../domain/usage/daily-budget.ts';
-import type { UsagePricingSource } from '../../domain/usage/usage-port.ts';
+import { offsetModifierOf, zoneOffsetMinutes } from '../../../domain/usage/daily-budget.ts';
+import type { UsagePricingSource } from '../../../domain/usage/usage-port.ts';
+import type { OrgSession } from '../persistence-provider.ts';
 
 export type UsageGroupBy = 'day' | 'hour' | 'minute' | 'agent';
 
@@ -19,13 +20,13 @@ export function reportRangeOffset(timezone: string | undefined, from: string): R
 
 export function keyExpressionOf(
   groupBy: UsageGroupBy,
-  dialect: 'sqlite' | 'postgres',
+  session: OrgSession,
   offset: ReportRangeOffset,
 ): RawBuilder<string | null> {
   if (groupBy === 'agent') {
     return sql<string | null>`usage.agent_id`;
   }
-  if (dialect === 'postgres') {
+  if (session.dialect === 'postgres') {
     const shifted = sql`(usage.ts::timestamptz AT TIME ZONE 'UTC') + make_interval(mins => ${sql.lit(offset.minutes)})`;
     const format = postgresFormatOf(groupBy);
     return sql<string>`to_char(${shifted}, ${sql.lit(format)})`;

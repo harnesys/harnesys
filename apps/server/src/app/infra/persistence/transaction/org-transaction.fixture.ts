@@ -16,7 +16,6 @@ import {
 } from 'kysely';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import type { StorageMode } from '../../../domain/persistence/storage-mode.ts';
-import { sqliteClient } from '../../knowledge/sqlite-client.ts';
 import type { OrgSqliteDb, OrgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 import { invalidateOrgSqliteCache, orgSqliteHandle } from '../../org-sqlite/org-sqlite-session.ts';
 import { configureSqlite } from '../../sqlite/configure-sqlite.ts';
@@ -25,6 +24,7 @@ import { PersistenceProvider } from '../persistence-provider.ts';
 import type { OrgDB } from '../schema/org-db.ts';
 import { BunSqliteDriver } from '../sqlite/bun-sqlite-driver.ts';
 import { RecordingLogger, sessionProvider } from '../sqlite/persistence-session.fixture.ts';
+import { sqliteClient } from '../sqlite/sqlite-client.ts';
 import { SqlitePersistenceProvider } from '../sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from './org-transaction.store.ts';
 

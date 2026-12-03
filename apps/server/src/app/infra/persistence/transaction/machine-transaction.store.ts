@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Kysely, Transaction } from 'kysely';
-import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { MachineDB } from '../persistence/schema/machine-db.ts';
+import { MachinePersistenceProvider } from '../persistence-provider.ts';
+import type { MachineDB } from '../schema/machine-db.ts';
 
 export type MachineExecutor = Kysely<MachineDB> | Transaction<MachineDB>;
 

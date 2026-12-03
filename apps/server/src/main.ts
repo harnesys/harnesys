@@ -12,7 +12,7 @@ import { OrgMachineStore } from './app/domain/machine/org-machine-store.port.ts'
 import { PresetLibraryPort } from './app/domain/presets/preset-library.port.ts';
 import { runCredentialPluginMode } from './app/infra/browser/credential-plugin-mode.ts';
 import { fleetWorkerWebsocket, registerFleetWorkerWs } from './app/infra/fleet-hub/fleet-worker.ws';
-import { reconcileOrgRegistry } from './app/infra/org-sqlite/org-registry.reconciler.ts';
+import { reconcileOrgRegistry } from './app/infra/persistence/org-registry.reconciler.ts';
 import {
   IdentityPersistenceProvider,
   MachinePersistenceProvider,
