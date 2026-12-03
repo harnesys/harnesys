@@ -100,6 +100,21 @@ describe('permission resume matching', () => {
     expect(executed).toBe(0);
   });
 
+  test('matching deny carries the reason to the tool result', async () => {
+    executed = 0;
+    const done = await runSingleToolCall(
+      CALL,
+      ctx({
+        resumePayload: { approved: false, reason: '777' },
+        resumeInterruptId: 'perm/exec-1/0',
+      }),
+      0,
+    );
+    expect(done.result.result).toBe('denied by user: 777');
+    expect(done.result.skipped).toBe(true);
+    expect(executed).toBe(0);
+  });
+
   test('rejected resume answers denied with the note instead of re-asking', async () => {
     executed = 0;
     const done = await runSingleToolCall(

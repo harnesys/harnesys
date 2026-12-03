@@ -167,15 +167,18 @@ export async function applyPermissionGate(input: {
   const approved = resumeApproved(ctx);
   const resumeMatches = permissionResumeMatches(ctx, idx);
   if (resumeMatches && ctx.resumeRejected === true) {
+    const skipped = skippedGateResult(call, ctx);
     ctx.resumePayload = undefined;
-    return skippedGateResult(call, ctx);
+    return skipped;
   }
   if (resumeMatches && approved !== null) {
     const scope = resumeScope(ctx);
-    ctx.resumePayload = undefined;
     if (!approved) {
-      return skippedGateResult(call, ctx);
+      const skipped = skippedGateResult(call, ctx);
+      ctx.resumePayload = undefined;
+      return skipped;
     }
+    ctx.resumePayload = undefined;
     recordGranted(ctx.state, ctx.nodeId, call.id);
     if (operation && scope !== 'once') {
       recordRunOpGrant(ctx.state, operation);
