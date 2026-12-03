@@ -12,6 +12,7 @@ import type {
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { CreateIssueBoardUseCase } from './create-issue-board.use-case.ts';
 import { UpdateIssueBoardUseCase } from './update-issue-board.use-case.ts';
 
@@ -129,12 +130,20 @@ class FakeEvents extends IssueEventsPort {
   }
 }
 
+class ImmediateTransactions extends OrgTransactionPort {
+  async runInTransaction<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
+    return await work();
+  }
+
+  afterCommit(): void {}
+}
+
 function build(): { create: CreateIssueBoardUseCase; update: UpdateIssueBoardUseCase } {
   const boards = new FakeBoards();
   const departments = new FakeDepartments();
   const events = new FakeEvents();
   return {
-    create: new CreateIssueBoardUseCase(boards, departments, events),
+    create: new CreateIssueBoardUseCase(boards, departments, events, new ImmediateTransactions()),
     update: new UpdateIssueBoardUseCase(boards, departments, events),
   };
 }

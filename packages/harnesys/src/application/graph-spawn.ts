@@ -508,11 +508,17 @@ function delegatedAskError(
 ): SpawnResultItem {
   const tool = interrupt?.tool?.name;
   const operation = interrupt?.tool?.operation;
+  const file = interrupt?.tool?.subject?.file;
   const reason = interrupt?.reason ?? 'permission ask';
   const label =
     tool === undefined
       ? reason
       : `${tool}${operation === undefined ? '' : ` (${operation})`} — ${reason}`;
+  const location = file === undefined ? '' : ` on ${file.path} (${file.action})`;
+  const advice =
+    file === undefined
+      ? 'grant permissions upfront via the spawn call'
+      : "the path is outside the child's allowed roots — share that source or folder with the child, or add a file access rule; fs.read alone does not grant it";
   return {
     agentId: target.call.agentId,
     spawnId: target.spawnId,
@@ -520,7 +526,7 @@ function delegatedAskError(
     output: null,
     error: {
       code: 'delegated_ask',
-      message: `background child requested a permission ask: ${label}; grant permissions upfront via the spawn call`,
+      message: `background child requested a permission ask: ${label}${location}; ${advice}`,
     },
     ...(tool !== undefined
       ? {

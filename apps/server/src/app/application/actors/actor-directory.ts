@@ -1,11 +1,17 @@
 import { Injectable, Logger } from '@harnesys/brix';
-import type { ActorKind, ActorRecord, ActorSyncInput } from '../../domain/actor/actor.ts';
+import type { ActorKind, ActorRecord } from '../../domain/actor/actor.ts';
 import { actorKey } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
-import { agentActorInput, changedActorFields, userActorInput } from './actor-sync.targets.ts';
+import { userActorInput } from './actor-sync.targets.ts';
+import {
+  type ActorSyncResult,
+  applyActorSync,
+  departActor,
+  syncAgentActor,
+} from './agent-actor-sync.ts';
 
 export interface ActorReconcileCounts {
   agents: number;
@@ -14,11 +20,6 @@ export interface ActorReconcileCounts {
   updated: number;
   departed: number;
   unchanged: number;
-}
-
-interface ActorApplyOutcome {
-  actor: ActorRecord;
-  outcome: 'created' | 'updated' | 'unchanged';
 }
 
 interface ActorSyncContext {
@@ -51,10 +52,9 @@ export class ActorDirectory {
     };
     for (const agent of await this.agents.list(orgId)) {
       counts.agents += 1;
-      const input = agentActorInput(orgId, agent);
-      const key = actorKey(input.kind, input.refId);
+      const key = actorKey('agent', agent.id);
       seen.add(key);
-      this.count(counts, await this.apply(byKey.get(key), input));
+      this.count(counts, await syncAgentActor(this.actors, orgId, agent, byKey.get(key) ?? null));
     }
     for (const membership of await this.memberships.listByOrg(orgId)) {
       const user = await this.users.findById(membership.userId);
@@ -69,13 +69,13 @@ export class ActorDirectory {
       const input = userActorInput(orgId, user);
       const key = actorKey(input.kind, input.refId);
       seen.add(key);
-      this.count(counts, await this.apply(byKey.get(key), input));
+      this.count(counts, await applyActorSync(this.actors, byKey.get(key) ?? null, input));
     }
     for (const actor of existing) {
       if (seen.has(actorKey(actor.kind, actor.refId))) {
         continue;
       }
-      if (await this.depart(actor)) {
+      if (await departActor(this.actors, actor)) {
         counts.departed += 1;
       } else {
         counts.unchanged += 1;
@@ -90,8 +90,7 @@ export class ActorDirectory {
       await this.departRef(orgId, 'agent', agentId);
       return null;
     }
-    const existing = await this.actors.findByRef(orgId, 'agent', agentId);
-    return (await this.apply(existing ?? undefined, agentActorInput(orgId, agent))).actor;
+    return (await syncAgentActor(this.actors, orgId, agent)).actor;
   }
 
   async ensureUserActor(orgId: string, userId: string): Promise<ActorRecord | null> {
@@ -106,19 +105,7 @@ export class ActorDirectory {
       return null;
     }
     const existing = await this.actors.findByRef(orgId, 'user', userId);
-    return (await this.apply(existing ?? undefined, userActorInput(orgId, user))).actor;
-  }
-
-  async afterAgentWrite(orgId: string, agentId: string): Promise<void> {
-    await this.bestEffort({ orgId, agentId }, async () => {
-      await this.ensureAgentActor(orgId, agentId);
-    });
-  }
-
-  async afterAgentRemoval(orgId: string, agentId: string): Promise<void> {
-    await this.bestEffort({ orgId, agentId }, async () => {
-      await this.departRef(orgId, 'agent', agentId);
-    });
+    return (await applyActorSync(this.actors, existing, userActorInput(orgId, user))).actor;
   }
 
   async afterUserWrite(orgId: string, userId: string): Promise<void> {
@@ -170,39 +157,14 @@ export class ActorDirectory {
     await this.ensureUserActor(orgId, userId);
   }
 
-  private async apply(
-    existing: ActorRecord | undefined,
-    input: ActorSyncInput,
-  ): Promise<ActorApplyOutcome> {
-    if (existing === undefined) {
-      return { actor: await this.actors.create(input), outcome: 'created' };
-    }
-    const patch = changedActorFields(existing, input);
-    if (patch === null) {
-      return { actor: existing, outcome: 'unchanged' };
-    }
-    const actor = await this.actors.update(input.orgId, existing.id, patch);
-    return actor === null
-      ? { actor: existing, outcome: 'unchanged' }
-      : { actor, outcome: 'updated' };
-  }
-
-  private async depart(actor: ActorRecord): Promise<boolean> {
-    if (actor.status === 'departed') {
-      return false;
-    }
-    const updated = await this.actors.update(actor.orgId, actor.id, { status: 'departed' });
-    return updated !== null;
-  }
-
   private async departRef(orgId: string, kind: ActorKind, refId: string): Promise<void> {
     const actor = await this.actors.findByRef(orgId, kind, refId);
     if (actor !== null) {
-      await this.depart(actor);
+      await departActor(this.actors, actor);
     }
   }
 
-  private count(counts: ActorReconcileCounts, applied: ActorApplyOutcome): void {
+  private count(counts: ActorReconcileCounts, applied: ActorSyncResult): void {
     if (applied.outcome === 'created') {
       counts.created += 1;
       return;

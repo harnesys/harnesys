@@ -12,12 +12,15 @@ import type {
   PackRegistration,
   ToolDefinition,
 } from 'harnesys';
+import { departAgentActor, syncAgentActor } from '../../../application/actors/agent-actor-sync.ts';
 import { validateExecutionProfileId } from '../../../application/agents/agent.helpers.ts';
 import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../../domain/execution-profile/execution-profile.port.ts';
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import type { PluginAgentEntry } from '../../../domain/plugin/plugin-runtime.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { toAgentDefinition } from '../agent-definition.mapper.ts';
@@ -31,6 +34,8 @@ export interface OrgAgentsCatalogDeps {
   providers: LlmProviderPort;
   models: LlmModelPort;
   createAgent: (input: AgentCatalogCreateInput, scope: CapabilityScope) => Promise<AgentRecord>;
+  actors?: ActorDirectoryPort;
+  transactions?: OrgTransactionPort;
   plugins?: OrgPluginRuntimeSource;
   modes?: ModePresetRegistryPort;
   profiles?: ExecutionProfilePort;
@@ -101,7 +106,11 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     scope: CapabilityScope,
     input: AgentCatalogCreateInput,
   ): Promise<AgentCatalogCreated> {
-    const created = await this.deps.createAgent(input, scope);
+    const created = await this.writeWithActorSync(scope.orgId, async () => {
+      const row = await this.deps.createAgent(input, scope);
+      await this.syncActor(row);
+      return row;
+    });
     const def = await definitionOf(this.deps, created);
     const packsConfig = Object.fromEntries(
       Object.entries(def.packs ?? {}).filter(
@@ -149,7 +158,11 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       );
     }
     const next = await this.buildPatch(agent, patch, executionProfileId);
-    await this.deps.agents.update(scope.orgId, id, next);
+    await this.writeWithActorSync(scope.orgId, async () => {
+      const row = await this.deps.agents.update(scope.orgId, id, next);
+      const updated = (await this.deps.agents.findById(scope.orgId, id)) ?? row;
+      await this.syncActor(updated);
+    });
   }
 
   private async buildPatch(
@@ -242,8 +255,32 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     if (agent.parentId !== scope.agentId) {
       return { error: 'not your delegate' };
     }
-    await this.deps.agents.delete(scope.orgId, id);
+    await this.writeWithActorSync(scope.orgId, async () => {
+      await this.deps.agents.delete(scope.orgId, id);
+      await this.departActor(scope.orgId, id);
+    });
     return { ok: true };
+  }
+
+  private async syncActor(agent: AgentRecord): Promise<void> {
+    if (this.deps.actors === undefined) {
+      return;
+    }
+    await syncAgentActor(this.deps.actors, agent.orgId, agent);
+  }
+
+  private async departActor(orgId: string, agentId: string): Promise<void> {
+    if (this.deps.actors === undefined) {
+      return;
+    }
+    await departAgentActor(this.deps.actors, orgId, agentId);
+  }
+
+  private async writeWithActorSync<T>(orgId: string, work: () => Promise<T>): Promise<T> {
+    if (this.deps.actors === undefined || this.deps.transactions === undefined) {
+      return await work();
+    }
+    return await this.deps.transactions.runInTransaction(orgId, work);
   }
 
   private async enabledPluginAgents(scope: CapabilityScope): Promise<PluginAgentEntry[]> {

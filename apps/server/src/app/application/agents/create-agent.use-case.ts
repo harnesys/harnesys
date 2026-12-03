@@ -24,6 +24,7 @@ import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-re
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
+import { syncAgentActor } from '../actors/agent-actor-sync.ts';
 import { requireDepartment } from '../departments/department.helpers.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import {
@@ -99,18 +100,12 @@ export class CreateAgentUseCase {
     });
     const created = await this.transactions.runInTransaction(request.orgId, async () => {
       const inserted = await this.agents.insert(record);
-      await this.actorDirectory.afterAgentWrite(request.orgId, inserted.id);
+      const synced = await syncAgentActor(this.actorPort, request.orgId, inserted);
       if (request.body.departmentId) {
-        const actor = await this.actorPort.findByRef(request.orgId, 'agent', inserted.id);
-        if (actor === null) {
-          throw new AgentValidationException(
-            `agent actor for ${inserted.id} was not created; retry`,
-          );
-        }
         await this.memberships.add({
           orgId: request.orgId,
           departmentId: request.body.departmentId,
-          actorId: actor.id,
+          actorId: synced.actor.id,
           role: 'member',
           isPrimary: true,
         });

@@ -31,6 +31,7 @@ import { MachineConfigPort } from '../../../domain/machine/machine-config.port.t
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
 import type { ModelQuotaFactoryPort } from '../../../domain/model-quota/model-quota-factory.port.ts';
 import { PermissionRuleStorePort } from '../../../domain/permissions/permission-rule-store.port.ts';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { PlanEventsPort } from '../../../domain/plan/plan-events.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { isHostWired, orgPackNames } from '../../../domain/runtime/org-pack-list.ts';
@@ -71,6 +72,7 @@ export interface WireOrgPacksDeps {
   threads?: ThreadRepositoryPort;
   threadMembers?: ThreadMemberRepositoryPort;
   actors?: ActorDirectoryPort;
+  transactions?: OrgTransactionPort;
   executor?: LocalExecutorPort;
   events?: RunEventStore;
   deskEvents?: DeskEventsPort;
@@ -154,6 +156,7 @@ export function orgPackInputs(
     threads: deps.threads,
     threadMembers: deps.threadMembers,
     actors: deps.actors,
+    transactions: deps.transactions,
     ...(events !== undefined ? { events } : {}),
     providers: deps.providers,
     models: deps.models,
@@ -234,6 +237,8 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
     providers: deps.providers,
     models: deps.models,
     createAgent,
+    ...(deps.actors !== undefined ? { actors: deps.actors } : {}),
+    ...(deps.transactions !== undefined ? { transactions: deps.transactions } : {}),
     ...(deps.plugins !== undefined ? { plugins: deps.plugins } : {}),
     ...(deps.modes !== undefined ? { modes: deps.modes } : {}),
     ...(deps.profiles !== undefined ? { profiles: deps.profiles } : {}),

@@ -16,7 +16,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { ActorDirectory } from '../actors/actor-directory.ts';
+import { syncAgentActor } from '../actors/agent-actor-sync.ts';
 import { requireDepartment } from '../departments/department.helpers.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import {
@@ -48,7 +48,6 @@ export class UpdateAgentUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
-    private readonly actorDirectory: ActorDirectory,
     private readonly actorPort: ActorDirectoryPort,
     private readonly memberships: DepartmentMembershipService,
     private readonly transactions: OrgTransactionPort,
@@ -75,30 +74,19 @@ export class UpdateAgentUseCase {
     await assignHooksPatch(this.agents, request, agent.mcpServers, patch);
     const updated = await this.transactions.runInTransaction(request.orgId, async () => {
       const row = await this.agents.update(request.orgId, request.agentId, patch);
-      await this.actorDirectory.afterAgentWrite(request.orgId, request.agentId);
-      if (request.body.departmentId !== undefined) {
-        await this.applyPrimaryUnit(request, request.body.departmentId);
+      const current = (await this.agents.findById(request.orgId, request.agentId)) ?? row;
+      const synced = await syncAgentActor(this.actorPort, request.orgId, current);
+      if (request.body.departmentId === undefined) {
+        return current;
       }
-      return (await this.agents.findById(request.orgId, request.agentId)) ?? row;
+      await this.memberships.setPrimary({
+        orgId: request.orgId,
+        actorId: synced.actor.id,
+        departmentId: request.body.departmentId,
+      });
+      return (await this.agents.findById(request.orgId, request.agentId)) ?? current;
     });
     return toAgentPublic(updated, await this.ownerRef(request.orgId, updated));
-  }
-
-  private async applyPrimaryUnit(
-    request: UpdateAgentRequest,
-    departmentId: string | null,
-  ): Promise<void> {
-    const actor = await this.actorPort.findByRef(request.orgId, 'agent', request.agentId);
-    if (actor === null) {
-      throw new AgentValidationException(
-        `agent actor for ${request.agentId} was not created; retry`,
-      );
-    }
-    await this.memberships.setPrimary({
-      orgId: request.orgId,
-      actorId: actor.id,
-      departmentId,
-    });
   }
 
   private async ownerRef(orgId: string, record: AgentRecord): Promise<ActorRef | null> {

@@ -6,7 +6,7 @@ import { OrgTransactionPort } from '../../domain/persistence/org-transaction.por
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { ActorDirectory } from '../actors/actor-directory.ts';
+import { departAgentActor } from '../actors/agent-actor-sync.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import { AssignmentService } from '../issues/assignment.service.ts';
 import { assertAgentWriteAccess, requireAgent } from './agent.helpers.ts';
@@ -24,7 +24,6 @@ export class DeleteAgentUseCase {
     private readonly threads: ThreadRepositoryPort,
     private readonly threadMembers: ThreadMemberRepositoryPort,
     private readonly executor: LocalExecutorPort,
-    private readonly actorDirectory: ActorDirectory,
     private readonly actorPort: ActorDirectoryPort,
     private readonly memberships: DepartmentMembershipService,
     private readonly transactions: OrgTransactionPort,
@@ -79,7 +78,7 @@ export class DeleteAgentUseCase {
         await this.memberships.removeActor(request.orgId, actor.id);
       }
       await this.agents.delete(request.orgId, request.agentId);
-      await this.actorDirectory.afterAgentRemoval(request.orgId, request.agentId);
+      await departAgentActor(this.actorPort, request.orgId, request.agentId);
     });
   }
 

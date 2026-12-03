@@ -159,7 +159,7 @@ export function buildHarness(options?: {
       membershipService,
       transactions,
     ),
-    new CreateIssueBoardUseCase(boards, departments, new FakeEvents()),
+    new CreateIssueBoardUseCase(boards, departments, new FakeEvents(), transactions),
     new SaveBoardRuleUseCase(
       boards,
       new FakeLabels(),

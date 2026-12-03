@@ -207,6 +207,7 @@ function needsInputChildRunner(): ChildRunner {
                       input: { path: 'out.txt' },
                       toolCallId: 'call-1',
                       operation: 'fs.write',
+                      subject: { file: { path: '/work/repo/out.txt', action: 'edit' } },
                     },
                   },
                 },
@@ -309,6 +310,8 @@ describe('background spawn calls', () => {
     expect(reports[0]?.spawnId).toBe('spawn-bg-ask');
     expect(reports[0]?.error?.code).toBe('delegated_ask');
     expect(reports[0]?.error?.message).toContain('write_file (fs.write)');
+    expect(reports[0]?.error?.message).toContain('/work/repo/out.txt');
+    expect(reports[0]?.error?.message).toContain('allowed roots');
     expect(registry.listByThread('session-bg-ask')[0]?.blocked).toEqual([
       { tool: 'write_file', reason: 'fs.write: allow fs.write?' },
     ]);

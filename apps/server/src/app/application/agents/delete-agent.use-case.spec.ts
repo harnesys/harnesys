@@ -47,7 +47,6 @@ function build() {
       }),
       cancel: async () => ({ ok: true }),
     } as never,
-    { afterAgentRemoval: async () => {} } as never,
     actors,
     { removeActor: async () => {} } as never,
     {

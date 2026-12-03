@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { DEFAULT_PERMISSIONS } from '../constants.ts';
-import { childPermissions } from './permissions.ts';
+import { checkPermission, childPermissions } from './permissions.ts';
 
 describe('childPermissions', () => {
   test('a grant cannot lift the default ask gate', () => {
@@ -57,5 +57,39 @@ describe('childPermissions', () => {
 
   test('without a grant or parent the defaults apply', () => {
     expect(childPermissions({})).toEqual(DEFAULT_PERMISSIONS);
+  });
+
+  test('a spawned child whose definition omits fs.read keeps the default allow', () => {
+    const out = childPermissions({
+      childDef: { 'fs.write': 'allow', process: 'allow', network: 'allow', agents: 'allow' },
+      parent: {
+        'fs.write': 'allow',
+        process: 'allow',
+        network: 'allow',
+        mcp: 'allow',
+        agents: 'allow',
+      },
+    });
+    expect(out['fs.read']).toBe('allow');
+    expect(checkPermission(out, ['fs.read'])).toEqual({ allowed: true, gate: 'allow' });
+  });
+
+  test('a spawn grant that omits fs.read keeps the default allow', () => {
+    const out = childPermissions({
+      grant: { 'fs.write': 'allow' },
+      childDef: {},
+      parent: {},
+    });
+    expect(out['fs.read']).toBe('allow');
+    expect(checkPermission(out, ['fs.read'])).toEqual({ allowed: true, gate: 'allow' });
+  });
+
+  test('an explicit fs.read ask or deny still wins over the default', () => {
+    expect(childPermissions({ childDef: { 'fs.read': 'ask' } })['fs.read']).toBe('ask');
+    expect(childPermissions({ childDef: { 'fs.read': 'deny' } })['fs.read']).toBe('deny');
+    expect(childPermissions({ parent: { 'fs.read': 'ask' } })['fs.read']).toBe('ask');
+    expect(
+      childPermissions({ grant: { 'fs.read': 'allow' }, parent: { 'fs.read': 'deny' } })['fs.read'],
+    ).toBe('deny');
   });
 });

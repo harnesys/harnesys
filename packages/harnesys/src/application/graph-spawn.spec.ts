@@ -38,6 +38,17 @@ const PARENT: AgentDefinition = {
   },
 };
 
+const READER: AgentDefinition = {
+  ...CHILD,
+  id: 'reader',
+  permissions: { 'fs.write': 'allow', process: 'allow', network: 'allow', agents: 'allow' },
+};
+
+const READER_AGENTS: AgentsResolve = {
+  resolve: (id) => (id === READER.id ? READER : undefined),
+  list: () => [{ id: READER.id, name: READER.id }],
+};
+
 function snapshot(status: string, state: Record<string, unknown> = {}): Snapshot {
   return {
     sessionId: 'session-1',
@@ -483,6 +494,28 @@ describe('spawn permissions', () => {
     await waitUntil(() => captured.length === 1);
     expect(captured[0]?.permissions?.['fs.write']).toBe('deny');
     expect(captured[0]?.permissions?.['fs.read']).toBe('allow');
+  });
+
+  test('a child def that omits fs.read inherits the default allow', async () => {
+    const { parent } = wiredOpts({
+      permissions: {
+        'fs.write': 'allow',
+        process: 'allow',
+        network: 'allow',
+        mcp: 'allow',
+        agents: 'allow',
+      },
+      agents: READER_AGENTS,
+    });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: { spawns: [{ agentId: READER.id, input: 'task', budget: { maxSteps: 10 } }] },
+    });
+    const captured: GraphOpts[] = [];
+    await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
+    expect(captured[0]?.permissions?.['fs.read']).toBe('allow');
+    expect(captured[0]?.permissions?.['fs.write']).toBe('allow');
   });
 
   test('rejects an invalid gate value in a spawn call', () => {
