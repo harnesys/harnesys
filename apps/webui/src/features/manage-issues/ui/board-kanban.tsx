@@ -1,5 +1,7 @@
+import type { ActorPublic } from '@harnesys/contracts';
 import type { BoardRuleRecord, BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import type { Agent } from '@/entities/agent';
+import type { Department } from '@/entities/department';
 import { sortedStatuses } from '../model/board-columns';
 import { BoardColumn } from './board-column';
 
@@ -9,6 +11,8 @@ export function BoardKanban({
   statuses,
   rules,
   agents,
+  actors,
+  departments,
   orgId,
   hiddenStatuses,
 }: {
@@ -17,6 +21,8 @@ export function BoardKanban({
   statuses: BoardStatus[];
   rules: BoardRuleRecord[];
   agents: Agent[];
+  actors: readonly ActorPublic[];
+  departments: readonly Department[];
   orgId: string;
   hiddenStatuses: string[];
 }) {
@@ -32,6 +38,8 @@ export function BoardKanban({
           rules={rules}
           statuses={statuses}
           agents={agents}
+          actors={actors}
+          departments={departments}
           orgId={orgId}
         />
       ))}

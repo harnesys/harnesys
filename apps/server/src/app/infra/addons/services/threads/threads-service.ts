@@ -1,13 +1,15 @@
 import { Injectable } from '@harnesys/brix';
+import { loadThreadRoster } from '../../../../application/threads/thread-roster.helpers.ts';
+import { ActorDirectoryPort } from '../../../../domain/actor/actor-directory.port.ts';
 import type {
   HostCallContext,
   HostMethodSpec,
   HostServiceModule,
 } from '../../../../domain/addons/host-service.ts';
-import { AgentRegistryPort } from '../../../../domain/agent/agent-registry.port.ts';
-import { ThreadAgentRepositoryPort } from '../../../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../../../domain/thread/thread-member-repository.port.ts';
 import { responderModeOf } from '../../../../domain/thread/thread-policy.ts';
 import { ThreadRepositoryPort } from '../../../../domain/thread/thread-repository.port.ts';
+import { agentMembersOf, personMembersOf } from '../../../../domain/thread/thread-roster.ts';
 import { serviceMethod } from '../method.ts';
 
 /**
@@ -21,8 +23,8 @@ export class ThreadsHostService implements HostServiceModule {
 
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
-    private readonly agents: AgentRegistryPort,
+    private readonly threadMembers: ThreadMemberRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
   ) {
     this.methods = [
       serviceMethod('threads.get', undefined, (ctx, params) => this.get(ctx, params)),
@@ -41,19 +43,26 @@ export class ThreadsHostService implements HostServiceModule {
       responderMode: 'auto' | 'mention';
       autoReplyAgentId: string | null;
       agents: Array<{ id: string; name: string }>;
+      people: Array<{ actorId: string; name: string }>;
     };
   }> {
     const thread = await this.threads.findById(ctx.orgId, params.threadId);
     if (thread === undefined) {
       return {};
     }
-    const memberRows = await this.threadAgents.listByThread(ctx.orgId, thread.id);
-    const agents = await Promise.all(
-      memberRows.map(async (row) => ({
-        id: row.agentId,
-        name: (await this.agents.findById(ctx.orgId, row.agentId))?.name ?? row.agentId,
-      })),
+    const roster = await loadThreadRoster(
+      { members: this.threadMembers, actors: this.actors },
+      ctx.orgId,
+      thread.id,
     );
+    const agents = agentMembersOf(roster).map((member) => ({
+      id: member.agentId,
+      name: member.name,
+    }));
+    const people = personMembersOf(roster).map((member) => ({
+      actorId: member.actorId,
+      name: member.name,
+    }));
     return {
       thread: {
         threadId: thread.id,
@@ -62,6 +71,7 @@ export class ThreadsHostService implements HostServiceModule {
         responderMode: responderModeOf(thread.policy, thread.kind),
         autoReplyAgentId: thread.autoReplyAgentId,
         agents,
+        people,
       },
     };
   }

@@ -1,0 +1,59 @@
+import type { InboxItemKind, InboxStatus } from '@harnesys/contracts';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  inboxInfiniteQuery,
+  inboxQuery,
+  inboxScopeKey,
+  markAllInboxRead,
+  markInboxNotificationRead,
+} from '@/shared/api/inbox';
+import { useOrgId } from '@/shared/config/location';
+import { toast } from '@/shared/ui/toast';
+
+export function useInboxItems(kind: InboxItemKind | undefined, status: InboxStatus) {
+  const orgId = useOrgId() ?? '';
+  return useInfiniteQuery(inboxInfiniteQuery(orgId, { kind, status }));
+}
+
+export function useInboxUnread(orgId: string) {
+  return useQuery(inboxQuery(orgId, { status: 'unread', limit: 1 }));
+}
+
+export function useMarkInboxRead() {
+  const orgId = useOrgId() ?? '';
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (itemId: string) => markInboxNotificationRead(orgId, itemId),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
+    },
+  });
+}
+
+export function useMarkAllInboxRead() {
+  const orgId = useOrgId() ?? '';
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => markAllInboxRead(orgId),
+    onSuccess: (response) => {
+      toast.add({
+        title: response.updated === 0 ? 'Nothing to mark' : 'Inbox updated',
+        description:
+          response.updated === 0
+            ? 'Personal notifications were already read.'
+            : `Marked ${response.updated} ${response.updated === 1 ? 'notification' : 'notifications'} as read.`,
+        type: 'success',
+      });
+    },
+    onError: (error) => {
+      toast.add({
+        title: 'Could not mark notifications read',
+        description: error instanceof Error ? error.message : 'try again',
+        type: 'error',
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
+    },
+  });
+}

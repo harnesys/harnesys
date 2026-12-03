@@ -102,6 +102,15 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0039_memory_reflection',
       '0040_memory_promotions',
       '0041_memory_settings',
+      '0042_actors',
+      '0043_structure',
+      '0044_notifications',
+      '0045_assignments',
+      '0046_escalations',
+      '0047_rule_targets',
+      '0048_threads',
+      '0049_escalation_seed_state',
+      '0050_queue_mentions',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -109,7 +118,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(40);
+    expect(second.rows).toHaveLength(48);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -125,7 +134,8 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'event_claims',
           'org_schema_migrations',
           'org_ticket_keys',
-          'thread_agents',
+          'thread_members',
+          'thread_read_states',
           'source_materializations',
           'thread_log_deletions',
           'thread_message_queue',
@@ -276,7 +286,8 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'source_materializations',
       'source_operation_grants',
       'source_write_leases',
-      'thread_agents',
+      'thread_members',
+      'thread_read_states',
       'thread_log_deletions',
       'thread_message_queue',
       'thread_participants',
@@ -316,7 +327,8 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'thread_message_queue_target_idx',
           'thread_participants_identity_idx',
           'thread_participants_thread_idx',
-          'thread_agents_agent_idx',
+          'thread_members_actor_idx',
+          'threads_dm_key_unique',
           'attachments_thread_idx',
           'thread_plans_thread_idx',
           'thread_plans_org_idx',

@@ -1,20 +1,25 @@
 import { Injectable } from '@harnesys/brix';
-import type { IssueFireTrailEntry, IssuePriority, IssueType } from '@harnesys/contracts';
-import type { Kysely, Transaction, UpdateObject } from 'kysely';
+import type { ActorKind, ActorStatus } from '@harnesys/contracts';
+import type { Kysely, Transaction } from 'kysely';
 import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
 import type { IssueInsert, IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
-import { resolveIssueBranch } from '../../domain/issue/issue-worktree-binding.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssuesTable, OrgDB } from '../persistence/schema/org-db.ts';
+import {
+  type ActorIndexEntry,
+  issuePatchUpdates,
+  parseLabels,
+  toIssue,
+  toRow,
+} from './issue-repository.rows.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type IssueRow = IssuesTable;
-type IssueUpdate = UpdateObject<OrgDB, 'issues'>;
 
 @Injectable()
 export class IssueRepositoryAdapter extends IssueRepositoryPort {
@@ -27,39 +32,50 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
 
   async listByOrg(orgId: string): Promise<IssueRecord[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
+    const executor = this.readExecutor(orgId, session);
+    const rows = await executor
       .selectFrom('issues')
       .selectAll()
       .where('org_id', '=', orgId)
       .execute();
-    return rows.map(toIssue);
+    return await this.mapRows(orgId, rows, executor);
   }
 
   async findById(orgId: string, id: string): Promise<IssueRecord | undefined> {
     const session = await this.provider.openOrg(orgId);
-    const row = await this.readExecutor(orgId, session)
+    const executor = this.readExecutor(orgId, session);
+    const row = await executor
       .selectFrom('issues')
       .selectAll()
       .where('org_id', '=', orgId)
       .where('id', '=', id)
       .executeTakeFirst();
-    return row === undefined ? undefined : toIssue(row);
+    if (row === undefined) {
+      return undefined;
+    }
+    const [issue] = await this.mapRows(orgId, [row], executor);
+    if (issue === undefined) {
+      throw new Error('issue was not read back');
+    }
+    return issue;
   }
 
   async listChildren(orgId: string, parentIssueId: string): Promise<IssueRecord[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
+    const executor = this.readExecutor(orgId, session);
+    const rows = await executor
       .selectFrom('issues')
       .selectAll()
       .where('org_id', '=', orgId)
       .where('parent_issue_id', '=', parentIssueId)
       .execute();
-    return rows.map(toIssue);
+    return await this.mapRows(orgId, rows, executor);
   }
 
   async insert(rec: IssueInsert): Promise<IssueRecord> {
     const session = await this.provider.openOrg(rec.orgId);
-    const row = await this.writeExecutor(rec.orgId, session)
+    const executor = this.writeExecutor(rec.orgId, session);
+    const row = await executor
       .insertInto('issues')
       .values(toRow(rec))
       .returningAll()
@@ -67,12 +83,17 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
     if (row === undefined) {
       throw new Error(`issue ${rec.id} was not stored`);
     }
-    return toIssue(row);
+    const [issue] = await this.mapRows(rec.orgId, [row], executor);
+    if (issue === undefined) {
+      throw new Error('issue was not read back');
+    }
+    return issue;
   }
 
   async update(orgId: string, id: string, patch: IssuePatch): Promise<IssueRecord> {
     const session = await this.provider.openOrg(orgId);
-    const row = await this.writeExecutor(orgId, session)
+    const executor = this.writeExecutor(orgId, session);
+    const row = await executor
       .updateTable('issues')
       .set(issuePatchUpdates(patch))
       .where('org_id', '=', orgId)
@@ -82,7 +103,11 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
     if (row === undefined) {
       throw new IssueNotFoundException(id);
     }
-    return toIssue(row);
+    const [issue] = await this.mapRows(orgId, [row], executor);
+    if (issue === undefined) {
+      throw new Error('issue was not read back');
+    }
+    return issue;
   }
 
   async delete(orgId: string, id: string): Promise<void> {
@@ -125,176 +150,43 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return writeExecutorFor(orgId, session);
   }
-}
 
-export function parseLabels(raw: string): string[] {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return [];
+  private async mapRows(
+    orgId: string,
+    rows: readonly IssueRow[],
+    executor: OrgExecutor,
+  ): Promise<IssueRecord[]> {
+    const actorIds = new Set<string>();
+    for (const row of rows) {
+      for (const id of [row.assignee_actor_id, row.assigned_by_actor_id, row.created_by_actor_id]) {
+        if (id !== null) {
+          actorIds.add(id);
+        }
+      }
     }
-    return parsed.filter((item): item is string => typeof item === 'string');
-  } catch {
-    return [];
-  }
-}
-
-export function parseFireTrail(raw: string): IssueFireTrailEntry[] {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return [];
+    const actors = new Map<string, ActorIndexEntry>();
+    if (actorIds.size > 0) {
+      const actorRows = await executor
+        .selectFrom('actors')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('id', 'in', [...actorIds])
+        .execute();
+      for (const actor of actorRows) {
+        actors.set(actor.id, {
+          ref: {
+            id: actor.id,
+            kind: actor.kind as ActorKind,
+            displayName: actor.display_name,
+            handle: actor.handle,
+            avatar: actor.avatar,
+            color: actor.color,
+            status: actor.status as ActorStatus,
+          },
+          refId: actor.ref_id,
+        });
+      }
     }
-    return parsed.filter(
-      (item): item is IssueFireTrailEntry =>
-        typeof item === 'object' &&
-        item !== null &&
-        typeof (item as IssueFireTrailEntry).agentId === 'string' &&
-        typeof (item as IssueFireTrailEntry).statusKey === 'string' &&
-        typeof (item as IssueFireTrailEntry).reason === 'string' &&
-        typeof (item as IssueFireTrailEntry).at === 'string',
-    );
-  } catch {
-    return [];
-  }
-}
-
-export function toIssue(row: IssueRow): IssueRecord {
-  return {
-    id: row.id,
-    orgId: row.org_id,
-    boardId: row.board_id,
-    title: row.title,
-    description: row.description,
-    statusKey: row.status_key,
-    priority: row.priority as IssuePriority,
-    type: row.type as IssueType,
-    assigneeAgentId: row.assignee_agent_id,
-    labels: parseLabels(row.labels),
-    parentIssueId: row.parent_issue_id,
-    dueDate: row.due_date,
-    closedAt: row.closed_at,
-    fireTrail: parseFireTrail(row.fire_trail),
-    blockedReason: row.blocked_reason,
-    retryAt: row.retry_at,
-    sourceId: row.source_id ?? null,
-    workspaceSubpath: row.workspace_subpath ?? null,
-    branch: resolveIssueBranch({
-      branch: row.branch,
-      worktreeBaseBranch: row.worktree_base_branch,
-    }),
-    worktreeOnStatus: row.worktree_on_status ?? null,
-    archivedAt: row.archived_at ?? null,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-function toRow(rec: IssueInsert): IssueRow {
-  return {
-    id: rec.id,
-    org_id: rec.orgId,
-    board_id: rec.boardId,
-    title: rec.title,
-    description: rec.description,
-    status_key: rec.statusKey,
-    priority: rec.priority,
-    type: rec.type,
-    assignee_agent_id: rec.assigneeAgentId,
-    labels: JSON.stringify(rec.labels),
-    parent_issue_id: rec.parentIssueId,
-    due_date: rec.dueDate,
-    closed_at: rec.closedAt,
-    fire_trail: JSON.stringify(rec.fireTrail),
-    blocked_reason: rec.blockedReason ?? null,
-    retry_at: rec.retryAt ?? null,
-    source_id: rec.sourceId,
-    workspace_subpath: rec.workspaceSubpath,
-    worktree_base_branch: null,
-    branch: rec.branch,
-    worktree_on_status: rec.worktreeOnStatus,
-    archived_at: rec.archivedAt,
-    created_at: rec.createdAt,
-    updated_at: rec.updatedAt,
-  };
-}
-
-function issuePatchUpdates(patch: IssuePatch): IssueUpdate {
-  const updates: IssueUpdate = {};
-  applyIssueContent(updates, patch);
-  applyIssueLinks(updates, patch);
-  applyIssueFlags(updates, patch);
-  return updates;
-}
-
-function applyIssueContent(updates: IssueUpdate, patch: IssuePatch): void {
-  if (patch.boardId !== undefined) {
-    updates.board_id = patch.boardId;
-  }
-  if (patch.title !== undefined) {
-    updates.title = patch.title;
-  }
-  if (patch.description !== undefined) {
-    updates.description = patch.description;
-  }
-  if (patch.statusKey !== undefined) {
-    updates.status_key = patch.statusKey;
-  }
-  if (patch.priority !== undefined) {
-    updates.priority = patch.priority;
-  }
-  if (patch.type !== undefined) {
-    updates.type = patch.type;
-  }
-  if (patch.labels !== undefined) {
-    updates.labels = JSON.stringify(patch.labels);
-  }
-}
-
-function applyIssueLinks(updates: IssueUpdate, patch: IssuePatch): void {
-  if (patch.assigneeAgentId !== undefined) {
-    updates.assignee_agent_id = patch.assigneeAgentId;
-  }
-  if (patch.parentIssueId !== undefined) {
-    updates.parent_issue_id = patch.parentIssueId;
-  }
-  if (patch.sourceId !== undefined) {
-    updates.source_id = patch.sourceId;
-  }
-  if (patch.workspaceSubpath !== undefined) {
-    updates.workspace_subpath = patch.workspaceSubpath;
-  }
-  if (patch.branch !== undefined) {
-    updates.branch = patch.branch;
-    if (patch.branch === null) {
-      updates.worktree_base_branch = null;
-    }
-  }
-  if (patch.worktreeOnStatus !== undefined) {
-    updates.worktree_on_status = patch.worktreeOnStatus;
-  }
-}
-
-function applyIssueFlags(updates: IssueUpdate, patch: IssuePatch): void {
-  if (patch.dueDate !== undefined) {
-    updates.due_date = patch.dueDate;
-  }
-  if (patch.closedAt !== undefined) {
-    updates.closed_at = patch.closedAt;
-  }
-  if (patch.fireTrail !== undefined) {
-    updates.fire_trail = JSON.stringify(patch.fireTrail);
-  }
-  if (patch.blockedReason !== undefined) {
-    updates.blocked_reason = patch.blockedReason;
-  }
-  if (patch.retryAt !== undefined) {
-    updates.retry_at = patch.retryAt;
-  }
-  if (patch.archivedAt !== undefined) {
-    updates.archived_at = patch.archivedAt;
-  }
-  if (patch.updatedAt !== undefined) {
-    updates.updated_at = patch.updatedAt;
+    return rows.map((row) => toIssue(row, actors));
   }
 }

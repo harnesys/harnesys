@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { JobStateRow } from '../../domain/addons/ports/job-state-repository.port.ts';
 import { JobStateRepositoryPort } from '../../domain/addons/ports/job-state-repository.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
@@ -8,11 +8,15 @@ import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
 export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
+  private readonly log: Logger;
+
   constructor(
     private readonly provider: PersistenceProvider,
     private readonly orgs: OrgMachineStore,
+    @Inject(Logger) logger: Logger,
   ) {
     super();
+    this.log = logger.child('addon-job-state');
   }
 
   override async list(orgId: string, addonId?: string): Promise<JobStateRow[]> {
@@ -23,10 +27,14 @@ export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
   override async listAll(): Promise<JobStateRow[]> {
     const rows: JobStateRow[] = [];
     for (const org of this.orgs.list()) {
-      const session = await this.provider.openOrg(org.orgId);
-      rows.push(
-        ...(await new AddonJobStateStore(readExecutorFor(org.orgId, session)).listAll(org.orgId)),
-      );
+      try {
+        const session = await this.provider.openOrg(org.orgId);
+        rows.push(
+          ...(await new AddonJobStateStore(readExecutorFor(org.orgId, session)).listAll(org.orgId)),
+        );
+      } catch (error) {
+        this.log.warn({ orgId: org.orgId, error }, 'addon job org skipped; org open failed');
+      }
     }
     return rows;
   }

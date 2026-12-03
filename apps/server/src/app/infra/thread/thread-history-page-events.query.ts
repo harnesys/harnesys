@@ -1,6 +1,6 @@
 import { THREAD_HISTORY_RANGE_MAX_EVENTS } from '@harnesys/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
-import { waitingForProfileIdFromEvents } from '../../application/threads/thread.helpers.ts';
+import { waitingForProfileIdFromEvents } from '../../application/threads/thread-waiting-profile.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import type { RunEventAgentRow } from '../runtime/run-event-rows.ts';
 import { rowsToSessionEvents, runEventRowsQuery } from '../runtime/run-event-rows.ts';

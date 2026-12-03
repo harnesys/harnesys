@@ -1,4 +1,8 @@
-import { AddonPermissionViewSchema, IssuePrioritySchema } from '@harnesys/contracts';
+import {
+  AddonPermissionViewSchema,
+  AssigneeKindSchema,
+  IssuePrioritySchema,
+} from '@harnesys/contracts';
 import type { EventDedup } from '@harnesys/sdk';
 import { z } from 'zod';
 import { IssueChangeKindSchema } from '../issue/issue-events.port.ts';
@@ -126,6 +130,8 @@ const issueChangedIssuePayload = z.object({
   statusKey: z.string(),
   priority: IssuePrioritySchema,
   assigneeAgentId: z.string().nullable(),
+  assigneeActorId: z.string().nullable(),
+  assigneeKind: AssigneeKindSchema,
   labels: z.array(z.string()),
   closedAt: z.string().nullable(),
   updatedAt: z.string(),

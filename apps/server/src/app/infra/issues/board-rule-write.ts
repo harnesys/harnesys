@@ -28,6 +28,7 @@ export async function insertRule(
     position: input.position,
     enabled: input.enabled ? 1 : 0,
     created_by_user_id: input.createdByUserId ?? null,
+    created_by_actor_id: input.createdByActorId ?? null,
     created_at: now,
     updated_at: now,
   };
@@ -71,6 +72,7 @@ export async function updateRule(
     position: input.position,
     enabled: input.enabled ? 1 : 0,
     created_by_user_id: input.createdByUserId ?? existing.created_by_user_id,
+    created_by_actor_id: existing.created_by_actor_id ?? input.createdByActorId ?? null,
     updated_at: new Date().toISOString(),
   };
   const row = await executor
@@ -105,6 +107,9 @@ export function boardPatchUpdates(patch: IssueBoardPatch): BoardUpdate {
   }
   if (patch.archivedAt !== undefined) {
     updates.archived_at = patch.archivedAt;
+  }
+  if (patch.departmentId !== undefined) {
+    updates.department_id = patch.departmentId;
   }
   if (patch.updatedAt !== undefined) {
     updates.updated_at = patch.updatedAt;

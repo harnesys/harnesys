@@ -8,6 +8,13 @@ when_to_use: "For issue board workflows: reading the dispatch cycle, wiring colu
 
 Reference for issue boards and board automation rules. All tools below belong to the issues pack.
 
+## Assignee fields
+
+`assigneeActorId` is the canonical assignee. People and agents share one actor id space; `assigneeKind`
+is `user`, `agent` or `none`. `assigneeAgentId` is kept only as a transitional derived field for agent
+assignees and as a deprecated input alias; it is `null` for a person. Read `assignee`/`assigneeKind`
+from outputs and send `assigneeActorId`; do not invent agent ids for people.
+
 ## Dispatch cycle
 
 Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in ascending `position` order (ties by creation time, then id — never by creation order alone):
@@ -15,21 +22,37 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 | Aspect | Behavior |
 |---|---|
 | Trigger | `issue_created`, `status_entered` with a `statusKey`, or `run_settled` (the issue's execution finished or failed) |
-| Conditions | AND of `has_label` / `has_not_label` (labelId), `has_priority` (priority), `has_type` (issueType), `has_open_blockers` (value); all must match |
-| `assign_agent` | When several matching rules assign an agent, the first one by `position` wins (place a specific or guarded rule before a generic fallback); a later matching rule is reported as `assignment-taken` but its other actions still run; rejected on `run_settled` rules (a settled execution must not re-dispatch itself) |
+| Conditions | AND of `has_label` / `has_not_label` (labelId), `has_priority` (priority), `has_type` (issueType), `has_open_blockers` (value), `assignee_kind` (user/agent/none); all must match |
+| `assign` | Assigns `{target: {kind: "actor", actorId} | {kind: "department-lead", departmentId} | {kind: "assignee-department-lead"}}`. When several matching rules assign, the first one by `position` wins; a later matching rule is reported as `assignment-taken` but its other actions still run; rejected on `run_settled` rules. A target that no longer resolves is skipped as `unresolved-target`, `departed-target` or `unsupported-target` and does not consume the assignment. |
 | Winning rule | `fireTrail` entries and the active execution carry only the winning `ruleId`; `issue_get` also returns `launchPreview.ruleId` — the rule that assigns this issue in its current status (null only for an explicit assignee no matching rule assigns). Matched and suppressed competitors are not named there: read `ruleTrace` of `issue_move` for `matchedRuleIds` and `skippedRules` |
 | `wake_agent` | Resume runs of that agent parked on this issue via `wait` with `signal: 'issue:<id>'` |
 | `set_status` | Cascades; cap 5 transitions, repeats blocked within one cascade |
-| `notify_owner` | UI toast to the owner |
+| `notify` | Personal inbox notifications to `targets`: `{targetKind:"actor", actorId}`, `{targetKind:"department-lead"|"department-members", departmentId}`, `{targetKind:"org-role", role:"owner"|"admin"}`, `{targetKind:"assignee"}`, `{targetKind:"assignee-department-lead"}` or `{targetKind:"author"}`. A target that resolves to nobody is skipped with `unresolved-target`, `departed-target` or `unsupported-target`. |
 | `add_label` / `remove_label` | Mutate the issue labels by `labelId` |
 | `unassign` | Clear the assignee |
 | `stop` | Stop evaluating the remaining rules for this fire |
 | Fire condition | A run fires only when the entered status category is `started` |
 | Blockers | Open blockers suppress agent firing on entry to started columns, including an explicit assignee; the move itself is allowed and the result carries `fireSuppressed` naming the open blocker issues |
 | Blocker release | Removing the last open blocker makes the reconciler dispatch the assigned agent on its own — no move and no `issue_nudge` needed; a manual `issue_redispatch` right after then answers `Issue already has an active execution` |
-| Override | Explicit `assigneeAgentId` on the move overrides rules for who is assigned — but that agent still does not fire while open blockers remain; the result carries `fireSuppressed` with the blocker ids/titles and states that no agent was fired |
+| Override | Explicit `assigneeActorId` on the move (or the deprecated `assigneeAgentId` agent alias) overrides rules for who is assigned; a person never starts a run, and an agent still does not fire while open blockers remain; the result carries `fireSuppressed` with the blocker ids/titles |
 | No match | Unassigned + no matching rule = no run |
 | Budget death | When a dispatched run ends on budget exhaustion, the host adds a `Host notice: budget exhaustion.` agent comment to the issue if it still sits in a started column; the card is not moved or re-fired automatically — raise the budget and `issue_nudge`, or move it |
+
+## Escalation
+
+Escalation is level-triggered, not timer-driven: a policy per event (`issue.unassigned`,
+`issue.stalled`, `issue.overdue`) defines steps with an `afterMinutes` offset from the current
+anchor (last activity), a target and a `notify`, `assign` or `set_status` action. Each step fires
+once per anchor; new activity or reassignment re-arms the subject.
+
+`issue_escalate` previews by default and never fires. It returns the winning policy, event,
+anchor, next step, resolved targets and an actionable `reason`. To fire the first pending step,
+pass `fire=true` together with `confirm=true` (or `confirm=true` alone); `fire` without `confirm`
+is refused. Firing uses the same claim path as the scheduled sweep, so it is safe under
+concurrency. When no step is pending, the result is `{ reason, options }` with `fired: false`:
+reassign with `issue_assign` or wait for new activity instead of retrying blindly. `event` is a
+manual override (`issue.unassigned` / `issue.stalled` / `issue.overdue`) and must apply to the
+issue; an inapplicable override is rejected.
 
 ## Worktree binding
 
@@ -46,15 +69,17 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 | `board_delete` | Delete a board (irreversible, pass `confirm=true`) |
 | `board_rule_save` | Create or update a column automation rule |
 | `board_rule_delete` | Delete a rule (irreversible, pass `confirm=true`) |
-| `issue_board_list` | List boards with columns and rules |
-| `issue_create` | Create an issue with labels/assignee |
-| `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons) |
-| `issue_update` | Edit title/description/labels/assignee |
+| `issue_board_list` | List boards with columns, owning unit (`departmentId`) and rules |
+| `issue_create` | Create an issue with labels/assignee; `assigneeActorId` is canonical, `assigneeAgentId` is a deprecated agent alias |
+| `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons); optional `assigneeActorId` or deprecated `assigneeAgentId` override |
+| `issue_update` | Edit title/description/labels/assignee (`assigneeActorId`; `assigneeAgentId` alias) |
+| `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit when replacing an active run |
+| `issue_escalate` | Preview the applicable policy and next step; fires only with `confirm=true` (`fire=true` requires it); a no-pending-step result names the reason and offers reassignment |
 | `issue_archive` | Hide finished issues from the board without deleting them; `archived=false` restores |
 | `issue_nudge` | Nudge the assignee; refuses a guard-blocked card (use `issue_redispatch` to force) |
 | `issue_redispatch` | Retry dispatch on a started-status card without moving it |
-| `issue_get` | Read one issue |
-| `issue_list` | List or filter issues; archived issues need `includeArchived=true` |
+| `issue_get` | Read one issue; `assignee` is `{id, kind, displayName}` and `dispatch` is explicit (`agent`/`human`/`none`) |
+| `issue_list` | List or filter issues by `assigneeActorId`/`assigneeKind`; `assigneeAgentId` is a deprecated alias; archived issues need `includeArchived=true` |
 | `issue_comment` | Add a comment |
 | `issue_dependency` | Manage blockers/dependencies |
 | `issue_attachment_add` | Attach a file |
@@ -89,7 +114,7 @@ single form and the batch form are mutually exclusive in one call. `issue_redisp
 - Create (no `ruleId`): appends at last `position`, `enabled: true`; `trigger` and `actions` are required.
 - Update with `ruleId`: every omitted field keeps its current value (`trigger`, `conditions`, `guards`, `actions`, `name`, `position`, `enabled`), so `ruleId` + `position` alone is a valid reorder.
 - `ruleId` must exist on that board; unknown ids fail instead of creating.
-- Resolve `labelId` via `label_list`; agents and status keys via `issue_board_list`.
+- Resolve `labelId` via `label_list`; actor ids via `org_directory`; status keys via `issue_board_list`.
 
 ## Recipe: dev loop
 
@@ -97,9 +122,9 @@ Stage labels: `dev`, `qa`, `review`.
 
 | Rule | Trigger | Condition | Action |
 |---|---|---|---|
-| Dispatch Coder | `status_entered` (`in_progress`) | `has_label: dev` | `assign_agent` → Coder |
-| Dispatch QA | `status_entered` (`in_review`) | `has_label: qa` | `assign_agent` → QA |
-| Notify owner | `status_entered` (`in_review`) | `has_label: review` | `notify_owner` |
+| Dispatch Coder | `status_entered` (`in_progress`) | `has_label: dev` | `assign` → Coder actor |
+| Dispatch QA | `status_entered` (`in_review`) | `has_label: qa` | `assign` → QA actor |
+| Notify owner | `status_entered` (`in_review`) | `has_label: review` | `notify` → org-role owner |
 
 Flow: create issues with the matching stage label (one `issues` batch) → move them into the work
 column (one `moves` batch) → the rule assigns and the agent fires → move to review for QA.
@@ -149,9 +174,9 @@ the finishing agent calls `signal_fire({ key })`.
 
 | Mistake | Reality |
 |---|---|
-| Rule references a non-existent label or agent | Rule is skipped as dead-ref; warning in the server log |
+| Rule references a non-existent label or agent | Rule is skipped as `dead-ref`; a missing/departed assignment or notification target is skipped as `unresolved-target`/`departed-target` |
 | Expecting a fire on `finished`/`cancelled` columns | Only the `started` category fires |
-| Duplicate `assign_agent` rules on one column | First by `position` wins, later assigns are reported as `assignment-taken` — the winning `ruleId` is recorded on the fireTrail entry and in `ruleTrace` |
+| Duplicate `assign` rules on one column | First by `position` wins, later assigns are reported as `assignment-taken` — the winning `ruleId` is recorded on the fireTrail entry and in `ruleTrace` |
 | Expecting `position` to be fixed at creation | Order is evaluated at fire time: re-saving a rule with a new `position` changes the winner immediately |
 | Re-entering the same status to refire | Engine blocks repeats within one cascade |
 | Editing rules with `board_update` | It edits board fields only; rules go through `board_rule_save` |

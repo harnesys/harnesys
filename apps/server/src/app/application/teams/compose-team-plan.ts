@@ -79,7 +79,10 @@ function toPlanRule(
   roleByKey: Map<string, TeamPresetRole>,
 ): PresetBoardRule {
   for (const action of rule.actions) {
-    if (action.type === 'assign_agent' && !roleByKey.has(action.roleKey)) {
+    if (
+      (action.type === 'assign_role' || action.type === 'assign_agent') &&
+      !roleByKey.has(action.roleKey)
+    ) {
       throw new TeamValidationException(`rule references unknown role ${action.roleKey}`);
     }
   }

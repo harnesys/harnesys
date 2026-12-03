@@ -114,7 +114,7 @@ export function SpawnView({
   const onOpenSpawn = (sid: string, spawnAgentId?: string) => {
     openSpawnTab(
       tab.projectId,
-      thread?.agentId ?? tab.agentId ?? '',
+      thread?.agentId ?? tab.agentId ?? null,
       threadId,
       sid,
       spawnAgentId ?? spawns.find((item) => item.spawnId === sid)?.agentId,

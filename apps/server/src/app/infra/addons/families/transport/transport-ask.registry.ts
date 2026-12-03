@@ -1,7 +1,9 @@
 import { Injectable } from '@harnesys/brix';
 import type { TransportAskReply } from '../../../../domain/addons/transport-session.ts';
 
-export type TransportAskHandler = (reply: TransportAskReply) => Promise<boolean>;
+export type TransportAskOutcome = 'answered' | 'refused' | 'unhandled';
+
+export type TransportAskHandler = (reply: TransportAskReply) => Promise<TransportAskOutcome>;
 
 @Injectable()
 export class TransportAskRegistry {
@@ -16,7 +18,7 @@ export class TransportAskRegistry {
     };
   }
 
-  async tryAnswer(reply: TransportAskReply): Promise<boolean> {
-    return (await this.handler?.(reply)) ?? false;
+  async tryAnswer(reply: TransportAskReply): Promise<TransportAskOutcome> {
+    return (await this.handler?.(reply)) ?? 'unhandled';
   }
 }

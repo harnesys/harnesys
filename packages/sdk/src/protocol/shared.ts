@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { type TransportSender, TransportSenderSchema } from './transport.ts';
 
 export const SqlParamSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
@@ -13,22 +14,7 @@ export const LogWriteParamsSchema = z.object({
   fields: z.record(z.string(), z.unknown()).optional(),
 });
 
-export type MessageFormat = 'text' | 'markdown' | 'html';
-
-export interface TransportAttachment {
-  id?: string;
-  kind?: string;
-  name?: string;
-  mimeType?: string;
-  url?: string;
-  path?: string;
-  dataBase64?: string;
-}
-
-export interface TransportOption {
-  id: string;
-  label: string;
-}
+export type InboundMessageSender = string | TransportSender;
 
 export interface TransportBindingSummary {
   provider: string;
@@ -56,47 +42,6 @@ export const BindingChannelParamsSchema = z.object({
 });
 
 export const OkResultSchema = z.object({ ok: z.literal(true) });
-
-export interface TransportMessage {
-  channel: string;
-  text: string;
-  format?: MessageFormat;
-  replyTo?: string;
-  topic?: string;
-  attachments?: TransportAttachment[];
-  options?: TransportOption[];
-}
-
-export const TransportAttachmentSchema = z
-  .object({
-    id: z.string().optional(),
-    kind: z.string().optional(),
-    name: z.string().optional(),
-    mimeType: z.string().optional(),
-    url: z.string().min(1).optional(),
-    path: z.string().min(1).optional(),
-    dataBase64: z.string().min(1).optional(),
-  })
-  .refine(
-    (value) =>
-      [value.url, value.path, value.dataBase64].filter((entry) => entry !== undefined).length === 1,
-    { message: 'exactly one of url, path or dataBase64 is required' },
-  );
-
-export const TransportOptionSchema = z.object({
-  id: z.string().min(1),
-  label: z.string().min(1),
-});
-
-export const TransportMessageSchema = z.object({
-  channel: z.string().min(1),
-  text: z.string(),
-  format: z.enum(['text', 'markdown', 'html']).optional(),
-  replyTo: z.string().optional(),
-  topic: z.string().optional(),
-  attachments: z.array(TransportAttachmentSchema).optional(),
-  options: z.array(TransportOptionSchema).optional(),
-});
 
 export const HttpAuthSchema = z.object({
   connection: z.string().min(1),
@@ -258,11 +203,13 @@ export type InboundAttachment = z.infer<typeof InboundAttachmentSchema>;
 
 export const InboundMessageSchema = z.object({
   channel: z.string().min(1),
-  from: z.string().optional(),
+  from: z.union([z.string(), TransportSenderSchema]).optional(),
   text: z.string(),
   payload: z.unknown().optional(),
   attachments: z.array(InboundAttachmentSchema).max(10).optional(),
 });
+
+export type InboundMessage = z.infer<typeof InboundMessageSchema>;
 
 export const BridgeInboundOutcomeSchema = z.enum([
   'echo_suppressed',
@@ -270,6 +217,7 @@ export const BridgeInboundOutcomeSchema = z.enum([
   'auto_replied',
   'skipped',
   'busy',
+  'ask_refused',
   'failed',
 ]);
 

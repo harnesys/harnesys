@@ -1,12 +1,17 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderPlusIcon } from 'lucide-react';
 import { createDepartment, openDepartmentNameDialog } from '@/features/manage-department';
+import { currentUserQuery } from '@/shared/api/sessions';
 import { useStudioLocation } from '@/shared/config/location';
 import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/ui/toast';
 
 export function DepartmentCreateButton() {
   const { orgId } = useStudioLocation();
-  if (!orgId) {
+  const queryClient = useQueryClient();
+  const me = useQuery(currentUserQuery());
+  const canManage = me.data?.capabilities.includes('member.manage') ?? false;
+  if (!orgId || !canManage) {
     return null;
   }
   const create = async () => {
@@ -18,7 +23,7 @@ export function DepartmentCreateButton() {
       return;
     }
     try {
-      await createDepartment(orgId, name);
+      await createDepartment(queryClient, orgId, { name });
     } catch (error) {
       toast.add({
         title: error instanceof Error ? error.message : 'Could not create department',

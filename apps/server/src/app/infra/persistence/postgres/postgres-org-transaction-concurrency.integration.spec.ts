@@ -38,7 +38,6 @@ async function insertThreadRow(executor: Executor, orgId: string, threadId: stri
       title: threadId,
       created_at: now,
       updated_at: now,
-      last_read_at: now,
     })
     .execute();
 }

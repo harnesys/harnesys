@@ -4,6 +4,7 @@ import type { AgentModelRef, Node } from 'harnesys';
 import { useEffect } from 'react';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
 import { useShallow } from 'zustand/react/shallow';
+import type { Agent } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
 import { providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
@@ -30,13 +31,26 @@ import { sanitizeForModel } from '../model/agent-model-info';
 import { generationDefaults } from '../model/generation-specs';
 import { AgentBudgetFields } from './agent-budget-fields';
 import { AgentEffortField, AgentGenerationFields } from './agent-generation-fields';
+import { AgentOwnershipSummary } from './agent-ownership-summary';
 import { ModelSelect } from './model-select';
 
 type AgentFieldsForm = UseFormReturn<AgentFieldsInput, unknown, AgentFieldsOutput>;
-export function AgentIdentityPane({ form, orgId }: { form: AgentFieldsForm; orgId: string }) {
+export function AgentIdentityPane({
+  form,
+  orgId,
+  agent,
+}: {
+  form: AgentFieldsForm;
+  orgId: string;
+  agent: Agent | null;
+}) {
   const departments = useDepartmentStore(useShallow((state) => state.inOrg(orgId)));
+  const primaryUnit =
+    departments.find((department) => department.id === agent?.departmentId) ?? null;
+  const owner = agent?.owner ?? null;
   return (
     <FieldGroup className="min-h-0 flex-1 gap-3">
+      <AgentOwnershipSummary owner={owner} primaryUnitName={primaryUnit?.name ?? null} />
       <div className="grid shrink-0 grid-cols-2 gap-3">
         <Controller
           control={form.control}
@@ -82,7 +96,7 @@ export function AgentIdentityPane({ form, orgId }: { form: AgentFieldsForm; orgI
         name="departmentId"
         render={({ field }) => (
           <Field className="shrink-0">
-            <FieldLabel>Department</FieldLabel>
+            <FieldLabel>Department (primary unit)</FieldLabel>
             <Select
               value={field.value ?? ''}
               items={{
@@ -105,6 +119,10 @@ export function AgentIdentityPane({ form, orgId }: { form: AgentFieldsForm; orgI
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-[11px] text-muted-foreground leading-snug">
+              Saving moves this agent&apos;s primary unit membership. Secondary memberships are
+              managed in Settings → Organization → Structure.
+            </p>
           </Field>
         )}
       />

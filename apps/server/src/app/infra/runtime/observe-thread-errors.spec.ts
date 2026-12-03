@@ -28,7 +28,6 @@ async function setup(): Promise<OrgExecutor> {
       title: 't',
       created_at: now,
       updated_at: now,
-      last_read_at: now,
     })
     .execute();
   return db;

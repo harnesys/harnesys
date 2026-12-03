@@ -110,6 +110,14 @@ export class MemoryModels extends LlmModelPort {
 
 export class MemoryThreads extends ThreadRepositoryPort {
   rows: ThreadRecord[] = [];
+  async findByDmKey(): Promise<ThreadRecord | undefined> {
+    return undefined;
+  }
+
+  async findLatestChatWithAgent(): Promise<ThreadRecord | undefined> {
+    return undefined;
+  }
+
   async listByOrg(orgId: string): Promise<ThreadRecord[]> {
     return this.rows.filter((row) => row.orgId === orgId);
   }
@@ -144,13 +152,6 @@ export class MemoryThreads extends ThreadRepositoryPort {
   async insert(rec: ThreadRecord): Promise<ThreadRecord> {
     this.rows.push(rec);
     return rec;
-  }
-  async markRead(orgId: string, id: string, at: string): Promise<ThreadRecord> {
-    const row = await this.findById(orgId, id);
-    if (!row) {
-      throw new Error('thread not found');
-    }
-    return { ...row, lastReadAt: at > row.updatedAt ? at : row.updatedAt };
   }
 
   async patch(orgId: string, id: string, patch: ThreadPatch): Promise<ThreadRecord> {
@@ -262,4 +263,9 @@ export class FakeKnowledgeStore extends KnowledgeStorePort {
   async deleteForSource(): Promise<void> {}
 }
 
-export { MemoryThreadAgents } from './thread-agent.fakes.ts';
+export { MemoryActorStore } from '../../../application/actors/actor-directory.fixture.ts';
+export {
+  addAgentMember,
+  MemoryThreadMembers,
+  threadRosterFor,
+} from '../../../application/threads/thread-member.fakes.ts';

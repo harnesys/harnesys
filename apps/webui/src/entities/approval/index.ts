@@ -1,15 +1,14 @@
 export {
+  approvalsScopeKey,
   decideInbox,
   getInboxApproval,
   type InboxApprovalRecord,
   type InboxDecideInput,
-  inboxQueryKey,
-  inboxQueryKeyFor,
-  listInbox,
+  listApprovals,
 } from './api/approval';
 export {
-  inboxPendingQuery,
-  inboxQuery,
+  approvalsQuery,
+  deciderLabel,
   kindLabel,
   parksRun,
   statusLabel,

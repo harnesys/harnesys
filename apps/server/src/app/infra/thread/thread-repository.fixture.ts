@@ -1,6 +1,4 @@
 import { Database } from 'bun:sqlite';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { ThreadInsert } from '../../domain/thread/thread.ts';
@@ -10,6 +8,7 @@ import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import { invalidateOrgSqliteCache, openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import type { ThreadRow } from '../org-sqlite/schema/index.ts';
 import {
+  actorsTable,
   agentsTable,
   attachmentsTable,
   compactionRequestsTable,
@@ -18,8 +17,8 @@ import {
   pendingPlacementsTable,
   runEventsTable,
   runsTable,
-  threadAgentsTable,
   threadLogDeletionsTable,
+  threadMembersTable,
   threadMessageQueueTable,
   threadParticipantsTable,
   threadPlansTable,
@@ -27,29 +26,25 @@ import {
 } from '../org-sqlite/schema/index.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
+import { AGENT_A, ISSUE_ID, ORG_1, ORG_2 } from './thread-repository.fixture.constants.ts';
+import {
+  baseThreadOf,
+  createLayout,
+  insertRun,
+  type RunSeed,
+} from './thread-repository.fixture.helpers.ts';
 
-export const ORG_1 = 'org-1';
-export const ORG_2 = 'org-2';
-export const AGENT_A = '11111111-1111-4111-8111-111111111111';
-export const AGENT_B = '22222222-2222-4222-8222-222222222222';
-export const ISSUE_ID = '44444444-4444-4444-8444-444444444444';
-export const SOURCE_ID = 'source-1';
+export {
+  AGENT_A,
+  AGENT_B,
+  ISSUE_ID,
+  ORG_1,
+  ORG_2,
+  SOURCE_ID,
+} from './thread-repository.fixture.constants.ts';
 
 const T0 = '2026-01-01T00:00:00.000Z';
 const BOARD_ID = '33333333-3333-4333-8333-333333333333';
-
-export interface RunSeed {
-  runId: string;
-  orgId?: string;
-  threadId: string;
-  status: string;
-  createdAt: string;
-  parentRunId?: string;
-  leaseExpiresAt?: number;
-  startedByUserId?: string;
-  via?: string;
-  onNodeId?: string;
-}
 
 export interface ThreadRepoHarness {
   adapter: ThreadRepositoryAdapter;
@@ -59,6 +54,8 @@ export interface ThreadRepoHarness {
   countRows(table: string): number;
   baseThread(id: string, overrides?: Partial<ThreadInsert>): ThreadInsert;
   seedAgent(id: string, name: string): void;
+  seedUserActor(id: string, name: string): void;
+  seedMember(threadId: string, actorId: string, role: 'owner' | 'member'): void;
   seedIssue(): void;
   seedSource(sourceId: string, localPath: string): void;
   seedThreadRow(id: string, orgId: string): void;
@@ -72,34 +69,6 @@ export interface ThreadRepoHarness {
   ): Promise<void>;
   seedCascadeRows(threadId: string): void;
   dispose(): void;
-}
-
-function createLayout(home: string): HostFsLayoutPort {
-  return {
-    orgDbPath: (orgId: string) => join(home, 'orgs', orgId, 'org.db'),
-    ensureOrgDir: (orgId: string) => {
-      mkdirSync(join(home, 'orgs', orgId), { recursive: true });
-    },
-  } as HostFsLayoutPort;
-}
-
-function baseThreadOf(id: string, overrides: Partial<ThreadInsert> = {}): ThreadInsert {
-  return {
-    id,
-    orgId: ORG_1,
-    title: id,
-    kind: 'chat',
-    parentThreadId: null,
-    forkAt: null,
-    inheritedEventCount: 0,
-    metadata: {},
-    runProfileId: null,
-    runDirectory: null,
-    createdAt: T0,
-    updatedAt: T0,
-    lastReadAt: T0,
-    ...overrides,
-  };
 }
 
 function ensureOrgDb(layout: HostFsLayoutPort, orgId: string): void {
@@ -118,26 +87,6 @@ function ensureOrgDb(layout: HostFsLayoutPort, orgId: string): void {
   } finally {
     sqlite.close();
   }
-}
-
-function insertRun(database: OrgSqliteDb, run: RunSeed): void {
-  database
-    .insert(runsTable)
-    .values({
-      runId: run.runId,
-      orgId: run.orgId ?? ORG_1,
-      threadId: run.threadId,
-      agentName: 'agent',
-      status: run.status,
-      parentRunId: run.parentRunId ?? null,
-      leaseExpiresAt: run.leaseExpiresAt ?? null,
-      startedByUserId: run.startedByUserId ?? null,
-      via: run.via ?? 'direct',
-      onNodeId: run.onNodeId ?? null,
-      createdAt: run.createdAt,
-      updatedAt: run.createdAt,
-    })
-    .run();
 }
 
 export function createThreadRepoHarness(home: string): ThreadRepoHarness {
@@ -173,6 +122,42 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
           createdAt: T0,
           updatedAt: T0,
         })
+        .run();
+      db()
+        .insert(actorsTable)
+        .values({
+          id: `actor-${id}`,
+          orgId: ORG_1,
+          kind: 'agent',
+          refId: id,
+          displayName: name,
+          status: 'active',
+          listed: false,
+          createdAt: T0,
+          updatedAt: T0,
+        })
+        .run();
+    },
+    seedUserActor: (id, name) => {
+      db()
+        .insert(actorsTable)
+        .values({
+          id,
+          orgId: ORG_1,
+          kind: 'user',
+          refId: id,
+          displayName: name,
+          status: 'active',
+          listed: true,
+          createdAt: T0,
+          updatedAt: T0,
+        })
+        .run();
+    },
+    seedMember: (threadId, actorId, role) => {
+      db()
+        .insert(threadMembersTable)
+        .values({ orgId: ORG_1, threadId, actorId, role, joinedAt: T0 })
         .run();
     },
     seedIssue: () => {
@@ -220,7 +205,6 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
           inheritedEventCount: '0',
           createdAt: T0,
           updatedAt: T0,
-          lastReadAt: T0,
         })
         .run();
     },
@@ -230,8 +214,16 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
         return;
       }
       db()
-        .insert(threadAgentsTable)
-        .values(threadIds.map((threadId) => ({ orgId: ORG_1, threadId, agentId, createdAt: T0 })))
+        .insert(threadMembersTable)
+        .values(
+          threadIds.map((threadId) => ({
+            orgId: ORG_1,
+            threadId,
+            actorId: `actor-${agentId}`,
+            role: 'member' as const,
+            joinedAt: T0,
+          })),
+        )
         .run();
     },
     seedThreadWithRun: async (threadId, status, createdAt, extra = {}) => {
@@ -264,8 +256,14 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
         })
         .run();
       database
-        .insert(threadAgentsTable)
-        .values({ orgId: ORG_1, threadId, agentId: AGENT_A, createdAt: T0 })
+        .insert(threadMembersTable)
+        .values({
+          orgId: ORG_1,
+          threadId,
+          actorId: `actor-${AGENT_A}`,
+          role: 'member',
+          joinedAt: T0,
+        })
         .run();
       database
         .insert(attachmentsTable)

@@ -34,7 +34,6 @@ export async function createIssueFromDraft(
       priority: draft.priority,
       type: draft.type,
       labels: draft.labels,
-      assigneeAgentId: draft.assigneeAgentId || null,
       parentIssueId: draft.parentIssueId,
       dueDate: draft.dueDate,
       ...(draft.sourceId ? { sourceId: draft.sourceId } : {}),

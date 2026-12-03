@@ -81,6 +81,8 @@ function issueSnapshot(issue: IssueRecord) {
     statusKey: issue.statusKey,
     priority: issue.priority,
     assigneeAgentId: issue.assigneeAgentId,
+    assigneeActorId: issue.assigneeActorId,
+    assigneeKind: issue.assignee?.kind ?? 'none',
     labels: issue.labels,
     closedAt: issue.closedAt,
     updatedAt: issue.updatedAt,

@@ -1,5 +1,18 @@
-import type { IssuePriority, IssueType, RuleSkipReason } from '@harnesys/contracts';
+import type {
+  ActorKind,
+  AssigneeKind,
+  AssignmentTarget,
+  IssuePriority,
+  IssueType,
+  RuleNotificationTarget,
+  RuleSkipReason,
+} from '@harnesys/contracts';
 import type { BoardRuleRecord } from './board.ts';
+import type {
+  AssignTargetResolution,
+  NotifyResolutionContext,
+  NotifyTargetResolution,
+} from './rule-targets.ts';
 
 export const MAX_CASCADE_TRANSITIONS = 5;
 
@@ -12,10 +25,21 @@ export interface EngineRefs {
   statusExists(statusKey: string): boolean;
   labelExists(labelId: string): boolean;
   agentExists(agentId: string): boolean;
+  assigneeKind(actorId: string | null): AssigneeKind;
+  resolveAssignTarget(
+    target: AssignmentTarget,
+    assigneeActorId: string | null,
+  ): AssignTargetResolution;
+  resolveNotifyTargets(
+    target: RuleNotificationTarget,
+    context: NotifyResolutionContext,
+  ): NotifyTargetResolution;
+  authorActorId(rule: Pick<BoardRuleRecord, 'createdByActorId' | 'createdByUserId'>): string | null;
 }
 
 export interface EngineIssue {
   statusKey: string;
+  assigneeActorId: string | null;
   labels: string[];
   priority: IssuePriority;
   type: IssueType;
@@ -23,15 +47,20 @@ export interface EngineIssue {
 }
 
 export interface EngineAssign {
-  agentId: string;
+  target: AssignmentTarget;
+  actorId: string;
+  actorKind: ActorKind;
+  agentId: string | null;
   executionProfileId: string | null;
   ruleId: string;
+  createdByActorId: string | null;
   createdByUserId: string | null;
 }
 
 export interface EngineNotification {
   ruleId: string;
   text: string;
+  targetActorIds: string[];
 }
 
 export interface EngineWake {

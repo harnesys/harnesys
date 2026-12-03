@@ -1,17 +1,22 @@
-import type { ThreadMemberRef, ThreadParticipantRef } from '@harnesys/studio-shared';
+import type { ActorPublic, ActorRef, ThreadMemberRole } from '@harnesys/contracts';
+import type { ThreadParticipantRef } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { PlusIcon, Trash2Icon } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { AgentAvatar, AgentRecordAvatar, initialsFromName, useAgentStore } from '@/entities/agent';
+import { CrownIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { ActorAvatar, ActorKindBadge } from '@/entities/actor';
 import type { Thread } from '@/entities/thread';
 import {
-  addThreadAgent,
-  addThreadParticipant,
-  removeThreadAgent,
+  addThreadMember,
+  myActorQuery,
+  orgActorsQuery,
+  removeThreadMember,
   removeThreadParticipant,
+  updateThreadMember,
 } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { membersQuery, useUserColor } from '@/shared/api/members';
+import { useUserColor } from '@/shared/api/members';
+import { currentUserQuery } from '@/shared/api/sessions';
+import { Button } from '@/shared/ui/button';
+import { RowChip } from '@/shared/ui/capability-rows';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,151 +29,229 @@ import {
 import { UserAvatar } from '@/shared/ui/user-avatar';
 import { mutateThread } from '../model/thread-members-mutation';
 
-function AgentMemberAvatar({ member }: { member: ThreadMemberRef }) {
-  const agent = useAgentStore((state) => state.byId(member.id));
-  if (agent) {
-    return <AgentRecordAvatar agent={agent} title={member.name} size="sm" />;
-  }
-  return (
-    <AgentAvatar
-      initials={initialsFromName(member.name)}
-      color={null}
-      title={member.name}
-      size="sm"
-    />
-  );
-}
-
-function ParticipantAvatar({ participant }: { participant: ThreadParticipantRef }) {
-  const color = useUserColor(participant.provider === 'app' ? participant.providerUserId : null);
-  return (
-    <UserAvatar
-      name={participant.displayName}
-      seed={participant.providerUserId}
-      color={color}
-      title={`${participant.displayName} · ${participant.provider}`}
-      size="sm"
-    />
-  );
-}
-
-function MemberChip({
-  name,
-  avatar,
+function ParticipantRow({
+  participant,
   onRemove,
 }: {
-  name: string;
-  avatar: ReactNode;
-  onRemove(): void;
+  participant: ThreadParticipantRef;
+  onRemove?: () => void;
 }) {
+  const color = useUserColor(participant.provider === 'app' ? participant.providerUserId : null);
   return (
-    <span className="group/chip relative flex items-center gap-2 rounded-full bg-muted/50 py-1 pr-2.5 pl-2 text-sm">
-      {avatar}
-      <span className="max-w-36 truncate">{name}</span>
-      <button
-        type="button"
-        aria-label={`Remove ${name}`}
-        title={`Remove ${name}`}
-        className="absolute inset-0 flex items-center justify-center rounded-full bg-muted text-muted-foreground opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover/chip:opacity-100"
-        onClick={onRemove}
-      >
-        <Trash2Icon className="size-3.5" />
-      </button>
-    </span>
+    <li className="flex min-w-0 items-center gap-2 px-1.5 py-1">
+      <UserAvatar
+        name={participant.displayName}
+        seed={participant.providerUserId}
+        color={color}
+        size="sm"
+        title={`${participant.displayName} · ${participant.provider}`}
+      />
+      <span className="min-w-0 flex-1 truncate text-xs">{participant.displayName}</span>
+      <RowChip tone="neutral">{participant.provider}</RowChip>
+      {onRemove ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Remove ${participant.displayName}`}
+          title={`Remove ${participant.displayName}`}
+          onClick={onRemove}
+        >
+          <Trash2Icon className="size-3" />
+        </Button>
+      ) : null}
+    </li>
   );
 }
 
-function AddMemberChip({ thread }: { thread: Thread }) {
-  const orgId = getActiveOrgId();
-  const agents = useAgentStore((state) => state.items);
-  const users = useQuery({ ...membersQuery(orgId ?? ''), enabled: Boolean(orgId) });
-  const memberIds = new Set((thread.members ?? []).map((member) => member.id));
-  const participantIds = new Set(
-    (thread.participants ?? []).map((participant) => participant.providerUserId),
+export function ThreadMemberList({ thread }: { thread: Thread }) {
+  const orgId = getActiveOrgId() ?? '';
+  const actorsQuery = useQuery({ ...orgActorsQuery(orgId), enabled: Boolean(orgId) });
+  const me = useQuery(currentUserQuery());
+  const myActor = useQuery(myActorQuery(orgId));
+  const members = thread.members ?? [];
+  const participants = thread.participants ?? [];
+  const memberIds = new Set(members.map((member) => member.actor.id));
+  const viewerActorId = myActor.data?.id ?? null;
+  const viewerMember = members.find((member) => member.actor.id === viewerActorId) ?? null;
+  const isOwner = viewerMember?.role === 'owner';
+  const canManage = isOwner || me.data?.capabilities.includes('member.manage') === true;
+  const canChangeMembers = canManage && thread.kind !== 'direct';
+  const available = (actorsQuery.data?.items ?? []).filter(
+    (actor) => actor.status === 'active' && !memberIds.has(actor.id),
   );
-  const availableAgents = agents.filter(
-    (agent) => agent.orgId === orgId && !memberIds.has(agent.id),
+  const people = thread.kind === 'chat' ? [] : available.filter((actor) => actor.kind === 'user');
+  const agents = available.filter((actor) => actor.kind === 'agent');
+  const changeRole = (actorId: string, role: ThreadMemberRole) =>
+    void mutateThread(() => updateThreadMember(thread.id, actorId, role));
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="thread-member-list">
+      <ul className="flex max-h-48 flex-col overflow-y-auto rounded-md border border-border/50">
+        {members.map((member) => {
+          const isMine = member.actor.id === viewerActorId;
+          return (
+            <li
+              key={member.actor.id}
+              className="flex min-w-0 items-center gap-2 border-border/40 border-b px-1.5 py-1 last:border-b-0"
+              data-testid={`thread-member-${member.actor.id}`}
+            >
+              <ActorAvatar actor={member.actor} size="sm" />
+              <span className="min-w-0 flex-1 truncate text-xs">
+                {member.actor.displayName}
+                {isMine ? ' (you)' : ''}
+              </span>
+              <ActorKindBadge kind={member.actor.kind} />
+              {member.role === 'owner' ? (
+                <RowChip tone="accent">
+                  <CrownIcon className="size-2.5" /> Owner
+                </RowChip>
+              ) : null}
+              {isMine && member.mutedAt ? <RowChip tone="neutral">Muted</RowChip> : null}
+              {canChangeMembers ? (
+                <MemberActions
+                  actor={member.actor}
+                  role={member.role}
+                  isMine={isMine}
+                  onChangeRole={(role) => changeRole(member.actor.id, role)}
+                  onRemove={() =>
+                    void mutateThread(() => removeThreadMember(thread.id, member.actor.id))
+                  }
+                />
+              ) : null}
+            </li>
+          );
+        })}
+        {participants.map((participant) => (
+          <ParticipantRow
+            key={participant.id}
+            participant={participant}
+            onRemove={
+              canChangeMembers
+                ? () => void mutateThread(() => removeThreadParticipant(thread.id, participant.id))
+                : undefined
+            }
+          />
+        ))}
+      </ul>
+      {thread.kind === 'direct' ? (
+        <p className="text-[11px] text-muted-foreground">
+          Direct messages keep their two people; membership cannot change.
+        </p>
+      ) : null}
+      {canChangeMembers ? (
+        <AddMemberMenu
+          people={people}
+          agents={agents}
+          onAdd={(actorId) => void mutateThread(() => addThreadMember(thread.id, actorId))}
+        />
+      ) : null}
+    </div>
   );
-  const availableUsers = (users.data ?? []).filter((user) => !participantIds.has(user.userId));
-  if (availableAgents.length === 0 && availableUsers.length === 0) {
+}
+
+function MemberActions({
+  actor,
+  role,
+  isMine,
+  onChangeRole,
+  onRemove,
+}: {
+  actor: ActorRef;
+  role: ThreadMemberRole;
+  isMine: boolean;
+  onChangeRole: (role: ThreadMemberRole) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Manage ${actor.displayName}`}
+            title={`Manage ${actor.displayName}`}
+          />
+        }
+      >
+        <span aria-hidden>•••</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-40">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Role</DropdownMenuLabel>
+          <DropdownMenuItem disabled={role === 'owner'} onClick={() => onChangeRole('owner')}>
+            <CrownIcon className="size-3" /> Owner
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={role === 'member'} onClick={() => onChangeRole('member')}>
+            Member
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        {isMine ? null : (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={onRemove}>
+              <Trash2Icon className="size-3" /> Remove
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function AddMemberMenu({
+  people,
+  agents,
+  onAdd,
+}: {
+  people: ActorPublic[];
+  agents: ActorPublic[];
+  onAdd: (actorId: string) => void;
+}) {
+  if (people.length === 0 && agents.length === 0) {
     return null;
   }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <button
+          <Button
             type="button"
-            aria-label="Add member"
-            title="Add member"
-            className="flex items-center gap-1 rounded-full bg-muted/50 py-1 pr-2.5 pl-2 text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground"
+            variant="outline"
+            size="sm"
+            className="h-7 w-full justify-start gap-1.5 text-xs"
+            data-testid="thread-member-add"
           />
         }
       >
-        <PlusIcon className="size-3.5" />
-        Add
+        <PlusIcon className="size-3.5" /> Add member
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="min-w-44">
-        {availableAgents.length > 0 ? (
+      <DropdownMenuContent align="start" className="max-h-64 min-w-44 overflow-y-auto">
+        {people.length > 0 ? (
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Agents</DropdownMenuLabel>
-            {availableAgents.map((agent) => (
-              <DropdownMenuItem
-                key={agent.id}
-                onClick={() => void mutateThread(() => addThreadAgent(thread.id, agent.id))}
-              >
-                <AgentRecordAvatar agent={agent} size="xs" />
-                {agent.name}
+            <DropdownMenuLabel>People</DropdownMenuLabel>
+            {people.map((actor) => (
+              <DropdownMenuItem key={actor.id} onClick={() => onAdd(actor.id)}>
+                <ActorAvatar actor={actor} size="xs" />
+                <span className="truncate">{actor.displayName}</span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuGroup>
         ) : null}
-        {availableUsers.length > 0 ? (
+        {agents.length > 0 ? (
           <DropdownMenuGroup>
-            {availableAgents.length > 0 ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuLabel>People</DropdownMenuLabel>
-            {availableUsers.map((user) => (
-              <DropdownMenuItem
-                key={user.userId}
-                onClick={() =>
-                  void mutateThread(() => addThreadParticipant(thread.id, user.userId))
-                }
-              >
-                <UserAvatar name={user.name || user.login} color={user.color} size="xs" />
-                {user.name || user.login}
+            {people.length > 0 ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuLabel>Agents</DropdownMenuLabel>
+            {agents.map((actor) => (
+              <DropdownMenuItem key={actor.id} onClick={() => onAdd(actor.id)}>
+                <ActorAvatar actor={actor} size="xs" />
+                <span className="truncate">{actor.displayName}</span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuGroup>
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-export function ThreadMemberList({ thread }: { thread: Thread }) {
-  const members = thread.members ?? [];
-  const participants = thread.participants ?? [];
-  return (
-    <div className="flex flex-wrap gap-1">
-      {members.map((member) => (
-        <MemberChip
-          key={member.id}
-          name={member.name}
-          avatar={<AgentMemberAvatar member={member} />}
-          onRemove={() => void mutateThread(() => removeThreadAgent(thread.id, member.id))}
-        />
-      ))}
-      {participants.map((participant) => (
-        <MemberChip
-          key={participant.id}
-          name={participant.displayName}
-          avatar={<ParticipantAvatar participant={participant} />}
-          onRemove={() =>
-            void mutateThread(() => removeThreadParticipant(thread.id, participant.id))
-          }
-        />
-      ))}
-      <AddMemberChip thread={thread} />
-    </div>
   );
 }

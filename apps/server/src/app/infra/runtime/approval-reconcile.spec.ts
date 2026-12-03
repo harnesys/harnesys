@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunRecord } from 'harnesys';
+import type { ApprovalRequester } from '../../application/approvals/approval-request.service.ts';
+import type { ApprovalEvent } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalStoreAdapter } from '../approvals/approval-store.adapter.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
@@ -25,10 +27,33 @@ describe('createApprovalReconcile', () => {
     subscribe(): () => void {
       return () => {};
     }
-    emit(_orgId: string, event: { type: string }): void {
+    emit(_orgId: string, event: ApprovalEvent): void {
       emitted.push(event.type);
     }
   })();
+  const requests: ApprovalRequester = {
+    request: async (orgId, draft) => {
+      const result = await approvals.request(orgId, { ...draft, targetActorId: null });
+      const approval = await approvals.get(orgId, result.id);
+      if (approval === null) {
+        throw new Error(`approval ${result.id} missing after request`);
+      }
+      if (result.created) {
+        events.emit(orgId, { type: 'requested', approval });
+      }
+      return { approval, created: result.created };
+    },
+  };
+
+  function reconcileFor(orgId: string) {
+    return createApprovalReconcile({
+      provider,
+      orgId,
+      approvals,
+      approvalRequests: requests,
+      approvalEvents: events,
+    });
+  }
 
   afterAll(() => {
     rmSync(home, { recursive: true, force: true });
@@ -65,7 +90,6 @@ describe('createApprovalReconcile', () => {
         title: 'Thread',
         created_at: now,
         updated_at: now,
-        last_read_at: now,
       })
       .execute();
     await session.kysely
@@ -118,7 +142,6 @@ describe('createApprovalReconcile', () => {
       .where('run_id', '=', runId)
       .execute();
   }
-
   test('restores missing park approvals and cancels approvals of terminal runs', async () => {
     const orgId = crypto.randomUUID();
     const parkedRun = crypto.randomUUID();
@@ -139,14 +162,10 @@ describe('createApprovalReconcile', () => {
       question: 'allow?',
       options: ['approve', 'deny'],
       context: { source: 'permission' },
+      targetActorId: null,
     });
 
-    const reconcile = createApprovalReconcile({
-      provider,
-      orgId,
-      approvals,
-      approvalEvents: events,
-    });
+    const reconcile = reconcileFor(orgId);
     await reconcile.reconcile();
 
     const restored = await approvals.getByRunInterrupt(orgId, parkedRun, 'perm/1/0');
@@ -155,7 +174,6 @@ describe('createApprovalReconcile', () => {
     expect(emitted).toContain('requested');
     expect(emitted).toContain('cancelled');
   });
-
   test('shouldReap keeps a parked run whose approval exists', async () => {
     const orgId = crypto.randomUUID();
     const runId = crypto.randomUUID();
@@ -164,12 +182,11 @@ describe('createApprovalReconcile', () => {
       askId: 'perm/2/0',
       source: 'permission',
     });
-    const reconcile = createApprovalReconcile({ provider, orgId, approvals });
+    const reconcile = reconcileFor(orgId);
     await reconcile.reconcile();
     const shouldReap = await reconcile.shouldReap({ runId, threadId } as RunRecord);
     expect(shouldReap).toBe(false);
   });
-
   test('reconcile pages through all parked runs with a keyset cursor', async () => {
     const orgId = crypto.randomUUID();
     const base = Date.parse('2026-01-01T00:00:00.000Z');
@@ -190,7 +207,7 @@ describe('createApprovalReconcile', () => {
     if (oldest === undefined) {
       throw new Error('missing oldest run');
     }
-    const reconcile = createApprovalReconcile({ provider, orgId, approvals });
+    const reconcile = reconcileFor(orgId);
     await reconcile.reconcile();
     expect(await approvals.getByRunInterrupt(orgId, oldest.runId, oldest.askId)).toBeNull();
     await reconcile.reconcile();
@@ -198,7 +215,6 @@ describe('createApprovalReconcile', () => {
       'pending',
     );
   });
-
   test('a cancelled park approval is replaced once and not re-announced', async () => {
     const orgId = crypto.randomUUID();
     const runId = crypto.randomUUID();
@@ -214,14 +230,10 @@ describe('createApprovalReconcile', () => {
       question: 'allow?',
       options: ['approve', 'deny'],
       context: { source: 'permission' },
+      targetActorId: null,
     });
     await approvals.markRunCancelled(orgId, runId);
-    const reconcile = createApprovalReconcile({
-      provider,
-      orgId,
-      approvals,
-      approvalEvents: events,
-    });
+    const reconcile = reconcileFor(orgId);
     const before = emitted.filter((type) => type === 'requested').length;
 
     await reconcile.reconcile();
@@ -233,7 +245,6 @@ describe('createApprovalReconcile', () => {
     await reconcile.reconcile();
     expect(emitted.filter((type) => type === 'requested').length).toBe(before + 1);
   });
-
   test('a run without an agent gets no inbox approval', async () => {
     const orgId = crypto.randomUUID();
     const runId = crypto.randomUUID();
@@ -242,12 +253,7 @@ describe('createApprovalReconcile', () => {
     await seedRun(orgId, runId, threadId, 'needs_input', { askId, source: 'permission' });
     await setRunAgent(orgId, runId, null);
     const before = emitted.filter((type) => type === 'requested').length;
-    const reconcile = createApprovalReconcile({
-      provider,
-      orgId,
-      approvals,
-      approvalEvents: events,
-    });
+    const reconcile = reconcileFor(orgId);
 
     await reconcile.reconcile();
 
@@ -267,8 +273,7 @@ describe('createApprovalReconcile', () => {
     await requestRunParkApprovals({
       orgId,
       provider,
-      approvals,
-      approvalEvents: events,
+      requests,
       runId,
       threadId,
       events: [
@@ -310,8 +315,7 @@ describe('createApprovalReconcile', () => {
           void requestRunParkApprovals({
             orgId,
             provider,
-            approvals,
-            approvalEvents: events,
+            requests,
             runId: parkedRunId,
             threadId: parkedThreadId,
             events: parkedEvents,

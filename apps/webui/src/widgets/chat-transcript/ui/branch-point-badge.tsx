@@ -3,7 +3,7 @@ import { useOpenThreadTab } from '@/features/ide';
 import { studioFocusProjectId, useStudioLocation } from '@/shared/config/location';
 export interface BranchChild {
   id: string;
-  agentId: string;
+  agentId: string | null;
   title: string;
 }
 export function BranchPointBadge({ runId, branches }: { runId: string; branches: BranchChild[] }) {

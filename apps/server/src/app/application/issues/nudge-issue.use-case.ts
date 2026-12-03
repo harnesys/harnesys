@@ -4,10 +4,12 @@ import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import {
   IssueArchivedException,
+  IssueAssignedToHumanException,
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
   IssueExecutionActiveException,
@@ -27,11 +29,13 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
+import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { AssignmentService } from './assignment.service.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
-import { toIssuePublic } from './issue-mappers.ts';
+import { IssuePublicService } from './issue-public.service.ts';
 import { engineRefs, toEngineIssue } from './issue-rule-support.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
 
 interface NudgeTarget {
   agentId: string;
@@ -41,6 +45,7 @@ interface NudgeTarget {
 export interface NudgeIssueRequest {
   orgId: string;
   issueId: string;
+  principal?: Principal;
   actorAgentId?: string | null;
 }
 
@@ -62,6 +67,10 @@ export class NudgeIssueUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly events: IssueEventsPort,
+    private readonly assignments: AssignmentService,
+    private readonly actingActors: CollaborationActorResolver,
+    private readonly publics: IssuePublicService,
+    private readonly ruleDirectory: RuleDirectoryService,
   ) {}
 
   async execute(request: NudgeIssueRequest): Promise<IssuePublic> {
@@ -70,6 +79,7 @@ export class NudgeIssueUseCase {
     const board = await this.loadBoard(orgId, issue);
     this.assertStarted(board, issue);
     this.assertNotGuardBlocked(issue);
+    this.assertNotHumanAssigned(issue);
     const target = await this.resolveTarget(orgId, board, issue);
     await this.assertNoActiveExecution(orgId, issue);
     const agent = await this.agents.findById(orgId, target.agentId);
@@ -79,11 +89,22 @@ export class NudgeIssueUseCase {
       agentProfileId: agent?.executionProfileId ?? null,
       orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
-    await this.issues.update(orgId, issue.id, {
-      assigneeAgentId: target.agentId,
-      updatedAt: new Date().toISOString(),
+    const byActorId = await this.actingActors.resolve({
+      orgId,
+      ...(request.principal === undefined ? {} : { principal: request.principal }),
+      ...(request.actorAgentId === undefined ? {} : { agentId: request.actorAgentId }),
     });
-    const refreshed = (await this.issues.findById(orgId, issue.id)) ?? issue;
+    const assigned = await this.assignments.assignAgent({
+      orgId,
+      issueId: issue.id,
+      agentId: target.agentId,
+      byActorId,
+      reason: 'manual',
+      note: 'nudge',
+    });
+    const refreshed = assigned.changed
+      ? assigned.issue
+      : ((await this.issues.findById(orgId, issue.id)) ?? issue);
     await dispatchIssueExecution({
       orgId,
       issue: refreshed,
@@ -92,7 +113,7 @@ export class NudgeIssueUseCase {
       agentId: target.agentId,
       reason: 'override',
       matchedLabelId: null,
-      ownerUserId: target.assigned?.ownerUserId ?? null,
+      ownerUserId: target.assigned?.createdByUserId ?? null,
       ruleId: target.assigned?.ruleId ?? null,
       issueRuleProfileId,
       profileId: effective.profileId,
@@ -108,11 +129,16 @@ export class NudgeIssueUseCase {
       driver: this.driver,
       contentProxy: this.contentProxy,
     });
-    return await toIssuePublic((await this.issues.findById(orgId, issue.id)) ?? refreshed, {
-      worktrees: this.worktrees,
-      layout: this.layout,
-      hostId: this.machineConfig.get().id,
-    });
+    return await this.publics.one(
+      orgId,
+      (await this.issues.findById(orgId, issue.id)) ?? refreshed,
+    );
+  }
+
+  private assertNotHumanAssigned(issue: IssueRecord): void {
+    if (issue.assignee?.kind === 'user') {
+      throw new IssueAssignedToHumanException(issue.id);
+    }
   }
 
   private async loadIssue(orgId: string, issueId: string): Promise<IssueRecord> {
@@ -167,11 +193,11 @@ export class NudgeIssueUseCase {
       refs: await engineRefs({
         board,
         labels: this.labels,
-        agentIds: await agentIdsOf(this.agents, orgId),
+        snapshot: await this.ruleDirectory.snapshot(orgId),
         orgId,
       }),
     });
-    const agentId = assigned?.agentId ?? null;
+    const agentId = assigned?.actorKind === 'agent' ? assigned.agentId : null;
     if (agentId === null) {
       throw new IssueValidationException('no assignee or rule to resolve nudge target');
     }

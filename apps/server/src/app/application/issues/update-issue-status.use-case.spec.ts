@@ -7,6 +7,14 @@ import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board
 import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import {
+  stubActingActors,
+  stubActorDirectory,
+  stubAssignments,
+  stubPublics,
+  stubRuleDirectory,
+  stubRuleNotifier,
+} from './assignment.test-fakes.ts';
+import {
   MemoryAgents,
   MemoryBoards,
   MemoryIssues,
@@ -65,6 +73,7 @@ function agentRecord(): AgentRecord {
     level: 'top',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     acl: [],
@@ -94,6 +103,13 @@ function issueRecord(id: string, title: string, statusKey: string): IssueRecord 
     priority: 3,
     type: 'task',
     assigneeAgentId: null,
+    assigneeActorId: null,
+    assignee: null,
+    assignedByActorId: null,
+    assignedBy: null,
+    assignedAt: null,
+    createdByActorId: null,
+    createdBy: null,
     labels: [],
     parentIssueId: null,
     dueDate: null,
@@ -181,6 +197,12 @@ async function buildHarness(parts: {
     new StubCreateIssueWorktree(),
     new MemorySources(null),
     createMaterializations(),
+    stubAssignments(issues),
+    stubActorDirectory(),
+    stubActingActors(),
+    stubPublics(),
+    stubRuleDirectory(),
+    stubRuleNotifier(),
     new SilentLogger(),
   );
   return { useCase, fire };
@@ -237,7 +259,8 @@ describe('UpdateIssueStatusUseCase fire suppression', () => {
     });
 
     expect(result.statusKey).toBe('in_progress');
-    expect(result.assigneeAgentId).toBe('agent-1');
+    expect(result.assigneeKind).toBe('agent');
+    expect(result.assigneeActorId).not.toBeNull();
     expect(result.fireSuppressed?.blockers).toEqual([{ id: 'issue-2', title: 'Wait for API' }]);
     expect(result.fireSuppressed?.message).toContain('no agent was fired');
     expect(fire.requests).toHaveLength(0);
@@ -253,10 +276,11 @@ describe('UpdateIssueStatusUseCase fire suppression', () => {
           trigger: { type: 'status_entered', statusKey: 'in_progress' },
           conditions: [],
           guards: [],
-          actions: [{ type: 'assign_agent', agentId: 'agent-1' }],
+          actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-1' } }],
           position: 0,
           enabled: true,
           createdByUserId: null,
+          createdByActorId: null,
           createdAt: NOW,
         },
       ],

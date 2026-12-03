@@ -19,6 +19,7 @@ function agentRecord(parts: Partial<AgentRecord> = {}): AgentRecord {
     level: 'top',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     sharedSourceIds: [],

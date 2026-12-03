@@ -1,31 +1,34 @@
 import type {
+  ActorPublic,
+  AssignAction,
   BoardStatus,
   ExecutionProfileListItem,
   RuleAction,
   RuleTriggerType,
 } from '@harnesys/contracts';
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
-import { PlusIcon, TrashIcon } from 'lucide-react';
-import { useState } from 'react';
-import { type Agent, AgentRecordAvatar } from '@/entities/agent';
+import { TrashIcon } from 'lucide-react';
+import type { Agent } from '@/entities/agent';
+import type { Department } from '@/entities/department';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { sortedStatuses } from '../model/board-columns';
+import { switchActionType } from './board-rule-action-add';
+import { AssignTargetEditor, NotifyTargetsEditor } from './board-rule-target-editor';
 import { LabelPickerPopover, RuleLabelTriggerLabel } from './label-editor/label-picker';
 
 const INHERIT_PROFILE = '__inherit__';
 
 const ACTION_TYPE_ITEMS = [
-  { value: 'assign_agent', label: 'Assign to' },
+  { value: 'assign', label: 'Assign to' },
   { value: 'wake_agent', label: 'Wake agent' },
   { value: 'set_status', label: 'Move to' },
   { value: 'add_label', label: 'Add label' },
   { value: 'remove_label', label: 'Remove label' },
   { value: 'unassign', label: 'Clear assignee' },
-  { value: 'notify_owner', label: 'Notify owner' },
+  { value: 'notify', label: 'Notify' },
   { value: 'stop', label: 'Stop here' },
 ];
 
@@ -38,6 +41,8 @@ export function ActionRow({
   orgId,
   statuses,
   agents,
+  actors,
+  departments,
   profiles,
   defaultProfileId,
   labels,
@@ -49,6 +54,8 @@ export function ActionRow({
   orgId: string;
   statuses: BoardStatus[];
   agents: Agent[];
+  actors: readonly ActorPublic[];
+  departments: readonly Department[];
   profiles: ExecutionProfileListItem[];
   defaultProfileId: string;
   labels: IssueLabelRecord[];
@@ -60,12 +67,10 @@ export function ActionRow({
   const assignableAgents = agents.filter((agent) => !agent.parentId);
   const actionItems =
     triggerType === 'run_settled'
-      ? ACTION_TYPE_ITEMS.filter(
-          (item) => item.value !== 'assign_agent' || item.value === action.type,
-        )
+      ? ACTION_TYPE_ITEMS.filter((item) => item.value !== 'assign' || item.value === action.type)
       : ACTION_TYPE_ITEMS;
   const agent =
-    action.type === 'assign_agent'
+    action.type === 'wake_agent'
       ? assignableAgents.find((item) => item.id === action.agentId)
       : undefined;
   const inheritedProfileId = agent?.executionProfileId ?? defaultProfileId;
@@ -98,10 +103,11 @@ export function ActionRow({
         </SelectContent>
       </Select>
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        {action.type === 'assign_agent' ? (
+        {action.type === 'assign' ? (
           <AssignControls
             action={action}
-            agents={assignableAgents}
+            actors={actors}
+            departments={departments}
             profiles={profiles}
             inheritedProfileId={inheritedProfileId}
             onPatch={onPatch}
@@ -155,17 +161,12 @@ export function ActionRow({
             }}
           />
         ) : null}
-        {action.type === 'notify_owner' ? (
-          <Input
-            value={action.text}
-            onChange={(event) => onPatch({ type: 'notify_owner', text: event.target.value })}
-            onBlur={(event) => {
-              if (!event.target.value.trim()) {
-                onPatch({ type: 'notify_owner', text: 'Rule fired' });
-              }
-            }}
-            className="h-7 min-w-0 flex-1 text-xs"
-            placeholder="Notification text"
+        {action.type === 'notify' ? (
+          <NotifyControls
+            action={action}
+            actors={actors}
+            departments={departments}
+            onPatch={onPatch}
           />
         ) : null}
         {action.type === 'stop' ? (
@@ -215,22 +216,14 @@ function AgentSelect({
             if (!selected) {
               return 'Select an agent';
             }
-            return (
-              <span className="flex min-w-0 items-center gap-1.5">
-                <AgentRecordAvatar agent={selected} />
-                <span className="truncate">{selected.name}</span>
-              </span>
-            );
+            return <span className="truncate">{selected.name}</span>;
           }}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {agents.map((item) => (
           <SelectItem key={item.id} value={item.id}>
-            <span className="flex items-center gap-1.5">
-              <AgentRecordAvatar agent={item} />
-              {item.name}
-            </span>
+            {item.name}
           </SelectItem>
         ))}
       </SelectContent>
@@ -240,26 +233,26 @@ function AgentSelect({
 
 function AssignControls({
   action,
-  agents,
+  actors,
+  departments,
   profiles,
   inheritedProfileId,
   onPatch,
 }: {
-  action: Extract<RuleAction, { type: 'assign_agent' }>;
-  agents: Agent[];
+  action: AssignAction;
+  actors: readonly ActorPublic[];
+  departments: readonly Department[];
   profiles: ExecutionProfileListItem[];
   inheritedProfileId: string;
   onPatch: (action: RuleAction) => void;
 }) {
-  if (agents.length === 0) {
-    return <span className="text-muted-foreground text-xs italic">No agents available</span>;
-  }
   return (
     <>
-      <AgentSelect
-        agents={agents}
-        value={action.agentId}
-        onChange={(agentId) => onPatch({ ...action, agentId })}
+      <AssignTargetEditor
+        target={action.target}
+        actors={actors}
+        departments={departments}
+        onChange={(target) => onPatch({ ...action, target })}
       />
       {profiles.length > 0 ? (
         <Select
@@ -270,8 +263,8 @@ function AssignControls({
           value={action.executionProfileId ?? INHERIT_PROFILE}
           onValueChange={(value) =>
             onPatch({
-              type: 'assign_agent',
-              agentId: action.agentId,
+              type: 'assign',
+              target: action.target,
               executionProfileId: !value || value === INHERIT_PROFILE ? undefined : String(value),
             })
           }
@@ -301,126 +294,38 @@ function AssignControls({
   );
 }
 
-export function ActionAdd({
-  ruleId,
-  agents,
-  statuses,
-  labels,
-  triggerType,
-  onAdd,
+function NotifyControls({
+  action,
+  actors,
+  departments,
+  onPatch,
 }: {
-  ruleId: string;
-  agents: Agent[];
-  statuses: BoardStatus[];
-  labels: IssueLabelRecord[];
-  triggerType: RuleTriggerType;
-  onAdd: (action: RuleAction) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const assignableAgents = agents.filter((agent) => !agent.parentId);
-  const statusItems = sortedStatuses(statuses);
-  const actionItems =
-    triggerType === 'run_settled'
-      ? ACTION_TYPE_ITEMS.filter((item) => item.value !== 'assign_agent')
-      : ACTION_TYPE_ITEMS;
-  const disabled = new Set<string>();
-  if (assignableAgents.length === 0) {
-    disabled.add('assign_agent');
-    disabled.add('wake_agent');
-  }
-  if (statusItems.length === 0) {
-    disabled.add('set_status');
-  }
-  if (labels.length === 0) {
-    disabled.add('add_label');
-    disabled.add('remove_label');
-  }
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        data-testid={`board-rule-action-add-${ruleId}`}
-        className="flex h-7 w-fit shrink-0 cursor-pointer items-center gap-1.5 rounded-[min(var(--radius-md),10px)] border border-border border-dashed bg-transparent px-2 font-medium text-muted-foreground text-xs outline-none transition-colors hover:bg-muted/50 hover:text-foreground data-[popup-open]:bg-muted"
-      >
-        <PlusIcon className="size-3.5" />
-        Add action
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={4} className="w-48 p-1.5">
-        <PopoverTitle className="px-1.5 pt-0.5 pb-1 text-muted-foreground text-xs">
-          Add action
-        </PopoverTitle>
-        <div className="flex flex-col gap-0.5">
-          {actionItems.map((item) => (
-            <ActionOption
-              key={item.value}
-              label={item.label}
-              disabled={disabled.has(item.value)}
-              onClick={() => {
-                const next = switchActionType(item.value, assignableAgents, statusItems, labels);
-                if (next) {
-                  onAdd(next);
-                  setOpen(false);
-                }
-              }}
-            />
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function ActionOption({
-  label,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  disabled: boolean;
-  onClick: () => void;
+  action: Extract<RuleAction, { type: 'notify' }>;
+  actors: readonly ActorPublic[];
+  departments: readonly Department[];
+  onPatch: (action: RuleAction) => void;
 }) {
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-40"
-    >
-      {label}
-    </button>
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <NotifyTargetsEditor
+        targets={action.targets}
+        actors={actors}
+        departments={departments}
+        onChange={(targets) =>
+          onPatch({ ...action, targets: targets.length > 0 ? targets : action.targets })
+        }
+      />
+      <Input
+        value={action.text}
+        onChange={(event) => onPatch({ ...action, text: event.target.value })}
+        onBlur={(event) => {
+          if (!event.target.value.trim()) {
+            onPatch({ ...action, text: 'Rule fired' });
+          }
+        }}
+        className="h-7 min-w-0 flex-1 text-xs"
+        placeholder="Notification text"
+      />
+    </div>
   );
-}
-
-function switchActionType(
-  type: string,
-  agents: Agent[],
-  statuses: BoardStatus[],
-  labels: IssueLabelRecord[],
-): RuleAction | null {
-  if (type === 'assign_agent') {
-    const agent = agents[0];
-    return agent ? { type, agentId: agent.id } : null;
-  }
-  if (type === 'wake_agent') {
-    const agent = agents[0];
-    return agent ? { type, agentId: agent.id } : null;
-  }
-  if (type === 'set_status') {
-    const status = statuses[0];
-    return status ? { type, statusKey: status.key } : null;
-  }
-  if (type === 'add_label' || type === 'remove_label') {
-    const label = labels[0];
-    return label ? { type, labelId: label.id } : null;
-  }
-  if (type === 'notify_owner') {
-    return { type, text: 'Rule fired' };
-  }
-  if (type === 'unassign') {
-    return { type };
-  }
-  if (type === 'stop') {
-    return { type };
-  }
-  return null;
 }

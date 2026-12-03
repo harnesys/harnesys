@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import type { Source, WorkerOrgOperation, WorkerOrgOperationResponse } from '@harnesys/contracts';
+import type { EscalationIssuePreview, Source, WorkerOrgOperation } from '@harnesys/contracts';
 import {
   type BoardRuleInput,
   type CapabilityScope,
+  type IssueAssignInput,
   type IssueAttachmentRecord,
   type IssueBoardCreateInput,
   type IssueBoardRecord,
@@ -11,6 +11,9 @@ import {
   type IssueCreateInput,
   type IssueDependencyType,
   type IssueDetail,
+  type IssueEscalationFireInput,
+  type IssueEscalationFireResult,
+  type IssueEscalationPreviewInput,
   type IssueFireSuppression,
   type IssueLabelRecord,
   type IssueListFilter,
@@ -22,17 +25,20 @@ import {
   type IssueUpdateInput,
   issueSourceSummaryOf,
 } from 'harnesys';
+import { RelayIssueEscalation } from './relay-issue-escalation.ts';
+import {
+  postWorkerOrgOperation,
+  type RelayOperationClientDeps,
+} from './relay-org-operation.client.ts';
 
-export interface RelayIssueTrackerDeps {
-  relayUrl: string;
-  orgId: string;
-  token: string;
-  runId: string;
-  fetchImpl?: typeof fetch;
-}
+export type RelayIssueTrackerDeps = RelayOperationClientDeps;
 
 export class RelayIssueTrackerPort implements IssueTrackerPort {
-  constructor(private readonly deps: RelayIssueTrackerDeps) {}
+  private readonly escalation: RelayIssueEscalation;
+
+  constructor(private readonly deps: RelayIssueTrackerDeps) {
+    this.escalation = new RelayIssueEscalation((operation) => this.post(operation));
+  }
 
   async listBoards(_scope: CapabilityScope): Promise<IssueBoardRecord[]> {
     const res = (await this.post({ kind: 'issue.listBoards' })) as { items: IssueBoardRecord[] };
@@ -48,14 +54,14 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     const res = (await this.post({
       kind: 'issue.list',
       ...(filter?.boardId ? { boardId: filter.boardId } : {}),
+      ...(filter?.assigneeActorId ? { assigneeActorId: filter.assigneeActorId } : {}),
+      ...(filter?.assigneeKind ? { assigneeKind: filter.assigneeKind } : {}),
+      ...(filter?.assigneeAgentId ? { assigneeAgentId: filter.assigneeAgentId } : {}),
       ...(filter?.includeArchived ? { includeArchived: true } : {}),
     })) as { items: IssueRecord[] };
     return res.items
       .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
       .filter((issue) => (filter?.statusKey ? issue.statusKey === filter.statusKey : true))
-      .filter((issue) =>
-        filter?.assigneeAgentId ? issue.assigneeAgentId === filter.assigneeAgentId : true,
-      )
       .slice(0, Math.min(filter?.limit ?? 50, 200));
   }
 
@@ -74,6 +80,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
         ...(input.priority ? { priority: input.priority } : {}),
         ...(input.type ? { type: input.type } : {}),
         ...(input.labels ? { labels: input.labels } : {}),
+        ...(input.assigneeActorId !== undefined ? { assigneeActorId: input.assigneeActorId } : {}),
         ...(input.assigneeAgentId !== undefined ? { assigneeAgentId: input.assigneeAgentId } : {}),
         ...(input.parentIssueId ? { parentIssueId: input.parentIssueId } : {}),
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
@@ -102,6 +109,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
         ...(patch.priority ? { priority: patch.priority } : {}),
         ...(patch.type ? { type: patch.type } : {}),
         ...(patch.labels ? { labels: patch.labels } : {}),
+        ...(patch.assigneeActorId !== undefined ? { assigneeActorId: patch.assigneeActorId } : {}),
         ...(patch.assigneeAgentId !== undefined ? { assigneeAgentId: patch.assigneeAgentId } : {}),
         ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
         ...(patch.sourceId !== undefined ? { sourceId: patch.sourceId } : {}),
@@ -120,13 +128,19 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
   async move(
     scope: CapabilityScope,
     issueId: string,
-    input: { to: string; assigneeAgentId?: string | null; comment?: string },
+    input: {
+      to: string;
+      assigneeActorId?: string | null;
+      assigneeAgentId?: string | null;
+      comment?: string;
+    },
   ): Promise<IssueTransitionResult> {
     const moved = (await this.post({
       kind: 'issue.status',
       issueId,
       body: {
         statusKey: input.to,
+        ...(input.assigneeActorId !== undefined ? { assigneeActorId: input.assigneeActorId } : {}),
         ...(input.assigneeAgentId !== undefined ? { assigneeAgentId: input.assigneeAgentId } : {}),
       },
     })) as IssueTransitionResult;
@@ -134,6 +148,39 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
       await this.comment(scope, issueId, input.comment);
     }
     return moved;
+  }
+
+  async assign(
+    _scope: CapabilityScope,
+    issueId: string,
+    input: IssueAssignInput,
+  ): Promise<IssueTransitionResult> {
+    const res = (await this.post({
+      kind: 'issue.assign',
+      issueId,
+      body: {
+        target: input.target,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+        ...(input.stopActiveRun === true ? { stopActiveRun: true } : {}),
+      },
+    })) as { issue: IssueTransitionResult };
+    return res.issue;
+  }
+
+  previewEscalation(
+    scope: CapabilityScope,
+    issueId: string,
+    input?: IssueEscalationPreviewInput,
+  ): Promise<EscalationIssuePreview> {
+    return this.escalation.preview(scope, issueId, input);
+  }
+
+  fireEscalation(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueEscalationFireInput,
+  ): Promise<IssueEscalationFireResult> {
+    return this.escalation.fire(scope, issueId, input);
   }
 
   nudge(_scope: CapabilityScope, issueId: string): Promise<IssueRecord> {
@@ -278,46 +325,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     await this.post({ kind: 'issue.deleteBoardRule', boardId, ruleId });
   }
 
-  private async post(operation: WorkerOrgOperation): Promise<unknown> {
-    const fetchImpl = this.deps.fetchImpl ?? fetch;
-    const base = this.deps.relayUrl.replace(/\/+$/, '');
-    const response = await fetchImpl(`${base}/api/fleet/worker/org-operation`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.deps.token}`,
-        'Content-Type': 'application/json',
-        'X-Org-Id': this.deps.orgId,
-      },
-      body: JSON.stringify({
-        runId: this.deps.runId,
-        operationId: randomUUID(),
-        operation,
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok) {
-      throw new Error(await this.failureMessage(response));
-    }
-    const body = (await response.json()) as WorkerOrgOperationResponse;
-    return body.result;
-  }
-
-  private async failureMessage(response: Response): Promise<string> {
-    const statusLine = `worker org operation failed: HTTP ${response.status}`;
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      return statusLine;
-    }
-    if (typeof payload !== 'object' || payload === null) {
-      return statusLine;
-    }
-    const error = payload as { errorCode?: unknown; message?: unknown };
-    const code =
-      typeof error.errorCode === 'string' && error.errorCode !== '' ? `${error.errorCode}: ` : '';
-    const message =
-      typeof error.message === 'string' && error.message !== '' ? error.message : null;
-    return message === null ? statusLine : `${statusLine} ${code}${message}`;
+  private post(operation: WorkerOrgOperation): Promise<unknown> {
+    return postWorkerOrgOperation(this.deps, operation);
   }
 }

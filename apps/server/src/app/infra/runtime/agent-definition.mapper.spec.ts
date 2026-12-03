@@ -14,6 +14,7 @@ function recordOf(config: Record<string, unknown>) {
     level: 'delegate' as const,
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active' as const,
     sharedSourceIds: [],

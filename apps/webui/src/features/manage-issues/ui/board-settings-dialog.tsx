@@ -1,13 +1,16 @@
 import type { UpdateIssueBoardBody } from '@harnesys/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { Columns3Icon, TagIcon, WorkflowIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { ActorPicker, type ActorPickerEntry, actorPickerGroups } from '@/entities/actor';
 import { useAgentStore } from '@/entities/agent';
 import { useIssueBoardStore, useIssueLabelStore } from '@/entities/issue';
 import {
   composePrefillFromBoard,
   openComposeTeamPresetDialog,
 } from '@/features/preset-marketplace';
+import { orgActorsQuery, orgDepartmentsQuery } from '@/shared/api';
 import {
   entityColorTintClass,
   entityColorTintStyle,
@@ -69,16 +72,30 @@ export function BoardSettingsDialog({
     useShallow((state) => state.items.filter((agent) => agent.orgId === orgId)),
   );
   const labels = useIssueLabelStore((state) => state.items);
+  const actorsQuery = useQuery(orgActorsQuery(orgId));
+  const departmentsQuery = useQuery(orgDepartmentsQuery(orgId));
 
   const [name, setName] = useState(creating ? '' : (board?.name ?? ''));
   const [description, setDescription] = useState(board?.description ?? '');
   const [color, setColor] = useState<string | null>(board?.color || null);
   const [icon, setIcon] = useState(board?.icon || DEFAULT_BOARD_ICON);
+  const [departmentId, setDepartmentId] = useState(board?.departmentId ?? '');
   const [saving, setSaving] = useState(false);
 
   if (!board) {
     return null;
   }
+  const departments = departmentsQuery.data?.items ?? [];
+  const selectedDepartment = departments.find((entry) => entry.id === departmentId) ?? null;
+  const unitGroups = actorPickerGroups(
+    [],
+    departments.map((department) => ({
+      id: department.id,
+      name: department.name,
+      departmentKind: department.kind,
+      leadName: department.lead?.displayName ?? null,
+    })),
+  );
   const canSave = name.trim().length > 0 && !saving;
   const submitLabel = creating ? 'Create board' : 'Save board';
   const busyLabel = creating ? 'Creating...' : 'Saving...';
@@ -92,6 +109,7 @@ export function BoardSettingsDialog({
       description: description.trim(),
       color: color ?? '',
       icon,
+      departmentId: departmentId === '' ? null : departmentId,
     };
     setSaving(true);
     const ok = await updateIssueBoardRecord(orgId, boardId, body);
@@ -126,6 +144,41 @@ export function BoardSettingsDialog({
               rows={2}
               placeholder="What is this board for?"
             />
+          </Field>
+          <Field>
+            <FieldLabel>Owning unit</FieldLabel>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <ActorPicker
+                  groups={unitGroups}
+                  placeholder={selectedDepartment?.name ?? 'No owning unit'}
+                  searchPlaceholder="Search units"
+                  emptyText="No units yet — create one in Settings → Structure"
+                  testId="board-settings-unit"
+                  onSelect={(entry: ActorPickerEntry) => {
+                    if (entry.kind === 'unit') {
+                      setDepartmentId(entry.id);
+                    }
+                  }}
+                />
+              </div>
+              {departmentId !== '' ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="shrink-0"
+                  data-testid="board-settings-unit-clear"
+                  onClick={() => setDepartmentId('')}
+                >
+                  Clear
+                </Button>
+              ) : null}
+            </div>
+            <p className="text-muted-foreground text-xs">
+              Escalations for this board&apos;s issues start at this unit&apos;s lead, then move up
+              its chain. Without a unit, rules use the assignee&apos;s primary unit.
+            </p>
           </Field>
         </FieldGroup>
         <Field>
@@ -252,6 +305,7 @@ export function BoardSettingsDialog({
                 description: board.description,
                 statuses: board.statuses,
                 rules: board.rules,
+                actors: actorsQuery.data?.items ?? [],
               }),
             );
           }}

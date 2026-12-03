@@ -252,12 +252,17 @@ export {
   writeThreadFileContent,
 } from './thread-files';
 export {
-  addThreadAgent,
+  addThreadMember,
   addThreadParticipant,
-  removeThreadAgent,
+  leaveThread,
+  removeThreadMember,
   removeThreadParticipant,
+  type ThreadMemberRole,
+  updateThreadMember,
   updateThreadMeta,
   updateThreadPolicy,
+  updateThreadReadState,
+  updateThreadVisibility,
 } from './thread-groups';
 export {
   getRunSubtree,
@@ -283,6 +288,7 @@ export {
   type CreateThreadInput,
   cancelRun,
   compactThreadStream,
+  createDirectThread,
   createThreadRecord,
   deleteThreadPlan,
   deleteThreadRecord,

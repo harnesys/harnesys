@@ -116,7 +116,6 @@ function insertThread(db: OrgSqliteDb, threadId: string, orgId: string): void {
       title: 't',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      lastReadAt: new Date().toISOString(),
     })
     .run();
 }

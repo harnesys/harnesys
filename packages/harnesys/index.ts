@@ -489,6 +489,8 @@ export type {
 } from './src/packs/dashboards/port.ts';
 export type { DecisionCapabilityPorts } from './src/packs/decision/index.ts';
 export { decisionCapability } from './src/packs/decision/index.ts';
+export type { DirectoryCapabilityPorts } from './src/packs/directory/index.ts';
+export { directoryCapability } from './src/packs/directory/index.ts';
 export { imageCapability } from './src/packs/image/index.ts';
 export type { IssuesCapabilityPorts } from './src/packs/issues/index.ts';
 export { issuesCapability } from './src/packs/issues/index.ts';
@@ -726,9 +728,21 @@ export type {
 } from './src/ports/image-generation.ts';
 export { ImageGenerationPort } from './src/ports/image-generation.ts';
 export type {
+  InboxToolAcknowledgeResult,
+  InboxToolItem,
+  InboxToolListInput,
+  InboxToolListResult,
+  InboxToolSummary,
+} from './src/ports/inbox.ts';
+export { InboxToolPort } from './src/ports/inbox.ts';
+export type {
+  AssigneeKind,
+  AssignmentTarget,
   BoardRuleInput,
   BoardRuleRecord,
   BoardStatus,
+  IssueAssigneeRef,
+  IssueAssignInput,
   IssueAttachmentRecord,
   IssueBoardCreateInput,
   IssueBoardRecord,
@@ -738,6 +752,11 @@ export type {
   IssueDependencyRecord,
   IssueDependencyType,
   IssueDetail,
+  IssueDispatchState,
+  IssueEscalationFireInput,
+  IssueEscalationFireResult,
+  IssueEscalationNoPendingStep,
+  IssueEscalationPreviewInput,
   IssueFireSuppression,
   IssueLabelCreateInput,
   IssueLabelRecord,
@@ -844,6 +863,20 @@ export {
   SPEECH_RESPONSE_FORMATS,
   SUPPORTED_MODEL_KINDS,
 } from './src/ports/models.ts';
+export type {
+  DirectoryActorRef,
+  DirectoryActorRow,
+  DirectoryListing,
+  DirectoryListQuery,
+  DirectoryPort,
+  DirectoryTeamCard,
+  DirectoryTeamMember,
+  DirectoryTeamUnit,
+  DirectoryUnitDetail,
+  DirectoryUnitMember,
+  DirectoryUnitMembership,
+  DirectoryUnitRow,
+} from './src/ports/org-directory.ts';
 export type { PathsConfig } from './src/ports/paths.ts';
 export { PermissionGrantsPort } from './src/ports/permission-grants-port.ts';
 export type { PermissionGate, PermissionMap } from './src/ports/permissions.ts';

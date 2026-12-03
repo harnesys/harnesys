@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ActorRefSchema } from './actor.ts';
 import { AgentHooksSchema } from './agent-hooks.ts';
 import { CompactionConfigSchema } from './compaction.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from './execution-profile.ts';
@@ -58,6 +59,7 @@ export const AgentPublicSchema = z.object({
   level: AgentLevelSchema,
   parentId: z.string().uuid().nullable(),
   departmentId: z.string().uuid().nullable(),
+  owner: ActorRefSchema.nullable(),
   executionProfileId: z.string().uuid().or(z.literal(LOCAL_EXECUTION_PROFILE_ID)).nullable(),
   status: AgentStatusSchema,
   sharedSourceIds: z.array(z.string()).default([]),

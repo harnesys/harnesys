@@ -11,13 +11,14 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
   name: 'issues',
   version: '1.0.0',
   description:
-    'Issue boards: issue_board_list / source_list / board_create / board_update / board_rule_save / board_rule_delete / board_delete / issue_create / issue_move / issue_update / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
+    'Issue boards: issue_board_list / source_list / board_create / board_update / board_rule_save / board_rule_delete / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
   icon: 'issues',
   meta: {
     tools: [
       {
         name: 'issue_board_list',
-        description: 'List issue boards with their statuses and automation rules.',
+        description:
+          'List issue boards with their statuses, owning unit (departmentId), and automation rules.',
       },
       {
         name: 'source_list',
@@ -50,17 +51,27 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_create',
         description:
-          'Create issues on a board (created in the board entry status unless statusKey is given); accepts an issues batch. Board rules for the entered status fire on creation; open blockers suppress the firing and the result carries fireSuppressed. Optional sourceId/branch bind the run workspace.',
+          'Create issues on a board (created in the board entry status unless statusKey is given); accepts an issues batch. Assign with assigneeActorId (canonical) or the deprecated assigneeAgentId agent alias. Board rules for the entered status fire on creation; open blockers suppress agent firing and the result carries fireSuppressed. Optional sourceId/branch bind the run workspace.',
       },
       {
         name: 'issue_move',
         description:
-          'Move issues to any status of their board (transitions are free); accepts a moves batch. Optional assignee override fires the new agent in a started status; optional comment. Open blockers suppress the firing (explicit assignee included) without blocking the move; the result then names the blockers in fireSuppressed.',
+          'Move issues to any status of their board (transitions are free); accepts a moves batch. Optional assigneeActorId override (people and agents) fires the new agent in a started status; assigneeAgentId is a deprecated agent alias; optional comment. Open blockers suppress agent firing without blocking the move; the result then names the blockers in fireSuppressed.',
       },
       {
         name: 'issue_update',
         description:
-          'Edit issue fields, labels, assignee ("unassign" clears), dueDate ("clear"), or move between boards; accepts an updates batch.',
+          'Edit issue fields, labels, assigneeActorId ("unassign" clears; assigneeAgentId is a deprecated agent alias), dueDate ("clear"), or move between boards; accepts an updates batch.',
+      },
+      {
+        name: 'issue_assign',
+        description:
+          'Assign an issue to an actor, a unit lead, or the assignee unit lead; returns the resolved assignee and dispatch state. stopActiveRun must be explicit to replace an active run.',
+      },
+      {
+        name: 'issue_escalate',
+        description:
+          'Preview the applicable escalation policy, anchor, next step and resolved targets; fires only with confirm=true (fire=true without confirm is refused). A no-pending-step result names the reason and offers reassignment.',
       },
       {
         name: 'issue_archive',
@@ -80,11 +91,12 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_get',
         description:
-          'Full issue view: comments, subtasks, dependencies, attachments and board automation rules.',
+          'Full issue view: comments, subtasks, dependencies, attachments and board automation rules. assignee is {id, kind, displayName}; dispatch names the run state explicitly.',
       },
       {
         name: 'issue_list',
-        description: 'List issues filtered by board/status/assignee/label/priority/type.',
+        description:
+          'List issues filtered by board/status/assignee actor/assignee kind/label/priority/type; assigneeAgentId is a deprecated agent alias.',
       },
       {
         name: 'issue_comment',
@@ -126,6 +138,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
         text:
           'When planning work for issue boards, dispatching agents through issues, or setting up board automation, load_skill("issue-ops") for the dispatch cycle and workflow recipes (available when the skill is enabled for this agent). ' +
           'Wire columns with board_rule_save so issues fire the right agent on entry; verify rules with issue_board_list. ' +
+          'Escalation is level-triggered: issue_escalate previews the policy and next step, and only fires with confirm=true; when no step is pending it names the reason and suggests reassignment instead of firing. ' +
           'For bulk board edits use batch inputs instead of repeated single calls: issue_move moves, issue_comment comments, issue_update updates, issue_create issues, issue_dependency links, issue_nudge issueIds, issue_attachment_add attachments, label_create labels, label_delete labelIds; batch results report per-entry failures. ' +
           "To park this run until a dispatched issue settles, call wait with signal: 'issue:<issueId>' (optional timeoutMs bounds the wait, default 30 min); the run resumes when the issue's latest execution is no longer active, otherwise it continues until timeoutMs expires.",
       },

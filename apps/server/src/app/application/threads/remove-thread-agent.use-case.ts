@@ -1,28 +1,35 @@
 import { Injectable } from '@harnesys/brix';
 import type { ThreadSummary } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import {
   ThreadNotFoundException,
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
-import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { membersOf, participantsOf, toThreadSummary } from './thread.helpers.ts';
+import { agentMembersOf } from '../../domain/thread/thread-roster.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { loadThreadRoster } from './thread-roster.helpers.ts';
+import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface RemoveThreadAgentRequest {
   orgId: string;
   threadId: string;
   agentId: string;
+  principal?: Principal;
 }
 
 @Injectable()
 export class RemoveThreadAgentUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
-    private readonly participants: ThreadParticipantRepositoryPort,
-    private readonly agents: AgentRegistryPort,
+    private readonly members: ThreadMemberRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
+    private readonly assembler: ThreadSummaryAssembler,
+    private readonly access: ThreadAccessService,
+    private readonly audience: ThreadAudienceResolver,
   ) {}
 
   async execute(request: RemoveThreadAgentRequest): Promise<ThreadSummary> {
@@ -30,15 +37,27 @@ export class RemoveThreadAgentUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    if (thread.kind === 'chat') {
-      throw new ThreadValidationException(
-        'a chat thread has exactly one agent; delete the thread instead',
-      );
+    if (request.principal) {
+      await this.access.assertManage(request.orgId, thread, request.principal);
     }
-    const members = await this.threadAgents.listByThread(request.orgId, thread.id);
-    const remaining = members.filter((row) => row.agentId !== request.agentId);
-    if (remaining.length === members.length) {
+    const actor = await this.actors.findByRef(request.orgId, 'agent', request.agentId);
+    if (actor === null) {
       throw new ThreadNotFoundException(`${thread.id}:${request.agentId}`);
+    }
+    const roster = await loadThreadRoster(
+      { members: this.members, actors: this.actors },
+      request.orgId,
+      thread.id,
+    );
+    const agents = agentMembersOf(roster);
+    if (!agents.some((member) => member.agentId === request.agentId)) {
+      throw new ThreadNotFoundException(`${thread.id}:${request.agentId}`);
+    }
+    const remaining = agents.filter((member) => member.agentId !== request.agentId);
+    if (thread.kind !== 'group') {
+      throw new ThreadValidationException(
+        `a ${thread.kind} thread has exactly one runtime agent; delete the thread or use thread members for a group`,
+      );
     }
     if (remaining.length === 0) {
       throw new ThreadValidationException(
@@ -46,25 +65,15 @@ export class RemoveThreadAgentUseCase {
       );
     }
     if (thread.autoReplyAgentId === request.agentId) {
-      const nextAutoReply = remaining[0];
-      if (nextAutoReply) {
-        await this.threads.patch(request.orgId, thread.id, {
-          autoReplyAgentId: nextAutoReply.agentId,
-        });
-      }
+      await this.threads.patch(request.orgId, thread.id, {
+        autoReplyAgentId: remaining[0]?.agentId ?? null,
+      });
     }
-    await this.threadAgents.remove(request.orgId, thread.id, request.agentId);
-    const deps = {
-      threadAgents: this.threadAgents,
-      participants: this.participants,
-      agents: this.agents,
-    };
-    return toThreadSummary({
+    await this.members.remove(request.orgId, thread.id, actor.id);
+    this.audience.invalidate(request.orgId, thread.id);
+    return this.assembler.execute({
+      orgId: request.orgId,
       thread: (await this.threads.findById(request.orgId, thread.id)) ?? thread,
-      members: await membersOf(deps, request.orgId, thread.id),
-      participants: await participantsOf(deps, request.orgId, thread.id),
-      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
-      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });
   }
 }

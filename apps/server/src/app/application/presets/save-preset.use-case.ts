@@ -99,7 +99,10 @@ export function validateTeamBody(
   const roleKeys = new Set(body.roles.map((role) => role.roleKey));
   for (const rule of body.board.rules) {
     for (const action of rule.actions) {
-      if (action.type === 'assign_agent' && !roleKeys.has(action.roleKey)) {
+      if (
+        (action.type === 'assign_role' || action.type === 'assign_agent') &&
+        !roleKeys.has(action.roleKey)
+      ) {
         throw new PresetValidationException(`rule references an unknown role: ${action.roleKey}`, {
           roleKey: action.roleKey,
         });

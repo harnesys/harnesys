@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { JsonObject, TriggerDescriptor } from '@harnesys/sdk';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import { PLATFORM_TRIGGER_OWNER } from '../../../domain/addons/platform-trigger.ts';
 import type { TriggerStopReason } from '../../../domain/addons/ports/addon-call.port.ts';
@@ -19,9 +20,10 @@ import { mergeTriggerConfig } from '../../../domain/addons/trigger-config.ts';
 import { AutomationEventsPort } from '../../../domain/automations/automation-events.port.ts';
 import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
 import { assertSubscriptionConfig } from '../../../domain/events/subscription-patterns.ts';
-import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
+import { NotificationTargetResolver } from '../../notifications/notification-target.resolver.ts';
 import { assertStoredTarget, sameWorkspace, workspaceOf } from './target-validation.ts';
 import { descriptorFor, parseTriggerConfigJson } from './trigger-descriptor.ts';
 import type { TriggerTarget, TriggerTargetUnion } from './trigger-target.schema.ts';
@@ -56,11 +58,13 @@ export class ManageTriggerInstanceUseCase {
     private readonly calls: AddonCallPort,
     private readonly audit: AddonAuditPort,
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
+    private readonly threadMembers: ThreadMemberRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly automationEvents: AutomationEventsPort,
     private readonly triggerWorkspace: TriggerWorkspacePort,
     private readonly scriptRuns: TriggerScriptRunRepositoryPort,
     private readonly channelCatalog: NotificationChannelCatalogPort,
+    private readonly notificationTargets: NotificationTargetResolver,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addons-trigger-instances');
@@ -285,9 +289,11 @@ export class ManageTriggerInstanceUseCase {
     return assertStoredTarget(
       {
         threads: this.threads,
-        threadAgents: this.threadAgents,
+        threadMembers: this.threadMembers,
+        actors: this.actors,
         triggers: this.triggers,
         channels: this.channelCatalog,
+        notificationTargets: this.notificationTargets,
       },
       orgId,
       target,

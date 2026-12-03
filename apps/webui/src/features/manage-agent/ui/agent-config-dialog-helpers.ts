@@ -1,6 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Agent } from '@/entities/agent';
 import { getActiveOrgId } from '@/shared/api/active-org';
+import { orgActorsQueryKey } from '@/shared/api/actors';
+import { orgDepartmentsQueryKey } from '@/shared/api/departments';
 import { orgAgentCapabilitiesQueryKey } from '@/shared/api/org-capabilities';
 import { toast } from '@/shared/ui/toast';
 import type { AgentCapabilitiesDraft, AgentConfigResult } from '../model/agent-config';
@@ -64,6 +66,12 @@ export async function persistAgentConfigEdit(input: {
     await updateAgentCapabilities(input.orgId, input.agentId, input.result.capabilities);
     await input.queryClient.invalidateQueries({
       queryKey: orgAgentCapabilitiesQueryKey(getActiveOrgId() ?? input.orgId, input.agentId),
+    });
+    await input.queryClient.invalidateQueries({
+      queryKey: orgActorsQueryKey(input.orgId),
+    });
+    await input.queryClient.invalidateQueries({
+      queryKey: orgDepartmentsQueryKey(input.orgId),
     });
     if (input.successTitle) {
       toast.add({ title: input.successTitle });

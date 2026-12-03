@@ -55,6 +55,7 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
     orgId,
     parentId: draft.parentId ?? null,
     departmentId: null,
+    owner: null,
     name,
     modelId: draft.modelId,
     role: draft.role.trim() || 'Operator',

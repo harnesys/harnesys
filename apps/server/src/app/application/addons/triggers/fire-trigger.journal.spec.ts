@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { TriggerFireCompletion } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { notificationTargetHarness } from '../../notifications/notification-target.fixture.ts';
 import {
   FakeDispatch,
   FakeLocalExecutor,
@@ -59,6 +60,7 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     scripts.useCase,
     new FakeLocalExecutor(),
     new FakeNotificationDispatch(),
+    notificationTargetHarness().resolver,
     new NullLogger(),
   );
   return { useCase, triggers, dispatch, scripts };

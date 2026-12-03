@@ -1,4 +1,5 @@
 import { Module } from '@harnesys/brix';
+import { ApprovalUseCaseModule } from '../../application/approvals/approval.use-case.module.ts';
 import { EventsWatchHubPort } from '../../domain/events-watch/events-watch-hub.port.ts';
 import { ApprovalModule } from '../approvals/approval.module.ts';
 import { DeskModule } from '../desk/desk.module.ts';
@@ -15,11 +16,13 @@ import { TerminalModule } from '../terminal/terminal.module.ts';
 import { ThreadModule } from '../thread/thread.module.ts';
 import { EventsWatchBridge } from './events-watch-bridge.ts';
 import { EVENTS_WATCH_HUB_OPTIONS, EventsWatchHub } from './events-watch-hub.ts';
+import { ThreadWatchPublisher } from './thread-watch.publisher.ts';
 
 @Module({
   imports: [
     KnowledgeModule,
     ApprovalModule,
+    ApprovalUseCaseModule,
     PlanModule,
     IssueInfraModule,
     DeskModule,
@@ -36,6 +39,7 @@ import { EVENTS_WATCH_HUB_OPTIONS, EventsWatchHub } from './events-watch-hub.ts'
     { provide: EventsWatchHubPort, useClass: EventsWatchHub },
     { provide: EVENTS_WATCH_HUB_OPTIONS, useValue: {} },
     EventsWatchBridge,
+    ThreadWatchPublisher,
   ],
   exports: [EventsWatchHubPort],
 })

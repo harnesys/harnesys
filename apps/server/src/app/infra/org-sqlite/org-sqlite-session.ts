@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { Kysely, Transaction } from 'kysely';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { assertSqliteStorage } from '../../domain/persistence/storage-mode.ts';
+import { loadUserActorSeeds } from '../identity-sqlite/identity-user-actor-seed.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import {
@@ -13,6 +14,8 @@ import {
   transactionExecutorOf,
 } from '../persistence/transaction/active-org-transaction.ts';
 import { configureSqlite, configureSqliteReader } from '../sqlite/configure-sqlite.ts';
+import { assertOrgSchemaSupported } from './org-migration-runner.ts';
+import { ORG_SQLITE_MIGRATION_VERSIONS, runOrgMigrations } from './org-migrations.ts';
 import { migrateApprovalsOrgId } from './org-sql-approvals.ts';
 import { ensureOrgSchema } from './org-sql-ensure.ts';
 import { migrateBoardStatusesOrgId } from './org-sql-issue-migrations.ts';
@@ -56,7 +59,12 @@ const teardownsByLayout = new WeakMap<HostFsLayoutPort, Map<string, Promise<unkn
 const tearingDownByLayout = new WeakMap<HostFsLayoutPort, Set<string>>();
 const teardownHooksByLayout = new WeakMap<HostFsLayoutPort, OrgTeardownHook[]>();
 
-function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): void {
+function ensureOrgSchemaOnce(
+  sqlite: Database,
+  path: string,
+  orgId: string,
+  layout: HostFsLayoutPort,
+): void {
   if (ensuredOrgPaths.has(path)) {
     return;
   }
@@ -64,6 +72,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): voi
     sqlite.exec(sql);
   };
   const all = (sql: string): { name: string }[] => sqlite.query(sql).all() as { name: string }[];
+  assertOrgSchemaSupported(sqlite, orgId, ORG_SQLITE_MIGRATION_VERSIONS);
   migrateRunPathOrgId(exec, all, orgId);
   migrateLlmModelsOrgId(exec, all, orgId);
   migrateSecretsOrgId(exec, all, orgId);
@@ -75,6 +84,7 @@ function ensureOrgSchemaOnce(sqlite: Database, path: string, orgId: string): voi
   migrateBoardStatusesOrgId(exec, all);
   ensureOrgSchema(exec, all, orgId);
   migrateUsageOrgId(exec, all, orgId);
+  runOrgMigrations(sqlite, orgId, loadUserActorSeeds(layout.identityDbPath(), orgId));
   ensuredOrgPaths.add(path);
 }
 
@@ -133,7 +143,7 @@ export function orgSqliteHandle(layout: HostFsLayoutPort, orgId: string): OrgSql
   layout.ensureOrgDir(orgId);
   const sqlite = new Database(path, { create: true });
   configureSqlite(sqlite);
-  ensureOrgSchemaOnce(sqlite, path, orgId);
+  ensureOrgSchemaOnce(sqlite, path, orgId, layout);
   const handle = createHandle(path, sqlite);
   orgHandles.set(path, handle);
   return handle;

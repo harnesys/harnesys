@@ -129,6 +129,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
       position: input.position,
       enabled: input.enabled,
       createdByUserId: input.createdByUserId ?? null,
+      createdByActorId: input.createdByActorId ?? null,
       createdAt: new Date().toISOString(),
     };
     const next = input.id

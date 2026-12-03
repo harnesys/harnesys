@@ -1,0 +1,163 @@
+import { describe, expect, test } from 'bun:test';
+import { BOARD_TEMPLATES } from '@harnesys/contracts';
+import type { AgentRecord } from '../../domain/agent/agent.ts';
+import type { IssueBoardRecord } from '../../domain/issue/board.ts';
+import {
+  MemoryAgents,
+  MemoryBoards,
+  MemoryIssues,
+  MemorySources,
+  StubProfiles,
+} from './create-issue.use-case.fakes.ts';
+import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
+import {
+  createDriver,
+  createLayout,
+  createMaterializations,
+  createWorktrees,
+  issueRecord,
+  MemoryIssueExecutions,
+  RecordingEvents,
+  StubIssueFire,
+  StubMachineConfig,
+} from './dispatch-issue-execution.fakes.ts';
+
+const ORG = 'org-1';
+const NOW = '2026-01-01T00:00:00.000Z';
+
+function board(): IssueBoardRecord {
+  return {
+    id: 'board-1',
+    orgId: ORG,
+    name: 'Board',
+    description: '',
+    color: '#000000',
+    icon: 'box',
+    status: 'active',
+    archivedAt: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    statuses: BOARD_TEMPLATES.dev.statuses.map((status) => ({ ...status })),
+    rules: [],
+  } as IssueBoardRecord;
+}
+
+function agent(): AgentRecord {
+  return {
+    id: 'agent-1',
+    orgId: ORG,
+    name: 'Coder',
+    role: 'dev',
+    instructions: '',
+    modelId: 'model-1',
+    budgetUsdDaily: null,
+    level: 'top',
+    parentId: null,
+    departmentId: null,
+    ownerActorId: null,
+    executionProfileId: null,
+    status: 'active',
+    sharedSourceIds: [],
+    sourceLevels: {},
+    secretNames: [],
+    skills: [],
+    mcpServers: [],
+    enabledPlugins: {},
+    defaultModeId: null,
+    defaultRunDirectory: null,
+    config: {},
+    hooks: [],
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+}
+
+function service(parts: {
+  issues: MemoryIssues;
+  fire: StubIssueFire;
+  executions: MemoryIssueExecutions;
+}): IssueAssignmentDispatchService {
+  return new IssueAssignmentDispatchService(
+    parts.issues,
+    new MemoryBoards(board()),
+    new MemoryAgents(agent()),
+    new StubProfiles(),
+    parts.executions,
+    parts.fire,
+    new RecordingEvents(),
+    new MemorySources(null),
+    createMaterializations(),
+    createWorktrees(null),
+    new StubMachineConfig(),
+    createLayout(),
+    createDriver(null),
+  );
+}
+
+describe('IssueAssignmentDispatchService', () => {
+  test('an agent assignment in a started column starts one run', async () => {
+    const issues = new MemoryIssues();
+    const fire = new StubIssueFire();
+    const executions = new MemoryIssueExecutions();
+    issues.rows.set(
+      'issue-1',
+      issueRecord({
+        statusKey: 'todo',
+        sourceId: null,
+        branch: null,
+        assigneeAgentId: 'agent-1',
+        assigneeActorId: 'actor-agent-1',
+        assignee: {
+          id: 'actor-agent-1',
+          kind: 'agent',
+          displayName: 'Coder',
+          handle: null,
+          avatar: null,
+          color: null,
+          status: 'active',
+        },
+      }),
+    );
+    const result = await service({ issues, fire, executions }).dispatchIfStarted({
+      orgId: ORG,
+      issue: issueRecord({
+        statusKey: 'todo',
+        sourceId: null,
+        branch: null,
+        assigneeAgentId: 'agent-1',
+        assigneeActorId: 'actor-agent-1',
+      }),
+    });
+    expect(result.assigneeAgentId).toBe('agent-1');
+    expect(fire.requests).toHaveLength(1);
+    expect(executions.single()?.agentId).toBe('agent-1');
+  });
+
+  test('a human assignment starts no run and creates no execution', async () => {
+    const issues = new MemoryIssues();
+    const fire = new StubIssueFire();
+    const executions = new MemoryIssueExecutions();
+    const human = issueRecord({
+      statusKey: 'todo',
+      assigneeAgentId: null,
+      assigneeActorId: 'actor-user-1',
+      assignee: {
+        id: 'actor-user-1',
+        kind: 'user',
+        displayName: 'Ada',
+        handle: null,
+        avatar: null,
+        color: null,
+        status: 'active',
+      },
+    });
+    issues.rows.set('issue-1', human);
+    const result = await service({ issues, fire, executions }).dispatchIfStarted({
+      orgId: ORG,
+      issue: human,
+    });
+    expect(result.assigneeAgentId).toBeNull();
+    expect(fire.requests).toHaveLength(0);
+    expect(executions.single()).toBeNull();
+  });
+});

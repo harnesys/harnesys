@@ -204,7 +204,7 @@ describe('createBackgroundReportFn report identity', () => {
       })
       .run();
     db.insert(schema.threadsTable)
-      .values({ id: 'th-1', orgId, title: 't', createdAt: now, updatedAt: now, lastReadAt: now })
+      .values({ id: 'th-1', orgId, title: 't', createdAt: now, updatedAt: now })
       .run();
     const session: OrgSession = {
       orgId,

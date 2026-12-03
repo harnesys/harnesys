@@ -48,10 +48,16 @@ export class AgentMemoryPassAdapter
   async threadAgentId(orgId: string, threadId: string): Promise<string | undefined> {
     const session = await this.provider.openOrg(orgId);
     const member = await this.readerOf(orgId, session)
-      .selectFrom('thread_agents')
-      .select('agent_id')
-      .where('org_id', '=', orgId)
-      .where('thread_id', '=', threadId)
+      .selectFrom('thread_members')
+      .innerJoin('actors', (join) =>
+        join
+          .onRef('actors.id', '=', 'thread_members.actor_id')
+          .onRef('actors.org_id', '=', 'thread_members.org_id'),
+      )
+      .select('actors.ref_id as agent_id')
+      .where('thread_members.org_id', '=', orgId)
+      .where('thread_members.thread_id', '=', threadId)
+      .where('actors.kind', '=', 'agent')
       .limit(1)
       .executeTakeFirst();
     return member?.agent_id;

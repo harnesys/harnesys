@@ -37,6 +37,44 @@ async function createAgentFromCatalog(
   }
   const creator = await deps.agents.findById(deps.orgId, scope.agentId);
   const modelId = await resolveModelId(deps, input, creator?.modelId);
+  const config = buildCatalogConfig(input);
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  const hooks = assertAgentHooks(input.hooks ?? [], {
+    agentId: id,
+    mcpServers: input.mcpServers ?? [],
+    agentIds: (await deps.agents.list(deps.orgId)).map((row) => row.id),
+  });
+  return deps.agents.insert({
+    id,
+    orgId: deps.orgId,
+    name,
+    role: input.role.trim() || 'Operator',
+    instructions: input.instructions,
+    modelId,
+    budgetUsdDaily: null,
+    level: input.parentId ? 'delegate' : 'top',
+    parentId: input.parentId ?? null,
+    departmentId: null,
+    ownerActorId: creator?.ownerActorId ?? null,
+    executionProfileId: null,
+    defaultRunDirectory: null,
+    status: 'active',
+    sharedSourceIds: [],
+    sourceLevels: {},
+    secretNames: [],
+    skills: input.skills ?? [],
+    mcpServers: input.mcpServers ?? [],
+    enabledPlugins: {},
+    defaultModeId: null,
+    config,
+    hooks,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
+function buildCatalogConfig(input: AgentCatalogCreateInput): Record<string, unknown> {
   const config: Record<string, unknown> = {
     graphJson: input.graph ?? buildReactGraph(),
     budgetJson: resolveReactBudget(input.parentId !== undefined, input.budget),
@@ -57,39 +95,7 @@ async function createAgentFromCatalog(
   if (input.model?.generation !== undefined) {
     config.generation = input.model.generation;
   }
-  const now = new Date().toISOString();
-  const id = crypto.randomUUID();
-  const hooks = assertAgentHooks(input.hooks ?? [], {
-    agentId: id,
-    mcpServers: input.mcpServers ?? [],
-    agentIds: (await deps.agents.list(deps.orgId)).map((row) => row.id),
-  });
-  return deps.agents.insert({
-    id,
-    orgId: deps.orgId,
-    name,
-    role: input.role.trim() || 'Operator',
-    instructions: input.instructions,
-    modelId,
-    budgetUsdDaily: null,
-    level: input.parentId ? 'delegate' : 'top',
-    parentId: input.parentId ?? null,
-    departmentId: null,
-    executionProfileId: null,
-    defaultRunDirectory: null,
-    status: 'active',
-    sharedSourceIds: [],
-    sourceLevels: {},
-    secretNames: [],
-    skills: input.skills ?? [],
-    mcpServers: input.mcpServers ?? [],
-    enabledPlugins: {},
-    defaultModeId: null,
-    config,
-    hooks,
-    createdAt: now,
-    updatedAt: now,
-  });
+  return config;
 }
 
 function assertPacksShape(packs: unknown): void {

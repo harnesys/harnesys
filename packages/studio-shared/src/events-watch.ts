@@ -124,7 +124,9 @@ export interface EventsWatchApprovalRecord {
   options: ApprovalOption[];
   context: EventsWatchApprovalContext;
   status: ApprovalStatus;
+  targetActorId: string | null;
   decidedBy: string | null;
+  decidedByActorId: string | null;
   decidedAt: string | null;
   decisionSeq: number;
   createdAt: string;

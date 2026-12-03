@@ -40,8 +40,13 @@ const OrgGeneralPane = lazy(() =>
     default: module.OrgGeneralPane,
   })),
 );
-const OrgMembersPane = lazy(() =>
-  import('@/features/manage-members').then((module) => ({ default: module.OrgMembersPane })),
+const OrgStructurePane = lazy(() =>
+  import('@/features/manage-structure').then((module) => ({
+    default: module.OrgStructurePane,
+  })),
+);
+const OrgPeoplePane = lazy(() =>
+  import('@/features/manage-members').then((module) => ({ default: module.OrgPeoplePane })),
 );
 const HostsPage = lazy(() =>
   import('@/features/manage-hosts/hosts-page').then((module) => ({ default: module.HostsPage })),
@@ -205,8 +210,10 @@ function SettingsPane({ category, orgId }: { category: WindowSettingsCategory; o
       return <NotificationSettingsPane />;
     case 'general':
       return <OrgGeneralPane key={orgId} orgId={orgId} />;
+    case 'structure':
+      return <OrgStructurePane key={orgId} orgId={orgId} />;
     case 'members':
-      return <OrgMembersPane key={orgId} orgId={orgId} />;
+      return <OrgPeoplePane key={orgId} orgId={orgId} />;
     case 'hosts':
       return <HostsPage key={orgId} orgId={orgId} />;
     case 'profiles':

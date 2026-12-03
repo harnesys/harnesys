@@ -110,6 +110,7 @@ export function useSectionSignals(): SectionSignals {
       critical: errored.length > 0,
     },
     agents: summarize(threads.filter((thread) => thread.kind === 'chat')),
+    direct: summarize(threads.filter((thread) => thread.kind === 'direct')),
     channels: summarize(threads.filter((thread) => thread.kind === 'group')),
     issues: summarize(threads.filter((thread) => thread.issueId != null)),
     automations: {

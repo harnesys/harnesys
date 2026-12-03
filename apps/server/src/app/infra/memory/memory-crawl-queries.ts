@@ -31,11 +31,17 @@ export async function recentThreadIdsOf(
   const since = new Date(Date.now() - MEMORY_CRAWL_THREAD_DAYS * DAY_MS).toISOString();
   const rows = await executor
     .selectFrom('threads')
-    .innerJoin('thread_agents', 'thread_agents.thread_id', 'threads.id')
+    .innerJoin('thread_members', 'thread_members.thread_id', 'threads.id')
+    .innerJoin('actors', (join) =>
+      join
+        .onRef('actors.id', '=', 'thread_members.actor_id')
+        .onRef('actors.org_id', '=', 'thread_members.org_id'),
+    )
     .select('threads.id')
     .where('threads.org_id', '=', orgId)
-    .where('thread_agents.org_id', '=', orgId)
-    .where('thread_agents.agent_id', '=', agentId)
+    .where('thread_members.org_id', '=', orgId)
+    .where('actors.kind', '=', 'agent')
+    .where('actors.ref_id', '=', agentId)
     .where('threads.updated_at', '>=', since)
     .orderBy('threads.updated_at', 'desc')
     .limit(MEMORY_CRAWL_THREAD_CAP)

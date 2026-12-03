@@ -1,7 +1,15 @@
 import type {
+  ActorRef,
+  AssignmentTarget,
   BoardRuleInput,
   BoardRule as BoardRuleRecord,
   BoardStatus,
+  EscalationEventKind,
+  EscalationEventPublic,
+  EscalationIssuePreview,
+  EscalationPolicySummary,
+  EscalationStepPublic,
+  IssueDispatchState,
   IssueFireSuppression,
   RuleAction,
   RuleCondition,
@@ -13,9 +21,17 @@ import type {
 import type { CapabilityScope } from '../domain/pack.ts';
 
 export type {
+  ActorRef,
+  AssignmentTarget,
   BoardRuleInput,
   BoardRuleRecord,
   BoardStatus,
+  EscalationEventKind,
+  EscalationEventPublic,
+  EscalationIssuePreview,
+  EscalationPolicySummary,
+  EscalationStepPublic,
+  IssueDispatchState,
   IssueFireSuppression,
   RuleAction,
   RuleCondition,
@@ -24,6 +40,12 @@ export type {
   RuleTrigger,
   StatusCategory,
 };
+export type AssigneeKind = 'user' | 'agent' | 'none';
+export interface IssueAssigneeRef {
+  id: string;
+  kind: 'user' | 'agent';
+  displayName: string;
+}
 export type IssueType = 'task' | 'bug' | 'research' | 'feature' | 'improvement' | 'review';
 export type IssueDependencyType = 'blocks' | 'relates' | 'duplicate';
 export interface IssueRecord {
@@ -35,6 +57,10 @@ export interface IssueRecord {
   priority: number;
   type: IssueType;
   assigneeAgentId: string | null;
+  assigneeActorId: string | null;
+  assigneeKind: AssigneeKind;
+  assignee: IssueAssigneeRef | null;
+  dispatch: IssueDispatchState;
   labels: string[];
   parentIssueId: string | null;
   dueDate: string | null;
@@ -98,6 +124,7 @@ export interface IssueBoardRecord {
   description: string;
   color: string;
   icon: string;
+  departmentId: string | null;
   status: 'active' | 'archived';
   archivedAt: string | null;
   createdAt: string;
@@ -122,6 +149,7 @@ export interface IssueCreateInput {
   priority?: number;
   type?: IssueType;
   labels?: string[];
+  assigneeActorId?: string | null;
   assigneeAgentId?: string | null;
   parentIssueId?: string;
   dueDate?: string | null;
@@ -138,6 +166,7 @@ export interface IssueUpdateInput {
   priority?: number;
   type?: IssueType;
   labels?: string[];
+  assigneeActorId?: string | null;
   assigneeAgentId?: string | null;
   dueDate?: string | null;
   sourceId?: string | null;
@@ -154,9 +183,41 @@ export interface IssueSourceSummary {
 }
 export interface IssueMoveInput {
   to: string;
+  assigneeActorId?: string | null;
   assigneeAgentId?: string | null;
   comment?: string;
 }
+export interface IssueAssignInput {
+  target: AssignmentTarget;
+  note?: string;
+  stopActiveRun?: boolean;
+}
+export interface IssueEscalationPreviewInput {
+  event?: EscalationEventKind;
+}
+export interface IssueEscalationFireInput {
+  event?: EscalationEventKind;
+  confirm: true;
+}
+export interface IssueEscalationNoPendingStep {
+  reason: string;
+  options: string[];
+  policyId: string | null;
+  event: EscalationEventKind | null;
+  anchorAt: string | null;
+}
+export type IssueEscalationFireResult =
+  | {
+      fired: true;
+      preview: EscalationIssuePreview;
+      event: EscalationEventPublic;
+    }
+  | {
+      fired: false;
+      preview: EscalationIssuePreview;
+      noPendingStep: IssueEscalationNoPendingStep;
+    };
+
 export interface IssueTransitionResult extends IssueRecord {
   fireSuppressed?: IssueFireSuppression;
   ruleTrace?: RuleTrace;
@@ -164,6 +225,8 @@ export interface IssueTransitionResult extends IssueRecord {
 export interface IssueListFilter {
   boardId?: string;
   statusKey?: string;
+  assigneeActorId?: string;
+  assigneeKind?: AssigneeKind;
   assigneeAgentId?: string;
   labelId?: string;
   priority?: number;
@@ -207,6 +270,21 @@ export interface IssueTrackerPort {
     issueId: string,
     input: IssueMoveInput,
   ): Promise<IssueTransitionResult>;
+  assign(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueAssignInput,
+  ): Promise<IssueTransitionResult>;
+  previewEscalation(
+    scope: CapabilityScope,
+    issueId: string,
+    input?: IssueEscalationPreviewInput,
+  ): Promise<EscalationIssuePreview>;
+  fireEscalation(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueEscalationFireInput,
+  ): Promise<IssueEscalationFireResult>;
   nudge(scope: CapabilityScope, issueId: string): Promise<IssueRecord>;
   redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord>;
   comment(scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord>;

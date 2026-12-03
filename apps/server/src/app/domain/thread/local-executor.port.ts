@@ -33,6 +33,7 @@ export interface SendLocalRunInput {
   attachments?: Attachment[];
   skills?: string[];
   quote?: MessageQuote;
+  mentionedActorIds?: string[];
   clientEventId?: string;
   origin?: string;
   correlationId?: string;
@@ -58,6 +59,7 @@ export interface EnqueueLocalThreadMessageAuthor {
   provider: string;
   providerUserId: string;
   displayName: string;
+  actorId?: string;
 }
 
 export interface EnqueueLocalThreadMessageInput {
@@ -71,6 +73,7 @@ export interface EnqueueLocalThreadMessageInput {
   quote?: MessageQuote | null;
   author?: EnqueueLocalThreadMessageAuthor | null;
   targetAgentIds?: string[];
+  mentionedActorIds?: string[];
   threadScoped?: boolean;
   targetRunId?: string | null;
 }
@@ -87,8 +90,12 @@ export interface QueuedThreadMessage {
   targetAgentId: string | null;
   targetRunId: string | null;
   text: string;
+  attachments?: Attachment[] | null;
   origin: string | null;
   clientEventId: string | null;
+  mode?: string | null;
+  quote?: MessageQuote | null;
+  mentionedActorIds: string[];
   queuedAt: string;
   deliveredAt: string | null;
 }

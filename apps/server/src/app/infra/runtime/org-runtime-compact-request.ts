@@ -1,12 +1,14 @@
 import type { CompactionOutcome, RunLifecycleStore } from 'harnesys';
 import { COMPACTION_NOT_CONFIGURED_CODE } from 'harnesys';
-import { primaryAgentIdOf } from '../../application/threads/thread.helpers.ts';
+import { primaryAgentIdOfIds } from '../../application/threads/thread.helpers.ts';
+import { loadThreadRoster } from '../../application/threads/thread-roster.helpers.ts';
 import type { CompactThreadResult } from '../../domain/thread/local-executor.port.ts';
 import {
   CompactionNotConfiguredException,
   ThreadNotFoundException,
 } from '../../domain/thread/thread.error.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
+import { agentMembersOf } from '../../domain/thread/thread-roster.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import type { CompactionChannel } from './org-runtime-compaction-channel.ts';
 
@@ -28,8 +30,14 @@ export function compactRequestDepsOf(
   return {
     channel,
     lifecycle,
-    threadAgentIds: async (id) =>
-      (await deps.threadAgents.listByThread(deps.orgId, id)).map((row) => row.agentId),
+    threadAgentIds: async (id) => {
+      const roster = await loadThreadRoster(
+        { members: deps.threadMembers, actors: deps.actors },
+        deps.orgId,
+        id,
+      );
+      return agentMembersOf(roster).map((row) => row.agentId);
+    },
     findThreadRecord: (id) => deps.threads.findById(deps.orgId, id),
     agentNameOf: async (agentId) => (await deps.agents.findById(deps.orgId, agentId))?.name,
     kick,
@@ -66,9 +74,11 @@ async function createCompactRun(deps: CompactRequestDeps, threadId: string): Pro
   if (!thread) {
     throw new ThreadNotFoundException(threadId);
   }
-  const agentId = primaryAgentIdOf(thread, await deps.threadAgentIds(threadId));
+  const agentId = primaryAgentIdOfIds(thread, await deps.threadAgentIds(threadId));
   if (!agentId) {
-    throw new ThreadNotFoundException(threadId);
+    throw new ThreadNotFoundException(
+      `${threadId} has no agent member; add an agent in thread settings before compacting`,
+    );
   }
   const runId = crypto.randomUUID();
   await deps.lifecycle.create(

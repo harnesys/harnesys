@@ -8,6 +8,7 @@ import { AutomationsSection, AutomationsSectionActions } from './automations-sec
 import { ChannelsSection, ChannelsSectionActions } from './channels-section';
 import { DashboardsSection, DashboardsSectionActions } from './dashboards-section';
 import { DepartmentCreateButton } from './department-create-button';
+import { DirectMessagesSection, DirectMessagesSectionActions } from './direct-messages-section';
 import { GitSectionActions, GitTitle } from './git-menu';
 import { GitSection } from './git-section';
 import { InboxSection } from './inbox-section';
@@ -22,6 +23,7 @@ export interface SectionPartsContext {
   inboxThreads: Thread[];
   errorThreads: Thread[];
   channels: Thread[];
+  directMessages: Thread[];
   projectIds: string[];
   activeAgentId: string | null;
   activeThreadId: string | null;
@@ -45,6 +47,20 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
             threads={[...ctx.errorThreads, ...ctx.inboxThreads]}
             activeThreadId={ctx.activeThreadId}
             onSelectDone={onSelectDone}
+          />
+        ),
+      };
+    case 'direct':
+      return {
+        icon: <Icon />,
+        title: 'Direct messages',
+        actions: <DirectMessagesSectionActions />,
+        content: (
+          <DirectMessagesSection
+            threads={ctx.directMessages}
+            activeThreadId={ctx.activeThreadId}
+            onSelectDone={onSelectDone}
+            loading={ctx.deskPending}
           />
         ),
       };

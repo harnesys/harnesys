@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { OrgSettings } from '@harnesys/contracts';
 import { OrgSettingsSchema } from '@harnesys/contracts';
-import type { AutomationAdminPort, McpManagePort } from 'harnesys';
+import type { AutomationAdminPort, DirectoryPort, McpManagePort } from 'harnesys';
 import { SignalStorePort, SignalWakePort } from 'harnesys';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
@@ -19,10 +19,11 @@ import {
   FakeKnowledgeSearch,
   FakeKnowledgeStore,
   FakeSources,
+  MemoryActorStore,
   MemoryAgents,
   MemoryModels,
   MemoryProviders,
-  MemoryThreadAgents,
+  MemoryThreadMembers,
   MemoryThreads,
 } from './wire-org-packs.fakes.ts';
 import { type WireOrgPacksDeps, wireOrgPackNames, wireOrgPacks } from './wire-org-packs.ts';
@@ -50,9 +51,11 @@ function fullDeps(): WireOrgPacksDeps {
     models,
     catalog: new ModelCatalog('org-1', providers, models),
     threads: new MemoryThreads(),
-    threadAgents: new MemoryThreadAgents(),
+    threadMembers: new MemoryThreadMembers(),
+    actors: new MemoryActorStore(),
     orgSettings: new FakeOrgSettings(),
     issues: {} as OrgIssueDeps,
+    directory: {} as DirectoryPort,
     manager: {} as OrgManagerDeps,
     skills: {} as OrgSkillsDeps,
     sourcesPack: {} as OrgSourcesDeps,
@@ -105,7 +108,8 @@ describe('wireOrgPacks', () => {
   test('postgres deps register memory packs and omit manager and knowledge packs', () => {
     const names = wireOrgPackNames({
       threads: {} as never,
-      threadAgents: {} as never,
+      threadMembers: {} as never,
+      actors: {} as never,
       secrets: {} as never,
       persistence: {} as never,
       sources: {} as never,

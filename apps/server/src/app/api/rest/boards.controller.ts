@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   BoardRuleInput,
   BoardStatusInput,
@@ -37,8 +48,11 @@ import { UpdateBoardStatusUseCase } from '../../application/issues/update-board-
 import { UpdateIssueBoardUseCase } from '../../application/issues/update-issue-board.use-case.ts';
 import { principalUserId } from '../../application/threads/run-attribution.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/boards')
 export class BoardsController {
   constructor(
@@ -63,6 +77,7 @@ export class BoardsController {
     return this.listBoards.execute(orgId);
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post()
   @HttpCode(201)
   create(
@@ -80,6 +95,7 @@ export class BoardsController {
     return this.getBoard.execute({ orgId, boardId });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':boardId')
   update(
     @Param('orgId') orgId: string,
@@ -89,6 +105,7 @@ export class BoardsController {
     return this.updateBoard.execute({ orgId, boardId, body });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post(':boardId/statuses')
   @HttpCode(201)
   addStatus(
@@ -99,6 +116,7 @@ export class BoardsController {
     return this.addBoardStatus.execute({ orgId, boardId, input });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Put(':boardId/statuses/order')
   reorderStatuses(
     @Param('orgId') orgId: string,
@@ -108,6 +126,7 @@ export class BoardsController {
     return this.reorderBoardStatuses.execute({ orgId, boardId, order: body.order });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':boardId/statuses/:statusKey')
   updateStatus(
     @Param('orgId') orgId: string,
@@ -118,6 +137,7 @@ export class BoardsController {
     return this.updateBoardStatus.execute({ orgId, boardId, statusKey, input });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete(':boardId/statuses/:statusKey')
   removeStatus(
     @Param('orgId') orgId: string,
@@ -127,6 +147,7 @@ export class BoardsController {
     return this.removeBoardStatus.execute({ orgId, boardId, statusKey });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post(':boardId/rules')
   @HttpCode(201)
   saveRule(
@@ -138,11 +159,13 @@ export class BoardsController {
     return this.saveBoardRule.execute({
       orgId,
       boardId,
+      principal,
       actorUserId: principalUserId(principal),
       input,
     });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Put(':boardId/rules/order')
   reorderRules(
     @Param('orgId') orgId: string,
@@ -161,6 +184,7 @@ export class BoardsController {
     return this.previewBoardRules.execute({ orgId, boardId, issueId: body.issueId });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':boardId/rules/:ruleId')
   updateRule(
     @Param('orgId') orgId: string,
@@ -173,11 +197,13 @@ export class BoardsController {
       orgId,
       boardId,
       ruleId,
+      principal,
       actorUserId: principalUserId(principal),
       input,
     });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete(':boardId/rules/:ruleId')
   removeRule(
     @Param('orgId') orgId: string,
@@ -187,6 +213,7 @@ export class BoardsController {
     return this.removeBoardRule.execute({ orgId, boardId, ruleId });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':boardId/archive')
   archive(
     @Param('orgId') orgId: string,
@@ -195,6 +222,7 @@ export class BoardsController {
     return this.setArchive.execute({ orgId, boardId, archived: true });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':boardId/unarchive')
   unarchive(
     @Param('orgId') orgId: string,
@@ -203,6 +231,7 @@ export class BoardsController {
     return this.setArchive.execute({ orgId, boardId, archived: false });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete(':boardId')
   @HttpCode(204)
   async delete(@Param('orgId') orgId: string, @Param('boardId') boardId: string): Promise<void> {

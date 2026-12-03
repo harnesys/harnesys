@@ -1,9 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Injectable } from '@harnesys/brix';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 
 export interface RawRequestMeta {
   ts: number;
@@ -44,12 +46,19 @@ export class ListThreadRawModelRequestsUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
     private readonly layout: HostFsLayoutPort,
+    private readonly access: ThreadAccessService,
   ) {}
 
-  async execute(orgId: string, threadId: string): Promise<ThreadRawModelRequestSummary[]> {
-    if (!(await this.threads.findById(orgId, threadId))) {
+  async execute(
+    orgId: string,
+    threadId: string,
+    principal: Principal,
+  ): Promise<ThreadRawModelRequestSummary[]> {
+    const thread = await this.threads.findById(orgId, threadId);
+    if (!thread) {
       throw new ThreadNotFoundException(threadId);
     }
+    await this.access.assertRead(orgId, thread, principal);
     const dir = join(this.layout.threadDir(orgId, threadId), '.runtime', 'raw-model-requests');
     let names: string[];
     try {

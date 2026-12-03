@@ -28,16 +28,9 @@ function approvalsBase(orgId: string) {
   return `/api/orgs/${encodeURIComponent(orgId)}/approvals`;
 }
 
-export function listInbox(
-  orgId: string,
-  params: { status?: ApprovalStatus } = {},
-): Promise<ListApprovalsResponse> {
-  const search = new URLSearchParams();
-  if (params.status) {
-    search.set('status', params.status);
-  }
-  const query = search.toString();
-  return apiJson<ListApprovalsResponse>(`${approvalsBase(orgId)}${query ? `?${query}` : ''}`);
+export function listApprovals(orgId: string): Promise<ListApprovalsResponse> {
+  const search = new URLSearchParams({ limit: '200' });
+  return apiJson<ListApprovalsResponse>(`${approvalsBase(orgId)}?${search.toString()}`);
 }
 
 export function getInboxApproval(orgId: string, id: string) {
@@ -51,12 +44,10 @@ export function decideInbox(orgId: string, id: string, body: InboxDecideInput) {
   });
 }
 
-export const inboxQueryKey = ['inbox'] as const;
+const approvalsQueryKey = ['approvals'] as const;
 
-export function inboxQueryKeyFor(orgId: string, status?: ApprovalStatus) {
-  return status === undefined
-    ? ([...inboxQueryKey, orgId] as const)
-    : ([...inboxQueryKey, orgId, status] as const);
+export function approvalsScopeKey(orgId: string) {
+  return [...approvalsQueryKey, orgId] as const;
 }
 
 export type { ApprovalKind, ApprovalOption, ApprovalStatus, ApprovalSurface };

@@ -37,6 +37,7 @@ INSERT INTO thread_message_queue (item_id, thread_id, text, queued_at)
 function layoutAt(home: string): HostFsLayoutPort {
   return {
     orgDbPath: (orgId: string) => join(home, 'orgs', orgId, 'org.db'),
+    identityDbPath: () => join(home, 'identity.db'),
     ensureOrgDir: (orgId: string) => {
       mkdirSync(join(home, 'orgs', orgId), { recursive: true });
     },

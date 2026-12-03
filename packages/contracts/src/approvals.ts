@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ActorRefSchema } from './actor.ts';
 
 export const ApprovalOptionSchema = z.enum([
   'approve',
@@ -81,7 +82,9 @@ export const ApprovalPublicSchema = z.object({
   options: z.array(ApprovalOptionSchema),
   context: ApprovalContextSchema,
   status: ApprovalStatusSchema,
+  target: ActorRefSchema.nullable().default(null),
   decidedBy: z.string().nullable(),
+  decidedByActor: ActorRefSchema.nullable().default(null),
   decidedAt: z.string().nullable(),
   decisionSeq: z.number().int().nonnegative(),
   createdAt: z.string().min(1),

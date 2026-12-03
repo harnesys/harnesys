@@ -127,6 +127,11 @@ export function ProjectSidebar({
       orgId ? state.items.filter((item) => item.orgId === orgId && item.kind === 'group') : [],
     ),
   );
+  const directMessages = useThreadStore(
+    useShallow((state) =>
+      orgId ? state.items.filter((item) => item.orgId === orgId && item.kind === 'direct') : [],
+    ),
+  );
   const agents = useAgentsInProjects(agentScopeIds);
   const deskPending = !useDeskReady(orgId);
   const { setOpenMobile, state, isMobile } = useSidebar();
@@ -196,6 +201,7 @@ export function ProjectSidebar({
     inboxThreads,
     errorThreads,
     channels,
+    directMessages,
     projectIds,
     activeAgentId,
     activeThreadId,

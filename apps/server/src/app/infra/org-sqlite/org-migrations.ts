@@ -1,0 +1,150 @@
+import type { Database } from 'bun:sqlite';
+import type { UserActorSeed } from '../identity-sqlite/identity-user-actor-seed.ts';
+import { insertUserActorSeeds } from './org-actor-seed.ts';
+import { orgMigrationApplied, runOrgMigration } from './org-migration-runner.ts';
+import {
+  ASSIGNMENTS_MIGRATION_VERSION,
+  applyAssignmentsMigration,
+  prepareAssignmentsMigration,
+} from './org-migrations.assignments.ts';
+import {
+  applyEscalationSeedStateMigration,
+  ESCALATION_SEED_STATE_MIGRATION_VERSION,
+} from './org-migrations.escalation-seed.ts';
+import {
+  applyEscalationsMigration,
+  ESCALATIONS_MIGRATION_VERSION,
+} from './org-migrations.escalations.ts';
+import {
+  applyNotificationsMigration,
+  NOTIFICATIONS_MIGRATION_VERSION,
+} from './org-migrations.notifications.ts';
+import {
+  applyRuleTargetsMigration,
+  RULE_TARGETS_MIGRATION_VERSION,
+} from './org-migrations.rules.ts';
+import {
+  applyStructureMigration,
+  prepareStructureMigration,
+  STRUCTURE_MIGRATION_VERSION,
+} from './org-migrations.structure.ts';
+import {
+  applyThreadsMigration,
+  prepareThreadsMigration,
+  THREADS_MIGRATION_VERSION,
+} from './org-migrations.threads.ts';
+import { applyActorsMigration } from './org-sql-actors.ts';
+
+const ACTORS_MIGRATION_VERSION = '0042_actors';
+
+interface OrgMigrationContext {
+  orgId: string;
+  userActorSeeds: readonly UserActorSeed[];
+}
+
+interface OrgSqliteMigration {
+  version: string;
+  run: (sqlite: Database, context: OrgMigrationContext) => void;
+  prepare?: (sqlite: Database, orgId: string) => void;
+  destructive?: boolean;
+}
+
+const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
+  {
+    version: ACTORS_MIGRATION_VERSION,
+    run: (sqlite, context) => {
+      applyActorsMigration(sqlite, context.orgId, context.userActorSeeds);
+    },
+  },
+  {
+    version: STRUCTURE_MIGRATION_VERSION,
+    destructive: true,
+    prepare: prepareStructureMigration,
+    run: (sqlite) => {
+      applyStructureMigration(sqlite);
+    },
+  },
+  {
+    version: NOTIFICATIONS_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyNotificationsMigration(sqlite);
+    },
+  },
+  {
+    version: ASSIGNMENTS_MIGRATION_VERSION,
+    destructive: true,
+    prepare: prepareAssignmentsMigration,
+    run: (sqlite) => {
+      applyAssignmentsMigration(sqlite);
+    },
+  },
+  {
+    version: ESCALATIONS_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyEscalationsMigration(sqlite);
+    },
+  },
+  {
+    version: RULE_TARGETS_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyRuleTargetsMigration(sqlite);
+    },
+  },
+  {
+    version: THREADS_MIGRATION_VERSION,
+    destructive: true,
+    prepare: prepareThreadsMigration,
+    run: (sqlite) => {
+      applyThreadsMigration(sqlite);
+    },
+  },
+  {
+    version: ESCALATION_SEED_STATE_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyEscalationSeedStateMigration(sqlite);
+    },
+  },
+  {
+    version: '0050_queue_mentions',
+    run: (sqlite) => {
+      const columns = sqlite.query('PRAGMA table_info(thread_message_queue)').all() as Array<{
+        name: string;
+      }>;
+      if (columns.length > 0 && !columns.some((column) => column.name === 'mentioned_actor_ids')) {
+        sqlite.exec('ALTER TABLE thread_message_queue ADD COLUMN mentioned_actor_ids TEXT');
+      }
+    },
+  },
+];
+
+export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(
+  (migration) => migration.version,
+);
+
+export function runOrgMigrations(
+  sqlite: Database,
+  orgId: string,
+  userActorSeeds: readonly UserActorSeed[] = [],
+): void {
+  for (const migration of ORG_SQLITE_MIGRATIONS) {
+    const applied = orgMigrationApplied(sqlite, migration.version);
+    if (!applied) {
+      migration.prepare?.(sqlite, orgId);
+    }
+    const needsUserActorSeed =
+      migration.version > ACTORS_MIGRATION_VERSION && !applied && userActorSeeds.length > 0;
+    runOrgMigration(
+      {
+        sqlite,
+        orgId,
+        version: migration.version,
+        knownVersions: ORG_SQLITE_MIGRATION_VERSIONS,
+        ...(migration.destructive === true ? { destructive: true } : {}),
+        ...(needsUserActorSeed
+          ? { seed: () => insertUserActorSeeds(sqlite, orgId, userActorSeeds) }
+          : {}),
+      },
+      () => migration.run(sqlite, { orgId, userActorSeeds }),
+    );
+  }
+}

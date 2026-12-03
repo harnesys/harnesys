@@ -1,18 +1,25 @@
 import { ACTIVE_THREAD_STORAGE_PREFIX } from '@/shared/config/constants';
-export function getActiveThreadId(agentId: string): string | null {
+
+function activeThreadKey(agentId: string | null): string {
+  return `${ACTIVE_THREAD_STORAGE_PREFIX}${agentId ?? 'shared'}`;
+}
+
+export function getActiveThreadId(agentId: string | null): string | null {
   try {
-    return localStorage.getItem(`${ACTIVE_THREAD_STORAGE_PREFIX}${agentId}`);
+    return localStorage.getItem(activeThreadKey(agentId));
   } catch {
     return null;
   }
 }
-export function setActiveThreadId(agentId: string, threadId: string): void {
+
+export function setActiveThreadId(agentId: string | null, threadId: string): void {
   try {
-    localStorage.setItem(`${ACTIVE_THREAD_STORAGE_PREFIX}${agentId}`, threadId);
+    localStorage.setItem(activeThreadKey(agentId), threadId);
   } catch {}
 }
-export function clearActiveThreadId(agentId: string): void {
+
+export function clearActiveThreadId(agentId: string | null): void {
   try {
-    localStorage.removeItem(`${ACTIVE_THREAD_STORAGE_PREFIX}${agentId}`);
+    localStorage.removeItem(activeThreadKey(agentId));
   } catch {}
 }

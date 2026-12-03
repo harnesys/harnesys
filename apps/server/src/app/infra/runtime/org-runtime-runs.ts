@@ -20,6 +20,7 @@ export interface SendThreadMessageInput {
   mode?: string;
   attachments?: Attachment[];
   quote?: MessageQuote;
+  mentionedActorIds?: string[];
   skills?: string[];
   clientEventId?: string;
   origin?: string;
@@ -56,6 +57,9 @@ export async function sendThreadMessage(
       ...(input.environment ? { environmentJson: JSON.stringify(input.environment) } : {}),
       ...(input.attachments?.length ? { attachments: input.attachments } : {}),
       ...(input.quote ? { quote: input.quote } : {}),
+      ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
+        ? { mentionedActorIds: input.mentionedActorIds }
+        : {}),
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.attribution ? { attribution: input.attribution } : {}),
     },

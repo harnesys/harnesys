@@ -1,19 +1,26 @@
 import { Injectable } from '@harnesys/brix';
-import type { AgentPublic, UpdateAgentBody } from '@harnesys/contracts';
+import type { ActorRef, AgentPublic, UpdateAgentBody } from '@harnesys/contracts';
+import { toActorRef } from '../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
   AgentConflictException,
   AgentValidationException,
 } from '../../domain/agent/agent.error.ts';
-import type { AgentPatch } from '../../domain/agent/agent.ts';
+import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { ActorDirectory } from '../actors/actor-directory.ts';
 import { requireDepartment } from '../departments/department.helpers.ts';
+import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import {
+  assertAgentWriteAccess,
   requireAgent,
   stripHookConfig,
   toAgentPublic,
@@ -28,6 +35,7 @@ export interface UpdateAgentRequest {
   orgId: string;
   agentId: string;
   body: UpdateAgentBody;
+  principal?: Principal | null;
 }
 
 @Injectable()
@@ -40,9 +48,14 @@ export class UpdateAgentUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
+    private readonly actorDirectory: ActorDirectory,
+    private readonly actorPort: ActorDirectoryPort,
+    private readonly memberships: DepartmentMembershipService,
+    private readonly transactions: OrgTransactionPort,
   ) {}
 
   async execute(request: UpdateAgentRequest): Promise<AgentPublic> {
+    assertAgentWriteAccess(request.principal, request.orgId);
     const agent = await requireAgent(this.agents, request.orgId, request.agentId);
     if (request.body.departmentId !== undefined && request.body.departmentId !== null) {
       await requireDepartment(this.departments, request.orgId, request.body.departmentId);
@@ -60,7 +73,41 @@ export class UpdateAgentUseCase {
       request,
     );
     await assignHooksPatch(this.agents, request, agent.mcpServers, patch);
-    return toAgentPublic(await this.agents.update(request.orgId, request.agentId, patch));
+    const updated = await this.transactions.runInTransaction(request.orgId, async () => {
+      const row = await this.agents.update(request.orgId, request.agentId, patch);
+      await this.actorDirectory.afterAgentWrite(request.orgId, request.agentId);
+      if (request.body.departmentId !== undefined) {
+        await this.applyPrimaryUnit(request, request.body.departmentId);
+      }
+      return (await this.agents.findById(request.orgId, request.agentId)) ?? row;
+    });
+    return toAgentPublic(updated, await this.ownerRef(request.orgId, updated));
+  }
+
+  private async applyPrimaryUnit(
+    request: UpdateAgentRequest,
+    departmentId: string | null,
+  ): Promise<void> {
+    const actor = await this.actorPort.findByRef(request.orgId, 'agent', request.agentId);
+    if (actor === null) {
+      throw new AgentValidationException(
+        `agent actor for ${request.agentId} was not created; retry`,
+      );
+    }
+    await this.memberships.setPrimary({
+      orgId: request.orgId,
+      actorId: actor.id,
+      departmentId,
+    });
+  }
+
+  private async ownerRef(orgId: string, record: AgentRecord): Promise<ActorRef | null> {
+    const ownerActorId = record.ownerActorId ?? null;
+    if (ownerActorId === null) {
+      return null;
+    }
+    const actor = await this.actorPort.findById(orgId, ownerActorId);
+    return actor === null ? null : toActorRef(actor);
   }
 }
 
@@ -167,9 +214,6 @@ function assignPolicyPatch(body: UpdateAgentBody, patch: AgentPatch): void {
   }
   if (body.parentId !== undefined) {
     patch.parentId = body.parentId;
-  }
-  if (body.departmentId !== undefined) {
-    patch.departmentId = body.departmentId;
   }
   if (body.status !== undefined) {
     patch.status = body.status;

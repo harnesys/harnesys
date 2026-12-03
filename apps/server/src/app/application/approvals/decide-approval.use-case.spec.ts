@@ -4,6 +4,7 @@ import { ApprovalValidationException } from '../../domain/approval/approval.erro
 import type { ApprovalDecideInput, ApprovalRecord } from '../../domain/approval/approval.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import type { PermissionRuleRecord } from '../../domain/permissions/permission-rule-store.port.ts';
+import { APPROVAL_TEST_ACTING, StubApprovalAuthority } from './approval-authority.fakes.ts';
 import {
   MemoryApprovalEvents,
   MemoryPermissionRules,
@@ -31,7 +32,9 @@ function approvalRow(): ApprovalRecord {
     options: ['approve', 'approve_once', 'deny'],
     context: { source: 'permission' },
     status: 'pending',
+    targetActorId: 'actor-1',
     decidedBy: null,
+    decidedByActorId: null,
     decidedAt: null,
     decisionSeq: 0,
     resumeState: 'pending',
@@ -51,6 +54,7 @@ function agentRecord(): AgentRecord {
     level: 'top',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     sharedSourceIds: [],
@@ -71,7 +75,8 @@ function agentRecord(): AgentRecord {
 class StoreStub extends ApprovalStorePort {
   row: ApprovalRecord | null = approvalRow();
   readonly decided: string[] = [];
-  async request(): Promise<{ id: string }> {
+  readonly decidedByActorIds: Array<string | null> = [];
+  async request(): Promise<{ id: string; created: boolean }> {
     throw new Error('not used');
   }
   async decide(
@@ -79,6 +84,7 @@ class StoreStub extends ApprovalStorePort {
     input: ApprovalDecideInput,
   ): Promise<{ winner: boolean; status: 'approved' | 'denied' }> {
     this.decided.push(input.approvalId);
+    this.decidedByActorIds.push(input.decidedByActorId);
     if (this.row) {
       this.row = {
         ...this.row,
@@ -128,6 +134,7 @@ function build(): {
   const useCase = new DecideApprovalUseCase(
     store,
     new MemoryApprovalEvents(),
+    new StubApprovalAuthority(),
     rules,
     new StubLocalExecutor(),
     new StubEventClaims(),
@@ -151,10 +158,11 @@ function shellRowsOf(rules: MemoryPermissionRules): PermissionRuleRecord[] {
 
 describe('DecideApprovalUseCase rule persistence', () => {
   test('approve with agent rule records a shell command rule', async () => {
-    const { useCase, rules, agents, modes } = build();
+    const { useCase, store, rules, agents, modes } = build();
     const result = await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: {
         decision: 'approve',
         surface: 'web',
@@ -162,6 +170,7 @@ describe('DecideApprovalUseCase rule persistence', () => {
       },
     });
     expect(result.winner).toBe(true);
+    expect(store.decidedByActorIds).toEqual(['actor-1']);
     expect(shellRowsOf(rules).map((row) => row.pattern)).toEqual(['bun *']);
     expect(shellRowsOf(rules)[0]?.decidedBy).toBe('web');
     expect(agents.updates).toHaveLength(0);
@@ -173,6 +182,7 @@ describe('DecideApprovalUseCase rule persistence', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: {
         decision: 'approve',
         surface: 'web',
@@ -187,6 +197,7 @@ describe('DecideApprovalUseCase rule persistence', () => {
     const promise = useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: {
         decision: 'approve',
         surface: 'web',
@@ -205,6 +216,7 @@ describe('DecideApprovalUseCase rule persistence', () => {
     const result = await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: {
         decision: 'approve_once',
         surface: 'web',
@@ -222,6 +234,7 @@ describe('DecideApprovalUseCase rule persistence', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: {
         decision: 'deny',
         surface: 'web',
@@ -241,6 +254,7 @@ describe('DecideApprovalUseCase rule persistence', () => {
     const result = await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: {
         decision: 'approve',
         surface: 'web',
@@ -258,6 +272,7 @@ describe('DecideApprovalUseCase rule persistence', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: {
         decision: 'approve',
         surface: 'web',
@@ -283,6 +298,7 @@ describe('DecideApprovalUseCase operation persistence', () => {
     const result = await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: { decision: 'approve', surface: 'web', scope: 'always' },
     });
     expect(result.winner).toBe(true);
@@ -297,6 +313,7 @@ describe('DecideApprovalUseCase operation persistence', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: { decision: 'approve', surface: 'web' },
     });
     expect(rules.rows).toHaveLength(0);
@@ -308,6 +325,7 @@ describe('DecideApprovalUseCase operation persistence', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: { decision: 'approve', surface: 'web', scope: 'run' },
     });
     expect(rules.rows).toHaveLength(0);
@@ -319,6 +337,7 @@ describe('DecideApprovalUseCase operation persistence', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: { decision: 'approve_once', surface: 'web' },
     });
     expect(rules.rows).toHaveLength(0);

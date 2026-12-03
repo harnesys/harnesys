@@ -1,12 +1,16 @@
-import { Injectable, Logger } from '@harnesys/brix';
+import { ForbiddenException, Injectable, Logger } from '@harnesys/brix';
 import type {
+  AssignmentTarget,
   CreateIssueBody,
   CreateIssueResponse,
   IssueFireSuppression,
 } from '@harnesys/contracts';
 import { SignalWakePort } from 'harnesys';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { UnknownBoardStatusException } from '../../domain/issue/board.error.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
@@ -32,13 +36,19 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { toIssuePublic } from './issue-mappers.ts';
+import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
+import { AssignmentService } from './assignment.service.ts';
+import { assignmentTargetFromInput } from './assignment-input.ts';
+import { IssuePublicService } from './issue-public.service.ts';
 import { fireIssueRules, type IssueFireResult } from './issue-rule-fire.ts';
 import { validateWorkspaceSubpath } from './issue-subpath.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
+import { RuleNotifier } from './rule-notifier.ts';
 
 export interface CreateIssueRequest {
   orgId: string;
+  principal?: Principal;
   actorAgentId?: string | null;
   body: CreateIssueBody;
 }
@@ -46,6 +56,7 @@ export interface CreateIssueRequest {
 interface ValidatedIssueCreate {
   board: IssueBoardRecord;
   labels: string[];
+  assignmentTarget: AssignmentTarget | null | undefined;
 }
 
 @Injectable()
@@ -69,14 +80,44 @@ export class CreateIssueUseCase {
     private readonly layout: HostFsLayoutPort,
     private readonly driver: SourceDriverPort,
     private readonly materializations: SourceMaterializationPort,
+    private readonly assignments: AssignmentService,
+    private readonly actorDirectory: ActorDirectoryPort,
+    private readonly actingActors: CollaborationActorResolver,
+    private readonly publics: IssuePublicService,
+    private readonly ruleDirectory: RuleDirectoryService,
+    private readonly ruleNotifier: RuleNotifier,
     logger: Logger,
   ) {
     this.log = logger.child('create-issue');
   }
 
   async execute(request: CreateIssueRequest): Promise<CreateIssueResponse> {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'desk.write', { orgId: request.orgId })
+    ) {
+      throw new ForbiddenException('desk.write capability is required');
+    }
     const { orgId, body } = request;
-    const { board, labels } = await this.validateCreate(request);
+    const { board, labels, assignmentTarget } = await this.validateCreate(request);
+    const byActorId = await this.actingActorId(request);
+    const issue = await this.insertIssue(request, board, labels, byActorId, assignmentTarget);
+    if (body.deferRules === true) {
+      return await this.publicIssue(orgId, issue);
+    }
+    const fired = await this.fireRules(orgId, issue, board, assignmentTarget, byActorId);
+    this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
+    return await this.publicIssue(orgId, fired.issue, fired.fireSuppressed);
+  }
+
+  private async insertIssue(
+    request: CreateIssueRequest,
+    board: IssueBoardRecord,
+    labels: string[],
+    byActorId: string | null,
+    assignmentTarget: AssignmentTarget | null | undefined,
+  ): Promise<IssueRecord> {
+    const { orgId, body } = request;
     const statusKey = this.initialStatusKey(board, body);
     const now = new Date().toISOString();
     const category = board.statuses.find((status) => status.key === statusKey)?.category;
@@ -90,7 +131,7 @@ export class CreateIssueUseCase {
       statusKey,
       priority: body.priority ?? 3,
       type: body.type ?? 'task',
-      assigneeAgentId: body.assigneeAgentId ?? null,
+      createdByActorId: byActorId,
       labels,
       parentIssueId: body.parentIssueId ?? null,
       dueDate: body.dueDate ?? null,
@@ -107,14 +148,27 @@ export class CreateIssueUseCase {
       createdAt: now,
       updatedAt: now,
     };
-    const issue = await this.issues.insert(record);
+    let issue = await this.issues.insert(record);
     await this.insertDependencies(request, issue);
-    if (body.deferRules === true) {
-      return await this.publicIssue(issue);
+    if (assignmentTarget !== undefined && assignmentTarget !== null) {
+      const assigned = await this.assignments.assign({
+        orgId,
+        issueId: issue.id,
+        target: assignmentTarget,
+        byActorId,
+        reason: 'create',
+      });
+      issue = assigned.issue;
     }
-    const fired = await this.fireRules(orgId, issue, board, body.assigneeAgentId ?? null);
-    this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
-    return await this.publicIssue(fired.issue, fired.fireSuppressed);
+    return issue;
+  }
+
+  private actingActorId(request: CreateIssueRequest): Promise<string | null> {
+    return this.actingActors.resolve({
+      orgId: request.orgId,
+      ...(request.principal === undefined ? {} : { principal: request.principal }),
+      ...(request.actorAgentId === undefined ? {} : { agentId: request.actorAgentId }),
+    });
   }
 
   async commit(request: {
@@ -132,9 +186,13 @@ export class CreateIssueUseCase {
       throw new IssueBoardNotFoundException(found.boardId);
     }
     const issue = await this.applyCommitStatus(orgId, found, board, request.statusKey);
-    const fired = await this.fireRules(orgId, issue, board, issue.assigneeAgentId);
+    const explicitTarget =
+      issue.assigneeActorId === null
+        ? undefined
+        : ({ kind: 'actor' as const, actorId: issue.assigneeActorId } satisfies AssignmentTarget);
+    const fired = await this.fireRules(orgId, issue, board, explicitTarget, null);
     this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
-    return await this.publicIssue(fired.issue, fired.fireSuppressed);
+    return await this.publicIssue(orgId, fired.issue, fired.fireSuppressed);
   }
 
   private async applyCommitStatus(
@@ -160,15 +218,12 @@ export class CreateIssueUseCase {
   }
 
   private async publicIssue(
+    orgId: string,
     issue: IssueRecord,
     fireSuppressed: IssueFireSuppression | null = null,
   ): Promise<CreateIssueResponse> {
     return {
-      issue: await toIssuePublic(issue, {
-        worktrees: this.worktrees,
-        layout: this.layout,
-        hostId: this.machineConfig.get().id,
-      }),
+      issue: await this.publics.one(orgId, issue),
       ...(fireSuppressed !== null ? { fireSuppressed } : {}),
     };
   }
@@ -202,22 +257,31 @@ export class CreateIssueUseCase {
         throw new IssueDepthException();
       }
     }
-    if (body.assigneeAgentId && !(await this.agents.findById(orgId, body.assigneeAgentId))) {
-      throw new IssueValidationException(`unknown assignee agent: ${body.assigneeAgentId}`);
-    }
+    const assignmentTarget = await assignmentTargetFromInput(body, this.actorDirectory, orgId);
     const labels = await resolveIssueLabels(this.labels, orgId, body.labels ?? []);
     if (body.sourceId !== undefined && !(await this.sources.findById(orgId, body.sourceId))) {
       throw new IssueValidationException(`unknown source: ${body.sourceId}`);
     }
-    return { board, labels };
+    return { board, labels, assignmentTarget };
   }
 
   private fireRules(
     orgId: string,
     issue: IssueRecord,
     board: IssueBoardRecord,
-    explicitAssignee: string | null,
+    assignmentTarget: AssignmentTarget | null | undefined,
+    byActorId: string | null,
   ): Promise<IssueFireResult> {
+    const explicitAssignment =
+      assignmentTarget !== undefined &&
+      assignmentTarget !== null &&
+      issue.assigneeActorId !== null &&
+      issue.assignee !== null
+        ? {
+            target: assignmentTarget,
+            actorId: issue.assigneeActorId,
+          }
+        : null;
     return fireIssueRules(
       {
         issues: this.issues,
@@ -236,9 +300,12 @@ export class CreateIssueUseCase {
         driver: this.driver,
         materializations: this.materializations,
         wake: this.wake,
+        assignments: this.assignments,
+        ruleDirectory: this.ruleDirectory,
+        ruleNotifier: this.ruleNotifier,
         log: this.log,
       },
-      { orgId, issue, board, explicitAssignee },
+      { orgId, issue, board, explicitAssignment, byActorId },
     );
   }
 

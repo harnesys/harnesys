@@ -100,13 +100,16 @@ function threadStub(threadId: string, _agentId: string): ThreadRepositoryPort {
     async findById(): Promise<ThreadRecord | undefined> {
       return this.record;
     }
+    async findByDmKey(): Promise<ThreadRecord | undefined> {
+      return undefined;
+    }
+    async findLatestChatWithAgent(): Promise<ThreadRecord | undefined> {
+      return undefined;
+    }
     async insert(): Promise<ThreadRecord> {
       return this.record;
     }
     async patch(): Promise<ThreadRecord> {
-      return this.record;
-    }
-    async markRead(): Promise<ThreadRecord> {
       return this.record;
     }
     async updateTitle(): Promise<ThreadRecord> {
@@ -134,6 +137,8 @@ function threadStub(threadId: string, _agentId: string): ThreadRepositoryPort {
     orgId: ORG_ID,
     title: 't',
     kind: 'chat',
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy: { version: 1 },
     lastThreadSeq: 0,
@@ -147,7 +152,6 @@ function threadStub(threadId: string, _agentId: string): ThreadRepositoryPort {
     workspaceRef: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    lastReadAt: new Date().toISOString(),
   });
 }
 
@@ -194,7 +198,6 @@ describe('UploadThreadAttachmentUseCase', () => {
       workspaceRef: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      lastReadAt: new Date().toISOString(),
     });
   }
 

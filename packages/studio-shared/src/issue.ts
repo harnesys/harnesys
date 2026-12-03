@@ -1,6 +1,8 @@
 import type {
+  ActorRef,
   BoardRule as BoardRuleRecord,
   BoardStatus,
+  IssueDispatchState,
   RuleAction,
   RuleCondition,
   RuleTrigger,
@@ -34,6 +36,8 @@ export function statusIsClosed(status: BoardStatus): boolean {
 
 export const ISSUE_TYPES = ['task', 'bug', 'research', 'feature', 'improvement', 'review'] as const;
 export type IssueType = (typeof ISSUE_TYPES)[number];
+
+export type AssigneeKind = 'user' | 'agent' | 'none';
 
 export const ISSUE_PRIORITIES = [1, 2, 3, 4] as const;
 export type IssuePriority = (typeof ISSUE_PRIORITIES)[number];
@@ -72,6 +76,7 @@ export interface IssueBoardRecord {
   description: string;
   color: string;
   icon: string;
+  departmentId: string | null;
   status: IssueBoardStatus;
   archivedAt: string | null;
   createdAt: string;
@@ -88,7 +93,13 @@ export interface IssueRecord {
   statusKey: string;
   priority: number;
   type: IssueType;
-  assigneeAgentId: string | null;
+  assignee: ActorRef | null;
+  assigneeActorId: string | null;
+  assigneeKind: AssigneeKind;
+  assignedBy: ActorRef | null;
+  assignedAt: string | null;
+  createdBy: ActorRef | null;
+  dispatch?: IssueDispatchState;
   labels: string[];
   parentIssueId: string | null;
   dueDate: string | null;
@@ -112,6 +123,7 @@ export interface IssueCommentRecord {
   issueId: string;
   authorType: IssueCommentAuthorType;
   authorAgentId: string | null;
+  author: ActorRef | null;
   body: string;
   createdAt: string;
 }

@@ -1,5 +1,6 @@
 import { Module } from '@harnesys/brix';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
+import { ApprovalUseCaseModule } from '../approvals/approval.use-case.module.ts';
 import { ExecutionProfileUseCaseModule } from '../execution-profile/execution-profile.use-case.module.ts';
 import { PromoteRelayUseCase } from '../host/promote-relay.use-case.ts';
 import { BuildOrgExecutionSnapshotUseCase } from './build-org-execution-snapshot.use-case.ts';
@@ -31,7 +32,7 @@ import { RevokeInviteUseCase } from './revoke-invite.use-case.ts';
 import { RotateNodeTokenUseCase } from './rotate-node-token.use-case.ts';
 
 @Module({
-  imports: [ExecutionProfileUseCaseModule],
+  imports: [ExecutionProfileUseCaseModule, ApprovalUseCaseModule],
   providers: [
     IssueInviteUseCase,
     ListInvitesUseCase,

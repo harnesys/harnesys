@@ -1,3 +1,4 @@
+import type { ActorKind, AssignmentTarget } from '@harnesys/contracts';
 import type { BoardRuleRecord } from './board.ts';
 import type { IssueFireReason } from './issue.ts';
 import {
@@ -10,18 +11,35 @@ import {
   type SkippedRule,
 } from './rule-engine.ts';
 
-export interface ResolvedFire {
+export interface ExplicitAssignment {
+  target: AssignmentTarget;
+  actorId: string;
+  actorKind: ActorKind;
   agentId: string | null;
-  fireBlockedByBlockers: boolean;
+}
+
+export interface ResolvedAssignment extends ExplicitAssignment {
   executionProfileId: string | null;
   ruleId: string | null;
-  reason: IssueFireReason;
   ownerUserId: string | null;
+  createdByActorId: string | null;
+}
+
+export interface ResolvedNotification {
+  ruleId: string;
+  text: string;
+  targetActorIds: string[];
+}
+
+export interface ResolvedFire {
+  assignment: ResolvedAssignment | null;
+  fireBlockedByBlockers: boolean;
+  reason: IssueFireReason;
   finalStatusKey: string;
   addLabelIds: string[];
   removeLabelIds: string[];
   unassign: boolean;
-  notifications: string[];
+  notifications: ResolvedNotification[];
   wakes: string[];
   matchedRuleIds: string[];
   skippedRules: SkippedRule[];
@@ -34,7 +52,7 @@ export interface ResolveFireInput {
   event: RuleEvent | RuleEvent[];
   issue: EngineIssue;
   refs: EngineRefs;
-  explicitAssignee: string | null;
+  explicitAssignee: ExplicitAssignment | null;
   hasOpenBlockers: boolean;
 }
 
@@ -60,25 +78,50 @@ export function applyLabelMutations(labels: string[], resolved: ResolvedFire): s
 }
 
 function toResolvedFire(outcome: EngineOutcome, input: ResolveFireInput): ResolvedFire {
-  const explicit = input.explicitAssignee;
-  const assign = outcome.assigns[0] ?? null;
-  const intent = explicit ?? assign?.agentId ?? null;
+  const assignment = resolvedAssignment(outcome, input.explicitAssignee);
+  const suppressedByBlockers = input.hasOpenBlockers && assignment?.actorKind === 'agent';
   return {
-    agentId: input.hasOpenBlockers ? null : intent,
-    fireBlockedByBlockers: input.hasOpenBlockers && intent !== null,
-    executionProfileId: explicit ? null : (assign?.executionProfileId ?? null),
-    ruleId: explicit ? null : (assign?.ruleId ?? null),
-    reason: explicit ? 'override' : 'rule',
-    ownerUserId: explicit ? null : (assign?.createdByUserId ?? null),
+    assignment,
+    fireBlockedByBlockers: suppressedByBlockers,
+    reason: input.explicitAssignee !== null ? 'override' : 'rule',
     finalStatusKey: outcome.finalStatusKey,
     addLabelIds: outcome.addLabelIds,
     removeLabelIds: outcome.removeLabelIds,
     unassign: outcome.unassign,
-    notifications: outcome.notifications.map((notification) => notification.text),
+    notifications: outcome.notifications,
     wakes: outcome.wakes.map((wake) => wake.agentId),
     matchedRuleIds: outcome.matchedRuleIds,
     skippedRules: outcome.skippedRules,
     stop: outcome.stop,
     stopped: outcome.stopped,
+  };
+}
+
+function resolvedAssignment(
+  outcome: EngineOutcome,
+  explicit: ExplicitAssignment | null,
+): ResolvedAssignment | null {
+  if (explicit !== null) {
+    return {
+      ...explicit,
+      executionProfileId: null,
+      ruleId: null,
+      ownerUserId: null,
+      createdByActorId: null,
+    };
+  }
+  const assign = outcome.assigns[0];
+  if (assign === undefined) {
+    return null;
+  }
+  return {
+    target: assign.target,
+    actorId: assign.actorId,
+    actorKind: assign.actorKind,
+    agentId: assign.agentId,
+    executionProfileId: assign.executionProfileId,
+    ruleId: assign.ruleId,
+    ownerUserId: assign.createdByUserId,
+    createdByActorId: assign.createdByActorId,
   };
 }

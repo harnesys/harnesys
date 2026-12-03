@@ -46,7 +46,7 @@ describePostgres('NotificationStore on Postgres', () => {
 
   test('append roundtrips fields and list counts unread', async () => {
     const org = orgId('roundtrip');
-    const appended = await store.append(org, message('build failed'));
+    const { record: appended } = await store.append(org, message('build failed'));
     expect(appended.fields).toEqual([{ label: 'run', value: 'r-1' }]);
     const items = await store.list(org);
     expect(items).toHaveLength(1);

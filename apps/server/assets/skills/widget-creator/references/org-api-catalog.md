@@ -26,6 +26,14 @@ Query: none
 | `items[].level` | "top" \| "delegate" |
 | `items[].parentId` | string \| null |
 | `items[].departmentId` | string \| null |
+| `items[].owner` | object \| null |
+| `items[].owner.id` | string |
+| `items[].owner.kind` | "user" \| "agent" |
+| `items[].owner.displayName` | string |
+| `items[].owner.handle` | string \| null |
+| `items[].owner.avatar` | string \| null |
+| `items[].owner.color` | string \| null |
+| `items[].owner.status` | "active" \| "inactive" \| "departed" |
 | `items[].executionProfileId` | string \| null |
 | `items[].status` | "active" \| "archived" |
 | `items[].sharedSourceIds` | array of string |
@@ -99,7 +107,23 @@ Query:
 | `items[].context.file.action` | "read" \| "edit" |
 | `items[].context.file.runtime` | "host" \| "container" |
 | `items[].status` | "pending" \| "approved" \| "denied" \| "cancelled" \| "superseded" |
+| `items[].target` | object \| null |
+| `items[].target.id` | string |
+| `items[].target.kind` | "user" \| "agent" |
+| `items[].target.displayName` | string |
+| `items[].target.handle` | string \| null |
+| `items[].target.avatar` | string \| null |
+| `items[].target.color` | string \| null |
+| `items[].target.status` | "active" \| "inactive" \| "departed" |
 | `items[].decidedBy` | string \| null |
+| `items[].decidedByActor` | object \| null |
+| `items[].decidedByActor.id` | string |
+| `items[].decidedByActor.kind` | "user" \| "agent" |
+| `items[].decidedByActor.displayName` | string |
+| `items[].decidedByActor.handle` | string \| null |
+| `items[].decidedByActor.avatar` | string \| null |
+| `items[].decidedByActor.color` | string \| null |
+| `items[].decidedByActor.status` | "active" \| "inactive" \| "departed" |
 | `items[].decidedAt` | string \| null |
 | `items[].decisionSeq` | integer |
 | `items[].createdAt` | string |
@@ -158,6 +182,68 @@ Query: none
 | `items[].createdAt` | string |
 | `items[].updatedAt` | string |
 
+## issue-escalation — Issue escalation
+
+POST /orgs/:orgId/issues/:issueId/escalate
+
+Preview the next escalation step for an issue. Send confirm=true in the body to fire the first pending step; without it nothing fires. A no-pending-step response keeps fired false and carries the reason and a reassignment option.
+
+Invalidated by: `desk`
+Query: none
+
+| Response path | Type |
+|---|---|
+| `preview` | object |
+| `preview.issueId` | string |
+| `preview.event` | "issue.unassigned" \| "issue.stalled" \| "issue.overdue" \| "approval.pending" \| null |
+| `preview.policy` | object \| null |
+| `preview.policy.id` | string |
+| `preview.policy.name` | string |
+| `preview.policy.event` | "issue.unassigned" \| "issue.stalled" \| "issue.overdue" \| "approval.pending" |
+| `preview.policy.departmentId` | string \| null |
+| `preview.anchorAt` | string \| null |
+| `preview.step` | object \| null |
+| `preview.step.afterMinutes` | integer |
+| `preview.step.target` | object |
+| `preview.step.target.kind` | string |
+| `preview.step.target.departmentId` | string |
+| `preview.step.target.role` | "owner" \| "admin" |
+| `preview.step.target.actorId` | string |
+| `preview.step.action` | object |
+| `preview.step.action.kind` | string |
+| `preview.step.action.statusKey` | string |
+| `preview.step.id` | string |
+| `preview.step.policyId` | string |
+| `preview.step.position` | integer |
+| `preview.targets` | array of object |
+| `preview.targets[].id` | string |
+| `preview.targets[].kind` | "user" \| "agent" |
+| `preview.targets[].displayName` | string |
+| `preview.targets[].handle` | string \| null |
+| `preview.targets[].avatar` | string \| null |
+| `preview.targets[].color` | string \| null |
+| `preview.targets[].status` | "active" \| "inactive" \| "departed" |
+| `preview.reason` | string \| null |
+| `preview.options` | array of string |
+| `event` | object \| null |
+| `event.id` | string |
+| `event.orgId` | string |
+| `event.policyId` | string |
+| `event.policyName` | string |
+| `event.stepId` | string |
+| `event.stepPosition` | integer |
+| `event.subjectKind` | "issue" \| "approval" |
+| `event.subjectId` | string |
+| `event.anchorAt` | string |
+| `event.state` | "claimed" \| "done" \| "skipped" \| "failed" |
+| `event.attempts` | integer |
+| `event.actionKind` | "notify" \| "assign" \| "set_status" |
+| `event.targetActorId` | string \| null |
+| `event.detail` | string \| null |
+| `event.lastError` | string \| null |
+| `event.claimedAt` | string |
+| `event.finishedAt` | string \| null |
+
 ## issues — Issues
 
 GET /orgs/:orgId/issues
@@ -168,6 +254,8 @@ Invalidated by: `desk`
 Query:
 - `boardId` — string (optional)
 - `includeArchived` — "true" | "false" (optional)
+- `assigneeActorId` — string (optional)
+- `assigneeKind` — "user" | "agent" | "none" (optional)
 
 | Response path | Type |
 |---|---|
@@ -179,7 +267,39 @@ Query:
 | `items[].statusKey` | string |
 | `items[].priority` | integer |
 | `items[].type` | "task" \| "bug" \| "research" \| "feature" \| "improvement" \| "review" |
-| `items[].assigneeAgentId` | string \| null |
+| `items[].assigneeActorId` | string \| null |
+| `items[].assigneeKind` | "user" \| "agent" \| "none" |
+| `items[].assignee` | object \| null |
+| `items[].assignee.id` | string |
+| `items[].assignee.kind` | "user" \| "agent" |
+| `items[].assignee.displayName` | string |
+| `items[].assignee.handle` | string \| null |
+| `items[].assignee.avatar` | string \| null |
+| `items[].assignee.color` | string \| null |
+| `items[].assignee.status` | "active" \| "inactive" \| "departed" |
+| `items[].assignedBy` | object \| null |
+| `items[].assignedBy.id` | string |
+| `items[].assignedBy.kind` | "user" \| "agent" |
+| `items[].assignedBy.displayName` | string |
+| `items[].assignedBy.handle` | string \| null |
+| `items[].assignedBy.avatar` | string \| null |
+| `items[].assignedBy.color` | string \| null |
+| `items[].assignedBy.status` | "active" \| "inactive" \| "departed" |
+| `items[].assignedAt` | string \| null |
+| `items[].createdBy` | object \| null |
+| `items[].createdBy.id` | string |
+| `items[].createdBy.kind` | "user" \| "agent" |
+| `items[].createdBy.displayName` | string |
+| `items[].createdBy.handle` | string \| null |
+| `items[].createdBy.avatar` | string \| null |
+| `items[].createdBy.color` | string \| null |
+| `items[].createdBy.status` | "active" \| "inactive" \| "departed" |
+| `items[].dispatch` | object |
+| `items[].dispatch.kind` | string |
+| `items[].dispatch.actorId` | string |
+| `items[].dispatch.agentId` | string |
+| `items[].dispatch.state` | "queued" \| "running" \| "needs_input" \| "waiting" \| "handoff" \| "blocked" \| "failed" \| "idle" |
+| `items[].dispatch.runId` | string \| null |
 | `items[].labels` | array of string |
 | `items[].parentIssueId` | string \| null |
 | `items[].dueDate` | string \| null |
@@ -311,10 +431,13 @@ Query: none
 | `items[].id` | string |
 | `items[].orgId` | string |
 | `items[].title` | string |
-| `items[].agentId` | string |
+| `items[].agentId` | string \| null |
 | `items[].members` | array of object |
-| `items[].members[].id` | string |
-| `items[].members[].name` | string |
+| `items[].members[].actor` | object |
+| `items[].members[].agentId` | string \| null |
+| `items[].members[].role` | "owner" \| "member" |
+| `items[].members[].joinedAt` | string |
+| `items[].members[].mutedAt` | string \| null |
 | `items[].autoReplyAgentId` | string \| null |
 | `items[].policy` | object |
 | `items[].policy.version` | number |
@@ -333,13 +456,15 @@ Query: none
 | `items[].participants[].username` | string \| null |
 | `items[].participants[].role` | "member" \| "blocked" |
 | `items[].participants[].lastSeenAt` | string \| null |
-| `items[].kind` | "chat" \| "group" \| "schedule" \| "webhook" \| "issue" |
+| `items[].kind` | "direct" \| "chat" \| "group" \| "schedule" \| "webhook" \| "issue" |
+| `items[].visibility` | "org" \| "members" |
 | `items[].issueId` | string \| null |
 | `items[].parentThreadId` | string \| null |
 | `items[].forkAt` | string \| null |
 | `items[].createdAt` | string |
 | `items[].updatedAt` | string |
-| `items[].lastReadAt` | string |
+| `items[].lastSeenAt` | string \| null |
+| `items[].mutedAt` | string \| null |
 | `items[].unread` | boolean |
 | `items[].pinned` | boolean |
 | `items[].runMode` | string |

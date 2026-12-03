@@ -1,6 +1,6 @@
 import type { BoardStatus, IssueLabelRecord, IssueRecord } from '@harnesys/studio-shared';
 import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, MoreHorizontalIcon } from 'lucide-react';
-import { type Agent, AgentRecordAvatar } from '@/entities/agent';
+import { ActorAvatar } from '@/entities/actor';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -33,7 +33,6 @@ export function BoardList({
   issues,
   statuses,
   labels,
-  agents,
   orgId,
   sortField,
   sortOrder,
@@ -42,7 +41,6 @@ export function BoardList({
   issues: IssueRecord[];
   statuses: BoardStatus[];
   labels: IssueLabelRecord[];
-  agents: Agent[];
   orgId: string;
   sortField: IssueSortField;
   sortOrder: 'asc' | 'desc';
@@ -82,7 +80,6 @@ export function BoardList({
               issue={issue}
               statuses={statuses}
               labels={labels}
-              agents={agents}
               orgId={orgId}
               onOpen={() => openDrawer(issue.id)}
             />
@@ -107,20 +104,16 @@ function IssueRow({
   issue,
   statuses,
   labels,
-  agents,
   orgId,
   onOpen,
 }: {
   issue: IssueRecord;
   statuses: BoardStatus[];
   labels: IssueLabelRecord[];
-  agents: Agent[];
   orgId: string;
   onOpen: () => void;
 }) {
-  const assignee = issue.assigneeAgentId
-    ? (agents.find((agent) => agent.id === issue.assigneeAgentId) ?? null)
-    : null;
+  const assignee = issue.assignee;
   const status = statusOf(statuses, issue.statusKey);
   const priority = priorityMeta(issue.priority);
   const cardLabels = labels.filter((label) => issue.labels.includes(label.id));
@@ -196,9 +189,9 @@ function IssueRow({
       <td className="px-2 py-2">
         {assignee ? (
           <span className="flex items-center gap-2">
-            <AgentRecordAvatar agent={assignee} title={assignee.name} />
+            <ActorAvatar actor={assignee} size="xs" />
             <span className="max-w-[120px] truncate text-muted-foreground text-xs">
-              {assignee.name}
+              {assignee.displayName}
             </span>
           </span>
         ) : (

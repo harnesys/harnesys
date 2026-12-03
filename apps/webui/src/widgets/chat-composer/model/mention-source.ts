@@ -10,6 +10,7 @@ export interface MentionOption {
   handle: string;
   initials: string;
   color: string | null;
+  avatar: string | null;
 }
 
 const MAX_MENTIONS = 8;
@@ -39,13 +40,13 @@ export function filterMentions(
     .slice(0, MAX_MENTIONS);
 }
 
-function agentInitials(name: string): string {
+function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) {
-    return 'AG';
+    return 'TM';
   }
   if (parts.length === 1) {
-    return parts[0]?.slice(0, 2).toUpperCase() ?? 'AG';
+    return parts[0]?.slice(0, 2).toUpperCase() ?? 'TM';
   }
   return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase();
 }
@@ -54,27 +55,23 @@ export function threadMentionOptions(
   thread: Thread | undefined,
   agents: Agent[] = [],
 ): MentionOption[] {
-  if (thread?.kind !== 'group') {
+  if (!thread) {
     return [];
   }
-  const agentOptions = (thread.members ?? []).map((member) => {
-    const agent = agents.find((item) => item.id === member.id);
+  return (thread.members ?? []).map((member) => {
+    const actor = member.actor;
+    const agent =
+      actor.kind === 'agent'
+        ? agents.find((item) => item.id === (member.agentId ?? actor.id))
+        : null;
     return {
-      id: member.id,
-      label: member.name,
-      kind: 'agent' as const,
-      handle: mentionHandle(member.name),
-      initials: agent?.initials ?? agentInitials(member.name),
-      color: agent?.color ?? null,
+      id: actor.id,
+      label: actor.displayName,
+      kind: actor.kind === 'agent' ? ('agent' as const) : ('user' as const),
+      handle: actor.handle ?? mentionHandle(actor.displayName),
+      initials: agent?.initials ?? initialsOf(actor.displayName),
+      color: actor.color ?? agent?.color ?? null,
+      avatar: actor.avatar,
     };
   });
-  const users = (thread.participants ?? []).map((participant) => ({
-    id: participant.id,
-    label: participant.displayName,
-    kind: 'user' as const,
-    handle: mentionHandle(participant.username ?? participant.displayName),
-    initials: agentInitials(participant.displayName),
-    color: null,
-  }));
-  return [...agentOptions, ...users];
 }

@@ -1,4 +1,10 @@
-import { Inject, Injectable } from '@harnesys/brix';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
+import type { EventsWatchAudience } from '../../domain/events-watch/events-watch-audience.ts';
+import {
+  audienceIncludes,
+  isSensitiveWatchTopic,
+  ORG_AUDIENCE,
+} from '../../domain/events-watch/events-watch-audience.ts';
 import type { EventsWatchFrame } from '../../domain/events-watch/events-watch-frame.ts';
 import type { EventsWatchSubscription } from '../../domain/events-watch/events-watch-hub.port.ts';
 import { EventsWatchHubPort } from '../../domain/events-watch/events-watch-hub.port.ts';
@@ -29,6 +35,7 @@ class HubSubscription {
   private closed = false;
 
   constructor(
+    readonly actorId: string | null,
     private readonly orgId: string,
     private readonly maxFrames: number,
     private readonly notify?: () => void,
@@ -68,27 +75,48 @@ export class EventsWatchHub extends EventsWatchHubPort {
   private readonly maxFrames: number;
   private readonly maxBytes: number;
   private readonly maxSubscriberFrames: number;
+  private readonly logger: Logger;
 
-  constructor(@Inject(EVENTS_WATCH_HUB_OPTIONS) options: EventsWatchHubOptions = {}) {
+  constructor(
+    @Inject(EVENTS_WATCH_HUB_OPTIONS) options: EventsWatchHubOptions = {},
+    @Inject(Logger) logger: Logger,
+  ) {
     super();
     this.maxFrames = options.maxFrames ?? DEFAULT_MAX_FRAMES;
     this.maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
     this.maxSubscriberFrames = options.maxSubscriberFrames ?? DEFAULT_MAX_SUBSCRIBER_FRAMES;
+    this.logger = logger.child('events-watch-hub');
   }
 
-  publish(orgId: string, topic: string, data: unknown): void {
+  publish(orgId: string, topic: string, data: unknown, audience?: EventsWatchAudience): void {
+    const resolved = this.resolveAudience(orgId, topic, audience);
+    if (resolved === null) {
+      return;
+    }
     const state = this.stateOf(orgId);
     state.seq += 1;
-    const frame: EventsWatchFrame = { seq: state.seq, topic, data: JSON.stringify(data) };
+    const frame: EventsWatchFrame = {
+      seq: state.seq,
+      topic,
+      data: JSON.stringify(data),
+      audience: resolved,
+    };
     this.append(state, frame);
     for (const subscriber of state.subscribers) {
-      subscriber.push(frame, state.seq);
+      if (audienceIncludes(frame.audience, subscriber.actorId)) {
+        subscriber.push(frame, state.seq);
+      }
     }
   }
 
-  subscribe(orgId: string, fromSeq?: number, onPush?: () => void): EventsWatchSubscription {
+  subscribe(
+    orgId: string,
+    actorId: string | null,
+    fromSeq?: number,
+    onPush?: () => void,
+  ): EventsWatchSubscription {
     const state = this.stateOf(orgId);
-    const subscriber = new HubSubscription(orgId, this.maxSubscriberFrames, onPush);
+    const subscriber = new HubSubscription(actorId, orgId, this.maxSubscriberFrames, onPush);
     state.subscribers.add(subscriber);
     if (fromSeq !== undefined) {
       this.replay(state, subscriber, fromSeq);
@@ -100,6 +128,21 @@ export class EventsWatchHub extends EventsWatchHubPort {
         state.subscribers.delete(subscriber);
       },
     };
+  }
+
+  private resolveAudience(
+    orgId: string,
+    topic: string,
+    audience: EventsWatchAudience | undefined,
+  ): EventsWatchAudience | null {
+    if (audience !== undefined) {
+      return audience;
+    }
+    if (isSensitiveWatchTopic(topic)) {
+      this.logger.warn({ orgId, topic }, 'sse.frame.dropped');
+      return null;
+    }
+    return ORG_AUDIENCE;
   }
 
   private replay(state: OrgState, subscriber: HubSubscription, fromSeq: number): void {
@@ -122,6 +165,9 @@ export class EventsWatchHub extends EventsWatchHubPort {
     }
     for (const frame of state.ring) {
       if (frame.seq <= cursor) {
+        continue;
+      }
+      if (!audienceIncludes(frame.audience, subscriber.actorId)) {
         continue;
       }
       if (!subscriber.push(frame, state.seq)) {

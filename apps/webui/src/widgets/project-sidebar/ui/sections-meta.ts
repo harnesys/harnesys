@@ -6,12 +6,14 @@ import {
   InboxIcon,
   LayoutDashboardIcon,
   type LucideIcon,
+  MessageCircleIcon,
   SquareKanbanIcon,
   SquareTerminalIcon,
   ZapIcon,
 } from 'lucide-react';
 export type SidebarSectionId =
   | 'inbox'
+  | 'direct'
   | 'agents'
   | 'channels'
   | 'issues'
@@ -28,6 +30,7 @@ export const SECTION_META: Record<
   }
 > = {
   inbox: { label: 'Inbox', icon: InboxIcon },
+  direct: { label: 'Direct messages', icon: MessageCircleIcon },
   agents: { label: 'Agents', icon: BotIcon },
   channels: { label: 'Channels', icon: HashIcon },
   issues: { label: 'Issues', icon: SquareKanbanIcon },

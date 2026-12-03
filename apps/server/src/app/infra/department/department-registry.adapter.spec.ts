@@ -3,14 +3,11 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eq } from 'drizzle-orm';
 import type { DepartmentRecord } from '../../domain/department/department.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
-import { withOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
-import { agentsTable } from '../org-sqlite/schema/index.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
@@ -96,8 +93,9 @@ function department(id: string, name: string): DepartmentRecord {
     id,
     orgId: ORG_ID,
     name,
+    kind: 'department',
+    description: '',
     parentId: null,
-    leadAgentId: null,
     createdAt: NOW,
     updatedAt: NOW,
   };
@@ -129,9 +127,9 @@ describe('DepartmentRegistryAdapter', () => {
     expect(created.id).toBe('dep-1');
     expect((await departments.list(ORG_ID)).map((row) => row.name)).toEqual(['Engineering']);
     expect((await departments.findByName(ORG_ID, 'Engineering'))?.id).toBe('dep-1');
-    const updated = await departments.update(ORG_ID, 'dep-1', { leadAgentId: 'agent-1' });
-    expect(updated.leadAgentId).toBe('agent-1');
-    expect((await departments.findById(ORG_ID, 'dep-1'))?.leadAgentId).toBe('agent-1');
+    const updated = await departments.update(ORG_ID, 'dep-1', { description: 'Core unit' });
+    expect(updated.description).toBe('Core unit');
+    expect((await departments.findById(ORG_ID, 'dep-1'))?.description).toBe('Core unit');
   });
 
   test('duplicate name in org is rejected', async () => {
@@ -153,43 +151,18 @@ describe('DepartmentRegistryAdapter', () => {
 
     expect((await departments.list(ORG_ID)).map((row) => row.name)).toEqual(['Engineering']);
     expect((await departments.list('org-2')).map((row) => row.name)).toEqual(['Platform']);
-    await departments.update(ORG_ID, 'dep-1', { leadAgentId: 'agent-1' });
-    expect((await departments.findById('org-2', 'dep-1'))?.leadAgentId).toBeNull();
+    await departments.update(ORG_ID, 'dep-1', { description: 'Only org one' });
+    expect((await departments.findById('org-2', 'dep-1'))?.description).toBe('');
   });
 
   test('concurrent updates on different fields lose nothing', async () => {
     await departments.insert(department('dep-race', 'Engineering'));
     await Promise.all([
       departments.update(ORG_ID, 'dep-race', { name: 'Platform' }),
-      departments.update(ORG_ID, 'dep-race', { leadAgentId: 'agent-1' }),
+      departments.update(ORG_ID, 'dep-race', { description: 'Core unit' }),
     ]);
 
     const record = await departments.findById(ORG_ID, 'dep-race');
-    expect(record).toMatchObject({ name: 'Platform', leadAgentId: 'agent-1' });
-  });
-
-  test('agents table carries nullable department_id after migration', () => {
-    withOrgSqlite(layout, ORG_ID, (db) => {
-      db.insert(agentsTable)
-        .values({
-          id: 'agent-1',
-          orgId: ORG_ID,
-          name: 'Coder',
-          role: 'dev',
-          instructions: '',
-          model: 'model-1',
-          config: '{}',
-          status: 'active',
-          createdAt: NOW,
-          updatedAt: NOW,
-        })
-        .run();
-      db.update(agentsTable)
-        .set({ departmentId: 'dep-1' })
-        .where(eq(agentsTable.id, 'agent-1'))
-        .run();
-      const row = db.select().from(agentsTable).where(eq(agentsTable.id, 'agent-1')).get();
-      expect(row?.departmentId).toBe('dep-1');
-    });
+    expect(record).toMatchObject({ name: 'Platform', description: 'Core unit' });
   });
 });

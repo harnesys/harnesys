@@ -1,17 +1,18 @@
 import type { WorkspaceRef } from '@harnesys/contracts';
 import { type ThreadLastError, threadsForAgent } from '@harnesys/studio-shared';
 import { create } from 'zustand';
-import { randomUUID } from '@/shared/lib/random-uuid';
-import { latestThread, type Thread } from './thread';
+import { latestThread, type Thread, viewerMutedIn } from './thread';
 
 interface ThreadStore {
   items: Thread[];
+  viewerActorId: string | null;
   viewingAtEnd: Record<string, boolean>;
   byId: (id: string) => Thread | undefined;
   forAgent: (agentId: string) => Thread[];
   latestForAgent: (agentId: string) => Thread | undefined;
   hasUnreadForAgent: (agentId: string) => boolean;
-  create: (agentId: string, title?: string) => Thread | null;
+  setViewerActorId: (actorId: string | null) => void;
+  isMuted: (threadId: string) => boolean;
   upsert: (thread: Thread) => void;
   replaceOrg: (orgId: string, threads: Thread[]) => void;
   markRead: (threadId: string) => void;
@@ -27,6 +28,7 @@ interface ThreadStore {
 }
 export const useThreadStore = create<ThreadStore>((set, get) => ({
   items: [],
+  viewerActorId: null,
   viewingAtEnd: {},
   byId: (id) => get().items.find((item) => item.id === id),
   forAgent: (agentId) => threadsForAgent(get().items, agentId),
@@ -35,23 +37,13 @@ export const useThreadStore = create<ThreadStore>((set, get) => ({
     get()
       .forAgent(agentId)
       .some((item) => item.unread),
-  create: (agentId, title = 'New thread') => {
-    if (!agentId) {
-      return null;
+  setViewerActorId: (actorId) => {
+    if (get().viewerActorId === actorId) {
+      return;
     }
-    const thread: Thread = {
-      members: [{ id: agentId, name: '' }],
-      id: randomUUID(),
-      agentId,
-      title,
-      kind: 'chat',
-      updatedAt: new Date().toISOString(),
-      unread: false,
-      workspaceRef: null,
-    };
-    set((state) => ({ items: [...state.items, thread] }));
-    return thread;
+    set({ viewerActorId: actorId });
   },
+  isMuted: (threadId) => viewerMutedIn(get().byId(threadId)),
   upsert: (thread) => {
     set((state) => ({
       items: state.items.some((item) => item.id === thread.id)
@@ -75,7 +67,7 @@ export const useThreadStore = create<ThreadStore>((set, get) => ({
   },
   markUnread: (threadId) => {
     const current = get().items.find((item) => item.id === threadId);
-    if (!current || current.unread) {
+    if (!current || current.unread || get().isMuted(threadId)) {
       return;
     }
     set((state) => ({

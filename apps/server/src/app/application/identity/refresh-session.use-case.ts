@@ -8,6 +8,7 @@ import {
 import { IdentityAudit } from '../../domain/identity/identity-audit.port.ts';
 import { IdentityTransactionPort } from '../../domain/identity/identity-transaction.port.ts';
 import { type SessionRecord, SessionStore } from '../../domain/identity/session-store.port.ts';
+import { ActorDirectory } from '../actors/actor-directory.ts';
 import { hashToken } from './hash-token.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
 import { mintOpaqueToken } from './mint-token.ts';
@@ -21,6 +22,8 @@ export interface RefreshSessionInput {
 interface RotatedRefresh {
   kind: 'rotated';
   tokens: SessionTokens;
+  userId: string;
+  orgId: string;
 }
 
 interface ReusedRefresh {
@@ -39,6 +42,7 @@ export class RefreshSessionUseCase {
     private readonly sessions: SessionStore,
     private readonly audit: IdentityAudit,
     private readonly transactions: IdentityTransactionPort,
+    private readonly actorDirectory: ActorDirectory,
   ) {}
 
   async execute(input: RefreshSessionInput): Promise<SessionTokens> {
@@ -50,6 +54,7 @@ export class RefreshSessionUseCase {
     if (outcome.kind === 'expired') {
       throw new SessionExpiredException();
     }
+    await this.actorDirectory.afterSessionCreated(outcome.userId, outcome.orgId);
     return outcome.tokens;
   }
 
@@ -113,6 +118,8 @@ export class RefreshSessionUseCase {
         refreshToken: nextRefreshToken,
         refreshExpiresAt: session.absoluteExpiresAt,
       },
+      userId: session.userId,
+      orgId: session.orgId,
     };
   }
 

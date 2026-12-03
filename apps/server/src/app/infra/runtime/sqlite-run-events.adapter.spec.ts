@@ -35,8 +35,8 @@ function storeWithDbOf(): { store: SqliteRunEventStore; db: Database; orm: OrgSq
   sqlite.exec(CREATE_THREAD_LOG_DELETIONS_SQL);
   sqlite
     .prepare(
-      `INSERT INTO threads (id, org_id, title, created_at, updated_at, last_read_at)
-       VALUES (?, 'org-1', 'thread', ?, ?, ?)`,
+      `INSERT INTO threads (id, org_id, title, created_at, updated_at)
+       VALUES (?, 'org-1', 'thread', ?, ?)`,
     )
     .run(
       THREAD_ID,

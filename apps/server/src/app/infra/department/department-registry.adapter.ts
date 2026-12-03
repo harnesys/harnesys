@@ -1,20 +1,31 @@
 import { Injectable } from '@harnesys/brix';
+import type { DepartmentKind, DepartmentMemberRole } from '@harnesys/contracts';
 import type { Kysely, Selectable, Transaction } from 'kysely';
 import { toDepartmentPublic } from '../../application/departments/department.helpers.ts';
+import type { ActorRecord } from '../../domain/actor/actor.ts';
 import {
   DepartmentConflictException,
   DepartmentNotFoundException,
 } from '../../domain/department/department.error.ts';
-import type { DepartmentPatch, DepartmentRecord } from '../../domain/department/department.ts';
+import type {
+  DepartmentMemberRecord,
+  DepartmentPatch,
+  DepartmentRecord,
+} from '../../domain/department/department.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { toActorRecord } from '../org-sqlite/actor-directory.adapter.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
-import type { DepartmentsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import type {
+  DepartmentMembersTable,
+  DepartmentsTable,
+  OrgDB,
+} from '../persistence/schema/org-db.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -38,12 +49,7 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
 
   async list(orgId: string): Promise<DepartmentRecord[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
-      .selectFrom('departments')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .execute();
-    return rows.map(toRecord);
+    return this.listWithin(this.readExecutor(orgId, session), orgId);
   }
 
   async findById(orgId: string, id: string): Promise<DepartmentRecord | undefined> {
@@ -70,8 +76,9 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
 
   async insert(rec: DepartmentRecord): Promise<DepartmentRecord> {
     const session = await this.provider.openOrg(rec.orgId);
+    const executor = this.writeExecutor(rec.orgId, session);
     try {
-      const row = await this.writeExecutor(rec.orgId, session)
+      const row = await executor
         .insertInto('departments')
         .values(toInsert(rec))
         .returningAll()
@@ -82,7 +89,7 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
       const record = toRecord(row);
       this.deskEvents.emit(rec.orgId, {
         type: 'department',
-        department: toDepartmentPublic(record),
+        department: await this.publicOf(executor, rec.orgId, record),
       });
       return record;
     } catch (err) {
@@ -96,7 +103,10 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
       const record = await this.transactions.runInTransaction(orgId, () =>
         this.updateWithin(writeExecutorFor(orgId, session), session, orgId, id, patch),
       );
-      this.deskEvents.emit(orgId, { type: 'department', department: toDepartmentPublic(record) });
+      this.deskEvents.emit(orgId, {
+        type: 'department',
+        department: await this.publicOf(this.readExecutor(orgId, session), orgId, record),
+      });
       return record;
     } catch (err) {
       throw mapDepartmentConstraintError(err);
@@ -144,6 +154,31 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
       .execute();
     this.deskEvents.emit(orgId, { type: 'department-deleted', id });
   }
+
+  private async listWithin(executor: OrgExecutor, orgId: string): Promise<DepartmentRecord[]> {
+    const rows = await executor
+      .selectFrom('departments')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .execute();
+    return rows.map(toRecord);
+  }
+
+  private async publicOf(executor: OrgExecutor, orgId: string, record: DepartmentRecord) {
+    const memberRows = await executor
+      .selectFrom('department_members')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('department_id', '=', record.id)
+      .execute();
+    const members = memberRows.map(toMemberRecord);
+    const actors = await actorsById(
+      executor,
+      orgId,
+      members.map((member) => member.actorId),
+    );
+    return toDepartmentPublic(record, members, actors);
+  }
 }
 
 function toRecord(row: Selectable<DepartmentsTable>): DepartmentRecord {
@@ -151,11 +186,41 @@ function toRecord(row: Selectable<DepartmentsTable>): DepartmentRecord {
     id: row.id,
     orgId: row.org_id,
     name: row.name,
+    kind: row.kind as DepartmentKind,
+    description: row.description,
     parentId: row.parent_id,
-    leadAgentId: row.lead_agent_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function toMemberRecord(row: Selectable<DepartmentMembersTable>): DepartmentMemberRecord {
+  return {
+    orgId: row.org_id,
+    departmentId: row.department_id,
+    actorId: row.actor_id,
+    role: row.role as DepartmentMemberRole,
+    isPrimary: row.is_primary !== 0,
+    joinedAt: row.joined_at,
+  };
+}
+
+async function actorsById(
+  executor: OrgExecutor,
+  orgId: string,
+  actorIds: readonly string[],
+): Promise<Map<string, ActorRecord>> {
+  const unique = [...new Set(actorIds)];
+  if (unique.length === 0) {
+    return new Map();
+  }
+  const rows = await executor
+    .selectFrom('actors')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('id', 'in', unique)
+    .execute();
+  return new Map(rows.map((row) => [row.id, toActorRecord(row)]));
 }
 
 function toInsert(rec: DepartmentRecord) {
@@ -163,8 +228,9 @@ function toInsert(rec: DepartmentRecord) {
     id: rec.id,
     org_id: rec.orgId,
     name: rec.name,
+    kind: rec.kind,
+    description: rec.description,
     parent_id: rec.parentId,
-    lead_agent_id: rec.leadAgentId,
     created_at: rec.createdAt,
     updated_at: rec.updatedAt,
   };

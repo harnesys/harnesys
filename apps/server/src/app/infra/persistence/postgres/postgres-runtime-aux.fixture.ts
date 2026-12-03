@@ -54,7 +54,6 @@ export class PostgresAuxHarness {
         title,
         created_at: now,
         updated_at: now,
-        last_read_at: now,
       })
       .execute();
   }

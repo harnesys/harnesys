@@ -12,6 +12,7 @@ export interface AccordionState {
 }
 const DEFAULT_SIZES: Record<string, number> = {
   inbox: 1,
+  direct: 1,
   agents: 1,
   channels: 1,
   issues: 1,
@@ -23,6 +24,7 @@ const DEFAULT_SIZES: Record<string, number> = {
 };
 const DEFAULT_COLLAPSED: Record<string, boolean> = {
   inbox: false,
+  direct: false,
   agents: false,
   channels: false,
   issues: false,
@@ -33,6 +35,7 @@ const DEFAULT_COLLAPSED: Record<string, boolean> = {
   terminal: true,
 };
 const DEFAULT_ORDER: string[] = [
+  'direct',
   'agents',
   'channels',
   'issues',
@@ -81,6 +84,10 @@ function sanitizeOrder(input: string[] | undefined): string[] {
       next.push(id);
       seen.add(id);
     }
+  }
+  if (!seen.has('direct')) {
+    next.unshift('direct');
+    seen.add('direct');
   }
   for (const id of DEFAULT_ORDER) {
     if (!seen.has(id)) {

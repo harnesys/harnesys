@@ -1,3 +1,4 @@
+export * from './actor.ts';
 export * from './addons-platform.ts';
 export * from './apps.ts';
 export * from './board-guards.ts';
@@ -9,11 +10,13 @@ export * from './domains-agents.ts';
 export * from './domains-org.ts';
 export * from './domains-work.ts';
 export * from './entity-colors.ts';
+export * from './escalation.ts';
 export * from './eula.ts';
 export * from './events-catalog.ts';
 export * from './hosts.ts';
 export * from './hosts-http.ts';
 export * from './identity-links.ts';
+export * from './inbox.ts';
 export * from './issue-dispatch.ts';
 export * from './memory-policy.ts';
 export * from './notifications.ts';
@@ -48,6 +51,7 @@ export {
   type UpdateThreadPolicyBody,
   UpdateThreadPolicyBodySchema,
 } from './thread.ts';
+export * from './thread-body.ts';
 export * from './thread-files.ts';
 export * from './thread-issue.ts';
 export * from './trigger-fires.ts';

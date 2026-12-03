@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { AGENTS_DISPLAY_STORAGE_KEY } from '@/shared/config/constants';
 
-export const AGENT_THREAD_KINDS: readonly Exclude<ThreadKind, 'group'>[] = [
+export const AGENT_THREAD_KINDS: readonly Exclude<ThreadKind, 'group' | 'direct'>[] = [
   'chat',
   'issue',
   'schedule',

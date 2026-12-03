@@ -15,21 +15,21 @@ import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { resolveFire } from '../../domain/issue/resolve-fire.ts';
-import { triggerMatches } from '../../domain/issue/rule-engine.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { AssignmentService } from './assignment.service.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveGuardFailures } from './issue-guards.ts';
 import {
   engineRefs,
   hasOpenBlockersAsync,
   issueClosedChecker,
+  ruleAssigningActor,
   toEngineIssue,
 } from './issue-rule-support.ts';
 import {
@@ -40,6 +40,7 @@ import {
   recordGuardBlock,
   recordGuardSkip,
 } from './reconcile-issue-state.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
 
 export interface ReconcileIssueRequest {
   orgId: string;
@@ -48,6 +49,7 @@ export interface ReconcileIssueRequest {
 
 interface DesiredDispatch {
   agentId: string;
+  actorId: string;
   ruleId: string | null;
   executionProfileId: string | null;
   ownerUserId: string | null;
@@ -74,6 +76,8 @@ export class ReconcileIssueUseCase {
     private readonly contentProxy: FleetContentProxyPort,
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
+    private readonly assignments: AssignmentService,
+    private readonly ruleDirectory: RuleDirectoryService,
     logger: Logger,
   ) {
     this.log = logger.child('reconcile-issue');
@@ -164,81 +168,6 @@ export class ReconcileIssueUseCase {
     }
   }
 
-  private async resolveDesired(
-    orgId: string,
-    board: IssueBoardRecord,
-    issue: IssueRecord,
-  ): Promise<DesiredDispatch | null> {
-    const isClosed = issueClosedChecker({
-      orgId,
-      issues: this.issues,
-      boards: this.boards,
-    });
-    const blocked = await hasOpenBlockersAsync(
-      await this.dependencies.listAll(orgId),
-      issue.id,
-      isClosed,
-    );
-    const resolved = resolveFire({
-      rules: board.rules,
-      event: { type: 'status_entered', statusKey: issue.statusKey },
-      issue: toEngineIssue(issue, blocked),
-      refs: await engineRefs({
-        board,
-        labels: this.labels,
-        agentIds: await agentIdsOf(this.agents, orgId),
-        orgId,
-      }),
-      explicitAssignee: null,
-      hasOpenBlockers: blocked,
-    });
-    if (issue.assigneeAgentId === null) {
-      return resolved.agentId === null
-        ? null
-        : {
-            agentId: resolved.agentId,
-            ruleId: resolved.ruleId,
-            executionProfileId: resolved.executionProfileId,
-            ownerUserId: resolved.ownerUserId,
-          };
-    }
-    if (blocked) {
-      return null;
-    }
-    if (resolved.agentId === issue.assigneeAgentId) {
-      return {
-        agentId: issue.assigneeAgentId,
-        ruleId: resolved.ruleId,
-        executionProfileId: resolved.executionProfileId,
-        ownerUserId: resolved.ownerUserId,
-      };
-    }
-    const matched = this.ruleAssigningAgent(board, issue);
-    return { agentId: issue.assigneeAgentId, ...matched };
-  }
-
-  private ruleAssigningAgent(
-    board: IssueBoardRecord,
-    issue: IssueRecord,
-  ): { ruleId: string | null; executionProfileId: string | null; ownerUserId: string | null } {
-    const event = { type: 'status_entered', statusKey: issue.statusKey } as const;
-    for (const rule of board.rules) {
-      if (!rule.enabled || !triggerMatches(rule.trigger, event)) {
-        continue;
-      }
-      for (const action of rule.actions) {
-        if (action.type === 'assign_agent' && action.agentId === issue.assigneeAgentId) {
-          return {
-            ruleId: rule.id,
-            executionProfileId: action.executionProfileId ?? null,
-            ownerUserId: rule.createdByUserId,
-          };
-        }
-      }
-    }
-    return { ruleId: null, executionProfileId: null, ownerUserId: null };
-  }
-
   private async dispatch(
     state: ReconcileStatePorts,
     orgId: string,
@@ -273,13 +202,19 @@ export class ReconcileIssueUseCase {
         issueRuleProfileId: target.executionProfileId,
         profileId: effective.profileId,
         onReserved: async () => {
-          const reserved = await this.issues.update(orgId, issue.id, {
-            assigneeAgentId: target.agentId,
+          await this.assignments.assign({
+            orgId,
+            issueId: issue.id,
+            target: { kind: 'actor', actorId: target.actorId },
+            byActorId: null,
+            reason: 'rule',
+            ruleId: target.ruleId,
+          });
+          await this.issues.update(orgId, issue.id, {
             blockedReason: null,
             retryAt: null,
             updatedAt: now,
           });
-          this.events.emit(orgId, { type: 'issue', issue: reserved, change: 'assignment' });
         },
         executions: this.executions,
         fire: this.fire,
@@ -330,7 +265,10 @@ export class ReconcileIssueUseCase {
     if (!fresh || fresh.statusKey !== issue.statusKey || fresh.boardId !== issue.boardId) {
       return null;
     }
-    if (fresh.assigneeAgentId !== null && fresh.assigneeAgentId !== target.agentId) {
+    if (fresh.assignee?.kind === 'user') {
+      return null;
+    }
+    if (fresh.assigneeActorId !== null && fresh.assigneeActorId !== target.actorId) {
       return null;
     }
     const board = await this.boards.findById(orgId, fresh.boardId);
@@ -339,5 +277,70 @@ export class ReconcileIssueUseCase {
     }
     const category = board.statuses.find((status) => status.key === fresh.statusKey)?.category;
     return category === 'started' ? { issue: fresh, board } : null;
+  }
+
+  private async resolveDesired(
+    orgId: string,
+    board: IssueBoardRecord,
+    issue: IssueRecord,
+  ): Promise<DesiredDispatch | null> {
+    if (issue.assignee?.kind === 'user') {
+      return null;
+    }
+    const isClosed = issueClosedChecker({
+      orgId,
+      issues: this.issues,
+      boards: this.boards,
+    });
+    const blocked = await hasOpenBlockersAsync(
+      await this.dependencies.listAll(orgId),
+      issue.id,
+      isClosed,
+    );
+    const refs = await engineRefs({
+      board,
+      labels: this.labels,
+      snapshot: await this.ruleDirectory.snapshot(orgId),
+      orgId,
+    });
+    const resolved = resolveFire({
+      rules: board.rules,
+      event: { type: 'status_entered', statusKey: issue.statusKey },
+      issue: toEngineIssue(issue, blocked),
+      refs,
+      explicitAssignee: null,
+      hasOpenBlockers: blocked,
+    });
+    const assignment = resolved.assignment;
+    if (issue.assigneeActorId === null) {
+      if (assignment === null || assignment.actorKind !== 'agent' || assignment.agentId === null) {
+        return null;
+      }
+      return {
+        agentId: assignment.agentId,
+        actorId: assignment.actorId,
+        ruleId: assignment.ruleId,
+        executionProfileId: assignment.executionProfileId,
+        ownerUserId: assignment.ownerUserId,
+      };
+    }
+    if (blocked || issue.assigneeAgentId === null) {
+      return null;
+    }
+    if (assignment?.actorId === issue.assigneeActorId && assignment.agentId !== null) {
+      return {
+        agentId: assignment.agentId,
+        actorId: assignment.actorId,
+        ruleId: assignment.ruleId,
+        executionProfileId: assignment.executionProfileId,
+        ownerUserId: assignment.ownerUserId,
+      };
+    }
+    const matched = ruleAssigningActor(board, issue, refs);
+    return {
+      agentId: issue.assigneeAgentId,
+      actorId: issue.assigneeActorId,
+      ...matched,
+    };
   }
 }

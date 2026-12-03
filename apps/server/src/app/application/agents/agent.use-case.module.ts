@@ -1,4 +1,7 @@
 import { Module } from '@harnesys/brix';
+import { ActorUseCaseModule } from '../actors/actor.use-case.module.ts';
+import { DepartmentUseCaseModule } from '../departments/department.use-case.module.ts';
+import { IssueAssignmentUseCaseModule } from '../issues/issue-assignment.use-case.module.ts';
 import { CreateAgentUseCase } from './create-agent.use-case.ts';
 import { CreateAgentFromPresetUseCase } from './create-agent-from-preset.use-case.ts';
 import { DeleteAgentUseCase } from './delete-agent.use-case.ts';
@@ -16,6 +19,7 @@ const useCases = [
 ];
 
 @Module({
+  imports: [ActorUseCaseModule, DepartmentUseCaseModule, IssueAssignmentUseCaseModule],
   providers: [...useCases],
   exports: [...useCases],
 })

@@ -5,6 +5,12 @@ export interface RunSummaryRecord {
   agentId: string | null;
 }
 
+export interface RunAttributionRecord {
+  runId: string;
+  agentId: string | null;
+  startedByUserId: string | null;
+}
+
 export interface RunListFilter {
   status?: string;
 }
@@ -15,4 +21,5 @@ export abstract class RunLifecycleReaderPort {
     threadId: string,
     filter?: RunListFilter,
   ): Promise<RunSummaryRecord[]>;
+  abstract findAttribution(orgId: string, runId: string): Promise<RunAttributionRecord | null>;
 }

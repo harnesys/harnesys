@@ -86,7 +86,6 @@ export function createApprovalSweepFixture(): ApprovalSweepFixture {
         title: 'Thread',
         created_at: now,
         updated_at: now,
-        last_read_at: now,
       })
       .execute();
     await session.kysely
@@ -135,11 +134,13 @@ export function createApprovalSweepFixture(): ApprovalSweepFixture {
       question: 'continue?',
       options: ['approve', 'deny'],
       context: { source: 'budget' },
+      targetActorId: null,
     });
     await approvals.decide(orgId, {
       approvalId: id,
       decision: 'approve',
       surface: 'web',
+      decidedByActorId: null,
       resume: { decision: 'approve' },
     });
     const session = await provider.openOrg(orgId);

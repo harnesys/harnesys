@@ -6,6 +6,8 @@ export { filesCapability, shellCapability } from './base.ts';
 export { coreCapability } from './core/index.ts';
 export type { DecisionCapabilityPorts } from './decision/index.ts';
 export { decisionCapability } from './decision/index.ts';
+export type { DirectoryCapabilityPorts } from './directory/index.ts';
+export { directoryCapability } from './directory/index.ts';
 export type { ImageCapabilityPorts } from './image/index.ts';
 export { imageCapability } from './image/index.ts';
 export type { IssuesCapabilityPorts } from './issues/index.ts';

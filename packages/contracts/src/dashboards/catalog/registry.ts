@@ -3,6 +3,7 @@ import { approvalsCatalogEntry } from './approvals.ts';
 import { automationsCatalogEntry } from './automations.ts';
 import { dashboardsCatalogEntry } from './dashboards.ts';
 import type { CatalogEntry } from './define.ts';
+import { issueEscalationCatalogEntry } from './issue-escalation.ts';
 import { issuesCatalogEntry } from './issues.ts';
 import { membersCatalogEntry } from './members.ts';
 import { sourcesCatalogEntry } from './sources.ts';
@@ -17,6 +18,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
   agentsCatalogEntry,
   automationsCatalogEntry,
   issuesCatalogEntry,
+  issueEscalationCatalogEntry,
   sourcesCatalogEntry,
   terminalsCatalogEntry,
   membersCatalogEntry,

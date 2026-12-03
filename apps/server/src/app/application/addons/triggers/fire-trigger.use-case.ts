@@ -17,14 +17,16 @@ import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-in
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
 import { MetricsPort } from '../../../domain/metrics/metrics.port.ts';
+import { INBOX_CHANNEL } from '../../../domain/notifications/notification.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
+import { NotificationTargetResolver } from '../../notifications/notification-target.resolver.ts';
 import { RunDispatchPort } from '../run-dispatch.port.ts';
+import { deliverNotify } from './fire-notify.ts';
 import { type FireScriptContext, fireTaskText, scriptContextOf } from './fire-script-context.ts';
 import { fireScriptsOf, fireTargetOf, notifyTargetOf } from './fire-target.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
 import { FireWindowTracker, type TriggerLimits } from './trigger-limits.ts';
-import type { NotifyTriggerTarget } from './trigger-target.schema.ts';
 
 export interface FireTriggerInput {
   orgId: string;
@@ -58,6 +60,7 @@ export class FireTriggerUseCase {
     private readonly scripts: RunTriggerScriptsUseCase,
     private readonly executor: LocalExecutorPort,
     private readonly notify: NotificationDispatchPort,
+    private readonly notificationTargets: NotificationTargetResolver,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addons-fire-trigger');
@@ -79,6 +82,11 @@ export class FireTriggerUseCase {
     if (!instance.enabled) {
       return this.refused(resolved, 'disabled');
     }
+    const notifyTarget = notifyTargetOf(instance);
+    const inboxRecipients =
+      notifyTarget !== null && notifyTarget.channel === INBOX_CHANNEL
+        ? await this.notificationTargets.resolve(resolved.orgId, notifyTarget.recipient)
+        : null;
     const now = Date.now();
     if (!(await this.triggers.recordFire(resolved.instanceId, resolved.runKey, now))) {
       return this.refused(resolved, 'dedup');
@@ -87,9 +95,15 @@ export class FireTriggerUseCase {
     if (!this.tracker.allow(resolved.instanceId, limits, now)) {
       return await this.suppressed(resolved, 'limits');
     }
-    const notifyTarget = notifyTargetOf(instance);
     if (notifyTarget !== null) {
-      return await this.fireNotify(resolved, instance, notifyTarget, now);
+      const outcome = await deliverNotify(this.notify, {
+        input: resolved,
+        instance,
+        target: notifyTarget,
+        now,
+        recipients: inboxRecipients,
+      });
+      return await this.finish(resolved, outcome);
     }
     const target = fireTargetOf(instance);
     if (!target.threadId) {
@@ -157,28 +171,6 @@ export class FireTriggerUseCase {
     const { outcome, runId } = await this.dispatchAgent(context, text, job.cwd);
     await this.schedulePost(context, runId, job.cwd);
     return await this.finish(input, outcome, runId);
-  }
-
-  private async fireNotify(
-    input: FireTriggerInput,
-    instance: TriggerInstanceRow,
-    target: NotifyTriggerTarget,
-    now: number,
-  ): Promise<FireTriggerResult> {
-    const outcome = await this.notify.deliver({
-      orgId: input.orgId,
-      instanceId: input.instanceId,
-      channel: target.channel,
-      recipient: target.recipient,
-      title: input.title ?? instance.label,
-      text: input.text ?? '',
-      fields: input.fields ?? [],
-      event: {
-        name: input.title ?? `${input.addonId}.${instance.triggerId}`,
-        occurredAt: new Date(now).toISOString(),
-      },
-    });
-    return await this.finish(input, outcome);
   }
 
   private async dispatchAgent(

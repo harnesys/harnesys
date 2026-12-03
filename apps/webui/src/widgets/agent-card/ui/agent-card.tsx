@@ -2,6 +2,7 @@ import { CogIcon, MessageCirclePlusIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Agent, AgentStatus } from '@/entities/agent';
 import { AgentRecordAvatar, statusLabel } from '@/entities/agent';
+import { useDepartmentStore } from '@/entities/department';
 import { useAgentHasUnread, useAgentLiveStatus } from '@/features/desk';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { cn } from '@/shared/lib/utils';
@@ -28,11 +29,19 @@ export function AgentCard({
 }: AgentCardProps) {
   const status = useAgentLiveStatus(agent.id);
   const hasUnread = useAgentHasUnread(agent.id);
+  const department = useDepartmentStore((state) =>
+    state.items.find((item) => item.id === agent.departmentId),
+  );
+  const ownershipTitle = [
+    department ? `Unit: ${department.name}` : 'No primary unit',
+    agent.owner ? `Owner: ${agent.owner.displayName}` : 'No owner',
+  ].join(' · ');
   return (
     <SidebarRow
       testId={`agent-card-${agent.id}`}
       selected={selected}
       className="pl-1"
+      title={ownershipTitle}
       data-unread={hasUnread ? 'true' : 'false'}
       draggable
       onDragStart={(event) => {

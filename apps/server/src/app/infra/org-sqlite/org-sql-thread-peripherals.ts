@@ -1,9 +1,6 @@
 import { sqlLiteral } from './org-sql-run-org.ts';
 import type { ColumnInfo } from './org-sql-usage.ts';
 
-const THREAD_AGENTS_AGENT_INDEX_SQL = `CREATE INDEX IF NOT EXISTS thread_agents_agent_idx
-  ON thread_agents(org_id, agent_id)`;
-
 const ATTACHMENTS_THREAD_INDEX_SQL = `CREATE INDEX IF NOT EXISTS attachments_thread_idx
   ON attachments(org_id, thread_id)`;
 
@@ -17,11 +14,6 @@ interface PeripheralTable {
 }
 
 const PERIPHERAL_TABLES: readonly PeripheralTable[] = [
-  {
-    table: 'thread_agents',
-    indexName: 'thread_agents_agent_idx',
-    indexSql: THREAD_AGENTS_AGENT_INDEX_SQL,
-  },
   {
     table: 'attachments',
     indexName: 'attachments_thread_idx',

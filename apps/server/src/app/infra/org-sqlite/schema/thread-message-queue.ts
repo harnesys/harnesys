@@ -30,6 +30,7 @@ export const threadMessageQueueTable = sqliteTable(
     clientEventId: text('client_event_id'),
     mode: text('mode'),
     quote: text('quote'),
+    mentionedActorIds: text('mentioned_actor_ids'),
     targetRunId: text('target_run_id'),
     queuedAt: text('queued_at').notNull(),
     deliveredAt: text('delivered_at'),

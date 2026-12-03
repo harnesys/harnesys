@@ -1,4 +1,9 @@
 export {
+  type ActorInsert,
+  type ActorRow,
+  actorsTable,
+} from './actors.ts';
+export {
   type MemoryConsolidationInsert,
   type MemoryConsolidationRow,
   type MemoryFactInsert,
@@ -59,10 +64,29 @@ export {
   dashboardWidgetsTable,
 } from './dashboards.ts';
 export {
+  type DepartmentMemberInsert,
+  type DepartmentMemberRow,
+  departmentMembersTable,
+} from './department-members.ts';
+export {
   type DepartmentInsert,
   type DepartmentRow,
   departmentsTable,
 } from './departments.ts';
+export {
+  type EscalationEventInsert,
+  type EscalationEventRow,
+  type EscalationPolicyInsert,
+  type EscalationPolicyRow,
+  type EscalationSeedStateInsert,
+  type EscalationSeedStateRow,
+  type EscalationStepInsert,
+  type EscalationStepRow,
+  escalationEventsTable,
+  escalationPoliciesTable,
+  escalationSeedStateTable,
+  escalationStepsTable,
+} from './escalation.ts';
 export {
   type EventClaimInsert,
   type EventClaimRow,
@@ -102,6 +126,11 @@ export {
   type IntegrationRow,
   integrationsTable,
 } from './integrations.ts';
+export {
+  type IssueAssignmentInsert,
+  type IssueAssignmentRow,
+  issueAssignmentsTable,
+} from './issue-assignments.ts';
 export {
   type IssueAttachmentInsert,
   type IssueAttachmentRow,
@@ -281,10 +310,12 @@ export {
   threadPlansTable,
 } from './thread-plans.ts';
 export {
-  type ThreadAgentRow,
   type ThreadInsert,
+  type ThreadMemberRow,
+  type ThreadReadStateRow,
   type ThreadRow,
-  threadAgentsTable,
+  threadMembersTable,
+  threadReadStatesTable,
   threadsTable,
 } from './threads.ts';
 export {

@@ -29,7 +29,6 @@ async function setup(): Promise<ReturnType<typeof createBunSqliteKysely<OrgDB>>>
       title: 't',
       created_at: now,
       updated_at: now,
-      last_read_at: now,
     })
     .execute();
   return kysely;

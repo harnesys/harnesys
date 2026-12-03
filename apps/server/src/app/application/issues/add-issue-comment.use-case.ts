@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { AddIssueCommentBody, ListIssueCommentsResponse } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import {
   IssueNotFoundException,
   IssueValidationException,
@@ -9,6 +10,7 @@ import type { IssueCommentInsert } from '../../domain/issue/issue.ts';
 import { IssueCommentRepositoryPort } from '../../domain/issue/issue-comment-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { toCommentPublic } from './issue-mappers.ts';
 
 const COMMENT_EVENT_TEXT_LIMIT = 500;
@@ -16,6 +18,7 @@ const COMMENT_EVENT_TEXT_LIMIT = 500;
 export interface AddIssueCommentRequest {
   orgId: string;
   issueId: string;
+  principal?: Principal;
   authorType?: 'human' | 'agent';
   authorAgentId?: string | null;
   body: AddIssueCommentBody;
@@ -28,6 +31,7 @@ export class AddIssueCommentUseCase {
     private readonly comments: IssueCommentRepositoryPort,
     private readonly agents: AgentRegistryPort,
     private readonly events: IssueEventsPort,
+    private readonly actingActors: CollaborationActorResolver,
   ) {}
 
   async execute(request: AddIssueCommentRequest): Promise<ListIssueCommentsResponse> {
@@ -39,12 +43,18 @@ export class AddIssueCommentUseCase {
     if (authorAgentId && !(await this.agents.findById(request.orgId, authorAgentId))) {
       throw new IssueValidationException(`unknown comment author: ${authorAgentId}`);
     }
+    const authorActorId = await this.actingActors.resolve({
+      orgId: request.orgId,
+      ...(request.principal === undefined ? {} : { principal: request.principal }),
+      ...(authorAgentId === null ? {} : { agentId: authorAgentId }),
+    });
     const record: IssueCommentInsert = {
       id: crypto.randomUUID(),
       orgId: request.orgId,
       issueId: issue.id,
       authorType: request.authorType ?? 'human',
       authorAgentId,
+      authorActorId,
       body: request.body.body,
       createdAt: new Date().toISOString(),
     };

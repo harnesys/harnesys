@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Brix, isClientAbortError, Logger, parseConfigYaml } from '@harnesys/brix';
 import { AppModule } from './app/app.module';
+import { ReconcileActorsUseCase } from './app/application/actors/reconcile-actors.use-case.ts';
+import { RepairDeparturesUseCase } from './app/application/actors/repair-departures.use-case.ts';
 import { InitOwnerUseCase } from './app/application/identity/init-owner.use-case.ts';
 import { RefreshAllSourceVcsUseCase } from './app/application/source/refresh-all-source-vcs.use-case.ts';
 import { OwnerAlreadyInitializedException } from './app/domain/identity/identity.error.ts';
@@ -130,6 +132,25 @@ if (ownerPassword) {
       ownerLogger.warn({ error }, 'owner bootstrap failed');
     }
   }
+}
+
+const actorReconcileLogger = app.container.resolve<Logger>(Logger).child('actor-reconcile');
+try {
+  const summary = await app.container
+    .resolve<ReconcileActorsUseCase>(ReconcileActorsUseCase)
+    .execute();
+  actorReconcileLogger.info({ ...summary }, 'actor directory reconcile complete');
+} catch (error) {
+  actorReconcileLogger.warn({ error }, 'actor directory reconcile failed');
+}
+
+try {
+  const repaired = await app.container
+    .resolve<RepairDeparturesUseCase>(RepairDeparturesUseCase)
+    .execute();
+  actorReconcileLogger.info({ ...repaired }, 'departure repair complete');
+} catch (error) {
+  actorReconcileLogger.warn({ error }, 'departure repair failed');
 }
 
 await app.serve({ idleTimeout: 120, websocket: fleetWorkerWebsocket as object });

@@ -1,11 +1,12 @@
 import { Injectable } from '@harnesys/brix';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { ManagerTailPort } from '../../domain/manager/manager-tail.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { UsagePort } from '../../domain/usage/usage-port.ts';
 import { setManagerToolsDeps } from '../../infra/runtime/packs/manager-tools.holder.ts';
@@ -16,7 +17,8 @@ export class ManagerToolsProvider {
   constructor(
     private readonly agents: AgentRegistryPort,
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
+    private readonly threadMembers: ThreadMemberRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly usage: UsagePort,
     private readonly approvals: ApprovalStorePort,
     private readonly issues: IssueRepositoryPort,
@@ -27,7 +29,8 @@ export class ManagerToolsProvider {
     const deps: OrgManagerDeps = {
       agents: this.agents,
       threads: this.threads,
-      threadAgents: this.threadAgents,
+      threadMembers: this.threadMembers,
+      actors: this.actors,
       usage: this.usage,
       approvals: this.approvals,
       issues: this.issues,

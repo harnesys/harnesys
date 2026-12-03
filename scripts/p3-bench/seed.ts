@@ -1,7 +1,9 @@
 import type {
+  ActorsTable,
   AgentsTable,
-  ThreadAgentsTable,
+  ThreadMembersTable,
   ThreadMessageQueueTable,
+  ThreadReadStatesTable,
   ThreadsTable,
 } from '../../apps/server/src/app/infra/persistence/schema/org-db.ts';
 import type { OrgSession } from '../../apps/server/src/app/infra/persistence/persistence-provider.ts';
@@ -18,12 +20,16 @@ import type { ReadTargets } from './types.ts';
 type ThreadInsert = Omit<
   ThreadsTable,
   | 'kind'
+  | 'visibility'
+  | 'dm_key'
   | 'policy'
   | 'last_thread_seq'
   | 'conversation_count'
   | 'inherited_event_count'
   | 'metadata'
 >;
+type AgentInsert = Omit<AgentsTable, 'config' | 'level' | 'placement' | 'status'>;
+type ThreadMemberInsert = Omit<ThreadMembersTable, 'role'>;
 type RunInsert = {
   run_id: string;
   org_id: string;
@@ -85,7 +91,6 @@ function threadRow(id: string, at: string): ThreadInsert {
     workspace_ref: null,
     created_at: at,
     updated_at: at,
-    last_read_at: at,
   };
 }
 
@@ -147,7 +152,11 @@ function claimRow(
   };
 }
 
-function queueRow(index: number, at: string, deliveredAt: string | null): ThreadMessageQueueTable {
+function queueRow(
+  index: number,
+  at: string,
+  deliveredAt: string | null,
+): ThreadMessageQueueTable {
   return {
     item_id: `bench-queue-${index}`,
     org_id: ORG_ID,
@@ -160,6 +169,7 @@ function queueRow(index: number, at: string, deliveredAt: string | null): Thread
     client_event_id: `bench-queue-${index}`,
     mode: null,
     quote: null,
+    mentioned_actor_ids: null,
     target_run_id: null,
     queued_at: at,
     delivered_at: deliveredAt,
@@ -176,10 +186,27 @@ export async function seedDatabase(
   const oldIso = new Date(now - STALE_UPDATED_AGE_MS).toISOString();
   const activeLeaseUntil = new Date(now + 600_000).toISOString();
   const expiredLeaseUntil = new Date(now - 60_000).toISOString();
-  const agentRows: AgentsTable[] = [];
+  const agentRows: AgentInsert[] = [];
+  const actorRows: ActorsTable[] = [];
   const threadRows: ThreadInsert[] = [];
   const runRows: RunInsert[] = [];
-  const threadAgentRows: ThreadAgentsTable[] = [];
+  const threadMemberRows: ThreadMemberInsert[] = [];
+  const threadReadStateRows: ThreadReadStatesTable[] = [];
+  const benchUserActorId = 'actor-bench-user';
+  actorRows.push({
+    org_id: ORG_ID,
+    id: benchUserActorId,
+    kind: 'user',
+    ref_id: 'bench-user',
+    display_name: 'Bench User',
+    handle: 'bench-user',
+    avatar: null,
+    color: null,
+    status: 'active',
+    listed: 1,
+    created_at: iso,
+    updated_at: iso,
+  });
 
   for (let index = 0; index < agents; index += 1) {
     const agentId = `agent-${index}`;
@@ -191,14 +218,10 @@ export async function seedDatabase(
       role: 'coder',
       instructions: 'Benchmark agent',
       model: 'bench-model',
-      config: '{}',
       budget_usd_daily: null,
-      level: 'top',
       parent_id: null,
-      department_id: null,
-      placement: '{}',
+      owner_actor_id: null,
       execution_profile_id: null,
-      status: 'active',
       created_at: iso,
       updated_at: iso,
     });
@@ -217,7 +240,26 @@ export async function seedDatabase(
         updatedAt: iso,
       }),
     );
-    threadAgentRows.push({ org_id: ORG_ID, thread_id: threadId, agent_id: agentId, created_at: iso });
+    actorRows.push({
+      org_id: ORG_ID,
+      id: `actor-${agentId}`,
+      kind: 'agent',
+      ref_id: agentId,
+      display_name: `Bench Agent ${index}`,
+      handle: `bench-agent-${index}`,
+      avatar: null,
+      color: null,
+      status: 'active',
+      listed: 1,
+      created_at: iso,
+      updated_at: iso,
+    });
+    threadMemberRows.push({
+      org_id: ORG_ID,
+      thread_id: threadId,
+      actor_id: `actor-${agentId}`,
+      joined_at: iso,
+    });
     threadRows.push(threadRow(probeThreadIdOf(index), iso));
     runRows.push(
       runRow({
@@ -352,9 +394,30 @@ export async function seedDatabase(
   }
   queueRows.push(queueRow(999, oldIso, iso));
 
+  for (const thread of threadRows) {
+    threadMemberRows.push({
+      org_id: ORG_ID,
+      thread_id: thread.id,
+      actor_id: benchUserActorId,
+      joined_at: iso,
+    });
+    threadReadStateRows.push({
+      org_id: ORG_ID,
+      thread_id: thread.id,
+      actor_id: benchUserActorId,
+      last_seen_at: iso,
+      muted_at: null,
+    });
+  }
+
   await db
     .insertInto('agents')
     .values(agentRows)
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await db
+    .insertInto('actors')
+    .values(actorRows)
     .onConflict((conflict) => conflict.doNothing())
     .execute();
   await db
@@ -368,8 +431,13 @@ export async function seedDatabase(
     .onConflict((conflict) => conflict.doNothing())
     .execute();
   await db
-    .insertInto('thread_agents')
-    .values(threadAgentRows)
+    .insertInto('thread_members')
+    .values(threadMemberRows)
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await db
+    .insertInto('thread_read_states')
+    .values(threadReadStateRows)
     .onConflict((conflict) => conflict.doNothing())
     .execute();
   await db

@@ -35,6 +35,7 @@ export interface IssueWaitingRunInput {
   skills?: string[];
   attachments?: Attachment[];
   attachmentMetas?: TaskEnvelopeAttachment[];
+  mentionedActorIds?: string[];
   clientEventId?: string;
   origin?: string;
   correlationId?: string;
@@ -131,6 +132,9 @@ function waitingUserEvent(input: IssueWaitingRunInput, clientEventId: string) {
     ...(input.correlationId ? { correlationId: input.correlationId } : {}),
     ...(input.effort ? { effort: input.effort } : {}),
     ...(input.quote ? { quote: input.quote } : {}),
+    ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
+      ? { mentionedActorIds: input.mentionedActorIds }
+      : {}),
     ...(input.attachments?.length ? { attachments: input.attachments } : {}),
   };
 }

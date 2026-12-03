@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -10,6 +11,7 @@ import type { Department } from '@/entities/department';
 import { useDepartmentStore } from '@/entities/department';
 import { useAgentsDisplayStore } from '@/features/desk';
 import { moveAgentToDepartment, openDepartmentSettingsDialog } from '@/features/manage-department';
+import { currentUserQuery } from '@/shared/api/sessions';
 import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
@@ -38,9 +40,11 @@ export function DepartmentGroup({
 }) {
   const expanded = useAgentsDisplayStore((state) => state.departmentExpanded[department.id]);
   const toggleDepartment = useAgentsDisplayStore((state) => state.toggleDepartment);
-  const lead = members.find((agent) => agent.id === department.leadAgentId);
+  const me = useQuery(currentUserQuery());
+  const canManage = me.data?.capabilities.includes('member.manage') ?? false;
+  const lead = department.lead;
   const openSettings = async () => {
-    const result = await openDepartmentSettingsDialog({ department, members });
+    const result = await openDepartmentSettingsDialog(department);
     if (result === 'deleted') {
       useAgentsDisplayStore.getState().forgetDepartment(department.id);
     }
@@ -62,27 +66,29 @@ export function DepartmentGroup({
             {lead ? (
               <>
                 <StarIcon className="size-3 fill-current text-live" />
-                <span className="truncate">{lead.name}</span>
+                <span className="truncate">{lead.displayName}</span>
               </>
             ) : null}
             <span>{members.length}</span>
           </span>
         }
         actions={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            title="Department settings"
-            data-testid={`department-settings-${department.id}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              void openSettings();
-            }}
-          >
-            <CogIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-            <span className="sr-only">Department settings</span>
-          </Button>
+          canManage ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              title="Department settings"
+              data-testid={`department-settings-${department.id}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                void openSettings();
+              }}
+            >
+              <CogIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+              <span className="sr-only">Department settings</span>
+            </Button>
+          ) : undefined
         }
       >
         <SidebarRowTitle className="ml-0.5">{department.name}</SidebarRowTitle>
@@ -93,7 +99,6 @@ export function DepartmentGroup({
             <DepartmentMemberRow
               key={agent.id}
               agent={agent}
-              isLead={agent.id === department.leadAgentId}
               activeAgentId={activeAgentId}
               activeThreadId={activeThreadId}
               onSelectDone={onSelectDone}
@@ -108,14 +113,12 @@ export function DepartmentGroup({
 
 function DepartmentMemberRow({
   agent,
-  isLead,
   activeAgentId,
   activeThreadId,
   onSelectDone,
   onAgentSettings,
 }: {
   agent: Agent;
-  isLead: boolean;
   activeAgentId: string | null;
   activeThreadId: string | null;
   onSelectDone: () => void;
@@ -132,18 +135,18 @@ function DepartmentMemberRow({
       onSelectDone={onSelectDone}
       onToggleExpanded={() => toggle(agent.id)}
       onSettings={() => onAgentSettings(agent)}
-      avatarHighlight={isLead}
     />
   );
 }
 
 export function AgentMoveMenu({ agent }: { agent: Agent }) {
+  const queryClient = useQueryClient();
   const departments = useDepartmentStore((state) => state.items).filter(
     (item) => item.orgId === agent.orgId,
   );
   const move = async (departmentId: string | null) => {
     try {
-      await moveAgentToDepartment(agent.orgId, agent.id, departmentId);
+      await moveAgentToDepartment(queryClient, agent.orgId, agent.id, departmentId);
     } catch (error) {
       toast.add({
         title: error instanceof Error ? error.message : 'Could not move agent',

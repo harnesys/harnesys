@@ -236,6 +236,8 @@ export function buildStack(): Stack {
     orgId: 'org-1',
     title: 't',
     kind: 'chat',
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy: { version: 1 },
     lastThreadSeq: 0,
@@ -249,7 +251,6 @@ export function buildStack(): Stack {
     workspaceRef: null,
     createdAt: now,
     updatedAt: now,
-    lastReadAt: now,
   };
   const branchSeed = createBranchSeed({
     orgId: 'org-1',

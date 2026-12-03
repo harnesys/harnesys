@@ -1,6 +1,5 @@
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
 import { SignalWakePort } from 'harnesys';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
@@ -9,8 +8,8 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
+import { AssignmentService } from './assignment.service.ts';
 import {
   engineRefs,
   hasOpenBlockersAsync,
@@ -18,6 +17,8 @@ import {
   toEngineIssue,
 } from './issue-rule-support.ts';
 import { persistRuleOutcome } from './persist-rule-outcome.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
+import { RuleNotifier } from './rule-notifier.ts';
 
 type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
 
@@ -30,10 +31,12 @@ export class RunSettledRulesUseCase implements ModuleInitHook, ModuleDestroyHook
     private readonly issues: IssueRepositoryPort,
     private readonly boards: IssueBoardRepositoryPort,
     private readonly dependencies: IssueDependencyRepositoryPort,
-    private readonly agents: AgentRegistryPort,
     private readonly labels: IssueLabelRepositoryPort,
     private readonly events: IssueEventsPort,
     private readonly wake: SignalWakePort,
+    private readonly assignments: AssignmentService,
+    private readonly ruleDirectory: RuleDirectoryService,
+    private readonly ruleNotifier: RuleNotifier,
     logger: Logger,
   ) {
     this.log = logger.child('run-settled-rules');
@@ -81,7 +84,7 @@ export class RunSettledRulesUseCase implements ModuleInitHook, ModuleDestroyHook
       refs: await engineRefs({
         board,
         labels: this.labels,
-        agentIds: await agentIdsOf(this.agents, orgId),
+        snapshot: await this.ruleDirectory.snapshot(orgId),
         orgId,
       }),
       explicitAssignee: null,
@@ -90,25 +93,34 @@ export class RunSettledRulesUseCase implements ModuleInitHook, ModuleDestroyHook
     if (resolved.matchedRuleIds.length === 0) {
       return;
     }
+    const assignment =
+      resolved.assignment === null
+        ? undefined
+        : { target: resolved.assignment.target, actorId: resolved.assignment.actorId };
     const finalIssue = await persistRuleOutcome(
-      { issues: this.issues, boards: this.boards },
+      { issues: this.issues, boards: this.boards, assignments: this.assignments },
       {
         orgId,
         issue,
         finalStatusKey: resolved.finalStatusKey,
-        firedAgentId: null,
+        ...(assignment === undefined ? {} : { assignment }),
         labelIds: applyLabelMutations(issue.labels, resolved),
         unassign: resolved.unassign,
+        byActorId: null,
+        reason: 'rule',
       },
     );
     this.events.emit(orgId, { type: 'issue', issue: finalIssue });
-    for (const text of resolved.notifications) {
+    for (const notification of resolved.notifications) {
       this.events.emit(orgId, {
         type: 'rule-notification',
         boardId: board.id,
         issueId: issue.id,
-        text,
+        text: notification.text,
       });
+    }
+    if (resolved.notifications.length > 0) {
+      await this.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
     }
     await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
   }

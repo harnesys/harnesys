@@ -6,6 +6,14 @@ import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import { type SourceRecord } from '../../domain/source/source-registry.port.ts';
 import {
+  stubActingActors,
+  stubActorDirectory,
+  stubAssignments,
+  stubPublics,
+  stubRuleDirectory,
+  stubRuleNotifier,
+} from './assignment.test-fakes.ts';
+import {
   MemoryAgents,
   MemoryBoards,
   MemoryDependencies,
@@ -65,6 +73,7 @@ function agentRecord(): AgentRecord {
     level: 'top',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     acl: [],
@@ -132,8 +141,9 @@ function buildUseCase(parts: {
   source: SourceRecord | null;
   labels?: MemoryLabels;
 }): CreateIssueUseCase {
+  const issues = new MemoryIssues();
   return new CreateIssueUseCase(
-    new MemoryIssues(),
+    issues,
     new MemoryBoards(boardRecord()),
     new MemoryDependencies(),
     new MemoryAgents(agentRecord()),
@@ -149,6 +159,12 @@ function buildUseCase(parts: {
     createLayout(),
     createDriver(),
     createMaterializations(),
+    stubAssignments(issues),
+    stubActorDirectory(),
+    stubActingActors(),
+    stubPublics(),
+    stubRuleDirectory(),
+    stubRuleNotifier(),
     new SilentLogger(),
   );
 }
@@ -195,7 +211,8 @@ describe('CreateIssueUseCase fire binding', () => {
     expect(fire.requests[0]?.worktreeId).toBeUndefined();
     expect(executions.single()?.worktreeId).toBeNull();
     expect(executions.single()?.state).toBe('active');
-    expect(response.issue.assigneeAgentId).toBe('agent-1');
+    expect(response.issue.assigneeKind).toBe('agent');
+    expect(response.issue.assigneeActorId).not.toBeNull();
   });
 
   test('issue bound to a branch with no worktree and no matching checkout is held and notified', async () => {

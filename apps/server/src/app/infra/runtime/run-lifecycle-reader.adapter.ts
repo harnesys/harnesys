@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import {
+  type RunAttributionRecord,
   RunLifecycleReaderPort,
   type RunListFilter,
   type RunSummaryRecord,
@@ -28,5 +29,19 @@ export class RunLifecycleReaderAdapter extends RunLifecycleReaderPort {
       query = query.where('status', '=', filter.status);
     }
     return await query.orderBy('created_at', 'desc').execute();
+  }
+
+  override async findAttribution(
+    orgId: string,
+    runId: string,
+  ): Promise<RunAttributionRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await kyselyExecutorFor(orgId, session)
+      .selectFrom('runs')
+      .select(['run_id as runId', 'agent_id as agentId', 'started_by_user_id as startedByUserId'])
+      .where('org_id', '=', orgId)
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    return row ?? null;
   }
 }

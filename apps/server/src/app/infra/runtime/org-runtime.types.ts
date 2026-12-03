@@ -3,7 +3,9 @@ import type { RunAcceptedResponse, RunEnvironment } from '@harnesys/contracts';
 import type {
   Attachment,
   AutomationAdminPort,
+  DirectoryPort,
   HostEngineEntry,
+  InboxToolPort,
   McpManagePort,
   McpServerInfo,
   RunAttribution,
@@ -16,6 +18,8 @@ import type {
   TruncateThreadResult,
   UrlEntry,
 } from 'harnesys';
+import type { ApprovalRequester } from '../../application/approvals/approval-request.service.ts';
+import type { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HookRunStorePort } from '../../domain/agent/hook-run-store.port.ts';
@@ -66,8 +70,8 @@ import {
   type QueuedThreadMessage,
   type ThreadQueueDrainResult,
 } from '../../domain/thread/local-executor.port.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
@@ -141,9 +145,12 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   containers: WorkspaceContainerPort;
   nodes?: NodeRepository;
   threads: ThreadRepositoryPort;
-  threadAgents: ThreadAgentRepositoryPort;
+  threadMembers: ThreadMemberRepositoryPort;
   participants: ThreadParticipantRepositoryPort;
+  actors: ActorDirectoryPort;
   agents: AgentRegistryPort;
+  directory?: DirectoryPort;
+  inbox?: InboxToolPort;
   hookRuns?: HookRunStorePort;
   modes: ModePresetRegistryPort;
   sources: SourceRegistryPort;
@@ -166,6 +173,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   browserEngines?: { snapshot: () => Promise<HostEngineEntry[]> };
   lsp?: LspPort;
   approvals?: ApprovalStorePort;
+  approvalRequests?: ApprovalRequester;
   approvalEvents?: ApprovalEventsPort;
   claims?: EventClaimPort;
   commands?: NodeCommandQueuePort;

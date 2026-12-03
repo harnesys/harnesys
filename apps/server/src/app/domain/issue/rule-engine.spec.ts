@@ -1,38 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { BoardRuleRecord } from './board.ts';
-import type { EngineIssue, EngineRefs } from './rule-engine.ts';
+import { defaultRefs, issue, NOW, rule } from './rule-engine.fixtures.ts';
 import { MAX_CASCADE_TRANSITIONS, runRules } from './rule-engine.ts';
-
-function rule(partial: Partial<BoardRuleRecord> & { id: string }): BoardRuleRecord {
-  return {
-    trigger: { type: 'status_entered', statusKey: 'a' },
-    conditions: [],
-    guards: [],
-    actions: [{ type: 'assign_agent', agentId: 'agent-1' }],
-    position: 0,
-    enabled: true,
-    createdByUserId: null,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    ...partial,
-  };
-}
-
-function issue(partial: Partial<EngineIssue> = {}): EngineIssue {
-  return {
-    statusKey: 'a',
-    labels: [],
-    priority: 3,
-    type: 'task',
-    hasOpenBlockers: false,
-    ...partial,
-  };
-}
-
-const refs: EngineRefs = {
-  statusExists: (key) => ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].includes(key),
-  labelExists: (id) => id === 'label-frontend' || id === 'label-blocker',
-  agentExists: (id) => id === 'agent-1' || id === 'agent-2',
-};
 
 describe('runRules', () => {
   test('matches trigger and has_label condition', () => {
@@ -45,9 +13,10 @@ describe('runRules', () => {
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue({ labels: ['label-frontend'] }),
-      refs,
+      refs: defaultRefs,
     });
     expect(outcome.assigns).toHaveLength(1);
+    expect(outcome.assigns[0]?.actorId).toBe('actor-1');
     expect(outcome.assigns[0]?.agentId).toBe('agent-1');
     expect(outcome.finalStatusKey).toBe('a');
   });
@@ -62,13 +31,13 @@ describe('runRules', () => {
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue({ labels: ['label-frontend'] }),
-      refs,
+      refs: defaultRefs,
     });
     expect(outcome.assigns).toHaveLength(0);
     expect(outcome.skippedRules).toEqual([{ ruleId: 'r1', reason: 'dead-ref' }]);
   });
 
-  test('has_not_label, has_priority, has_type and has_open_blockers conditions gate the rule', () => {
+  test('conditions gate the rule', () => {
     const outcome = runRules({
       rules: [
         rule({
@@ -78,27 +47,28 @@ describe('runRules', () => {
             { type: 'has_priority', priority: 1 },
             { type: 'has_type', issueType: 'bug' },
             { type: 'has_open_blockers', value: false },
+            { type: 'assignee_kind', value: 'user' },
           ],
         }),
       ],
       event: { type: 'status_entered', statusKey: 'a' },
-      issue: issue({ priority: 1, type: 'bug' }),
-      refs,
+      issue: issue({ priority: 1, type: 'bug', assigneeActorId: 'actor-user' }),
+      refs: defaultRefs,
     });
     expect(outcome.assigns).toHaveLength(1);
 
-    const blocked = runRules({
+    const noMatch = runRules({
       rules: [
         rule({
           id: 'r-gated',
-          conditions: [{ type: 'has_not_label', labelId: 'label-blocker' }],
+          conditions: [{ type: 'assignee_kind', value: 'agent' }],
         }),
       ],
       event: { type: 'status_entered', statusKey: 'a' },
-      issue: issue({ labels: ['label-blocker'] }),
-      refs,
+      issue: issue({ assigneeActorId: 'actor-user' }),
+      refs: defaultRefs,
     });
-    expect(blocked.assigns).toHaveLength(0);
+    expect(noMatch.assigns).toHaveLength(0);
   });
 
   test('cascade set_status chain stops by rule', () => {
@@ -119,12 +89,12 @@ describe('runRules', () => {
           id: 'r3',
           trigger: { type: 'status_entered', statusKey: 'c' },
           position: 2,
-          actions: [{ type: 'assign_agent', agentId: 'agent-2' }],
+          actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-2' } }],
         }),
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(outcome.finalStatusKey).toBe('c');
     expect(outcome.assigns.map((assign) => assign.agentId)).toEqual(['agent-2']);
@@ -147,7 +117,7 @@ describe('runRules', () => {
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(outcome.finalStatusKey).toBe('b');
   });
@@ -165,13 +135,13 @@ describe('runRules', () => {
       rules: chain,
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(outcome.finalStatusKey).toBe('f');
     expect(MAX_CASCADE_TRANSITIONS).toBe(5);
   });
 
-  test('dead-ref condition skips the rule; dead-ref action is dropped but other rules still fire', () => {
+  test('dead-ref condition skips the rule; unresolved target is dropped but later rules fire', () => {
     const outcome = runRules({
       rules: [
         rule({
@@ -181,52 +151,30 @@ describe('runRules', () => {
         rule({
           id: 'r-dead-action',
           position: 1,
-          actions: [{ type: 'assign_agent', agentId: 'agent-ghost' }],
+          actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-ghost' } }],
         }),
         rule({
           id: 'r-live',
           position: 2,
-          actions: [{ type: 'notify_owner', text: 'moved' }],
+          actions: [
+            {
+              type: 'notify',
+              targets: [{ targetKind: 'org-role', role: 'owner' }],
+              text: 'moved',
+            },
+          ],
         }),
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(outcome.assigns).toHaveLength(0);
     expect(outcome.notifications.map((n) => n.text)).toEqual(['moved']);
-    expect(outcome.skippedRules.map((entry) => entry.ruleId).sort()).toEqual([
-      'r-dead-action',
-      'r-dead-cond',
+    expect(outcome.skippedRules.map((entry) => `${entry.ruleId}:${entry.reason}`).sort()).toEqual([
+      'r-dead-action:unresolved-target',
+      'r-dead-cond:dead-ref',
     ]);
-  });
-
-  test('first matching assign_agent wins, later assigns are reported assignment-taken', () => {
-    const outcome = runRules({
-      rules: [
-        rule({
-          id: 'r1',
-          actions: [
-            { type: 'assign_agent', agentId: 'agent-1', executionProfileId: 'profile-1' },
-            { type: 'notify_owner', text: 'first' },
-          ],
-        }),
-        rule({
-          id: 'r2',
-          position: 1,
-          actions: [
-            { type: 'assign_agent', agentId: 'agent-2' },
-            { type: 'notify_owner', text: 'second' },
-          ],
-        }),
-      ],
-      event: { type: 'status_entered', statusKey: 'a' },
-      issue: issue(),
-      refs,
-    });
-    expect(outcome.assigns.map((assign) => assign.agentId)).toEqual(['agent-1']);
-    expect(outcome.notifications.map((n) => n.text)).toEqual(['first', 'second']);
-    expect(outcome.skippedRules).toEqual([{ ruleId: 'r2', reason: 'assignment-taken' }]);
   });
 
   test('equal positions are ordered by creation time, then id', () => {
@@ -237,7 +185,7 @@ describe('runRules', () => {
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(byId.assigns.map((assign) => assign.ruleId)).toEqual(['r-a']);
 
@@ -246,17 +194,17 @@ describe('runRules', () => {
         rule({
           id: 'r-older',
           createdAt: '2025-01-01T00:00:00.000Z',
-          actions: [{ type: 'assign_agent', agentId: 'agent-2' }],
+          actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-2' } }],
         }),
         rule({
           id: 'r-newer',
-          createdAt: '2026-01-01T00:00:00.000Z',
-          actions: [{ type: 'assign_agent', agentId: 'agent-1' }],
+          createdAt: NOW,
+          actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-1' } }],
         }),
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(byCreatedAt.assigns.map((assign) => assign.ruleId)).toEqual(['r-older']);
   });
@@ -268,12 +216,12 @@ describe('runRules', () => {
         rule({
           id: 'r-assign',
           position: 1,
-          actions: [{ type: 'assign_agent', agentId: 'agent-1' }],
+          actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-1' } }],
         }),
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(unassigned.assigns).toHaveLength(0);
     expect(unassigned.unassign).toBe(true);
@@ -284,12 +232,18 @@ describe('runRules', () => {
         rule({
           id: 'r-later',
           position: 1,
-          actions: [{ type: 'notify_owner', text: 'should not fire' }],
+          actions: [
+            {
+              type: 'notify',
+              targets: [{ targetKind: 'org-role', role: 'owner' }],
+              text: 'should not fire',
+            },
+          ],
         }),
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(stopped.stopped).toBe(true);
     expect(stopped.notifications).toHaveLength(0);
@@ -308,7 +262,7 @@ describe('runRules', () => {
       ],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue({ labels: ['label-blocker'] }),
-      refs,
+      refs: defaultRefs,
     });
     expect(outcome.addLabelIds).toEqual(['label-frontend']);
     expect(outcome.removeLabelIds).toEqual(['label-blocker']);
@@ -319,7 +273,7 @@ describe('runRules', () => {
       rules: [rule({ id: 'r-off', enabled: false })],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(outcome.assigns).toHaveLength(0);
     expect(outcome.skippedRules).toEqual([{ ruleId: 'r-off', reason: 'disabled' }]);
@@ -330,14 +284,14 @@ describe('runRules', () => {
       rules: [rule({ id: 'r-create', trigger: { type: 'issue_created' } })],
       event: [{ type: 'issue_created' }, { type: 'status_entered', statusKey: 'a' }],
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(outcome.assigns).toHaveLength(1);
     const noCreate = runRules({
       rules: [rule({ id: 'r-create', trigger: { type: 'issue_created' } })],
       event: { type: 'status_entered', statusKey: 'a' },
       issue: issue(),
-      refs,
+      refs: defaultRefs,
     });
     expect(noCreate.assigns).toHaveLength(0);
   });

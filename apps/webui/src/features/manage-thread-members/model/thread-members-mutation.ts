@@ -15,7 +15,7 @@ export async function mutateThread(run: () => Promise<ThreadSummary>): Promise<v
     applyThreadSummary(await run());
   } catch (error) {
     toast.add({
-      title: 'Could not update channel',
+      title: 'Could not update thread',
       description: error instanceof Error ? error.message : 'Request failed',
     });
   }

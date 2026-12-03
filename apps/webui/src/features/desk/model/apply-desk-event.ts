@@ -117,7 +117,7 @@ export function applyDeskEvent(event: DeskEvent, nav?: DeskEventNavigation): voi
 function dropAgent(agentId: string): void {
   const threadIds = useThreadStore
     .getState()
-    .items.filter((item) => item.agentId === agentId)
+    .items.filter((item) => item.kind !== 'group' && item.agentId === agentId)
     .map((item) => item.id);
   useSessionStore.getState().removeForThreads(threadIds);
   for (const threadId of threadIds) {

@@ -1,11 +1,21 @@
 import type { ThreadKind } from '@harnesys/contracts';
+import { NotificationTargetSchema } from '@harnesys/contracts';
+import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import { NotificationChannelCatalogPort } from '../../../domain/addons/ports/notification-channel-catalog.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { validateConfigFields } from '../../../domain/addons/trigger-config.ts';
+import { NotificationTargetUnresolved } from '../../../domain/notifications/notification.error.ts';
+import { INBOX_CHANNEL } from '../../../domain/notifications/notification.ts';
 import { isMultiAgentThreadKind } from '../../../domain/thread/thread.ts';
-import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
+import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
+import {
+  NOTIFICATION_TARGET_SUMMARY,
+  NotificationTargetResolver,
+} from '../../notifications/notification-target.resolver.ts';
+import { loadThreadRoster } from '../../threads/thread-roster.helpers.ts';
 import { triggerInstanceThreadId } from '../../threads/trigger-thread-binding.ts';
 import type {
   NotifyTriggerTarget,
@@ -16,9 +26,11 @@ import { scriptsIssueMessages, TriggerTargetUnionSchema } from './trigger-target
 
 export interface TargetValidationDeps {
   threads: ThreadRepositoryPort;
-  threadAgents: ThreadAgentRepositoryPort;
+  threadMembers: ThreadMemberRepositoryPort;
+  actors: ActorDirectoryPort;
   triggers: TriggerInstanceRepositoryPort;
   channels: NotificationChannelCatalogPort;
+  notificationTargets: NotificationTargetResolver;
 }
 
 export async function assertStoredTarget(
@@ -60,6 +72,23 @@ async function assertNotifyTarget(
         .join(', ')}; connect the channel add-on first if it is missing`,
     );
   }
+  if (target.channel === INBOX_CHANNEL) {
+    const parsed = NotificationTargetSchema.safeParse(target.recipient);
+    if (!parsed.success) {
+      throw new AddonException('invalid_params', 422, NOTIFICATION_TARGET_SUMMARY, {
+        issues: parsed.error.issues,
+      });
+    }
+    try {
+      await deps.notificationTargets.resolve(orgId, parsed.data);
+    } catch (error) {
+      if (error instanceof NotificationTargetUnresolved) {
+        throw new AddonException('invalid_params', 422, error.message, error.details);
+      }
+      throw error;
+    }
+    return target;
+  }
   const issues = validateConfigFields(channel.configFields, target.recipient);
   if (issues.length > 0) {
     throw new AddonException(
@@ -88,7 +117,9 @@ async function assertThreadTarget(
       `target.workspace is not supported for ${thread.kind} threads`,
     );
   }
-  const members = await deps.threadAgents.listByThread(orgId, thread.id);
+  const members = agentMembersOf(
+    await loadThreadRoster({ members: deps.threadMembers, actors: deps.actors }, orgId, thread.id),
+  );
   if (!members.some((member) => member.agentId === target.agentId)) {
     throw new AddonException(
       'invalid_params',

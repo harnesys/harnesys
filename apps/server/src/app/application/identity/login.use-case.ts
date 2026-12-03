@@ -14,6 +14,7 @@ import {
   LoginAttemptStore,
   UserRepository,
 } from '../../domain/identity/user-repository.port.ts';
+import { ActorDirectory } from '../actors/actor-directory.ts';
 import { hashToken } from './hash-token.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
 import { mintOpaqueToken } from './mint-token.ts';
@@ -48,6 +49,7 @@ export class LoginUseCase {
     private readonly sessions: SessionStore,
     private readonly hasher: PasswordHasher,
     private readonly audit: IdentityAudit,
+    private readonly actorDirectory: ActorDirectory,
   ) {}
 
   async execute(input: LoginInput): Promise<SessionTokens> {
@@ -113,6 +115,7 @@ export class LoginUseCase {
         reason: null,
       }),
     );
+    await this.actorDirectory.afterSessionCreated(user.id);
     return tokens;
   }
 

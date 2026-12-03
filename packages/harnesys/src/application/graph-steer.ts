@@ -8,6 +8,7 @@ export interface SteerMessage {
   attachments?: unknown;
   origin?: string;
   quote?: MessageQuote;
+  mentionedActorIds?: string[];
   clientEventId?: string;
 }
 
@@ -51,6 +52,9 @@ export async function* applySteerMessages(args: SteerApplyArgs): AsyncGenerator<
       ...(attachments ? { attachments } : {}),
       ...(msg.origin ? { origin: msg.origin } : {}),
       ...(msg.quote ? { quote: msg.quote } : {}),
+      ...(msg.mentionedActorIds && msg.mentionedActorIds.length > 0
+        ? { mentionedActorIds: msg.mentionedActorIds }
+        : {}),
       ...(msg.clientEventId ? { clientEventId: msg.clientEventId } : {}),
     });
   }

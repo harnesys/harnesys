@@ -1,13 +1,13 @@
 import type {
-  AssignAgentAction,
-  NotifyOwnerAction,
+  AssignAction,
   RuleAction,
-  RuleCondition,
+  RuleNotifyAction,
   RuleTrigger,
   SetStatusAction,
   WakeAgentAction,
 } from '@harnesys/contracts';
 import type { BoardRuleRecord } from './board.ts';
+import { evaluateConditions } from './rule-engine.conditions.ts';
 import {
   type EngineAssign,
   type EngineIssue,
@@ -23,24 +23,6 @@ import {
   type SkipReason,
 } from './rule-engine.types.ts';
 import { orderRules } from './rule-order.ts';
-
-export type {
-  EngineAssign,
-  EngineIssue,
-  EngineNotification,
-  EngineOutcome,
-  EngineRefs,
-  EngineStop,
-  EngineStopReason,
-  EngineWake,
-  RuleEvent,
-  RunRulesInput,
-  SkippedRule,
-  SkipReason,
-} from './rule-engine.types.ts';
-export { MAX_CASCADE_TRANSITIONS };
-
-type ConditionResult = 'matched' | 'no-match' | 'dead-ref';
 
 interface EngineContext {
   state: EngineState;
@@ -65,6 +47,22 @@ interface EngineState {
   stopped: boolean;
 }
 
+export type {
+  EngineAssign,
+  EngineIssue,
+  EngineNotification,
+  EngineOutcome,
+  EngineRefs,
+  EngineStop,
+  EngineStopReason,
+  EngineWake,
+  RuleEvent,
+  RunRulesInput,
+  SkippedRule,
+  SkipReason,
+} from './rule-engine.types.ts';
+export { MAX_CASCADE_TRANSITIONS };
+
 export function triggerMatches(trigger: RuleTrigger, event: RuleEvent): boolean {
   if (trigger.type === 'issue_created') {
     return event.type === 'issue_created';
@@ -73,47 +71,6 @@ export function triggerMatches(trigger: RuleTrigger, event: RuleEvent): boolean 
     return event.type === 'run_settled';
   }
   return event.type === 'status_entered' && trigger.statusKey === event.statusKey;
-}
-
-export function conditionUsesLabel(condition: RuleCondition): condition is RuleCondition & {
-  labelId: string;
-} {
-  return condition.type === 'has_label' || condition.type === 'has_not_label';
-}
-
-function _labelConditionDeadRef(condition: RuleCondition, refs: EngineRefs): boolean {
-  return conditionUsesLabel(condition) && !refs.labelExists(condition.labelId);
-}
-
-function conditionMatches(condition: RuleCondition, issue: EngineIssue): boolean {
-  switch (condition.type) {
-    case 'has_label':
-      return issue.labels.includes(condition.labelId);
-    case 'has_not_label':
-      return !issue.labels.includes(condition.labelId);
-    case 'has_priority':
-      return issue.priority === condition.priority;
-    case 'has_type':
-      return issue.type === condition.issueType;
-    case 'has_open_blockers':
-      return issue.hasOpenBlockers === condition.value;
-  }
-}
-
-export function evaluateConditions(
-  conditions: RuleCondition[],
-  issue: EngineIssue,
-  refs: EngineRefs,
-): ConditionResult {
-  const hasDeadRef = conditions.some(
-    (condition) => conditionUsesLabel(condition) && !refs.labelExists(condition.labelId),
-  );
-  if (hasDeadRef) {
-    return 'dead-ref';
-  }
-  return conditions.every((condition) => conditionMatches(condition, issue))
-    ? 'matched'
-    : 'no-match';
 }
 
 export function runRules(input: RunRulesInput): EngineOutcome {
@@ -147,6 +104,7 @@ export function runRules(input: RunRulesInput): EngineOutcome {
   };
 }
 
+export { evaluateConditions } from './rule-engine.conditions.ts';
 export { type OrderedRules, orderRules } from './rule-order.ts';
 
 function createState(input: RunRulesInput, events: RuleEvent[]): EngineState {
@@ -203,7 +161,7 @@ function applyRule(context: EngineContext, rule: BoardRuleRecord, event: RuleEve
 
 function applyAction(context: EngineContext, rule: BoardRuleRecord, action: RuleAction): void {
   switch (action.type) {
-    case 'assign_agent':
+    case 'assign':
       applyAssign(context, rule, action);
       return;
     case 'unassign':
@@ -222,8 +180,8 @@ function applyAction(context: EngineContext, rule: BoardRuleRecord, action: Rule
       }
       return;
     }
-    case 'notify_owner':
-      applyNotify(context.state, rule, action);
+    case 'notify':
+      applyNotify(context, rule, action);
       return;
     case 'wake_agent':
       applyWake(context, rule, action);
@@ -241,24 +199,25 @@ function assignmentDecided(state: EngineState): boolean {
   return state.assigns.length > 0 || state.unassign;
 }
 
-function applyAssign(
-  context: EngineContext,
-  rule: BoardRuleRecord,
-  action: AssignAgentAction,
-): void {
-  const { state, refs } = context;
+function applyAssign(context: EngineContext, rule: BoardRuleRecord, action: AssignAction): void {
+  const { state, refs, issue } = context;
   if (assignmentDecided(state)) {
     markSkipped(state, rule.id, 'assignment-taken');
     return;
   }
-  if (!refs.agentExists(action.agentId)) {
-    markSkipped(state, rule.id, 'dead-ref');
+  const resolved = refs.resolveAssignTarget(action.target, issue.assigneeActorId);
+  if (resolved.actor === null) {
+    markSkipped(state, rule.id, resolved.reason ?? 'unresolved-target');
     return;
   }
   state.assigns.push({
-    agentId: action.agentId,
+    target: action.target,
+    actorId: resolved.actor.id,
+    actorKind: resolved.actor.kind,
+    agentId: resolved.actor.kind === 'agent' ? resolved.actor.refId : null,
     executionProfileId: action.executionProfileId ?? null,
     ruleId: rule.id,
+    createdByActorId: refs.authorActorId(rule),
     createdByUserId: rule.createdByUserId,
   });
 }
@@ -285,8 +244,34 @@ function applyRemoveLabel(state: EngineState, labelId: string): void {
   }
 }
 
-function applyNotify(state: EngineState, rule: BoardRuleRecord, action: NotifyOwnerAction): void {
-  state.notifications.push({ ruleId: rule.id, text: action.text });
+function applyNotify(
+  context: EngineContext,
+  rule: BoardRuleRecord,
+  action: RuleNotifyAction,
+): void {
+  const { state, refs, issue } = context;
+  const targetActorIds: string[] = [];
+  let reason: SkipReason | null = null;
+  for (const target of action.targets) {
+    const resolved = refs.resolveNotifyTargets(target, {
+      assigneeActorId: issue.assigneeActorId,
+      authorActorId: refs.authorActorId(rule),
+    });
+    if (resolved.actors.length === 0) {
+      reason ??= resolved.reason ?? 'unresolved-target';
+      continue;
+    }
+    for (const actor of resolved.actors) {
+      if (!targetActorIds.includes(actor.id)) {
+        targetActorIds.push(actor.id);
+      }
+    }
+  }
+  if (targetActorIds.length === 0) {
+    markSkipped(state, rule.id, reason ?? 'unresolved-target');
+    return;
+  }
+  state.notifications.push({ ruleId: rule.id, text: action.text, targetActorIds });
 }
 
 function applyWake(context: EngineContext, rule: BoardRuleRecord, action: WakeAgentAction): void {

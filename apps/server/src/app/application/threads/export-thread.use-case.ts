@@ -3,16 +3,19 @@ import { readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Injectable } from '@harnesys/brix';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { AttachmentRepositoryPort } from '../../domain/thread/attachment-repository.port.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadExportReaderPort } from '../../domain/thread/thread-export-reader.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
+import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { scheduleCleanup } from '../org-machine/export-org-backup.use-case.ts';
 import { membersOf, participantsOf } from './thread.helpers.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 import {
   createThreadExportBundle,
   type ThreadExportBundle,
@@ -23,6 +26,7 @@ import { isThreadRawModelRequestName } from './thread-raw-model-request-name.ts'
 export interface ExportThreadRequest {
   orgId: string;
   threadId: string;
+  principal: Principal;
 }
 
 export interface ThreadExportResult {
@@ -34,12 +38,14 @@ export interface ThreadExportResult {
 export class ExportThreadUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
+    private readonly members: ThreadMemberRepositoryPort,
+    private readonly readStates: ThreadReadStateRepositoryPort,
     private readonly participants: ThreadParticipantRepositoryPort,
-    private readonly agents: AgentRegistryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly attachments: AttachmentRepositoryPort,
     private readonly reader: ThreadExportReaderPort,
     private readonly layout: HostFsLayoutPort,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(request: ExportThreadRequest): Promise<ThreadExportResult> {
@@ -47,6 +53,7 @@ export class ExportThreadUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
+    await this.access.assertRead(request.orgId, thread, request.principal);
     const threadDir = this.layout.threadDir(request.orgId, request.threadId);
     const [events, runs, snapshots, plan, rawRequests, toolOutputs] = await Promise.all([
       this.reader.readEvents(request.orgId, request.threadId),
@@ -57,9 +64,10 @@ export class ExportThreadUseCase {
       readSources(join(threadDir, 'tool-outputs'), acceptAll),
     ]);
     const deps = {
-      threadAgents: this.threadAgents,
+      members: this.members,
+      readStates: this.readStates,
       participants: this.participants,
-      agents: this.agents,
+      actors: this.actors,
     };
     const bundle = createThreadExportBundle({
       orgId: request.orgId,

@@ -70,14 +70,21 @@ export function applyIssueFilters(issues: IssueRecord[], filters: IssueFilters):
     if (filters.labels.length > 0 && !filters.labels.some((id) => issue.labels.includes(id))) {
       return false;
     }
-    if (filters.assignees.length > 0) {
-      const assignee = issue.assigneeAgentId;
-      if (!assignee || !filters.assignees.includes(assignee)) {
-        return false;
-      }
+    if (!matchesAssignee(issue, filters)) {
+      return false;
     }
     return true;
   });
+}
+
+function matchesAssignee(issue: IssueRecord, filters: IssueFilters): boolean {
+  if (filters.assigneeActorIds.length > 0) {
+    const assignee = issue.assignee?.id;
+    if (!assignee || !filters.assigneeActorIds.includes(assignee)) {
+      return false;
+    }
+  }
+  return filters.assigneeKinds.length === 0 || filters.assigneeKinds.includes(issue.assigneeKind);
 }
 
 export function activeFilterCount(filters: IssueFilters): number {
@@ -86,7 +93,8 @@ export function activeFilterCount(filters: IssueFilters): number {
     filters.priorities.length +
     filters.types.length +
     filters.labels.length +
-    filters.assignees.length +
+    filters.assigneeActorIds.length +
+    filters.assigneeKinds.length +
     (filters.archived ? 1 : 0)
   );
 }

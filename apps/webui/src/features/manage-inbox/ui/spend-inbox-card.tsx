@@ -7,12 +7,15 @@ import type {
 import { CheckIcon, CoinsIcon, FlagIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { InboxApprovalRecord } from '@/entities/approval';
-import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { formatDayTime } from '@/shared/lib/format-clock';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
-import { NoDeadlineNote, StaleWarning } from './inbox-card-badges';
+import {
+  ApprovalFooter,
+  ApprovalTargetLine,
+  NoDeadlineNote,
+  StaleWarning,
+} from './inbox-card-badges';
 import { InboxStopRunButton } from './inbox-stop-run-button';
 
 function budgetUnit(kind: ApprovalBudgetKind | undefined): string {
@@ -58,7 +61,6 @@ export function SpendInboxCard({
   busy: boolean;
   onDecide: (decision: ApprovalOption, rule?: ApprovalRule, extend?: number) => void;
 }) {
-  const timeZone = useOrgTimeZone();
   const budget = approval.context.budget;
   const unit = budgetUnit(budget?.kind);
   const [amount, setAmount] = useState(() => String(defaultAmount(budget)));
@@ -84,6 +86,7 @@ export function SpendInboxCard({
         )}
       </header>
       <p className="text-sm leading-snug">{approval.question}</p>
+      <ApprovalTargetLine approval={approval} />
       {budget ? (
         <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
           <CoinsIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -166,10 +169,7 @@ export function SpendInboxCard({
           </div>
         </div>
       ) : (
-        <p className="border-t pt-3 text-muted-foreground text-xs">
-          via {approval.decidedBy ?? 'system'}
-          {approval.decidedAt ? ` · ${formatDayTime(approval.decidedAt, timeZone)}` : ''}
-        </p>
+        <ApprovalFooter approval={approval} />
       )}
     </article>
   );

@@ -91,7 +91,7 @@ export function useOpenIdeTab(orgId: string) {
 export function useOpenThreadTab() {
   const { openThread } = useStudioNavigation();
   return useCallback(
-    (projectId: string, agentId: string, threadId: string) => {
+    (projectId: string, agentId: string | null, threadId: string) => {
       useIdeStore.getState().openThread(projectId, agentId, threadId);
       useDeskStore.getState().setFocusedThreadId(threadId);
       openThread(projectId, threadId);
@@ -105,7 +105,7 @@ export function useOpenSpawnTab() {
   return useCallback(
     (
       projectId: string,
-      agentId: string,
+      agentId: string | null,
       threadId: string,
       spawnId: string,
       spawnAgentId?: string,

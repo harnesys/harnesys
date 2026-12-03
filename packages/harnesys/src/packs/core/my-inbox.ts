@@ -1,0 +1,73 @@
+import type { CapabilityScope } from '../../domain/pack.ts';
+import type { InboxToolPort } from '../../ports/inbox.ts';
+import { type ToolDefinition, tool } from '../../ports/tools.ts';
+
+export interface MyInboxToolDeps {
+  inbox: InboxToolPort;
+  resolveScope: () => CapabilityScope;
+}
+
+interface MyInboxInput {
+  action: 'list' | 'acknowledge';
+  ids?: string[];
+  limit?: number;
+  includeRead?: boolean;
+}
+
+export const MY_INBOX_DESCRIPTION =
+  'Read and acknowledge the acting agent inbox. action=list returns the latest personal notifications and marks them delivered (deliveredAt); action=acknowledge takes ids from a previous list and marks them read (readAt). Pass limit (1-50, default 20) and includeRead=true to list items already read. Org notices are shared and never acknowledged by this tool.';
+
+export function myInboxTool(deps: MyInboxToolDeps): ToolDefinition {
+  return tool('my_inbox', {
+    group: 'core',
+    description: MY_INBOX_DESCRIPTION,
+    operations: ['read', 'write'],
+    sideEffect: 'write',
+    input: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['list', 'acknowledge'],
+          description: 'list pending notifications or acknowledge ids from a previous list.',
+        },
+        ids: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Notification ids returned by my_inbox action=list.',
+        },
+        limit: {
+          type: 'number',
+          description: 'Maximum items for action=list (1-50, default 20).',
+        },
+        includeRead: {
+          type: 'boolean',
+          description: 'Include already-read notifications in action=list. Default false.',
+        },
+      },
+      required: ['action'],
+    },
+    execute: async (raw) => {
+      try {
+        return await runMyInbox(deps, (raw ?? {}) as MyInboxInput);
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+  });
+}
+
+async function runMyInbox(deps: MyInboxToolDeps, input: MyInboxInput) {
+  const scope = deps.resolveScope();
+  if (input.action === 'acknowledge') {
+    const ids = input.ids ?? [];
+    if (ids.length === 0) {
+      return { error: 'my_inbox acknowledge needs ids from a previous list result' };
+    }
+    return await deps.inbox.acknowledge(scope, ids);
+  }
+  return await deps.inbox.list(scope, {
+    ...(input.limit === undefined ? {} : { limit: input.limit }),
+    ...(input.includeRead === undefined ? {} : { includeRead: input.includeRead }),
+  });
+}

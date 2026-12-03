@@ -17,11 +17,9 @@ import {
   RememberPanel,
   ruleOf,
 } from '@/entities/approval';
-import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { formatDayTime } from '@/shared/lib/format-clock';
 import { Badge } from '@/shared/ui/badge';
 import { Input } from '@/shared/ui/input';
-import { AgeBadge, StatusBadge } from './inbox-card-badges';
+import { AgeBadge, ApprovalFooter, ApprovalTargetLine, StatusBadge } from './inbox-card-badges';
 import { InboxStopRunButton } from './inbox-stop-run-button';
 
 export function FileInboxCard({
@@ -48,7 +46,6 @@ export function FileInboxCard({
     scope?: ApprovalDecisionScope,
   ) => void;
 }) {
-  const timeZone = useOrgTimeZone();
   const [blockPath, setBlockPath] = useState(false);
   const [choice, setChoice] = useState<FileScopeOption | null>(null);
   const toolName = approval.context.tool?.name;
@@ -74,6 +71,7 @@ export function FileInboxCard({
         )}
       </header>
       <p className="text-sm leading-snug">{approval.question}</p>
+      <ApprovalTargetLine approval={approval} />
       <p className="truncate font-mono text-[11px] text-muted-foreground">
         {file.action === 'edit' ? 'Edit' : 'Read'} · {file.runtime} · {file.host}
       </p>
@@ -132,10 +130,7 @@ export function FileInboxCard({
           </div>
         </>
       ) : (
-        <p className="border-t pt-3 text-muted-foreground text-xs">
-          via {approval.decidedBy ?? 'system'}
-          {approval.decidedAt ? ` · ${formatDayTime(approval.decidedAt, timeZone)}` : ''}
-        </p>
+        <ApprovalFooter approval={approval} />
       )}
     </article>
   );

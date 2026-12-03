@@ -16,6 +16,7 @@ export type SendInput =
       attachments?: Attachment[];
       origin?: string;
       quote?: MessageQuote;
+      mentionedActorIds?: string[];
       attribution?: RunAttribution;
       environmentJson?: string;
     };

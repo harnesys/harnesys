@@ -40,7 +40,8 @@ export type SessionEventType =
 export interface SessionEventScope {
   threadSeq?: number;
   conversational?: boolean;
-  author?: { provider: string; providerUserId: string; displayName: string };
+  author?: { provider: string; providerUserId: string; displayName: string; actorId?: string };
+  mentionedActorIds?: string[];
   agentId?: string;
   agentName?: string;
   engSeq?: number;

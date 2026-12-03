@@ -29,6 +29,7 @@ export async function createAgent(
     instructions: draft.instructions,
     modelId: draft.modelId,
     parentId: draft.parentId ?? null,
+    departmentId: draft.departmentId ?? null,
     enabledPlugins: draft.enabledPlugins,
     defaultModeId: draft.defaultModeId ?? null,
     defaultRunDirectory: draft.defaultRunDirectory ?? null,

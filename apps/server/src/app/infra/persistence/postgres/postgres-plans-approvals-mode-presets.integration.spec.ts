@@ -106,6 +106,7 @@ describePostgres('plans, approvals and mode presets on Postgres', () => {
       question: 'allow?',
       options: ['approve', 'approve_once', 'deny'],
       context: { source: 'permission', ops: ['fs.write'] },
+      targetActorId: null,
     });
     const repeated = await approvals.request(orgA, {
       runId,
@@ -116,12 +117,23 @@ describePostgres('plans, approvals and mode presets on Postgres', () => {
       question: 'allow?',
       options: ['approve', 'approve_once', 'deny'],
       context: { source: 'permission', ops: ['fs.write'] },
+      targetActorId: null,
     });
     expect(repeated.id).toBe(first.id);
     expect(await approvals.list(orgA, { status: 'pending' })).toHaveLength(1);
     const results = await Promise.all([
-      approvals.decide(orgA, { approvalId: first.id, decision: 'approve', surface: 'web' }),
-      approvals.decide(orgA, { approvalId: first.id, decision: 'deny', surface: 'telegram' }),
+      approvals.decide(orgA, {
+        approvalId: first.id,
+        decision: 'approve',
+        surface: 'web',
+        decidedByActorId: 'actor-1',
+      }),
+      approvals.decide(orgA, {
+        approvalId: first.id,
+        decision: 'deny',
+        surface: 'telegram',
+        decidedByActorId: 'actor-1',
+      }),
     ]);
     expect(results.filter((result) => result.winner)).toHaveLength(1);
     const decided = await approvals.get(orgA, first.id);
@@ -148,6 +160,7 @@ describePostgres('plans, approvals and mode presets on Postgres', () => {
       question: 'allow?',
       options: ['approve', 'deny'] as const,
       context: { source: 'permission' },
+      targetActorId: null,
     };
     const rowA = await approvals.request(orgA, { ...request, options: [...request.options] });
     const rowB = await approvals.request(orgB, { ...request, options: [...request.options] });

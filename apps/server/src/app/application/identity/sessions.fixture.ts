@@ -18,6 +18,7 @@ import {
   type UserRecord,
   UserRepository,
 } from '../../domain/identity/user-repository.port.ts';
+import { createMemoryActorDirectory } from '../actors/actor-directory.fixture.ts';
 import { InitOwnerUseCase } from './init-owner.use-case.ts';
 import { LoginUseCase } from './login.use-case.ts';
 import { LogoutUseCase } from './logout.use-case.ts';
@@ -219,14 +220,15 @@ export function build() {
   const audit = new FakeAudit();
   const hasher = new FakeHasher();
   const transactions = new FakeTransactions();
+  const actorDirectory = createMemoryActorDirectory().directory;
   return {
     users,
     attempts,
     sessions,
     audit,
     hasher,
-    login: new LoginUseCase(users, attempts, sessions, hasher, audit),
-    refresh: new RefreshSessionUseCase(sessions, audit, transactions),
+    login: new LoginUseCase(users, attempts, sessions, hasher, audit, actorDirectory),
+    refresh: new RefreshSessionUseCase(sessions, audit, transactions, actorDirectory),
     logout: new LogoutUseCase(sessions, audit),
     owner: new InitOwnerUseCase(users, hasher, audit, new FakeOwnerInit(), transactions),
   };

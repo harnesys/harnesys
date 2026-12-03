@@ -81,8 +81,10 @@ function ThreadTabContent({
     enabled: agentId !== null && !agent,
     retry: false,
   });
+  const needsAgent = thread !== undefined && thread.kind !== 'group' && thread.kind !== 'direct';
   const isMissing =
-    (!thread && isNotFound(threadQuery.error)) || (!agent && isNotFound(agentQuery.error));
+    (!thread && isNotFound(threadQuery.error)) ||
+    (needsAgent && !agent && isNotFound(agentQuery.error));
   useCloseMissingTab(tab.id, isMissing);
   useEffect(() => {
     if (threadQuery.data) {
@@ -94,7 +96,7 @@ function ThreadTabContent({
       useAgentStore.getState().upsert(toClientAgentFromPublic(agentQuery.data));
     }
   }, [agentQuery.data]);
-  if (!thread || !agent) {
+  if (!thread || (needsAgent && !agent)) {
     if (isMissing) {
       return (
         <div
@@ -114,16 +116,19 @@ function ThreadTabContent({
       </div>
     );
   }
-  if (thread.kind === 'chat' || thread.kind === 'group') {
+  if (thread.kind === 'chat' || thread.kind === 'group' || thread.kind === 'direct') {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
         <div className="min-h-0 flex-1">
-          <ThreadPanel threadId={thread.id} agent={agent} active />
+          <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
         </div>
         <HitlPrompt />
-        <ChatComposer key={thread.id} thread={thread} agent={agent} />
+        <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />
       </div>
     );
+  }
+  if (!agent) {
+    return null;
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">

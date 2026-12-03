@@ -77,7 +77,7 @@ export const TEAM_BODY: TeamPresetBody = {
       {
         trigger: { type: 'status_entered', statusKey: 'in_progress' },
         conditions: [],
-        actions: [{ type: 'assign_agent', roleKey: 'coder' }],
+        actions: [{ type: 'assign_role', roleKey: 'coder' }],
         position: 0,
         enabled: true,
       },

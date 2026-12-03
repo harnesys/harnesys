@@ -14,8 +14,10 @@ import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-sess
 import { SqlitePersistenceProvider } from '../../infra/persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../../infra/persistence/transaction/org-transaction.store.ts';
 import { StubLayout } from '../../infra/runtime/prepare-org-target.fixtures.ts';
+import { ThreadMessageQueueAdapter } from '../../infra/thread/thread-message-queue.adapter.ts';
 import { SendThreadMessageUseCase } from './send-thread-message.use-case.ts';
 import { MemoryThreads, memoryThread } from './thread.fakes.ts';
+import { ThreadMentionNotifier } from './thread-mention.notifier.ts';
 
 const THREAD_ID = 'thread-send';
 
@@ -27,6 +29,9 @@ class TempLayout extends StubLayout {
     return join(this.dir, `${orgId ?? ''}.db`);
   }
   override ensureOrgDir(): void {}
+  override identityDbPath(): string {
+    return join(this.dir, 'identity.db');
+  }
 }
 
 class RecordingAudit extends OrgAudit {
@@ -93,13 +98,16 @@ function harness(layout: TempLayout, orgId: string): SendHarness {
   const executor = new StubExecutor({ status: 'busy' });
   const threads = new MemoryThreads();
   threads.seed(memoryThread({ id: THREAD_ID, orgId }));
+  const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  const notifier = Object.create(ThreadMentionNotifier.prototype) as ThreadMentionNotifier;
+  notifier.notify = async () => {};
   const send = new SendThreadMessageUseCase(
-    provider,
-    new OrgTransactionStore(provider, new RecordingLogger()),
+    new ThreadMessageQueueAdapter(transactions, provider),
     threads,
     executor,
     audit,
     events,
+    notifier,
   );
   return { send, provider, events, executor, audit };
 }
@@ -110,8 +118,8 @@ function seedThread(layout: TempLayout, orgId: string, threadId: string): void {
   try {
     raw.exec('PRAGMA foreign_keys = OFF;');
     raw.exec(
-      `INSERT OR IGNORE INTO threads (id, org_id, title, kind, metadata, created_at, updated_at, last_read_at)
-       VALUES ('${threadId}', '${orgId}', 't', 'chat', '{}', datetime('now'), datetime('now'), datetime('now'))`,
+      `INSERT OR IGNORE INTO threads (id, org_id, title, kind, metadata, created_at, updated_at)
+       VALUES ('${threadId}', '${orgId}', 't', 'chat', '{}', datetime('now'), datetime('now'))`,
     );
     raw.exec(
       `INSERT OR IGNORE INTO agents (id, org_id, name, role, instructions, model, created_at, updated_at)
@@ -173,6 +181,13 @@ describe('SendThreadMessageUseCase unit of work', () => {
       text: 'hello',
       clientEventId: 'ce-1',
       targetAgentIds: ['agent-1'],
+      mentionedActorIds: ['actor-user'],
+      author: {
+        provider: 'app',
+        providerUserId: 'user-1',
+        actorId: 'actor-user',
+        displayName: 'Alice',
+      },
       attribution: { via: 'agent' },
     });
 
@@ -196,7 +211,25 @@ describe('SendThreadMessageUseCase unit of work', () => {
     });
     const queued = await listQueuedThreadMessages(h.provider, orgId, THREAD_ID);
     expect(queued.map((item) => item.text)).toEqual(['hello']);
+    expect(queued[0]?.mentionedActorIds).toEqual(['actor-user']);
     expect(h.executor.drains).toBe(1);
+    const raw = new Database(layout.orgDbPath(orgId));
+    try {
+      const row = raw
+        .query('SELECT metadata FROM run_events WHERE org_id = ? AND thread_id = ?')
+        .get(orgId, THREAD_ID) as { metadata: string };
+      expect(JSON.parse(row.metadata)).toMatchObject({
+        author: {
+          provider: 'app',
+          providerUserId: 'user-1',
+          actorId: 'actor-user',
+          displayName: 'Alice',
+        },
+        mentionedActorIds: ['actor-user'],
+      });
+    } finally {
+      raw.close();
+    }
   });
 
   test('duplicate clientEventId reuses the stored seq without writing a second message', async () => {

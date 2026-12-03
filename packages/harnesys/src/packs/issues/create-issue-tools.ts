@@ -1,5 +1,6 @@
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
+  AssigneeKind,
   IssueDependencyType,
   IssueListFilter,
   IssueTrackerPort,
@@ -8,6 +9,8 @@ import type {
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { BATCH_CALL_HINT, runBatch } from './batch.ts';
+import { createIssueAssignTools } from './create-issue-assign-tools.ts';
+import { createIssueEscalationTools } from './create-issue-escalation-tools.ts';
 import { runGuard } from './run-guard.ts';
 export const ISSUE_TYPES: IssueType[] = [
   'task',
@@ -18,6 +21,7 @@ export const ISSUE_TYPES: IssueType[] = [
   'review',
 ];
 export const DEPENDENCY_TYPES: IssueDependencyType[] = ['blocks', 'relates', 'duplicate'];
+export const ASSIGNEE_KINDS: AssigneeKind[] = ['user', 'agent', 'none'];
 export interface CreateIssueToolsParams {
   issues: IssueTrackerPort;
   resolveScope: () => CapabilityScope;
@@ -25,6 +29,7 @@ export interface CreateIssueToolsParams {
 interface IssueMoveEntry {
   issueId: string;
   to: string;
+  assigneeActorId?: string;
   assigneeAgentId?: string;
   comment?: string;
 }
@@ -45,6 +50,8 @@ interface IssueRedispatchToolInput {
 interface IssueListToolInput {
   boardId?: string;
   statusKey?: string;
+  assigneeActorId?: string;
+  assigneeKind?: AssigneeKind;
   assigneeAgentId?: string;
   labelId?: string;
   priority?: number;
@@ -76,7 +83,14 @@ function suppressedMoves(items: IssueTransitionResult[]) {
 const issueMoveProperties = {
   issueId: { type: 'string' },
   to: { type: 'string', description: 'Target board status key (free transition)' },
-  assigneeAgentId: { type: 'string' },
+  assigneeActorId: {
+    type: 'string',
+    description: 'Canonical actor id from org_directory (person or agent).',
+  },
+  assigneeAgentId: {
+    type: 'string',
+    description: 'Deprecated alias for an agent assignee; mapped to the agent actor.',
+  },
   comment: { type: 'string' },
 };
 const issueCommentProperties = {
@@ -87,13 +101,16 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
   const moveEntry = (scope: CapabilityScope, entry: IssueMoveEntry) =>
     deps.issues.move(scope, entry.issueId, {
       to: entry.to,
+      ...(entry.assigneeActorId !== undefined ? { assigneeActorId: entry.assigneeActorId } : {}),
       ...(entry.assigneeAgentId !== undefined ? { assigneeAgentId: entry.assigneeAgentId } : {}),
       comment: entry.comment,
     });
   return [
+    ...createIssueAssignTools(deps),
+    ...createIssueEscalationTools(deps),
     tool('issue_move', {
       group: 'issues',
-      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assignee override per entry (fires the new agent in a started column; omit to keep the current assignee) and optional comment per entry. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. The result carries ruleTrace: ruleId is the rule that assigned this move (null when an explicit assignee decided it), matchedRuleIds lists every rule whose trigger and conditions matched, and skippedRules explains suppressed rules — disabled, dead-ref (the rule points at a missing label, agent or status), or assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed, moves }: moves carries each successful entry's full result including its ruleTrace and fireSuppressed, suppressed lists entries that fired no agent. ${BATCH_CALL_HINT}`,
+      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assigneeActorId override per entry (canonical; people and agents) or the deprecated assigneeAgentId agent alias; an agent fires in a started column, a person never starts a run, omit to keep the current assignee. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. The result carries ruleTrace: ruleId is the rule that assigned this move (null when an explicit assignee decided it), matchedRuleIds lists every rule whose trigger and conditions matched, and skippedRules explains suppressed rules — disabled, dead-ref (the rule points at a missing label, agent or status), assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied), unresolved-target, departed-target, or unsupported-target (the rule target cannot take the assignment or notification). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed, moves }: moves carries each successful entry's full result including its ruleTrace and fireSuppressed, suppressed lists entries that fired no agent. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -227,7 +244,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_get', {
       group: 'issues',
       description:
-        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which agent picks the issue up in a status). Rules run in ascending position (ties by creation time, then id) and the first assign_agent or unassign decides the assignee: fireTrail entries record dispatch attempts (fired, thread-busy, failed, suppressed) and carry ruleId only for the rule that assigned the card (absent when an explicit assignee set it), and launchPreview.ruleId names the rule that assigns the issue in its current status (null only when the assignee was set explicitly and no matching rule assigns the same agent). A fireTrail entry is {agentId, statusKey, ruleId?, reason, outcome, error?, retryAt?, at} with reason rule or override. Losing rules never appear in fireTrail — use the ruleTrace of issue_move to see matched and suppressed rules.',
+        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which teammate picks the issue up in a status). assignee is {id, kind, displayName}; dispatch is an explicit {kind:"agent"|"human"|"none"} state (a person never has a run). Rules run in ascending position (ties by creation time, then id) and the first assign or unassign decides the assignee: fireTrail entries record dispatch attempts (fired, thread-busy, failed, suppressed) and carry ruleId only for the rule that assigned the card (absent when an explicit assignee set it), and launchPreview.ruleId names the rule that assigns the issue in its current status (null only when the assignee was set explicitly and no matching rule assigns the same actor). A fireTrail entry is {agentId, statusKey, ruleId?, reason, outcome, error?, retryAt?, at} with reason rule or override. assigneeAgentId is a derived compatibility field for agent assignees; use assignee.id and assignee.kind. Losing rules never appear in fireTrail — use the ruleTrace of issue_move to see matched and suppressed rules.',
       input: {
         type: 'object',
         properties: { issueId: { type: 'string' } },
@@ -242,7 +259,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_list', {
       group: 'issues',
       description:
-        'List issues with filters: board, status, assignee, label, priority, type. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). limit defaults to 50, max 200.',
+        'List issues with filters: board, status, assignee actor, assignee kind (user/agent/none), label, priority, type. assigneeAgentId is accepted as a deprecated agent filter alias. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). limit defaults to 50, max 200.',
       input: {
         type: 'object',
         properties: {
@@ -251,7 +268,9 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
             type: 'string',
             description: 'Board status key (see issue_board_list statuses)',
           },
-          assigneeAgentId: { type: 'string' },
+          assigneeActorId: { type: 'string', description: 'Canonical actor id.' },
+          assigneeKind: { type: 'string', enum: ASSIGNEE_KINDS },
+          assigneeAgentId: { type: 'string', description: 'Deprecated agent filter alias.' },
           labelId: { type: 'string' },
           priority: { type: 'integer', minimum: 1, maximum: 4 },
           type: { type: 'string', enum: ISSUE_TYPES },
@@ -269,6 +288,8 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
           const filter: IssueListFilter = {
             boardId: input.boardId,
             statusKey: input.statusKey,
+            assigneeActorId: input.assigneeActorId,
+            assigneeKind: input.assigneeKind,
             assigneeAgentId: input.assigneeAgentId,
             labelId: input.labelId,
             priority: input.priority,

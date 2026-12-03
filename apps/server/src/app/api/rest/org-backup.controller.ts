@@ -1,10 +1,21 @@
-import { Controller, Ctx, Get, HttpCode, Param, Post, ValidationException } from '@harnesys/brix';
+import {
+  Controller,
+  Ctx,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  UseGuards,
+  ValidationException,
+} from '@harnesys/brix';
 import type { MachineOrgEntry } from '@harnesys/contracts';
 import type { Context } from 'hono';
 import { ExportOrgBackupUseCase } from '../../application/org-machine/export-org-backup.use-case.ts';
 import { ExportOrgDbUseCase } from '../../application/org-machine/export-org-db.use-case.ts';
 import { ImportOrgBackupUseCase } from '../../application/org-machine/import-org-backup.use-case.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
 @Controller('orgs')
@@ -15,6 +26,7 @@ export class OrgBackupController {
     private readonly importBackup: ImportOrgBackupUseCase,
   ) {}
 
+  @UseGuards(OrgAccessGuard, OrgUpdateGuard)
   @Get(':orgId/backup')
   async download(@Param('orgId') orgId: string): Promise<Response> {
     const { archivePath, fileName } = await this.exportBackup.execute({ orgId });
@@ -27,6 +39,7 @@ export class OrgBackupController {
     });
   }
 
+  @UseGuards(OrgAccessGuard, OrgUpdateGuard)
   @Get(':orgId/database')
   async database(@Param('orgId') orgId: string): Promise<Response> {
     const { filePath, fileName } = await this.exportDb.execute({ orgId });

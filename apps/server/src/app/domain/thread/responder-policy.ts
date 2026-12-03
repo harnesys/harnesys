@@ -5,13 +5,18 @@ export interface ResponderMember {
 
 export interface ResponderInput {
   text: string;
-  explicitAgentId?: string | null;
+  /** Agent ids explicitly addressed by the composer's mentionedActorIds or a target picker. */
+  explicitAgentIds?: readonly string[];
+  /** Old clients and transports have no actor ids; parse their text for member handles. */
+  parseTextMentions?: boolean;
   repliedToAgentId?: string | null;
   members: ResponderMember[];
   autoReplyAgentId?: string | null;
   allowMentions?: boolean;
   /** When false (responder mode 'mention'), the pinned agent never answers unaddressed messages. */
   autoFallback?: boolean;
+  /** Last resort for a chat: its only agent member when nobody addressed it. */
+  singleAgentId?: string | null;
 }
 
 const MENTION_PATTERN = /(?<![\p{L}\p{N}._-])@([\p{L}\p{N}._-]{1,64})/gu;
@@ -80,6 +85,11 @@ export function resolveMentionedAgentIds(text: string, members: ResponderMember[
   return ids;
 }
 
+export function memberIdByName(name: string, members: ResponderMember[]): string | undefined {
+  const normalized = name.trim().toLowerCase();
+  return memberAliases(members).get(normalized);
+}
+
 export function resolveResponders(input: ResponderInput): string[] {
   const members = new Set(input.members.map((member) => member.id));
   const addressed: string[] = [];
@@ -89,8 +99,10 @@ export function resolveResponders(input: ResponderInput): string[] {
     }
     addressed.push(agentId);
   };
-  push(input.explicitAgentId ?? null);
-  if (input.allowMentions !== false) {
+  for (const agentId of input.explicitAgentIds ?? []) {
+    push(agentId);
+  }
+  if (input.parseTextMentions !== false && input.allowMentions !== false) {
     const aliases = memberAliases(input.members);
     for (const name of mentionedNames(input.text)) {
       push(aliases.get(name) ?? null);
@@ -103,6 +115,9 @@ export function resolveResponders(input: ResponderInput): string[] {
   if (input.autoFallback === false) {
     return [];
   }
-  const autoReply = input.autoReplyAgentId ?? null;
-  return autoReply && members.has(autoReply) ? [autoReply] : [];
+  push(input.autoReplyAgentId ?? null);
+  if (addressed.length === 0) {
+    push(input.singleAgentId ?? null);
+  }
+  return addressed;
 }

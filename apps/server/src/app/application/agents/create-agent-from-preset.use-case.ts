@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { AgentPresetBody, AgentPublic, CreateAgentFromPresetBody } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { PresetNotFoundException } from '../../domain/presets/preset.error.ts';
 import { PresetCatalogPort } from '../../domain/presets/preset-catalog.port.ts';
 import { uniqueAgentName } from './agent.helpers.ts';
@@ -10,6 +11,7 @@ import { DEFAULT_REACT_BUDGET } from './react-preset.ts';
 export interface CreateAgentFromPresetRequest {
   orgId: string;
   body: CreateAgentFromPresetBody;
+  principal?: Principal | null;
 }
 
 @Injectable()
@@ -27,6 +29,7 @@ export class CreateAgentFromPresetUseCase {
     return await this.createAgent.execute({
       orgId: request.orgId,
       body: await this.buildBody(request.orgId, preset, parentId, request.body),
+      principal: request.principal ?? null,
     });
   }
 

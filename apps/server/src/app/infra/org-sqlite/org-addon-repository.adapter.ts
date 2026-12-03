@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type {
   OrgAddonHealth,
   OrgAddonRow,
@@ -15,11 +15,15 @@ import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
 export class OrgAddonRepositoryAdapter extends OrgAddonRepositoryPort {
+  private readonly log: Logger;
+
   constructor(
     private readonly provider: PersistenceProvider,
     private readonly orgs: OrgMachineStore,
+    @Inject(Logger) logger: Logger,
   ) {
     super();
+    this.log = logger.child('org-addons');
   }
 
   override async list(orgId: string): Promise<OrgAddonRow[]> {
@@ -29,7 +33,11 @@ export class OrgAddonRepositoryAdapter extends OrgAddonRepositoryPort {
   override async listAll(): Promise<OrgAddonRow[]> {
     const rows: OrgAddonRow[] = [];
     for (const org of this.orgs.list()) {
-      rows.push(...(await this.withReader(org.orgId, (store) => store.listAll(org.orgId))));
+      try {
+        rows.push(...(await this.withReader(org.orgId, (store) => store.listAll(org.orgId))));
+      } catch (error) {
+        this.log.warn({ orgId: org.orgId, error }, 'addon org skipped; org open failed');
+      }
     }
     return rows;
   }

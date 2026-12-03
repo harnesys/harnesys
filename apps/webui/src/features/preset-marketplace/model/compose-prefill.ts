@@ -1,4 +1,4 @@
-import type { BoardRule, BoardStatus } from '@harnesys/contracts';
+import type { ActorPublic, BoardRule, BoardStatus } from '@harnesys/contracts';
 import type { ComposeTeamPresetPrefill } from '../ui/compose-team-preset-dialog';
 
 export interface ComposePrefillBoard {
@@ -6,6 +6,7 @@ export interface ComposePrefillBoard {
   description: string;
   statuses: BoardStatus[];
   rules: BoardRule[];
+  actors: readonly ActorPublic[];
 }
 
 export function composePrefillFromBoard(board: ComposePrefillBoard): ComposeTeamPresetPrefill {
@@ -16,11 +17,17 @@ export function composePrefillFromBoard(board: ComposePrefillBoard): ComposeTeam
       continue;
     }
     for (const action of rule.actions) {
-      if (action.type !== 'assign_agent') {
+      if (action.type !== 'assign' || action.target.kind !== 'actor') {
         continue;
       }
-      rules.push({ statusKey: rule.trigger.statusKey, agentId: action.agentId });
-      agentIds.add(action.agentId);
+      const actorId = action.target.actorId;
+      const actor = board.actors.find((item) => item.id === actorId);
+      const agentId = actor?.agentId ?? null;
+      if (!agentId) {
+        continue;
+      }
+      rules.push({ statusKey: rule.trigger.statusKey, agentId });
+      agentIds.add(agentId);
     }
   }
   return {

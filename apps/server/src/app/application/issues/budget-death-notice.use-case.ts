@@ -5,6 +5,7 @@ import { IssueCommentRepositoryPort } from '../../domain/issue/issue-comment-rep
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 
 type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
 
@@ -32,6 +33,7 @@ export class BudgetDeathNoticeUseCase implements ModuleInitHook, ModuleDestroyHo
     private readonly boards: IssueBoardRepositoryPort,
     private readonly comments: IssueCommentRepositoryPort,
     private readonly events: IssueEventsPort,
+    private readonly actingActors: CollaborationActorResolver,
     logger: Logger,
   ) {
     this.log = logger.child('budget-death-notice');
@@ -82,6 +84,10 @@ export class BudgetDeathNoticeUseCase implements ModuleInitHook, ModuleDestroyHo
       issueId: issue.id,
       authorType: 'agent',
       authorAgentId: event.agentId,
+      authorActorId: await this.actingActors.resolve({
+        orgId,
+        agentId: event.agentId,
+      }),
       body: budgetDeathNoticeBody(event.runId, exhaustion.message),
       createdAt: new Date().toISOString(),
     };

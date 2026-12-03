@@ -17,6 +17,7 @@ import {
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { countTargetRows, seedOrg, tableCounts } from './org-artifact.postgres.fixture.ts';
+import { expectWaveOneExport, expectWaveOneImport } from './org-artifact.wave1.assertions.ts';
 import { clearPostgresOrg, readOrgArtifact } from './org-artifact-reader.ts';
 import { beginRepeatableReadExport, writeOrgArtifact } from './org-artifact-writer.ts';
 
@@ -62,6 +63,7 @@ describePostgres('logical org artifact on Postgres', () => {
       expect(counts.get('threads')).toBe(2);
       expect(counts.get('runs')).toBe(2);
       expect(counts.get('issues')).toBe(2);
+      expectWaveOneExport(artifact, counts, source);
       expect(
         artifact.query('SELECT COUNT(*) AS count FROM agents WHERE org_id = ?').get(other),
       ).toEqual({ count: 0 });
@@ -140,6 +142,7 @@ describePostgres('logical org artifact on Postgres', () => {
       .where('runs.org_id', '=', target)
       .execute();
     expect(runs).toHaveLength(2);
+    await expectWaveOneImport(session.kysely, target);
     expect(
       await session.kysely
         .selectFrom('threads')

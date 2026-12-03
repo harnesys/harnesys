@@ -1,11 +1,16 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import { TransportActorResolver } from '../../../application/actors/transport-actor.resolver.ts';
 import { RespondRunUseCase } from '../../../application/threads/respond-run.use-case.ts';
 import type { AddonCallOptions } from '../../../domain/addons/ports/addon-call.port.ts';
 import { AddonCallPort } from '../../../domain/addons/ports/addon-call.port.ts';
 import type { AddonTransportBindingRow } from '../../../domain/addons/ports/transport-binding-repository.port.ts';
 import { AddonTransportSessionRepositoryPort } from '../../../domain/addons/ports/transport-session-repository.port.ts';
 import type { TransportAskReply } from '../../../domain/addons/transport-session.ts';
+import { ApprovalForbidden } from '../../../domain/approval/approval.error.ts';
+import type { ApprovalSurface } from '../../../domain/approval/approval.ts';
 import { ApprovalStorePort } from '../../../domain/approval/approval-store.port.ts';
+import { PublicUrlsPort } from '../../../domain/apps/ports/public-urls.port.ts';
+import type { TransportAskOutcome } from '../families/transport/transport-ask.registry.ts';
 import { optionByLabel, optionIndexFrom } from './transport-session.draft.ts';
 import { TransportSessionDrafts } from './transport-session.drafts.ts';
 
@@ -22,6 +27,8 @@ export class TransportSessionAsk {
     private readonly calls: AddonCallPort,
     private readonly approvals: ApprovalStorePort,
     private readonly respond: RespondRunUseCase,
+    private readonly actors: TransportActorResolver,
+    private readonly urls: PublicUrlsPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addon-transport-ask');
@@ -84,19 +91,25 @@ export class TransportSessionAsk {
     }
   }
 
-  async tryAnswer(reply: TransportAskReply): Promise<boolean> {
+  async tryAnswer(reply: TransportAskReply): Promise<TransportAskOutcome> {
     const row = await this.repo.findParked(reply.orgId, reply.addonId, reply.channel);
     if (row === null || row.askId === null) {
-      return false;
+      return 'unhandled';
     }
     const options = parseOptions(row.askOptionsJson);
     const index = optionIndexFrom(reply.text, options.length) ?? optionByLabel(reply.text, options);
     if (index === null) {
-      return false;
+      return 'unhandled';
     }
     const option = options[index];
     if (option === undefined) {
-      return false;
+      return 'unhandled';
+    }
+    const approval = await this.approvals.getByRunInterrupt(reply.orgId, row.runId, row.askId);
+    const resolved = await this.actors.resolve(reply.orgId, reply.provider, reply.from);
+    if (resolved.kind === 'refused') {
+      await this.refuse(reply, approval?.id ?? null, resolved.reason);
+      return 'refused';
     }
     try {
       await this.respond.execute({
@@ -104,8 +117,14 @@ export class TransportSessionAsk {
         threadId: row.threadId,
         runId: row.runId,
         body: { askId: row.askId, payload: payloadFor(option) },
+        acting: { kind: 'user', refId: resolved.actor.refId },
+        surface: surfaceOf(reply.provider),
       });
     } catch (error) {
+      const reason =
+        error instanceof ApprovalForbidden
+          ? error.message
+          : 'the run did not accept the answer; the approval may have expired or already been decided';
       this.logger.warn(
         {
           orgId: row.orgId,
@@ -114,7 +133,8 @@ export class TransportSessionAsk {
         },
         'transport ask answer failed',
       );
-      return false;
+      await this.refuse(reply, approval?.id ?? null, reason);
+      return 'refused';
     }
     await this.repo.patch(row.orgId, row.threadId, row.runId, row.addonId, {
       status: 'streaming',
@@ -132,7 +152,43 @@ export class TransportSessionAsk {
       { orgId: row.orgId, runId: row.runId, addonId: row.addonId, option },
       'transport ask answered',
     );
-    return true;
+    return 'answered';
+  }
+
+  private async refuse(
+    reply: TransportAskReply,
+    approvalId: string | null,
+    reason: string,
+  ): Promise<void> {
+    const url = this.approvalUrl(reply.orgId, approvalId);
+    try {
+      const sent = await this.calls.transportSend(
+        reply.orgId,
+        reply.addonId,
+        {
+          channel: reply.channel,
+          text: `Answer not applied: ${reason}. Open the approval to decide: ${url}`,
+        },
+        { timeoutMs: CALL_TIMEOUT_MS } satisfies AddonCallOptions,
+      );
+      if (sent.messageId !== undefined) {
+        await this.repo.rememberOutbound(reply.orgId, reply.addonId, sent.messageId);
+      }
+    } catch (error) {
+      this.logger.warn(
+        {
+          orgId: reply.orgId,
+          addonId: reply.addonId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        'transport ask refusal delivery failed',
+      );
+    }
+  }
+
+  private approvalUrl(orgId: string, approvalId: string | null): string {
+    const base = `${this.urls.baseUrl()}/o/${encodeURIComponent(orgId)}/inbox`;
+    return approvalId === null ? base : `${base}?approval=${encodeURIComponent(approvalId)}`;
   }
 }
 
@@ -158,6 +214,10 @@ function payloadFor(option: string): Record<string, unknown> {
     return { approved: false, blockPath: true };
   }
   return { approved: false };
+}
+
+function surfaceOf(provider: string): ApprovalSurface {
+  return provider === 'telegram' ? 'telegram' : 'push';
 }
 
 function askText(question: string, options: readonly string[]): string {

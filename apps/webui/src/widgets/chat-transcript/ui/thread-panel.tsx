@@ -18,6 +18,7 @@ import { refreshThread, scheduleMarkThreadRead } from '@/features/desk';
 import { useOpenSpawnTab } from '@/features/ide';
 import { onScrollToEndRequest, retryRun } from '@/features/send-message';
 import { subscribeAutoRead } from '@/shared/api/voice-prefs';
+import { useOrgId } from '@/shared/config/location';
 import { AROUND_THREAD_SEQ_PARAM, parseAroundThreadSeq } from '@/shared/config/routes';
 import { prefersReducedMotion } from '@/shared/lib/motion';
 import {
@@ -60,10 +61,11 @@ export function ThreadPanel({
   assistant = false,
 }: {
   threadId: string;
-  agent: Agent;
+  agent: Agent | null;
   active: boolean;
   assistant?: boolean;
 }) {
+  const orgId = useOrgId() ?? agent?.orgId ?? '';
   const feed = useThreadFeed(threadId);
   const eventsCount = useSessionStore((state) => state.events[threadId]?.length ?? 0);
   const thread = useThreadStore((state) => (active ? state.byId(threadId) : undefined));
@@ -75,8 +77,10 @@ export function ThreadPanel({
     return current?.parentThreadId ? state.byId(current.parentThreadId) : undefined;
   });
   const openSpawnTab = useOpenSpawnTab();
-  const onOpenSpawn = (spawnId: string, spawnAgentId?: string) =>
-    openSpawnTab(agent.orgId, agent.id, threadId, spawnId, spawnAgentId);
+  const onOpenSpawn = agent
+    ? (spawnId: string, spawnAgentId?: string) =>
+        openSpawnTab(agent.orgId, agent.id, threadId, spawnId, spawnAgentId)
+    : undefined;
   const streaming = useSessionStore((state) => active && Boolean(state.activeRuns[threadId]));
   const allThreads = useThreadStore((state) => state.items);
   const compacting = useCompactingStore((state) => active && Boolean(state.byThread[threadId]));
@@ -90,7 +94,7 @@ export function ThreadPanel({
     }
   }, [threadId, revealState.threadId]);
   const revealKey = revealState.threadId === threadId ? revealState.key : null;
-  const synced = useSyncedThread(active ? threadId : null, agent.orgId);
+  const synced = useSyncedThread(active ? threadId : null, orgId);
   const branchChildrenByRun = active
     ? groupBranchChildren(allThreads, threadId)
     : EMPTY_BRANCH_CHILDREN;

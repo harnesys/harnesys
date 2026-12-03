@@ -143,6 +143,7 @@ export function IssueVcsPanel({
       ) : null}
 
       <div className="space-y-1.5 rounded-md border px-3 py-2 text-xs">
+        <Row label="Assignee" value={issue.assignee?.displayName ?? 'Unassigned'} />
         <Row label="Executor" value={executor?.name ?? '—'} mark={executor} />
         <Row
           label="Profile"

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { connectorOrigin, shouldEchoUser } from '../../../domain/addons/origin.ts';
 import {
   type AddonCallOptions,
@@ -8,8 +9,11 @@ import type { AddonTransportBindingRow } from '../../../domain/addons/ports/tran
 import { AddonTransportBindingRepositoryPort } from '../../../domain/addons/ports/transport-binding-repository.port.ts';
 import { AddonTransportSessionRepositoryPort } from '../../../domain/addons/ports/transport-session-repository.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
+import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
+import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
 import { CreateThreadUseCase } from '../../threads/create-thread.use-case.ts';
+import { loadThreadRoster } from '../../threads/thread-roster.helpers.ts';
 import { UploadThreadAttachmentUseCase } from '../../threads/upload-thread-attachment.use-case.ts';
 import { type RunDispatchOutcome, RunDispatchPort } from '../run-dispatch.port.ts';
 import {
@@ -20,6 +24,8 @@ import {
 
 const NO_AGENT_NOTICE =
   'No agent is available in this workspace yet, so the message cannot be delivered.';
+const NO_THREAD_AGENT_NOTICE =
+  'This conversation is not bound to an agent yet; add an agent in thread settings in the app, then retry.';
 const DISPATCH_OUTCOME: Record<RunDispatchOutcome, BridgeInboundOutcome> = {
   fired: 'dispatched',
   suppressed: 'skipped',
@@ -34,6 +40,8 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
   constructor(
     private readonly bindings: AddonTransportBindingRepositoryPort,
     private readonly threads: ThreadRepositoryPort,
+    private readonly threadMembers: ThreadMemberRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly agents: AgentRegistryPort,
     private readonly createThread: CreateThreadUseCase,
     private readonly dispatch: RunDispatchPort,
@@ -101,11 +109,21 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
     if (thread === undefined) {
       return 'skipped';
     }
+    const roster = await loadThreadRoster(
+      { members: this.threadMembers, actors: this.actors },
+      request.orgId,
+      thread.id,
+    );
+    const agentId = agentMembersOf(roster)[0]?.agentId;
+    if (agentId === undefined) {
+      await this.autoReply(request, NO_THREAD_AGENT_NOTICE);
+      return 'auto_replied';
+    }
     const attachmentIds = await this.uploadAttachments(request, binding.threadId);
     const { outcome } = await this.dispatch.dispatch({
       orgId: request.orgId,
       threadId: binding.threadId,
-      agentId: thread.autoReplyAgentId ?? '',
+      agentId,
       text: request.message.text,
       origin: connectorOrigin(request.addonId),
       correlationId: request.correlationId,

@@ -8,6 +8,9 @@ export function sendInputOf(input: SendLocalRunInput): OrgRuntimeSendInput {
     effort: input.effort,
     ...(input.mode ? { mode: input.mode } : {}),
     ...(input.quote ? { quote: input.quote } : {}),
+    ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
+      ? { mentionedActorIds: input.mentionedActorIds }
+      : {}),
     attachments: input.attachments,
     ...(input.skills?.length ? { skills: input.skills } : {}),
     clientEventId: input.clientEventId,

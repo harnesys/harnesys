@@ -30,7 +30,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     tool('issue_board_list', {
       group: 'issues',
       description:
-        'List issue boards with their statuses and automation rules (trigger/conditions/actions triples).',
+        'List issue boards with their statuses, owning unit (departmentId), and automation rules (trigger/conditions/actions triples).',
       input: { type: 'object' },
       execute: () =>
         runGuard(async () => {

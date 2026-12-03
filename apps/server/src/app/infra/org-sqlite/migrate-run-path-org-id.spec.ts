@@ -163,7 +163,6 @@ describe('run path org_id migration', () => {
         title: 'thread',
         createdAt: AT,
         updatedAt: AT,
-        lastReadAt: AT,
       })
       .run();
     handle.db

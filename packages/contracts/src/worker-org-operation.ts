@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { AssigneeKindSchema } from './actor.ts';
 import { BoardRuleInputSchema } from './boards.ts';
+import { EscalateIssueBodySchema } from './escalation.ts';
+import { AssignIssueBodySchema } from './issue-assignment.ts';
 import {
   AddIssueCommentBodySchema,
   AddIssueDependencyBodySchema,
@@ -18,6 +21,9 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('issue.list'),
     boardId: z.string().uuid().optional(),
+    assigneeActorId: z.string().min(1).optional(),
+    assigneeKind: AssigneeKindSchema.optional(),
+    assigneeAgentId: z.string().uuid().optional(),
     includeArchived: z.boolean().optional(),
   }),
   z.object({ kind: z.literal('issue.get'), issueId: z.string().uuid() }),
@@ -36,6 +42,16 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
     kind: z.literal('issue.status'),
     issueId: z.string().uuid(),
     body: UpdateIssueStatusBodySchema,
+  }),
+  z.object({
+    kind: z.literal('issue.assign'),
+    issueId: z.string().uuid(),
+    body: AssignIssueBodySchema,
+  }),
+  z.object({
+    kind: z.literal('issue.escalate'),
+    issueId: z.string().uuid(),
+    body: EscalateIssueBodySchema,
   }),
   z.object({ kind: z.literal('issue.nudge'), issueId: z.string().uuid() }),
   z.object({

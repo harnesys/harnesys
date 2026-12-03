@@ -5,7 +5,10 @@ import {
   type AgentsResolve,
   type Attachment,
   type CreateRuntimeOptions,
+  type DirectoryPort,
+  type InboxToolPort,
   type IssueTrackerPort,
+  type LlmNoteProvider,
   type ModelsPort,
   type RuntimeHandle,
   type SessionEvent,
@@ -32,6 +35,7 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { toAgentDefinition } from '../runtime/agent-definition.mapper.ts';
 import { composeRunSkills } from '../runtime/compose-run-skills.ts';
+import { createDirectoryTeamCardNote } from '../runtime/directory-team-card.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { type OrgPluginRuntimeSource, type OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
 import { agentCatalogCreate } from '../runtime/packs/agent-catalog-create.ts';
@@ -66,6 +70,8 @@ export interface WorkExecutorDeps {
   sourceSkills?: SourceSkillsPort;
   orgSettings?: OrgSettingsPort;
   issueTracker?: IssueTrackerPort;
+  directory?: DirectoryPort;
+  inbox?: InboxToolPort;
   modelQuotaFactory?: ModelQuotaFactoryPort;
 }
 
@@ -123,7 +129,22 @@ export function placedWireDeps(
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
     ...(deps.plugins ? { plugins: deps.plugins } : {}),
     ...(deps.issueTracker ? { issueTracker: deps.issueTracker } : {}),
+    ...(deps.directory ? { directory: deps.directory } : {}),
+    ...(deps.inbox ? { inbox: deps.inbox } : {}),
   };
+}
+
+export function placedRunNotes(deps: WorkExecutorDeps, orgId: string): LlmNoteProvider[] {
+  return deps.directory === undefined
+    ? []
+    : [
+        createDirectoryTeamCardNote({
+          orgId,
+          directory: deps.directory,
+          agents: deps.agents,
+          ...(deps.inbox === undefined ? {} : { inbox: deps.inbox }),
+        }),
+      ];
 }
 
 export async function placedAgentsResolve(

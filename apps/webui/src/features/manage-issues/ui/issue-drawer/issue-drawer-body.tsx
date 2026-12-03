@@ -5,11 +5,13 @@ import { useShallow } from 'zustand/react/shallow';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
 import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
+import { IssueEscalationBanner } from '@/features/issue-escalation';
 import { Separator } from '@/shared/ui/separator';
 import type { IssueFormDraft } from '../../model/issue-draft';
 import { draftDiff } from '../../model/issue-draft';
 import { moveIssueStatus, updateIssuePatch } from '../../model/issues';
 import type { IssueDetailState } from '../../model/use-issue-detail';
+import { IssueAssigneeDialog } from './issue-assignee-dialog';
 import { IssueAttachments } from './issue-attachments';
 import { IssueComments } from './issue-comments';
 import { IssueDependencies } from './issue-dependencies';
@@ -50,6 +52,7 @@ export function DrawerBody({
   onOpenIssue,
 }: DrawerBodyProps) {
   const [copied, setCopied] = useState(false);
+  const [assigneeOpen, setAssigneeOpen] = useState(false);
   const parent = useIssueStore((state) => {
     const parentId = issue.parentIssueId;
     return parentId ? state.byId(parentId) : undefined;
@@ -83,12 +86,11 @@ export function DrawerBody({
     });
   };
 
-  const onAssigneeChange = (agentId: string | null): void => {
+  const onAssigneeOpen = (): void => {
     if (archived) {
       return;
     }
-    setDraft({ ...draft, assigneeAgentId: agentId ?? '' });
-    void updateIssuePatch(orgId, issue.id, { assigneeAgentId: agentId });
+    setAssigneeOpen(true);
   };
 
   const onBoardChange = (nextBoardId: string): void => {
@@ -136,6 +138,7 @@ export function DrawerBody({
               detail={detail.detail}
               agents={agents}
               statuses={statuses}
+              onReassign={archived ? undefined : onAssigneeOpen}
               onChanged={detail.reload}
             />
           ) : null}
@@ -151,7 +154,7 @@ export function DrawerBody({
           readOnly={archived}
           onDraftChange={setDraft}
           onStatusChange={onStatusChange}
-          onAssigneeChange={onAssigneeChange}
+          onOpenAssigneePicker={onAssigneeOpen}
           onBoardChange={onBoardChange}
           onDetailReload={detail.reload}
           onClose={onClose}
@@ -165,6 +168,14 @@ export function DrawerBody({
         onSave={onSave}
         onDelete={onDelete}
       />
+      <IssueAssigneeDialog
+        orgId={orgId}
+        issue={issue}
+        open={assigneeOpen}
+        readOnly={archived}
+        onOpenChange={setAssigneeOpen}
+        onChanged={detail.reload}
+      />
     </>
   );
 }
@@ -175,6 +186,7 @@ function DetailSections({
   detail,
   agents,
   statuses,
+  onReassign,
   onChanged,
 }: {
   orgId: string;
@@ -182,6 +194,7 @@ function DetailSections({
   detail: GetIssueResponse;
   agents: Agent[];
   statuses: BoardStatus[];
+  onReassign?: () => void;
   onChanged: () => void;
 }) {
   return (
@@ -193,6 +206,12 @@ function DetailSections({
         agents={agents}
         statuses={statuses}
         onChanged={onChanged}
+      />
+      <IssueEscalationBanner
+        orgId={orgId}
+        issueId={issue.id}
+        onReassign={onReassign}
+        onEscalated={onChanged}
       />
       <Separator />
       <IssueAttachments

@@ -64,6 +64,7 @@ export const SendThreadRunBodySchema = z
     worktreeId: z.string().uuid().optional(),
     workspaceRef: WorkspaceRefSchema.optional(),
     agentId: z.string().uuid().optional(),
+    mentionedActorIds: z.array(z.string().uuid()).max(20).optional(),
   })
   .refine(
     (b) => !b.skills?.length || (b.text?.trim() ?? '') !== '' || (b.attachmentIds?.length ?? 0) > 0,
@@ -96,6 +97,7 @@ export const StoredMessageResponseSchema = z.object({
   reason: StoredMessageReasonSchema,
   threadId: z.string().uuid(),
   threadSeq: z.number().int().nonnegative(),
+  message: z.string().min(1).optional(),
 });
 export type StoredMessageResponse = z.infer<typeof StoredMessageResponseSchema>;
 

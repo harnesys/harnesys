@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { TRIGGER_HUMAN_ORIGIN } from '@harnesys/studio-shared';
 import { AddonException } from '../../../domain/addons/errors.ts';
+import { notificationTargetHarness } from '../../notifications/notification-target.fixture.ts';
 import {
   FakeDispatch,
   FakeLocalExecutor,
@@ -61,6 +62,7 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     scripts.useCase,
     executor,
     new FakeNotificationDispatch(),
+    notificationTargetHarness().resolver,
     new NullLogger(),
   );
   return { useCase, triggers, dispatch, tracker, scripts, executor };
@@ -160,6 +162,7 @@ describe('FireTriggerUseCase', () => {
       buildTriggerScripts(triggers).useCase,
       new FakeLocalExecutor(),
       new FakeNotificationDispatch(),
+      notificationTargetHarness().resolver,
       new NullLogger(),
     );
     expect((await fire(useCase, 'k1')).outcome).toBe('suppressed');

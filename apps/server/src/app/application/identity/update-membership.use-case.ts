@@ -11,6 +11,7 @@ import {
   MembershipRepository,
 } from '../../domain/identity/membership-repository.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
+import { ActorDirectory } from '../actors/actor-directory.ts';
 import { areKnownCapabilities } from './capability-filter.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
 
@@ -27,6 +28,7 @@ export class UpdateMembershipUseCase {
   constructor(
     private readonly memberships: MembershipRepository,
     private readonly audit: IdentityAudit,
+    private readonly actorDirectory: ActorDirectory,
   ) {}
 
   async execute(input: UpdateMembershipInput): Promise<MembershipRecord> {
@@ -56,6 +58,7 @@ export class UpdateMembershipUseCase {
         reason: input.userId,
       }),
     );
+    await this.actorDirectory.afterUserWrite(input.orgId, input.userId);
     return {
       userId: input.userId,
       orgId: input.orgId,

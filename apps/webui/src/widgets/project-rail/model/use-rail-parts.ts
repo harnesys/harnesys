@@ -31,6 +31,11 @@ export function useRailParts(): (id: SidebarSectionId) => SectionParts {
       orgId ? state.items.filter((item) => item.orgId === orgId && item.kind === 'group') : [],
     ),
   );
+  const directMessages = useThreadStore(
+    useShallow((state) =>
+      orgId ? state.items.filter((item) => item.orgId === orgId && item.kind === 'direct') : [],
+    ),
+  );
   const agents = useAgentsInProjects(agentScopeIds);
   const deskPending = !useDeskReady(orgId);
   const ideTabs = useIdeTabs();
@@ -43,6 +48,7 @@ export function useRailParts(): (id: SidebarSectionId) => SectionParts {
     inboxThreads,
     errorThreads,
     channels,
+    directMessages,
     projectIds,
     activeAgentId,
     activeThreadId,

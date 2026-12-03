@@ -1,0 +1,110 @@
+import { type RawBuilder, sql } from 'kysely';
+import type { EscalationUnitFilter } from '../../domain/escalation/escalation.ts';
+
+export interface EscalationSubjectRow {
+  subject_id: string;
+  anchor_at: string;
+  owning_department_id: string | null;
+  assignee_actor_id: string | null;
+  responsible_agent_id: string | null;
+}
+
+export interface OverdueSubjectRow {
+  subject_id: string;
+  due_date: string;
+  owning_department_id: string | null;
+  assignee_actor_id: string | null;
+}
+
+export function unitFilterClause(filter: EscalationUnitFilter): RawBuilder<unknown> {
+  if (filter.departmentIds.length === 0) {
+    return filter.kind === 'include' ? sql`1 = 0` : sql`1 = 1`;
+  }
+  const ids = sql.join(
+    filter.departmentIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  return filter.kind === 'include'
+    ? sql`candidate.owning_department_id IN (${ids})`
+    : sql`(candidate.owning_department_id IS NULL OR candidate.owning_department_id NOT IN (${ids}))`;
+}
+
+export const ISSUE_OWNING_DEPARTMENT_SQL: RawBuilder<unknown> = sql`COALESCE(
+  (SELECT board.department_id FROM issue_boards board
+    WHERE board.org_id = i.org_id AND board.id = i.board_id),
+  (SELECT member.department_id FROM department_members member
+    WHERE member.org_id = i.org_id
+      AND member.actor_id = i.assignee_actor_id
+      AND member.is_primary = 1
+    LIMIT 1)
+)`;
+
+export const APPROVAL_OWNING_DEPARTMENT_SQL: RawBuilder<unknown> = sql`COALESCE(
+  (SELECT member.department_id
+    FROM department_members member
+    JOIN actors agent_actor
+      ON agent_actor.org_id = member.org_id
+     AND agent_actor.kind = 'agent'
+     AND agent_actor.ref_id = ap.agent_id
+    WHERE member.org_id = ap.org_id
+      AND member.actor_id = agent_actor.id
+      AND member.is_primary = 1
+    LIMIT 1),
+  (SELECT member.department_id
+    FROM agents parent_agent
+    JOIN actors parent_actor
+      ON parent_actor.org_id = parent_agent.org_id
+     AND parent_actor.kind = 'agent'
+     AND parent_actor.ref_id = parent_agent.parent_id
+    JOIN department_members member
+      ON member.org_id = parent_actor.org_id
+     AND member.actor_id = parent_actor.id
+     AND member.is_primary = 1
+    JOIN actors child_actor
+      ON child_actor.org_id = parent_agent.org_id
+     AND child_actor.kind = 'agent'
+     AND child_actor.ref_id = parent_agent.id
+    WHERE parent_agent.org_id = ap.org_id
+      AND child_actor.ref_id = ap.agent_id
+    LIMIT 1)
+)`;
+
+export const ISSUE_STARTED_SQL: RawBuilder<unknown> = sql`EXISTS (
+  SELECT 1 FROM board_statuses status
+  WHERE status.org_id = i.org_id
+    AND status.board_id = i.board_id
+    AND status.key = i.status_key
+    AND status.category = 'started'
+)`;
+
+export const ISSUE_NOT_FINISHED_SQL: RawBuilder<unknown> = sql`EXISTS (
+  SELECT 1 FROM board_statuses status
+  WHERE status.org_id = i.org_id
+    AND status.board_id = i.board_id
+    AND status.key = i.status_key
+    AND status.category IN ('backlog', 'started')
+)`;
+
+export const ISSUE_OPEN_SQL: RawBuilder<unknown> = sql`i.archived_at IS NULL AND i.closed_at IS NULL`;
+
+export const STALLED_ANCHOR_SQL: RawBuilder<unknown> = sql`(
+  SELECT MAX(activity.value) FROM (
+    SELECT i.updated_at AS value
+    UNION ALL
+    SELECT (SELECT MAX(comment.created_at) FROM issue_comments comment
+      WHERE comment.org_id = i.org_id AND comment.issue_id = i.id)
+    UNION ALL
+    SELECT (SELECT MAX(execution.updated_at) FROM issue_executions execution
+      WHERE execution.org_id = i.org_id AND execution.issue_id = i.id)
+    UNION ALL
+    SELECT (SELECT MAX(assignment.created_at) FROM issue_assignments assignment
+      WHERE assignment.org_id = i.org_id AND assignment.issue_id = i.id)
+  ) activity
+)`;
+
+export const NO_ACTIVE_EXECUTION_SQL: RawBuilder<unknown> = sql`NOT EXISTS (
+  SELECT 1 FROM issue_executions execution
+  WHERE execution.org_id = i.org_id
+    AND execution.issue_id = i.id
+    AND execution.state IN ('reserved', 'active')
+)`;

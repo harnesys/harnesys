@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@harnesys/brix';
 import type {
   AddIssueCommentBody,
@@ -57,9 +58,14 @@ import { SetIssueArchiveUseCase } from '../../application/issues/set-issue-archi
 import { UpdateIssueUseCase } from '../../application/issues/update-issue.use-case.ts';
 import { UpdateIssueStatusUseCase } from '../../application/issues/update-issue-status.use-case.ts';
 import { UploadIssueAttachmentUseCase } from '../../application/issues/upload-issue-attachment.use-case.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { IssueValidationException } from '../../domain/issue/issue.error.ts';
+import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 import { contentDisposition } from './content-disposition.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/issues')
 export class IssuesController {
   constructor(
@@ -91,18 +97,23 @@ export class IssuesController {
       orgId,
       boardId: query.boardId ?? null,
       includeArchived: query.includeArchived === 'true',
+      ...(query.assigneeActorId === undefined ? {} : { assigneeActorId: query.assigneeActorId }),
+      ...(query.assigneeKind === undefined ? {} : { assigneeKind: query.assigneeKind }),
     });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post()
   @HttpCode(201)
   async create(
     @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(CreateIssueBodySchema) body: CreateIssueBody,
   ): Promise<CreateIssueResponse> {
-    return this.createIssue.execute({ orgId, body });
+    return this.createIssue.execute({ orgId, principal, body });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post(':issueId/commit')
   async commit(
     @Param('orgId') orgId: string,
@@ -117,24 +128,29 @@ export class IssuesController {
     return this.getIssue.execute({ orgId, issueId });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':issueId')
   async update(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(UpdateIssueBodySchema) body: UpdateIssueBody,
   ): Promise<{ issue: IssuePublic }> {
-    return { issue: await this.updateIssue.execute({ orgId, issueId, body }) };
+    return { issue: await this.updateIssue.execute({ orgId, issueId, principal, body }) };
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':issueId/status')
   async updateIssueStatus(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(UpdateIssueStatusBodySchema) body: UpdateIssueStatusBody,
   ): Promise<{ issue: UpdateIssueStatusResponse }> {
-    return { issue: await this.updateStatus.execute({ orgId, issueId, body }) };
+    return { issue: await this.updateStatus.execute({ orgId, issueId, principal, body }) };
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':issueId/archive')
   async archive(
     @Param('orgId') orgId: string,
@@ -143,6 +159,7 @@ export class IssuesController {
     return this.setIssueArchive.execute({ orgId, issueId, archived: true });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':issueId/unarchive')
   async unarchive(
     @Param('orgId') orgId: string,
@@ -151,14 +168,17 @@ export class IssuesController {
     return this.setIssueArchive.execute({ orgId, issueId, archived: false });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post(':issueId/nudge')
   async nudge(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<{ issue: IssuePublic }> {
-    return { issue: await this.nudgeIssue.execute({ orgId, issueId }) };
+    return { issue: await this.nudgeIssue.execute({ orgId, issueId, principal }) };
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post(':issueId/worktree')
   @HttpCode(201)
   createWorktree(
@@ -169,6 +189,7 @@ export class IssuesController {
     return this.createIssueWorktree.execute({ orgId, issueId, body });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete(':issueId')
   @HttpCode(204)
   async remove(@Param('orgId') orgId: string, @Param('issueId') issueId: string): Promise<void> {
@@ -183,16 +204,19 @@ export class IssuesController {
     return this.listComments.execute(orgId, issueId);
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post(':issueId/comments')
   @HttpCode(201)
   addIssueComment(
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(AddIssueCommentBodySchema) body: AddIssueCommentBody,
   ): Promise<ListIssueCommentsResponse> {
-    return this.addComment.execute({ orgId, issueId, body });
+    return this.addComment.execute({ orgId, issueId, principal, body });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post(':issueId/dependencies')
   @HttpCode(201)
   async addIssueDependency(
@@ -204,6 +228,7 @@ export class IssuesController {
     return { ok: true };
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete(':issueId/dependencies/:dependsOnIssueId')
   @HttpCode(204)
   async removeIssueDependency(
@@ -222,6 +247,7 @@ export class IssuesController {
     return { items: (await this.getIssue.execute({ orgId, issueId })).attachments };
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post(':issueId/attachments')
   @HttpCode(201)
   async upload(
@@ -243,6 +269,7 @@ export class IssuesController {
     });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post(':issueId/attachments/source')
   @HttpCode(201)
   async addSource(
@@ -271,6 +298,7 @@ export class IssuesController {
     });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete(':issueId/attachments/:attachmentId')
   @HttpCode(204)
   async removeAttachment(

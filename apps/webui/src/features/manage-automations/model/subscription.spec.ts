@@ -3,6 +3,7 @@ import type { NotificationChannelView } from '@/shared/api/notifications';
 import {
   buildFiltersJson,
   filtersStateOf,
+  inboxRecipientKindOf,
   parseFilterRows,
   type SubscriptionFiltersState,
   subscriptionEventsSummary,
@@ -100,17 +101,50 @@ describe('subscription notify readiness', () => {
     expect(disconnected.ready).toBe(false);
   });
 
-  test('required recipient fields gate readiness', () => {
-    const emptyRecipient = subscriptionNotifyReadiness(
+  test('inbox targets accept only the shared notification shapes', () => {
+    const orgNotice = subscriptionNotifyReadiness({ channel: 'inbox', recipient: {} }, channels);
+    expect(orgNotice.ready).toBe(true);
+    expect(
+      subscriptionNotifyReadiness({ channel: 'inbox', recipient: { actorId: 'actor-1' } }, channels)
+        .ready,
+    ).toBe(true);
+    expect(
+      subscriptionNotifyReadiness(
+        { channel: 'inbox', recipient: { departmentId: 'unit-1', targetKind: 'department-lead' } },
+        channels,
+      ).ready,
+    ).toBe(true);
+    expect(
+      subscriptionNotifyReadiness(
+        { channel: 'inbox', recipient: { targetKind: 'org-role', role: 'admin' } },
+        channels,
+      ).ready,
+    ).toBe(true);
+    const unknownField = subscriptionNotifyReadiness(
       { channel: 'inbox', recipient: { chatId: '' } },
       channels,
     );
-    expect(emptyRecipient.ready).toBe(true);
+    expect(unknownField.ready).toBe(false);
+    expect(unknownField.inboxError).toContain('Pick an inbox recipient');
+    expect(
+      subscriptionNotifyReadiness({ channel: 'inbox', recipient: { actorId: '' } }, channels).ready,
+    ).toBe(false);
     const telegram = subscriptionNotifyReadiness(
       { channel: 'telegram', recipient: { chatId: '42' } },
       channels,
     );
     expect(telegram.channel?.kind).toBe('telegram');
+  });
+
+  test('inbox recipient kind is derived from the stored shape', () => {
+    expect(inboxRecipientKindOf({})).toBe('org-notice');
+    expect(inboxRecipientKindOf({ actorId: 'actor-1' })).toBe('actor');
+    expect(inboxRecipientKindOf({ actorId: '' })).toBe('actor');
+    expect(inboxRecipientKindOf({ departmentId: 'unit-1', targetKind: 'department-members' })).toBe(
+      'department-members',
+    );
+    expect(inboxRecipientKindOf({ targetKind: 'org-role', role: 'owner' })).toBe('org-role');
+    expect(inboxRecipientKindOf({ unknown: 'x' })).toBeNull();
   });
 
   test('events summary falls back to a dash for empty configs', () => {

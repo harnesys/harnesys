@@ -1,3 +1,4 @@
+import type { EventsWatchAudience } from './events-watch-audience.ts';
 import type { EventsWatchFrame } from './events-watch-frame.ts';
 
 export interface EventsWatchSubscription {
@@ -6,6 +7,16 @@ export interface EventsWatchSubscription {
 }
 
 export abstract class EventsWatchHubPort {
-  abstract publish(orgId: string, topic: string, data: unknown): void;
-  abstract subscribe(orgId: string, fromSeq?: number, onPush?: () => void): EventsWatchSubscription;
+  abstract publish(
+    orgId: string,
+    topic: string,
+    data: unknown,
+    audience?: EventsWatchAudience,
+  ): void;
+  abstract subscribe(
+    orgId: string,
+    actorId: string | null,
+    fromSeq?: number,
+    onPush?: () => void,
+  ): EventsWatchSubscription;
 }

@@ -1,8 +1,15 @@
 import type { BoardStatus, IssueType } from '@harnesys/studio-shared';
 import { ISSUE_TYPES } from '@harnesys/studio-shared';
-import { ArchiveIcon, ChevronDownIcon, FilterIcon } from 'lucide-react';
-import { type Agent, AgentRecordAvatar } from '@/entities/agent';
+import { useQuery } from '@tanstack/react-query';
+import { ArchiveIcon, ChevronDownIcon, FilterIcon, XIcon } from 'lucide-react';
+import {
+  ActorAvatar,
+  ActorPicker,
+  type ActorPickerEntry,
+  actorPickerGroups,
+} from '@/entities/actor';
 import { useIssueLabelStore } from '@/entities/issue';
+import { orgActorsQuery } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { Switch } from '@/shared/ui/switch';
@@ -48,6 +55,13 @@ function FilterRow({
   );
 }
 
+function assigneeKindFilterLabel(kind: 'user' | 'agent' | 'none'): string {
+  if (kind === 'user') {
+    return 'People';
+  }
+  return kind === 'agent' ? 'Agents' : 'Unassigned';
+}
+
 function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-0.5">
@@ -60,19 +74,31 @@ function FilterGroup({ title, children }: { title: string; children: React.React
 }
 
 export function BoardFilterPopover({
+  orgId,
   filters,
   statuses,
-  agents,
   onPatch,
 }: {
+  orgId: string;
   filters: IssueFilters;
   statuses: BoardStatus[];
-  agents: Agent[];
   onPatch: (patch: Partial<IssueFilters>) => void;
 }) {
   const labels = useIssueLabelStore((state) => state.items);
-  const assignableAgents = agents.filter((agent) => !agent.parentId);
+  const actorsQuery = useQuery(orgActorsQuery(orgId));
+  const actors = actorsQuery.data?.items ?? [];
+  const selectedActors = filters.assigneeActorIds.flatMap((actorId) => {
+    const actor = actors.find((item) => item.id === actorId);
+    return actor ? [actor] : [];
+  });
+  const groups = actorPickerGroups(actors);
   const count = activeFilterCount(filters);
+  const addAssignee = (entry: ActorPickerEntry): void => {
+    if (entry.kind !== 'actor' || filters.assigneeActorIds.includes(entry.actor.id)) {
+      return;
+    }
+    onPatch({ assigneeActorIds: [...filters.assigneeActorIds, entry.actor.id] });
+  };
   return (
     <Popover>
       <PopoverTrigger
@@ -160,16 +186,49 @@ export function BoardFilterPopover({
             ))}
           </FilterGroup>
         ) : null}
-        {assignableAgents.length > 0 ? (
+        {groups.length > 0 ? (
           <FilterGroup title="Assignee">
-            {assignableAgents.map((agent) => (
+            {selectedActors.length > 0 ? (
+              <div className="flex flex-wrap gap-1 px-1.5 pb-1">
+                {selectedActors.map((actor) => (
+                  <span
+                    key={actor.id}
+                    className="flex min-w-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px]"
+                  >
+                    <ActorAvatar actor={actor} size="xs" />
+                    <span className="max-w-24 truncate">{actor.displayName}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${actor.displayName} from the assignee filter`}
+                      onClick={() =>
+                        onPatch({
+                          assigneeActorIds: filters.assigneeActorIds.filter(
+                            (id) => id !== actor.id,
+                          ),
+                        })
+                      }
+                    >
+                      <XIcon className="size-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            <ActorPicker
+              groups={groups}
+              placeholder="Add assignee filter"
+              searchPlaceholder="Search people and agents"
+              testId="issue-filter-assignee-picker"
+              onSelect={addAssignee}
+            />
+            {(['user', 'agent', 'none'] as const).map((kind) => (
               <FilterRow
-                key={agent.id}
-                icon={<AgentRecordAvatar agent={agent} />}
-                label={agent.name}
-                checked={filters.assignees.includes(agent.id)}
-                onToggle={() => onPatch({ assignees: toggleIn(filters.assignees, agent.id) })}
-                testId={`issue-filter-assignee-${agent.id}`}
+                key={kind}
+                icon={<span className="size-2 rounded-full bg-muted-foreground/40" />}
+                label={assigneeKindFilterLabel(kind)}
+                checked={filters.assigneeKinds.includes(kind)}
+                onToggle={() => onPatch({ assigneeKinds: toggleIn(filters.assigneeKinds, kind) })}
+                testId={`issue-filter-assignee-kind-${kind}`}
               />
             ))}
           </FilterGroup>

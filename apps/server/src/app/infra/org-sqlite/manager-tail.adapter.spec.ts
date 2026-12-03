@@ -35,7 +35,6 @@ withOrgSqlite(layout, ORG_ID, (db) => {
       title: 'journal',
       createdAt: new Date(BASE).toISOString(),
       updatedAt: new Date(BASE).toISOString(),
-      lastReadAt: new Date(BASE).toISOString(),
     })
     .run();
   db.insert(runsTable)
@@ -193,7 +192,6 @@ describe('ManagerTailAdapter', () => {
           title: 'phases',
           createdAt: new Date(BASE).toISOString(),
           updatedAt: new Date(BASE).toISOString(),
-          lastReadAt: new Date(BASE).toISOString(),
         })
         .run();
       db.insert(runsTable)

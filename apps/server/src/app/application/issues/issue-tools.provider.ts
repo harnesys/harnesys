@@ -1,10 +1,12 @@
 import { Injectable } from '@harnesys/brix';
 import { setIssueToolsDeps } from '../../infra/runtime/packs/issue-tools.holder.ts';
 import type { OrgIssueDeps } from '../../infra/runtime/packs/org-issue.port.ts';
+import { EscalateIssueUseCase } from '../escalation/escalate-issue.use-case.ts';
 import { ListSourcesUseCase } from '../source/list-sources.use-case.ts';
 import { AddIssueCommentUseCase } from './add-issue-comment.use-case.ts';
 import { AddIssueDependencyUseCase } from './add-issue-dependency.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from './add-issue-source-attachment.use-case.ts';
+import { AssignIssueUseCase } from './assign-issue.use-case.ts';
 import { CreateIssueUseCase } from './create-issue.use-case.ts';
 import { CreateIssueBoardUseCase } from './create-issue-board.use-case.ts';
 import { CreateIssueLabelUseCase } from './create-issue-label.use-case.ts';
@@ -35,6 +37,8 @@ export class IssueToolsProvider {
     private readonly updateIssue: UpdateIssueUseCase,
     private readonly setIssueArchive: SetIssueArchiveUseCase,
     private readonly updateStatus: UpdateIssueStatusUseCase,
+    private readonly assignIssue: AssignIssueUseCase,
+    private readonly escalateIssue: EscalateIssueUseCase,
     private readonly nudgeIssue: NudgeIssueUseCase,
     private readonly redispatchIssue: RedispatchIssueUseCase,
     private readonly addComment: AddIssueCommentUseCase,
@@ -59,6 +63,8 @@ export class IssueToolsProvider {
       updateIssue: this.updateIssue,
       setIssueArchive: this.setIssueArchive,
       updateStatus: this.updateStatus,
+      assignIssue: this.assignIssue,
+      escalateIssue: this.escalateIssue,
       nudgeIssue: this.nudgeIssue,
       redispatchIssue: this.redispatchIssue,
       addComment: this.addComment,

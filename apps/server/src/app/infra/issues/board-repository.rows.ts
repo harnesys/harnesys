@@ -130,6 +130,7 @@ export function toBoardRecord(
     color: row.color,
     icon: row.icon,
     status: row.status as IssueBoardStatus,
+    departmentId: row.department_id,
     archivedAt: row.archived_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -148,6 +149,7 @@ export function toBoardRow(rec: IssueBoardInsert): IssueBoardsTable {
     icon: rec.icon,
     status: rec.status,
     archived_at: rec.archivedAt,
+    department_id: rec.departmentId ?? null,
     created_at: rec.createdAt,
     updated_at: rec.updatedAt,
   };

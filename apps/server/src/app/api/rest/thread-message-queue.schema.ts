@@ -16,5 +16,6 @@ export const ThreadQueueEnqueueBodySchema = z.object({
   origin: z.string().min(1).optional(),
   clientEventId: z.string().min(1).optional(),
   quote: MessageQuoteSchema.optional(),
+  mentionedActorIds: z.array(z.string().uuid()).max(20).optional(),
 });
 export type ThreadQueueEnqueueBody = z.infer<typeof ThreadQueueEnqueueBodySchema>;

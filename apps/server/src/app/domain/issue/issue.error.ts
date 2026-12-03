@@ -86,3 +86,27 @@ export class IssueWorktreeBoundException extends ConflictException {
     super(`Issue worktree is bound and cannot be re-linked: ${issueId}`, { issueId, worktreeId });
   }
 }
+
+export class IssueHasActiveRunException extends ConflictException {
+  constructor(issueId: string) {
+    super(`Issue has an active run: ${issueId}; stop it or retry with stopActiveRun`, {
+      code: 'IssueHasActiveRun',
+      issueId,
+    });
+  }
+}
+
+export class IssueAssignedToHumanException extends ConflictException {
+  constructor(issueId: string) {
+    super(`Issue is assigned to a person: ${issueId}; nudge and redispatch only start agent runs`, {
+      code: 'IssueAssignedToHuman',
+      issueId,
+    });
+  }
+}
+
+export class AssignmentTargetUnresolvedException extends DomainException {
+  constructor(message: string, details: Record<string, unknown> = {}) {
+    super('ASSIGNMENT_TARGET_UNRESOLVED', message, details, 422);
+  }
+}

@@ -9,6 +9,7 @@ import {
 import { buildTriggerScripts } from '../../../../application/addons/trigger-script.fakes.ts';
 import { FireTriggerUseCase } from '../../../../application/addons/triggers/fire-trigger.use-case.ts';
 import { FireWindowTracker } from '../../../../application/addons/triggers/trigger-limits.ts';
+import { notificationTargetHarness } from '../../../../application/notifications/notification-target.fixture.ts';
 import { FakeLogger, OWNER } from '../testing/fakes.ts';
 import { FakeTriggerInstanceRepository } from '../testing/repo-fakes.ts';
 import { FakeRunDispatchPort } from '../testing/run-fakes.ts';
@@ -27,6 +28,7 @@ describe('trigger fire service', () => {
         buildTriggerScripts(instances).useCase,
         new FakeLocalExecutor(),
         new FakeNotificationDispatch(),
+        notificationTargetHarness().resolver,
         new FakeLogger(),
       ),
       new FakeLogger(),

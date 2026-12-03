@@ -198,7 +198,16 @@ function MentionAvatar({ option }: { option: MentionOption }) {
       <AgentAvatar initials={option.initials} color={option.color} title={option.label} size="xs" />
     );
   }
-  return <UserAvatar name={option.label} seed={option.id} title={option.label} size="xs" />;
+  return (
+    <UserAvatar
+      name={option.label}
+      seed={option.id}
+      src={option.avatar}
+      color={option.color}
+      title={option.label}
+      size="xs"
+    />
+  );
 }
 
 interface MenuKeydownState {

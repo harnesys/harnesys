@@ -13,8 +13,8 @@ import { type SourceRecord, SourceRegistryPort } from '../../domain/source/sourc
 export class MemoryIssues extends IssueRepositoryPort {
   readonly rows = new Map<string, IssueRecord>();
 
-  listByOrg(): never {
-    throw new Error('not used');
+  async listByOrg(orgId: string): Promise<IssueRecord[]> {
+    return [...this.rows.values()].filter((row) => row.orgId === orgId);
   }
 
   async findById(orgId: string, id: string): Promise<IssueRecord | undefined> {
@@ -29,6 +29,14 @@ export class MemoryIssues extends IssueRepositoryPort {
   async insert(rec: IssueInsert): Promise<IssueRecord> {
     const row: IssueRecord = {
       ...rec,
+      assigneeAgentId: null,
+      assigneeActorId: null,
+      assignee: null,
+      assignedByActorId: null,
+      assignedBy: null,
+      assignedAt: null,
+      createdByActorId: rec.createdByActorId,
+      createdBy: null,
       blockedReason: rec.blockedReason ?? null,
       retryAt: rec.retryAt ?? null,
     };

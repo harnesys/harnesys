@@ -1,7 +1,5 @@
 import { Injectable, Logger } from '@harnesys/brix';
 import type { SessionEvent } from 'harnesys';
-import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
-import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import { approvalRequestForPark, observedParks } from '../../domain/approval/park-observer.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
@@ -10,8 +8,8 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import { ApprovalRequestService } from '../approvals/approval-request.service.ts';
 import { budgetDeathOf, releaseIssueExecution } from '../issues/release-issue-execution.ts';
-
 export interface IngestRunEventInput {
   orgId: string;
   nodeId: string;
@@ -33,8 +31,7 @@ export class IngestRunEventUseCase {
   constructor(
     private readonly claims: EventClaimPort,
     private readonly executor: LocalExecutorPort,
-    private readonly approvals: ApprovalStorePort,
-    private readonly approvalEvents: ApprovalEventsPort,
+    private readonly approvalRequests: ApprovalRequestService,
     private readonly fleetEvents: FleetEventsPort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly issueExecutions: IssueExecutionPort,
@@ -145,15 +142,8 @@ export class IngestRunEventUseCase {
           );
           continue;
         }
-        if ((await this.approvals.getByRunInterrupt(orgId, runId, park.askId)) !== null) {
-          continue;
-        }
         const input = approvalRequestForPark(park, runAgentId);
-        const { id } = await this.approvals.request(orgId, input);
-        const row = await this.approvals.get(orgId, id);
-        if (row?.status === 'pending') {
-          this.approvalEvents.emit(orgId, { type: 'requested', approval: row });
-        }
+        await this.approvalRequests.request(orgId, input);
       } catch (error) {
         this.log.warn({ error, orgId, runId, askId: park.askId }, 'park approval request failed');
       }

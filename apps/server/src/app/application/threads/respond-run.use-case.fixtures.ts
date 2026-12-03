@@ -14,6 +14,8 @@ export function makeThread(): ThreadRecord {
     orgId: ORG,
     title: 'test',
     kind: 'chat',
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy: { version: 1 },
     lastThreadSeq: 0,
@@ -27,7 +29,6 @@ export function makeThread(): ThreadRecord {
     workspaceRef: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    lastReadAt: new Date().toISOString(),
   };
 }
 
@@ -43,7 +44,9 @@ export function makeApproval(overrides: Partial<ApprovalRecord> = {}): ApprovalR
     options: ['approve', 'approve_once', 'deny'],
     context: { source: 'permission', ops: ['fs.write'] },
     status: 'pending',
+    targetActorId: 'actor-1',
     decidedBy: null,
+    decidedByActorId: null,
     decidedAt: null,
     decisionSeq: 0,
     resumeState: 'pending',

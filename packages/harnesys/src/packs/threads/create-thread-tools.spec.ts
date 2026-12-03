@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type { ThreadQueueItem, ThreadsPort, ThreadWakeResult } from '../../ports/threads.ts';
+import type {
+  ThreadQueueItem,
+  ThreadSummary,
+  ThreadsPort,
+  ThreadWakeResult,
+} from '../../ports/threads.ts';
 import { createThreadTools } from './create-thread-tools.ts';
 
 const scope: CapabilityScope = {
@@ -21,7 +26,7 @@ class FakeThreads implements ThreadsPort {
   queueCalls: Array<{ threadId: string; limit: number }> = [];
   queueItems: ThreadQueueItem[] = [];
 
-  list(input: CapabilityScope) {
+  list(input: CapabilityScope): Promise<ThreadSummary[]> {
     this.calls.push({ method: 'list', scope: input });
     return Promise.resolve([
       {
@@ -30,6 +35,16 @@ class FakeThreads implements ThreadsPort {
         kind: 'chat',
         agentId: 'agent-1',
         agentName: 'coder',
+        members: [
+          {
+            actorId: 'actor-agent-1',
+            kind: 'agent' as const,
+            displayName: 'coder',
+            handle: null,
+            agentId: 'agent-1',
+            role: 'member' as const,
+          },
+        ],
       },
     ]);
   }
@@ -93,7 +108,22 @@ describe('threads pack tools', () => {
     const port = new FakeThreads();
     const byName = toolMap(port);
     const listed = await byName.get('threads_list')?.execute({}, ctx);
-    expect(listed).toMatchObject({ threads: [{ current: true }] });
+    expect(listed).toMatchObject({
+      threads: [
+        {
+          current: true,
+          members: [
+            {
+              actorId: 'actor-agent-1',
+              kind: 'agent',
+              displayName: 'coder',
+              agentId: 'agent-1',
+              role: 'member',
+            },
+          ],
+        },
+      ],
+    });
     await byName.get('threads_history')?.execute({ beforeSeq: 4, limit: 2 }, ctx);
     await byName.get('threads_search')?.execute({ query: 'deploy', scope: 'org' }, ctx);
     await byName.get('threads_tail')?.execute({ threadId: 'thread-2' }, ctx);

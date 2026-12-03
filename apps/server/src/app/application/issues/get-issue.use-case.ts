@@ -23,25 +23,23 @@ import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { pickAssignment } from '../../domain/issue/pick-assignment.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { toPublicWorktree } from '../source/to-public-worktree.ts';
 import {
   toAttachmentPublic,
   toCommentPublic,
   toDependencyPublic,
-  toIssuePublic,
   toRulePublic,
 } from './issue-mappers.ts';
+import { IssuePublicService } from './issue-public.service.ts';
 import {
   engineRefs,
   hasOpenBlockersAsync,
   issueClosedChecker,
   toEngineIssue,
 } from './issue-rule-support.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
 
 export interface GetIssueRequest {
   orgId: string;
@@ -62,8 +60,8 @@ export class GetIssueUseCase {
     private readonly executions: IssueExecutionPort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly pending: PendingPlacementPort,
-    private readonly machineConfig: MachineConfigPort,
-    private readonly layout: HostFsLayoutPort,
+    private readonly publics: IssuePublicService,
+    private readonly ruleDirectory: RuleDirectoryService,
   ) {}
 
   async execute(request: GetIssueRequest): Promise<GetIssueResponse> {
@@ -85,15 +83,14 @@ export class GetIssueUseCase {
       this.dependencies.listDependents(orgId, issueId),
       this.attachments.listByIssue(orgId, issueId),
     ]);
-    const publicDeps = {
-      worktrees: this.worktrees,
-      layout: this.layout,
-      hostId: this.machineConfig.get().id,
-    };
     return {
-      issue: await toIssuePublic(issue, publicDeps),
+      issue: await this.publics.one(orgId, issue),
       comments: comments.map(toCommentPublic),
-      subtasks: await Promise.all(subtasks.map((row) => toIssuePublic(row, publicDeps))),
+      subtasks: await this.publics.many(
+        orgId,
+        subtasks,
+        board === undefined ? new Map() : new Map([[board.id, board]]),
+      ),
       dependencies: dependencies.map(toDependencyPublic),
       dependents: dependents.map(toDependencyPublic),
       attachments: attachments.map(toAttachmentPublic),
@@ -184,22 +181,26 @@ export class GetIssueUseCase {
       issue.id,
       isClosed,
     );
-    const picked = pickAssignment({
-      rules: board.rules,
-      issue: toEngineIssue(issue, openBlockers),
-      refs: await engineRefs({
-        board,
-        labels: this.labels,
-        agentIds: await agentIdsOf(this.agents, orgId),
-        orgId,
-      }),
-    });
+    const picked =
+      issue.assignee?.kind === 'user'
+        ? null
+        : pickAssignment({
+            rules: board.rules,
+            issue: toEngineIssue(issue, openBlockers),
+            refs: await engineRefs({
+              board,
+              labels: this.labels,
+              snapshot: await this.ruleDirectory.snapshot(orgId),
+              orgId,
+            }),
+          });
+    const agentPicked = picked?.actorKind === 'agent' ? picked : null;
     const ruleDriven =
-      picked !== null &&
-      (issue.assigneeAgentId === null || picked.agentId === issue.assigneeAgentId)
-        ? picked
+      agentPicked !== null &&
+      (issue.assigneeAgentId === null || agentPicked.agentId === issue.assigneeAgentId)
+        ? agentPicked
         : null;
-    const agentId = issue.assigneeAgentId ?? picked?.agentId ?? null;
+    const agentId = issue.assigneeAgentId ?? agentPicked?.agentId ?? null;
     const agent = agentId === null ? undefined : await this.agents.findById(orgId, agentId);
     const effective = resolveEffectiveProfile({
       issueRuleProfileId: ruleDriven?.executionProfileId ?? null,

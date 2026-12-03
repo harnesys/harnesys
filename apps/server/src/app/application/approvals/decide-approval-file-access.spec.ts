@@ -9,6 +9,7 @@ import type {
   ModePresetRecord,
 } from '../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { APPROVAL_TEST_ACTING, StubApprovalAuthority } from './approval-authority.fakes.ts';
 import {
   MemoryApprovalEvents,
   MemoryPermissionRules,
@@ -45,7 +46,9 @@ function fileApprovalRow(): ApprovalRecord {
       },
     },
     status: 'pending',
+    targetActorId: 'actor-1',
     decidedBy: null,
+    decidedByActorId: null,
     decidedAt: null,
     decisionSeq: 0,
     resumeState: 'pending',
@@ -56,7 +59,7 @@ function fileApprovalRow(): ApprovalRecord {
 class StoreStub extends ApprovalStorePort {
   row: ApprovalRecord | null = fileApprovalRow();
   readonly decisions: string[] = [];
-  async request(): Promise<{ id: string }> {
+  async request(): Promise<{ id: string; created: boolean }> {
     throw new Error('not used');
   }
   async decide(
@@ -133,6 +136,7 @@ describe('DecideApprovalUseCase file access', () => {
     const useCase = new DecideApprovalUseCase(
       store,
       new MemoryApprovalEvents(),
+      new StubApprovalAuthority(),
       new MemoryPermissionRules(),
       executor,
       new StubEventClaims(),
@@ -149,6 +153,7 @@ describe('DecideApprovalUseCase file access', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: {
         decision: 'approve',
         surface: 'web',
@@ -160,6 +165,7 @@ describe('DecideApprovalUseCase file access', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: { decision: 'block_path', surface: 'web' },
     });
     expect(store.decisions).toEqual(['approve', 'block_path']);

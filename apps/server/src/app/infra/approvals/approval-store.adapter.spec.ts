@@ -2,6 +2,8 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ApprovalPublicSchema } from '@harnesys/contracts';
+import { toApprovalPublic } from '../../application/approvals/approval.helpers.ts';
 import { ApprovalNotFoundException } from '../../domain/approval/approval.error.ts';
 import type { ApprovalRequestInput } from '../../domain/approval/approval.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
@@ -10,6 +12,8 @@ import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persiste
 import { deferred } from '../persistence/transaction/org-transaction.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { ApprovalStoreAdapter } from './approval-store.adapter.ts';
+
+const ACTOR_ID = 'actor-1';
 
 function input(overrides: Partial<ApprovalRequestInput> = {}): ApprovalRequestInput {
   return {
@@ -21,6 +25,7 @@ function input(overrides: Partial<ApprovalRequestInput> = {}): ApprovalRequestIn
     question: 'allow fs.write?',
     options: ['approve', 'approve_once', 'deny'],
     context: { source: 'permission', ops: ['fs.write'] },
+    targetActorId: null,
     ...overrides,
   };
 }
@@ -36,9 +41,28 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     orgId = crypto.randomUUID();
     store = new ApprovalStoreAdapter(provider, transactions);
+    const session = await provider.openOrg(orgId);
+    const now = new Date().toISOString();
+    await session.kysely
+      .insertInto('actors')
+      .values({
+        id: ACTOR_ID,
+        org_id: orgId,
+        kind: 'user',
+        ref_id: 'user-1',
+        display_name: 'User One',
+        handle: null,
+        avatar: null,
+        color: null,
+        status: 'active',
+        listed: 1,
+        created_at: now,
+        updated_at: now,
+      })
+      .execute();
   });
 
   test('double decide converges once', async () => {
@@ -48,24 +72,37 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
       approvalId: id,
       decision: 'approve',
       surface: 'web',
+      decidedByActorId: 'actor-1',
     });
     const second = await store.decide(orgId, {
       approvalId: id,
       decision: 'deny',
       surface: 'telegram',
+      decidedByActorId: 'actor-1',
     });
     expect(first).toEqual({ winner: true, status: 'approved' });
     expect(second).toEqual({ winner: false, status: 'approved' });
     const row = await store.get(orgId, id);
     expect(row?.status).toBe('approved');
+    expect(row?.decidedByActorId).toBe('actor-1');
     expect(row?.decisionSeq).toBe(1);
   });
 
   test('two concurrent resolvers produce exactly one winner', async () => {
     const { id } = await store.request(orgId, input());
     const results = await Promise.all([
-      store.decide(orgId, { approvalId: id, decision: 'approve', surface: 'web' }),
-      store.decide(orgId, { approvalId: id, decision: 'deny', surface: 'telegram' }),
+      store.decide(orgId, {
+        approvalId: id,
+        decision: 'approve',
+        surface: 'web',
+        decidedByActorId: 'actor-1',
+      }),
+      store.decide(orgId, {
+        approvalId: id,
+        decision: 'deny',
+        surface: 'telegram',
+        decidedByActorId: 'actor-1',
+      }),
     ]);
     expect(results.filter((result) => result.winner)).toHaveLength(1);
     const row = await store.get(orgId, id);
@@ -86,6 +123,7 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
         approvalId: crypto.randomUUID(),
         decision: 'approve',
         surface: 'web',
+        decidedByActorId: 'actor-1',
       }),
     ).rejects.toThrow(ApprovalNotFoundException);
   });
@@ -122,11 +160,17 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
   test('winner decision stores note and override; seq counts only winners', async () => {
     const runId = crypto.randomUUID();
     const { id } = await store.request(orgId, input({ runId, interruptId: 'perm/1/0' }));
-    await store.decide(orgId, { approvalId: id, decision: 'deny', surface: 'web' });
+    await store.decide(orgId, {
+      approvalId: id,
+      decision: 'deny',
+      surface: 'web',
+      decidedByActorId: 'actor-1',
+    });
     const decided = await store.decide(orgId, {
       approvalId: id,
       decision: 'approve',
       surface: 'web',
+      decidedByActorId: 'actor-1',
       note: 'ok',
     });
     expect(decided.winner).toBe(false);
@@ -135,11 +179,34 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
       approvalId: winner.id,
       decision: 'approve',
       surface: 'web',
+      decidedByActorId: 'actor-1',
       note: 'go',
     });
     const row = await store.get(orgId, winner.id);
     expect(row?.decisionSeq).toBe(1);
     expect(row?.context).toMatchObject({ note: 'go', override: { ops: ['fs.write'] } });
+  });
+
+  test('budget and file context survive the store and the public mapper', async () => {
+    const budget = { kind: 'steps' as const, limit: 40, used: 40, defaultExtend: 10 };
+    const file = {
+      host: 'host-1',
+      canonicalPath: '/w/keep.ts',
+      requestedPath: 'keep.ts',
+      action: 'edit' as const,
+      runtime: 'host' as const,
+    };
+    const { id } = await store.request(
+      orgId,
+      input({ kind: 'spend', context: { source: 'budget', budget, file } }),
+    );
+    const row = await store.get(orgId, id);
+    if (row === null) {
+      throw new Error('approval missing after request');
+    }
+    const publicRow = ApprovalPublicSchema.parse(toApprovalPublic(row));
+    expect(publicRow.context.budget).toEqual(budget);
+    expect(publicRow.context.file).toEqual(file);
   });
 
   test('getByRunInterrupt returns pending row for matching run and interruptId', async () => {
@@ -160,7 +227,12 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
   test('getByRunInterrupt returns null when approval is not pending', async () => {
     const runId = crypto.randomUUID();
     const { id } = await store.request(orgId, input({ runId, interruptId: 'perm/1/0' }));
-    await store.decide(orgId, { approvalId: id, decision: 'deny', surface: 'web' });
+    await store.decide(orgId, {
+      approvalId: id,
+      decision: 'deny',
+      surface: 'web',
+      decidedByActorId: 'actor-1',
+    });
     const found = await store.getByRunInterrupt(orgId, runId, 'perm/1/0');
     expect(found).toBeNull();
   });
@@ -168,17 +240,29 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
   test('markRunCancelled closes only pending rows of the run', async () => {
     const runId = crypto.randomUUID();
     const decided = await store.request(orgId, input({ runId, interruptId: 'perm/1/0' }));
-    await store.decide(orgId, { approvalId: decided.id, decision: 'approve', surface: 'web' });
+    await store.decide(orgId, {
+      approvalId: decided.id,
+      decision: 'approve',
+      surface: 'web',
+      decidedByActorId: 'actor-1',
+    });
     const pending = await store.request(orgId, input({ runId, interruptId: 'perm/2/0' }));
     const cancelled = await store.markRunCancelled(orgId, runId);
     expect(cancelled.map((row) => row.id)).toEqual([pending.id]);
     expect((await store.get(orgId, pending.id))?.status).toBe('cancelled');
+    expect((await store.get(orgId, pending.id))?.decidedBy).toBe('system');
+    expect((await store.get(orgId, pending.id))?.decidedByActorId).toBeNull();
     expect((await store.get(orgId, decided.id))?.status).toBe('approved');
   });
 
   test('listResumable and markResumeApplied follow the decided state', async () => {
     const { id } = await store.request(orgId, input());
-    await store.decide(orgId, { approvalId: id, decision: 'approve', surface: 'web' });
+    await store.decide(orgId, {
+      approvalId: id,
+      decision: 'approve',
+      surface: 'web',
+      decidedByActorId: 'actor-1',
+    });
     const future = new Date(Date.now() + 60_000).toISOString();
     const resumable = await store.listResumable(orgId, future, 10);
     expect(resumable.map((row) => row.id)).toEqual([id]);
@@ -203,11 +287,17 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
       orgId,
       input({ runId: resumeCancelledRunId, interruptId: 'perm/3/0' }),
     );
-    await store.decide(orgId, { approvalId: applied.id, decision: 'approve', surface: 'web' });
+    await store.decide(orgId, {
+      approvalId: applied.id,
+      decision: 'approve',
+      surface: 'web',
+      decidedByActorId: 'actor-1',
+    });
     await store.decide(orgId, {
       approvalId: resumeCancelled.id,
       decision: 'approve',
       surface: 'web',
+      decidedByActorId: 'actor-1',
     });
 
     const started = deferred();

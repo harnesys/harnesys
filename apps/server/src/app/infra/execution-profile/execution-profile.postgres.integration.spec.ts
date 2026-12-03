@@ -185,7 +185,11 @@ describePostgres('ExecutionProfileAdapter on Postgres', () => {
         conditions: '[]',
         guards: '[]',
         actions: JSON.stringify([
-          { type: 'assign_agent', agentId: 'usage-agent', executionProfileId: profile.id },
+          {
+            type: 'assign',
+            target: { kind: 'actor', actorId: 'usage-actor' },
+            executionProfileId: profile.id,
+          },
         ]),
         position: 0,
         enabled: 1,

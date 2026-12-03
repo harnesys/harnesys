@@ -184,11 +184,12 @@ export {
   HttpFetchResultSchema,
   type InboundAttachment,
   InboundAttachmentSchema,
+  type InboundMessage,
   InboundMessageSchema,
+  type InboundMessageSender,
   type LogLevel,
   LogLevelSchema,
   LogWriteParamsSchema,
-  type MessageFormat,
   type RouteHandleResult,
   RouteHandleResultSchema,
   type RouteRequest,
@@ -205,11 +206,16 @@ export {
   SourceStatResultSchema,
   SourceUploadParamsSchema,
   SourceUploadResultSchema,
-  type TransportAttachment,
   type TransportBindingSummary,
   TransportBindingSummarySchema,
-  type TransportMessage,
-  TransportMessageSchema,
   TriggerFireOutcomeSchema,
 } from './protocol/shared.ts';
+export {
+  type MessageFormat,
+  type TransportAttachment,
+  type TransportMessage,
+  TransportMessageSchema,
+  type TransportSender,
+  TransportSenderSchema,
+} from './protocol/transport.ts';
 export { type AddonRuntime, type AddonRuntimeOptions, createAddonRuntime } from './runtime.ts';

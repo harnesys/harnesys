@@ -57,7 +57,7 @@ for (const [dialect, makeHarness, tracksOrgs] of suites) {
         statusKey: 'todo',
         priority: 2,
         type: 'feature',
-        assigneeAgentId: null,
+        createdByActorId: null,
         labels: [label.id],
         parentIssueId: null,
         dueDate: null,
@@ -134,7 +134,9 @@ for (const [dialect, makeHarness, tracksOrgs] of suites) {
         trigger: { type: 'status_entered', statusKey: 'doing' },
         conditions: [],
         guards: [],
-        actions: [{ type: 'notify_owner', text: 'moved' }],
+        actions: [
+          { type: 'notify', targets: [{ targetKind: 'org-role', role: 'owner' }], text: 'moved' },
+        ],
         position: 0,
         enabled: true,
       });
@@ -198,7 +200,7 @@ for (const [dialect, makeHarness, tracksOrgs] of suites) {
         statusKey: 'todo',
         priority: 3 as const,
         type: 'task' as const,
-        assigneeAgentId: null,
+        createdByActorId: null,
         labels: [],
         parentIssueId: null,
         dueDate: null,

@@ -88,6 +88,13 @@ function issueRecord(patch: Partial<IssueRecord> = {}): IssueRecord {
     priority: 3,
     type: 'task',
     assigneeAgentId: null,
+    assigneeActorId: null,
+    assignee: null,
+    assignedByActorId: null,
+    assignedBy: null,
+    assignedAt: null,
+    createdByActorId: null,
+    createdBy: null,
     labels: [],
     parentIssueId: null,
     dueDate: null,
@@ -139,6 +146,8 @@ describe('IssueEventsBridge', () => {
         statusKey: 'in_progress',
         priority: 3,
         assigneeAgentId: null,
+        assigneeActorId: null,
+        assigneeKind: 'none',
         labels: [],
         closedAt: null,
         updatedAt: '2026-01-02T00:00:00.000Z',
@@ -147,6 +156,31 @@ describe('IssueEventsBridge', () => {
       comment: null,
     });
     assertMatchesCatalog('platform:issues:changed', call.payload);
+  });
+
+  test('keeps the derived assigneeAgentId and adds actor and kind', () => {
+    const { events, bus } = harness();
+    events.emit(ORG, {
+      type: 'issue',
+      issue: issueRecord({
+        assigneeAgentId: 'agent-1',
+        assigneeActorId: 'actor-1',
+        assignee: {
+          id: 'actor-1',
+          kind: 'agent',
+          displayName: 'Coder',
+          handle: null,
+          avatar: null,
+          color: null,
+          status: 'active',
+        },
+      }),
+    });
+    const issue = (bus.last().payload as { issue: Record<string, unknown> }).issue;
+    expect(issue.assigneeAgentId).toBe('agent-1');
+    expect(issue.assigneeActorId).toBe('actor-1');
+    expect(issue.assigneeKind).toBe('agent');
+    assertMatchesCatalog('platform:issues:changed', bus.last().payload);
   });
 
   test('declared change kinds pass through unchanged', () => {

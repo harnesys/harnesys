@@ -29,6 +29,7 @@ const CAPABILITIES: Record<string, PackCapability> = {
   plan: runtime.planCapability,
   threads: runtime.threadsCapability,
   issues: runtime.issuesCapability,
+  directory: runtime.directoryCapability,
   signals: runtime.signalsCapability,
   manager: runtime.managerCapability,
   dashboards: runtime.dashboardsCapability,

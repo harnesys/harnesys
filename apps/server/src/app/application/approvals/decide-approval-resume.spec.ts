@@ -4,6 +4,7 @@ import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts'
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
+import { APPROVAL_TEST_ACTING, StubApprovalAuthority } from './approval-authority.fakes.ts';
 import {
   MemoryApprovalEvents,
   MemoryPermissionRules,
@@ -132,7 +133,9 @@ function pendingRow(): ApprovalRecord {
     options: ['approve', 'approve_once', 'deny'],
     context: { source: 'permission' },
     status: 'pending',
+    targetActorId: 'actor-1',
     decidedBy: null,
+    decidedByActorId: null,
     decidedAt: null,
     decisionSeq: 0,
     resumeState: 'pending',
@@ -150,6 +153,7 @@ function build(row: ApprovalRecord): Built {
   const useCase = new DecideApprovalUseCase(
     new RowStoreStub(row),
     new MemoryApprovalEvents(),
+    new StubApprovalAuthority(),
     new MemoryPermissionRules(),
     executor,
     new StubEventClaims(),
@@ -175,6 +179,7 @@ function buildRemote(row: ApprovalRecord): {
   const useCase = new DecideApprovalUseCase(
     new RowStoreStub(row),
     new MemoryApprovalEvents(),
+    new StubApprovalAuthority(),
     new MemoryPermissionRules(),
     new RecordingExecutor(),
     new LiveClaims(),
@@ -197,6 +202,7 @@ describe('DecideApprovalUseCase resume', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: { decision: 'approve', surface: 'web' },
     });
 
@@ -212,6 +218,7 @@ describe('DecideApprovalUseCase resume', () => {
     const result = await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: { decision: 'deny', surface: 'web', note: 'wrong file' },
     });
     expect(result.winner).toBe(true);
@@ -224,6 +231,7 @@ describe('DecideApprovalUseCase resume', () => {
     await useCase.execute({
       orgId: 'org-1',
       approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
       body: { decision: 'deny', surface: 'web' },
     });
     expect(executor.rejected).toEqual(['int-1']);

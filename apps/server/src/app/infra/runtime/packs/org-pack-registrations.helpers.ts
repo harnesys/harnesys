@@ -174,7 +174,7 @@ function semanticRegistration(ctx: WireOrgPackContext) {
 }
 
 export function threadsRegistration(ctx: WireOrgPackContext) {
-  if (!ctx.deps.threads || !ctx.deps.threadAgents) {
+  if (!ctx.deps.threads || !ctx.deps.threadMembers || !ctx.deps.actors) {
     return undefined;
   }
   const persistence = ctx.deps.persistence;
@@ -182,7 +182,8 @@ export function threadsRegistration(ctx: WireOrgPackContext) {
     ports: {
       threads: new OrgThreadsPort({
         threads: ctx.deps.threads,
-        threadAgents: ctx.deps.threadAgents,
+        threadMembers: ctx.deps.threadMembers,
+        actors: ctx.deps.actors,
         agents: ctx.deps.agents,
         ...(ctx.deps.events ? { events: ctx.deps.events } : {}),
         ...(persistence ? { episodic: new OrgEpisodicPort(persistence) } : {}),

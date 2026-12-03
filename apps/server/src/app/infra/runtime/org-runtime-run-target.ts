@@ -19,6 +19,7 @@ import { DEFAULT_WORKSPACE_IMAGE, type RunIsolation } from '../../domain/fleet/p
 import { type AwaitGuard, createSelfAwaitGuard } from './await-signal-resolvers.ts';
 import { groupHistoryCoverageOf } from './branch-state-seed.ts';
 import { composeRunSkills } from './compose-run-skills.ts';
+import { createDirectoryTeamCardNote } from './directory-team-card.ts';
 import { groupMembersOf } from './group-members.ts';
 import { describeRunContainer } from './host-facts.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
@@ -139,6 +140,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       permissions: prepared.permissions,
       paths: prepared.paths,
       packs: ctx.packRegistrations,
+      ...directoryNotes(deps, capabilitySet.registry.has('my_inbox')),
       capabilitySet,
       universe,
       skills,
@@ -175,6 +177,22 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     };
     return target;
   };
+}
+
+function directoryNotes(deps: OrgRuntimeDeps, inboxAvailable?: boolean) {
+  return deps.directory === undefined
+    ? {}
+    : {
+        notes: [
+          createDirectoryTeamCardNote({
+            orgId: deps.orgId,
+            directory: deps.directory,
+            ...(deps.inbox === undefined ? {} : { inbox: deps.inbox }),
+            ...(inboxAvailable === undefined ? {} : { inboxAvailable }),
+            agents: deps.agents,
+          }),
+        ],
+      };
 }
 
 async function containerPromptOf(

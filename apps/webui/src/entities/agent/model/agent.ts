@@ -1,4 +1,4 @@
-import type { AgentHook, AgentSourceLevel, WorkspaceRef } from '@harnesys/contracts';
+import type { ActorRef, AgentHook, AgentSourceLevel, WorkspaceRef } from '@harnesys/contracts';
 import type {
   AgentBudget,
   AgentGenerationSettings,
@@ -16,6 +16,7 @@ export interface Agent {
   orgId: string;
   parentId: string | null;
   departmentId: string | null;
+  owner: ActorRef | null;
   name: string;
   modelId: string | null;
   role: string;

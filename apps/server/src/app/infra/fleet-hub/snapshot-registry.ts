@@ -39,6 +39,7 @@ export function agentRecordFromSnapshot(agent: AgentSnapshot): AgentRecord {
     level: agent.level,
     parentId: agent.parentId,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: agent.executionProfileId,
     defaultRunDirectory: agent.defaultRunDirectory,
     defaultWorkspaceRef: agent.defaultWorkspaceRef ?? null,

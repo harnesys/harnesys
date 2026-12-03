@@ -1,10 +1,12 @@
-import type { ThreadKind, ThreadPolicy, WorkspaceRef } from '@harnesys/contracts';
+import type { ThreadKind, ThreadPolicy, ThreadVisibility, WorkspaceRef } from '@harnesys/contracts';
 
 export interface ThreadRecord {
   id: string;
   orgId: string;
   title: string;
   kind: ThreadKind;
+  visibility: ThreadVisibility;
+  dmKey: string | null;
   autoReplyAgentId: string | null;
   policy: ThreadPolicy;
   lastThreadSeq: number;
@@ -19,23 +21,36 @@ export interface ThreadRecord {
   workspaceRef: WorkspaceRef | null;
   createdAt: string;
   updatedAt: string;
-  lastReadAt: string;
 }
 
 export type ThreadInsert = Omit<
   ThreadRecord,
-  'autoReplyAgentId' | 'policy' | 'lastThreadSeq' | 'conversationCount' | 'workspaceRef'
+  | 'autoReplyAgentId'
+  | 'policy'
+  | 'lastThreadSeq'
+  | 'conversationCount'
+  | 'workspaceRef'
+  | 'visibility'
+  | 'dmKey'
 > &
   Partial<
     Pick<
       ThreadRecord,
-      'autoReplyAgentId' | 'policy' | 'lastThreadSeq' | 'conversationCount' | 'workspaceRef'
+      | 'autoReplyAgentId'
+      | 'policy'
+      | 'lastThreadSeq'
+      | 'conversationCount'
+      | 'workspaceRef'
+      | 'visibility'
+      | 'dmKey'
     >
   >;
 
 export function toThreadRecord(rec: ThreadInsert): ThreadRecord {
   return {
     ...rec,
+    visibility: rec.visibility ?? 'org',
+    dmKey: rec.dmKey ?? null,
     autoReplyAgentId: rec.autoReplyAgentId ?? null,
     policy: rec.policy ?? { version: 1 },
     lastThreadSeq: rec.lastThreadSeq ?? 0,
@@ -46,6 +61,51 @@ export function toThreadRecord(rec: ThreadInsert): ThreadRecord {
 
 export function isMultiAgentThreadKind(kind: ThreadKind): boolean {
   return kind === 'group';
+}
+
+export type ThreadMemberRole = 'owner' | 'member';
+
+export interface ThreadMemberRecord {
+  orgId: string;
+  threadId: string;
+  actorId: string;
+  role: ThreadMemberRole;
+  joinedAt: string;
+}
+
+export interface ThreadMemberInsert extends ThreadMemberRecord {}
+
+export interface ThreadReadStateRecord {
+  orgId: string;
+  threadId: string;
+  actorId: string;
+  lastSeenAt: string;
+  mutedAt: string | null;
+}
+
+export function dmKeyOf(actorIds: readonly string[]): string {
+  const sorted = [...actorIds].sort((left, right) => left.localeCompare(right));
+  return sorted.join(':');
+}
+
+export function isThreadUnreadForActor(input: {
+  threadUpdatedAt: string;
+  threadCreatedAt: string;
+  actorCreatedAt: string | null;
+  lastSeenAt: string | null;
+  mutedAt: string | null;
+}): boolean {
+  if (input.mutedAt !== null) {
+    return false;
+  }
+  const baseline =
+    input.lastSeenAt ??
+    maxTimestamp(input.threadCreatedAt, input.actorCreatedAt ?? input.threadCreatedAt);
+  return input.threadUpdatedAt > baseline;
+}
+
+function maxTimestamp(left: string, right: string): string {
+  return left > right ? left : right;
 }
 
 export type ThreadActiveRunStatus = 'queued' | 'running' | 'needs_input' | 'waiting';
@@ -63,6 +123,7 @@ export interface ThreadActiveRun {
 export type ThreadPatch = Partial<{
   title: string;
   kind: ThreadKind;
+  visibility: ThreadVisibility;
   autoReplyAgentId: string | null;
   policy: ThreadPolicy;
   metadata: Record<string, unknown>;
@@ -70,7 +131,6 @@ export type ThreadPatch = Partial<{
   runProfileId: string | null;
   runDirectory: string | null;
   workspaceRef: WorkspaceRef | null;
-  lastReadAt: string;
 }>;
 
 export interface ThreadAgentRecord {

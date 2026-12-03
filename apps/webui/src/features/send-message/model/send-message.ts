@@ -16,6 +16,7 @@ export interface SendMessageOptions {
   attachments?: ThreadAttachment[];
   mode?: string;
   skills?: string[];
+  mentionedActorIds?: string[];
   onFailure?: () => void;
 }
 interface RunConflictBody {
@@ -24,7 +25,17 @@ interface RunConflictBody {
   pendingAskId?: string;
 }
 export async function sendMessage(options: SendMessageOptions) {
-  const { threadId, content, quote, effort, attachments, mode, skills, onFailure } = options;
+  const {
+    threadId,
+    content,
+    quote,
+    effort,
+    attachments,
+    mode,
+    skills,
+    mentionedActorIds,
+    onFailure,
+  } = options;
   const trimmed = content.trim();
   if (!trimmed && !attachments?.length) {
     return;
@@ -56,6 +67,7 @@ export async function sendMessage(options: SendMessageOptions) {
       mode,
       skills,
       clientEventId,
+      mentionedActorIds,
       ...(binding ? { workspaceRef: binding.workspaceRef } : {}),
     });
     if (accepted.status === 'stored') {

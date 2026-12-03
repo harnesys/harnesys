@@ -1,10 +1,11 @@
-import type { ThreadKind } from '@harnesys/contracts';
+import type { ThreadKind, ThreadVisibility } from '@harnesys/contracts';
 import type { ThreadPatch } from '../../domain/thread/thread.ts';
 import { projectLegacyRunDirectory, type SourceRoot } from './legacy-workspace-ref.ts';
 
 export interface ThreadPatchUpdates {
   title?: string;
   kind?: ThreadKind;
+  visibility?: ThreadVisibility;
   auto_reply_agent_id?: string | null;
   policy?: string;
   metadata?: string;
@@ -12,7 +13,6 @@ export interface ThreadPatchUpdates {
   run_profile_id?: string | null;
   run_directory?: string | null;
   workspace_ref?: string | null;
-  last_read_at?: string;
   updated_at: string;
 }
 
@@ -26,6 +26,9 @@ export function threadPatchUpdates(
   }
   if (patch.kind !== undefined) {
     updates.kind = patch.kind;
+  }
+  if (patch.visibility !== undefined) {
+    updates.visibility = patch.visibility;
   }
   if (patch.autoReplyAgentId !== undefined) {
     updates.auto_reply_agent_id = patch.autoReplyAgentId;
@@ -50,9 +53,6 @@ export function threadPatchUpdates(
     }
   } else if (patch.runDirectory !== undefined) {
     updates.run_directory = patch.runDirectory;
-  }
-  if (patch.lastReadAt !== undefined) {
-    updates.last_read_at = patch.lastReadAt;
   }
   return updates;
 }

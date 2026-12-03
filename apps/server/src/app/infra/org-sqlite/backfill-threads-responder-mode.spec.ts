@@ -19,10 +19,10 @@ describe('backfillThreadsResponderMode', () => {
   test('marks legacy rows auto and keeps explicit values untouched', () => {
     const sqlite = open();
     sqlite.exec(
-      `insert into threads (id, org_id, title, kind, policy, created_at, updated_at, last_read_at)
-       values ('g1', 'o', 'Legacy group', 'group', '{"version":2}', '2026-01-01', '2026-01-01', '2026-01-01'),
-              ('g2', 'o', 'Explicit group', 'group', '{"version":2,"responderMode":"mention"}', '2026-01-01', '2026-01-01', '2026-01-01'),
-              ('c1', 'o', 'Chat', 'chat', '{"version":1}', '2026-01-01', '2026-01-01', '2026-01-01')`,
+      `insert into threads (id, org_id, title, kind, policy, created_at, updated_at)
+       values ('g1', 'o', 'Legacy group', 'group', '{"version":2}', '2026-01-01', '2026-01-01'),
+              ('g2', 'o', 'Explicit group', 'group', '{"version":2,"responderMode":"mention"}', '2026-01-01', '2026-01-01'),
+              ('c1', 'o', 'Chat', 'chat', '{"version":1}', '2026-01-01', '2026-01-01')`,
     );
     backfillThreadsResponderMode((sql) => sqlite.exec(sql));
     expect(policyOf(sqlite, 'g1').responderMode).toBe('auto');

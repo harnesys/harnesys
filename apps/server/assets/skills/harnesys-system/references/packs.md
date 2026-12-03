@@ -1,6 +1,6 @@
 # Capability Packs — canonical inventory
 
-The pack set and every tool below are taken from the pack definitions in `packages/harnesys/src/packs/*` (each `definePack` carries `meta.tools` and a `specSchema`) and from the host pack list in `apps/server/src/app/domain/runtime/org-pack-list.ts`. There are **21 host packs**; the host additionally injects `load_skill` and `load_tools`, which belong to no pack.
+The pack set and every tool below are taken from the pack definitions in `packages/harnesys/src/packs/*` (each `definePack` carries `meta.tools` and a `specSchema`) and from the host pack list in `apps/server/src/app/domain/runtime/org-pack-list.ts`. There are **22 host packs**; the host additionally injects `load_skill` and `load_tools`, which belong to no pack.
 
 A run only sees the subset granted by the agent's `packs` map. This file describes what each pack contains in general; the agent's own Tools section is authoritative for that agent.
 
@@ -19,7 +19,7 @@ A run only sees the subset granted by the agent's `packs` map. This file describ
 - Tool-name aliases are accepted in `disabledTools` and mode lists: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch` (`packages/harnesys/src/application/tool-aliases.ts`). Claude-Code-only names (`TodoWrite`, `WebSearch`, `Task`, …) have no analog and are ignored.
 - Unknown pack names are accepted at save time, then produce no tools and a `[capabilities] pack "x" is not registered by the host` warning at run start.
 - `packs.agents` is rejected for subagents (`packs.agents is forbidden for subagents (nesting ban)`).
-- Add-on packs are registered dynamically as `<addonId>.<packName>` and their tools are exposed as `<packName>_<toolName>`; they are not part of the 21 host packs.
+- Add-on packs are registered dynamically as `<addonId>.<packName>` and their tools are exposed as `<packName>_<toolName>`; they are not part of the 22 host packs.
 
 ## Exposure: direct, deferred, `load_tools`
 
@@ -39,8 +39,9 @@ No settings. No permission gate. Always required for a functioning agent.
 | `ask_user` | Ask the human a question and park the run until the reply. |
 | `map` | Queue a fan-out over a JSON array (max 32) for the graph `control:map` node; per-item template with `$item`/`$index`. A worker is a text-only model call: it sees only its item text plus the shared `instruction` — no thread history, no fan-out goal, no tools (a tool call fails that item). Items must be self-contained tasks; shared goal/context belongs in `instruction`. |
 | `wait` | Park the run on a timer (1 ms–7 d) or a signal (`signal: 'issue:<id>'`); optional `timeoutMs` bounds a signal wait (default 30 min). Never for a spawned child — its settle report is a steering message, and a parked run holds it until the wait resolves. Top-level runs only — sandboxed delegates have no `wait`. A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
+| `my_inbox` | Read the acting agent's personal notifications (`action: 'list'` marks the returned rows delivered) and acknowledge handled ids from a previous list (`action: 'acknowledge'` marks them read). Org notices are shared and never acknowledged here. |
 
-`core` also adds the `core-tools` tail note explaining when to use `map`, `wait`, `ask_user`.
+`core` also adds the `core-tools` tail note explaining when to use `map`, `wait`, `ask_user`, `my_inbox`.
 
 ### files — project files
 Settings: `root` (string), `blocklist` (string[]). Gates: `fs.read` for reads, `fs.write` for writes.
@@ -150,7 +151,7 @@ No settings. No permission gate. Manages trigger instances of every installed ad
 | `automation_kind_list` | List installed trigger kinds with `configFields`, `connection`, `limits` and `actions`; optional `addonId` filter. |
 | `automation_list` | List instances with addonId, kind, label, enabled, config and target. |
 | `automation_get` | Read one instance including the full target and pre/post scripts. |
-| `automation_create` | Create an instance for any kind; threadId/agentId default to the caller; config must satisfy the kind's fields. Omit `addonId`/`kind` to create a platform event subscription instead: `config { events: "comma-separated glob patterns over the catalog, e.g. platform:issues:*, harnesys.scheduler:schedules:missed", filters? }`, target = thread or notify (`channel` + `recipient`, mutually exclusive with `threadId`/`agentId`; `inbox`/`telegram`/`email`/`webhook`, scripts rejected). A pattern matching no catalog event is refused (422, nearest names). |
+| `automation_create` | Create an instance for any kind; threadId/agentId default to the caller; config must satisfy the kind's fields. Omit `addonId`/`kind` to create a platform event subscription instead: `config { events: "comma-separated glob patterns over the catalog, e.g. platform:issues:*, harnesys.scheduler:schedules:missed", filters? }`, target = thread or notify (`channel` + `recipient`, mutually exclusive with `threadId`/`agentId`; `inbox`/`telegram`/`email`/`webhook`, scripts rejected). The inbox recipient is `{}` (org notice), `{actorId}`, `{departmentId, targetKind: "department-lead"\|"department-members"}`, or `{targetKind: "org-role", role: "owner"\|"admin"}`; targets resolve at save and at fire, and an unresolved target fails with the fix named. A pattern matching no catalog event is refused (422, nearest names). |
 | `automation_update` | Patch label/config/instructions/enabled or target fields; target fields merge into the stored target, so `scripts` alone updates only scripts. The target agent must already be a member of the target thread (personal threads hold one agent). |
 | `automation_action` | Invoke a kind-declared action (`status`, `test`, `deliveries`, `rotate_secret`, ...) with input validated against the action `inputSchema`. |
 | `automation_set_enabled` | Pause or resume an instance. |
@@ -204,27 +205,41 @@ Bulk writes take a batch field instead of repeated single calls: `issue_create` 
 
 | Tool | Does |
 |---|---|
-| `issue_board_list` | List boards with statuses and automation rules. |
+| `issue_board_list` | List boards with statuses, owning unit (`departmentId`) and automation rules. |
 | `source_list` | List sources an issue can bind to (git or folder). |
 | `board_create` | Create a board from a template (`dev`, `simple`, `crm`, `blank`). |
 | `board_update` | Edit name/description/color/icon. |
 | `board_rule_save` | Create or update a rule (trigger → conditions → actions). |
 | `board_rule_delete` | Delete a rule; requires `confirm=true`. |
 | `board_delete` | Delete a board and all its issues; requires `confirm=true`. |
-| `issue_create` | Create an issue in the entry status unless `statusKey` is given; entry rules fire; open blockers suppress firing and the result carries `fireSuppressed`. |
-| `issue_move` | Move to any status; optional assignee override and comment; open blockers suppress firing and the result carries `fireSuppressed`. |
-| `issue_update` | Edit fields, labels, assignee (`unassign`), due date (`clear`), or board. |
+| `issue_create` | Create an issue in the entry status unless `statusKey` is given; assign `assigneeActorId` (canonical) or the deprecated `assigneeAgentId` agent alias; entry rules fire; open blockers suppress agent firing and the result carries `fireSuppressed`. |
+| `issue_move` | Move to any status; optional `assigneeActorId` (or deprecated `assigneeAgentId`) override and comment; open blockers suppress agent firing and the result carries `fireSuppressed`. |
+| `issue_update` | Edit fields, labels, assignee (`assigneeActorId`; `unassign` clears; `assigneeAgentId` is a deprecated alias), due date (`clear`), or board. |
+| `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit. |
+| `issue_escalate` | Preview the applicable escalation policy, anchor, next step and resolved targets; fires only with `confirm=true` (`fire=true` without it is refused); a no-pending-step result names the reason and offers reassignment. |
 | `issue_archive` | Archive issues to hide them from the board (`archived=false` restores); batch via `issueIds`. Archived issues stay readable with `issue_get` or `issue_list includeArchived=true`. |
 | `issue_nudge` | Re-fire the assignee on an issue in a started status; refuses a card blocked by a rule guard (use `issue_redispatch` to force). |
 | `issue_redispatch` | Force a fresh dispatch attempt on a started-status issue (clears `blockedReason`/`retryAt`); optional `agentId` override; fails while an execution is active. |
-| `issue_get` | Full issue view: comments, subtasks, dependencies, attachments, board rules. |
-| `issue_list` | Filter by board/status/assignee/label/priority/type; archived issues are hidden unless `includeArchived=true`. |
+| `issue_get` | Full issue view: comments, subtasks, dependencies, attachments, board rules; `assignee` is `{id, kind, displayName}` and `dispatch` is explicit. |
+| `issue_list` | Filter by board/status/`assigneeActorId`/`assigneeKind`/label/priority/type; `assigneeAgentId` is a deprecated alias; archived issues are hidden unless `includeArchived=true`. |
 | `issue_comment` | Add a comment as this agent. |
 | `issue_dependency` | Add or remove a `blocks`/`relates`/`duplicate` dependency. |
 | `issue_attachment_add` | Attach a source file reference (`sourceId` + path). |
 | `label_list` | List dispatch labels. |
 | `label_create` | Create a dispatch label. |
 | `label_delete` | Delete a label; requires `confirm=true`. |
+
+### directory — organization structure and people
+Opt-in, read-only. No settings. No permission gate beyond the pack grant; writes stay in the structure use cases, which require `member.manage`. It is not on by default: add `directory: true` to the agent's `packs` map; an existing agent without that entry does not gain these tools. Adds a `team` tail note at run start.
+
+| Tool | Does |
+|---|---|
+| `org_directory` | Read people, agents and units. `query` matches actor display name, handle or unit name; `kind` filters people/agents; `departmentId` limits actors and units to that unit subtree; `includeDelegates` adds helper agents created by other agents (hidden by default). Returns at most 100 actors and 200 units and sets `truncated`; narrow with `query` or `departmentId`. Actor rows carry `units` (`id`, `name`, `role`, `isPrimary`), `status`, `owner` (agents only) and `openAssignments` — the live count of open issues assigned to that actor (people and agents), `0` when none, `null` only when assignment counting is unavailable. Unit rows carry `lead` and `memberCount`. |
+| `org_unit_get` | Read one unit by `departmentId`: unit fields, `lead`, `members` with role and primary flag, and `parentChain` (immediate parent first, up to the root). Delegates are excluded from members; a missing, departed or inactive lead returns an actionable `warning`. No escalation summary in this tool yet. |
+
+Both tools are read-only and return `{ error }` rather than throwing into the run. An unknown unit names the id and tells the caller to run `org_directory` and retry with a valid `departmentId`.
+
+The team card is one compact `<team>` note at run start: `You are <name>, an agent in unit <unit> (lead: ...)`, up to 12 teammates, and the immediate parent unit. Delegates are excluded. With no unit, the note says `independent agent` and names the owner, says `no owner configured`, or reports that the owner departed; a missing actor produces an explicit unavailable note instead of an empty block. When `my_inbox` is granted (the `core` pack is on and the tool is not disabled), the note ends with `Open inbox: N (X assignments, Y mentions).`; otherwise it has no inbox line. Fleet/worker runs receive the same tools and note through `WorkExecutorDeps`; directory data is read locally, with no relay call.
 
 ### signals — free-form wake keys
 No settings. No permission gate. Adds the `signals-usage` tail note.

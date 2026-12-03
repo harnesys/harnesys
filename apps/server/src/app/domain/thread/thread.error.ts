@@ -17,6 +17,40 @@ export class ThreadValidationException extends ValidationException {
   }
 }
 
+export class ThreadForbidden extends DomainException {
+  constructor(threadId: string) {
+    super(
+      'THREAD_FORBIDDEN',
+      `Thread ${threadId} is private; ask an owner to add you before opening it`,
+      { threadId },
+      403,
+    );
+  }
+}
+
+export class ThreadKindImmutable extends DomainException {
+  constructor(message: string) {
+    super('THREAD_KIND_IMMUTABLE', message, undefined, 409);
+  }
+}
+
+export class ThreadMemberInvalid extends DomainException {
+  constructor(message: string, details?: unknown) {
+    super('THREAD_MEMBER_INVALID', message, details, 422);
+  }
+}
+
+export class MentionTargetNotMember extends DomainException {
+  constructor(actorId: string) {
+    super(
+      'MENTION_TARGET_NOT_MEMBER',
+      `Mention target ${actorId} is not a member of this thread`,
+      { actorId },
+      422,
+    );
+  }
+}
+
 export class ThreadInvariantException extends DomainException {
   constructor(message: string, details?: unknown) {
     super('THREAD_INVARIANT_VIOLATION', message, details);

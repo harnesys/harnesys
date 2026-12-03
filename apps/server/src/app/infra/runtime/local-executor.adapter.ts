@@ -8,9 +8,11 @@ import type {
   SessionHandle,
   TruncateThreadResult,
 } from 'harnesys';
-import { AutomationAdminPort } from 'harnesys';
+import { AutomationAdminPort, InboxToolPort } from 'harnesys';
 import { RunTriggerScriptsUseCase } from '../../application/addons/triggers/run-trigger-scripts.use-case.ts';
+import { ApprovalRequestService } from '../../application/approvals/approval-request.service.ts';
 import { RecordBrowserLoginResultUseCase } from '../../application/browser-login/record-browser-login-result.use-case.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HookRunStorePort } from '../../domain/agent/hook-run-store.port.ts';
@@ -65,8 +67,8 @@ import {
   type ThreadQueueDrainResult,
 } from '../../domain/thread/local-executor.port.ts';
 import { RunNotFoundException } from '../../domain/thread/thread.error.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
@@ -87,6 +89,7 @@ import {
   snapshotRuntime,
   storeRuntime,
 } from './org-runtime-cache.ts';
+import { OrgDirectoryPort } from './packs/org-directory.port.ts';
 import { packToolsDeps } from './packs/pack-tools-deps.ts';
 import { countWaitingTimersOf } from './waiting-timers.count.ts';
 
@@ -99,9 +102,11 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     private readonly transactions: OrgTransactionPort,
     private readonly persistence: PersistenceProvider,
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
+    private readonly threadMembers: ThreadMemberRepositoryPort,
     private readonly participants: ThreadParticipantRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly agents: AgentRegistryPort,
+    private readonly directory: OrgDirectoryPort,
     private readonly modes: ModePresetRegistryPort,
     private readonly sources: SourceRegistryPort,
     private readonly sourceLocation: SourceLocationPort,
@@ -115,6 +120,8 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     private readonly sourceSkills: SourceSkillsPort,
     private readonly orgSettings: OrgSettingsPort,
     private readonly approvals: ApprovalStorePort,
+    private readonly approvalRequests: ApprovalRequestService,
+    private readonly inbox: InboxToolPort,
     private readonly approvalEvents: ApprovalEventsPort,
     private readonly permissionRules: PermissionRuleStorePort,
     private readonly planEvents: PlanEventsPort,
@@ -197,9 +204,12 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       containers: this.containers,
       nodes: this.nodes,
       threads: this.threads,
-      threadAgents: this.threadAgents,
+      threadMembers: this.threadMembers,
       participants: this.participants,
+      actors: this.actors,
       agents: this.agents,
+      directory: this.directory,
+      inbox: this.inbox,
       hookRuns: this.hookRuns,
       modes: this.modes,
       sources: this.sources,
@@ -221,6 +231,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       mcpManage: mcp.manage,
       ...(engineSnapshotDeps !== undefined ? { browserEngines: engineSnapshotDeps } : {}),
       approvals: this.approvals,
+      approvalRequests: this.approvalRequests,
       approvalEvents: this.approvalEvents,
       claims: this.claims,
       commands: this.commands,
@@ -284,10 +295,8 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   async drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult> {
     return (await this.ensure(orgId)).drainMessageQueue(threadId);
   }
-
   override listThreadQueue = (orgId: string, threadId: string, limit?: number) =>
     this.ensure(orgId).then((runtime) => runtime.listThreadQueue(threadId, limit));
-
   async cancel(orgId: string, runId: string): Promise<CancelRunResponse> {
     const rt = await this.ensure(orgId);
     const rec = await rt.lifecycle.get(runId);
@@ -307,21 +316,15 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     return rt.retry(runId);
   }
 
-  async truncateThreadFrom(
+  truncateThreadFrom = (
     orgId: string,
     threadId: string,
     threadSeq: number,
-  ): Promise<TruncateThreadResult> {
-    return (await this.ensure(orgId)).truncateThread(threadId, threadSeq);
-  }
+  ): Promise<TruncateThreadResult> =>
+    this.ensure(orgId).then((runtime) => runtime.truncateThread(threadId, threadSeq));
 
-  async removeThreadEvent(
-    orgId: string,
-    threadId: string,
-    threadSeq: number,
-  ): Promise<SessionEvent> {
-    return (await this.ensure(orgId)).removeThreadEvent(threadId, threadSeq);
-  }
+  removeThreadEvent = (orgId: string, threadId: string, threadSeq: number): Promise<SessionEvent> =>
+    this.ensure(orgId).then((runtime) => runtime.removeThreadEvent(threadId, threadSeq));
 
   async tickWaitTimers(orgId: string): Promise<number> {
     const rt = await this.ensure(orgId);
@@ -330,10 +333,8 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
 
   wakeRuns = async (orgId: string, wakeKey: string, agentId?: string): Promise<number> =>
     (await this.ensure(orgId)).wakeRuns(wakeKey, agentId);
-
   countWaitingTimers = async (orgId: string): Promise<number> =>
     countWaitingTimersOf(this.persistence, orgId);
-
   async stream(
     orgId: string,
     runId: string,
@@ -341,7 +342,6 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   ): Promise<AsyncIterable<SessionEvent>> {
     return streamRunEvents((id) => this.ensure(id), orgId, runId, fromSeq);
   }
-
   listMcpServers = async (orgId: string): Promise<McpServerInfo[]> =>
     (await snapshotRuntime(this.runtimes, orgId))?.listMcpServers() ??
     (await this.ensure(orgId)).listMcpServers();

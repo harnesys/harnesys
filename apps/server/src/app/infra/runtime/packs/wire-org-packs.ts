@@ -2,7 +2,9 @@ import type {
   AgentCatalogCreateInput,
   AutomationAdminPort,
   CapabilityScope,
+  DirectoryPort,
   HostEngineEntry,
+  InboxToolPort,
   IssueTrackerPort,
   McpManagePort,
   PackRegistration,
@@ -13,6 +15,7 @@ import type {
 import { createProcessJobRegistry } from 'harnesys';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import { dashboardsToolsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
@@ -36,7 +39,7 @@ import { SourceLocationPort } from '../../../domain/source/source-location.port.
 import { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import { TerminalSessionsPort } from '../../../domain/terminal/terminal-session.port.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
-import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import type { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import { requireHostToolScope } from '../host-tool-scope.ts';
@@ -65,7 +68,8 @@ export interface WireOrgPacksDeps {
   profiles?: ExecutionProfilePort;
   secrets?: SecretStorePort;
   threads?: ThreadRepositoryPort;
-  threadAgents?: ThreadAgentRepositoryPort;
+  threadMembers?: ThreadMemberRepositoryPort;
+  actors?: ActorDirectoryPort;
   executor?: LocalExecutorPort;
   events?: RunEventStore;
   deskEvents?: DeskEventsPort;
@@ -73,6 +77,8 @@ export interface WireOrgPacksDeps {
   automations?: AutomationAdminPort;
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
+  directory?: DirectoryPort;
+  inbox?: InboxToolPort;
   signals?: SignalToolsDeps;
   manager?: OrgManagerDeps;
   knowledge?: OrgKnowledgeDeps;
@@ -104,12 +110,15 @@ export interface WireOrgPacksDeps {
 export interface WireOrgPackFilter {
   persistence?: PersistenceProvider;
   threads?: ThreadRepositoryPort;
-  threadAgents?: ThreadAgentRepositoryPort;
+  threadMembers?: ThreadMemberRepositoryPort;
+  actors?: ActorDirectoryPort;
   automations?: AutomationAdminPort;
   lsp?: LspPort;
   deskEvents?: DeskEventsPort;
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
+  directory?: DirectoryPort;
+  inbox?: InboxToolPort;
   signals?: SignalToolsDeps;
   manager?: OrgManagerDeps;
   knowledge?: OrgKnowledgeDeps;
@@ -140,7 +149,8 @@ export function orgPackInputs(
     persistence: deps.persistence,
     agents: deps.agents,
     threads: deps.threads,
-    threadAgents: deps.threadAgents,
+    threadMembers: deps.threadMembers,
+    actors: deps.actors,
     ...(events !== undefined ? { events } : {}),
     providers: deps.providers,
     models: deps.models,
@@ -185,6 +195,8 @@ function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
     ...(deps.secrets ? { secrets: deps.secrets } : {}),
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
     ...(deps.issues ? { issues: deps.issues } : {}),
+    directory: deps.directory,
+    inbox: deps.inbox,
     ...(deps.manager ? { manager: deps.manager } : {}),
     ...(deps.skills ? { skills: deps.skills } : {}),
     ...(deps.sourcesPack ? { sourcesPack: deps.sourcesPack } : {}),

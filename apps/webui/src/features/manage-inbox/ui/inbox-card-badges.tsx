@@ -1,6 +1,11 @@
 import type { ApprovalStatus } from '@harnesys/contracts';
 import { AlertTriangleIcon, ClockIcon } from 'lucide-react';
-import { statusLabel, statusTone } from '@/entities/approval';
+import {
+  deciderLabel,
+  type InboxApprovalRecord,
+  statusLabel,
+  statusTone,
+} from '@/entities/approval';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { Badge } from '@/shared/ui/badge';
@@ -13,6 +18,27 @@ export function AgeBadge({ createdAt }: { createdAt: string }) {
       <StatusDot tone="wait" />
       {formatDayTime(createdAt, timeZone)}
     </Badge>
+  );
+}
+
+export function ApprovalTargetLine({ approval }: { approval: InboxApprovalRecord }) {
+  if (!approval.target) {
+    return null;
+  }
+  return (
+    <p className="text-muted-foreground text-xs">
+      Target: <span className="text-foreground">{approval.target.displayName}</span>
+    </p>
+  );
+}
+
+export function ApprovalFooter({ approval }: { approval: InboxApprovalRecord }) {
+  const timeZone = useOrgTimeZone();
+  return (
+    <p className="border-t pt-3 text-muted-foreground text-xs">
+      via {deciderLabel(approval)}
+      {approval.decidedAt ? ` · ${formatDayTime(approval.decidedAt, timeZone)}` : ''}
+    </p>
   );
 }
 

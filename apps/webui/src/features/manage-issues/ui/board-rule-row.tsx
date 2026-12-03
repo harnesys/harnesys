@@ -1,4 +1,5 @@
 import type {
+  ActorPublic,
   BoardRule,
   BoardRuleInput,
   BoardStatus,
@@ -8,6 +9,7 @@ import type { IssueLabelRecord } from '@harnesys/studio-shared';
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, TrashIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Agent } from '@/entities/agent';
+import type { Department } from '@/entities/department';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/collapsible';
@@ -15,7 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/shared/ui/switch';
 import { sortedStatuses } from '../model/board-columns';
 import { ruleSummary } from '../model/rule-summary';
-import { ActionAdd, ActionRow } from './board-rule-action-row';
+import { ActionAdd } from './board-rule-action-add';
+import { ActionRow } from './board-rule-action-row';
 import { ConditionAdd, ConditionRow } from './board-rule-condition-row';
 
 const EVENT_ITEMS = [
@@ -30,6 +33,8 @@ export function RuleRow({
   orgId,
   statuses,
   agents,
+  actors,
+  departments,
   labels,
   profiles,
   defaultProfileId,
@@ -45,6 +50,8 @@ export function RuleRow({
   orgId: string;
   statuses: BoardStatus[];
   agents: Agent[];
+  actors: readonly ActorPublic[];
+  departments: readonly Department[];
   labels: IssueLabelRecord[];
   profiles: ExecutionProfileListItem[];
   defaultProfileId: string;
@@ -81,7 +88,8 @@ export function RuleRow({
               !rule.enabled && 'text-muted-foreground',
             )}
           >
-            {rule.name ?? ruleSummary({ rule, agents, statuses, labels, showTrigger })}
+            {rule.name ??
+              ruleSummary({ rule, agents, actors, departments, statuses, labels, showTrigger })}
           </span>
           {rule.enabled ? null : (
             <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground">
@@ -233,6 +241,8 @@ export function RuleRow({
                 orgId={orgId}
                 statuses={statuses}
                 agents={agents}
+                actors={actors}
+                departments={departments}
                 profiles={profiles}
                 defaultProfileId={defaultProfileId}
                 labels={labels}

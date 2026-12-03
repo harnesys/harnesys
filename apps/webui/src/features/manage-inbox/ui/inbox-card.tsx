@@ -23,16 +23,22 @@ import {
   shellCommandOf,
   shellScopeOptions,
 } from '@/entities/approval';
-import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import { useOrgId } from '@/shared/config/location';
-import { formatDayTime } from '@/shared/lib/format-clock';
+import { alert } from '@/shared/services/overlay';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
-import { useInboxDecide } from '../model/use-inbox';
+import { useApprovalDecide } from '../model/use-approvals';
 import { FileInboxCard } from './file-inbox-card';
-import { AgeBadge, NoDeadlineNote, StaleWarning, StatusBadge } from './inbox-card-badges';
+import {
+  AgeBadge,
+  ApprovalFooter,
+  ApprovalTargetLine,
+  NoDeadlineNote,
+  StaleWarning,
+  StatusBadge,
+} from './inbox-card-badges';
 import { InboxStopRunButton } from './inbox-stop-run-button';
 import { SpendInboxCard } from './spend-inbox-card';
 
@@ -68,23 +74,49 @@ function isOldPendingAction(approval: InboxApprovalRecord): boolean {
   return Date.now() - Date.parse(approval.createdAt) >= ONE_HOUR_MS;
 }
 
+const DECISION_LABELS: Record<ApprovalOption, string> = {
+  approve: 'Approve',
+  approve_once: 'Approve once',
+  deny: 'Deny',
+  block_path: 'Block path',
+  close: 'Close now',
+};
+
+function confirmDecision(
+  approval: InboxApprovalRecord,
+  decision: ApprovalOption,
+): Promise<boolean> {
+  const label = DECISION_LABELS[decision];
+  const destructive = decision === 'deny' || decision === 'block_path';
+  return alert.confirm({
+    title: `${label} this request?`,
+    description: approval.question,
+    confirmText: label,
+    variant: destructive ? 'destructive' : 'default',
+    testId: 'inbox-decide-confirm',
+  });
+}
+
 export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
   const orgId = useOrgId() ?? '';
-  const timeZone = useOrgTimeZone();
   const { data: agents } = useQuery(orgScopedAgentsQuery(orgId));
-  const decide = useInboxDecide();
+  const decide = useApprovalDecide();
   const [note, setNote] = useState('');
   const agentName = agents?.items.find((agent) => agent.id === approval.agentId)?.name;
   const pending = approval.status === 'pending';
   const staleAction = isOldPendingAction(approval);
   const tool = approval.context.tool;
   const KindIcon = KIND_ICONS[approval.kind];
-  const decideWith = (
+  const decideWith = async (
     decision: ApprovalOption,
     rule?: ApprovalRule,
     extend?: number,
     scope?: ApprovalDecisionScope,
   ) => {
+    const confirmed = await confirmDecision(approval, decision);
+    if (!confirmed) {
+      return;
+    }
     decide.mutate({
       approval,
       body: {
@@ -157,6 +189,7 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
         )}
       </header>
       <p className="text-sm leading-snug">{approval.question}</p>
+      <ApprovalTargetLine approval={approval} />
       {tool ? (
         <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
           <TerminalIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -198,7 +231,7 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
                   className={button.option === 'deny' ? 'text-destructive' : undefined}
                   disabled={decide.isPending}
                   onClick={() => {
-                    decideWith(button.option, undefined, undefined, button.scope);
+                    void decideWith(button.option, undefined, undefined, button.scope);
                   }}
                   data-testid={`inbox-${button.option}${button.scope ? `-${button.scope}` : ''}`}
                 >
@@ -210,10 +243,7 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
           </div>
         </div>
       ) : (
-        <p className="border-t pt-3 text-muted-foreground text-xs">
-          via {approval.decidedBy ?? 'system'}
-          {approval.decidedAt ? ` · ${formatDayTime(approval.decidedAt, timeZone)}` : ''}
-        </p>
+        <ApprovalFooter approval={approval} />
       )}
     </article>
   );
@@ -243,7 +273,6 @@ function ShellInboxCard({
     scope?: ApprovalDecisionScope,
   ) => void;
 }) {
-  const timeZone = useOrgTimeZone();
   const contextTool = approval.context.tool;
   const view = shellCommandOf(
     contextTool?.command !== undefined ? { command: contextTool.command } : undefined,
@@ -271,6 +300,7 @@ function ShellInboxCard({
         )}
       </header>
       <p className="text-sm leading-snug">{approval.question}</p>
+      <ApprovalTargetLine approval={approval} />
       <ShellCommandBlock view={view} />
       {staleAction ? <StaleWarning /> : null}
       {pending ? (
@@ -315,10 +345,7 @@ function ShellInboxCard({
           </div>
         </div>
       ) : (
-        <p className="border-t pt-3 text-muted-foreground text-xs">
-          via {approval.decidedBy ?? 'system'}
-          {approval.decidedAt ? ` · ${formatDayTime(approval.decidedAt, timeZone)}` : ''}
-        </p>
+        <ApprovalFooter approval={approval} />
       )}
     </article>
   );

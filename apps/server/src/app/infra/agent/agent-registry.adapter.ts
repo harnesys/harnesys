@@ -1,6 +1,8 @@
 import { Injectable } from '@harnesys/brix';
-import { type Kysely, sql, type Transaction } from 'kysely';
+import type { ActorRef } from '@harnesys/contracts';
+import { type Kysely, type Selectable, sql, type Transaction } from 'kysely';
 import { toAgentPublic } from '../../application/agents/agent.helpers.ts';
+import { toActorRef } from '../../domain/actor/actor.ts';
 import {
   AgentConflictException,
   AgentNotFoundException,
@@ -10,12 +12,13 @@ import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { toActorRecord } from '../org-sqlite/actor-directory.adapter.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
-import type { OrgDB } from '../persistence/schema/org-db.ts';
+import type { ActorsTable, OrgDB } from '../persistence/schema/org-db.ts';
 import { sourceRootsOf } from '../persistence/source-roots.query.ts';
 import type { SourceRoot } from '../thread/legacy-workspace-ref.ts';
 import { packConfig, toRecord } from './agent-config-pack.ts';
@@ -49,7 +52,8 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
       .selectAll()
       .where('org_id', '=', orgId)
       .execute();
-    const records = rows.map((row) => toRecord(row, sourceRoots));
+    const primaryUnits = await primaryDepartmentIds(executor, orgId);
+    const records = rows.map((row) => toRecord(row, sourceRoots, primaryUnits.get(row.id) ?? null));
     return this.pruneAll(executor, orgId, records);
   }
 
@@ -65,7 +69,15 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     if (row === undefined) {
       return undefined;
     }
-    return this.pruneOne(executor, orgId, toRecord(row, await sourceRootsOf(executor, orgId)));
+    return this.pruneOne(
+      executor,
+      orgId,
+      toRecord(
+        row,
+        await sourceRootsOf(executor, orgId),
+        await primaryDepartmentIdOf(executor, orgId, id),
+      ),
+    );
   }
 
   async findByName(orgId: string, name: string): Promise<AgentRecord | undefined> {
@@ -80,7 +92,15 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     if (row === undefined) {
       return undefined;
     }
-    return this.pruneOne(executor, orgId, toRecord(row, await sourceRootsOf(executor, orgId)));
+    return this.pruneOne(
+      executor,
+      orgId,
+      toRecord(
+        row,
+        await sourceRootsOf(executor, orgId),
+        await primaryDepartmentIdOf(executor, orgId, row.id),
+      ),
+    );
   }
 
   async insert(rec: AgentRecord): Promise<AgentRecord> {
@@ -96,8 +116,12 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
       if (row === undefined) {
         throw new Error(`agent ${rec.id} was not stored`);
       }
-      const record = await this.pruneOne(executor, rec.orgId, toRecord(row, sourceRoots));
-      this.deskEvents.emit(rec.orgId, { type: 'agent', agent: toAgentPublic(record) });
+      const record = await this.pruneOne(executor, rec.orgId, toRecord(row, sourceRoots, null));
+      const owner = await ownerRefOf(executor, rec.orgId, row.owner_actor_id);
+      this.deskEvents.emit(rec.orgId, {
+        type: 'agent',
+        agent: toAgentPublic(record, owner),
+      });
       return record;
     } catch (err) {
       throw mapAgentConstraintError(err);
@@ -110,7 +134,8 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
       const record = await this.transactions.runInTransaction(orgId, () =>
         this.updateWithin(writeExecutorFor(orgId, session), session, orgId, id, patch),
       );
-      this.deskEvents.emit(orgId, { type: 'agent', agent: toAgentPublic(record) });
+      const owner = await this.ownerRef(orgId, session, record.ownerActorId);
+      this.deskEvents.emit(orgId, { type: 'agent', agent: toAgentPublic(record, owner) });
       return record;
     } catch (err) {
       throw mapAgentConstraintError(err);
@@ -132,7 +157,10 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     if (existing === undefined) {
       throw new AgentNotFoundException(id);
     }
-    const merged = applyPatch(toRecord(existing, sourceRoots), patch);
+    const merged = applyPatch(
+      toRecord(existing, sourceRoots, await primaryDepartmentIdOf(executor, orgId, id)),
+      patch,
+    );
     const row = await executor
       .updateTable('agents')
       .set(toInsert(merged, sourceRoots))
@@ -143,7 +171,22 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     if (row === undefined) {
       throw new AgentNotFoundException(id);
     }
-    return this.pruneOne(executor, orgId, toRecord(row, sourceRoots));
+    return this.pruneOne(
+      executor,
+      orgId,
+      toRecord(row, sourceRoots, await primaryDepartmentIdOf(executor, orgId, id)),
+    );
+  }
+
+  private async ownerRef(
+    orgId: string,
+    session: OrgSession,
+    ownerActorId: string | null | undefined,
+  ): Promise<ActorRef | null> {
+    if (ownerActorId === null || ownerActorId === undefined) {
+      return null;
+    }
+    return ownerRefOf(this.readExecutor(orgId, session), orgId, ownerActorId);
   }
 
   async delete(orgId: string, id: string): Promise<void> {
@@ -216,13 +259,62 @@ function toInsert(rec: AgentRecord, sourceRoots: SourceRoot[]) {
     budget_usd_daily: rec.budgetUsdDaily,
     level: rec.level,
     parent_id: rec.parentId,
-    department_id: rec.departmentId,
+    owner_actor_id: rec.ownerActorId ?? null,
     placement: '{}',
     execution_profile_id: rec.executionProfileId,
     status: rec.status,
     created_at: rec.createdAt,
     updated_at: rec.updatedAt,
   };
+}
+
+async function primaryDepartmentIds(
+  executor: OrgExecutor,
+  orgId: string,
+): Promise<Map<string, string>> {
+  const rows = await executor
+    .selectFrom('department_members')
+    .select(['actor_id', 'department_id'])
+    .where('org_id', '=', orgId)
+    .where('is_primary', '=', 1)
+    .execute();
+  return new Map(rows.map((row) => [row.actor_id, row.department_id]));
+}
+
+async function primaryDepartmentIdOf(
+  executor: OrgExecutor,
+  orgId: string,
+  actorId: string,
+): Promise<string | null> {
+  const row = await executor
+    .selectFrom('department_members')
+    .select('department_id')
+    .where('org_id', '=', orgId)
+    .where('actor_id', '=', actorId)
+    .where('is_primary', '=', 1)
+    .executeTakeFirst();
+  return row?.department_id ?? null;
+}
+
+async function ownerRefOf(
+  executor: OrgExecutor,
+  orgId: string,
+  ownerActorId: string | null,
+): Promise<ActorRef | null> {
+  if (ownerActorId === null) {
+    return null;
+  }
+  const row = await executor
+    .selectFrom('actors')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('id', '=', ownerActorId)
+    .executeTakeFirst();
+  return row === undefined ? null : actorRefOfRow(row);
+}
+
+function actorRefOfRow(row: Selectable<ActorsTable>): ActorRef {
+  return toActorRef(toActorRecord(row));
 }
 
 function applyPatch(current: AgentRecord, patch: AgentPatch): AgentRecord {

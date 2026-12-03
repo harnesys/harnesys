@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
-import type { PreviewBoardRulesResponse } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { ActorRef, PreviewBoardRulesResponse } from '@harnesys/contracts';
+import { toActorRef } from '../../domain/actor/actor.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
 import {
@@ -11,13 +11,14 @@ import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependen
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { runRules } from '../../domain/issue/rule-engine.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
+import { type RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
 import {
   engineRefs,
   hasOpenBlockersAsync,
   issueClosedChecker,
   toEngineIssue,
 } from './issue-rule-support.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
 
 export interface PreviewBoardRulesRequest {
   orgId: string;
@@ -31,8 +32,8 @@ export class PreviewBoardRulesUseCase {
     private readonly boards: IssueBoardRepositoryPort,
     private readonly issues: IssueRepositoryPort,
     private readonly labels: IssueLabelRepositoryPort,
-    private readonly agents: AgentRegistryPort,
     private readonly dependencies: IssueDependencyRepositoryPort,
+    private readonly ruleDirectory: RuleDirectoryService,
   ) {}
 
   async execute(request: PreviewBoardRulesRequest): Promise<PreviewBoardRulesResponse> {
@@ -55,6 +56,7 @@ export class PreviewBoardRulesUseCase {
       issue.id,
       isClosed,
     );
+    const snapshot = await this.ruleDirectory.snapshot(orgId);
     const outcome = runRules({
       rules: board.rules,
       event: { type: 'status_entered', statusKey: issue.statusKey },
@@ -62,25 +64,36 @@ export class PreviewBoardRulesUseCase {
       refs: await engineRefs({
         board,
         labels: this.labels,
-        agentIds: await agentIdsOf(this.agents, orgId),
+        snapshot,
         orgId,
       }),
     });
     const assign = outcome.assigns[0] ?? null;
+    const assignee = assign === null ? null : actorRefOf(snapshot, assign.actorId);
     return {
       preview: {
-        agentId: assign?.agentId ?? null,
+        assignee,
         executionProfileId: assign?.executionProfileId ?? null,
         ruleId: assign?.ruleId ?? null,
         finalStatusKey: outcome.finalStatusKey,
         addLabelIds: outcome.addLabelIds,
         removeLabelIds: outcome.removeLabelIds,
         unassign: outcome.unassign,
-        notifications: outcome.notifications.map((notification) => notification.text),
+        notifications: outcome.notifications.map((notification) => ({
+          targets: notification.targetActorIds
+            .map((actorId) => actorRefOf(snapshot, actorId))
+            .filter((actor): actor is ActorRef => actor !== null),
+          text: notification.text,
+        })),
         matchedRuleIds: outcome.matchedRuleIds,
         skippedRules: outcome.skippedRules,
         stopped: outcome.stopped,
       },
     };
   }
+}
+
+function actorRefOf(snapshot: RuleDirectorySnapshot, actorId: string): ActorRef | null {
+  const actor = snapshot.actors.find((row) => row.id === actorId);
+  return actor === undefined ? null : toActorRef(actor);
 }

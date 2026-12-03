@@ -2,6 +2,7 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import { MAX_EDITOR_BYTES } from '@harnesys/contracts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
   ThreadNotFoundException,
@@ -9,11 +10,13 @@ import {
 } from '../../domain/thread/thread.error.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 import { resolveThreadEntryPath } from './thread-files-paths.ts';
 
 export interface WriteThreadFileInput {
   orgId: string;
   threadId: string;
+  principal: Principal;
   path: string;
   content: string;
   encoding: 'utf-8' | 'base64';
@@ -30,12 +33,15 @@ export class WriteThreadFileUseCase {
     private readonly threads: ThreadRepositoryPort,
     private readonly layout: HostFsLayoutPort,
     private readonly events: ThreadEventsPort,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(input: WriteThreadFileInput): Promise<ThreadFileWritePayload> {
-    if (!(await this.threads.findById(input.orgId, input.threadId))) {
+    const thread = await this.threads.findById(input.orgId, input.threadId);
+    if (!thread) {
       throw new ThreadNotFoundException(input.threadId);
     }
+    await this.access.assertWrite(input.orgId, thread, input.principal);
     const [firstSegment] = input.path
       .replaceAll('\\', '/')
       .split('/')

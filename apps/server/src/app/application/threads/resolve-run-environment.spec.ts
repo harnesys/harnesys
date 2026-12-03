@@ -25,6 +25,8 @@ function thread(workspaceRef: WorkspaceRef | null): ThreadRecord {
     orgId: ORG,
     title: 't',
     kind: 'issue',
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy: { version: 1 },
     lastThreadSeq: 0,
@@ -38,7 +40,6 @@ function thread(workspaceRef: WorkspaceRef | null): ThreadRecord {
     workspaceRef,
     createdAt: NOW,
     updatedAt: NOW,
-    lastReadAt: NOW,
   };
 }
 
@@ -54,6 +55,7 @@ function agent(overrides: Partial<AgentRecord> = {}): AgentRecord {
     level: 'top',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     sharedSourceIds: ['src-1'],

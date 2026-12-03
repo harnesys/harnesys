@@ -1,5 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import type { IssueCommentAuthorType } from '@harnesys/contracts';
+import type { ActorKind, ActorRef, ActorStatus, IssueCommentAuthorType } from '@harnesys/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import type { IssueCommentInsert, IssueCommentRecord } from '../../domain/issue/issue.ts';
 import {
@@ -23,14 +23,15 @@ export class IssueCommentRepositoryAdapter extends IssueCommentRepositoryPort {
 
   async listByIssue(orgId: string, issueId: string): Promise<IssueCommentRecord[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
+    const executor = this.readExecutor(orgId, session);
+    const rows = await executor
       .selectFrom('issue_comments')
       .selectAll()
       .where('org_id', '=', orgId)
       .where('issue_id', '=', issueId)
       .orderBy('created_at', 'asc')
       .execute();
-    return rows.map(toComment);
+    return await this.mapRows(orgId, rows, executor);
   }
 
   async countsByIssue(orgId: string): Promise<IssueCommentCount[]> {
@@ -47,7 +48,8 @@ export class IssueCommentRepositoryAdapter extends IssueCommentRepositoryPort {
 
   async insert(rec: IssueCommentInsert): Promise<IssueCommentRecord> {
     const session = await this.provider.openOrg(rec.orgId);
-    const row = await this.writeExecutor(rec.orgId, session)
+    const executor = this.writeExecutor(rec.orgId, session);
+    const row = await executor
       .insertInto('issue_comments')
       .values(toRow(rec))
       .returningAll()
@@ -55,7 +57,11 @@ export class IssueCommentRepositoryAdapter extends IssueCommentRepositoryPort {
     if (row === undefined) {
       throw new Error(`issue comment ${rec.id} was not stored`);
     }
-    return toComment(row);
+    const [comment] = await this.mapRows(rec.orgId, [row], executor);
+    if (comment === undefined) {
+      throw new Error('comment was not read back');
+    }
+    return comment;
   }
 
   async deleteByIssue(orgId: string, issueId: string): Promise<void> {
@@ -74,15 +80,50 @@ export class IssueCommentRepositoryAdapter extends IssueCommentRepositoryPort {
   private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return writeExecutorFor(orgId, session);
   }
+
+  private async mapRows(
+    orgId: string,
+    rows: readonly CommentRow[],
+    executor: OrgExecutor,
+  ): Promise<IssueCommentRecord[]> {
+    const actorIds = [
+      ...new Set(
+        rows.flatMap((row) => (row.author_actor_id === null ? [] : [row.author_actor_id])),
+      ),
+    ];
+    const actors = new Map<string, ActorRef>();
+    if (actorIds.length > 0) {
+      const actorRows = await executor
+        .selectFrom('actors')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('id', 'in', actorIds)
+        .execute();
+      for (const actor of actorRows) {
+        actors.set(actor.id, {
+          id: actor.id,
+          kind: actor.kind as ActorKind,
+          displayName: actor.display_name,
+          handle: actor.handle,
+          avatar: actor.avatar,
+          color: actor.color,
+          status: actor.status as ActorStatus,
+        });
+      }
+    }
+    return rows.map((row) => toComment(row, actors));
+  }
 }
 
-function toComment(row: CommentRow): IssueCommentRecord {
+function toComment(row: CommentRow, actors: ReadonlyMap<string, ActorRef>): IssueCommentRecord {
   return {
     id: row.id,
     orgId: row.org_id,
     issueId: row.issue_id,
     authorType: row.author_type as IssueCommentAuthorType,
     authorAgentId: row.author_agent_id,
+    authorActorId: row.author_actor_id,
+    author: row.author_actor_id === null ? null : (actors.get(row.author_actor_id) ?? null),
     body: row.body,
     createdAt: row.created_at,
   };
@@ -97,5 +138,6 @@ function toRow(rec: IssueCommentInsert): CommentRow {
     author_agent_id: rec.authorAgentId,
     body: rec.body,
     created_at: rec.createdAt,
+    author_actor_id: rec.authorActorId,
   };
 }

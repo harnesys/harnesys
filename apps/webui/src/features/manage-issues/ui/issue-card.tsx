@@ -1,3 +1,4 @@
+import type { ActorRef } from '@harnesys/contracts';
 import type { BoardStatus, IssueLabelRecord, IssueRecord } from '@harnesys/studio-shared';
 import {
   ArchiveIcon,
@@ -11,8 +12,7 @@ import {
   SquareKanbanIcon,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { Agent } from '@/entities/agent';
-import { AgentRecordAvatar } from '@/entities/agent';
+import { ActorAvatar } from '@/entities/actor';
 import { useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
@@ -37,7 +37,6 @@ export function IssueCard({
   issue,
   statuses,
   labels,
-  agents,
   orgId,
   ruleMatched,
   onDragStart,
@@ -45,17 +44,16 @@ export function IssueCard({
   issue: IssueRecord;
   statuses: BoardStatus[];
   labels: IssueLabelRecord[];
-  agents: Agent[];
   orgId: string;
   ruleMatched: boolean;
   onDragStart: () => void;
 }) {
   const timeZone = useOrgTimeZone();
-  const assignee = issue.assigneeAgentId
-    ? (agents.find((agent) => agent.id === issue.assigneeAgentId) ?? null)
-    : null;
+  const assignee = issue.assignee;
   const thread = useThreadStore((state) => state.items.find((item) => item.issueId === issue.id));
-  const running = useSessionStore((s) => Boolean(thread && s.activeRuns[thread.id]));
+  const sessionRunning = useSessionStore((s) => Boolean(thread && s.activeRuns[thread.id]));
+  const running =
+    issue.dispatch?.kind === 'agent' && (issue.dispatch.state === 'running' || sessionRunning);
   const openIssueThread = useOpenIssueThread();
   const openDrawer = useIssueDrawerStore((state) => state.openIssue);
   const priority = priorityMeta(issue.priority);
@@ -94,7 +92,7 @@ export function IssueCard({
         onClick={(event) => {
           const threadChip = (event.target as HTMLElement).closest('[data-thread-chip]');
           if (thread && threadChip) {
-            openIssueThread(thread.id, thread.agentId);
+            openIssueThread(thread.id, thread.agentId ?? '');
             return;
           }
           openDrawer(issue.id);
@@ -231,15 +229,15 @@ export function IssueCard({
   );
 }
 
-function AssigneeMark({ assignee }: { assignee: Agent | null }) {
+function AssigneeMark({ assignee }: { assignee: ActorRef | null }) {
   if (!assignee) {
     return <span className="text-[10px] text-muted-foreground italic">Unassigned</span>;
   }
   return (
-    <span className="flex min-w-0 items-center gap-1.5" title={assignee.name}>
-      <AgentRecordAvatar agent={assignee} />
+    <span className="flex min-w-0 items-center gap-1.5" title={assignee.displayName}>
+      <ActorAvatar actor={assignee} size="xs" />
       <span className="max-w-[90px] truncate text-[11px] text-muted-foreground">
-        {assignee.name}
+        {assignee.displayName}
       </span>
     </span>
   );

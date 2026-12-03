@@ -45,7 +45,7 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
     tool('threads_list', {
       group: 'thread',
       description:
-        "List threads in this project. Use threads_tail to read a thread's event journal (runs, failures, comments). current=true is THIS chat. Personal threads (chat, schedule, webhook, issue) hold exactly one agent; group threads hold members.",
+        "List threads in this project. Use threads_tail to read a thread's event journal (runs, failures, comments). current=true is THIS chat. Personal threads (chat, schedule, webhook, issue) hold one agent member (agentId is null when the agent departed); group threads list every member actor, including people. Address people and agents by @handle in group threads.",
       input: { type: 'object' },
       execute: async () =>
         runGuard(async () => {
@@ -58,6 +58,14 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
               kind: row.kind,
               agentId: row.agentId,
               agentName: row.agentName,
+              members: row.members.map((member) => ({
+                actorId: member.actorId,
+                kind: member.kind,
+                displayName: member.displayName,
+                handle: member.handle,
+                agentId: member.agentId,
+                role: member.role,
+              })),
               current: row.id === scope.threadId,
             })),
             hint: 'To see what happened inside a thread (run events, failures, comments), call threads_tail with its threadId; load it via load_tools if not loaded yet. Use threads_history or threads_search for thread transcripts.',

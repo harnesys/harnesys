@@ -6,6 +6,7 @@ import type {
   SendThreadRunBody,
   WorkspaceRef,
 } from '@harnesys/contracts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { EventBusPort } from '../../domain/events/event-bus.port.ts';
@@ -14,6 +15,7 @@ import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import type { PlacementResult } from '../../domain/fleet/placement.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
@@ -29,7 +31,8 @@ import {
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
+import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { UsagePort } from '../../domain/usage/usage-port.ts';
 import { IssueRemoteRunUseCase } from '../fleet/issue-remote-run.use-case.ts';
@@ -37,6 +40,7 @@ import { IssueWaitingRunUseCase } from '../fleet/issue-waiting-run.use-case.ts';
 import { GetEffectiveSkillsUseCase } from '../skills/get-effective-skills.use-case.ts';
 import { requestedSkillsBlock } from '../skills/requested-skills.ts';
 import { assertDailyBudget } from '../usage/assert-daily-budget.ts';
+import { markThreadSenderRead } from './mark-thread-sender-read.ts';
 import type { ResolveRunEnvironmentDeps } from './resolve-run-environment.ts';
 import { resolveRunEnvironment } from './resolve-run-environment.ts';
 import { resolveRunPlacement } from './resolve-run-placement.ts';
@@ -46,15 +50,21 @@ import {
   auditRunStart,
   type RunStartAttribution,
 } from './run-attribution.ts';
-import { sendGroupThread } from './send-group-thread.ts';
 import { mapSendError, resolveAttachmentsOf } from './send-thread-attachments.ts';
-import { dispatchPlacedRun, explicitWorkspaceRef } from './send-thread-dispatch.ts';
+import { dispatchPlacedRun } from './send-thread-dispatch.ts';
 import { SendThreadMessageUseCase } from './send-thread-message.use-case.ts';
+import { sendGroupBranch, sendUnaddressedBranch } from './send-thread-run-branches.ts';
 import {
   assertRequestedSkills,
-  chatMentionGateBlocked,
-  storeUnaddressedMessage,
+  authorizeThreadSend,
+  requireRunnableAgent,
+  resolveThreadResponders,
 } from './send-thread-run-helpers.ts';
+import { notifyRunMentions } from './send-thread-run-mentions.ts';
+import { workspaceIntentOf } from './send-thread-workspace.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadMentionNotifier } from './thread-mention.notifier.ts';
+import { loadThreadRoster } from './thread-roster.helpers.ts';
 import { applyDerivedThreadTitle } from './thread-title.ts';
 
 export interface SendThreadRunRequest {
@@ -62,6 +72,7 @@ export interface SendThreadRunRequest {
   threadId: string;
   body: SendThreadRunBody;
   attribution: RunStartAttribution;
+  principal?: Principal;
   issueRuleProfileId?: string | null;
   priority?: number;
   trigger?: { kind: 'chat' | 'issue' | 'schedule' | 'webhook' | 'connector'; id: string };
@@ -91,10 +102,14 @@ export class SendThreadRunUseCase {
     private readonly effectiveSkills: GetEffectiveSkillsUseCase,
     private readonly usage: UsagePort,
     private readonly orgSettings: OrgSettingsPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
+    private readonly threadMembers: ThreadMemberRepositoryPort,
     private readonly users: UserRepository,
     private readonly sendMessage: SendThreadMessageUseCase,
     private readonly events: EventBusPort,
+    private readonly access: ThreadAccessService,
+    private readonly readStates: ThreadReadStateRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
+    private readonly mentions: ThreadMentionNotifier,
   ) {}
 
   async execute(request: SendThreadRunRequest): Promise<AcceptedRunResponse> {
@@ -103,38 +118,55 @@ export class SendThreadRunUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
+    await authorizeThreadSend(this.access, request, thread);
+    const roster = await loadThreadRoster(
+      { members: this.threadMembers, actors: this.actors },
+      request.orgId,
+      thread.id,
+    );
+    const resolution = await resolveThreadResponders({
+      orgId: request.orgId,
+      thread,
+      body: request.body,
+      roster,
+      agents: this.agents,
+    });
+    const branchDeps = {
+      attachments: this.attachments,
+      users: this.users,
+      actors: this.actors,
+      layout: this._layout,
+      sendMessage: this.sendMessage,
+    };
     if (thread.kind === 'group') {
-      return await sendGroupThread(
-        {
-          threadAgents: this.threadAgents,
-          agents: this.agents,
-          attachments: this.attachments,
-          users: this.users,
-          layout: this._layout,
-          sendMessage: this.sendMessage,
-        },
-        request,
-        thread,
-      );
+      const result = await sendGroupBranch(branchDeps, request, thread, resolution);
+      await this.markSenderRead(request);
+      return result;
     }
-    const agentId = (await this.threadAgents.listByThread(request.orgId, thread.id))[0]?.agentId;
-    if (!agentId) {
-      throw new ThreadValidationException('thread has no agent');
+    const [agentId] = resolution.agentIds;
+    if (agentId === undefined || resolution.message !== undefined) {
+      const stored = await sendUnaddressedBranch(branchDeps, request, thread, resolution.message);
+      await this.markSenderRead(request);
+      return stored;
     }
-    const agent = await this.agents.findById(request.orgId, agentId);
-    if (!agent) {
-      throw new ThreadValidationException('agent not found for thread');
-    }
-    if (!agent.modelId) {
-      throw new ThreadValidationException('agent has no model');
-    }
+    const agent = await requireRunnableAgent(this.agents, request.orgId, agentId);
     await assertDailyBudget({
       usage: this.usage,
       orgId: request.orgId,
       agent,
       timezone: this.orgSettings.get(request.orgId).timezone,
     });
-    const explicit = await this.workspaceIntent(request, thread);
+    const explicit = await workspaceIntentOf(
+      {
+        issues: this.issues,
+        sources: this.sources,
+        worktrees: this.worktrees,
+        machineConfig: this.machineConfig,
+      },
+      request.orgId,
+      thread,
+      request.body,
+    );
     const runEnvironmentDeps = this.runEnvironmentDeps(request.orgId);
     const { decision, environment } = await this.prepareDispatch(
       request,
@@ -150,13 +182,6 @@ export class SendThreadRunUseCase {
       request.body.attachmentIds,
       this._layout.threadDir(request.orgId, request.threadId),
     );
-    if (chatMentionGateBlocked(thread, agent, request.body)) {
-      return await storeUnaddressedMessage(
-        { sendMessage: this.sendMessage, users: this.users },
-        request,
-        thread,
-      );
-    }
     const requestedSkills = [...new Set(request.body.skills ?? [])];
     await assertRequestedSkills(this.effectiveSkills, request.orgId, agent.id, requestedSkills);
     const runText =
@@ -209,7 +234,14 @@ export class SendThreadRunUseCase {
         thread,
         text: request.body.text,
       });
+      await notifyRunMentions(
+        { users: this.users, actors: this.actors, mentions: this.mentions },
+        request,
+        thread,
+        accepted.runId,
+      );
       await this.threads.touch(request.orgId, thread.id);
+      await this.markSenderRead(request);
       this.events.publish(request.orgId, 'platform:runs:started', {
         orgId: request.orgId,
         threadId: request.threadId,
@@ -223,6 +255,16 @@ export class SendThreadRunUseCase {
     }
   }
 
+  private markSenderRead(request: SendThreadRunRequest): Promise<void> {
+    return markThreadSenderRead({
+      orgId: request.orgId,
+      threadId: request.threadId,
+      userId: request.attribution.startedByUserId,
+      actors: this.actors,
+      readStates: this.readStates,
+    });
+  }
+
   private runEnvironmentDeps(orgId: string): ResolveRunEnvironmentDeps {
     return {
       orgId,
@@ -233,46 +275,6 @@ export class SendThreadRunUseCase {
       layout: this._layout,
       localHostId: this.machineConfig.get().id,
     };
-  }
-
-  private async workspaceIntent(
-    request: SendThreadRunRequest,
-    thread: ThreadRecord,
-  ): Promise<WorkspaceRef | undefined> {
-    return (
-      explicitWorkspaceRef(request.body) ?? (await this.issueWorkspaceRef(request.orgId, thread))
-    );
-  }
-
-  private async issueWorkspaceRef(
-    orgId: string,
-    thread: ThreadRecord,
-  ): Promise<WorkspaceRef | undefined> {
-    if (thread.kind !== 'issue' || thread.issueId === null || thread.issueId === undefined) {
-      return undefined;
-    }
-    const issue = await this.issues.findById(orgId, thread.issueId);
-    if (!issue) {
-      return undefined;
-    }
-    const sourceId = issue.sourceId ?? (await this.sources.findManagedWorkspace(orgId))?.id ?? null;
-    if (sourceId === null) {
-      return undefined;
-    }
-    const subpath = issue.workspaceSubpath === null ? {} : { subpath: issue.workspaceSubpath };
-    const branch = issue.branch?.trim();
-    if (!branch) {
-      return { kind: 'source', sourceId, ...subpath };
-    }
-    const worktree = await this.worktrees.findActiveByBranch(
-      orgId,
-      sourceId,
-      this.machineConfig.get().id,
-      branch,
-    );
-    return worktree
-      ? { kind: 'worktree', sourceId, worktreeId: worktree.id, ...subpath }
-      : { kind: 'source', sourceId, ...subpath };
   }
 
   private async prepareDispatch(

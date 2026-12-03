@@ -1,25 +1,28 @@
 import { Injectable } from '@harnesys/brix';
 import type { ThreadSummary } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { membersOf, participantsOf, toThreadSummary } from './thread.helpers.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface RemoveThreadParticipantRequest {
   orgId: string;
   threadId: string;
   participantId: string;
+  principal?: Principal;
 }
 
 @Injectable()
 export class RemoveThreadParticipantUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
     private readonly participants: ThreadParticipantRepositoryPort,
-    private readonly agents: AgentRegistryPort,
+    private readonly assembler: ThreadSummaryAssembler,
+    private readonly access: ThreadAccessService,
+    private readonly audience: ThreadAudienceResolver,
   ) {}
 
   async execute(request: RemoveThreadParticipantRequest): Promise<ThreadSummary> {
@@ -27,18 +30,11 @@ export class RemoveThreadParticipantUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
+    if (request.principal) {
+      await this.access.assertManage(request.orgId, thread, request.principal);
+    }
     await this.participants.remove(request.orgId, thread.id, request.participantId);
-    const deps = {
-      threadAgents: this.threadAgents,
-      participants: this.participants,
-      agents: this.agents,
-    };
-    return toThreadSummary({
-      thread,
-      members: await membersOf(deps, request.orgId, thread.id),
-      participants: await participantsOf(deps, request.orgId, thread.id),
-      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
-      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
-    });
+    this.audience.invalidate(request.orgId, thread.id);
+    return this.assembler.execute({ orgId: request.orgId, thread });
   }
 }

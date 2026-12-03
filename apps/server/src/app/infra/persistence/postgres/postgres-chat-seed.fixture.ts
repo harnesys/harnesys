@@ -85,16 +85,31 @@ export async function seedChat(provider: PersistenceProvider, input: SeedChatInp
       title: 'Chat',
       created_at: now,
       updated_at: now,
-      last_read_at: now,
+    })
+    .execute();
+  const agentActorId = crypto.randomUUID();
+  await session.kysely
+    .insertInto('actors')
+    .values({
+      id: agentActorId,
+      org_id: input.orgId,
+      kind: 'agent',
+      ref_id: input.agentId,
+      display_name: input.agentName ?? 'Coder',
+      status: 'active',
+      listed: 0,
+      created_at: now,
+      updated_at: now,
     })
     .execute();
   await session.kysely
-    .insertInto('thread_agents')
+    .insertInto('thread_members')
     .values({
       org_id: input.orgId,
       thread_id: input.threadId,
-      agent_id: input.agentId,
-      created_at: now,
+      actor_id: agentActorId,
+      role: 'member',
+      joined_at: now,
     })
     .execute();
 }
@@ -113,7 +128,8 @@ export async function cleanupChatOrg(provider: PersistenceProvider, orgId: strin
     'run_events',
     'runs',
     'thread_message_queue',
-    'thread_agents',
+    'thread_members',
+    'thread_read_states',
     'thread_participants',
     'thread_log_deletions',
     'attachments',
@@ -130,6 +146,7 @@ export async function cleanupChatOrg(provider: PersistenceProvider, orgId: strin
     'agents',
     'departments',
     'threads',
+    'actors',
     'org_config_revisions',
     'source_operation_grants',
     'source_write_leases',

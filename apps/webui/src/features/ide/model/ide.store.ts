@@ -54,10 +54,10 @@ interface IdeState {
   workspace: IdeWorkspaceState;
 }
 type IdeStore = IdeState & {
-  openThread: (projectId: string, agentId: string, threadId: string) => void;
+  openThread: (projectId: string, agentId: string | null, threadId: string) => void;
   openSpawn: (
     projectId: string,
-    agentId: string,
+    agentId: string | null,
     threadId: string,
     spawnId: string,
     spawnAgentId?: string,
@@ -96,7 +96,13 @@ export const useIdeStore = create<IdeStore>((set) => ({
   openThread: (projectId, agentId, threadId) =>
     set((state) => {
       const id = tabIdFor('thread', projectId, threadId);
-      const tab: IdeTab = { id, kind: 'thread', projectId, agentId, threadId };
+      const tab: IdeTab = {
+        id,
+        kind: 'thread',
+        projectId,
+        ...(agentId ? { agentId } : {}),
+        threadId,
+      };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
   openSpawn: (projectId, agentId, threadId, spawnId, spawnAgentId) =>
@@ -106,7 +112,7 @@ export const useIdeStore = create<IdeStore>((set) => ({
         id,
         kind: 'spawn',
         projectId,
-        agentId,
+        ...(agentId ? { agentId } : {}),
         spawnAgentId,
         threadId,
         spawnId,

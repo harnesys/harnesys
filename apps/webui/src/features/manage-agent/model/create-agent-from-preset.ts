@@ -18,6 +18,7 @@ export function agentDraftFromPreset(preset: AgentPresetRecord): Agent {
     orgId: '',
     parentId: null,
     departmentId: null,
+    owner: null,
     modelId: null,
     role: preset.role,
     instructions: preset.instructions,

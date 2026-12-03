@@ -1,3 +1,4 @@
+import { HttpException } from '@harnesys/brix';
 import { type Kysely, sql } from 'kysely';
 
 export interface PostgresMigration {
@@ -23,6 +24,23 @@ export async function runPostgresMigrations<DB>(
       SELECT version FROM ${sql.table(ledgerTable)}
     `.execute(transaction);
     const appliedVersions = new Set(applied.rows.map((row) => row.version));
+    const supportedVersion = migrations
+      .map((migration) => migration.version)
+      .sort()
+      .at(-1);
+    const storedVersion = [...appliedVersions].sort().at(-1);
+    if (
+      storedVersion !== undefined &&
+      supportedVersion !== undefined &&
+      storedVersion > supportedVersion
+    ) {
+      throw new HttpException(
+        503,
+        'ORG_SCHEMA_VERSION_UNSUPPORTED',
+        `database schema version ${storedVersion} is newer than this server supports (${supportedVersion}); update Harnesys before serving this database`,
+        { storedVersion, supportedVersion },
+      );
+    }
     for (const migration of migrations) {
       if (appliedVersions.has(migration.version)) {
         continue;

@@ -155,7 +155,11 @@ describe('ExecutionProfileAdapter on SQLite', () => {
         'rule-1',
         ORG,
         JSON.stringify([
-          { type: 'assign_agent', agentId: 'agent-1', executionProfileId: profile.id },
+          {
+            type: 'assign',
+            target: { kind: 'actor', actorId: 'actor-1' },
+            executionProfileId: profile.id,
+          },
         ]),
         NOW,
         NOW,

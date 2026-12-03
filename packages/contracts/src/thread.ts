@@ -1,11 +1,15 @@
 import { z } from 'zod';
+import { ActorRefSchema } from './actor.ts';
 import { ExecutionProfileIdSchema } from './execution-profile.ts';
 import { OrgIdSchema } from './org-machine.ts';
 import { ThreadActiveRunSchema, ThreadLastErrorSchema } from './thread-runs.ts';
 import { WorkspaceRefSchema } from './workspace-ref.ts';
 
-export const ThreadKindSchema = z.enum(['chat', 'group', 'schedule', 'webhook', 'issue']);
+export const ThreadKindSchema = z.enum(['direct', 'chat', 'group', 'schedule', 'webhook', 'issue']);
 export type ThreadKind = z.infer<typeof ThreadKindSchema>;
+
+export const ThreadVisibilitySchema = z.enum(['org', 'members']);
+export type ThreadVisibility = z.infer<typeof ThreadVisibilitySchema>;
 
 export const ThreadHistoryModeSchema = z.enum(['full', 'none', 'last']);
 export type ThreadHistoryMode = z.infer<typeof ThreadHistoryModeSchema>;
@@ -33,11 +37,19 @@ export const ThreadPolicySchema = z.object({
 });
 export type ThreadPolicy = z.infer<typeof ThreadPolicySchema>;
 
+export const ThreadMemberRoleSchema = z.enum(['owner', 'member']);
+export type ThreadMemberRole = z.infer<typeof ThreadMemberRoleSchema>;
+
 export const ThreadMemberSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string(),
+  actor: ActorRefSchema,
+  agentId: z.string().nullable(),
+  role: ThreadMemberRoleSchema,
+  joinedAt: z.string().min(1),
+  mutedAt: z.string().nullable(),
 });
 export type ThreadMember = z.infer<typeof ThreadMemberSchema>;
+export const ThreadMemberPublicSchema = ThreadMemberSchema;
+export type ThreadMemberPublic = ThreadMember;
 
 export const ThreadParticipantRoleSchema = z.enum(['member', 'blocked']);
 export type ThreadParticipantRole = z.infer<typeof ThreadParticipantRoleSchema>;
@@ -57,18 +69,20 @@ export const ThreadSummarySchema = z.object({
   id: z.string().uuid(),
   orgId: OrgIdSchema,
   title: z.string().min(1),
-  agentId: z.string().uuid(),
-  members: z.array(ThreadMemberSchema).min(1),
+  agentId: z.string().uuid().nullable(),
+  members: z.array(ThreadMemberSchema),
   autoReplyAgentId: z.string().uuid().nullable(),
   policy: ThreadPolicySchema,
   participants: z.array(ThreadParticipantSchema),
   kind: ThreadKindSchema,
+  visibility: ThreadVisibilitySchema,
   issueId: z.string().uuid().nullable(),
   parentThreadId: z.string().uuid().nullable(),
   forkAt: z.string().nullable(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
-  lastReadAt: z.string().min(1),
+  lastSeenAt: z.string().nullable(),
+  mutedAt: z.string().nullable(),
   unread: z.boolean(),
   pinned: z.boolean(),
   runMode: z.string().optional(),
@@ -200,9 +214,8 @@ export const ThreadArtifactsResponseSchema = z.object({
 export type ThreadArtifactsResponse = z.infer<typeof ThreadArtifactsResponseSchema>;
 
 export const CreateThreadBodySchema = z.object({
-  agentId: z.string().uuid(),
-  agentIds: z.array(z.string().uuid()).max(8).optional(),
-  participantUserIds: z.array(z.string().uuid()).max(20).optional(),
+  agentId: z.string().uuid().optional(),
+  memberActorIds: z.array(z.string().uuid()).max(20).optional(),
   title: z.string().trim().min(1).max(120).optional(),
   icon: z.string().trim().min(1).max(64).optional(),
   color: z
@@ -318,29 +331,3 @@ export const ListThreadAttachmentsResponseSchema = z.object({
   items: z.array(ThreadAttachmentSchema),
 });
 export type ListThreadAttachmentsResponse = z.infer<typeof ListThreadAttachmentsResponseSchema>;
-
-export const MAX_THREAD_TREE_ENTRIES = 500;
-
-export const ThreadFileEntryTypeSchema = z.enum(['file', 'dir']);
-export type ThreadFileEntryType = z.infer<typeof ThreadFileEntryTypeSchema>;
-
-export const ThreadFileEntrySchema = z.object({
-  name: z.string().min(1),
-  path: z.string(),
-  type: ThreadFileEntryTypeSchema,
-  size: z.number().int().nonnegative().optional(),
-  count: z.number().int().nonnegative().optional(),
-});
-export type ThreadFileEntry = z.infer<typeof ThreadFileEntrySchema>;
-
-export const ThreadFilesTreeResponseSchema = z.object({
-  subPath: z.string(),
-  entries: z.array(ThreadFileEntrySchema),
-  truncated: z.boolean().optional(),
-});
-export type ThreadFilesTreeResponse = z.infer<typeof ThreadFilesTreeResponseSchema>;
-
-export const ThreadFilesQuerySchema = z.object({
-  subPath: z.string().default(''),
-});
-export type ThreadFilesQuery = z.infer<typeof ThreadFilesQuerySchema>;

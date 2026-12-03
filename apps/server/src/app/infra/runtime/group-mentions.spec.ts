@@ -2,15 +2,14 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentRecord } from '../../domain/agent/agent.ts';
+import { threadRosterFor } from '../../application/threads/thread-member.fakes.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { handleAgentMentions, selectMentionTarget } from './group-mentions.ts';
-import { MemoryThreadAgents } from './packs/thread-agent.fakes.ts';
-import { MemoryAgents, MemoryThreads } from './packs/wire-org-packs.fakes.ts';
+import { MemoryThreads } from './packs/wire-org-packs.fakes.ts';
 
 describe('selectMentionTarget', () => {
   test('picks the first eligible mentioned agent', () => {
@@ -79,9 +78,9 @@ describe('handleAgentMentions', () => {
         org_id: orgId,
         title: 'Group',
         kind: 'group',
+        visibility: 'org',
         created_at: now,
         updated_at: now,
-        last_read_at: now,
       })
       .execute();
     const insertAgent = session.sqlite.query(
@@ -128,10 +127,7 @@ describe('handleAgentMentions', () => {
 
     const threads = new MemoryThreads();
     threads.rows.push(threadRecord(orgId, threadId, now));
-    const threadAgents = new MemoryThreadAgents();
-    threadAgents.rows.push({ threadId, agentId: 'coder', createdAt: now });
-    const agents = new MemoryAgents();
-    agents.rows.push(agentRecord(orgId, 'coder', 'Coder'));
+    const { members: threadMembers, actors } = threadRosterFor(orgId, threadId, ['coder']);
 
     const queued = await handleAgentMentions(
       {
@@ -139,8 +135,8 @@ describe('handleAgentMentions', () => {
         transactions,
         persistence: provider,
         threads,
-        threadAgents,
-        agents,
+        threadMembers,
+        actors,
       },
       { runId, threadId },
       [{ type: 'run.completed', runId, threadSeq: 2, text: 'done @Coder' }],
@@ -163,6 +159,8 @@ function threadRecord(orgId: string, id: string, now: string): ThreadRecord {
     orgId,
     title: 'Group',
     kind: 'group',
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy: { version: 1 },
     lastThreadSeq: 2,
@@ -174,37 +172,6 @@ function threadRecord(orgId: string, id: string, now: string): ThreadRecord {
     runProfileId: null,
     runDirectory: null,
     workspaceRef: null,
-    createdAt: now,
-    updatedAt: now,
-    lastReadAt: now,
-  };
-}
-
-function agentRecord(orgId: string, id: string, name: string): AgentRecord {
-  const now = new Date().toISOString();
-  return {
-    id,
-    orgId,
-    name,
-    role: 'operator',
-    instructions: '',
-    modelId: 'model',
-    budgetUsdDaily: null,
-    level: 'top',
-    parentId: null,
-    departmentId: null,
-    executionProfileId: null,
-    status: 'active',
-    sharedSourceIds: [],
-    sourceLevels: {},
-    secretNames: [],
-    skills: [],
-    mcpServers: [],
-    enabledPlugins: {},
-    defaultModeId: null,
-    defaultRunDirectory: null,
-    config: {},
-    hooks: [],
     createdAt: now,
     updatedAt: now,
   };

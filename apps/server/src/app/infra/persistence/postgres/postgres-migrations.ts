@@ -1,20 +1,36 @@
 import type { Kysely } from 'kysely';
 import type { OrgDB } from '../schema/org-db.ts';
+import { ORG_ACTOR_MIGRATIONS } from './postgres-actors-migrations.ts';
 import { ORG_ADDONS_MIGRATIONS } from './postgres-addons-migrations.ts';
+import { ORG_ASSIGNMENTS_MIGRATIONS } from './postgres-assignments-migrations.ts';
 import { ORG_CORE_MIGRATIONS } from './postgres-core-migrations.ts';
+import { ORG_ESCALATION_SEED_MIGRATIONS } from './postgres-escalation-seed-migrations.ts';
+import { ORG_ESCALATIONS_MIGRATIONS } from './postgres-escalations-migrations.ts';
 import { ORG_FLEET_MIGRATIONS } from './postgres-fleet-migrations.ts';
 import { ORG_KNOWLEDGE_MIGRATIONS } from './postgres-knowledge-migrations.ts';
 import { ORG_MEMORY_MIGRATIONS } from './postgres-memory-migrations.ts';
 import { type PostgresMigration, runPostgresMigrations } from './postgres-migration-runner.ts';
+import { ORG_NOTIFICATIONS_MIGRATIONS } from './postgres-notifications-migrations.ts';
+import { ORG_RULE_TARGETS_MIGRATIONS } from './postgres-rule-targets-migrations.ts';
+import { ORG_STRUCTURE_MIGRATIONS } from './postgres-structure-migrations.ts';
 import { ORG_SURFACE_MIGRATIONS } from './postgres-surfaces-migrations.ts';
+import { ORG_THREADS_MIGRATIONS } from './postgres-threads-migrations.ts';
 
-const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
+export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ...ORG_CORE_MIGRATIONS,
   ...ORG_SURFACE_MIGRATIONS,
   ...ORG_ADDONS_MIGRATIONS,
   ...ORG_FLEET_MIGRATIONS,
   ...ORG_KNOWLEDGE_MIGRATIONS,
   ...ORG_MEMORY_MIGRATIONS,
+  ...ORG_ACTOR_MIGRATIONS,
+  ...ORG_STRUCTURE_MIGRATIONS,
+  ...ORG_NOTIFICATIONS_MIGRATIONS,
+  ...ORG_ASSIGNMENTS_MIGRATIONS,
+  ...ORG_ESCALATIONS_MIGRATIONS,
+  ...ORG_RULE_TARGETS_MIGRATIONS,
+  ...ORG_THREADS_MIGRATIONS,
+  ...ORG_ESCALATION_SEED_MIGRATIONS,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

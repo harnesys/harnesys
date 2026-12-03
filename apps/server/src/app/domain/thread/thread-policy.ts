@@ -32,6 +32,7 @@ export const DEFAULT_CONTEXT_FILES: readonly ThreadContextFile[] = [
 ];
 
 export const DEFAULT_HISTORY_MODE_BY_KIND: Record<ThreadKind, ThreadHistoryMode> = {
+  direct: 'full',
   chat: 'full',
   group: 'last',
   schedule: 'none',

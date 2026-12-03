@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@harnesys/brix';
 import type { WorkspaceRef } from '@harnesys/contracts';
 import { type ThreadEventField, threadEventText } from '@harnesys/studio-shared';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { retryDelayForOutcome } from '../../domain/issue/dispatch-decision.ts';
+import { IssueAssignedToHumanException } from '../../domain/issue/issue.error.ts';
 import type {
   IssueFireOutcome,
   IssueFireTrailEntry,
@@ -18,8 +20,8 @@ import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RunConflictException } from '../../domain/thread/thread.error.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { requireRunAccepted } from '../threads/run-accepted.ts';
 import { mechanicalRunStart } from '../threads/run-attribution.ts';
@@ -54,7 +56,8 @@ export class FireIssueUseCase {
     private readonly labels: IssueLabelRepositoryPort,
     private readonly attachments: IssueAttachmentRepositoryPort,
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
+    private readonly threadMembers: ThreadMemberRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly events: IssueEventsPort,
     private readonly threadEvents: ThreadEventsPort,
     private readonly sendThreadRun: SendThreadRunUseCase,
@@ -69,87 +72,102 @@ export class FireIssueUseCase {
     if (!issue) {
       return { outcome: 'failed', error: `issue not found: ${request.issueId}` };
     }
+    if (issue.assignee?.kind === 'user') {
+      throw new IssueAssignedToHumanException(issue.id);
+    }
     try {
-      const board = await this.boards.findById(request.orgId, issue.boardId);
-      const thread = await this.ensureThread(request.orgId, issue.id, request.agentId, issue.title);
-      const sourceRefs = await this.sourceRefs(request.orgId, issue.id);
-      const labels = await this.labelTitles(request.orgId, issue.labels);
-      const fields: ThreadEventField[] = [
-        { label: 'priority', value: String(issue.priority) },
-        { label: 'type', value: issue.type },
-      ];
-      const body = [
-        this.descriptionWithSources(issue.description, sourceRefs),
-        labels.length > 0 ? `labels: ${labels.join(', ')}` : '',
-      ]
-        .filter((part) => part.trim() !== '')
-        .join('\n\n');
-      const accepted = requireRunAccepted(
-        await this.sendThreadRun.execute({
-          orgId: request.orgId,
-          threadId: thread.id,
-          body: {
-            text: threadEventText({
-              kind: 'issue',
-              code: issue.id,
-              status: issue.statusKey,
-              badge: request.reason,
-              ...(board ? { source: board.name } : {}),
-              at: new Date().toISOString(),
-              title: issue.title,
-              fields,
-              body,
-            }),
-            correlationId:
-              request.correlationId ??
-              issueExecutionCorrelationId(request.issueId, issue.statusKey, request.agentId),
-            ...workspaceRefs(request),
-          },
-          issueRuleProfileId: request.issueRuleProfileId ?? null,
-          priority: issue.priority,
-          attribution: mechanicalRunStart(request.ownerUserId ?? null),
-          trigger: { kind: 'issue', id: issue.id },
-          ...(request.branch ? { branch: request.branch } : {}),
-        }),
-      );
-      await this.threads.touch(request.orgId, thread.id);
-      await this.clearThreadLaunchError(request.orgId, thread.id, accepted.runId);
-      await this.recordTrail(request.orgId, issue, request, 'fired');
-      if (request.matchedLabelId) {
-        this.log.info(
-          {
-            orgId: request.orgId,
-            issueId: issue.id,
-            agentId: request.agentId,
-            matchedLabelId: request.matchedLabelId,
-          },
-          'issue fire matched rule label',
-        );
-      }
-      return { outcome: 'fired', runId: accepted.runId };
+      return await this.fireIssue(request, issue);
     } catch (error) {
-      if (error instanceof RunConflictException) {
-        this.log.info(
-          { orgId: request.orgId, issueId: issue.id, agentId: request.agentId },
-          'issue thread busy, run skipped',
-        );
-        await this.recordTrail(request.orgId, issue, request, 'thread-busy');
-        return { outcome: 'thread-busy' };
-      }
-      this.log.warn(
+      return await this.recordFireFailure(request, issue, error);
+    }
+  }
+
+  private async fireIssue(request: IssueFireRequest, issue: IssueRecord): Promise<IssueFireResult> {
+    const board = await this.boards.findById(request.orgId, issue.boardId);
+    const thread = await this.ensureThread(request.orgId, issue.id, request.agentId, issue.title);
+    const sourceRefs = await this.sourceRefs(request.orgId, issue.id);
+    const labels = await this.labelTitles(request.orgId, issue.labels);
+    const fields: ThreadEventField[] = [
+      { label: 'priority', value: String(issue.priority) },
+      { label: 'type', value: issue.type },
+    ];
+    const body = [
+      this.descriptionWithSources(issue.description, sourceRefs),
+      labels.length > 0 ? `labels: ${labels.join(', ')}` : '',
+    ]
+      .filter((part) => part.trim() !== '')
+      .join('\n\n');
+    const accepted = requireRunAccepted(
+      await this.sendThreadRun.execute({
+        orgId: request.orgId,
+        threadId: thread.id,
+        body: {
+          text: threadEventText({
+            kind: 'issue',
+            code: issue.id,
+            status: issue.statusKey,
+            badge: request.reason,
+            ...(board ? { source: board.name } : {}),
+            at: new Date().toISOString(),
+            title: issue.title,
+            fields,
+            body,
+          }),
+          correlationId:
+            request.correlationId ??
+            issueExecutionCorrelationId(request.issueId, issue.statusKey, request.agentId),
+          ...workspaceRefs(request),
+        },
+        issueRuleProfileId: request.issueRuleProfileId ?? null,
+        priority: issue.priority,
+        attribution: mechanicalRunStart(request.ownerUserId ?? null),
+        trigger: { kind: 'issue', id: issue.id },
+        ...(request.branch ? { branch: request.branch } : {}),
+      }),
+    );
+    await this.threads.touch(request.orgId, thread.id);
+    await this.clearThreadLaunchError(request.orgId, thread.id, accepted.runId);
+    await this.recordTrail(request.orgId, issue, request, 'fired');
+    if (request.matchedLabelId) {
+      this.log.info(
         {
           orgId: request.orgId,
           issueId: issue.id,
           agentId: request.agentId,
-          err: error instanceof Error ? error.message : String(error),
+          matchedLabelId: request.matchedLabelId,
         },
-        'issue fire failed',
+        'issue fire matched rule label',
       );
-      const message = error instanceof Error ? error.message : String(error);
-      await this.recordThreadLaunchError(request.orgId, issue.id, request.agentId, message);
-      await this.recordTrail(request.orgId, issue, request, 'failed', message);
-      return { outcome: 'failed', error: message };
     }
+    return { outcome: 'fired', runId: accepted.runId };
+  }
+
+  private async recordFireFailure(
+    request: IssueFireRequest,
+    issue: IssueRecord,
+    error: unknown,
+  ): Promise<IssueFireResult> {
+    if (error instanceof RunConflictException) {
+      this.log.info(
+        { orgId: request.orgId, issueId: issue.id, agentId: request.agentId },
+        'issue thread busy, run skipped',
+      );
+      await this.recordTrail(request.orgId, issue, request, 'thread-busy');
+      return { outcome: 'thread-busy' };
+    }
+    this.log.warn(
+      {
+        orgId: request.orgId,
+        issueId: issue.id,
+        agentId: request.agentId,
+        err: error instanceof Error ? error.message : String(error),
+      },
+      'issue fire failed',
+    );
+    const message = error instanceof Error ? error.message : String(error);
+    await this.recordThreadLaunchError(request.orgId, issue.id, request.agentId, message);
+    await this.recordTrail(request.orgId, issue, request, 'failed', message);
+    return { outcome: 'failed', error: message };
   }
 
   private async sourceRefs(
@@ -266,7 +284,7 @@ export class FireIssueUseCase {
       }
       const now = new Date().toISOString();
       return insertAgentThread(
-        { threads: this.threads, threadAgents: this.threadAgents },
+        { threads: this.threads, members: this.threadMembers, actors: this.actors },
         {
           id: crypto.randomUUID(),
           orgId,
@@ -282,7 +300,6 @@ export class FireIssueUseCase {
           workspaceRef: null,
           createdAt: now,
           updatedAt: now,
-          lastReadAt: now,
         },
         agentId,
       );

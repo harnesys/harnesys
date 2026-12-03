@@ -1,5 +1,6 @@
 import { Module } from '@harnesys/brix';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
+import { IssueAssignmentPort } from '../../domain/issue/issue-assignment.port.ts';
 import { IssueAttachmentRepositoryPort } from '../../domain/issue/issue-attachment-repository.port.ts';
 import { IssueAttachmentStoragePort } from '../../domain/issue/issue-attachment-storage.port.ts';
 import { IssueCommentRepositoryPort } from '../../domain/issue/issue-comment-repository.port.ts';
@@ -11,6 +12,7 @@ import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.po
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { IssueExecutionAdapter } from '../org-sqlite/issue-execution.adapter.ts';
 import { IssueBoardRepositoryAdapter } from './board-repository.adapter.ts';
+import { IssueAssignmentAdapter } from './issue-assignment.adapter.ts';
 import { IssueAttachmentRepositoryAdapter } from './issue-attachment-repository.adapter.ts';
 import { IssueAttachmentStorageAdapter } from './issue-attachment-storage.adapter.ts';
 import { IssueCommentRepositoryAdapter } from './issue-comment-repository.adapter.ts';
@@ -30,6 +32,7 @@ import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
     { provide: IssueDependencyRepositoryPort, useClass: IssueDependencyRepositoryAdapter },
     { provide: IssueAttachmentRepositoryPort, useClass: IssueAttachmentRepositoryAdapter },
     { provide: IssueAttachmentStoragePort, useClass: IssueAttachmentStorageAdapter },
+    { provide: IssueAssignmentPort, useClass: IssueAssignmentAdapter },
     { provide: IssueEventsPort, useClass: IssueEventsAdapter },
     { provide: IssueExecutionPort, useClass: IssueExecutionAdapter },
   ],
@@ -41,6 +44,7 @@ import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
     IssueDependencyRepositoryPort,
     IssueAttachmentRepositoryPort,
     IssueAttachmentStoragePort,
+    IssueAssignmentPort,
     IssueEventsPort,
     IssueExecutionPort,
   ],

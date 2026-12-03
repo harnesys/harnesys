@@ -14,6 +14,7 @@ const NONE = '__none__';
 const HISTORY_LAST_PLACEHOLDER = 10;
 
 export const DEFAULT_HISTORY_MODE_BY_KIND = {
+  direct: 'none',
   chat: 'full',
   group: 'last',
   schedule: 'none',
@@ -174,14 +175,17 @@ export function HistoryAnchorField({ thread }: { thread: Thread }) {
 
 export function AutoReplyAgentField({ thread }: { thread: Thread }) {
   const autoReplyFieldId = useId();
-  const members = thread.members ?? [];
+  const members = (thread.members ?? []).filter((member) => member.actor.kind === 'agent');
   return (
     <Field>
       <FieldLabel htmlFor={autoReplyFieldId}>Auto-reply agent</FieldLabel>
       <Select
         items={[
           { value: NONE, label: 'None — every agent decides' },
-          ...members.map((member) => ({ value: member.id, label: member.name })),
+          ...members.map((member) => ({
+            value: member.agentId ?? member.actor.id,
+            label: member.actor.displayName,
+          })),
         ]}
         value={thread.autoReplyAgentId ?? NONE}
         onValueChange={(value) =>
@@ -198,8 +202,8 @@ export function AutoReplyAgentField({ thread }: { thread: Thread }) {
         <SelectContent align="start">
           <SelectItem value={NONE}>None — every agent decides</SelectItem>
           {members.map((member) => (
-            <SelectItem key={member.id} value={member.id}>
-              {member.name}
+            <SelectItem key={member.actor.id} value={member.agentId ?? member.actor.id}>
+              {member.actor.displayName}
             </SelectItem>
           ))}
         </SelectContent>

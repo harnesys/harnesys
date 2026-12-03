@@ -28,7 +28,7 @@ describe('resolveResponders', () => {
     expect(
       resolveResponders({
         text: '@Beacon',
-        explicitAgentId: 'a1',
+        explicitAgentIds: ['a1'],
         members,
         autoReplyAgentId: 'a2',
         allowMentions: false,

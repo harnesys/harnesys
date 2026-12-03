@@ -69,6 +69,7 @@ export const TaskEnvelopeSchema = z.object({
   worktreeId: z.string().uuid().optional(),
   environment: RunEnvironmentSchema.optional(),
   skills: z.array(z.string()).optional(),
+  mentionedActorIds: z.array(z.string().uuid()).max(20).optional(),
   isolation: TaskEnvelopeIsolationSchema.optional(),
   attribution: TaskEnvelopeAttributionSchema.optional(),
 });

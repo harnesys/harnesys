@@ -383,6 +383,7 @@ function normalizeInputAttachments(input: unknown): {
   attachments?: Attachment[];
   origin?: string;
   quote?: MessageQuote;
+  mentionedActorIds?: string[];
 } {
   if (typeof input === 'string') {
     return input ? { text: input } : {};
@@ -394,6 +395,9 @@ function normalizeInputAttachments(input: unknown): {
   const text = typeof rec.text === 'string' ? rec.text : undefined;
   const origin = typeof rec.origin === 'string' ? rec.origin : undefined;
   const quote = rec.quote as MessageQuote | undefined;
+  const mentionedActorIds = Array.isArray(rec.mentionedActorIds)
+    ? rec.mentionedActorIds.filter((id): id is string => typeof id === 'string')
+    : undefined;
   const atts: Attachment[] = [];
   const seenPaths = new Set<string>();
   if (Array.isArray(rec.attachments)) {
@@ -442,6 +446,7 @@ function normalizeInputAttachments(input: unknown): {
     attachments: atts.length > 0 ? atts : undefined,
     origin: origin || undefined,
     quote,
+    ...(mentionedActorIds && mentionedActorIds.length > 0 ? { mentionedActorIds } : {}),
   };
 }
 export interface GraphOpts {
@@ -1096,6 +1101,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             }
             if (normalized.quote) {
               meta.quote = normalized.quote;
+            }
+            if (normalized.mentionedActorIds) {
+              meta.mentionedActorIds = normalized.mentionedActorIds;
             }
             const ue = await commit('running', 'user.message', 'recorded', meta);
             yield ue;

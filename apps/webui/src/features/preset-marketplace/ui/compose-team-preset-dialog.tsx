@@ -134,7 +134,7 @@ function ComposeTeamPresetDialog({
         .map((row, index) => ({
           trigger: { type: 'status_entered', statusKey: row.statusKey },
           conditions: [],
-          actions: [{ type: 'assign_agent', roleKey: row.roleKey }],
+          actions: [{ type: 'assign_role', roleKey: row.roleKey }],
           position: index,
           enabled: true,
         }));

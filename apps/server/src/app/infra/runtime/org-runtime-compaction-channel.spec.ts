@@ -51,7 +51,6 @@ async function setup(): Promise<Harness> {
       title: 't',
       created_at: now,
       updated_at: now,
-      last_read_at: now,
     })
     .execute();
   const session: OrgSession = {

@@ -1,4 +1,6 @@
 import type {
+  ActorRef,
+  AssignmentReason,
   IssueAttachmentKind,
   IssueCommentAuthorType,
   IssueDependencyType,
@@ -19,6 +21,13 @@ export interface IssueRecord {
   priority: IssuePriority;
   type: IssueType;
   assigneeAgentId: string | null;
+  assigneeActorId: string | null;
+  assignee: ActorRef | null;
+  assignedByActorId: string | null;
+  assignedBy: ActorRef | null;
+  assignedAt: string | null;
+  createdByActorId: string | null;
+  createdBy: ActorRef | null;
   labels: string[];
   parentIssueId: string | null;
   dueDate: string | null;
@@ -44,7 +53,7 @@ export interface IssueInsert {
   statusKey: string;
   priority: IssuePriority;
   type: IssueType;
-  assigneeAgentId: string | null;
+  createdByActorId: string | null;
   labels: string[];
   parentIssueId: string | null;
   dueDate: string | null;
@@ -68,7 +77,6 @@ export type IssuePatch = Partial<{
   statusKey: string;
   priority: IssuePriority;
   type: IssueType;
-  assigneeAgentId: string | null;
   labels: string[];
   parentIssueId: string | null;
   dueDate: string | null;
@@ -90,6 +98,8 @@ export interface IssueCommentRecord {
   issueId: string;
   authorType: IssueCommentAuthorType;
   authorAgentId: string | null;
+  authorActorId: string | null;
+  author: ActorRef | null;
   body: string;
   createdAt: string;
 }
@@ -100,8 +110,22 @@ export interface IssueCommentInsert {
   issueId: string;
   authorType: IssueCommentAuthorType;
   authorAgentId: string | null;
+  authorActorId: string | null;
   body: string;
   createdAt: string;
+}
+
+export interface IssueAssignmentInput {
+  orgId: string;
+  issueId: string;
+  fromActorId: string | null;
+  toActorId: string | null;
+  byActorId: string | null;
+  reason: AssignmentReason;
+  ruleId?: string | null;
+  escalationEventId?: string | null;
+  note?: string | null;
+  at: string;
 }
 
 export interface IssueDependencyRecord {

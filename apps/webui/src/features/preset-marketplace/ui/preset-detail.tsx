@@ -13,6 +13,8 @@ import {
 import { useState } from 'react';
 import { createAgentFromPresetFlow } from '@/features/manage-agent/model/agent-create-flow';
 import { deletePreset, exportPresetDownload, savePreset, toLegacyPresetRecord } from '@/shared/api';
+import { orgActorsQueryKey } from '@/shared/api/actors';
+import { orgDepartmentsQueryKey } from '@/shared/api/departments';
 import { softTint } from '@/shared/lib/color';
 import { alert } from '@/shared/services/overlay';
 import { Badge } from '@/shared/ui/badge';
@@ -55,6 +57,8 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
         const record = toLegacyPresetRecord(detail);
         const created = await createAgentFromPresetFlow(orgId, detail.id, record);
         if (created) {
+          await queryClient.invalidateQueries({ queryKey: orgActorsQueryKey(orgId) });
+          await queryClient.invalidateQueries({ queryKey: orgDepartmentsQueryKey(orgId) });
           toast.add({ title: `Agent ${created.agent.name} created` });
           onDone();
         }
@@ -378,7 +382,7 @@ function TeamPresetSummary({ detail }: { detail: Extract<PresetDetail, { kind: '
                   <span className="truncate">
                     {rule.actions
                       .map((action) =>
-                        action.type === 'assign_agent' ? action.roleKey : action.type,
+                        action.type === 'assign_role' ? action.roleKey : action.type,
                       )
                       .join(', ')}
                   </span>

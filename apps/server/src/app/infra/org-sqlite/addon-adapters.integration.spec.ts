@@ -6,6 +6,7 @@ import {
   sqliteHarness,
   tempHome,
 } from '../persistence/org-persistence.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import {
   type AdapterHarness,
   harnessOf,
@@ -45,7 +46,11 @@ function defineSuite(label: string, makeHarness: () => Promise<AdapterHarness>, 
     }
 
     test('org add-ons keep equal ids apart across orgs', async () => {
-      const adapter = new OrgAddonRepositoryAdapter(harness.provider, harness.orgs);
+      const adapter = new OrgAddonRepositoryAdapter(
+        harness.provider,
+        harness.orgs,
+        new RecordingLogger(),
+      );
       const orgA = newOrg(`a-${label}`);
       const orgB = newOrg(`b-${label}`);
       await adapter.upsert(orgAddon(orgA, 'acme.tool', '1.0.0'));
@@ -64,7 +69,11 @@ function defineSuite(label: string, makeHarness: () => Promise<AdapterHarness>, 
     });
 
     test('config updates are atomic and serialized', async () => {
-      const adapter = new OrgAddonRepositoryAdapter(harness.provider, harness.orgs);
+      const adapter = new OrgAddonRepositoryAdapter(
+        harness.provider,
+        harness.orgs,
+        new RecordingLogger(),
+      );
       const orgId = newOrg(`config-${label}`);
       await adapter.upsert(orgAddon(orgId, 'acme.tool'));
 
@@ -111,7 +120,11 @@ function defineSuite(label: string, makeHarness: () => Promise<AdapterHarness>, 
     });
 
     test('job state transitions only touch the addressed row', async () => {
-      const adapter = new AddonJobStateRepositoryAdapter(harness.provider, harness.orgs);
+      const adapter = new AddonJobStateRepositoryAdapter(
+        harness.provider,
+        harness.orgs,
+        new RecordingLogger(),
+      );
       const orgId = newOrg(`job-${label}`);
       await adapter.upsert({
         orgId,

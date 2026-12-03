@@ -4,6 +4,7 @@ import {
   DepartmentConflictException,
   DepartmentNotFoundException,
 } from '../../domain/department/department.error.ts';
+import type { DepartmentRecord } from '../../domain/department/department.ts';
 import { DepartmentRegistryAdapter } from '../department/department-registry.adapter.ts';
 import { PostgresPersistenceProvider } from '../persistence/postgres/postgres-persistence-provider.ts';
 import {
@@ -19,13 +20,14 @@ import { AGENT_T0, agentRecord, RecordingDeskEvents } from './agent-registry.fix
 
 const describePostgres = RUN_POSTGRES ? describe : describe.skip;
 
-function departmentOf(orgId: string, id: string, name: string) {
+function departmentOf(orgId: string, id: string, name: string): DepartmentRecord {
   return {
     id,
     orgId,
     name,
+    kind: 'department',
+    description: '',
     parentId: null,
-    leadAgentId: null,
     createdAt: AGENT_T0,
     updatedAt: AGENT_T0,
   };
@@ -115,12 +117,32 @@ describePostgres('agents and departments on Postgres', () => {
         auto_reply_agent_id: 'agent-1',
         created_at: AGENT_T0,
         updated_at: AGENT_T0,
-        last_read_at: AGENT_T0,
+      })
+      .execute();
+    const agentActorId = crypto.randomUUID();
+    await session.kysely
+      .insertInto('actors')
+      .values({
+        id: agentActorId,
+        org_id: org,
+        kind: 'agent',
+        ref_id: 'agent-1',
+        display_name: 'agent-1',
+        status: 'active',
+        listed: 0,
+        created_at: AGENT_T0,
+        updated_at: AGENT_T0,
       })
       .execute();
     await session.kysely
-      .insertInto('thread_agents')
-      .values({ org_id: org, thread_id: threadId, agent_id: 'agent-1', created_at: AGENT_T0 })
+      .insertInto('thread_members')
+      .values({
+        org_id: org,
+        thread_id: threadId,
+        actor_id: agentActorId,
+        role: 'member',
+        joined_at: AGENT_T0,
+      })
       .execute();
     await session.kysely
       .insertInto('runs')
@@ -151,14 +173,14 @@ describePostgres('agents and departments on Postgres', () => {
       .where('run_id', '=', runId)
       .executeTakeFirstOrThrow();
     const members = await session.kysely
-      .selectFrom('thread_agents')
-      .select('agent_id')
+      .selectFrom('thread_members')
+      .select('actor_id')
       .where('org_id', '=', org)
       .where('thread_id', '=', threadId)
       .execute();
     expect(thread.auto_reply_agent_id).toBeNull();
     expect(run.agent_id).toBeNull();
-    expect(members).toEqual([]);
+    expect(members).toHaveLength(1);
   });
 
   test('agent rows are isolated per org on Postgres', async () => {
@@ -198,8 +220,8 @@ describePostgres('agents and departments on Postgres', () => {
     expect((await departments.list(org)).map((row) => row.id)).toEqual(['dep-1']);
     expect((await departments.findByName(org, 'Engineering'))?.id).toBe('dep-1');
 
-    const updated = await departments.update(org, 'dep-1', { leadAgentId: 'agent-1' });
-    expect(updated.leadAgentId).toBe('agent-1');
+    const updated = await departments.update(org, 'dep-1', { description: 'Platform unit' });
+    expect(updated.description).toBe('Platform unit');
     await expect(departments.insert(departmentOf(org, 'dep-2', 'Engineering'))).rejects.toThrow(
       DepartmentConflictException,
     );
@@ -220,12 +242,12 @@ describePostgres('agents and departments on Postgres', () => {
 
     await Promise.all([
       departments.update(orgA, 'dep-1', { name: 'Platform' }),
-      departments.update(orgA, 'dep-1', { leadAgentId: 'agent-1' }),
+      departments.update(orgA, 'dep-1', { description: 'Platform unit' }),
     ]);
     expect(await departments.findById(orgA, 'dep-1')).toMatchObject({
       name: 'Platform',
-      leadAgentId: 'agent-1',
+      description: 'Platform unit',
     });
-    expect((await departments.findById(orgB, 'dep-1'))?.leadAgentId).toBeNull();
+    expect((await departments.findById(orgB, 'dep-1'))?.description).toBe('');
   });
 });

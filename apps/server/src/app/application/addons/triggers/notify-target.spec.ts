@@ -4,6 +4,7 @@ import type {
   TriggerInstanceRow,
 } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
+import { notificationTargetHarness } from '../../notifications/notification-target.fixture.ts';
 import {
   FakeDispatch,
   FakeLocalExecutor,
@@ -48,7 +49,11 @@ function instanceWithTarget(targetJson: string): TriggerInstanceRow {
   };
 }
 
-function buildFire(targetJson: string, notify: FakeNotificationDispatch) {
+function buildFire(
+  targetJson: string,
+  notify: FakeNotificationDispatch,
+  resolver = notificationTargetHarness().resolver,
+) {
   const triggers = new JournalingTriggers();
   void triggers.create(instanceWithTarget(targetJson));
   const useCase = new FireTriggerUseCase(
@@ -61,6 +66,7 @@ function buildFire(targetJson: string, notify: FakeNotificationDispatch) {
     buildTriggerScripts(triggers).useCase,
     new FakeLocalExecutor(),
     notify,
+    resolver,
     new NullLogger(),
   );
   return { useCase, triggers };
@@ -164,6 +170,24 @@ describe('FireTriggerUseCase notify branch', () => {
     expect(notify.delivered).toHaveLength(0);
     expect(triggers.completions).toEqual([{ runKey: 'k1', outcome: 'fired' }]);
   });
+
+  test('an inbox target that became unresolved fails the fire without journaling', async () => {
+    const notify = new FakeNotificationDispatch();
+    const { useCase, triggers } = buildFire(
+      '{"kind":"notify","channel":"inbox","recipient":{"actorId":"missing"}}',
+      notify,
+    );
+    await expect(
+      useCase.execute({
+        orgId: ORG,
+        addonId: 'acme.tool',
+        instanceId: 'inst1',
+        runKey: 'k1',
+      }),
+    ).rejects.toThrow(/actor not found.*pick an active teammate/);
+    expect(notify.delivered).toHaveLength(0);
+    expect(triggers.completions).toEqual([]);
+  });
 });
 
 describe('ManageTriggerInstanceUseCase notify validation', () => {
@@ -232,5 +256,73 @@ describe('ManageTriggerInstanceUseCase notify validation', () => {
     });
     expect(JSON.parse(created.targetJson)).toMatchObject({ kind: 'notify', channel: 'inbox' });
     expect((await triggers.find(ORG, created.id))?.targetJson).toContain('notify');
+  });
+
+  test('an inbox actor target validates the actor at save', async () => {
+    const { useCase, targets } = build();
+    targets.users.items.set('alice', {
+      id: 'alice',
+      login: 'alice',
+      name: 'Alice',
+      avatar: null,
+      color: null,
+      passwordHash: 'hash',
+      createdAt: 't0',
+      updatedAt: 't0',
+    });
+    targets.memberships.items.push({
+      userId: 'alice',
+      orgId: ORG,
+      capabilities: ['desk.read'],
+      updatedAt: 't0',
+    });
+    const actor = await targets.directory.ensureUserActor(ORG, 'alice');
+    if (actor === null) {
+      throw new Error('actor missing');
+    }
+    const created = await useCase.create({
+      orgId: ORG,
+      addonId: 'acme.tool',
+      triggerId: 'feed',
+      label: 'notify',
+      config: {},
+      target: { kind: 'notify', channel: 'inbox', recipient: { actorId: actor.id } },
+      actor: { kind: 'user', id: 'admin' },
+    });
+    expect(JSON.parse(created.targetJson).recipient).toEqual({ actorId: actor.id });
+  });
+
+  test('an unresolved inbox target fails at save with the fix', async () => {
+    const { useCase } = build();
+    await expect(
+      useCase.create({
+        orgId: ORG,
+        addonId: 'acme.tool',
+        triggerId: 'feed',
+        label: 'notify',
+        config: {},
+        target: {
+          kind: 'notify',
+          channel: 'inbox',
+          recipient: { actorId: 'missing' },
+        },
+        actor: { kind: 'user', id: 'admin' },
+      }),
+    ).rejects.toThrow(/actor not found.*pick an active teammate/);
+  });
+
+  test('an invalid inbox target shape is rejected with the accepted shapes', async () => {
+    const { useCase } = build();
+    await expect(
+      useCase.create({
+        orgId: ORG,
+        addonId: 'acme.tool',
+        triggerId: 'feed',
+        label: 'notify',
+        config: {},
+        target: { kind: 'notify', channel: 'inbox', recipient: { channel: 'email' } },
+        actor: { kind: 'user', id: 'admin' },
+      }),
+    ).rejects.toThrow(/for an org notice/);
   });
 });

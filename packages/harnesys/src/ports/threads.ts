@@ -1,12 +1,22 @@
 import type { ManagerThreadTailItem } from '../domain/manager.ts';
 import type { CapabilityScope } from '../domain/pack.ts';
 
+export interface ThreadMemberSummary {
+  actorId: string;
+  kind: 'user' | 'agent';
+  displayName: string;
+  handle: string | null;
+  agentId: string | null;
+  role: 'owner' | 'member';
+}
+
 export interface ThreadSummary {
   id: string;
   title: string;
   kind: string;
-  agentId: string;
-  agentName: string;
+  agentId: string | null;
+  agentName: string | null;
+  members: ThreadMemberSummary[];
 }
 
 export interface ThreadHistoryQuery {

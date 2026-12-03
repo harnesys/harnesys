@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { ActingActor } from '../../domain/approval/approval.ts';
 import { MemoryApprovalEvents, MemoryApprovalStore } from '../approvals/approval-fakes.ts';
 import {
   APPROVAL_ID,
@@ -10,6 +11,8 @@ import {
   StubExecutor,
   THREAD_ID,
 } from './respond-run.use-case.fakes.ts';
+
+const ACTING: ActingActor = { kind: 'user', refId: 'user-1' };
 
 describe('RespondRunUseCase', () => {
   test('respond resumes the session of the agent that owns the run', async () => {
@@ -23,6 +26,8 @@ describe('RespondRunUseCase', () => {
       orgId: ORG,
       threadId: THREAD_ID,
       runId: RUN_ID,
+      acting: ACTING,
+      surface: 'web',
       body: { askId: ASK_ID, payload: { approved: true }, clientEventId: 'ev-agent' },
     });
 
@@ -39,11 +44,14 @@ describe('RespondRunUseCase', () => {
       orgId: ORG,
       threadId: THREAD_ID,
       runId: RUN_ID,
+      acting: ACTING,
+      surface: 'web',
       body: { askId: ASK_ID, payload: { approved: true }, clientEventId: 'ev-1' },
     });
 
     const row = await store.get(ORG, APPROVAL_ID);
     expect(row?.status).toBe('approved');
+    expect(row?.decidedByActorId).toBe('actor-1');
     expect(events.emitted).toHaveLength(1);
     expect(events.emitted[0]?.type).toBe('decided');
   });
@@ -58,6 +66,8 @@ describe('RespondRunUseCase', () => {
       orgId: ORG,
       threadId: THREAD_ID,
       runId: RUN_ID,
+      acting: ACTING,
+      surface: 'web',
       body: {
         askId: ASK_ID,
         payload: { approved: true, rule: { kind: 'exact', pattern: 'ls', target: 'agent' } },
@@ -80,6 +90,8 @@ describe('RespondRunUseCase', () => {
       orgId: ORG,
       threadId: THREAD_ID,
       runId: RUN_ID,
+      acting: ACTING,
+      surface: 'web',
       body: { askId: ASK_ID, clientEventId: 'ev-3' },
     });
 
@@ -98,6 +110,8 @@ describe('RespondRunUseCase', () => {
       orgId: ORG,
       threadId: THREAD_ID,
       runId: RUN_ID,
+      acting: ACTING,
+      surface: 'web',
       body: { askId: 'no-approval-for-this', payload: { text: 'hello' }, clientEventId: 'ev-4' },
     });
 
@@ -115,6 +129,8 @@ describe('RespondRunUseCase', () => {
       orgId: ORG,
       threadId: THREAD_ID,
       runId: RUN_ID,
+      acting: ACTING,
+      surface: 'web',
       body: { askId: ASK_ID, clientEventId: 'ev-5' },
     });
 

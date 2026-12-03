@@ -55,4 +55,10 @@ export interface NotificationsTable {
   read_at: string | null;
   created_at: string;
   source_instance_id: string | null;
+  recipient_actor_id: string | null;
+  kind: Generated<string>;
+  source_kind: string | null;
+  source_id: string | null;
+  dedupe_key: string | null;
+  delivered_at: string | null;
 }

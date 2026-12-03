@@ -1,6 +1,14 @@
-import { Injectable } from '@harnesys/brix';
-import type { AgentHook, AgentPublic, CreateAgentBody, WorkspaceRef } from '@harnesys/contracts';
+import { ForbiddenException, Injectable } from '@harnesys/brix';
+import type {
+  ActorRef,
+  AgentHook,
+  AgentPublic,
+  CreateAgentBody,
+  WorkspaceRef,
+} from '@harnesys/contracts';
 import type { AgentBudget } from 'harnesys';
+import { toActorRef } from '../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
   AgentConflictException,
   AgentValidationException,
@@ -9,12 +17,17 @@ import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { ActorDirectory } from '../actors/actor-directory.ts';
 import { requireDepartment } from '../departments/department.helpers.ts';
+import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import {
+  assertAgentWriteAccess,
   assertNonEmptyName,
   stripHookConfig,
   toAgentPublic,
@@ -29,6 +42,8 @@ import { buildReactGraph, resolveReactBudget } from './react-preset.ts';
 export interface CreateAgentRequest {
   orgId: string;
   body: CreateAgentBody;
+  principal?: Principal | null;
+  ownerActorId?: string | null;
 }
 
 @Injectable()
@@ -41,9 +56,14 @@ export class CreateAgentUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
+    private readonly actorDirectory: ActorDirectory,
+    private readonly actorPort: ActorDirectoryPort,
+    private readonly memberships: DepartmentMembershipService,
+    private readonly transactions: OrgTransactionPort,
   ) {}
 
   async execute(request: CreateAgentRequest): Promise<AgentPublic> {
+    assertAgentWriteAccess(request.principal, request.orgId);
     const name = assertNonEmptyName(request.body.name);
     if (await this.agents.findByName(request.orgId, name)) {
       throw new AgentConflictException('agent name taken in org');
@@ -75,8 +95,55 @@ export class CreateAgentUseCase {
       defaultWorkspaceRef: await this.workspaceRefOf(request),
       executionProfileId,
       hooks,
+      ownerActorId: await this.resolveOwnerActorId(request),
     });
-    return toAgentPublic(await this.agents.insert(record));
+    const created = await this.transactions.runInTransaction(request.orgId, async () => {
+      const inserted = await this.agents.insert(record);
+      await this.actorDirectory.afterAgentWrite(request.orgId, inserted.id);
+      if (request.body.departmentId) {
+        const actor = await this.actorPort.findByRef(request.orgId, 'agent', inserted.id);
+        if (actor === null) {
+          throw new AgentValidationException(
+            `agent actor for ${inserted.id} was not created; retry`,
+          );
+        }
+        await this.memberships.add({
+          orgId: request.orgId,
+          departmentId: request.body.departmentId,
+          actorId: actor.id,
+          role: 'member',
+          isPrimary: true,
+        });
+      }
+      return (await this.agents.findById(request.orgId, inserted.id)) ?? inserted;
+    });
+    return toAgentPublic(created, await this.ownerRef(request.orgId, created));
+  }
+
+  private async resolveOwnerActorId(request: CreateAgentRequest): Promise<string | null> {
+    if (request.ownerActorId !== undefined) {
+      return request.ownerActorId;
+    }
+    if (request.principal?.kind !== 'user') {
+      return null;
+    }
+    const actor = await this.actorDirectory.ensureUserActor(
+      request.orgId,
+      request.principal.userId,
+    );
+    if (actor === null) {
+      throw new ForbiddenException('An active membership is required to own a new agent');
+    }
+    return actor.id;
+  }
+
+  private async ownerRef(orgId: string, record: AgentRecord): Promise<ActorRef | null> {
+    const ownerActorId = record.ownerActorId ?? null;
+    if (ownerActorId === null) {
+      return null;
+    }
+    const actor = await this.actorPort.findById(orgId, ownerActorId);
+    return actor === null ? null : toActorRef(actor);
   }
 
   private async workspaceRefOf(request: CreateAgentRequest): Promise<WorkspaceRef | null> {
@@ -124,6 +191,7 @@ interface BuildCreateRecordInput {
   defaultWorkspaceRef: WorkspaceRef | null;
   executionProfileId: string | null;
   hooks: AgentHook[];
+  ownerActorId: string | null;
 }
 
 function buildCreateRecord(input: BuildCreateRecordInput): AgentRecord {
@@ -139,7 +207,8 @@ function buildCreateRecord(input: BuildCreateRecordInput): AgentRecord {
     budgetUsdDaily: body.budgetUsdDaily ?? null,
     level: body.level ?? 'top',
     parentId: body.parentId ?? null,
-    departmentId: body.departmentId ?? null,
+    departmentId: null,
+    ownerActorId: input.ownerActorId,
     executionProfileId: input.executionProfileId,
     status: body.status ?? 'active',
     sharedSourceIds: body.sharedSourceIds ?? [],

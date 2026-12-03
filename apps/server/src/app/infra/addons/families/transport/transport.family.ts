@@ -131,9 +131,13 @@ export class TransportInboundService implements BridgeInboundSink {
         provider,
         channel: input.message.channel,
         text: input.message.text,
+        ...(input.message.from === undefined ? {} : { from: input.message.from }),
       });
-      if (answered) {
+      if (answered === 'answered') {
         return 'skipped';
+      }
+      if (answered === 'refused') {
+        return 'ask_refused';
       }
       return await this.bridge.execute({
         orgId: input.orgId,

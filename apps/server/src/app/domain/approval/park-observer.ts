@@ -6,7 +6,7 @@ import type {
   ApprovalContext,
   ApprovalFileContext,
   ApprovalKind,
-  ApprovalRequestInput,
+  ApprovalRequestDraft,
 } from './approval.ts';
 
 export const APPROVAL_PARK_SOURCE_SET: ReadonlySet<string> = new Set(APPROVAL_PARK_SOURCES);
@@ -74,7 +74,7 @@ export function approvalRequestForPark(
   park: ObservedPark,
   runAgentId: string | undefined,
   fileRuntime?: ParkFileRuntime,
-): ApprovalRequestInput {
+): ApprovalRequestDraft {
   const file = fileContextOf(park, fileRuntime);
   const kind = file ? 'file_access' : kindFor(park.source);
   const context: ApprovalContext = {

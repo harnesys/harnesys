@@ -10,7 +10,8 @@ const RUN_PATH_TABLES = [
   'runs',
   'run_events',
   'event_claims',
-  'thread_agents',
+  'thread_members',
+  'thread_read_states',
   'thread_message_queue',
 ];
 
@@ -21,7 +22,8 @@ interface CountRow {
   agent_run_events: number;
   claims: number;
   queue: number;
-  thread_agents: number;
+  thread_members: number;
+  thread_read_states: number;
 }
 
 interface NumberRow {
@@ -52,7 +54,8 @@ export async function collectIntegrity(
        (SELECT count(*)::int FROM run_events WHERE org_id = $1 AND run_id = ANY($2::text[])) AS agent_run_events,
        (SELECT count(*)::int FROM event_claims WHERE org_id = $1) AS claims,
        (SELECT count(*)::int FROM thread_message_queue WHERE org_id = $1) AS queue,
-       (SELECT count(*)::int FROM thread_agents WHERE org_id = $1) AS thread_agents`,
+       (SELECT count(*)::int FROM thread_members WHERE org_id = $1) AS thread_members,
+       (SELECT count(*)::int FROM thread_read_states WHERE org_id = $1) AS thread_read_states`,
     [orgId, agentRunIds],
   );
   const counts = countResult.rows[0];
@@ -117,9 +120,18 @@ export async function collectIntegrity(
           ON event.org_id = queue.org_id AND event.thread_id = queue.thread_id
           AND event.thread_seq = queue.thread_seq
           WHERE queue.org_id = $1 AND queue.thread_seq IS NOT NULL AND event.thread_seq IS NULL) +
-       (SELECT count(*) FROM thread_agents member LEFT JOIN threads thread
+       (SELECT count(*) FROM thread_members member LEFT JOIN threads thread
           ON thread.org_id = member.org_id AND thread.id = member.thread_id
-          WHERE member.org_id = $1 AND thread.id IS NULL)
+          WHERE member.org_id = $1 AND thread.id IS NULL) +
+       (SELECT count(*) FROM thread_members member LEFT JOIN actors actor
+          ON actor.org_id = member.org_id AND actor.id = member.actor_id
+          WHERE member.org_id = $1 AND actor.id IS NULL) +
+       (SELECT count(*) FROM thread_read_states read_state LEFT JOIN threads thread
+          ON thread.org_id = read_state.org_id AND thread.id = read_state.thread_id
+          WHERE read_state.org_id = $1 AND thread.id IS NULL) +
+       (SELECT count(*) FROM thread_read_states read_state LEFT JOIN actors actor
+          ON actor.org_id = read_state.org_id AND actor.id = read_state.actor_id
+          WHERE read_state.org_id = $1 AND actor.id IS NULL)
      )::int AS count`,
     [orgId],
   );
@@ -169,7 +181,8 @@ export async function collectIntegrity(
     agentRunEvents: counts?.agent_run_events ?? 0,
     claims: counts?.claims ?? 0,
     queue: counts?.queue ?? 0,
-    threadAgents: counts?.thread_agents ?? 0,
+    threadMembers: counts?.thread_members ?? 0,
+    threadReadStates: counts?.thread_read_states ?? 0,
   };
   const pass =
     seqGaps === 0 &&

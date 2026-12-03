@@ -2,6 +2,7 @@ import type { Logger } from '@harnesys/brix';
 import type { ApprovalBudget } from '@harnesys/contracts';
 import type { RunRecord } from 'harnesys';
 import { type Kysely, type Transaction } from 'kysely';
+import type { ApprovalRequester } from '../../application/approvals/approval-request.service.ts';
 import type { ApprovalListCursor } from '../../domain/approval/approval.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
@@ -40,6 +41,7 @@ export interface ApprovalReconcileDeps {
   provider: PersistenceProvider;
   orgId: string;
   approvals?: ApprovalStorePort;
+  approvalRequests?: ApprovalRequester;
   approvalEvents?: ApprovalEventsPort;
   logger?: Logger;
   fileRuntime?: (threadId: string) => ParkFileRuntime | undefined;
@@ -69,7 +71,7 @@ async function reconcileRuns(
     return cursors;
   }
   try {
-    const parks = await restoreMissingApprovals(deps, approvals, cursors.parks);
+    const parks = await restoreMissingApprovals(deps, cursors.parks);
     const pending = await discardApprovalsOfTerminalRuns(deps, approvals, cursors.pending);
     return {
       ...(parks === undefined ? {} : { parks }),
@@ -83,9 +85,12 @@ async function reconcileRuns(
 
 async function restoreMissingApprovals(
   deps: ApprovalReconcileDeps,
-  approvals: ApprovalStorePort,
   cursor: ParkCursor | undefined,
 ): Promise<ParkCursor | undefined> {
+  const requests = deps.approvalRequests;
+  if (requests === undefined) {
+    return cursor;
+  }
   const session = await deps.provider.openOrg(deps.orgId);
   const executor = kyselyExecutorFor(deps.orgId, session);
   let query = executor
@@ -116,8 +121,7 @@ async function restoreMissingApprovals(
     }
     await requestApprovalForPark({
       orgId: deps.orgId,
-      approvals,
-      ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
+      requests,
       park,
       runAgentId: row.agent_id,
       ...runtimeOf(deps, row.thread_id),

@@ -12,6 +12,7 @@ import {
   type InMemoryRunEventStore,
   type InMemoryRunLifecycleStore,
   InMemoryRuntimeState,
+  type LlmNoteProvider,
   type ModelsPort,
   type PackRegistration,
   type PathsConfig,
@@ -29,7 +30,7 @@ import {
   runTargetFileAccess,
   runTargetFileAccessForAgent,
 } from '../runtime/org-runtime-file-access.ts';
-import type { WorkExecutorDeps } from './work-executor.compose.ts';
+import { placedRunNotes, type WorkExecutorDeps } from './work-executor.compose.ts';
 import type { prepareWorkerTarget } from './work-executor.util.ts';
 
 interface PlacedClaimerInput {
@@ -47,6 +48,7 @@ interface PlacedClaimerInput {
   scope: CapabilityScope;
   fileAccess?: FileAccessPolicy;
   fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy | Promise<FileAccessPolicy>;
+  notes?: LlmNoteProvider[];
   process?: ProcessJobTarget;
 }
 
@@ -143,6 +145,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     threadId: input.threadId,
     ...(input.agentName !== undefined ? { agentName: input.agentName } : {}),
   };
+  const notes = placedRunNotes(deps, input.orgId);
   const claimer = createPlacedClaimer({
     lifecycle: input.lifecycle,
     engine,
@@ -158,6 +161,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     scope,
     ...(fileAccess !== undefined ? { fileAccess } : {}),
     ...(fileAccessFor !== undefined ? { fileAccessFor } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
     ...(input.process !== undefined ? { process: input.process } : {}),
   });
   const createRt = deps.createRuntimeImpl ?? createRuntime;
@@ -200,6 +204,7 @@ function createPlacedClaimer(input: PlacedClaimerInput): RunClaimer {
         scope: input.scope,
         ...(input.fileAccess ? { fileAccess: input.fileAccess } : {}),
         ...(input.fileAccessFor ? { fileAccessFor: input.fileAccessFor } : {}),
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
         ...(input.process ? { process: input.process } : {}),
       }),
     },

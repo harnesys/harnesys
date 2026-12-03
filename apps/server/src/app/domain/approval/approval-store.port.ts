@@ -9,7 +9,10 @@ import type {
 } from './approval.ts';
 
 export abstract class ApprovalStorePort {
-  abstract request(orgId: string, input: ApprovalRequestInput): Promise<{ id: string }>;
+  abstract request(
+    orgId: string,
+    input: ApprovalRequestInput,
+  ): Promise<{ id: string; created: boolean }>;
   abstract decide(
     orgId: string,
     input: ApprovalDecideInput,

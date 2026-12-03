@@ -10,7 +10,13 @@ import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import { FakeTail } from './org-manager.port.fakes.ts';
 import { OrgThreadsPort } from './org-threads.port.ts';
-import { MemoryAgents, MemoryThreadAgents, MemoryThreads } from './wire-org-packs.fakes.ts';
+import {
+  addAgentMember,
+  MemoryActorStore,
+  MemoryAgents,
+  MemoryThreadMembers,
+  MemoryThreads,
+} from './wire-org-packs.fakes.ts';
 
 const SCOPE: CapabilityScope = {
   orgId: 'org-1',
@@ -25,6 +31,8 @@ function thread(id: string, orgId = 'org-1'): ThreadRecord {
     orgId,
     title: id,
     kind: 'chat',
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy: { version: 1 },
     lastThreadSeq: 0,
@@ -38,7 +46,6 @@ function thread(id: string, orgId = 'org-1'): ThreadRecord {
     workspaceRef: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
-    lastReadAt: '2026-01-01T00:00:00.000Z',
   };
 }
 
@@ -54,6 +61,7 @@ function agent(id: string): AgentRecord {
     level: 'top',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     sharedSourceIds: [],
@@ -141,15 +149,19 @@ class FakeEpisodic {
 function setup() {
   const threads = new MemoryThreads();
   threads.rows = [thread('thread-1'), thread('thread-2'), thread('thread-9', 'org-9')];
-  const threadAgents = new MemoryThreadAgents();
+  const threadMembers = new MemoryThreadMembers();
+  const actors = new MemoryActorStore();
   const agents = new MemoryAgents();
   agents.rows = [agent('agent-1')];
+  addAgentMember(threadMembers, actors, 'org-1', 'thread-1', 'agent-1');
+  addAgentMember(threadMembers, actors, 'org-1', 'thread-2', 'agent-1');
   const events = new FakeEvents();
   const episodes = new FakeEpisodic();
   const tail = new FakeTail();
   const port = new OrgThreadsPort({
     threads,
-    threadAgents,
+    threadMembers,
+    actors,
     agents,
     events: events,
     episodic: episodes,

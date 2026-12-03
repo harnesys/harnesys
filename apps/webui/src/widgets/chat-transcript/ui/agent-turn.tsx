@@ -94,7 +94,7 @@ export function AssistantMessageView({
   onOpenSpawn?: (spawnId: string, agentId: string) => void;
   readOnly?: boolean;
   inherited?: boolean;
-  branchChildren?: { id: string; agentId: string; title: string }[];
+  branchChildren?: { id: string; agentId: string | null; title: string }[];
   undoable?: boolean;
 }) {
   const segments = run.segments;

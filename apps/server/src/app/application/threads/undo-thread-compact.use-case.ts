@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { UndoCompactResponse } from '@harnesys/contracts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import {
   ThreadInvariantException,
@@ -9,11 +10,13 @@ import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import type { ThreadLogDeletion } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface UndoThreadCompactRequest {
   orgId: string;
   threadId: string;
+  principal: Principal;
 }
 
 @Injectable()
@@ -24,9 +27,15 @@ export class UndoThreadCompactUseCase {
     private readonly history: ThreadHistoryPagePort,
     private readonly assembler: ThreadSummaryAssembler,
     private readonly threadEvents: ThreadEventsPort,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(request: UndoThreadCompactRequest): Promise<UndoCompactResponse> {
+    const existing = await this.threads.findById(request.orgId, request.threadId);
+    if (!existing) {
+      throw new ThreadNotFoundException(request.threadId);
+    }
+    await this.access.assertWrite(request.orgId, existing, request.principal);
     const removed = await this.executor.undoThreadCompact(request.orgId, request.threadId);
     const removedThreadSeq = removed.threadSeq;
     if (removedThreadSeq === undefined) {

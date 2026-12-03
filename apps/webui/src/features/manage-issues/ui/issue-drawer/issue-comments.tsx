@@ -1,6 +1,7 @@
 import type { IssueCommentRecord } from '@harnesys/studio-shared';
 import { BotIcon, SendIcon, UserRoundIcon } from 'lucide-react';
 import { useState } from 'react';
+import { ActorAvatar } from '@/entities/actor';
 import type { Agent } from '@/entities/agent';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDateTime } from '@/shared/lib/format-clock';
@@ -58,10 +59,20 @@ export function IssueComments({
               ? (agents.find((item) => item.id === comment.authorAgentId) ?? null)
               : null;
             const isAgent = comment.authorType === 'agent';
+            let authorName = 'Team member';
+            if (comment.author) {
+              authorName = comment.author.displayName;
+            } else if (isAgent) {
+              authorName = agent?.name ?? 'Agent';
+            }
             return (
               <div key={comment.id} className="flex items-start gap-2.5 border-b pb-2.5 text-xs">
                 <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
-                  {isAgent ? <BotIcon className="size-3" /> : <UserRoundIcon className="size-3" />}
+                  {comment.author ? (
+                    <ActorAvatar actor={comment.author} size="xs" />
+                  ) : (
+                    <FallbackAuthorIcon isAgent={isAgent} />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between">
@@ -71,7 +82,7 @@ export function IssueComments({
                         isAgent && 'text-primary',
                       )}
                     >
-                      {agent?.name ?? (isAgent ? 'Agent' : 'You')}
+                      {authorName}
                       {isAgent ? (
                         <span className="rounded border border-primary/20 bg-primary/5 px-1 text-[9px]">
                           AI
@@ -110,4 +121,8 @@ export function IssueComments({
       </form>
     </div>
   );
+}
+
+function FallbackAuthorIcon({ isAgent }: { isAgent: boolean }) {
+  return isAgent ? <BotIcon className="size-3" /> : <UserRoundIcon className="size-3" />;
 }

@@ -112,6 +112,7 @@ export function TriggerTargetSection({
               recipient: { ...current.recipient, [key]: value },
             }))
           }
+          onRecipientReplace={(recipient) => setDraft((current) => ({ ...current, recipient }))}
         />
       ) : (
         <TriggerTargetField
