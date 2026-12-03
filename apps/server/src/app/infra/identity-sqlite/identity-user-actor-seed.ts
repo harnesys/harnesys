@@ -19,7 +19,15 @@ interface IdentityUserRow {
   color: string | null;
 }
 
-export function loadUserActorSeeds(identityDbPath: string, orgId: string): UserActorSeed[] {
+export interface IdentityUserSeedLayout {
+  identityDbPath?: () => string;
+}
+
+export function loadUserActorSeeds(layout: IdentityUserSeedLayout, orgId: string): UserActorSeed[] {
+  if (typeof layout.identityDbPath !== 'function') {
+    return [];
+  }
+  const identityDbPath = layout.identityDbPath();
   if (!existsSync(identityDbPath)) {
     return [];
   }

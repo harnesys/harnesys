@@ -6,7 +6,7 @@ import { requireDepartment } from './department.helpers.ts';
 import { DepartmentMembershipService } from './department-membership.service.ts';
 
 export interface RemoveDepartmentMemberRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
   departmentId: string;
   actorId: string;
@@ -20,7 +20,10 @@ export class RemoveDepartmentMemberUseCase {
   ) {}
 
   async execute(request: RemoveDepartmentMemberRequest): Promise<void> {
-    if (!authorize(request.principal, 'member.manage', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'member.manage', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('member.manage capability is required');
     }
     await requireDepartment(this.departments, request.orgId, request.departmentId);

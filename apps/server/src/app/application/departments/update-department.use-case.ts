@@ -18,7 +18,7 @@ import {
 import { DepartmentMembershipService } from './department-membership.service.ts';
 
 export interface UpdateDepartmentRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
   departmentId: string;
   body: UpdateDepartmentBody;
@@ -34,7 +34,10 @@ export class UpdateDepartmentUseCase {
   ) {}
 
   async execute(request: UpdateDepartmentRequest): Promise<DepartmentPublic> {
-    if (!authorize(request.principal, 'member.manage', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'member.manage', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('member.manage capability is required');
     }
     const department = await requireDepartment(

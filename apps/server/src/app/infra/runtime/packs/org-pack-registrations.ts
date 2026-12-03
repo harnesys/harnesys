@@ -11,6 +11,7 @@ import {
   issuesCapability,
   managerCapability,
   mcpCapability,
+  orgAdminCapability,
   planCapability,
   registerPack,
   shellCapability,
@@ -96,6 +97,8 @@ export function registrationForPack(packName: string, ctx: WireOrgPackContext) {
       return issuesRegistration(ctx);
     case 'directory':
       return directoryRegistration(ctx);
+    case 'org-admin':
+      return orgAdminRegistration(ctx);
     case 'signals':
       return signalsRegistration(ctx);
     case 'automations':
@@ -254,6 +257,17 @@ function directoryRegistration(ctx: WireOrgPackContext) {
   }
   return registerPack(directoryCapability, {
     ports: { directory },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+function orgAdminRegistration(ctx: WireOrgPackContext) {
+  const admin = ctx.deps.orgAdmin;
+  if (!admin) {
+    return undefined;
+  }
+  return registerPack(orgAdminCapability, {
+    ports: { admin },
     resolveScope: ctx.liveScope,
   });
 }

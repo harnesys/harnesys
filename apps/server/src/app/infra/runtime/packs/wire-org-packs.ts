@@ -7,6 +7,7 @@ import type {
   InboxToolPort,
   IssueTrackerPort,
   McpManagePort,
+  OrgAdminPort,
   PackRegistration,
   ProcessJobRegistry,
   RunEventStore,
@@ -78,6 +79,7 @@ export interface WireOrgPacksDeps {
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
   directory?: DirectoryPort;
+  orgAdmin?: OrgAdminPort;
   inbox?: InboxToolPort;
   signals?: SignalToolsDeps;
   manager?: OrgManagerDeps;
@@ -118,6 +120,7 @@ export interface WireOrgPackFilter {
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
   directory?: DirectoryPort;
+  orgAdmin?: OrgAdminPort;
   inbox?: InboxToolPort;
   signals?: SignalToolsDeps;
   manager?: OrgManagerDeps;
@@ -196,6 +199,7 @@ function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
     ...(deps.issues ? { issues: deps.issues } : {}),
     directory: deps.directory,
+    orgAdmin: deps.orgAdmin,
     inbox: deps.inbox,
     ...(deps.manager ? { manager: deps.manager } : {}),
     ...(deps.skills ? { skills: deps.skills } : {}),

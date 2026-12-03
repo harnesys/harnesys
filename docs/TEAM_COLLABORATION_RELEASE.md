@@ -29,6 +29,7 @@ These are intended changes, not migration accidents. Existing users will notice 
 | Agent deletion | FK `SET NULL` cleared the assignee and rules re-picked | Departure unassigns open cards through `AssignmentService` with `reason='departure'`; the ledger keeps the old actor; `issue.unassigned` then applies. Archived agents keep their cards and show `blocked`. |
 | Thread read state | One `threads.last_read_at` shared by the org | `thread_read_states` per actor; legacy read state is seeded from the old value. A non-member who merely opened a thread no longer appears as a member. |
 | Agent chats | One implicit chat per agent | Multiple chats with one agent coexist. `POST /threads/dm` reuses the latest chat; "New chat" always creates. `dm_key` is unique only for person-to-person `direct` threads. |
+| Org configuration by agents | Structure, member access, owners, board units and escalation policies were owner/UI or REST surfaces | The opt-in `org-admin` pack exposes those writes to a designated master agent. It is root-level: grant it to one master/configuration agent, never to workers or delegates. It cannot decide approvals, invite people, manage credentials, configure chat or fire escalations. |
 | SSE | Every org frame went to every subscriber | Audience is resolved at publish: org or explicit actor ids. Sensitive frames without an audience are dropped and logged. Replay filters inaccessible frames. |
 | Issue contract | `IssuePublic.assigneeAgentId` | `assignee` / `assigneeActorId` / `assigneeKind` / `assignedBy` / `assignedAt` / `createdBy` / `dispatch` replace it. Fleet worker ops and host events keep a derived `assigneeAgentId` (null for a person); agent tools accept `assigneeAgentId` as a deprecated alias. |
 | Board rules | `assign_agent`, `notify_owner` | `assign {target}`, `notify {targets[], text}`, plus `assignee_kind` conditions. Preset templates keep `assign_role`; `assign_agent`/`notify_owner` are preset compatibility aliases only, rewritten at preset import. `SaveBoardRuleUseCase` accepts only the new vocabulary. |
@@ -51,13 +52,25 @@ These are intended changes, not migration accidents. Existing users will notice 
 - Threads: `direct`/`chat`/`group`/`issue`/`schedule`/`webhook`, visibility, members, read state,
   mention notifications, responders, DM idempotency, legacy `org` migration, per-actor unread.
 - Agent surface: opt-in `directory` pack, `issue_assign`, `issue_escalate`, `my_inbox`, team card,
-  updated issue tools.
+  updated issue tools, and the opt-in root-level `org-admin` pack for a designated master agent
+  (units, leads/deputies, primary units, agent owners, board owning units, member roles and
+  capabilities, escalation policies/events).
 - Agent CRUD: `AgentsController` class read guard plus `DeskWriteGuard` on writes;
   `agent.manage` + `desk.write` re-checked when a principal is present.
 - Preset teams: `TeamsController` and the use case require `desk.write` + `agent.manage`; zero-rule
   boards do not bypass.
 - Addon automation `notify` targets for actor, unit lead, unit members and org role; targets are
   validated at save and resolved again at fire.
+
+**Root-level warning for `org-admin`.** Changes are immediate and organization-wide. There is no
+staging, soft-delete or undo for a unit, policy or membership removal, and no historical backfill
+after a policy edit. Grant the pack only to the one master/configuration agent the owner designates;
+a worker or delegate with it can restructure the org, change member access or delete escalation
+fallbacks. The master must run on the host/main runtime: the fleet path does not register this pack,
+so a fleet-placed master gets zero `org_*` tools and the fatal `pack "org-admin" is not registered by
+the host`; remove the pack or move the agent to the host. The pack does not decide approvals, invite
+people, manage credentials or configure chat, and it does not fire an escalation (`issue_escalate`
+remains in the `issues` pack).
 
 ## 3. Database changes and backups
 

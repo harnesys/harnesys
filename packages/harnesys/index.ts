@@ -526,6 +526,8 @@ export {
 export { formatFactLine, relevanceScore } from './src/packs/memory/relevance.ts';
 export type { SemanticMemoryPorts } from './src/packs/memory/semantic.ts';
 export { semanticMemoryCapability } from './src/packs/memory/semantic.ts';
+export type { OrgAdminCapabilityPorts } from './src/packs/org-admin/index.ts';
+export { orgAdminCapability } from './src/packs/org-admin/index.ts';
 export type { PlanCapabilityPorts } from './src/packs/plan/index.ts';
 export { planCapability } from './src/packs/plan/index.ts';
 export {
@@ -863,6 +865,27 @@ export {
   SPEECH_RESPONSE_FORMATS,
   SUPPORTED_MODEL_KINDS,
 } from './src/ports/models.ts';
+export type {
+  OrgActorPrimaryUnitInput,
+  OrgActorPrimaryUnitResult,
+  OrgAdminPort,
+  OrgAgentOwnerInput,
+  OrgAgentOwnerResult,
+  OrgBoardUnitInput,
+  OrgEscalationPolicyDeleteInput,
+  OrgMemberAccountRole,
+  OrgMemberRemoveInput,
+  OrgMemberRole,
+  OrgMemberRow,
+  OrgMemberUpdateInput,
+  OrgMemberUpdateResult,
+  OrgUnitChainInput,
+  OrgUnitDeleteInput,
+  OrgUnitMemberAddInput,
+  OrgUnitMemberRemoveInput,
+  OrgUnitMemberUpdateInput,
+  OrgUnitUpdateInput,
+} from './src/ports/org-admin.ts';
 export type {
   DirectoryActorRef,
   DirectoryActorRow,

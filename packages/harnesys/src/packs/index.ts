@@ -26,6 +26,8 @@ export type { PinMemoryPorts } from './memory/pin.ts';
 export { pinMemoryCapability } from './memory/pin.ts';
 export type { SemanticMemoryPorts } from './memory/semantic.ts';
 export { semanticMemoryCapability } from './memory/semantic.ts';
+export type { OrgAdminCapabilityPorts } from './org-admin/index.ts';
+export { orgAdminCapability } from './org-admin/index.ts';
 export type { PlanCapabilityPorts } from './plan/index.ts';
 export { planCapability } from './plan/index.ts';
 export type { SignalsCapabilityPorts } from './signals/index.ts';

@@ -243,7 +243,7 @@ describe('old-code P2 backup seed repair', () => {
   test('seeds user actors before P4/P6 when 0042 is already applied', () => {
     const sqlite = oldCodeP2Backup();
     try {
-      const seeds = loadUserActorSeeds(identityDb(), ORG_ID);
+      const seeds = loadUserActorSeeds({ identityDbPath: identityDb }, ORG_ID);
       expect(seeds).toHaveLength(2);
 
       runOrgMigrations(sqlite, ORG_ID, seeds);

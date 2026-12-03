@@ -4,7 +4,7 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { EscalationPolicyService } from './escalation-policy.service.ts';
 
 export interface DeleteEscalationPolicyRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
   policyId: string;
 }
@@ -14,7 +14,10 @@ export class DeleteEscalationPolicyUseCase {
   constructor(private readonly policies: EscalationPolicyService) {}
 
   async execute(request: DeleteEscalationPolicyRequest): Promise<void> {
-    if (!authorize(request.principal, 'org.update', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'org.update', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('org.update capability is required');
     }
     await this.policies.delete(request.orgId, request.policyId);

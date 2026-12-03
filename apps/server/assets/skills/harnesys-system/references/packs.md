@@ -1,6 +1,6 @@
 # Capability Packs — canonical inventory
 
-The pack set and every tool below are taken from the pack definitions in `packages/harnesys/src/packs/*` (each `definePack` carries `meta.tools` and a `specSchema`) and from the host pack list in `apps/server/src/app/domain/runtime/org-pack-list.ts`. There are **22 host packs**; the host additionally injects `load_skill` and `load_tools`, which belong to no pack.
+The pack set and every tool below are taken from the pack definitions in `packages/harnesys/src/packs/*` (each `definePack` carries `meta.tools` and a `specSchema`) and from the host pack list in `apps/server/src/app/domain/runtime/org-pack-list.ts`. There are **23 host packs**; the host additionally injects `load_skill` and `load_tools`, which belong to no pack.
 
 A run only sees the subset granted by the agent's `packs` map. This file describes what each pack contains in general; the agent's own Tools section is authoritative for that agent.
 
@@ -19,7 +19,7 @@ A run only sees the subset granted by the agent's `packs` map. This file describ
 - Tool-name aliases are accepted in `disabledTools` and mode lists: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch` (`packages/harnesys/src/application/tool-aliases.ts`). Claude-Code-only names (`TodoWrite`, `WebSearch`, `Task`, …) have no analog and are ignored.
 - Unknown pack names are accepted at save time, then produce no tools and a `[capabilities] pack "x" is not registered by the host` warning at run start.
 - `packs.agents` is rejected for subagents (`packs.agents is forbidden for subagents (nesting ban)`).
-- Add-on packs are registered dynamically as `<addonId>.<packName>` and their tools are exposed as `<packName>_<toolName>`; they are not part of the 22 host packs.
+- Add-on packs are registered dynamically as `<addonId>.<packName>` and their tools are exposed as `<packName>_<toolName>`; they are not part of the 23 host packs.
 
 ## Exposure: direct, deferred, `load_tools`
 
@@ -230,7 +230,7 @@ Bulk writes take a batch field instead of repeated single calls: `issue_create` 
 | `label_delete` | Delete a label; requires `confirm=true`. |
 
 ### directory — organization structure and people
-Opt-in, read-only. No settings. No permission gate beyond the pack grant; writes stay in the structure use cases, which require `member.manage`. It is not on by default: add `directory: true` to the agent's `packs` map; an existing agent without that entry does not gain these tools. Adds a `team` tail note at run start.
+Opt-in, read-only. No settings. No permission gate beyond the pack grant; owner/UI writes stay in the structure use cases and require `member.manage`. The separate opt-in `org-admin` pack below is the trusted agent path for those writes. It is not on by default: add `directory: true` to the agent's `packs` map; an existing agent without that entry does not gain these tools. Adds a `team` tail note at run start.
 
 | Tool | Does |
 |---|---|
@@ -240,6 +240,34 @@ Opt-in, read-only. No settings. No permission gate beyond the pack grant; writes
 Both tools are read-only and return `{ error }` rather than throwing into the run. An unknown unit names the id and tells the caller to run `org_directory` and retry with a valid `departmentId`.
 
 The team card is one compact `<team>` note at run start: `You are <name>, an agent in unit <unit> (lead: ...)`, up to 12 teammates, and the immediate parent unit. Delegates are excluded. With no unit, the note says `independent agent` and names the owner, says `no owner configured`, or reports that the owner departed; a missing actor produces an explicit unavailable note instead of an empty block. When `my_inbox` is granted (the `core` pack is on and the tool is not disabled), the note ends with `Open inbox: N (X assignments, Y mentions).`; otherwise it has no inbox line. Fleet/worker runs receive the same tools and note through `WorkExecutorDeps`; directory data is read locally, with no relay call.
+
+### org-admin — root-level organization configuration
+
+Opt-in and root-level. No settings. No permission gate beyond the pack grant. Grant it only to the one master/configuration agent the owner designates; it is not a worker pack. Host/main runtime only: the fleet path does not register this pack, so a fleet-placed run with `org-admin` granted gets zero `org_*` tools and the fatal `pack "org-admin" is not registered by the host`; remove the pack or move the agent to the host. Writes run through the structure, membership, agent-registry, board and escalation paths; reads still need `directory`/`issues` for actor, agent and board ids.
+
+| Tool | Does |
+|---|---|
+| `org_unit_create` | Create a unit with optional parent and lead; duplicate names, cycles and depth beyond 20 are refused. |
+| `org_unit_update` | Patch name/kind/description/parent/lead; `leadActorId: null` clears the lead and runs deputy repair, a new lead demotes the previous one. |
+| `org_unit_delete` | Delete a leaf unit (`confirm=true`); refused with children; removes memberships and unit policies and clears board owning units. |
+| `org_unit_member_add` | Add an actor with `role` (`lead`/`deputy`/`member`) and `isPrimary`; a new lead demotes the existing one. |
+| `org_unit_member_update` | Change role/primary flag; demoting a lead promotes the earliest active deputy or leaves the unit leaderless. |
+| `org_unit_member_remove` | Remove one membership; a lead removal runs deputy promotion; other memberships stay. |
+| `org_unit_chain` | Read the chain from a unit in `accountable` (person lead/deputy, agents skipped) or `any` mode; returns steps, resolved actor and issues. |
+| `org_actor_primary_unit_set` | Set or clear (`null`) an actor's single primary unit, adding a membership when needed. |
+| `org_member_list` | List people with `userId`, login, name, capabilities and derived role preset. |
+| `org_member_update` | Set a role preset or replace the full `capabilities` set (exactly one); last-owner guard refuses dropping the final `org.delete` holder. |
+| `org_member_remove` | Offboard a person (`confirm=true`): revokes sessions, departs the actor, removes units and unassigns open cards; last-owner guard. |
+| `org_agent_owner_set` | Set or clear (`null`) an agent's owner; the owner must be an active person actor. |
+| `org_board_unit_set` | Set or clear (`null`) a board's owning unit; existing rules and issues are unchanged. |
+| `org_escalation_policy_list` | List org/unit policies with steps, `enabled` and `effectiveFrom`; reading claims the seed-once marker. |
+| `org_escalation_policy_create` | Create one policy per event and scope with 1–10 steps; a second policy for the same event/scope is refused. |
+| `org_escalation_policy_update` | Patch name/enabled/steps; scope and event are immutable; a step edit or re-enable resets `effectiveFrom` and never backfills. |
+| `org_escalation_policy_delete` | Delete a policy and its steps (`confirm=true`); escalation events are retained with policy/step snapshots; a deleted default is not recreated. |
+| `org_escalation_policy_preview` | Resolve every step's targets with reasons before enabling a policy. |
+| `org_escalation_events` | Read the escalation history for one issue/approval subject, newest first, with state and target. |
+
+Events are `issue.unassigned`, `issue.stalled`, `issue.overdue` and `approval.pending` (notify-only). Targets and actions are documented with `issue_escalate` in the `issues` section; the org-admin pack edits policy definitions, it does not fire a manual escalation. Defaults are 3 org policies / 8 steps, seeded once per org; a disabled unit policy falls through to the enabled org policy. The master-agent recipe is the system skill `org-admin` (`apps/server/assets/skills/org-admin`); list it in the agent's `skills` to make `load_skill("org-admin")` work. Member writes use the person's `userId` from `org_member_list`, not the actor's unit lead references.
 
 ### signals — free-form wake keys
 No settings. No permission gate. Adds the `signals-usage` tail note.

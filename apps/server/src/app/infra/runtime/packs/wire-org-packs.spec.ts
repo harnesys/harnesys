@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { OrgSettings } from '@harnesys/contracts';
 import { OrgSettingsSchema } from '@harnesys/contracts';
-import type { AutomationAdminPort, DirectoryPort, McpManagePort } from 'harnesys';
+import type { AutomationAdminPort, DirectoryPort, McpManagePort, OrgAdminPort } from 'harnesys';
 import { SignalStorePort, SignalWakePort } from 'harnesys';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
@@ -56,6 +56,7 @@ function fullDeps(): WireOrgPacksDeps {
     orgSettings: new FakeOrgSettings(),
     issues: {} as OrgIssueDeps,
     directory: {} as DirectoryPort,
+    orgAdmin: {} as OrgAdminPort,
     manager: {} as OrgManagerDeps,
     skills: {} as OrgSkillsDeps,
     sourcesPack: {} as OrgSourcesDeps,
@@ -124,5 +125,12 @@ describe('wireOrgPacks', () => {
     const run = () => wireOrgPacks(baseDeps());
     expect(run).not.toThrow();
     expect(packNamesOf(baseDeps())).toEqual(BASE_PACKS);
+  });
+
+  test('org-admin registers only when the admin port is supplied', () => {
+    expect(packNamesOf(fullDeps())).toContain('org-admin');
+    expect(packNamesOf(baseDeps())).not.toContain('org-admin');
+    expect(wireOrgPackNames({ orgAdmin: {} as OrgAdminPort })).toContain('org-admin');
+    expect(wireOrgPackNames({})).not.toContain('org-admin');
   });
 });

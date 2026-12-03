@@ -38,13 +38,14 @@ Installing a skill (Skills page, `install_skill`, `create_skill`, seeding) only 
 
 ## Bundled skills
 
-Eight ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `find-skills`, `harnesys-system`, `issue-ops`, `widget-creator`, `workspace-ops`.
+Nine ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `find-skills`, `harnesys-system`, `issue-ops`, `org-admin`, `widget-creator`, `workspace-ops`.
 
 | Skill | Use |
 |---|---|
 | `agent-creator` | Graphs, packs, budgets, HITL and agent-authoring traps before `agents_create`. |
 | `workspace-ops` | Workspace-level operations: agent catalog, packs, skills, memory, delegation. |
 | `issue-ops` | Board dispatch cycle, rules, issue workflow recipes. |
+| `org-admin` | Root-level org configuration: units, leads, primary units, owners, board units, member access, escalation policy. |
 | `automations` | Trigger config fields, pre/post script gates and the action table. |
 | `widget-creator` | Dashboard WidgetDoc contract, catalog, recipes, validation. |
 | `addon-creator` | Authoring an add-on package. |

@@ -31,6 +31,7 @@ describe('org pack single source', () => {
       'lsp',
       'manager',
       'mcp',
+      'org-admin',
       'pin-memory',
       'plan',
       'semantic-memory',

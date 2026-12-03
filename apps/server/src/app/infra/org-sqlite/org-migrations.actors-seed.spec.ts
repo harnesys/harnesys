@@ -148,7 +148,7 @@ describe('0042 user actor seed', () => {
   test('seeds user actors before P4/P6 backfills and is idempotent', () => {
     const sqlite = preP1Org();
     try {
-      const seeds = loadUserActorSeeds(identityDb(), ORG_ID);
+      const seeds = loadUserActorSeeds({ identityDbPath: identityDb }, ORG_ID);
       expect(seeds).toEqual([
         {
           refId: 'user-1',
@@ -229,6 +229,8 @@ describe('0042 user actor seed', () => {
   });
 
   test('a missing identity database yields an empty seed', () => {
-    expect(loadUserActorSeeds(join(tmpdir(), 'missing-identity.db'), ORG_ID)).toEqual([]);
+    expect(
+      loadUserActorSeeds({ identityDbPath: () => join(tmpdir(), 'missing-identity.db') }, ORG_ID),
+    ).toEqual([]);
   });
 });

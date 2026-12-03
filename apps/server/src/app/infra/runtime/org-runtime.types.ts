@@ -8,6 +8,7 @@ import type {
   InboxToolPort,
   McpManagePort,
   McpServerInfo,
+  OrgAdminPort,
   RunAttribution,
   RunEventFeed,
   RunEventStore,
@@ -150,6 +151,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   actors: ActorDirectoryPort;
   agents: AgentRegistryPort;
   directory?: DirectoryPort;
+  orgAdmin?: OrgAdminPort;
   inbox?: InboxToolPort;
   hookRuns?: HookRunStorePort;
   modes: ModePresetRegistryPort;

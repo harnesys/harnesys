@@ -6,7 +6,7 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { toEscalationEventPublic } from './escalation-mappers.ts';
 
 export interface ListEscalationEventsRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
   query: ListEscalationEventsQuery;
 }
@@ -16,7 +16,10 @@ export class ListEscalationEventsUseCase {
   constructor(private readonly events: EscalationEventRepositoryPort) {}
 
   async execute(request: ListEscalationEventsRequest): Promise<ListEscalationEventsResponse> {
-    if (!authorize(request.principal, 'desk.read', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'desk.read', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('desk.read capability is required');
     }
     const items = await this.events.listBySubject(

@@ -84,7 +84,7 @@ function ensureOrgSchemaOnce(
   migrateBoardStatusesOrgId(exec, all);
   ensureOrgSchema(exec, all, orgId);
   migrateUsageOrgId(exec, all, orgId);
-  runOrgMigrations(sqlite, orgId, loadUserActorSeeds(layout.identityDbPath(), orgId));
+  runOrgMigrations(sqlite, orgId, loadUserActorSeeds(layout, orgId));
   ensuredOrgPaths.add(path);
 }
 

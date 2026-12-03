@@ -709,6 +709,38 @@ Pack registration is wired through `CORE_PACKS`/`ORG_PACK_NAMES`, `HOST_WIRED_PA
 `registrationForPack`, `org-pack-requirements` and `wire-org-packs`. Existing agents gain new
 `issues`/`threads` tools automatically; `directory` stays opt-in.
 
+### 7.4 Org-admin pack (master configuration)
+
+`packages/harnesys/src/packs/org-admin/` is an opt-in, root-level configuration pack. It is not on by
+default and is intended for one designated master/configuration agent, never for worker agents,
+delegates or broad role presets. Host/main runtime only: the fleet path does not register this pack,
+so a fleet-placed run with `org-admin` granted gets zero `org_*` tools and the fatal
+`pack "org-admin" is not registered by the host`; remove the pack or move the agent to the host.
+Every write goes through the same structure, membership, agent-registry, board and escalation paths
+as the owner UI, so the org keeps one writer per concern.
+
+| Area | Tools | Behavior |
+|---|---|---|
+| Units | `org_unit_create`, `org_unit_update`, `org_unit_delete`, `org_unit_chain` | Tree with depth 20 and cycle checks; leaf delete (`confirm=true`) cascades memberships and unit policies and clears board owners; a unit with children is refused. |
+| Unit membership | `org_unit_member_add`, `org_unit_member_update`, `org_unit_member_remove` | One lead, multiple deputies, one primary unit per actor; lead removal/demotion promotes the earliest active deputy or leaves the unit leaderless with a structure notice. |
+| Primary unit | `org_actor_primary_unit_set` | Sets or clears the single primary membership; affects the team card, unit-lead assignment, approval chain and escalation fallback. |
+| People access | `org_member_list`, `org_member_update`, `org_member_remove` | A role preset or a full capability set replaces the current access; the role label is derived from the set. The last-owner guard refuses a change or removal that would leave no `org.delete` holder. Offboarding departs the actor, removes units, unassigns open cards with reason `departure` and revokes sessions. |
+| Agent owners | `org_agent_owner_set` | Owner must be an active person actor; `null` clears. Owner departure does not transfer ownership. |
+| Board owner | `org_board_unit_set` | Sets `issue_boards.department_id` or clears it; existing rules and issues are unchanged. Issue escalation starts at that unit. |
+| Escalation | `org_escalation_policy_list/create/update/delete/preview`, `org_escalation_events` | One policy per event and scope, 1–10 steps. Defaults seed once (3 policies / 8 steps); a disabled unit policy falls through to the enabled org policy; a step edit or re-enable resets `effectiveFrom` with no backfill. Events are the audit trail. |
+
+What the pack cannot do: decide approvals (person-only authority, unchanged from 5.3), invite people
+or manage passwords (human flows on the People page), connect apps or credentials, configure DM or
+group chat membership, or fire an escalation. Manual firing remains `issue_escalate` in the `issues`
+pack; this pack edits policy definitions. Board rules remain `board_rule_save`; `org_board_unit_set`
+only changes the owning unit. The master agent needs the `directory` pack for actor/unit ids, the
+`agents` pack for a non-directory agent id, and the `issues` pack for board or rule work.
+
+Changes are immediate: there is no staging or undo. A destructive call requires `confirm=true` and
+must reflect the owner's exact request. Membership changes are written to the identity audit ledger;
+escalation events record what fired, skipped or failed. A pack holder still cannot act as a person
+approver, create a session or bypass `OrgAccessGuard`; those remain human surfaces.
+
 ## 8. Permissions and errors
 
 ### 8.1 Capability matrix
@@ -722,6 +754,7 @@ Role presets are unchanged. There is no new capability.
 | Issues, boards, labels, rules | `desk.read` (`DeskReadGuard`) | `desk.write` (`DeskWriteGuard`) on create/update/delete/status/archive/comment/dependency/attachment/rule and board status routes |
 | Assignment (`/assign`, `/unassign`, ledger) | `desk.read` | `desk.write` |
 | Structure (units, membership, lead) | `desk.read` | `member.manage` |
+| Org-admin pack (agent) | pack grant; active acting agent | pack grant; active acting agent; last-owner guard. No person-capability check and no approval/invite/credential/chat surface. |
 | Escalation policies | `desk.read` | `org.update` |
 | Escalation events, issue escalate | `desk.read` | `desk.write` to fire; preview is read |
 | Approvals | eligible (5.3) | REST create: `OrgAccessGuard` + `desk.write` + principal; decide per 5.3; addon host path unchanged |

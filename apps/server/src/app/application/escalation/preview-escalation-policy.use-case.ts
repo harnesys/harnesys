@@ -11,7 +11,7 @@ import { EscalationPolicyService } from './escalation-policy.service.ts';
 import { EscalationTargetsService } from './escalation-targets.service.ts';
 
 export interface PreviewEscalationPolicyRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
   policyId: string;
 }
@@ -24,7 +24,10 @@ export class PreviewEscalationPolicyUseCase {
   ) {}
 
   async execute(request: PreviewEscalationPolicyRequest): Promise<EscalationPolicyPreviewResponse> {
-    if (!authorize(request.principal, 'desk.read', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'desk.read', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('desk.read capability is required');
     }
     const policy = await this.policies.requirePolicy(request.orgId, request.policyId);

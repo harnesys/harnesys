@@ -8,7 +8,7 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { actorMapById, membersByDepartment, toDepartmentPublic } from './department.helpers.ts';
 
 export interface ListDepartmentsRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
 }
 
@@ -21,7 +21,10 @@ export class ListDepartmentsUseCase {
   ) {}
 
   async execute(request: ListDepartmentsRequest): Promise<ListDepartmentsResponse> {
-    if (!authorize(request.principal, 'desk.read', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'desk.read', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('desk.read capability is required');
     }
     const [departments, memberships, actors] = await Promise.all([

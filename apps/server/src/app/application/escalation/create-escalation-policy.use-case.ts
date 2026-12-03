@@ -6,7 +6,7 @@ import { toEscalationPolicyPublic } from './escalation-mappers.ts';
 import { EscalationPolicyService } from './escalation-policy.service.ts';
 
 export interface CreateEscalationPolicyRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
   body: CreateEscalationPolicyBody;
 }
@@ -16,7 +16,10 @@ export class CreateEscalationPolicyUseCase {
   constructor(private readonly policies: EscalationPolicyService) {}
 
   async execute(request: CreateEscalationPolicyRequest): Promise<EscalationPolicyPublic> {
-    if (!authorize(request.principal, 'org.update', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'org.update', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('org.update capability is required');
     }
     const created = await this.policies.create(request.orgId, request.body);

@@ -30,6 +30,7 @@ const CAPABILITIES: Record<string, PackCapability> = {
   threads: runtime.threadsCapability,
   issues: runtime.issuesCapability,
   directory: runtime.directoryCapability,
+  'org-admin': runtime.orgAdminCapability,
   signals: runtime.signalsCapability,
   manager: runtime.managerCapability,
   dashboards: runtime.dashboardsCapability,

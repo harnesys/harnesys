@@ -6,7 +6,7 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { requireDepartment } from './department.helpers.ts';
 
 export interface DeleteDepartmentRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
   departmentId: string;
 }
@@ -16,7 +16,10 @@ export class DeleteDepartmentUseCase {
   constructor(private readonly departments: DepartmentRegistryPort) {}
 
   async execute(request: DeleteDepartmentRequest): Promise<void> {
-    if (!authorize(request.principal, 'member.manage', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'member.manage', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('member.manage capability is required');
     }
     await requireDepartment(this.departments, request.orgId, request.departmentId);

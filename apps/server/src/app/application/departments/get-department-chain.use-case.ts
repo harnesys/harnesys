@@ -10,7 +10,7 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { requireDepartment } from './department.helpers.ts';
 
 export interface GetDepartmentChainRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
   departmentId: string;
   mode: DepartmentChainMode;
@@ -25,7 +25,10 @@ export class GetDepartmentChainUseCase {
   ) {}
 
   async execute(request: GetDepartmentChainRequest): Promise<DepartmentChainResponse> {
-    if (!authorize(request.principal, 'desk.read', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'desk.read', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('desk.read capability is required');
     }
     await requireDepartment(this.departments, request.orgId, request.departmentId);

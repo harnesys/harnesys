@@ -10,9 +10,12 @@ import { DepartmentMembershipService } from '../departments/department-membershi
 import { AssignmentService } from '../issues/assignment.service.ts';
 import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
+import { assertOwnerRemains } from './last-owner.guard.ts';
+import { membershipAuditActor } from './membership-audit-actor.ts';
 
 export interface RemoveMembershipInput {
-  principal: Principal;
+  principal?: Principal;
+  actorAgentId?: string | null;
   orgId: string;
   userId: string;
   now?: string;
@@ -33,20 +36,30 @@ export class RemoveMembershipUseCase {
   ) {}
 
   async execute(input: RemoveMembershipInput): Promise<void> {
-    if (!authorize(input.principal, 'member.manage', { orgId: input.orgId })) {
+    if (
+      input.principal !== undefined &&
+      !authorize(input.principal, 'member.manage', { orgId: input.orgId })
+    ) {
       throw new ForbiddenException('member.manage capability is required');
     }
     const membership = await this.memberships.findByUserAndOrg(input.userId, input.orgId);
     if (!membership) {
       throw new EntityNotFoundException(`Membership not found: ${input.userId}`);
     }
+    const auditActor = membershipAuditActor(input);
+    await assertOwnerRemains(this.memberships, {
+      orgId: input.orgId,
+      userId: input.userId,
+      targetIsOwner: membership.capabilities.includes('org.delete'),
+      nextHasOrgDelete: false,
+    });
     const now = input.now ?? new Date().toISOString();
     await this.memberships.remove(input.userId, input.orgId);
     await this.sessions.revokeUserFamilies(input.userId, now, 'member_removed');
     await this.audit.append(
       identityAuditRow(now, {
-        actorKind: input.principal.kind,
-        actorId: input.principal.kind === 'user' ? input.principal.userId : input.principal.nodeId,
+        actorKind: auditActor.kind,
+        actorId: auditActor.id,
         action: 'member_removed',
         result: 'ok',
         reason: input.userId,

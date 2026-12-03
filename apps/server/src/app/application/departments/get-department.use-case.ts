@@ -8,7 +8,7 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { loadDepartmentPublic, requireDepartment } from './department.helpers.ts';
 
 export interface GetDepartmentRequest {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
   departmentId: string;
 }
@@ -22,7 +22,10 @@ export class GetDepartmentUseCase {
   ) {}
 
   async execute(request: GetDepartmentRequest): Promise<DepartmentPublic> {
-    if (!authorize(request.principal, 'desk.read', { orgId: request.orgId })) {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'desk.read', { orgId: request.orgId })
+    ) {
       throw new ForbiddenException('desk.read capability is required');
     }
     const department = await requireDepartment(

@@ -16,7 +16,12 @@ describe('RemoveMembershipUseCase', () => {
     };
     const useCase = new RemoveMembershipUseCase(
       {
-        findByUserAndOrg: async () => ({ userId: USER, orgId: ORG }),
+        findByUserAndOrg: async () => ({
+          userId: USER,
+          orgId: ORG,
+          capabilities: [],
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        }),
         remove: async () => {
           calls.push('membership.remove');
         },

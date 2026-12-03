@@ -35,6 +35,7 @@ import { SourceModule } from '../source/source.module.ts';
 import { TerminalModule } from '../terminal/terminal.module.ts';
 import { ThreadModule } from '../thread/thread.module.ts';
 import { LocalExecutorAdapter } from './local-executor.adapter.ts';
+import { OrgAdminToolsModule } from './packs/org-admin-tools.module.ts';
 import { OrgDirectoryPort } from './packs/org-directory.port.ts';
 import { SignalModule } from './packs/signal.module.ts';
 import { RunLifecycleReaderAdapter } from './run-lifecycle-reader.adapter.ts';
@@ -73,6 +74,7 @@ import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
     FleetHubModule,
     BrowserModule,
     BrowserLoginUseCaseModule,
+    OrgAdminToolsModule,
   ],
   providers: [
     OrgDirectoryPort,

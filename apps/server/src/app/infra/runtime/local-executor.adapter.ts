@@ -89,6 +89,7 @@ import {
   snapshotRuntime,
   storeRuntime,
 } from './org-runtime-cache.ts';
+import { orgAdminToolsDeps } from './packs/org-admin-tools.holder.ts';
 import { OrgDirectoryPort } from './packs/org-directory.port.ts';
 import { packToolsDeps } from './packs/pack-tools-deps.ts';
 import { countWaitingTimersOf } from './waiting-timers.count.ts';
@@ -161,7 +162,6 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     super();
     registerRuntimeTeardown(this.layout, this.runtimes);
   }
-
   onModuleDestroy = (): Promise<void> => drainRuntimes(this.runtimes);
   private async ensure(orgId: string): Promise<OrgRuntime> {
     for (;;) {
@@ -209,6 +209,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       actors: this.actors,
       agents: this.agents,
       directory: this.directory,
+      ...(orgAdminToolsDeps() === undefined ? {} : { orgAdmin: orgAdminToolsDeps() }),
       inbox: this.inbox,
       hookRuns: this.hookRuns,
       modes: this.modes,
@@ -345,6 +346,5 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   listMcpServers = async (orgId: string): Promise<McpServerInfo[]> =>
     (await snapshotRuntime(this.runtimes, orgId))?.listMcpServers() ??
     (await this.ensure(orgId)).listMcpServers();
-
   invalidateRuntime = (orgId: string): Promise<void> => releaseRuntime(this.runtimes, orgId);
 }

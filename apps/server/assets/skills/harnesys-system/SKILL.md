@@ -1,6 +1,6 @@
 ---
 name: harnesys-system
-description: Reference manual for the Harnesys platform itself - runtime anatomy, the 22 capability packs and their tools, skills system, bundled presets, data layout, and a full WebUI navigation map covering desk, inbox, agents, boards and issues, dashboards, channels, sources, automations, git, terminal, settings, onboarding, and the assistant panel. Use when you need to answer "how does Harnesys work", "where do I configure X", "what does this screen do", or before authoring agents, packs, presets, boards, or dashboards.
+description: Reference manual for the Harnesys platform itself - runtime anatomy, the 23 capability packs and their tools, skills system, bundled presets, data layout, and a full WebUI navigation map covering desk, inbox, agents, boards and issues, dashboards, channels, sources, automations, git, terminal, settings, onboarding, and the assistant panel. Use when you need to answer "how does Harnesys work", "where do I configure X", "what does this screen do", or before authoring agents, packs, presets, boards, or dashboards.
 when_to_use: "Whenever a question touches the platform itself: what tools or packs exist, how the runtime drives you, how boards, issues, dashboards, or automations work, where a feature lives in the app, what the first-run onboarding does, how skills or presets work, where data lives. Load before creating or editing agents, and before telling the owner to click something."
 ---
 
@@ -15,7 +15,7 @@ Load a reference file with `load_skill` when the question matches. Files are foc
 | File | Contents | Load when |
 |---|---|---|
 | `references/runtime.md` | Anatomy of one model call, system prompt sections, tail notes, budget and graph policies, tool pipeline (direct vs deferred), `load_tools`, thread wake-ups and the host event bus | You need to understand what drives your own loop, why a tool call was denied, how budget exhaustion behaves, or how wakes and subscriptions reach a thread |
-| `references/packs.md` | The canonical inventory: every capability pack (22) → every tool, settings, gates, value shapes, tool-name aliases | Before creating or editing an agent (`packs` field), or answering "can Harnesys do X" |
+| `references/packs.md` | The canonical inventory: every capability pack (23) → every tool, settings, gates, value shapes, tool-name aliases | Before creating or editing an agent (`packs` field), or answering "can Harnesys do X" |
 | `references/skills.md` | Skill system: roots and precedence, grant model (`skills` field), file format per the Agent Skills spec, seeding and restore | You need to author, install, or troubleshoot skills |
 | `references/presets.md` | Bundled agent presets catalog: role, packs, skills, budget, intended use; how presets are instantiated; team presets | Before the owner adds an agent from a preset, or advising on team composition |
 | `references/webui.md` | The owner-facing WebUI: routes, sidebar sections, boards and issues, dashboards, settings pages, onboarding, assistant panel | The owner asks where to configure or find anything in the app |
