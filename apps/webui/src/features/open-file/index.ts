@@ -2,9 +2,11 @@ export {
   type BlobContentBackend,
   blobContentBackend,
   fileRefKind,
-  isEditableFileRef,
+  isTextFileRef,
   type TextContentBackend,
   textContentBackend,
+  type WritableTextContentBackend,
+  writableTextContentBackend,
 } from './model/file-content';
 export {
   fileBasename,

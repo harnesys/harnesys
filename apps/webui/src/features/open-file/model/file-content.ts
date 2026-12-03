@@ -1,4 +1,5 @@
 import {
+  ApiError,
   loadIssueAttachment,
   loadThreadAttachment,
   loadThreadFileContent,
@@ -15,12 +16,16 @@ import {
   writeProjectFileContent,
 } from '@/shared/api/files';
 import { type OpenFileKind, openFileKind } from './file-kind';
-import { type FileRef, fileRefPath } from './file-ref';
+import { type FileRef, fileRefKey, fileRefPath } from './file-ref';
 
 export interface TextContentBackend {
   key: string;
   queryKey: readonly unknown[];
   read: () => Promise<string>;
+  write?: (content: string) => Promise<void>;
+}
+
+export interface WritableTextContentBackend extends TextContentBackend {
   write: (content: string) => Promise<void>;
 }
 
@@ -54,7 +59,35 @@ export function textContentBackend(ref: FileRef): TextContentBackend | null {
       },
     };
   }
+  if (ref.source === 'thread-attachment') {
+    return {
+      key: fileRefKey(ref),
+      queryKey: ['thread-attachment-text', ref.threadId, ref.attachmentId],
+      read: async () => readBlobText(await loadThreadAttachment(ref.threadId, ref.attachmentId)),
+    };
+  }
+  if (ref.source === 'issue-attachment') {
+    return {
+      key: fileRefKey(ref),
+      queryKey: ['issue-attachment-text', ref.issueId, ref.attachmentId],
+      read: async () => {
+        const orgId = getActiveOrgId();
+        if (!orgId) {
+          throw new Error('active org required');
+        }
+        return readBlobText(await loadIssueAttachment(orgId, ref.issueId, ref.attachmentId));
+      },
+    };
+  }
   return null;
+}
+
+export function writableTextContentBackend(ref: FileRef): WritableTextContentBackend | null {
+  const backend = textContentBackend(ref);
+  if (backend?.write === undefined) {
+    return null;
+  }
+  return { ...backend, write: backend.write };
 }
 
 export function blobContentBackend(ref: FileRef): BlobContentBackend {
@@ -93,8 +126,16 @@ export function fileRefKind(ref: FileRef): OpenFileKind {
   return openFileKind(fileRefPath(ref));
 }
 
-export function isEditableFileRef(ref: FileRef): boolean {
+export function isTextFileRef(ref: FileRef): boolean {
   return textContentBackend(ref) !== null && fileRefKind(ref) === 'text';
+}
+
+async function readBlobText(blob: Blob): Promise<string> {
+  const text = await blob.text();
+  if (text.includes('\u0000')) {
+    throw new ApiError(415, 'Binary content cannot be shown as text');
+  }
+  return text;
 }
 
 function kindFromMediaType(mediaType: string, name: string): OpenFileKind {

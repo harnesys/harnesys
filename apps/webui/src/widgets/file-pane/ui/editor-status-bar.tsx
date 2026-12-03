@@ -65,6 +65,7 @@ export function EditorStatusBar({
   onSelectLanguage,
   markdownMode,
   onSelectMarkdownMode,
+  readOnly,
   onRestartFileServer,
   onInstallFileServer,
 }: {
@@ -83,6 +84,7 @@ export function EditorStatusBar({
   onSelectLanguage: (language: string | null) => void;
   markdownMode?: MarkdownEditorMode;
   onSelectMarkdownMode?: (mode: MarkdownEditorMode) => void;
+  readOnly?: boolean;
   onRestartFileServer: () => void;
   onInstallFileServer: () => void;
 }) {
@@ -126,6 +128,15 @@ export function EditorStatusBar({
         )}
       </button>
       <span className="ml-auto flex shrink-0 items-center">
+        {readOnly ? (
+          <span
+            title="Read-only snapshot"
+            data-testid="editor-readonly"
+            className="px-1 text-muted-foreground"
+          >
+            Read-only
+          </span>
+        ) : null}
         {markdownMode && onSelectMarkdownMode ? (
           <span
             className="mr-1 flex shrink-0 items-center rounded-sm border border-border/60"
@@ -133,7 +144,7 @@ export function EditorStatusBar({
           >
             <button
               type="button"
-              title="Edit markdown source"
+              title={readOnly ? 'Show markdown source' : 'Edit markdown source'}
               data-testid="markdown-mode-edit"
               aria-pressed={markdownMode === 'edit'}
               onClick={() => onSelectMarkdownMode('edit')}
@@ -143,7 +154,7 @@ export function EditorStatusBar({
                 markdownMode === 'edit' && 'bg-muted text-foreground',
               )}
             >
-              Edit
+              {readOnly ? 'Source' : 'Edit'}
             </button>
             <button
               type="button"

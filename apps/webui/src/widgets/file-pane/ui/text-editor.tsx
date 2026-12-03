@@ -4,8 +4,13 @@ import { Loader2Icon } from 'lucide-react';
 import type { editor } from 'monaco-editor';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { remappedPathAfterMove, useIdeStore } from '@/features/ide';
-import { type FileRef, fileRefKey, fileRefPath, textContentBackend } from '@/features/open-file';
-import { ApiError } from '@/shared/api';
+import {
+  type FileRef,
+  fileRefKey,
+  fileRefPath,
+  textContentBackend,
+  writableTextContentBackend,
+} from '@/features/open-file';
 import { useEditorPreferences } from '@/shared/lib/editor-preferences';
 import { detectLanguage } from '@/shared/lib/tool-code';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -16,6 +21,7 @@ import {
   saveEditorLanguages,
 } from '../model/editor-languages';
 import { createEditorOptions, editorThemeName } from '../model/editor-setup';
+import { editorModelPath, isBinaryContentError } from '../model/text-editor-target';
 import { useEditorLspBridge } from '../model/use-editor-lsp-bridge';
 import { useMarkdownEditorMode } from '../model/use-markdown-editor-mode';
 import { useTextPersistence } from '../model/use-text-persistence';
@@ -29,25 +35,12 @@ import { ensureJsxTagSemanticTokens } from './monaco-jsx-tags';
 import { defineAppThemes } from './monaco-themes';
 import { TextEditorView } from './text-editor-view';
 
-function isBinaryContentError(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 415;
-}
-
-function editorModelPath(target: FileRef): string {
-  if (target.source === 'project') {
-    return `file:///${target.path.replace(/^\/+/, '')}`;
-  }
-  if (target.source === 'thread') {
-    return `file:///_threads/${target.threadId}/${target.path.replace(/^\/+/, '')}`;
-  }
-  return `file:///_attachments/${fileRefKey(target)}`;
-}
-
 export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean }) {
   const backend = textContentBackend(target);
   if (!backend) {
-    throw new Error(`file ref is not editable: ${target.source}`);
+    throw new Error(`file ref has no text backend: ${target.source}`);
   }
+  const readOnly = writableTextContentBackend(target) === null;
   const path = fileRefPath(target);
   const project = target.source === 'project' ? target : null;
   const projectId = project?.projectId ?? '';
@@ -168,7 +161,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
   const value = activePath ? (drafts[activePath] ?? '') : '';
   const serverText = contentQuery.data ?? '';
   useEffect(() => {
-    if (prefs.autoSaveMode !== 'afterDelay' || !activePath || value === serverText) {
+    if (readOnly || prefs.autoSaveMode !== 'afterDelay' || !activePath || value === serverText) {
       return;
     }
     const timer = setTimeout(() => {
@@ -177,13 +170,13 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     return () => {
       clearTimeout(timer);
     };
-  }, [prefs.autoSaveMode, prefs.autoSaveDelayMs, activePath, value, serverText, target]);
+  }, [readOnly, prefs.autoSaveMode, prefs.autoSaveDelayMs, activePath, value, serverText, target]);
   const save = useCallback(() => {
-    if (!activePath || activePath !== scopeKey) {
+    if (readOnly || !activePath || activePath !== scopeKey) {
       return;
     }
     requestSave({ target, draft: drafts[scopeKey], dirty });
-  }, [activePath, scopeKey, target, drafts, dirty, requestSave]);
+  }, [readOnly, activePath, scopeKey, target, drafts, dirty, requestSave]);
   const selectLanguage = useCallback(
     (targetPath: string, language: string | null) => {
       const key = editorLanguageKey(scopeSource, targetPath);
@@ -211,12 +204,14 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
   const importLinksDisposeRef = useRef<(() => void) | null>(null);
   const editorSubsDisposeRef = useRef<(() => void) | null>(null);
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
-  const detectedLanguage = activePath ? (detectLanguage(activePath) ?? 'plaintext') : 'plaintext';
+  const detectedLanguage = activePath ? (detectLanguage(path) ?? 'plaintext') : 'plaintext';
   const languageOverride = activePath
-    ? (langOverrides[editorLanguageKey(scopeSource, activePath)] ?? null)
+    ? (langOverrides[editorLanguageKey(scopeSource, path)] ?? null)
     : null;
   const language = languageOverride ?? detectedLanguage;
-  const { showMarkdownMode, markdownMode, selectMarkdownMode } = useMarkdownEditorMode(activePath);
+  const { showMarkdownMode, markdownMode, selectMarkdownMode } = useMarkdownEditorMode(
+    activePath ? path : null,
+  );
   const {
     status: lspStatus,
     pulse: lspPulse,
@@ -301,7 +296,8 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     void ensureJsxTagSemanticTokens(monaco);
     monaco.editor.setTheme(editorThemeName(theme));
   };
-  const options = createEditorOptions(prefs);
+  const baseOptions = createEditorOptions(prefs);
+  const options = readOnly ? { ...baseOptions, readOnly: true } : baseOptions;
   if (!activePath) {
     if (contentQuery.isError) {
       return (
@@ -321,7 +317,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
   return (
     <TextEditorView
       projectId={scopeSource}
-      path={activePath}
+      path={path}
       modelPath={editorModelPath(target)}
       value={value}
       language={language}
@@ -331,6 +327,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
       options={options}
       markdownMode={markdownMode}
       showMarkdownMode={showMarkdownMode}
+      readOnly={readOnly}
       dirty={dirty}
       cursor={cursor}
       lspStatus={lspStatus}
@@ -344,8 +341,8 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
         setDrafts((prev) => ({ ...prev, [activePath]: text }));
         useIdeStore.getState().setFileDirty(target, text !== serverText);
       }}
-      onSelectLanguage={(next) => selectLanguage(activePath, next)}
-      onSelectMarkdownMode={(mode) => selectMarkdownMode(activePath, mode)}
+      onSelectLanguage={(next) => selectLanguage(path, next)}
+      onSelectMarkdownMode={(mode) => selectMarkdownMode(path, mode)}
       onRestartFileServer={restartFileServer}
       onInstallFileServer={installFileServer}
     />

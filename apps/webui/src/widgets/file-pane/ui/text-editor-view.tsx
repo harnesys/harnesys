@@ -20,6 +20,7 @@ interface TextEditorViewProps {
   options: editor.IStandaloneEditorConstructionOptions;
   markdownMode: MarkdownEditorMode;
   showMarkdownMode: boolean;
+  readOnly: boolean;
   dirty: boolean;
   cursor: EditorCursor;
   lspStatus: LspBridgeStatus;
@@ -46,6 +47,7 @@ export function TextEditorView({
   options,
   markdownMode,
   showMarkdownMode,
+  readOnly,
   dirty,
   cursor,
   lspStatus,
@@ -98,6 +100,7 @@ export function TextEditorView({
         onSelectLanguage={onSelectLanguage}
         markdownMode={showMarkdownMode ? markdownMode : undefined}
         onSelectMarkdownMode={showMarkdownMode ? onSelectMarkdownMode : undefined}
+        readOnly={readOnly}
         onRestartFileServer={onRestartFileServer}
         onInstallFileServer={onInstallFileServer}
       />

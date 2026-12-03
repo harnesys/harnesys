@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef } from 'react';
 import { useIdeStore } from '@/features/ide';
-import { type FileRef, textContentBackend } from '@/features/open-file';
+import { type FileRef, writableTextContentBackend } from '@/features/open-file';
 
 export function useTextPersistence(input: {
   setDrafts: (updater: (prev: Record<string, string>) => Record<string, string>) => void;
@@ -13,7 +13,7 @@ export function useTextPersistence(input: {
 
   const saveMutation = useMutation({
     mutationFn: async (saveInput: { target: FileRef; content: string }) => {
-      const backend = textContentBackend(saveInput.target);
+      const backend = writableTextContentBackend(saveInput.target);
       if (!backend) {
         throw new Error(`file ref is not writable: ${saveInput.target.source}`);
       }
@@ -32,7 +32,7 @@ export function useTextPersistence(input: {
   const flushIfDirty = useCallback(
     async (target: FileRef) => {
       const mutation = saveMutationRef.current;
-      const backend = textContentBackend(target);
+      const backend = writableTextContentBackend(target);
       if (!backend || savingRef.current.has(backend.key) || mutation.isPending) {
         return;
       }
@@ -57,7 +57,7 @@ export function useTextPersistence(input: {
 
   const requestSave = useCallback(
     (saveInput: { target: FileRef; draft: string | undefined; dirty: boolean }) => {
-      const backend = textContentBackend(saveInput.target);
+      const backend = writableTextContentBackend(saveInput.target);
       if (
         !backend ||
         saveInput.draft === undefined ||

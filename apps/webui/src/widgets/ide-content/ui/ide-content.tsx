@@ -5,7 +5,7 @@ import { toClientThread, useThreadStore } from '@/entities/thread';
 import { useDeskReady } from '@/features/desk';
 import { type IdeTab, useIdeStore } from '@/features/ide';
 import { BoardSurface } from '@/features/manage-issues';
-import { type FileRef, fileRefKey, fileRefKind, isEditableFileRef } from '@/features/open-file';
+import { type FileRef, fileRefKey, fileRefKind, isTextFileRef } from '@/features/open-file';
 import { HitlPrompt } from '@/features/send-message';
 import { SourceControlDiffView } from '@/features/source-control';
 import { ApiError, getOrgAgent, getThreadSummary } from '@/shared/api';
@@ -155,7 +155,7 @@ function FileTabContent({ target, dirty }: { target: FileRef; dirty: boolean }) 
   const kind = fileRefKind(target);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-file">
-      {kind === 'text' && isEditableFileRef(target) ? (
+      {isTextFileRef(target) ? (
         <TextEditor key={fileRefKey(target)} target={target} dirty={dirty} />
       ) : (
         <FileRefPreview target={target} kind={kind} />
