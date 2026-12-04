@@ -1,7 +1,11 @@
-import { AddonPermissionViewSchema, IssuePrioritySchema } from '@harnesys/contracts';
+import {
+  AddonPermissionViewSchema,
+  AssigneeKindSchema,
+  IssuePrioritySchema,
+} from '@harnesys/contracts';
 import type { EventDedup } from '@harnesys/sdk';
 import { z } from 'zod';
-import { IssueChangeKindSchema } from '../issue/issue-events.port.ts';
+import { IssueChangeKindSchema, IssueRunOutcomeKindSchema } from '../issue/issue-events.port.ts';
 
 export interface HostEventDefinition {
   name: string;
@@ -126,6 +130,8 @@ const issueChangedIssuePayload = z.object({
   statusKey: z.string(),
   priority: IssuePrioritySchema,
   assigneeAgentId: z.string().nullable(),
+  assigneeActorId: z.string().nullable(),
+  assigneeKind: AssigneeKindSchema,
   labels: z.array(z.string()),
   closedAt: z.string().nullable(),
   updatedAt: z.string(),
@@ -152,6 +158,11 @@ const issueExecutionSettledPayload = z.object({
   issueId: z.string(),
   runId: z.string(),
   agentId: z.string(),
+  outcome: IssueRunOutcomeKindSchema.nullable().optional(),
+  message: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  startedAt: z.string().nullable().optional(),
+  settledAt: z.string().nullable().optional(),
   budgetExhaustion: z.object({ message: z.string() }).nullable(),
 });
 

@@ -5,6 +5,11 @@ import { join } from 'node:path';
 import { AgentConflictException } from '../../domain/agent/agent.error.ts';
 import type { AgentPatch } from '../../domain/agent/agent.ts';
 import {
+  actorsTable,
+  departmentMembersTable,
+  departmentsTable,
+} from '../org-sqlite/schema/index.ts';
+import {
   AGENT_ORG_1,
   AGENT_ORG_2,
   AGENT_T0,
@@ -124,6 +129,99 @@ describe('AgentRegistryAdapter', () => {
     expect((await h.adapter.findById(AGENT_ORG_1, 'agent-sources'))?.sharedSourceIds).toEqual([
       'src-1',
     ]);
+  });
+
+  test('primary department resolves through the agent actor, not the actor id', async () => {
+    await h.adapter.insert(agentRecord({ id: 'agent-dept' }));
+    await h.adapter.insert(agentRecord({ id: 'agent-shadow' }));
+    await h.adapter.insert(agentRecord({ id: 'agent-none' }));
+
+    const db = h.db(AGENT_ORG_1);
+    db.insert(departmentsTable)
+      .values([
+        {
+          id: 'dep-1',
+          orgId: AGENT_ORG_1,
+          name: 'Engineering',
+          createdAt: AGENT_T0,
+          updatedAt: AGENT_T0,
+        },
+        {
+          id: 'dep-2',
+          orgId: AGENT_ORG_1,
+          name: 'Sales',
+          createdAt: AGENT_T0,
+          updatedAt: AGENT_T0,
+        },
+      ])
+      .run();
+    db.insert(actorsTable)
+      .values([
+        {
+          id: 'actor-agent-dept',
+          orgId: AGENT_ORG_1,
+          kind: 'agent',
+          refId: 'agent-dept',
+          displayName: 'Agent Dept',
+          createdAt: AGENT_T0,
+          updatedAt: AGENT_T0,
+        },
+        {
+          id: 'agent-shadow',
+          orgId: AGENT_ORG_1,
+          kind: 'user',
+          refId: 'user-42',
+          displayName: 'Shadow User',
+          createdAt: AGENT_T0,
+          updatedAt: AGENT_T0,
+        },
+        {
+          id: 'actor-user-alias',
+          orgId: AGENT_ORG_1,
+          kind: 'user',
+          refId: 'agent-none',
+          displayName: 'Alias User',
+          createdAt: AGENT_T0,
+          updatedAt: AGENT_T0,
+        },
+      ])
+      .run();
+    db.insert(departmentMembersTable)
+      .values([
+        {
+          orgId: AGENT_ORG_1,
+          departmentId: 'dep-1',
+          actorId: 'actor-agent-dept',
+          role: 'member',
+          isPrimary: true,
+          joinedAt: AGENT_T0,
+        },
+        {
+          orgId: AGENT_ORG_1,
+          departmentId: 'dep-2',
+          actorId: 'agent-shadow',
+          role: 'member',
+          isPrimary: true,
+          joinedAt: AGENT_T0,
+        },
+        {
+          orgId: AGENT_ORG_1,
+          departmentId: 'dep-1',
+          actorId: 'actor-user-alias',
+          role: 'member',
+          isPrimary: true,
+          joinedAt: AGENT_T0,
+        },
+      ])
+      .run();
+
+    expect((await h.adapter.findById(AGENT_ORG_1, 'agent-dept'))?.departmentId).toBe('dep-1');
+    expect((await h.adapter.findByName(AGENT_ORG_1, 'agent-dept'))?.departmentId).toBe('dep-1');
+
+    const listed = await h.adapter.list(AGENT_ORG_1);
+    expect(listed.find((row) => row.id === 'agent-dept')?.departmentId).toBe('dep-1');
+    expect(listed.find((row) => row.id === 'agent-shadow')?.departmentId).toBeNull();
+    expect(listed.find((row) => row.id === 'agent-none')?.departmentId).toBeNull();
   });
 
   test('a duplicate agent name in one org maps to AgentConflictException', async () => {

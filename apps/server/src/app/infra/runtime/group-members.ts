@@ -1,15 +1,17 @@
-import type { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { loadThreadRoster } from '../../application/threads/thread-roster.helpers.ts';
+import type { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { GroupChannelMember } from '../../domain/thread/prepare-runtime-input.ts';
 import { mentionSlug } from '../../domain/thread/responder-policy.ts';
-import type { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
+import type { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import type { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import type { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { rosterEntries } from '../../domain/thread/thread-roster.ts';
 
 export interface GroupMembersDeps {
   orgId: string;
   threads: ThreadRepositoryPort;
-  threadAgents: ThreadAgentRepositoryPort;
-  agents: AgentRegistryPort;
+  threadMembers: ThreadMemberRepositoryPort;
+  actors: ActorDirectoryPort;
   participants: ThreadParticipantRepositoryPort;
 }
 
@@ -32,9 +34,17 @@ export async function groupMembersOf(
     seen.add(handle);
     members.push({ name, handle, isSelf });
   };
-  for (const row of await deps.threadAgents.listByThread(deps.orgId, threadId)) {
-    const name = (await deps.agents.findById(deps.orgId, row.agentId))?.name ?? row.agentId;
-    add(name, row.agentId === selfAgentId);
+  const roster = await loadThreadRoster(
+    { members: deps.threadMembers, actors: deps.actors },
+    deps.orgId,
+    threadId,
+  );
+  for (const { actor } of rosterEntries(roster)) {
+    add(
+      actor.displayName,
+      actor.kind === 'agent' && actor.refId === selfAgentId,
+      actor.handle ?? actor.displayName,
+    );
   }
   for (const participant of await deps.participants.listByThread(deps.orgId, threadId)) {
     add(participant.displayName, false, participant.username ?? participant.displayName);

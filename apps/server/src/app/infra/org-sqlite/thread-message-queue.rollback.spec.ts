@@ -25,17 +25,10 @@ function setup(): RollbackHarness {
   ensureOrgSchema((sql) => sqlite.exec(sql));
   sqlite
     .query(
-      `INSERT INTO threads (id, org_id, title, created_at, updated_at, last_read_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO threads (id, org_id, title, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?)`,
     )
-    .run(
-      THREAD_ID,
-      ORG_ID,
-      't',
-      '2026-01-01T00:00:00.000Z',
-      '2026-01-01T00:00:00.000Z',
-      '2026-01-01T00:00:00.000Z',
-    );
+    .run(THREAD_ID, ORG_ID, 't', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
   const session: OrgSession = {
     orgId: ORG_ID,

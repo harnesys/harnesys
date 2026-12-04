@@ -8,7 +8,12 @@ import type {
 } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ApprovalNotFoundException } from '../../domain/approval/approval.error.ts';
-import type { ApprovalRecord, ApprovalResumePlan } from '../../domain/approval/approval.ts';
+import type {
+  ActingActor,
+  ApprovalRecord,
+  ApprovalResumePlan,
+} from '../../domain/approval/approval.ts';
+import { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
@@ -29,6 +34,7 @@ export interface DecideApprovalRequest {
   orgId: string;
   approvalId: string;
   body: DecideApprovalBody;
+  acting: ActingActor;
 }
 
 type ResumeDecision = 'approve' | 'approve_once' | 'deny' | 'close';
@@ -75,6 +81,7 @@ export class DecideApprovalUseCase {
   constructor(
     private readonly store: ApprovalStorePort,
     private readonly events: ApprovalEventsPort,
+    private readonly authority: ApprovalAuthorityPort,
     private readonly rules: PermissionRuleStorePort,
     private readonly executor: LocalExecutorPort,
     private readonly claims: EventClaimPort,
@@ -95,6 +102,7 @@ export class DecideApprovalUseCase {
     if (!row) {
       throw new ApprovalNotFoundException(request.approvalId);
     }
+    const actor = await this.authority.requireDecisionActor(request.orgId, request.acting, row);
     const decision = request.body.decision;
     const rule =
       decision === 'approve' || decision === 'block_path' ? request.body.rule : undefined;
@@ -112,6 +120,7 @@ export class DecideApprovalUseCase {
       approvalId: request.approvalId,
       decision,
       surface: request.body.surface,
+      decidedByActorId: actor.id,
       resume: plan,
       ...(request.body.note === undefined ? {} : { note: request.body.note }),
     });

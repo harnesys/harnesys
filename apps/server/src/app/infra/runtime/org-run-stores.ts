@@ -29,6 +29,7 @@ import {
   type RunStoreSession,
   runStoreSessionOf,
 } from './run-append-context.ts';
+import { prepareRunEventAuthors } from './run-event-authors.ts';
 import { type RunEventAppendListener, SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 import { withWaitGateSignal } from './wait-ticker.ts';
@@ -44,9 +45,11 @@ export type OrgRunStoreDeps = Pick<
   | 'agents'
   | 'catalog'
   | 'threads'
-  | 'threadAgents'
+  | 'threadMembers'
+  | 'actors'
   | 'machineConfig'
   | 'approvals'
+  | 'approvalRequests'
   | 'approvalEvents'
   | 'issueEvents'
   | 'issueExecutions'
@@ -124,21 +127,21 @@ export function createOrgRunStores(
     provider: deps.persistence,
     orgId: deps.orgId,
     ...(deps.approvals === undefined ? {} : { approvals: deps.approvals }),
+    ...(deps.approvalRequests === undefined ? {} : { approvalRequests: deps.approvalRequests }),
     ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
     ...(deps.logger === undefined ? {} : { logger: deps.logger }),
     ...(fileRuntime === undefined ? {} : { fileRuntime }),
   });
   const prepareCursors = createCompactionCursorPreparer();
   const requestParkApprovals = (runId: string, threadId: string, events: SessionEvent[]): void => {
-    const approvals = deps.approvals;
-    if (approvals === undefined) {
+    const requests = deps.approvalRequests;
+    if (requests === undefined) {
       return;
     }
     void requestRunParkApprovals({
       orgId: deps.orgId,
       provider: deps.persistence,
-      approvals,
-      ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
+      requests,
       runId,
       threadId,
       events,
@@ -163,7 +166,8 @@ export function createOrgRunStores(
     transactions: deps.transactions,
     prepare: async (tx, orgId, runId, threadId, events) => {
       const preparedUsage = await prepareUsageEvents(tx, orgId, runId, threadId, events);
-      return prepareCursors(tx, orgId, runId, threadId, preparedUsage);
+      const preparedAuthors = await prepareRunEventAuthors(tx, orgId, runId, preparedUsage);
+      return prepareCursors(tx, orgId, runId, threadId, preparedAuthors);
     },
     ...(onAppend === undefined ? {} : { onAppend }),
     observe: async (_tx, runId, threadId, events) => {
@@ -204,8 +208,8 @@ export function createOrgRunStores(
                 transactions: deps.transactions,
                 persistence: deps.persistence,
                 threads: deps.threads,
-                threadAgents: deps.threadAgents,
-                agents: deps.agents,
+                threadMembers: deps.threadMembers,
+                actors: deps.actors,
               },
               { runId, threadId },
               events,

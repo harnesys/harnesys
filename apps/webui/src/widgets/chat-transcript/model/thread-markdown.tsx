@@ -1,3 +1,4 @@
+import type { ActorRef } from '@harnesys/contracts';
 import { AtSignIcon } from 'lucide-react';
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
 import type { Components } from 'react-markdown';
@@ -15,6 +16,7 @@ import { UserAvatar } from '@/shared/ui/user-avatar';
 interface MentionMember {
   handle: string;
   name: string;
+  actor?: ActorRef;
   agentId?: string;
   userId?: string;
   seed?: string;
@@ -24,19 +26,20 @@ function membersOf(thread: Thread | undefined): MentionMember[] {
   if (!thread) {
     return [];
   }
-  const agents = (thread.members ?? []).map((member) => ({
-    handle: mentionHandle(member.name),
-    name: member.name,
-    agentId: member.id,
-    seed: member.id,
+  const members = (thread.members ?? []).map((member) => ({
+    handle: member.actor.handle ?? mentionHandle(member.actor.displayName),
+    name: member.actor.displayName,
+    actor: member.actor,
+    agentId: member.agentId ?? undefined,
+    seed: member.actor.id,
   }));
-  const users = (thread.participants ?? []).map((participant) => ({
+  const participants = (thread.participants ?? []).map((participant) => ({
     handle: mentionHandle(participant.username ?? participant.displayName),
     name: participant.displayName,
     userId: participant.provider === 'app' ? participant.providerUserId : undefined,
     seed: participant.providerUserId,
   }));
-  return [...agents, ...users];
+  return [...members, ...participants];
 }
 
 type AnchorProps = ComponentProps<'a'> & { node?: unknown };
@@ -68,8 +71,8 @@ export function useThreadMarkdownComponents(threadId?: string): Components {
         );
       }
       const member = members.find((item) => item.handle === slug);
-      if (member?.agentId) {
-        const agent = agents.find((item) => item.id === member.agentId);
+      if (member?.actor?.kind === 'agent') {
+        const agent = agents.find((item) => item.id === (member.agentId ?? member.actor?.id ?? ''));
         return (
           <MentionBadge
             label={member.name}
@@ -79,12 +82,29 @@ export function useThreadMarkdownComponents(threadId?: string): Components {
               ) : (
                 <AgentAvatar
                   initials={initialsFromName(member.name)}
-                  color={null}
+                  color={member.actor.color}
                   size="xs"
                   title={member.name}
                   className="size-3.5 text-[7px]"
                 />
               )
+            }
+          />
+        );
+      }
+      if (member?.actor) {
+        return (
+          <MentionBadge
+            label={member.name}
+            avatar={
+              <UserAvatar
+                name={member.name}
+                seed={member.actor.id}
+                src={member.actor.avatar}
+                color={member.actor.color}
+                size="xs"
+                className="size-3.5 text-[7px]"
+              />
             }
           />
         );
@@ -107,12 +127,9 @@ export function ThreadMarkdown({
   streaming?: boolean;
 }) {
   const components = useThreadMarkdownComponents(threadId);
-  const group = useThreadStore((state) =>
-    threadId ? state.byId(threadId)?.kind === 'group' : false,
-  );
   return (
     <Markdown
-      text={group ? markMentions(text) : text}
+      text={threadId ? markMentions(text) : text}
       streaming={streaming}
       components={components}
     />

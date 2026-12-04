@@ -1,0 +1,30 @@
+import type { SessionEvent } from '@harnesys/studio-shared';
+import { TERMINAL_EVENT_TYPES } from '@/entities/session';
+
+export function isWaiting(events: SessionEvent[]): boolean {
+  const closedRunIds = new Set<string>();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (event.type === 'text-delta' || event.type === 'reasoning-delta') {
+      continue;
+    }
+    if (
+      TERMINAL_EVENT_TYPES.has(event.type) ||
+      event.type === 'hitl.answer' ||
+      event.type === 'wait.resumed'
+    ) {
+      if (event.runId === undefined) {
+        return false;
+      }
+      closedRunIds.add(event.runId);
+      continue;
+    }
+    if (event.type === 'ask' || event.type === 'wait.started') {
+      if (event.runId !== undefined && closedRunIds.has(event.runId)) {
+        continue;
+      }
+      return true;
+    }
+  }
+  return false;
+}

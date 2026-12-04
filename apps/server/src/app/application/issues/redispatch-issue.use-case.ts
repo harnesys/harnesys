@@ -4,9 +4,11 @@ import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import {
+  IssueAssignedToHumanException,
   IssueExecutionActiveException,
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
@@ -24,16 +26,20 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
+import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { AssignmentService } from './assignment.service.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
-import { toIssuePublic } from './issue-mappers.ts';
+import { IssuePublicService } from './issue-public.service.ts';
 import { engineRefs, toEngineIssue } from './issue-rule-support.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
 
 export interface RedispatchIssueRequest {
   orgId: string;
   issueId: string;
+  principal?: Principal;
+  actorAgentId?: string | null;
   body: RedispatchIssueBody;
 }
 
@@ -65,6 +71,10 @@ export class RedispatchIssueUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly reconciler: IssueReconcilerPort,
+    private readonly assignments: AssignmentService,
+    private readonly actingActors: CollaborationActorResolver,
+    private readonly publics: IssuePublicService,
+    private readonly ruleDirectory: RuleDirectoryService,
     logger: Logger,
   ) {
     this.log = logger.child('redispatch-issue');
@@ -79,6 +89,7 @@ export class RedispatchIssueUseCase {
       request.issueId,
     );
     this.assertStartedStatus(board, issue);
+    this.assertNotHumanAssigned(issue);
     const target = await this.resolveTarget(orgId, board, issue, request.body.agentId);
     const active = await this.executions.findActiveByIssue(orgId, issue.id);
     if (active) {
@@ -93,8 +104,20 @@ export class RedispatchIssueUseCase {
       agentProfileId: agent.executionProfileId ?? null,
       orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
+    const byActorId = await this.actingActors.resolve({
+      orgId,
+      ...(request.principal === undefined ? {} : { principal: request.principal }),
+      ...(request.actorAgentId === undefined ? {} : { agentId: request.actorAgentId }),
+    });
+    await this.assignments.assignAgent({
+      orgId,
+      issueId: issue.id,
+      agentId: target.agentId,
+      byActorId,
+      reason: 'manual',
+      note: 'redispatch',
+    });
     const cleared = await this.issues.update(orgId, issue.id, {
-      assigneeAgentId: target.agentId,
       retryAt: null,
       blockedReason: null,
       updatedAt: new Date().toISOString(),
@@ -127,11 +150,13 @@ export class RedispatchIssueUseCase {
     await this.reconciler.reconcileIssue(orgId, issue.id);
     const final = (await this.issues.findById(orgId, issue.id)) ?? cleared;
     this.events.emit(orgId, { type: 'issue', issue: final });
-    return await toIssuePublic(final, {
-      worktrees: this.worktrees,
-      layout: this.layout,
-      hostId: this.machineConfig.get().id,
-    });
+    return await this.publics.one(orgId, final);
+  }
+
+  private assertNotHumanAssigned(issue: IssueRecord): void {
+    if (issue.assignee?.kind === 'user') {
+      throw new IssueAssignedToHumanException(issue.id);
+    }
   }
 
   private assertStartedStatus(board: IssueBoardRecord, issue: IssueRecord): void {
@@ -171,18 +196,18 @@ export class RedispatchIssueUseCase {
       refs: await engineRefs({
         board,
         labels: this.labels,
-        agentIds: await agentIdsOf(this.agents, orgId),
+        snapshot: await this.ruleDirectory.snapshot(orgId),
         orgId,
       }),
     });
-    if (picked === null) {
+    if (picked === null || picked.agentId === null) {
       throw new IssueValidationException('no assignee or rule to resolve redispatch target');
     }
     return {
       agentId: picked.agentId,
       ruleId: picked.ruleId,
       executionProfileId: picked.executionProfileId,
-      ownerUserId: picked.ownerUserId,
+      ownerUserId: picked.createdByUserId,
     };
   }
 }

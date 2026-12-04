@@ -8,7 +8,6 @@ export interface IssueFormDraft {
   priority: number;
   type: IssueType;
   labels: string[];
-  assigneeAgentId: string;
   dueDate: string | null;
   sourceId: string;
   branch: string | null;
@@ -26,7 +25,6 @@ export function emptyIssueDraft(statusKey = ''): IssueFormDraft {
     priority: ISSUE_DRAFT_DEFAULT_PRIORITY,
     type: ISSUE_DRAFT_DEFAULT_TYPE,
     labels: [],
-    assigneeAgentId: '',
     dueDate: null,
     sourceId: '',
     branch: null,
@@ -41,7 +39,6 @@ export function draftFromIssue(issue: IssueRecord): IssueFormDraft {
     priority: issue.priority,
     type: issue.type,
     labels: [...issue.labels],
-    assigneeAgentId: issue.assigneeAgentId ?? '',
     dueDate: issue.dueDate,
     sourceId: issue.sourceId ?? '',
     branch: issue.branch,
@@ -60,7 +57,7 @@ export function isPristineDraft(
 ): boolean {
   if (
     issue.statusKey !== seed.statusKey ||
-    issue.assigneeAgentId !== seed.assigneeAgentId ||
+    issue.assigneeActorId !== seed.assigneeActorId ||
     issue.boardId !== seed.boardId ||
     issue.sourceId !== seed.sourceId ||
     issue.branch !== seed.branch ||
@@ -102,9 +99,6 @@ export function draftDiff(issue: IssueRecord, draft: IssueFormDraft): UpdateIssu
   }
   if (draft.labels.join() !== issue.labels.join()) {
     body.labels = draft.labels;
-  }
-  if ((draft.assigneeAgentId || null) !== issue.assigneeAgentId) {
-    body.assigneeAgentId = draft.assigneeAgentId || null;
   }
   if (draft.dueDate !== issue.dueDate) {
     body.dueDate = draft.dueDate;

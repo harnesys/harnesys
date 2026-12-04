@@ -1,6 +1,6 @@
 import { HashIcon, PlusIcon } from 'lucide-react';
 import { useSessionStore } from '@/entities/session';
-import type { Thread } from '@/entities/thread';
+import { type Thread, useThreadStore } from '@/entities/thread';
 import { openCreateGroupThreadDialog } from '@/features/create-group-thread';
 import { useThreadWaiting } from '@/features/desk';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
@@ -12,7 +12,7 @@ import { Button } from '@/shared/ui/button';
 import { IconRef } from '@/shared/ui/icon';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { runStatus, threadTime } from '../model/row-status';
-import { openThreadRecord } from '../model/thread-actions';
+import { openThreadRecord, useOpenThread } from '../model/thread-actions';
 import { SidebarEmpty } from './sidebar-empty';
 
 export function ChannelsSection({
@@ -26,6 +26,7 @@ export function ChannelsSection({
   onSelectDone: () => void;
   loading?: boolean;
 }) {
+  const startChannel = useStartChannel();
   if (loading) {
     return (
       <div className="flex flex-col gap-1 px-1">
@@ -41,7 +42,7 @@ export function ChannelsSection({
         hint="Channels keep a conversation with your team and agents."
         icon={HashIcon}
         actionLabel="New channel"
-        onAction={() => void openCreateGroupThreadDialog()}
+        onAction={startChannel}
         testId="channels-empty"
       />
     );
@@ -61,6 +62,7 @@ export function ChannelsSection({
 }
 
 export function ChannelsSectionActions() {
+  const startChannel = useStartChannel();
   return (
     <Button
       type="button"
@@ -69,12 +71,24 @@ export function ChannelsSectionActions() {
       title="New channel"
       aria-label="New channel"
       data-testid="group-create"
-      onClick={() => void openCreateGroupThreadDialog()}
+      onClick={startChannel}
     >
       <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
       <span className="sr-only">New channel</span>
     </Button>
   );
+}
+
+function useStartChannel(): () => void {
+  const openThread = useOpenThread();
+  return () => {
+    void openCreateGroupThreadDialog().then((threadId) => {
+      const thread = threadId ? useThreadStore.getState().byId(threadId) : null;
+      if (thread) {
+        openThread(thread);
+      }
+    });
+  };
 }
 
 function ChannelRow({

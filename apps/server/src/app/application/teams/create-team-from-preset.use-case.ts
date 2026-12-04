@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { ForbiddenException, Injectable, Logger } from '@harnesys/brix';
 import type {
   AgentPresetBody,
   AgentPublic,
@@ -10,8 +10,12 @@ import type {
   RuleAction,
   TeamPresetBody,
 } from '@harnesys/contracts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { rolePresetContract } from '../../domain/agent/role-preset-contract.ts';
+import { PackRegistryPort } from '../../domain/capabilities/pack-registry.port.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { validateStatuses } from '../../domain/issue/board-validation.ts';
 import { PresetNotFoundException } from '../../domain/presets/preset.error.ts';
@@ -19,17 +23,24 @@ import { PresetCatalogPort } from '../../domain/presets/preset-catalog.port.ts';
 import { LlmModelPort } from '../../domain/provider/llm-provider.port.ts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import { uniqueAgentName } from '../agents/agent.helpers.ts';
+import { AgentDeletionService } from '../agents/agent-deletion.service.ts';
 import { CreateAgentUseCase } from '../agents/create-agent.use-case.ts';
 import { DEFAULT_REACT_BUDGET } from '../agents/react-preset.ts';
 import { CreateIssueBoardUseCase } from '../issues/create-issue-board.use-case.ts';
 import { SaveBoardRuleUseCase } from '../issues/save-board-rule.use-case.ts';
-import { composeTeamPlan, type TeamPlan, type TeamPlanAgent } from './compose-team-plan.ts';
+import {
+  composeTeamPlan,
+  type TeamPlan,
+  type TeamPlanAgent,
+  toolsWithExtraPacks,
+} from './compose-team-plan.ts';
 
 const STUB_MODEL_ID = 'stub';
 
 export interface CreateTeamFromPresetRequest {
   orgId: string;
   actorUserId?: string | null;
+  principal: Principal;
   body: CreateTeamBody;
 }
 
@@ -38,14 +49,26 @@ export class CreateTeamFromPresetUseCase {
   constructor(
     private readonly catalog: PresetCatalogPort,
     private readonly agents: AgentRegistryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly models: LlmModelPort,
     private readonly boards: IssueBoardRepositoryPort,
     private readonly createAgent: CreateAgentUseCase,
     private readonly createBoard: CreateIssueBoardUseCase,
     private readonly saveBoardRule: SaveBoardRuleUseCase,
+    private readonly deletion: AgentDeletionService,
+    private readonly logger: Logger,
+    private readonly packs?: PackRegistryPort,
   ) {}
 
   async execute(request: CreateTeamFromPresetRequest): Promise<CreateTeamResponse> {
+    if (
+      !authorize(request.principal, 'desk.write', { orgId: request.orgId }) ||
+      !authorize(request.principal, 'agent.manage', { orgId: request.orgId })
+    ) {
+      throw new ForbiddenException(
+        'desk.write and agent.manage capabilities are required to create a team',
+      );
+    }
     const detail = await this.catalog.get('team', request.body.presetId);
     if (detail?.kind !== 'team') {
       throw new PresetNotFoundException(request.body.presetId);
@@ -68,7 +91,7 @@ export class CreateTeamFromPresetUseCase {
     agentBodies: Map<string, AgentPresetBody>,
   ): Promise<CreateTeamResponse> {
     const createdAgents: AgentPublic[] = [];
-    const agentIdByRoleKey = new Map<string, string>();
+    const actorIdByRoleKey = new Map<string, string>();
     let boardId: string | null = null;
     try {
       for (const planAgent of plan.agents) {
@@ -79,11 +102,16 @@ export class CreateTeamFromPresetUseCase {
         const agent = await this.createAgent.execute({
           orgId: request.orgId,
           body: await this.buildBody(request.orgId, planAgent, agentBody),
+          principal: request.principal,
         });
         createdAgents.push(agent);
-        agentIdByRoleKey.set(planAgent.roleKey, agent.id);
+        const actor = await this.actors.findByRef(request.orgId, 'agent', agent.id);
+        if (actor === null) {
+          throw new TeamValidationException(`agent actor missing for role ${planAgent.roleKey}`);
+        }
+        actorIdByRoleKey.set(planAgent.roleKey, actor.id);
       }
-      boardId = await this.createBoardWithRules(request, plan, agentIdByRoleKey);
+      boardId = await this.createBoardWithRules(request, plan, actorIdByRoleKey);
       return { agents: createdAgents, boardId };
     } catch (err) {
       await this.rollback(request.orgId, boardId, createdAgents);
@@ -94,7 +122,7 @@ export class CreateTeamFromPresetUseCase {
   private async createBoardWithRules(
     request: CreateTeamFromPresetRequest,
     plan: TeamPlan,
-    agentIdByRoleKey: Map<string, string>,
+    actorIdByRoleKey: Map<string, string>,
   ): Promise<string> {
     const board = await this.createBoard.execute({
       orgId: request.orgId,
@@ -106,10 +134,11 @@ export class CreateTeamFromPresetUseCase {
         ...(plan.board.color !== undefined ? { color: plan.board.color } : {}),
       },
     });
-    for (const rule of this.ruleInputs(plan, agentIdByRoleKey)) {
+    for (const rule of this.ruleInputs(plan, actorIdByRoleKey)) {
       await this.saveBoardRule.execute({
         orgId: request.orgId,
         boardId: board.board.id,
+        principal: request.principal,
         actorUserId: request.actorUserId ?? null,
         input: rule,
       });
@@ -175,6 +204,8 @@ export class CreateTeamFromPresetUseCase {
     planAgent: TeamPlanAgent,
     preset: AgentPresetBody,
   ): Promise<CreateAgentBody> {
+    const tools = this.roleTools(preset, planAgent.capabilitiesExtra);
+    const capabilities = withCapabilitiesExtra(preset.capabilities, planAgent.capabilitiesExtra);
     return {
       name: await uniqueAgentName(this.agents, orgId, planAgent.body.name),
       role: preset.role,
@@ -183,23 +214,48 @@ export class CreateTeamFromPresetUseCase {
       budgetUsdDaily: planAgent.body.budgetUsdDaily,
       level: 'top',
       skills: preset.skills ?? [],
+      ...(tools !== undefined ? { tools } : {}),
       mcpServers: preset.mcpServers ?? [],
       config: {
         ...(preset.graph !== undefined ? { graphJson: preset.graph } : {}),
         budgetJson: preset.budget ?? DEFAULT_REACT_BUDGET,
-        capabilitiesJson: withCapabilitiesExtra(preset.capabilities, planAgent.capabilitiesExtra),
+        ...(capabilities !== undefined
+          ? { capabilitiesJson: capabilities, capabilitiesExplicit: true }
+          : {}),
         ...(preset.permissions !== undefined ? { permissionsJson: preset.permissions } : {}),
         ...(preset.color !== undefined ? { color: preset.color } : {}),
       },
     };
   }
 
-  private ruleInputs(plan: TeamPlan, agentIdByRoleKey: Map<string, string>): BoardRuleInput[] {
+  private roleTools(preset: AgentPresetBody, extras: string[]): string[] | undefined {
+    if (this.packs === undefined) {
+      if (preset.tools !== undefined && extras.length > 0) {
+        throw new TeamValidationException(
+          'pack registry is not available; cannot resolve capabilitiesExtra tools',
+        );
+      }
+      return preset.tools;
+    }
+    const packToolsOf = (pack: string): string[] | undefined =>
+      this.packs?.find(pack)?.pack.meta.tools.map((tool) => tool.name);
+    if (preset.tools === undefined) {
+      for (const extra of extras) {
+        if (packToolsOf(extra) === undefined) {
+          throw new TeamValidationException(`unknown capabilitiesExtra pack: ${extra}`);
+        }
+      }
+      return undefined;
+    }
+    return toolsWithExtraPacks(preset.tools, extras, packToolsOf);
+  }
+
+  private ruleInputs(plan: TeamPlan, actorIdByRoleKey: Map<string, string>): BoardRuleInput[] {
     return plan.rules.map((rule, position) => ({
       trigger: rule.trigger,
       conditions: rule.conditions,
       guards: [],
-      actions: rule.actions.map((action) => this.toRuleAction(action, agentIdByRoleKey)),
+      actions: rule.actions.map((action) => this.toRuleAction(action, actorIdByRoleKey)),
       position: rule.position ?? position,
       enabled: rule.enabled,
     }));
@@ -207,22 +263,29 @@ export class CreateTeamFromPresetUseCase {
 
   private toRuleAction(
     action: PresetRuleAction,
-    agentIdByRoleKey: Map<string, string>,
+    actorIdByRoleKey: Map<string, string>,
   ): RuleAction {
-    if (action.type !== 'assign_agent') {
-      return action;
+    if (action.type === 'assign_role' || action.type === 'assign_agent') {
+      const actorId = actorIdByRoleKey.get(action.roleKey);
+      if (!actorId) {
+        throw new TeamValidationException(`rule references unknown role ${action.roleKey}`);
+      }
+      return {
+        type: 'assign',
+        target: { kind: 'actor', actorId },
+        ...(action.executionProfileId !== undefined
+          ? { executionProfileId: action.executionProfileId }
+          : {}),
+      };
     }
-    const agentId = agentIdByRoleKey.get(action.roleKey);
-    if (!agentId) {
-      throw new TeamValidationException(`rule references unknown role ${action.roleKey}`);
+    if (action.type === 'notify_owner') {
+      return {
+        type: 'notify',
+        targets: [{ targetKind: 'org-role', role: 'owner' }],
+        text: action.text,
+      };
     }
-    return {
-      type: 'assign_agent',
-      agentId,
-      ...(action.executionProfileId !== undefined
-        ? { executionProfileId: action.executionProfileId }
-        : {}),
-    };
+    return action;
   }
 
   private async rollback(
@@ -231,18 +294,41 @@ export class CreateTeamFromPresetUseCase {
     createdAgents: AgentPublic[],
   ): Promise<void> {
     if (boardId !== null) {
-      await this.boards.delete(orgId, boardId);
+      try {
+        await this.boards.delete(orgId, boardId);
+      } catch (error) {
+        this.logCleanupFailure(orgId, 'board', boardId, error);
+      }
     }
     for (const agent of createdAgents) {
-      await this.agents.delete(orgId, agent.id);
+      try {
+        await this.deletion.delete({ orgId, agentId: agent.id, activeRuns: 'cancel' });
+      } catch (error) {
+        this.logCleanupFailure(orgId, 'agent', agent.id, error);
+      }
     }
+  }
+
+  private logCleanupFailure(orgId: string, kind: string, id: string, error: unknown): void {
+    this.logger.warn(
+      {
+        orgId,
+        kind,
+        id,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      'team rollback cleanup failed',
+    );
   }
 }
 
 function withCapabilitiesExtra(
   capabilities: Record<string, Record<string, unknown> | null> | undefined,
   extras: string[],
-): Record<string, Record<string, unknown> | null> {
+): Record<string, Record<string, unknown> | null> | undefined {
+  if (capabilities === undefined && extras.length === 0) {
+    return undefined;
+  }
   const merged: Record<string, Record<string, unknown> | null> = { ...capabilities };
   for (const extra of extras) {
     merged[extra] = {};

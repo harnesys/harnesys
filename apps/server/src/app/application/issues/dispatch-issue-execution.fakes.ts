@@ -49,8 +49,14 @@ export class MemoryIssueExecutions extends IssueExecutionPort {
     throw new Error('not used');
   }
 
-  findLatestByIssue(): never {
-    throw new Error('not used');
+  async findLatestByIssue(orgId: string, issueId: string): Promise<IssueExecution | null> {
+    let latest: IssueExecution | null = null;
+    for (const row of this.rows.values()) {
+      if (row.orgId === orgId && row.issueId === issueId) {
+        latest = { ...row };
+      }
+    }
+    return latest;
   }
 
   listActive(): never {
@@ -140,8 +146,12 @@ export class StubIssueFire extends IssueFirePort {
 
 export class RecordingEvents extends IssueEventsPort {
   readonly notifications: string[] = [];
+  readonly issueChanges: IssueRecord[] = [];
 
   emit(_orgId: string, event: IssueDomainEvent): void {
+    if (event.type === 'issue') {
+      this.issueChanges.push(event.issue);
+    }
     if (event.type === 'rule-notification') {
       this.notifications.push(event.text);
     }
@@ -246,6 +256,13 @@ export function issueRecord(parts: Partial<IssueRecord> = {}): IssueRecord {
     priority: 2,
     type: 'task',
     assigneeAgentId: null,
+    assigneeActorId: null,
+    assignee: null,
+    assignedByActorId: null,
+    assignedBy: null,
+    assignedAt: null,
+    createdByActorId: null,
+    createdBy: null,
     labels: [],
     parentIssueId: null,
     dueDate: null,

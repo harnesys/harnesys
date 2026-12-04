@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  ActorRefSchema,
+  AssigneeKindSchema,
+  AssignmentTargetSchema,
+  NotificationOrgRoleSchema,
+} from './actor.ts';
 import { RuleGuardSchema } from './board-guards.ts';
 import { ExecutionProfileIdSchema } from './execution-profile.ts';
 import { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
@@ -37,13 +43,14 @@ export const RULE_CONDITION_TYPES = [
   'has_priority',
   'has_type',
   'has_open_blockers',
+  'assignee_kind',
 ] as const;
 export type RuleConditionType = (typeof RULE_CONDITION_TYPES)[number];
 
 export const RULE_ACTION_TYPES = [
-  'assign_agent',
+  'assign',
   'set_status',
-  'notify_owner',
+  'notify',
   'add_label',
   'remove_label',
   'unassign',
@@ -101,21 +108,49 @@ export const HasOpenBlockersConditionSchema = z.object({
 });
 export type HasOpenBlockersCondition = z.infer<typeof HasOpenBlockersConditionSchema>;
 
+export const HasAssigneeKindConditionSchema = z.object({
+  type: z.literal(RULE_CONDITION_TYPES[5]),
+  value: AssigneeKindSchema,
+});
+export type HasAssigneeKindCondition = z.infer<typeof HasAssigneeKindConditionSchema>;
+
 export const RuleConditionSchema = z.discriminatedUnion('type', [
   HasLabelConditionSchema,
   HasNotLabelConditionSchema,
   HasPriorityConditionSchema,
   HasTypeConditionSchema,
   HasOpenBlockersConditionSchema,
+  HasAssigneeKindConditionSchema,
 ]);
 export type RuleCondition = z.infer<typeof RuleConditionSchema>;
 
-export const AssignAgentActionSchema = z.object({
+export const RuleNotificationTargetSchema = z.discriminatedUnion('targetKind', [
+  z.object({ targetKind: z.literal('actor'), actorId: z.string().min(1) }).strict(),
+  z
+    .object({
+      targetKind: z.literal('department-lead'),
+      departmentId: z.string().min(1),
+    })
+    .strict(),
+  z
+    .object({
+      targetKind: z.literal('department-members'),
+      departmentId: z.string().min(1),
+    })
+    .strict(),
+  z.object({ targetKind: z.literal('org-role'), role: NotificationOrgRoleSchema }).strict(),
+  z.object({ targetKind: z.literal('assignee') }).strict(),
+  z.object({ targetKind: z.literal('assignee-department-lead') }).strict(),
+  z.object({ targetKind: z.literal('author') }).strict(),
+]);
+export type RuleNotificationTarget = z.infer<typeof RuleNotificationTargetSchema>;
+
+export const AssignActionSchema = z.object({
   type: z.literal(RULE_ACTION_TYPES[0]),
-  agentId: z.string().uuid(),
+  target: AssignmentTargetSchema,
   executionProfileId: ExecutionProfileIdSchema.optional(),
 });
-export type AssignAgentAction = z.infer<typeof AssignAgentActionSchema>;
+export type AssignAction = z.infer<typeof AssignActionSchema>;
 
 export const SetStatusActionSchema = z.object({
   type: z.literal(RULE_ACTION_TYPES[1]),
@@ -123,11 +158,12 @@ export const SetStatusActionSchema = z.object({
 });
 export type SetStatusAction = z.infer<typeof SetStatusActionSchema>;
 
-export const NotifyOwnerActionSchema = z.object({
+export const RuleNotifyActionSchema = z.object({
   type: z.literal(RULE_ACTION_TYPES[2]),
+  targets: z.array(RuleNotificationTargetSchema).min(1).max(50),
   text: z.string().trim().min(1).max(2000),
 });
-export type NotifyOwnerAction = z.infer<typeof NotifyOwnerActionSchema>;
+export type RuleNotifyAction = z.infer<typeof RuleNotifyActionSchema>;
 
 export const AddLabelActionSchema = z.object({
   type: z.literal(RULE_ACTION_TYPES[3]),
@@ -154,9 +190,9 @@ export const WakeAgentActionSchema = z.object({
 export type WakeAgentAction = z.infer<typeof WakeAgentActionSchema>;
 
 export const RuleActionSchema = z.discriminatedUnion('type', [
-  AssignAgentActionSchema,
+  AssignActionSchema,
   SetStatusActionSchema,
-  NotifyOwnerActionSchema,
+  RuleNotifyActionSchema,
   AddLabelActionSchema,
   RemoveLabelActionSchema,
   UnassignActionSchema,
@@ -180,7 +216,14 @@ export type BoardRule = z.infer<typeof BoardRuleSchema>;
 export const BoardRuleInputSchema = BoardRuleSchema.omit({ id: true });
 export type BoardRuleInput = z.infer<typeof BoardRuleInputSchema>;
 
-export const RuleSkipReasonSchema = z.enum(['dead-ref', 'disabled', 'assignment-taken']);
+export const RuleSkipReasonSchema = z.enum([
+  'dead-ref',
+  'disabled',
+  'assignment-taken',
+  'unresolved-target',
+  'departed-target',
+  'unsupported-target',
+]);
 export type RuleSkipReason = z.infer<typeof RuleSkipReasonSchema>;
 
 export const RuleSkippedSchema = z.object({
@@ -196,19 +239,39 @@ export const RuleTraceSchema = z.object({
 });
 export type RuleTrace = z.infer<typeof RuleTraceSchema>;
 
+export const RulePreviewNotificationSchema = z.object({
+  targets: z.array(ActorRefSchema),
+  text: z.string().min(1),
+});
+export type RulePreviewNotification = z.infer<typeof RulePreviewNotificationSchema>;
+
+export const IssueDispatchPreviewSchema = z.enum(['fire', 'waiting', 'blocked', 'none']);
+export type IssueDispatchPreview = z.infer<typeof IssueDispatchPreviewSchema>;
+
 export const BoardRulePreviewSchema = RuleTraceSchema.extend({
-  agentId: z.string().uuid().nullable(),
+  assignee: ActorRefSchema.nullable(),
   executionProfileId: ExecutionProfileIdSchema.nullable(),
+  targetStatusKey: z.string().min(1),
   finalStatusKey: z.string().min(1),
   addLabelIds: z.array(z.string().uuid()),
   removeLabelIds: z.array(z.string().uuid()),
   unassign: z.boolean(),
-  notifications: z.array(z.string()),
+  notifications: z.array(RulePreviewNotificationSchema),
   stopped: z.boolean(),
+  dispatch: IssueDispatchPreviewSchema,
 });
 export type BoardRulePreview = z.infer<typeof BoardRulePreviewSchema>;
 
-export const PreviewBoardRulesBodySchema = z.object({ issueId: z.string().uuid() });
+export const IssuePreviewBodySchema = z.object({
+  statusKey: z.string().min(1).optional(),
+  assigneeActorId: z.string().min(1).nullable().optional(),
+  assigneeAgentId: z.string().uuid().nullable().optional(),
+});
+export type IssuePreviewBody = z.infer<typeof IssuePreviewBodySchema>;
+
+export const PreviewBoardRulesBodySchema = IssuePreviewBodySchema.extend({
+  issueId: z.string().uuid(),
+});
 export type PreviewBoardRulesBody = z.infer<typeof PreviewBoardRulesBodySchema>;
 
 export const PreviewBoardRulesResponseSchema = z.object({ preview: BoardRulePreviewSchema });

@@ -1,27 +1,31 @@
 import { Injectable } from '@harnesys/brix';
 import type { AddThreadParticipantBody, ThreadSummary } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
-import { UserRepository } from '../../domain/identity/user-repository.port.ts';
+import { ActorNotFound } from '../../domain/actor/actor.error.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
-import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { membersOf, participantsOf, toThreadSummary } from './thread.helpers.ts';
+import { ActorDirectory } from '../actors/actor-directory.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface AddThreadParticipantRequest {
   orgId: string;
   threadId: string;
   body: AddThreadParticipantBody;
+  principal?: Principal;
 }
 
 @Injectable()
 export class AddThreadParticipantUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
-    private readonly participants: ThreadParticipantRepositoryPort,
-    private readonly agents: AgentRegistryPort,
-    private readonly users: UserRepository,
+    private readonly members: ThreadMemberRepositoryPort,
+    private readonly actorDirectory: ActorDirectory,
+    private readonly assembler: ThreadSummaryAssembler,
+    private readonly access: ThreadAccessService,
+    private readonly audience: ThreadAudienceResolver,
   ) {}
 
   async execute(request: AddThreadParticipantRequest): Promise<ThreadSummary> {
@@ -29,36 +33,21 @@ export class AddThreadParticipantUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    const user = await this.users.findById(request.body.userId);
-    if (!user) {
-      throw new ThreadNotFoundException(request.body.userId);
+    if (request.principal) {
+      await this.access.assertManage(request.orgId, thread, request.principal);
     }
-    const now = new Date().toISOString();
-    await this.participants.ensure({
-      id: crypto.randomUUID(),
+    const actor = await this.actorDirectory.ensureUserActor(request.orgId, request.body.userId);
+    if (actor === null) {
+      throw new ActorNotFound(request.body.userId);
+    }
+    await this.members.ensure({
       orgId: request.orgId,
       threadId: thread.id,
-      provider: 'app',
-      providerUserId: user.id,
-      displayName: user.name,
-      username: user.login,
+      actorId: actor.id,
       role: 'member',
-      firstSeenAt: now,
-      lastSeenAt: null,
-      createdAt: now,
-      updatedAt: now,
+      joinedAt: new Date().toISOString(),
     });
-    const deps = {
-      threadAgents: this.threadAgents,
-      participants: this.participants,
-      agents: this.agents,
-    };
-    return toThreadSummary({
-      thread,
-      members: await membersOf(deps, request.orgId, thread.id),
-      participants: await participantsOf(deps, request.orgId, thread.id),
-      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
-      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
-    });
+    this.audience.invalidate(request.orgId, thread.id);
+    return this.assembler.execute({ orgId: request.orgId, thread });
   }
 }

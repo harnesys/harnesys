@@ -25,12 +25,14 @@ import type { RepositoryWorktreePort } from '../../domain/source/repository-work
 import type { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import type { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import type { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
+import type { AssignmentService } from './assignment.service.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { engineRefs, hasOpenBlockersAsync, issueClosedChecker } from './issue-rule-support.ts';
-import { persistRuleOutcome } from './persist-rule-outcome.ts';
+import { type PersistRuleAssignment, persistRuleOutcome } from './persist-rule-outcome.ts';
+import type { RuleDirectoryService } from './rule-directory.service.ts';
+import type { RuleNotifier } from './rule-notifier.ts';
 
 export interface IssueRuleFireDeps {
   issues: IssueRepositoryPort;
@@ -49,6 +51,9 @@ export interface IssueRuleFireDeps {
   driver: SourceDriverPort;
   materializations: SourceMaterializationPort;
   wake: SignalWakePort;
+  assignments: AssignmentService;
+  ruleDirectory: RuleDirectoryService;
+  ruleNotifier: RuleNotifier;
   log: Logger;
 }
 
@@ -107,16 +112,68 @@ export async function fireIssueRules(
     orgId: string;
     issue: IssueRecord;
     board: IssueBoardRecord;
-    explicitAssignee: string | null;
+    explicitAssignment: PersistRuleAssignment | null;
+    byActorId: string | null;
   },
 ): Promise<IssueFireResult> {
-  const { orgId, issue, board, explicitAssignee } = input;
+  const { orgId, issue, board, byActorId } = input;
   const blockers = await openBlockerRefs({ orgId, issueId: issue.id, ports: deps });
-  const resolved = resolveFire({
+  const resolved = await resolveIssueRules(deps, input, blockers);
+  const fireSuppressed = fireSuppressionForBlockers({ blockers, resolved, board });
+  warnStop(deps.log, orgId, board.id, resolved);
+  const labelIds = applyLabelMutations(issue.labels, resolved);
+  const assignment = persistedAssignment(resolved);
+  const finalCategory = board.statuses.find(
+    (status) => status.key === resolved.finalStatusKey,
+  )?.category;
+  const agentId = resolved.assignment?.agentId ?? null;
+  const dispatch =
+    agentId !== null &&
+    resolved.assignment?.actorKind === 'agent' &&
+    finalCategory === 'started' &&
+    !resolved.fireBlockedByBlockers;
+  if (!dispatch || agentId === null) {
+    const persisted = await persistWithoutDispatch(deps, {
+      orgId,
+      issue,
+      board,
+      resolved,
+      labelIds,
+      assignment,
+      byActorId,
+    });
+    return { issue: persisted, fireSuppressed };
+  }
+  const result = await dispatchAssignedAgent(deps, {
+    orgId,
+    issue,
+    board,
+    resolved,
+    labelIds,
+    assignment,
+    byActorId,
+    agentId,
+  });
+  return { issue: result, fireSuppressed };
+}
+
+async function resolveIssueRules(
+  deps: IssueRuleFireDeps,
+  input: {
+    orgId: string;
+    issue: IssueRecord;
+    board: IssueBoardRecord;
+    explicitAssignment: PersistRuleAssignment | null;
+  },
+  blockers: readonly IssueBlockerRef[],
+): Promise<ResolvedFire> {
+  const { orgId, issue, board, explicitAssignment } = input;
+  return await resolveFire({
     rules: board.rules,
     event: [{ type: 'issue_created' }, { type: 'status_entered', statusKey: issue.statusKey }],
     issue: {
       statusKey: issue.statusKey,
+      assigneeActorId: issue.assigneeActorId,
       labels: issue.labels,
       priority: issue.priority,
       type: issue.type,
@@ -125,71 +182,87 @@ export async function fireIssueRules(
     refs: await engineRefs({
       board,
       labels: deps.labels,
-      agentIds: await agentIdsOf(deps.agents, orgId),
+      snapshot: await deps.ruleDirectory.snapshot(orgId),
       orgId,
     }),
-    explicitAssignee,
+    explicitAssignee:
+      explicitAssignment === null
+        ? null
+        : {
+            target: explicitAssignment.target,
+            actorId: explicitAssignment.actorId,
+            actorKind: issue.assignee?.kind ?? 'agent',
+            agentId: issue.assigneeAgentId,
+          },
     hasOpenBlockers: blockers.length > 0,
   });
-  const fireSuppressed = fireSuppressionForBlockers({ blockers, resolved, board });
-  warnStop(deps.log, orgId, board.id, resolved);
-  const labelIds = applyLabelMutations(issue.labels, resolved);
-  if (resolved.agentId === null) {
-    emitNotifications(deps, orgId, board.id, issue.id, resolved);
-    const persisted = await persistRuleOutcome(deps, {
-      orgId,
-      issue,
-      finalStatusKey: resolved.finalStatusKey,
-      firedAgentId: null,
-      labelIds,
-      unassign: resolved.unassign,
-    });
-    await applyResolvedWakes(deps, orgId, issue.id, resolved);
-    return { issue: persisted, fireSuppressed };
-  }
-  const finalCategory = board.statuses.find(
-    (status) => status.key === resolved.finalStatusKey,
-  )?.category;
-  if (finalCategory !== 'started') {
-    emitNotifications(deps, orgId, board.id, issue.id, resolved);
-    const persisted = await persistRuleOutcome(deps, {
-      orgId,
-      issue,
-      finalStatusKey: resolved.finalStatusKey,
-      firedAgentId: null,
-      labelIds,
-      unassign: resolved.unassign,
-    });
-    await applyResolvedWakes(deps, orgId, issue.id, resolved);
-    return { issue: persisted, fireSuppressed };
-  }
-  const agent = await deps.agents.findById(orgId, resolved.agentId);
+}
+
+interface FireContext {
+  orgId: string;
+  issue: IssueRecord;
+  board: IssueBoardRecord;
+  resolved: ResolvedFire;
+  labelIds: string[];
+  assignment: PersistRuleAssignment | undefined;
+  byActorId: string | null;
+}
+
+async function persistWithoutDispatch(
+  deps: IssueRuleFireDeps,
+  context: FireContext,
+): Promise<IssueRecord> {
+  const { orgId, issue, board, resolved, labelIds, assignment, byActorId } = context;
+  const persisted = await persistRuleOutcome(deps, {
+    orgId,
+    issue,
+    finalStatusKey: resolved.finalStatusKey,
+    ...(assignment === undefined ? {} : { assignment }),
+    labelIds,
+    unassign: resolved.unassign,
+    byActorId,
+    reason: 'rule',
+  });
+  await notifyRuleTargets(deps, orgId, issue, board, resolved);
+  await applyResolvedWakes(deps, orgId, issue.id, resolved);
+  return persisted;
+}
+
+async function dispatchAssignedAgent(
+  deps: IssueRuleFireDeps,
+  context: FireContext & { agentId: string },
+): Promise<IssueRecord> {
+  const { orgId, issue, board, resolved, labelIds, assignment, byActorId, agentId } = context;
+  const agent = await deps.agents.findById(orgId, agentId);
   const effective = resolveEffectiveProfile({
-    issueRuleProfileId: resolved.executionProfileId,
+    issueRuleProfileId: resolved.assignment?.executionProfileId ?? null,
     agentProfileId: agent?.executionProfileId ?? null,
     orgDefaultProfileId: (await deps.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
   });
   let updated: IssueRecord | null = null;
-  const dispatch = await dispatchIssueExecution({
+  const dispatchResult = await dispatchIssueExecution({
     orgId,
     issue,
     board,
     statusKey: resolved.finalStatusKey,
-    agentId: resolved.agentId,
+    agentId,
     reason: resolved.reason,
     matchedLabelId: null,
-    ownerUserId: resolved.ownerUserId,
-    ruleId: resolved.ruleId,
-    issueRuleProfileId: resolved.executionProfileId,
+    ownerUserId: resolved.assignment?.ownerUserId ?? null,
+    ruleId: resolved.assignment?.ruleId ?? null,
+    issueRuleProfileId: resolved.assignment?.executionProfileId ?? null,
     profileId: effective.profileId,
     onReserved: async () => {
       updated = await persistRuleOutcome(deps, {
         orgId,
         issue,
         finalStatusKey: resolved.finalStatusKey,
-        firedAgentId: resolved.agentId,
+        ...(assignment === undefined ? {} : { assignment }),
         labelIds,
         unassign: false,
+        byActorId,
+        reason: 'rule',
+        ruleId: resolved.assignment?.ruleId ?? null,
       });
     },
     executions: deps.executions,
@@ -203,31 +276,60 @@ export async function fireIssueRules(
     layout: deps.layout,
     driver: deps.driver,
   });
-  if (dispatch.kind === 'blocked') {
+  if (dispatchResult.kind === 'blocked') {
     updated = await persistRuleOutcome(deps, {
       orgId,
       issue,
       finalStatusKey: resolved.finalStatusKey,
-      firedAgentId: null,
+      ...(assignment === undefined ? {} : { assignment }),
       labelIds,
       unassign: resolved.unassign,
+      byActorId,
+      reason: 'rule',
     });
   }
-  emitNotifications(deps, orgId, board.id, issue.id, resolved);
+  await notifyRuleTargets(deps, orgId, issue, board, resolved);
   const result = (await deps.issues.findById(orgId, issue.id)) ?? updated ?? issue;
   await applyResolvedWakes(deps, orgId, issue.id, resolved);
-  return { issue: result, fireSuppressed };
+  return result;
 }
 
-function emitNotifications(
+function persistedAssignment(resolved: ResolvedFire): PersistRuleAssignment | undefined {
+  if (resolved.assignment === null) {
+    return undefined;
+  }
+  return { target: resolved.assignment.target, actorId: resolved.assignment.actorId };
+}
+
+async function notifyRuleTargets(
   deps: IssueRuleFireDeps,
   orgId: string,
-  boardId: string,
-  issueId: string,
+  issue: IssueRecord,
+  board: IssueBoardRecord,
   resolved: ResolvedFire,
-): void {
-  for (const text of resolved.notifications) {
-    deps.events.emit(orgId, { type: 'rule-notification', boardId, issueId, text });
+): Promise<void> {
+  if (resolved.notifications.length === 0) {
+    return;
+  }
+  try {
+    for (const notification of resolved.notifications) {
+      deps.events.emit(orgId, {
+        type: 'rule-notification',
+        boardId: board.id,
+        issueId: issue.id,
+        text: notification.text,
+      });
+    }
+    await deps.ruleNotifier.deliver(orgId, issue, board, resolved.notifications);
+  } catch (error) {
+    deps.log.warn(
+      {
+        orgId,
+        issueId: issue.id,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      'rule notification failed after rule outcome persisted',
+    );
   }
 }
 

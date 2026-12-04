@@ -15,7 +15,7 @@ export interface MemberView {
 }
 
 export interface ListMembersInput {
-  principal: Principal;
+  principal?: Principal;
   orgId: string;
 }
 
@@ -27,7 +27,10 @@ export class ListMembersUseCase {
   ) {}
 
   async execute(input: ListMembersInput): Promise<MemberView[]> {
-    if (!authorize(input.principal, 'member.read', { orgId: input.orgId })) {
+    if (
+      input.principal !== undefined &&
+      !authorize(input.principal, 'member.read', { orgId: input.orgId })
+    ) {
       throw new ForbiddenException('member.read capability is required');
     }
     const views: MemberView[] = [];

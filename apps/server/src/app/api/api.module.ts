@@ -1,4 +1,6 @@
 import { APP_GUARD, Module } from '@harnesys/brix';
+import { ActorUseCaseModule } from '../application/actors/actor.use-case.module.ts';
+import { DepartureRepairUseCaseModule } from '../application/actors/departure-repair.use-case.module.ts';
 import { AgentUseCaseModule } from '../application/agents/agent.use-case.module.ts';
 import { ApprovalUseCaseModule } from '../application/approvals/approval.use-case.module.ts';
 import { AppsUseCaseModule } from '../application/apps/apps.use-case.module.ts';
@@ -8,6 +10,7 @@ import { CapabilitiesUseCaseModule } from '../application/capabilities/capabilit
 import { ContentUseCaseModule } from '../application/content/content.use-case.module.ts';
 import { DashboardsUseCaseModule } from '../application/dashboards/dashboards.use-case.module.ts';
 import { DepartmentUseCaseModule } from '../application/departments/department.use-case.module.ts';
+import { EscalationUseCaseModule } from '../application/escalation/escalation.use-case.module.ts';
 import { EulaUseCaseModule } from '../application/eula/eula.use-case.module.ts';
 import { ExecutionProfileUseCaseModule } from '../application/execution-profile/execution-profile.use-case.module.ts';
 import { FileAccessUseCaseModule } from '../application/file-access/file-access.use-case.module.ts';
@@ -19,6 +22,7 @@ import { HostJobUseCaseModule } from '../application/hosts/host-job.use-case.mod
 import { HostsUseCaseModule } from '../application/hosts/hosts.use-case.module.ts';
 import { IdentityUseCaseModule } from '../application/identity/identity.use-case.module.ts';
 import { IssueUseCaseModule } from '../application/issues/issue.use-case.module.ts';
+import { IssueToolsModule } from '../application/issues/issue-tools.module.ts';
 import { KnowledgeUseCaseModule } from '../application/knowledge/knowledge.use-case.module.ts';
 import { LspUseCaseModule } from '../application/lsp/lsp.use-case.module.ts';
 import { ManagerUseCaseModule } from '../application/manager/manager.use-case.module.ts';
@@ -42,12 +46,14 @@ import { ToolchainUseCaseModule } from '../application/toolchain/toolchain.use-c
 import { UsageUseCaseModule } from '../application/usage/usage.use-case.module.ts';
 import { BrowserUseCaseModule } from '../application/use-cases/browser/browser.use-case.module.ts';
 import { VaultUseCaseModule } from '../application/vault/vault.use-case.module.ts';
+import { ActorModule } from '../infra/actor/actor.module.ts';
 import { AddonWiringModule } from '../infra/addons/wiring/addons-wiring.module.ts';
 import { AgentMemoryModule } from '../infra/agent-memory/agent-memory.module.ts';
 import { AutomationsModule } from '../infra/automations/automations.module.ts';
 import { ContentModule } from '../infra/content/content.module.ts';
 import { DashboardsInfraModule } from '../infra/dashboards/dashboards.module.ts';
 import { DeskModule } from '../infra/desk/desk.module.ts';
+import { EscalationInfraModule } from '../infra/escalation/escalation.module.ts';
 import { EulaInfraModule } from '../infra/eula/eula.module.ts';
 import { EventsWatchModule } from '../infra/events-watch/events-watch.module.ts';
 import { ExecutionProfileModule } from '../infra/execution-profile/execution-profile.module.ts';
@@ -72,6 +78,7 @@ import { NotificationsInfraModule } from '../infra/notifications/notifications.m
 import { PersistenceModule } from '../infra/persistence/persistence.module.ts';
 import { PresetsModule } from '../infra/presets/presets.module.ts';
 import { ReleaseModule } from '../infra/release/release.module.ts';
+import { AgentDeletionToolsModule } from '../infra/runtime/packs/agent-deletion-tools.module.ts';
 import { RuntimeModule } from '../infra/runtime/runtime.module.ts';
 import { SkillsModule } from '../infra/skills/skills.module.ts';
 import { CloudSyncBackModule } from '../infra/source/drivers/cloud/cloud-sync-back.module.ts';
@@ -97,12 +104,14 @@ import { SessionGuard } from './guards/session.guard.ts';
     ImageUseCaseModule,
     AudioUseCaseModule,
     IssueUseCaseModule,
+    IssueToolsModule,
     IssueInfraModule,
     IssueReconcilerModule,
     DeskModule,
     EventsWatchModule,
     LegacyPortsModule,
     AgentMemoryModule,
+    ActorModule,
     AutomationsModule,
     CloudSyncBackModule,
     ContentModule,
@@ -130,7 +139,12 @@ import { SessionGuard } from './guards/session.guard.ts';
     VaultUseCaseModule,
     BrowserLoginUseCaseModule,
     AgentUseCaseModule,
+    AgentDeletionToolsModule,
+    ActorUseCaseModule,
+    DepartureRepairUseCaseModule,
     DepartmentUseCaseModule,
+    EscalationUseCaseModule,
+    EscalationInfraModule,
     FileAccessUseCaseModule,
     HookUseCaseModule,
     CapabilitiesUseCaseModule,

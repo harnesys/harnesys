@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Fragment, type MouseEvent as ReactMouseEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useShallow } from 'zustand/react/shallow';
+import { useIssueStore } from '@/entities/issue';
 import { useProjects } from '@/entities/project';
 import { useThreadStore } from '@/entities/thread';
 import { isDesktop, useAppUpdateStore } from '@/features/app-update';
@@ -120,11 +121,27 @@ export function ProjectSidebar({
   const projectQuery = useProjects();
   const projectIds = (projectQuery.data ?? []).map((project) => project.id);
   const agentScopeIds = orgId ? [...projectIds, orgId] : projectIds;
-  const inboxThreads = useWaitingThreads(agentScopeIds);
-  const errorThreads = useErroredThreads(agentScopeIds);
+  const archivedIssueIds = new Set(
+    useIssueStore(
+      useShallow((state) =>
+        state.items.filter((issue) => issue.archivedAt !== null).map((issue) => issue.id),
+      ),
+    ),
+  );
+  const inboxThreads = useWaitingThreads(agentScopeIds).filter(
+    (thread) => !thread.issueId || !archivedIssueIds.has(thread.issueId),
+  );
+  const errorThreads = useErroredThreads(agentScopeIds).filter(
+    (thread) => !thread.issueId || !archivedIssueIds.has(thread.issueId),
+  );
   const channels = useThreadStore(
     useShallow((state) =>
       orgId ? state.items.filter((item) => item.orgId === orgId && item.kind === 'group') : [],
+    ),
+  );
+  const directMessages = useThreadStore(
+    useShallow((state) =>
+      orgId ? state.items.filter((item) => item.orgId === orgId && item.kind === 'direct') : [],
     ),
   );
   const agents = useAgentsInProjects(agentScopeIds);
@@ -196,6 +213,7 @@ export function ProjectSidebar({
     inboxThreads,
     errorThreads,
     channels,
+    directMessages,
     projectIds,
     activeAgentId,
     activeThreadId,

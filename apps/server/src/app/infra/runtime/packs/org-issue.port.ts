@@ -1,6 +1,8 @@
+import type { BoardRulePreview, EscalationIssuePreview } from '@harnesys/contracts';
 import {
   type BoardRuleInput,
   type CapabilityScope,
+  type IssueAssignInput,
   type IssueAttachmentRecord,
   type IssueBoardCreateInput,
   type IssueBoardRecord,
@@ -9,8 +11,12 @@ import {
   type IssueCreateInput,
   type IssueDependencyType,
   type IssueDetail,
+  type IssueEscalationFireInput,
+  type IssueEscalationFireResult,
+  type IssueEscalationPreviewInput,
   type IssueLabelRecord,
   type IssueListFilter,
+  type IssueMoveInput,
   type IssueRecord,
   type IssueSourceAttachmentInput,
   type IssueSourceSummary,
@@ -19,9 +25,11 @@ import {
   type IssueUpdateInput,
   issueSourceSummaryOf,
 } from 'harnesys';
+import { EscalateIssueUseCase } from '../../../application/escalation/escalate-issue.use-case.ts';
 import { AddIssueCommentUseCase } from '../../../application/issues/add-issue-comment.use-case.ts';
 import { AddIssueDependencyUseCase } from '../../../application/issues/add-issue-dependency.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from '../../../application/issues/add-issue-source-attachment.use-case.ts';
+import { AssignIssueUseCase } from '../../../application/issues/assign-issue.use-case.ts';
 import { CreateIssueUseCase } from '../../../application/issues/create-issue.use-case.ts';
 import { CreateIssueBoardUseCase } from '../../../application/issues/create-issue-board.use-case.ts';
 import { CreateIssueLabelUseCase } from '../../../application/issues/create-issue-label.use-case.ts';
@@ -32,6 +40,7 @@ import { ListIssueBoardsUseCase } from '../../../application/issues/list-issue-b
 import { ListIssueLabelsUseCase } from '../../../application/issues/list-issue-labels.use-case.ts';
 import { ListIssuesUseCase } from '../../../application/issues/list-issues.use-case.ts';
 import { NudgeIssueUseCase } from '../../../application/issues/nudge-issue.use-case.ts';
+import { PreviewBoardRulesUseCase } from '../../../application/issues/preview-board-rules.use-case.ts';
 import { RedispatchIssueUseCase } from '../../../application/issues/redispatch-issue.use-case.ts';
 import { RemoveBoardRuleUseCase } from '../../../application/issues/remove-board-rule.use-case.ts';
 import { RemoveIssueDependencyUseCase } from '../../../application/issues/remove-issue-dependency.use-case.ts';
@@ -41,6 +50,11 @@ import { UpdateIssueUseCase } from '../../../application/issues/update-issue.use
 import { UpdateIssueBoardUseCase } from '../../../application/issues/update-issue-board.use-case.ts';
 import { UpdateIssueStatusUseCase } from '../../../application/issues/update-issue-status.use-case.ts';
 import { ListSourcesUseCase } from '../../../application/source/list-sources.use-case.ts';
+import { addIssueCommentAsAgent } from './org-issue-comment.ts';
+import { OrgIssueEscalation } from './org-issue-escalation.ts';
+import { filterIssueList } from './org-issue-list.ts';
+import { issueCreateBody, issueMoveBody, issueUpdateBody } from './org-issue-payload.ts';
+import { toToolIssue, toToolTransition } from './org-issue-tool-mappers.ts';
 
 export interface OrgIssueDeps {
   listBoards: Pick<ListIssueBoardsUseCase, 'execute'>;
@@ -51,7 +65,10 @@ export interface OrgIssueDeps {
   updateIssue: Pick<UpdateIssueUseCase, 'execute'>;
   setIssueArchive: Pick<SetIssueArchiveUseCase, 'execute'>;
   updateStatus: Pick<UpdateIssueStatusUseCase, 'execute'>;
+  assignIssue: Pick<AssignIssueUseCase, 'execute'>;
+  escalateIssue: Pick<EscalateIssueUseCase, 'execute'>;
   nudgeIssue: Pick<NudgeIssueUseCase, 'execute'>;
+  previewBoardRules: Pick<PreviewBoardRulesUseCase, 'execute'>;
   redispatchIssue: Pick<RedispatchIssueUseCase, 'execute'>;
   addComment: Pick<AddIssueCommentUseCase, 'execute'>;
   addDependency: Pick<AddIssueDependencyUseCase, 'execute'>;
@@ -67,11 +84,12 @@ export interface OrgIssueDeps {
   removeBoardRule: Pick<RemoveBoardRuleUseCase, 'execute'>;
 }
 
-const LIST_LIMIT_DEFAULT = 50;
-const LIST_LIMIT_MAX = 200;
-
 export class OrgIssuePort implements IssueTrackerPort {
-  constructor(private readonly deps: OrgIssueDeps) {}
+  private readonly escalation: OrgIssueEscalation;
+
+  constructor(private readonly deps: OrgIssueDeps) {
+    this.escalation = new OrgIssueEscalation(deps.escalateIssue);
+  }
 
   async listBoards(scope: CapabilityScope): Promise<IssueBoardRecord[]> {
     return (await this.deps.listBoards.execute(scope.orgId)).items;
@@ -87,147 +105,129 @@ export class OrgIssuePort implements IssueTrackerPort {
       orgId: scope.orgId,
       ...(filter?.boardId ? { boardId: filter.boardId } : {}),
     });
-    const limit = Math.min(filter?.limit ?? LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX);
-    return res.items
-      .filter((issue) => (filter?.statusKey ? issue.statusKey === filter.statusKey : true))
-      .filter((issue) =>
-        filter?.assigneeAgentId ? issue.assigneeAgentId === filter.assigneeAgentId : true,
-      )
-      .filter((issue) => (filter?.labelId ? issue.labels.includes(filter.labelId) : true))
-      .filter((issue) => (filter?.priority ? issue.priority === filter.priority : true))
-      .filter((issue) => (filter?.type ? issue.type === filter.type : true))
-      .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
-      .slice(0, limit);
+    return filterIssueList(res.items.map(toToolIssue), filter);
   }
 
   async get(scope: CapabilityScope, issueId: string): Promise<IssueDetail> {
-    return this.deps.getIssue.execute({ orgId: scope.orgId, issueId });
+    const res = await this.deps.getIssue.execute({ orgId: scope.orgId, issueId });
+    return {
+      ...res,
+      issue: toToolIssue(res.issue),
+      subtasks: res.subtasks.map(toToolIssue),
+    };
   }
-
   async create(scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
     const res = await this.deps.createIssue.execute({
       orgId: scope.orgId,
       actorAgentId: scope.agentId,
-      body: {
-        boardId: input.boardId,
-        title: input.title,
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(input.statusKey ? { statusKey: input.statusKey } : {}),
-        ...(input.priority ? { priority: input.priority } : {}),
-        ...(input.type ? { type: input.type } : {}),
-        ...(input.labels ? { labels: input.labels } : {}),
-        ...(input.assigneeAgentId !== undefined ? { assigneeAgentId: input.assigneeAgentId } : {}),
-        ...(input.parentIssueId ? { parentIssueId: input.parentIssueId } : {}),
-        ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
-        ...(input.dependencies ? { dependencies: input.dependencies } : {}),
-        ...(input.sourceId !== undefined ? { sourceId: input.sourceId } : {}),
-        ...(input.workspaceSubpath !== undefined
-          ? { workspaceSubpath: input.workspaceSubpath }
-          : {}),
-        ...(input.branch !== undefined ? { branch: input.branch } : {}),
-        ...(input.worktreeOnStatus !== undefined
-          ? { worktreeOnStatus: input.worktreeOnStatus }
-          : {}),
-      },
+      body: issueCreateBody(input),
     });
     return {
-      ...res.issue,
+      ...toToolIssue(res.issue),
       ...(res.fireSuppressed !== undefined ? { fireSuppressed: res.fireSuppressed } : {}),
     };
   }
-
   async update(
     scope: CapabilityScope,
     issueId: string,
     patch: IssueUpdateInput,
   ): Promise<IssueRecord> {
-    return this.deps.updateIssue.execute({
-      orgId: scope.orgId,
-      issueId,
-      actorAgentId: scope.agentId,
-      body: {
-        ...(patch.boardId ? { boardId: patch.boardId } : {}),
-        ...(patch.title !== undefined ? { title: patch.title } : {}),
-        ...(patch.description !== undefined ? { description: patch.description } : {}),
-        ...(patch.priority ? { priority: patch.priority } : {}),
-        ...(patch.type ? { type: patch.type } : {}),
-        ...(patch.labels ? { labels: patch.labels } : {}),
-        ...(patch.assigneeAgentId !== undefined ? { assigneeAgentId: patch.assigneeAgentId } : {}),
-        ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
-        ...(patch.sourceId !== undefined ? { sourceId: patch.sourceId } : {}),
-        ...(patch.workspaceSubpath !== undefined
-          ? { workspaceSubpath: patch.workspaceSubpath }
-          : {}),
-        ...(patch.branch !== undefined ? { branch: patch.branch } : {}),
-        ...(patch.worktreeOnStatus !== undefined
-          ? { worktreeOnStatus: patch.worktreeOnStatus }
-          : {}),
-      },
-    });
+    return this.deps.updateIssue
+      .execute({
+        orgId: scope.orgId,
+        issueId,
+        actorAgentId: scope.agentId,
+        body: issueUpdateBody(patch),
+      })
+      .then(toToolIssue);
   }
-
   async archive(scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
-    const res = await this.deps.setIssueArchive.execute({
-      orgId: scope.orgId,
-      issueId,
-      archived,
-    });
-    return res.issue;
+    return toToolIssue(
+      (await this.deps.setIssueArchive.execute({ orgId: scope.orgId, issueId, archived })).issue,
+    );
   }
-
   async move(
     scope: CapabilityScope,
     issueId: string,
-    input: { to: string; assigneeAgentId?: string | null; comment?: string },
+    input: IssueMoveInput,
   ): Promise<IssueTransitionResult> {
     const moved = await this.deps.updateStatus.execute({
       orgId: scope.orgId,
       issueId,
       actorAgentId: scope.agentId,
-      body: {
-        statusKey: input.to,
-        ...(input.assigneeAgentId !== undefined ? { assigneeAgentId: input.assigneeAgentId } : {}),
-      },
+      body: issueMoveBody(input),
     });
     if (input.comment) {
       await this.comment(scope, issueId, input.comment);
     }
-    return moved;
+    return toToolTransition(moved);
+  }
+  async previewMove(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueMoveInput,
+  ): Promise<BoardRulePreview> {
+    const res = await this.deps.previewBoardRules.execute({
+      orgId: scope.orgId,
+      issueId,
+      actorAgentId: scope.agentId,
+      ...issueMoveBody(input),
+    });
+    return res.preview;
+  }
+  async assign(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueAssignInput,
+  ): Promise<IssueTransitionResult> {
+    const res = await this.deps.assignIssue.execute({
+      orgId: scope.orgId,
+      issueId,
+      actorAgentId: scope.agentId,
+      body: {
+        target: input.target,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+        ...(input.stopActiveRun === true ? { stopActiveRun: true } : {}),
+      },
+    });
+    return toToolIssue(res.issue);
+  }
+  previewEscalation(
+    scope: CapabilityScope,
+    issueId: string,
+    input?: IssueEscalationPreviewInput,
+  ): Promise<EscalationIssuePreview> {
+    return this.escalation.preview(scope, issueId, input);
   }
 
-  nudge(scope: CapabilityScope, issueId: string): Promise<IssueRecord> {
+  fireEscalation(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueEscalationFireInput,
+  ): Promise<IssueEscalationFireResult> {
+    return this.escalation.fire(scope, issueId, input);
+  }
+
+  nudge(scope: CapabilityScope, issueId: string) {
     return this.deps.nudgeIssue.execute({
       orgId: scope.orgId,
       issueId,
       actorAgentId: scope.agentId,
-    }) as Promise<IssueRecord>;
+    });
   }
 
   redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {
-    return this.deps.redispatchIssue.execute({
-      orgId: scope.orgId,
-      issueId,
-      body: agentId ? { agentId } : {},
-    }) as Promise<IssueRecord>;
+    return this.deps.redispatchIssue
+      .execute({
+        orgId: scope.orgId,
+        issueId,
+        body: agentId ? { agentId } : {},
+      })
+      .then(toToolIssue);
   }
 
-  async comment(
-    scope: CapabilityScope,
-    issueId: string,
-    body: string,
-  ): Promise<IssueCommentRecord> {
-    const res = await this.deps.addComment.execute({
-      orgId: scope.orgId,
-      issueId,
-      authorType: 'agent',
-      authorAgentId: scope.agentId,
-      body: { body },
-    });
-    const last = res.items.at(-1);
-    if (!last) {
-      throw new Error('comment was not persisted');
-    }
-    return last;
+  comment(scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord> {
+    return addIssueCommentAsAgent(this.deps.addComment, scope, issueId, body);
   }
 
   async addDependency(
@@ -336,6 +336,7 @@ export class OrgIssuePort implements IssueTrackerPort {
       orgId: scope.orgId,
       boardId,
       ...(ruleId !== undefined ? { ruleId } : {}),
+      actorAgentId: scope.agentId,
       input,
     });
     return res.board;

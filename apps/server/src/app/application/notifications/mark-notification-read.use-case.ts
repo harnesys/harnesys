@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@harnesys/brix';
+import { Injectable } from '@harnesys/brix';
+import { NotificationNotFound } from '../../domain/notifications/notification.error.ts';
 import type { NotificationRecord } from '../../domain/notifications/notification.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
 
@@ -14,7 +15,7 @@ export class MarkNotificationReadUseCase {
   async execute(input: MarkNotificationReadInput): Promise<NotificationRecord> {
     const record = await this.store.markRead(input.orgId, input.id);
     if (record === null) {
-      throw new NotFoundException(`Notification not found: ${input.id}`);
+      throw new NotificationNotFound(input.id);
     }
     return record;
   }

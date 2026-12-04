@@ -94,7 +94,7 @@ describe('IssueBoardRepositoryAdapter statuses (sqlite)', () => {
       statusKey: 'doing',
       priority: 3,
       type: 'task',
-      assigneeAgentId: null,
+      createdByActorId: null,
       labels: [],
       parentIssueId: null,
       dueDate: null,

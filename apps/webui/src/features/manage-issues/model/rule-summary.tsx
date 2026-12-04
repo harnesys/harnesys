@@ -1,4 +1,6 @@
 import type {
+  ActorPublic,
+  AssigneeKind,
   BoardRule,
   BoardStatus,
   RuleAction,
@@ -8,11 +10,15 @@ import type {
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
 import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
+import type { Department } from '@/entities/department';
 import { ISSUE_PRIORITY_META, ISSUE_TYPE_LABELS } from './issue-meta';
+import { assignTargetLabel, notificationTargetLabel } from './rule-targets';
 
 export interface RuleSummaryInput {
   rule: BoardRule;
   agents: Agent[];
+  actors: readonly ActorPublic[];
+  departments: readonly Department[];
   statuses: BoardStatus[];
   labels: IssueLabelRecord[];
   showTrigger: boolean;
@@ -91,22 +97,32 @@ export function describeCondition(condition: RuleCondition, labels: IssueLabelRe
       );
     case 'has_open_blockers':
       return <>{condition.value ? 'Has open blockers' : 'No open blockers'}</>;
+    case 'assignee_kind':
+      return (
+        <>
+          Assignee kind is <Value>{assigneeKindText(condition.value)}</Value>
+        </>
+      );
     default:
       return null;
   }
 }
 
-export function describeAction(
-  action: RuleAction,
-  agents: Agent[],
-  statuses: BoardStatus[],
-  labels: IssueLabelRecord[],
-): ReactNode {
+export interface ActionContext {
+  agents: Agent[];
+  actors: readonly ActorPublic[];
+  departments: readonly Department[];
+  statuses: BoardStatus[];
+  labels: IssueLabelRecord[];
+}
+
+export function describeAction(action: RuleAction, context: ActionContext): ReactNode {
+  const { agents, actors, departments, statuses, labels } = context;
   switch (action.type) {
-    case 'assign_agent':
+    case 'assign':
       return (
         <>
-          Assign to <Value>{agentName(action.agentId, agents)}</Value>
+          Assign to <Value>{assignTargetLabel(action.target, actors, departments)}</Value>
         </>
       );
     case 'wake_agent':
@@ -135,8 +151,17 @@ export function describeAction(
       );
     case 'unassign':
       return <>Clear assignee</>;
-    case 'notify_owner':
-      return <>Notify owner</>;
+    case 'notify':
+      return (
+        <>
+          Notify{' '}
+          <Value>
+            {action.targets
+              .map((target) => notificationTargetLabel(target, actors, departments))
+              .join(', ')}
+          </Value>
+        </>
+      );
     case 'stop':
       return <>Stop here</>;
     default:
@@ -144,8 +169,15 @@ export function describeAction(
   }
 }
 
+function assigneeKindText(kind: AssigneeKind): string {
+  if (kind === 'user') {
+    return 'person';
+  }
+  return kind === 'agent' ? 'agent' : 'none';
+}
+
 export function ruleSummary(input: RuleSummaryInput): ReactNode {
-  const { rule, agents, statuses, labels, showTrigger } = input;
+  const { rule, agents, actors, departments, statuses, labels, showTrigger } = input;
   const parts: ReactNode[] = [];
   if (showTrigger) {
     parts.push(<span key="trigger">{describeTrigger(rule.trigger, statuses)}</span>);
@@ -170,7 +202,9 @@ export function ruleSummary(input: RuleSummaryInput): ReactNode {
   parts.push(
     ...joinNodes(
       rule.actions.map((action, index) => (
-        <span key={`action-${index}`}>{describeAction(action, agents, statuses, labels)}</span>
+        <span key={`action-${index}`}>
+          {describeAction(action, { agents, actors, departments, statuses, labels })}
+        </span>
       )),
       ', ',
     ),

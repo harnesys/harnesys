@@ -1,16 +1,19 @@
 import { Injectable } from '@harnesys/brix';
-import type { IssuePublic } from '@harnesys/contracts';
+import type { IssueNudgeResponse } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import {
   IssueArchivedException,
+  IssueAssignedToHumanException,
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
   IssueExecutionActiveException,
+  IssueHandoffBlockedException,
   IssueNotFoundException,
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
@@ -27,20 +30,29 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
+import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { AssignmentService } from './assignment.service.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
-import { toIssuePublic } from './issue-mappers.ts';
+import { IssuePublicService } from './issue-public.service.ts';
 import { engineRefs, toEngineIssue } from './issue-rule-support.ts';
+import { mapNudgeSignal, type NudgeOutcome } from './nudge-issue.outcome.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
 
 interface NudgeTarget {
   agentId: string;
   assigned: PickedAssignment | null;
 }
 
+interface NudgePreparation {
+  target: NudgeTarget;
+  issue: IssueRecord;
+}
+
 export interface NudgeIssueRequest {
   orgId: string;
   issueId: string;
+  principal?: Principal;
   actorAgentId?: string | null;
 }
 
@@ -62,57 +74,141 @@ export class NudgeIssueUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly events: IssueEventsPort,
+    private readonly assignments: AssignmentService,
+    private readonly actingActors: CollaborationActorResolver,
+    private readonly publics: IssuePublicService,
+    private readonly ruleDirectory: RuleDirectoryService,
   ) {}
 
-  async execute(request: NudgeIssueRequest): Promise<IssuePublic> {
+  async execute(request: NudgeIssueRequest): Promise<IssueNudgeResponse> {
     const { orgId } = request;
     const issue = await this.loadIssue(orgId, request.issueId);
     const board = await this.loadBoard(orgId, issue);
     this.assertStarted(board, issue);
-    this.assertNotGuardBlocked(issue);
+    this.assertNotHumanAssigned(issue);
+    const active = await this.executions.findActiveByIssue(orgId, issue.id);
+    if (active) {
+      return await this.response(
+        orgId,
+        issue,
+        mapNudgeSignal({ kind: 'active', state: active.state, runId: active.runId }, null),
+      );
+    }
+    if (issue.blockedReason !== null) {
+      return await this.response(
+        orgId,
+        issue,
+        mapNudgeSignal({ kind: 'guard-blocked', reason: this.guardBlockedMessage(issue) }, null),
+      );
+    }
+    const prepared = await this.assignTarget(orgId, board, issue, request);
+    return await this.dispatch(request, board, prepared);
+  }
+
+  private async assignTarget(
+    orgId: string,
+    board: IssueBoardRecord,
+    issue: IssueRecord,
+    request: NudgeIssueRequest,
+  ): Promise<NudgePreparation> {
     const target = await this.resolveTarget(orgId, board, issue);
-    await this.assertNoActiveExecution(orgId, issue);
-    const agent = await this.agents.findById(orgId, target.agentId);
+    const byActorId = await this.actingActors.resolve({
+      orgId,
+      ...(request.principal === undefined ? {} : { principal: request.principal }),
+      ...(request.actorAgentId === undefined ? {} : { agentId: request.actorAgentId }),
+    });
+    const assigned = await this.assignments.assignAgent({
+      orgId,
+      issueId: issue.id,
+      agentId: target.agentId,
+      byActorId,
+      reason: 'manual',
+      note: 'nudge',
+    });
+    const current = assigned.changed
+      ? assigned.issue
+      : ((await this.issues.findById(orgId, issue.id)) ?? issue);
+    return { target, issue: current };
+  }
+
+  private async dispatch(
+    request: NudgeIssueRequest,
+    board: IssueBoardRecord,
+    prepared: NudgePreparation,
+  ): Promise<IssueNudgeResponse> {
+    const { orgId } = request;
+    const { target, issue } = prepared;
     const issueRuleProfileId = target.assigned?.executionProfileId ?? null;
+    const agent = await this.agents.findById(orgId, target.agentId);
     const effective = resolveEffectiveProfile({
       issueRuleProfileId,
       agentProfileId: agent?.executionProfileId ?? null,
       orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
-    await this.issues.update(orgId, issue.id, {
-      assigneeAgentId: target.agentId,
-      updatedAt: new Date().toISOString(),
-    });
-    const refreshed = (await this.issues.findById(orgId, issue.id)) ?? issue;
-    await dispatchIssueExecution({
-      orgId,
-      issue: refreshed,
-      board,
-      statusKey: refreshed.statusKey,
-      agentId: target.agentId,
-      reason: 'override',
-      matchedLabelId: null,
-      ownerUserId: target.assigned?.ownerUserId ?? null,
-      ruleId: target.assigned?.ruleId ?? null,
-      issueRuleProfileId,
-      profileId: effective.profileId,
-      executions: this.executions,
-      fire: this.fire,
-      issues: this.issues,
-      sources: this.sources,
-      materializations: this.materializations,
-      events: this.events,
-      worktrees: this.worktrees,
-      machineConfig: this.machineConfig,
-      layout: this.layout,
-      driver: this.driver,
-      contentProxy: this.contentProxy,
-    });
-    return await toIssuePublic((await this.issues.findById(orgId, issue.id)) ?? refreshed, {
-      worktrees: this.worktrees,
-      layout: this.layout,
-      hostId: this.machineConfig.get().id,
-    });
+    try {
+      const result = await dispatchIssueExecution({
+        orgId,
+        issue,
+        board,
+        statusKey: issue.statusKey,
+        agentId: target.agentId,
+        reason: 'override',
+        matchedLabelId: null,
+        ownerUserId: target.assigned?.createdByUserId ?? null,
+        ruleId: target.assigned?.ruleId ?? null,
+        issueRuleProfileId,
+        profileId: effective.profileId,
+        executions: this.executions,
+        fire: this.fire,
+        issues: this.issues,
+        sources: this.sources,
+        materializations: this.materializations,
+        events: this.events,
+        worktrees: this.worktrees,
+        machineConfig: this.machineConfig,
+        layout: this.layout,
+        driver: this.driver,
+        contentProxy: this.contentProxy,
+      });
+      const current = (await this.issues.findById(orgId, issue.id)) ?? issue;
+      return await this.response(
+        orgId,
+        current,
+        mapNudgeSignal({ kind: 'dispatch', result }, current.retryAt),
+      );
+    } catch (error) {
+      const current = (await this.issues.findById(orgId, issue.id)) ?? issue;
+      const outcome = this.dispatchFailure(error);
+      if (outcome === null) {
+        throw error;
+      }
+      return await this.response(orgId, current, outcome);
+    }
+  }
+
+  private dispatchFailure(error: unknown): NudgeOutcome | null {
+    if (error instanceof IssueExecutionActiveException) {
+      return mapNudgeSignal({ kind: 'race-active' }, null);
+    }
+    if (error instanceof IssueHandoffBlockedException) {
+      return mapNudgeSignal({ kind: 'handoff-blocked', reason: error.message }, null);
+    }
+    return null;
+  }
+
+  private async response(
+    orgId: string,
+    issue: IssueRecord,
+    outcome: NudgeOutcome,
+  ): Promise<IssueNudgeResponse> {
+    const current = (await this.issues.findById(orgId, issue.id)) ?? issue;
+    return { issue: await this.publics.one(orgId, current), ...outcome };
+  }
+
+  private assertNotHumanAssigned(issue: IssueRecord): void {
+    if (issue.assignee?.kind === 'user') {
+      throw new IssueAssignedToHumanException(issue.id);
+    }
   }
 
   private async loadIssue(orgId: string, issueId: string): Promise<IssueRecord> {
@@ -144,13 +240,8 @@ export class NudgeIssueUseCase {
     }
   }
 
-  private assertNotGuardBlocked(issue: IssueRecord): void {
-    if (issue.blockedReason === null) {
-      return;
-    }
-    throw new IssueValidationException(
-      `issue is blocked by a rule guard: ${issue.blockedReason}; satisfy the guard or use issue_redispatch to force a run`,
-    );
+  private guardBlockedMessage(issue: IssueRecord): string {
+    return `issue is blocked by a rule guard: ${issue.blockedReason}; satisfy the guard or use issue_redispatch to force a run`;
   }
 
   private async resolveTarget(
@@ -167,21 +258,14 @@ export class NudgeIssueUseCase {
       refs: await engineRefs({
         board,
         labels: this.labels,
-        agentIds: await agentIdsOf(this.agents, orgId),
+        snapshot: await this.ruleDirectory.snapshot(orgId),
         orgId,
       }),
     });
-    const agentId = assigned?.agentId ?? null;
+    const agentId = assigned?.actorKind === 'agent' ? assigned.agentId : null;
     if (agentId === null) {
       throw new IssueValidationException('no assignee or rule to resolve nudge target');
     }
     return { agentId, assigned };
-  }
-
-  private async assertNoActiveExecution(orgId: string, issue: IssueRecord): Promise<void> {
-    const active = await this.executions.findActiveByIssue(orgId, issue.id);
-    if (active) {
-      throw new IssueExecutionActiveException(issue.id, active.id);
-    }
   }
 }

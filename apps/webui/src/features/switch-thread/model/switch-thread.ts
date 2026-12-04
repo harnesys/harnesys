@@ -3,12 +3,13 @@ import { useAgentStore } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import {
   clearActiveThreadId,
+  latestThread,
   setActiveThreadId,
   type Thread,
   toClientThread,
   useThreadStore,
 } from '@/entities/thread';
-import { createThreadRecord, deleteThreadRecord } from '@/shared/api';
+import { createDirectThread, createThreadRecord, deleteThreadRecord } from '@/shared/api';
 export function threadById(threads: Thread[], threadId: string): Thread | null {
   return threads.find((thread) => thread.id === threadId) ?? null;
 }
@@ -23,7 +24,12 @@ export async function closeThread(threadId: string): Promise<string | null> {
   await deleteThreadRecord(threadId);
   useSessionStore.getState().removeForThreads([threadId]);
   useThreadStore.getState().remove(threadId);
-  const next = useThreadStore.getState().latestForAgent(thread.agentId)?.id ?? null;
+  const remaining = useThreadStore.getState().items;
+  const sameKind = latestThread(remaining.filter((item) => item.kind === thread.kind))?.id ?? null;
+  const next =
+    thread.agentId && thread.kind !== 'group'
+      ? (useThreadStore.getState().latestForAgent(thread.agentId)?.id ?? sameKind)
+      : sameKind;
   if (next) {
     setActiveThreadId(thread.agentId, next);
   } else {
@@ -31,7 +37,13 @@ export async function closeThread(threadId: string): Promise<string | null> {
   }
   return next;
 }
-export async function openNewThread(agentId: string, _orgId: string): Promise<string | null> {
+export async function openNewThread(
+  agentId: string | null,
+  _orgId: string,
+): Promise<string | null> {
+  if (!agentId) {
+    return null;
+  }
   const agent = useAgentStore.getState().byId(agentId);
   if (!agent) {
     return null;
@@ -44,35 +56,35 @@ export async function openNewThread(agentId: string, _orgId: string): Promise<st
   setActiveThreadId(agentId, record.id);
   return record.id;
 }
+function rememberRecord(record: Parameters<typeof toClientThread>[0]): Thread {
+  const thread = toClientThread(record);
+  useThreadStore.getState().upsert(thread);
+  return thread;
+}
+export async function openActorChat(actorId: string): Promise<Thread | null> {
+  const record = await createDirectThread(actorId);
+  const thread = rememberRecord(record);
+  setActiveThreadId(thread.agentId, thread.id);
+  return thread;
+}
 export interface OpenGroupThreadInput {
-  agentIds: string[];
-  participantUserIds: string[];
+  memberActorIds: string[];
   title?: string;
   icon?: string;
   color?: string;
 }
-
 export async function openGroupThread(input: OpenGroupThreadInput): Promise<string | null> {
-  const first = input.agentIds[0];
-  if (!first) {
-    return null;
-  }
   const record = await createThreadRecord({
-    agentId: first,
-    agentIds: input.agentIds,
-    participantUserIds: input.participantUserIds,
+    memberActorIds: input.memberActorIds,
     kind: 'group',
     ...(input.title ? { title: input.title } : {}),
     ...(input.icon ? { icon: input.icon } : {}),
     ...(input.color ? { color: input.color } : {}),
   });
-  const thread = toClientThread(record);
-  useThreadStore.getState().upsert(thread);
-  useSessionStore.getState().replaceEvents(record.id, record.events);
-  setActiveThreadId(first, thread.id);
+  const thread = rememberRecord(record);
+  setActiveThreadId(thread.agentId, thread.id);
   return thread.id;
 }
-
 export async function branchThread(
   forkAt: string,
   agentId: string,
@@ -94,9 +106,7 @@ export async function branchThread(
     parentThreadId: currentThreadId,
     forkAt,
   });
-  const thread = toClientThread(record);
-  useThreadStore.getState().upsert(thread);
-  useSessionStore.getState().replaceEvents(record.id, record.events);
+  const thread = rememberRecord(record);
   setActiveThreadId(agent.id, thread.id);
   return thread.id;
 }

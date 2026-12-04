@@ -1,55 +1,90 @@
 import { Injectable } from '@harnesys/brix';
-import type { ListThreadsResponse } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type {
+  ListThreadsResponse,
+  ThreadMemberPublic,
+  ThreadParticipant,
+} from '@harnesys/contracts';
+import { toActorRef } from '../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
+import type { ThreadMemberRecord, ThreadRecord } from '../../domain/thread/thread.ts';
+import { canReadThread, hasActiveOwner } from '../../domain/thread/thread-access.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
+import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { runAttributionNamesOf } from './run-attribution.ts';
-import {
-  membersByThread,
-  participantsByThread,
-  type RunAttributionNames,
-  toThreadSummary,
-} from './thread.helpers.ts';
+import { type RunAttributionNames, toThreadSummary, unreadOf } from './thread.helpers.ts';
 
 export interface ListThreadsRequest {
   orgId: string;
-  userId?: string;
+  principal: Principal;
+}
+
+interface ThreadListSnapshot {
+  rows: ThreadRecord[];
+  memberMap: Map<string, ThreadMemberRecord[]>;
+  readStateMap: Map<string, { lastSeenAt: string; mutedAt: string | null }>;
+  activeByThread: Map<string, { runId: string; status: string; threadId: string }>;
+  ranThreadIds: Set<string>;
 }
 
 @Injectable()
 export class ListThreadsUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
+    private readonly members: ThreadMemberRepositoryPort,
+    private readonly readStates: ThreadReadStateRepositoryPort,
     private readonly participants: ThreadParticipantRepositoryPort,
-    private readonly agents: AgentRegistryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly users: UserRepository,
     private readonly nodes: NodeRepository,
     private readonly transactions: OrgTransactionPort,
   ) {}
 
   async execute(request: ListThreadsRequest): Promise<ListThreadsResponse> {
+    const [allActors, viewerActor] = await Promise.all([
+      this.actors.listAll(request.orgId),
+      request.principal.kind === 'user'
+        ? this.actors.findByRef(request.orgId, 'user', request.principal.userId)
+        : Promise.resolve(null),
+    ]);
+    const activeActorIds = new Set(
+      allActors.filter((actor) => actor.status === 'active').map((actor) => actor.id),
+    );
+    const actorById = new Map(allActors.map((actor) => [actor.id, actor] as const));
+    const capabilities = request.principal.kind === 'user' ? request.principal.capabilities : [];
     const snapshot = await this.transactions.runInTransaction(request.orgId, async () => {
       const rows = await this.threads.listByOrg(request.orgId);
       const threadIds = rows.map((thread) => thread.id);
-      const deps = {
-        threadAgents: this.threadAgents,
-        participants: this.participants,
-        agents: this.agents,
-      };
-      const memberMap = await membersByThread(deps, request.orgId, threadIds);
-      const participantMap = await participantsByThread(deps, request.orgId, threadIds);
+      const memberRows = await this.members.listByThreads(request.orgId, threadIds);
+      const memberMap = new Map<string, ThreadMemberRecord[]>();
+      for (const row of memberRows) {
+        const list = memberMap.get(row.threadId) ?? [];
+        list.push(row);
+        memberMap.set(row.threadId, list);
+      }
+      const readStateMap = new Map(
+        (await this.readStates.listByThreads(request.orgId, threadIds)).map(
+          (row) => [`${row.threadId}:${row.actorId}`, row] as const,
+        ),
+      );
       const activeByThread = new Map(
         (await this.threads.listActiveRuns(request.orgId)).map(
           (run) => [run.threadId, run] as const,
         ),
       );
       const ranThreadIds = await this.threads.threadIdsWithRuns(request.orgId);
-      return { rows, memberMap, participantMap, activeByThread, ranThreadIds };
+      return {
+        rows,
+        memberMap,
+        readStateMap,
+        activeByThread,
+        ranThreadIds,
+      } satisfies ThreadListSnapshot;
     });
     const names: RunAttributionNames = await runAttributionNamesOf(
       this.users,
@@ -57,18 +92,78 @@ export class ListThreadsUseCase {
       request.orgId,
       [...snapshot.activeByThread.values()],
     );
-    return {
-      items: snapshot.rows.map((thread) =>
-        toThreadSummary({
+    const participantsByThread = new Map<string, ThreadParticipant[]>();
+    for (const row of await this.participants.listByThreads(
+      request.orgId,
+      snapshot.rows.map((thread) => thread.id),
+    )) {
+      const list = participantsByThread.get(row.threadId) ?? [];
+      list.push({
+        id: row.id,
+        provider: row.provider,
+        providerUserId: row.providerUserId,
+        displayName: row.displayName,
+        username: row.username,
+        role: row.role,
+        lastSeenAt: row.lastSeenAt,
+      });
+      participantsByThread.set(row.threadId, list);
+    }
+    const items = snapshot.rows
+      .filter((thread) => {
+        const threadMembers = snapshot.memberMap.get(thread.id) ?? [];
+        const memberRoles = new Map(threadMembers.map((row) => [row.actorId, row.role] as const));
+        return canReadThread({
+          kind: thread.kind,
+          visibility: thread.visibility,
+          actorId: viewerActor?.id ?? null,
+          capabilities,
+          memberRoles,
+          memberActorIds: new Set(threadMembers.map((row) => row.actorId)),
+          hasActiveOwner: hasActiveOwner(memberRoles, activeActorIds),
+          linkedExternalRead: false,
+        });
+      })
+      .map((thread) => {
+        const threadMembers = snapshot.memberMap.get(thread.id) ?? [];
+        const members: ThreadMemberPublic[] = threadMembers.flatMap((row) => {
+          const actor = actorById.get(row.actorId);
+          return actor === undefined
+            ? []
+            : [
+                {
+                  actor: toActorRef(actor),
+                  agentId: actor.kind === 'agent' ? actor.refId : null,
+                  role: row.role,
+                  joinedAt: row.joinedAt,
+                  mutedAt:
+                    snapshot.readStateMap.get(`${thread.id}:${row.actorId}`)?.mutedAt ?? null,
+                },
+              ];
+        });
+        const viewerReadState =
+          viewerActor === null
+            ? undefined
+            : snapshot.readStateMap.get(`${thread.id}:${viewerActor.id}`);
+        return toThreadSummary({
           thread,
-          members: snapshot.memberMap.get(thread.id) ?? [],
-          participants: snapshot.participantMap.get(thread.id) ?? [],
+          members,
+          participants: participantsByThread.get(thread.id) ?? [],
           active: snapshot.activeByThread.get(thread.id) ?? null,
+          unread:
+            viewerActor === null
+              ? false
+              : unreadOf({
+                  thread,
+                  readState: viewerReadState,
+                  actorCreatedAt: viewerActor.createdAt,
+                }),
+          lastSeenAt: viewerReadState?.lastSeenAt ?? null,
+          mutedAt: viewerReadState?.mutedAt ?? null,
           names,
           bindingLocked: snapshot.ranThreadIds.has(thread.id),
-          userId: request.userId ?? null,
-        }),
-      ),
-    };
+        });
+      });
+    return { items };
   }
 }

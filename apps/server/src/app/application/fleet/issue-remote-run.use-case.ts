@@ -38,7 +38,6 @@ import {
   IssueWaitingRunUseCase,
   toEnvelopeAttachments,
 } from './issue-waiting-run.use-case.ts';
-
 export interface IssueRemoteRunInput {
   orgId: string;
   threadId: string;
@@ -54,6 +53,7 @@ export interface IssueRemoteRunInput {
   attachments?: Attachment[];
   attachmentMetas?: TaskEnvelopeAttachment[];
   skills?: string[];
+  mentionedActorIds?: string[];
   clientEventId?: string;
   origin?: string;
   correlationId?: string;
@@ -62,7 +62,6 @@ export interface IssueRemoteRunInput {
   isolation?: RunIsolation;
   expiresAt?: string | null;
 }
-
 @Injectable()
 export class IssueRemoteRunUseCase {
   constructor(
@@ -77,7 +76,6 @@ export class IssueRemoteRunUseCase {
     private readonly threads: ThreadRepositoryPort,
     private readonly issueWaiting: IssueWaitingRunUseCase,
   ) {}
-
   async execute(input: IssueRemoteRunInput): Promise<RunAcceptedResponse> {
     await this.validateMode(input.orgId, input.mode);
     const snapshot = await this.buildSnapshot.execute(input.orgId);
@@ -249,6 +247,9 @@ function deferredWaitingInput(
     ...(input.skills ? { skills: input.skills } : {}),
     ...(input.attachments ? { attachments: input.attachments } : {}),
     ...(input.attachmentMetas ? { attachmentMetas: input.attachmentMetas } : {}),
+    ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
+      ? { mentionedActorIds: input.mentionedActorIds }
+      : {}),
     clientEventId: input.clientEventId,
     correlationId: input.correlationId,
     ...(input.environment ? { environment: input.environment } : {}),
@@ -283,6 +284,9 @@ function remoteUserEvents(
       ...(input.correlationId ? { correlationId: input.correlationId } : {}),
       ...(input.effort ? { effort: input.effort } : {}),
       ...(input.quote ? { quote: input.quote } : {}),
+      ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
+        ? { mentionedActorIds: input.mentionedActorIds }
+        : {}),
       ...(attachmentMetas.length > 0
         ? {
             attachments: attachmentMetas.map((item) => ({
@@ -299,7 +303,7 @@ function remoteUserEvents(
   ];
 }
 
-function buildRemoteEnvelope(args: {
+export function buildRemoteEnvelope(args: {
   input: IssueRemoteRunInput;
   runId: string;
   leaseEpoch: number;
@@ -331,6 +335,9 @@ function buildRemoteEnvelope(args: {
     ...(input.environment ? { environment: input.environment } : {}),
     ...legacyWorkspaceFieldsOf(input.environment),
     ...(input.skills?.length ? { skills: input.skills } : {}),
+    ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
+      ? { mentionedActorIds: input.mentionedActorIds }
+      : {}),
     ...(input.isolation?.mode === 'container' ? { isolation: input.isolation } : {}),
   };
 }

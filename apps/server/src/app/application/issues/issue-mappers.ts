@@ -4,6 +4,7 @@ import type {
   IssueBoardPublic,
   IssueCommentPublic,
   IssueDependencyPublic,
+  IssueDispatchState,
   IssueLabelPublic,
   IssuePublic,
   IssueWorktreeRef,
@@ -20,15 +21,16 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { gitWorktreePath } from '../../domain/source/git-repository-layout.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 
-export interface IssueWorktreeRefDeps {
+export interface IssuePublicDeps {
   worktrees: RepositoryWorktreePort;
   layout: HostFsLayoutPort;
   hostId: string;
+  dispatch: (issue: IssueRecord) => Promise<IssueDispatchState>;
 }
 
 export async function toIssuePublic(
   record: IssueRecord,
-  deps?: IssueWorktreeRefDeps,
+  deps: IssuePublicDeps,
 ): Promise<IssuePublic> {
   return {
     id: record.id,
@@ -38,7 +40,13 @@ export async function toIssuePublic(
     statusKey: record.statusKey,
     priority: record.priority,
     type: record.type,
-    assigneeAgentId: record.assigneeAgentId,
+    assigneeActorId: record.assigneeActorId,
+    assigneeKind: record.assignee?.kind ?? 'none',
+    assignee: record.assignee,
+    assignedBy: record.assignedBy,
+    assignedAt: record.assignedAt,
+    createdBy: record.createdBy,
+    dispatch: await deps.dispatch(record),
     labels: record.labels,
     parentIssueId: record.parentIssueId,
     dueDate: record.dueDate,
@@ -51,7 +59,7 @@ export async function toIssuePublic(
     branch: record.branch,
     worktreeOnStatus: record.worktreeOnStatus,
     archivedAt: record.archivedAt,
-    worktree: deps ? await issueWorktreeRef(record, deps) : null,
+    worktree: await issueWorktreeRef(record, deps),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
@@ -59,7 +67,7 @@ export async function toIssuePublic(
 
 async function issueWorktreeRef(
   record: IssueRecord,
-  deps: IssueWorktreeRefDeps,
+  deps: Pick<IssuePublicDeps, 'worktrees' | 'layout' | 'hostId'>,
 ): Promise<IssueWorktreeRef | null> {
   const branch = record.branch?.trim();
   if (!record.sourceId || !branch) {
@@ -94,6 +102,7 @@ export function toBoardPublic(record: IssueBoardRecord): IssueBoardPublic {
     description: record.description,
     color: record.color,
     icon: record.icon,
+    departmentId: record.departmentId ?? null,
     status: record.status,
     archivedAt: record.archivedAt,
     createdAt: record.createdAt,
@@ -122,6 +131,7 @@ export function toCommentPublic(record: IssueCommentRecord): IssueCommentPublic 
     issueId: record.issueId,
     authorType: record.authorType,
     authorAgentId: record.authorAgentId,
+    author: record.author,
     body: record.body,
     createdAt: record.createdAt,
   };

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import { NotificationService } from '../../application/notifications/notification.service.ts';
 import { AddonCallPort } from '../../domain/addons/ports/addon-call.port.ts';
 import { BindingRepositoryPort } from '../../domain/addons/ports/binding-repository.port.ts';
 import { InstanceSupervisorPort } from '../../domain/addons/ports/instance-supervisor.port.ts';
@@ -6,8 +7,6 @@ import type { NotificationDispatchInput } from '../../domain/addons/ports/notifi
 import { NotificationDispatchPort } from '../../domain/addons/ports/notification-dispatch.port.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { INBOX_CHANNEL } from '../../domain/notifications/notification.ts';
-import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
-import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
 import { AddonNotificationChannelRegistry } from '../addons/families/notification/notification.family.ts';
 import { channelConnectionFix, channelConnectionState } from './channel-connection.ts';
 
@@ -18,8 +17,7 @@ export class NotificationDispatchAdapter extends NotificationDispatchPort {
   private readonly logger: Logger;
 
   constructor(
-    private readonly store: NotificationStorePort,
-    private readonly events: NotificationEventsPort,
+    private readonly notifications: NotificationService,
     private readonly registry: AddonNotificationChannelRegistry,
     private readonly orgAddons: OrgAddonRepositoryPort,
     private readonly bindings: BindingRepositoryPort,
@@ -33,7 +31,7 @@ export class NotificationDispatchAdapter extends NotificationDispatchPort {
 
   override async deliver(input: NotificationDispatchInput): Promise<'notified' | 'failed'> {
     if (input.channel === INBOX_CHANNEL) {
-      return this.deliverInbox(input);
+      return await this.deliverInbox(input);
     }
     const entry = this.registry.find(input.orgId, input.channel);
     if (entry === undefined) {
@@ -64,16 +62,19 @@ export class NotificationDispatchAdapter extends NotificationDispatchPort {
     return await this.deliverViaAddon(input, entry.owner.addonId);
   }
 
-  private async deliverInbox(input: NotificationDispatchInput): Promise<'notified'> {
-    const record = await this.store.append(input.orgId, {
-      channel: input.channel,
+  private async deliverInbox(input: NotificationDispatchInput): Promise<'notified' | 'failed'> {
+    const result = await this.notifications.notify({
+      orgId: input.orgId,
+      kind: 'system',
+      sourceKind: 'system',
+      sourceId: input.deliveryKey ?? `${input.event.name}:${input.event.occurredAt}`,
       title: input.title,
       text: input.text,
       fields: input.fields,
       instanceId: input.instanceId,
+      recipientActorIds: input.recipientActorIds ?? [],
     });
-    this.events.emit(input.orgId, { type: 'created', notification: record });
-    return 'notified';
+    return result.delivered + result.duplicates > 0 ? 'notified' : 'failed';
   }
 
   private async deliverViaAddon(

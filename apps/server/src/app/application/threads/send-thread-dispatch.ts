@@ -202,6 +202,9 @@ export async function dispatchLocalRun(input: {
     ...(request.body.quote ? { quote: request.body.quote } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(skills.length > 0 ? { skills } : {}),
+    ...(request.body.mentionedActorIds && request.body.mentionedActorIds.length > 0
+      ? { mentionedActorIds: request.body.mentionedActorIds }
+      : {}),
     clientEventId: request.body.clientEventId,
     origin: request.body.origin,
     correlationId: request.body.correlationId,
@@ -241,6 +244,9 @@ export async function dispatchRemoteRun(input: {
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(input.attachmentMetas.length > 0 ? { attachmentMetas: input.attachmentMetas } : {}),
     ...(skills.length > 0 ? { skills } : {}),
+    ...(request.body.mentionedActorIds && request.body.mentionedActorIds.length > 0
+      ? { mentionedActorIds: request.body.mentionedActorIds }
+      : {}),
     clientEventId: request.body.clientEventId,
     origin: request.body.origin,
     correlationId: request.body.correlationId,

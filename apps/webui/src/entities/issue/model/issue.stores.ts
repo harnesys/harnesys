@@ -23,7 +23,11 @@ export const useIssueStore = create<IssueStore>((set, get) => ({
   upsert: (issue) => {
     set((state) => ({
       items: state.items.some((item) => item.id === issue.id)
-        ? state.items.map((item) => (item.id === issue.id ? issue : item))
+        ? state.items.map((item) =>
+            item.id === issue.id
+              ? { ...item, ...issue, dispatch: issue.dispatch ?? item.dispatch }
+              : item,
+          )
         : [...state.items, issue],
     }));
   },

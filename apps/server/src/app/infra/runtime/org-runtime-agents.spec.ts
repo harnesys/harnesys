@@ -22,6 +22,7 @@ function record(id: string, name: string): AgentRecord {
     level: id === 'parent' ? 'top' : 'delegate',
     parentId: id === 'parent' ? null : 'parent',
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     sharedSourceIds: [],

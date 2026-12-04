@@ -1,5 +1,9 @@
 export {
+  DEPARTMENT_KIND_OPTIONS,
   type Department,
+  departmentKindLabel,
+  departmentMemberCount,
+  departmentMemberRoleLabel,
   toClientDepartment,
-  useDepartmentStore,
-} from './model/department.store';
+} from './model/department';
+export { useDepartmentStore } from './model/department.store';

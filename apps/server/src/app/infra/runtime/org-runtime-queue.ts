@@ -176,6 +176,7 @@ async function deliverQueuedThreadMessage(
       ...(item.clientEventId ? { clientEventId: item.clientEventId } : {}),
       ...(item.mode ? { mode: item.mode } : {}),
       ...(item.quote ? { quote: item.quote } : {}),
+      ...(item.mentionedActorIds.length > 0 ? { mentionedActorIds: item.mentionedActorIds } : {}),
       ...(item.threadSeq !== null ? { triggerThreadSeq: item.threadSeq } : {}),
     });
   } catch (error) {
@@ -234,6 +235,7 @@ function steerMessageOf(item: QueuedThreadMessage): SteerMessage {
     text: item.text,
     ...(item.attachments && item.attachments.length > 0 ? { attachments: item.attachments } : {}),
     ...(item.quote ? { quote: item.quote } : {}),
+    ...(item.mentionedActorIds.length > 0 ? { mentionedActorIds: item.mentionedActorIds } : {}),
     ...(item.origin ? { origin: item.origin } : {}),
     ...(item.clientEventId ? { clientEventId: item.clientEventId } : {}),
   };

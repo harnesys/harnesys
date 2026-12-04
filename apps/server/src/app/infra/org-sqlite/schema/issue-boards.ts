@@ -22,12 +22,14 @@ export const issueBoardsTable = sqliteTable(
       .notNull()
       .default('active'),
     archivedAt: text('archived_at'),
+    departmentId: text('department_id'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => ({
     statusCheck: check('issue_boards_status_check', sql`${table.status} IN ('active', 'archived')`),
     orgIdx: index('issue_boards_org_idx').on(table.orgId),
+    departmentIdx: index('issue_boards_department_idx').on(table.orgId, table.departmentId),
   }),
 );
 
@@ -70,6 +72,7 @@ export const boardRulesTable = sqliteTable(
     position: integer('position').notNull().default(0),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
     createdByUserId: text('created_by_user_id'),
+    createdByActorId: text('created_by_actor_id'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

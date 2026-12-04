@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS thread_message_queue (
   client_event_id TEXT,
   mode TEXT,
   quote TEXT,
+  mentioned_actor_ids TEXT,
   target_run_id TEXT,
   queued_at TEXT NOT NULL,
   delivered_at TEXT,

@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
+import { createMemoryActorDirectory } from '../../application/actors/actor-directory.fixture.ts';
 import { AcceptUserInviteUseCase } from '../../application/identity/accept-user-invite.use-case.ts';
 import { hashToken } from '../../application/identity/hash-token.ts';
 import { InitOwnerUseCase } from '../../application/identity/init-owner.use-case.ts';
@@ -82,13 +83,25 @@ describePostgres('identity concurrency on Postgres', () => {
     fixture.trackUser(login, userId);
     expect(await users.findByLogin(login)).toMatchObject({ id: userId, name: 'Owner' });
 
-    const signIn = new LoginUseCase(users, attempts, sessions, hasher, audit);
+    const signIn = new LoginUseCase(
+      users,
+      attempts,
+      sessions,
+      hasher,
+      audit,
+      createMemoryActorDirectory().directory,
+    );
     const tokens = await signIn.execute({ login, password });
     const created = await sessions.findByAccessHash(await hashToken(tokens.accessToken));
     expect(created).toMatchObject({ userId, orgId: '' });
     expect(await sessions.findByRefreshHash(await hashToken(tokens.refreshToken))).not.toBeNull();
 
-    const refreshed = await new RefreshSessionUseCase(sessions, audit, transactions).execute({
+    const refreshed = await new RefreshSessionUseCase(
+      sessions,
+      audit,
+      transactions,
+      createMemoryActorDirectory().directory,
+    ).execute({
       refreshToken: tokens.refreshToken,
     });
     const rotated = await sessions.findByAccessHash(await hashToken(refreshed.accessToken));
@@ -119,7 +132,12 @@ describePostgres('identity concurrency on Postgres', () => {
       absoluteExpiresAt: T3,
     });
 
-    const refresh = new RefreshSessionUseCase(sessions, audit, transactions);
+    const refresh = new RefreshSessionUseCase(
+      sessions,
+      audit,
+      transactions,
+      createMemoryActorDirectory().directory,
+    );
     const results = await Promise.allSettled([
       refresh.execute({ refreshToken, now: T1 }),
       refresh.execute({ refreshToken, now: T1 }),
@@ -179,6 +197,7 @@ describePostgres('identity concurrency on Postgres', () => {
       hasher,
       audit,
       transactions,
+      createMemoryActorDirectory().directory,
     );
     const loginA = uniqueId('invite-race-a');
     const loginB = uniqueId('invite-race-b');

@@ -1,5 +1,10 @@
 import { Injectable } from '@harnesys/brix';
-import type { InboundMessageSchema, TriggerFireOutcomeSchema } from '@harnesys/sdk';
+import type {
+  InboundMessageSchema,
+  InboundMessageSender,
+  TransportSender,
+  TriggerFireOutcomeSchema,
+} from '@harnesys/sdk';
 import type { z } from 'zod';
 import type { BridgeInboundOutcome } from '../../../application/addons/bridge/bridge-inbound.port.ts';
 import type { HostCallContext } from '../../../domain/addons/host-service.ts';
@@ -48,14 +53,26 @@ export class BridgeInboundSinkAdapter extends BridgeInboundSink {
     message: InboundMessage,
   ): Promise<BridgeInboundOutcome> {
     const resolved = await this.attachments.resolve(ctx.orgId, message.attachments ?? []);
+    const from = toTransportSender(message.from);
     const input: BridgeInboundInput = {
       orgId: ctx.orgId,
       addonId: ctx.addonId,
-      message: { channel: message.channel, text: message.text },
+      message: {
+        channel: message.channel,
+        text: message.text,
+        ...(from === undefined ? {} : { from }),
+      },
       ...(resolved.length === 0 ? {} : { attachments: resolved }),
     };
     return await this.inboundService.inbound(input);
   }
+}
+
+function toTransportSender(from: InboundMessageSender | undefined): TransportSender | undefined {
+  if (from === undefined || from === '') {
+    return undefined;
+  }
+  return typeof from === 'string' ? { providerUserId: from } : from;
 }
 
 @Injectable()

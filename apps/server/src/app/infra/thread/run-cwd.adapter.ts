@@ -1,6 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { resolveRunEnvironment } from '../../application/threads/resolve-run-environment.ts';
+import { loadThreadRoster } from '../../application/threads/thread-roster.helpers.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -9,8 +11,9 @@ import { SourceLocationPort } from '../../domain/source/source-location.port.ts'
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveRuntimePrimary } from '../../domain/thread/prepare-runtime-input.ts';
 import { type ResolveRunCwdInput, RunCwdResolverPort } from '../../domain/thread/run-cwd.port.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { agentMembersOf } from '../../domain/thread/thread-roster.ts';
 import { isDirectory } from '../runtime/prepare-org-target-parts.ts';
 
 @Injectable()
@@ -19,7 +22,8 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
 
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
+    private readonly threadMembers: ThreadMemberRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly agents: AgentRegistryPort,
     private readonly sources: SourceRegistryPort,
     private readonly worktrees: RepositoryWorktreePort,
@@ -37,7 +41,12 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
     if (!thread) {
       return null;
     }
-    const agentId = (await this.threadAgents.listByThread(input.orgId, input.threadId))[0]?.agentId;
+    const roster = await loadThreadRoster(
+      { members: this.threadMembers, actors: this.actors },
+      input.orgId,
+      input.threadId,
+    );
+    const agentId = agentMembersOf(roster)[0]?.agentId;
     if (!agentId) {
       return null;
     }

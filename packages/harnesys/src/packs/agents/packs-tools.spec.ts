@@ -12,9 +12,13 @@ const ctx = {} as ToolContext;
 
 interface ListedSource {
   source: string;
+  availability: string;
+  reason?: string;
   tools: string[] | PackToolInfo[];
-  enabled?: boolean;
-  disabled?: string[];
+  disabledTools?: Array<{ name: string; reason: string }>;
+  deferred?: string[];
+  toolCount?: number;
+  allowed?: string[];
 }
 
 function sourcesOf(out: unknown): ListedSource[] {
@@ -24,6 +28,7 @@ function sourcesOf(out: unknown): ListedSource[] {
 const INVENTORY: PackInventoryGroup[] = [
   {
     source: 'pack:files',
+    availability: 'enabled',
     tools: [
       { name: 'read_file', description: 'reads the file from disk' },
       {
@@ -36,6 +41,7 @@ const INVENTORY: PackInventoryGroup[] = [
   },
   {
     source: 'host',
+    availability: 'enabled',
     tools: [{ name: 'wait', description: 'parks the run until resumed', interactive: true }],
   },
 ];
@@ -117,17 +123,21 @@ describe('packs_tools', () => {
     const trimmed: PackInventoryGroup[] = [
       {
         source: 'pack:files',
+        availability: 'enabled',
         tools: [{ name: 'read_file', description: 'reads the file from disk' }],
-        enabled: true,
-        disabled: ['write_file'],
+        disabledTools: [{ name: 'write_file', reason: 'disabled in pack override' }],
+        allowed: ['read_file'],
       },
     ];
     const seen: CapabilityScope[] = [];
     const tool = toolsWith(trimmed, seen);
     const own = await tool.execute({}, ctx);
     expect(seen[0]?.agentId).toBe('caller-1');
-    expect(sourcesOf(own)[0]?.disabled).toEqual(['write_file']);
-    expect(sourcesOf(own)[0]?.enabled).toBe(true);
+    expect(sourcesOf(own)[0]?.disabledTools).toEqual([
+      { name: 'write_file', reason: 'disabled in pack override' },
+    ]);
+    expect(sourcesOf(own)[0]?.availability).toBe('enabled');
+    expect(sourcesOf(own)[0]?.allowed).toEqual(['read_file']);
     const out = await tool.execute({ agentId: 'delegate-9' }, ctx);
     expect(seen[1]?.agentId).toBe('delegate-9');
     expect(seen[1]?.orgId).toBe('org-1');

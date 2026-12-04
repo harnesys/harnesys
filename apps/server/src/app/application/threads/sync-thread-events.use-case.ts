@@ -4,9 +4,11 @@ import {
   THREAD_SYNC_MAX_EVENTS,
   type ThreadSyncResponse,
 } from '@harnesys/contracts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 import { projectThreadEvents } from './thread-events-projection.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
@@ -15,6 +17,7 @@ export interface SyncThreadEventsRequest {
   threadId: string;
   afterThreadSeq: number;
   userId?: string;
+  principal?: Principal;
 }
 
 @Injectable()
@@ -23,12 +26,16 @@ export class SyncThreadEventsUseCase {
     private readonly threads: ThreadRepositoryPort,
     private readonly history: ThreadHistoryPagePort,
     private readonly assembler: ThreadSummaryAssembler,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(request: SyncThreadEventsRequest): Promise<ThreadSyncResponse> {
     const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
+    }
+    if (request.principal) {
+      await this.access.assertRead(request.orgId, thread, request.principal);
     }
     const slice = await this.history.syncSlice(
       request.orgId,

@@ -6,11 +6,13 @@ import {
   type ThreadSummary,
 } from '@harnesys/contracts';
 import type { SessionEvent } from 'harnesys';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import type { ThreadHistorySlice } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 import { projectThreadEvents } from './thread-events-projection.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
@@ -23,6 +25,7 @@ export interface GetThreadHistoryRequest {
   aroundThreadSeq?: number;
   limitRuns?: number;
   userId?: string;
+  principal?: Principal;
 }
 
 function boundsOf(events: SessionEvent[]): { minThreadSeq: number; maxThreadSeq: number } {
@@ -45,12 +48,16 @@ export class GetThreadHistoryUseCase {
     private readonly threads: ThreadRepositoryPort,
     private readonly history: ThreadHistoryPagePort,
     private readonly assembler: ThreadSummaryAssembler,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(request: GetThreadHistoryRequest): Promise<ThreadHistoryPage> {
     const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
+    }
+    if (request.principal) {
+      await this.access.assertRead(request.orgId, thread, request.principal);
     }
     if (request.aroundThreadSeq !== undefined) {
       return this.aroundPage(thread, request, request.aroundThreadSeq);

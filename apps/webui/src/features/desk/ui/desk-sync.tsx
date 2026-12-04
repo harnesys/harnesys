@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useAgentStore } from '@/entities/agent';
+import { approvalsScopeKey } from '@/entities/approval';
 import { useActiveOrgStore, useOrgActivityStore } from '@/entities/org-machine';
 import { permissionRulesQueryKey } from '@/entities/permission-rule/api/permission-rule';
 import { useProjects } from '@/entities/project';
@@ -23,6 +24,7 @@ import {
 import { isLocalFileWrite, sourceFilesTreeQueryKey } from '@/shared/api/files';
 import { rememberProjectNode, rememberSelfNode } from '@/shared/api/fleet';
 import { gitStatusQueryKey } from '@/shared/api/git';
+import { inboxScopeKey } from '@/shared/api/inbox';
 import { projectQueryKey } from '@/shared/api/project-base';
 import { sourcesListQueryKey } from '@/shared/api/sources';
 import { studioFocusProjectId, useStudioLocation } from '@/shared/config/location';
@@ -44,6 +46,8 @@ import {
   toastRunWaiting,
 } from '../model/run-attention-toast';
 import { syncThreadsFromServer } from '../model/sync-threads';
+import { useNotificationsSync } from '../model/use-notifications-sync';
+import { useThreadViewerSync } from '../model/use-thread-viewer-sync';
 export function DeskSync() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -62,6 +66,8 @@ export function DeskSync() {
   useDeskStoreSync(activeOrgId ?? null, { orgEntities: true });
   useDeskStoreSync(projectScopeId);
   useDeskOrgExtrasSync(activeOrgId ?? null);
+  useNotificationsSync(activeOrgId ?? null);
+  useThreadViewerSync(activeOrgId ?? null);
   const { data: meta } = useQuery(appMetaQuery(orgId));
   const remoteProjects = useMemo(() => {
     const remote = new Set<string>();
@@ -158,6 +164,8 @@ export function DeskSync() {
           return;
         }
         void resyncThreadEvents(org.orgId);
+        void queryClient.invalidateQueries({ queryKey: inboxScopeKey(org.orgId) });
+        void queryClient.invalidateQueries({ queryKey: approvalsScopeKey(org.orgId) });
       }),
     );
     return () => {
@@ -165,7 +173,7 @@ export function DeskSync() {
         cleanup();
       }
     };
-  }, [orgs]);
+  }, [orgs, queryClient]);
   useEffect(() => {
     if (!activeOrgId) {
       return;
@@ -245,6 +253,8 @@ export function DeskSync() {
           queryKey: [...permissionRulesQueryKey, activeOrgId],
         });
       }
+      void queryClient.invalidateQueries({ queryKey: approvalsScopeKey(activeOrgId) });
+      void queryClient.invalidateQueries({ queryKey: inboxScopeKey(activeOrgId) });
       if (frame.approval.threadId) {
         void refreshThread(frame.approval.threadId);
       }
@@ -332,7 +342,8 @@ function fallbackAgentId(projectId: string): string | null {
   const focusedThread = focusedThreadId
     ? (useThreadStore.getState().byId(focusedThreadId) ?? null)
     : null;
-  const focusedMemberId = focusedThread?.members.find((member) => known.has(member.id))?.id ?? null;
+  const focusedMemberId =
+    focusedThread?.members.find((member) => known.has(member.actor.id))?.actor.id ?? null;
   const candidates = [focusedMemberId, agents.length === 1 ? (agents[0]?.id ?? null) : null];
   return candidates.find((id) => id && known.has(id)) ?? null;
 }

@@ -10,9 +10,13 @@ section 11.5), P3a (section 9.1), P3c1 (section 11.6), P3c2 (section 11.7), P4.1
 ownership (section 11.23), P4.2b agents and departments (section 11.24), P4.2c providers,
 execution profiles and node presence (section 11.24a), P4.2d the Postgres runtime path
 (section 11.26), P4.2e fleet and relay persistence (section 11.27), knowledge Tier-3 persistence
-(section 11.28), P4.2e memory persistence (section 11.29), and P5 release verification
-(section 11.31) are implemented on this branch, including the Postgres identity schema and
-`openIdentity`. P4 and P5 are complete; P6 and later are proposals.
+(section 11.28), P4.2e memory persistence (section 11.29), P5 release verification
+(section 11.31), and the team collaboration schema `0042`-`0050` (section 11.32) are implemented on
+this branch, including the Postgres identity schema and `openIdentity`. P4, P5 and the team
+collaboration P1-P7 program are complete; Postgres execution of the new collaboration round-trip
+spec remains pending an available database. The team collaboration behavior guide is
+`docs/TEAM_COLLABORATION.md`; its rollout and rollback note is
+`docs/TEAM_COLLABORATION_RELEASE.md`.
 Decided: delivery shape is `docker compose` with a bundled Postgres
 (section 9), all persistence lives in one Postgres database scoped by `org_id` (sections 7 and
 10), the query layer is Kysely (section 3), and production moves to Postgres by a clean deploy
@@ -991,21 +995,27 @@ Debt found while migrating, to close by P4:
 |---|---|---|
 | ~~Five session patterns for identity, machine, plugins, addons~~ machine moved onto `MachinePersistenceProvider`; addon storage remains | `infra/*-session.ts`, `infra/addons/storage/*` | P4 / D1 |
 | Raw `openOrgSqlite` adapters that bypass the handle, reader, and transaction seam | addon repos, model quota, work executor | P4 |
-| `org_schema_migrations` is documented but does not exist | `org-sql-ensure.ts` | P3 |
+| ~~`org_schema_migrations` is documented but does not exist~~ closed by P1 actors (section 11.15.1) | `org-sql-ensure.ts` | done |
 | ~~`org_id` is missing on `usage`~~ closed in section 11.15 | schema | done |
 | The manager tail reader does not filter by `org_id` yet | `manager-tail.adapter.ts` | P4 |
 | DDL order is statement-by-statement without a transaction | `org-sql-ensure.ts` | P3 |
 | ~~`org.db` import and promotion are file copies, not logical imports; Postgres org export/import still needs the logical path~~ closed in section 10.1 | `node-repository.adapter.ts`, `org-db.adapter.ts`, `import-org-backup.use-case.ts` | done |
 | Run-event prepare hooks (usage pricing, compaction cursor lookup) still run through Drizzle on the SQLite session | `prepare-usage-events.ts`, `prepare-compaction-cursors.ts` | P4 |
-| Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `approval-store.adapter.ts:29`, `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
+| Top-level Drizzle transactions outside the P2 stores bypass the per-org mutex: `permission-rule-store.adapter.ts:30`, `board-repository.adapter.ts:73` | those files | P4 |
 | The worker-claim guard keeps a Drizzle parity oracle after orphan recovery moved to the Kysely form; the oracle retires with the Drizzle parity suite | `worker-claims.ts`, `kysely-parity.fixture.ts` | P4 |
 | Source-materialization roots are read twice: the async thread repository uses the Kysely query, `AgentRegistryAdapter` still reads the same rows through Drizzle because its port is synchronous | `infra/persistence/source-roots.query.ts`, `infra/org-sqlite/source-roots.query.ts`, `infra/agent/agent-registry.adapter.ts` | agent-registry async slice |
 | Postgres `thread_log_deletions.org_id` and `thread_message_queue.org_id` have no column default while the SQLite DDL adds `DEFAULT ''`; every adapter supplies the scope, so the difference is accepted instead of changing applied migrations | `postgres-migrations.ts` | accepted |
 | SQLite `secrets` keeps the `key` primary key after the org_id migration while Postgres uses `(org_id, key)`; each SQLite file is single-org and every adapter statement filters `org_id` | `org-sql-secrets.ts`, `postgres-migrations.ts` | accepted |
-| `thread_agents` and `source_materializations` exist in the Postgres schema without foreign keys to `agents`/`sources` | `postgres-migrations.ts` | agent-registry async slice |
+| `source_materializations` exists in the Postgres schema without a foreign key to `sources`; `thread_agents` was dropped by `0048_threads` and is no longer debt | `postgres-migrations.ts`, `postgres-threads-migrations.ts` | agent-registry async slice / done for `thread_agents` |
 | The org runtime opens through the provider but still requires the SQLite `db`/`sqlite` handles; a non-SQLite session is rejected explicitly | `org-runtime.ts` | P4 |
 | ~~Identity rotate, owner-init, and invite accept remain separate statements~~ closed in section 11.18 (I2b2) | `infra/identity-sqlite` | done |
 | Pre-existing layer violation, unrelated to persistence: application imports `packsFromConfig` from `infra/runtime` | `application/use-cases/memory/consolidate-thread.use-case.ts` | P4 |
+| Team collaboration `0042`-`0050` have Postgres twins, a static parity spec for versions/tables/columns, and round-trip integration specs for actors, unit memberships, assignments, escalations, thread members/read states, notification/approval actor columns and queue mention ids. The round-trip specs skip without `DATABASE_URL` and were not executed in this branch. | `postgres-*-migrations.ts`, `postgres-wave1-parity.spec.ts`, `postgres-wave1-{assignments,threads}.integration.spec.ts` | next Postgres run |
+| `thread-history-page.adapter.ts` no longer calls `json_extract`; the plan's section 13 note is stale. Closed before this branch (section 11.9). | `infra/thread/thread-history-page.adapter.ts` | done |
+| Memory and knowledge no longer use direct SQLite paths; both are on the provider (sections 11.28, 11.29). The plan's "memory/knowledge adapters still use SQLite paths" note is stale. | `infra/memory`, `infra/knowledge` | done |
+| The P7 live-org migration rehearsal, restore drill and old-code P2 R1 restore are recorded in `docs/TEAM_COLLABORATION_MIGRATION_REHEARSAL.md`; the Postgres side is still unexecuted. | `plans/TEAM_COLLABORATION_MASTER_PLAN.md` Appendix B | done (SQLite) / Postgres pending |
+| `withOrgSqlite` remains only in `infra/persistence/org-db.adapter.ts` (backup/export); the plan's baseline of 15 infra call sites is stale. Application and domain have no direct SQLite imports outside `*.spec.ts`. | `infra/persistence/org-db.adapter.ts` | accepted |
+| Remaining `json_extract` calls are SQLite-only open-time migrations (`sources` distribution, addons platform input, thread responder-mode backfill), not shared application code. | `org-sql.ts`, `org-sql-addons-platform.ts` | accepted |
 
 Three memory debts are closed in P2: consolidation and reflection read their snapshot through
 `AgentMemoryConsolidationPort`/`AgentMemoryReflectionPort` before model calls (e1); embeddings are
@@ -1427,8 +1437,10 @@ against the dev Postgres and proves the same key in two orgs returns each value 
 overwrite, list, or delete the other. No provider is wired into `PersistenceModule`; there is no
 feature gate or 503 path.
 
-Still open: issues, knowledge, and addons are not part of the Postgres schema or run-path proofs;
-identity has its ten tables and `openIdentity` on Postgres (section 11.18); the four machine globals
+Still open: addons are not part of the Postgres schema or run-path proofs. Issues were added by
+`0015_issues_boards`, and knowledge by `0035_knowledge`, `0036_knowledge_search`, and
+`0037_knowledge_vectors`; identity has its ten tables and `openIdentity` on Postgres (section
+11.18); the four machine globals
 have `openMachine` on Postgres and a migration (section 11.19); provider selection and 503 gates are
 not wired; and `STORAGE=postgres` still opens SQLite until the wiring slice. The identity and machine
 stores each run on one Kysely implementation per dialect.
@@ -1461,8 +1473,37 @@ two-org SQLite case with the same usage and notification ids. The Postgres integ
 the same ids in two orgs do not leak for usage sums, reports, price overrides, notification lists,
 mark-read, and unread counts.
 
-`UsagePort.issuesReport` still joins `issue_executions` and `issues`; those tables are not in the
-Postgres schema, so the issues report remains SQLite-only until the issues domain migrates.
+`UsagePort.issuesReport` joins `issue_executions` and `issues`; both tables are covered by Postgres
+migration `0015_issues_boards`, so the report is no longer SQLite-only and uses the same `org_id`
+filter on both dialects.
+
+### 11.15.1 P1 actors and the SQLite migration ledger
+
+`org_schema_migrations(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)` now exists in every
+SQLite `org.db`, the same shape as the Postgres ledger. `runOrgMigration`
+(`infra/org-sqlite/org-migration-runner.ts`) ensures the ledger, returns when the version is
+present, runs `BEGIN IMMEDIATE`, inserts the version in the same transaction, rolls back on error,
+and restores `PRAGMA foreign_keys=ON` in `finally`; a destructive step takes
+`PRAGMA foreign_keys=OFF` before the transaction. A stored max version newer than the code's known
+versions throws `ORG_SCHEMA_VERSION_UNSUPPORTED` (503) naming the org, the stored version, and the
+supported version. The P1 ledger entry is `0042_actors`, the same version as its Postgres twin; its DDL
+(`infra/org-sqlite/org-sql-actors.ts`) creates `actors` with
+`UNIQUE (org_id, kind, ref_id)` and the `(org_id, kind, status)` and `(org_id, display_name)`
+indexes. `OrgDB.actors` (`infra/persistence/schema/org-db.actors.ts`) and the Drizzle `actors`
+schema are the typed declarations. Postgres migration `0042_actors` is the additive twin with
+`PRIMARY KEY (org_id, id)` and the same unique/index set.
+
+The team collaboration steps `0042`-`0050` are now versioned through the same runner (section
+11.32). User actors are seeded idempotently on every migration pass: `0042` seeds on creation and
+each not-yet-applied later version seeds again before its own work, so a database whose ledger
+already contains `0042` but has no user actors (the old-code P2 backup case) still gets them before
+P4/P6 read them. The identity read lives in
+`infra/identity-sqlite/identity-user-actor-seed.ts`, not in the org migration owner. The pre-existing
+open-time ensure functions still run outside the ledger; they create the current schema before the
+ledger steps and stay idempotent for fresh databases. `ActorDirectory` creates one actor per agent
+and per membership at boot and through write-through hooks; actor rows are never deleted, so
+departed tombstones stay resolvable. The directory list is cursor-paginated by
+`(created_at, id)`.
 
 ### 11.16 P4 identity auth core: async ports
 
@@ -2351,9 +2392,8 @@ two-org isolation for identical ids, and a late-created agent visible after `Age
 `postgres-runtime-aux.integration.spec.ts` covers audit filters, signals, config revisions under
 concurrency, grants, leases, quota admission/settle/concurrency, compaction requests, and waiting-timer
 counts. `runtime-state.adapter.spec.ts`, `prepare-usage-events.spec.ts`, and the converted adapter
-specs cover the SQLite path. `p3-bench` currently stops in its seed step because `runs_agent_fk` is
-enforced for new rows and the bench seed inserts runs without agents; that is a pre-existing bench
-gap, not a runtime-path change.
+specs cover the SQLite path. `p3-bench` now seeds agents and actors before runs, so the `runs_agent_fk`
+check is satisfied; the previous seed-step failure is closed.
 
 ### 11.27 P4.2e: fleet and relay persistence on Postgres
 
@@ -2722,3 +2762,105 @@ Raw compose outputs: `$T/net/p3-net2-{10,50,100}.{json,log}` (quiet run),
 `$T/net/p3-net-{10,50,100}.{json,log}` (loaded run), `$T/net/p3-net-smoke.*`,
 `$T/net-run2.log`, `$T/net-run3.log`, `$T/net-load-{before,after}.txt`,
 `$T/net2-load-{before,after}.txt`.
+
+### 11.32 Team collaboration schema `0042`-`0050` (2026-12-03)
+
+The team collaboration foundation (`plans/TEAM_COLLABORATION_MASTER_PLAN.md`) adds SQLite migration
+versions `0042`-`0050` and the Postgres twins for the same namespace. Behavior is in
+`docs/TEAM_COLLABORATION.md`; rollout and rollback are in `docs/TEAM_COLLABORATION_RELEASE.md`; the
+recorded rehearsal is `docs/TEAM_COLLABORATION_MIGRATION_REHEARSAL.md`.
+
+#### Inventory
+
+| Version | SQLite change | Postgres twin |
+|---|---|---|
+| `0042_actors` | `actors` table; `UNIQUE (org_id, kind, ref_id)`; `(org_id, kind, status)` and `(org_id, display_name)` indexes; `org_schema_migrations` ledger; idempotent user-actor seed | `0042_actors`: `PRIMARY KEY (org_id, id)`, same unique/index set, identity seed SQL |
+| `0043_structure` | `department_members` table + one-lead/one-primary partial uniques + actor index; `departments.kind`, `departments.description`; `agents.owner_actor_id` + index; `issue_boards.department_id` + index; backfill leads/members/primary units; drop `departments.lead_agent_id`, `agents.department_id` | `0043_structure`: same tables/columns, `ALTER ... IF NOT EXISTS`, backfills, drops |
+| `0044_notifications` | notifications `recipient_actor_id`, `kind`, `source_kind`, `source_id`, `dedupe_key`, `delivered_at` + recipient/unread/dedupe indexes; approvals `target_actor_id`, `decided_by_actor_id` + target index; issue_comments `author_actor_id` + author index; backfill agent comment authors | `0044_notifications`: same columns/indexes |
+| `0045_assignments` | `issue_assignments` table + two indexes; rebuild `issues` with `assignee_actor_id`, `assigned_by_actor_id`, `assigned_at`, `created_by_actor_id`; drop `assignee_agent_id`; one ledger row per legacy assignee; `board_rules.created_by_actor_id`; user-actor seed | `0045_assignments`: `ALTER`/`CREATE`, backfill, drop; no table copy; seed SQL first |
+| `0046_escalations` | `escalation_policies`, `escalation_steps`, `escalation_events`; two policy uniques, claim/subject/stale indexes; `issue_executions(org_id, issue_id, updated_at)`; partial `issues_open_unassigned_idx` | `0046_escalations`: same tables/indexes |
+| `0047_rule_targets` | rewrite board-rule JSON: `assign_agent` -> `assign`, `notify_owner` -> `notify {org-role owner}`; drop unmappable assigns; disable a rule emptied by the rewrite; backfill rule authors; user-actor seed | `0047_rule_targets`: repository/SQL backfill twin, seed SQL first |
+| `0048_threads` | rebuild `threads` with `visibility` + `dm_key`, drop `last_read_at`; `thread_members`, `thread_read_states`; copy `thread_agents`; seed read state; fold app participants; drop `thread_agents`; user-actor seed | `0048_threads`: `ALTER`/`CREATE`, backfill, drop; no table copy; seed SQL first |
+| `0049_escalation_seed_state` | `escalation_seed_state(org_id PRIMARY KEY, seeded_at)`; the per-org claim marker for default policies | `0049_escalation_seed_state`: same table |
+| `0050_queue_mentions` | `thread_message_queue.mentioned_actor_ids TEXT` | `0050_queue_mentions`: same column |
+
+Counts: 9 new tables (`actors`, `department_members`, `issue_assignments`, `escalation_policies`,
+`escalation_steps`, `escalation_events`, `escalation_seed_state`, `thread_members`,
+`thread_read_states`), 21 new columns, 24 named indexes, 4 dropped columns
+(`departments.lead_agent_id`, `agents.department_id`, `issues.assignee_agent_id`,
+`threads.last_read_at`) and one dropped table (`thread_agents`). The `threads` kind CHECK and the
+Postgres `threads_kind_check` are removed; `ThreadKindSchema` owns the vocabulary.
+
+Fresh databases create the current DDL through `ensureOrgSchema` and then seed all nine ledger
+versions through idempotent migration bodies. Existing databases run the versions in order on first
+open. The plan's P4 rule-JSON step is a separate `0047_rule_targets` version in code; the data
+outcome is the same.
+
+#### User-actor seed and R1
+
+`infra/identity-sqlite/identity-user-actor-seed.ts` owns the identity read and returns the
+membership seeds; `org-sqlite-session.ts` passes them into `runOrgMigrations`.
+`insertUserActorSeeds` is an `ON CONFLICT (org_id, kind, ref_id) DO NOTHING` insert. `0042_actors`
+seeds on first creation; `runOrgMigrations` additionally passes the seed callback to every
+**not-yet-applied** version after `0042`, so the seed runs before that version's work. This closes
+D1 (pre-P1 databases) and R1 (an old-code P2 backup with ledger `0042` and zero actors): `0043`
+seeds the users before P4/P6. A database already at `0050` with no actors has no unapplied version
+left; boot reconcile creates them, but no remaining migration depends on them. The recorded
+old-code P2 restore is 2 user actors, 14 read states, 0 `app` participants, 1 rule author, ledger
+`0050`, and a second pass that is a no-op.
+
+#### Runner, backups and failure isolation
+
+`runOrgMigration` (`infra/org-sqlite/org-migration-runner.ts`) owns the transaction, the ledger
+insert, `PRAGMA foreign_key_check` and the `foreign_keys=ON` restore. `prepare*` hooks
+(`prepareStructureMigration`, `prepareAssignmentsMigration`, `prepareThreadsMigration`) take a
+`VACUUM INTO` backup before a destructive step, keep the latest 3 via `org-migration-backup.ts`, and
+abort the org with `ORG_MIGRATION_BACKUP_FAILED` 503 if the backup fails. The version guard returns
+`ORG_SCHEMA_VERSION_UNSUPPORTED` 503 when the stored max version exceeds the binary's known set.
+
+`issues` and `threads` rebuilds follow the 12-step procedure: create `<table>_new`, copy and map
+rows, recreate indexes, drop old, rename, compare row counts, run `foreign_key_check`, insert the
+ledger version in the same transaction. A failure rolls back and leaves the old table intact. Other
+orgs keep serving on SQLite. Postgres migrations use the existing transactional runner with an
+advisory lock; a failure affects the shared database, not one org.
+
+#### Postgres parity and verification status
+
+The Postgres declarations are `postgres-actors-migrations.ts`, `postgres-structure-migrations.ts`,
+`postgres-notifications-migrations.ts`, `postgres-assignments-migrations.ts`,
+`postgres-escalations-migrations.ts`, `postgres-rule-targets-migrations.ts`,
+`postgres-threads-migrations.ts` and `postgres-escalation-seed-migrations.ts`. Every table carries
+`org_id`; composite primary keys and foreign keys are org-scoped. `postgres-wave1-parity.spec.ts`
+statically checks that `0042`-`0050` are in the Postgres migration list, that the nine new tables
+have the same column sets on both sides, and that the new columns on existing tables are present in
+both definitions. `postgres-persistence-provider.integration.spec.ts` asserts the ledger and table/
+index presence when a database is available.
+
+`postgres-wave1-assignments.integration.spec.ts` and
+`postgres-wave1-threads.integration.spec.ts` insert and read back actors,
+`department_members`, `issue_assignments`, escalation policies/steps/events/seed state,
+`thread_members`, `thread_read_states`, notification/approval actor columns and
+`thread_message_queue.mentioned_actor_ids`. They skip when `DATABASE_URL` is unset. **They were not
+executed in this branch**: `DATABASE_URL` was unset, so Postgres data behavior for these tables
+remains unverified until the specs run. The SQLite rehearsal is recorded separately and does not
+claim Postgres coverage.
+
+#### Debt status after this change
+
+- Gate fixes in this slice: `notification.store.ts` and `org-sql.ts` were split under the file-size
+  limit; the identity user-seed read moved to `infra/identity-sqlite/identity-user-actor-seed.ts`;
+  `scripts/p3-bench` seeds agents/actors before runs so `runs_agent_fk` is satisfied; the widget
+  skill references were regenerated and `biome check` is clean. These are structural/gate changes,
+  not behavior changes.
+- `thread-history-page.adapter.ts` `json_extract` debt is closed; the file no longer uses it and the
+  plan's section 13 note is stale.
+- Memory and knowledge direct-SQLite debt is closed; both domains use the provider (sections 11.28
+  and 11.29) and no `withOrgSqlite`/`bun:sqlite` remains in those adapters outside specs.
+- `withOrgSqlite` remains only in `infra/persistence/org-db.adapter.ts` for physical backup/export;
+  this is the accepted SQLite-only seam. The plan's baseline of 15 infra call sites is stale.
+- Remaining `json_extract` uses are SQLite-only open-time migrations in `org-sql.ts` and
+  `org-sql-addons-platform.ts`; they stay inside the SQLite adapter.
+- The previous team behavior gaps are closed: chat/group departure promotes the oldest active member
+  (orphan only when no active member remains), default policies are seed-once via
+  `escalation_seed_state`, and legacy issue/board routes carry `DeskReadGuard`/`DeskWriteGuard`.
+  Remaining gaps are Postgres execution and the Wave 2 items listed in the release note.

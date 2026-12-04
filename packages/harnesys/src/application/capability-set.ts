@@ -1,5 +1,10 @@
 import type { AgentDefinition } from '../domain/agent-definition.ts';
-import type { PackAssignment, PackOverride, PackRegistration } from '../domain/pack.ts';
+import type {
+  PackAssignment,
+  PackAvailability,
+  PackOverride,
+  PackRegistration,
+} from '../domain/pack.ts';
 import type { PathEntrySpec } from '../domain/plugin-ir.ts';
 import type { AgentRosterEntry } from '../ports/create-runtime.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
@@ -25,6 +30,20 @@ import type { LlmNoteProvider } from './llm-notes.ts';
 import type { PackRunMap, PackRunOutput } from './packs/pack-run.ts';
 import { buildPackRun } from './packs/pack-run.ts';
 import { resolveToolAlias } from './tool-aliases.ts';
+import type {
+  CapabilityBoundaries,
+  SkillAvailability,
+  ToolAvailability,
+} from './tool-availability.ts';
+import {
+  CORE_SERVICE_TOOLS,
+  isToolAllowed,
+  isToolAllowlistExempt,
+  packAvailabilityReason,
+  toolAllowlistOf,
+  toolAvailabilityOf,
+  toolAvailabilityReason,
+} from './tool-availability.ts';
 
 export type {
   CapabilitySource,
@@ -64,8 +83,11 @@ export interface CapabilitySet {
   pathEntries: PathEntrySpec[];
   explain: ExplainEntry[];
   fatal: string[];
+  boundaries: CapabilityBoundaries;
+  discoverTool?: (name: string) => ToolDefinition | undefined;
 }
-export const CORE_SERVICE_TOOLS = ['load_tools', 'load_skill', 'Skill'];
+export type { CapabilityBoundaries };
+export { CORE_SERVICE_TOOLS };
 export function sandboxUniverse(
   universe: CapabilityUniverse,
   permissions?: PermissionMap,
@@ -95,6 +117,8 @@ export function resolveCapabilitySet(
   const ex = createExplainLog();
   const asm: Assembly = { registry: new Map(), ex, fatal: [] };
   const layer = buildPackLayer(def, universe);
+  const packs = buildPackAvailability(def, universe, layer);
+  const toolPacks = mapToolPacks(universe.registrations);
   grantHostTools(asm, def, universe);
   reportAssignments(asm, def, layer);
   grantPackTools(asm, layer);
@@ -103,11 +127,15 @@ export function resolveCapabilitySet(
   applyMode(asm, def, universe.mode);
   applySandbox(asm, universe);
   applyDeniedOps(asm, universe);
+  applyToolAllowlist(asm, def);
   grantCoreServices(asm, def, universe, layer.enabled);
   const collected = collectPackOutputs(asm.ex, def, layer.enabled);
   const mcpServers = [...new Set(def.mcpServers ?? [])];
   explainMcpGrants(asm.ex, mcpServers);
   const subagents = collectSubagents(asm.ex, def, universe.roster);
+  const boundaries = buildBoundaries(def, universe, layer, asm, packs);
+  reportMissingRequestedTools(asm, def, boundaries);
+  const discoverTool = filteredDiscover(def, universe, packs, toolPacks);
   return {
     registry: asm.registry,
     packOutputs: layer.outputs,
@@ -118,6 +146,8 @@ export function resolveCapabilitySet(
     pathEntries: [],
     explain: ex.entries,
     fatal: asm.fatal,
+    boundaries,
+    ...(discoverTool !== undefined ? { discoverTool } : {}),
   };
 }
 function buildPackLayer(def: AgentDefinition, universe: CapabilityUniverse): PackLayer {
@@ -147,12 +177,35 @@ function grantHostTools(asm: Assembly, def: AgentDefinition, universe: Capabilit
   }
 }
 function reportAssignments(asm: Assembly, def: AgentDefinition, layer: PackLayer): void {
-  for (const [name, assignment] of Object.entries(def.packs ?? {})) {
+  const issues = packIssuesOf(def);
+  for (const [name, assignment] of Object.entries(declaredPacks(def))) {
     if (!isOn(assignment)) {
+      const issue = issues.get(name);
+      if (issue !== undefined) {
+        asm.ex.misconfigured(
+          name,
+          'pack',
+          `${PACK_PREFIX}${name}`,
+          `invalid pack configuration: ${issue}`,
+        );
+        continue;
+      }
+      asm.ex.disabled(
+        name,
+        'pack',
+        `${PACK_PREFIX}${name}`,
+        packAvailabilityReason(name, 'owner-disabled'),
+      );
       continue;
     }
     if (!layer.registered.has(name)) {
       asm.fatal.push(`pack "${name}" is not registered by the host`);
+      asm.ex.deniedByUniverse(
+        name,
+        'pack',
+        `${PACK_PREFIX}${name}`,
+        packAvailabilityReason(name, 'runtime-unavailable'),
+      );
       continue;
     }
     if (layer.outputs.has(name)) {
@@ -161,7 +214,7 @@ function reportAssignments(asm: Assembly, def: AgentDefinition, layer: PackLayer
     const reason = layer.excluded.has(name)
       ? 'create threw without ports'
       : 'dropped by registry validation (ports/scope or spec)';
-    asm.ex.deniedByUniverse(name, 'tool', `${PACK_PREFIX}${name}`, reason);
+    asm.ex.deniedByUniverse(name, 'pack', `${PACK_PREFIX}${name}`, reason);
     if ((overrideOf(assignment).disabledTools?.length ?? 0) > 0) {
       asm.fatal.push(`pack "${name}" carries disabledTools but the source is not active`);
     }
@@ -308,6 +361,27 @@ function applyDeniedOps(asm: Assembly, universe: CapabilityUniverse): void {
     asm.ex.deniedByPermission(name, 'tool', entry.source, deniedOpReason(denied));
   }
 }
+function applyToolAllowlist(asm: Assembly, def: AgentDefinition): void {
+  const listed = def.tools;
+  if (listed === undefined) {
+    return;
+  }
+  const allowed = toolAllowlistOf(listed);
+  const coreOn = isOn(def.packs?.[CORE_PACK]);
+  const removed: string[] = [];
+  for (const [name, entry] of asm.registry) {
+    if (isToolAllowed(allowed, name)) {
+      continue;
+    }
+    if (isToolAllowlistExempt(name, entry.source, coreOn)) {
+      continue;
+    }
+    removed.push(name);
+  }
+  for (const name of removed) {
+    asm.registry.delete(name);
+  }
+}
 function grantCoreServices(
   asm: Assembly,
   def: AgentDefinition,
@@ -337,4 +411,311 @@ function grantCoreServices(
     });
     asm.ex.granted(service.name, 'tool', source, 'core services');
   }
+}
+type PackDeclarations = Record<string, PackAssignment | null>;
+function declaredPacks(def: AgentDefinition): PackDeclarations {
+  return { ...(def.packs ?? {}), ...(def.packDeclarations ?? {}) };
+}
+function packIssuesOf(def: AgentDefinition): Map<string, string> {
+  const issues = new Map<string, string>();
+  for (const issue of def.packConfigIssues ?? []) {
+    if (issue.pack !== null) {
+      issues.set(issue.pack, issue.reason);
+    }
+  }
+  return issues;
+}
+function buildPackAvailability(
+  def: AgentDefinition,
+  universe: CapabilityUniverse,
+  layer: PackLayer,
+): Map<string, PackAvailability> {
+  const packs = new Map<string, PackAvailability>();
+  const issues = packIssuesOf(def);
+  for (const [name, assignment] of Object.entries(declaredPacks(def))) {
+    if (!isOn(assignment)) {
+      packs.set(name, issues.has(name) ? 'misconfigured' : 'owner-disabled');
+      continue;
+    }
+    packs.set(
+      name,
+      layer.registered.has(name) && layer.outputs.has(name) ? 'enabled' : 'runtime-unavailable',
+    );
+  }
+  for (const reg of universe.registrations) {
+    if (!packs.has(reg.pack.name)) {
+      packs.set(reg.pack.name, 'not-granted');
+    }
+  }
+  return packs;
+}
+function mapToolPacks(registrations: PackRegistration[]): Map<string, string> {
+  const toolPacks = new Map<string, string>();
+  for (const reg of registrations) {
+    for (const meta of reg.pack.meta.tools) {
+      if (!toolPacks.has(meta.name)) {
+        toolPacks.set(meta.name, reg.pack.name);
+      }
+    }
+  }
+  return toolPacks;
+}
+function buildBoundaries(
+  def: AgentDefinition,
+  universe: CapabilityUniverse,
+  layer: PackLayer,
+  asm: Assembly,
+  packs: ReadonlyMap<string, PackAvailability>,
+): CapabilityBoundaries {
+  const tools = new Map<string, ToolAvailability>();
+  for (const reg of universe.registrations) {
+    const availability = toolStatusOfPack(packs.get(reg.pack.name));
+    for (const meta of reg.pack.meta.tools) {
+      if (!tools.has(meta.name)) {
+        tools.set(meta.name, availability);
+      }
+    }
+  }
+  for (const entry of asm.ex.entries) {
+    if (entry.kind === 'tool') {
+      tools.set(entry.item, toolStatusOfExplain(entry));
+    }
+  }
+  applyAllowlistToBoundaries(def, tools, asm);
+  for (const [name, entry] of asm.registry) {
+    tools.set(name, entry.exposure === 'deferred' ? 'deferred' : 'available');
+  }
+  return { packs, tools, skills: buildSkillBoundaries(def, universe, layer.enabled, packs, asm) };
+}
+function applyAllowlistToBoundaries(
+  def: AgentDefinition,
+  tools: Map<string, ToolAvailability>,
+  asm: Assembly,
+): void {
+  const listed = def.tools;
+  if (listed === undefined) {
+    return;
+  }
+  const allowed = toolAllowlistOf(listed);
+  const coreOn = isOn(def.packs?.[CORE_PACK]);
+  for (const [name, availability] of tools) {
+    if (availability !== 'available' && availability !== 'deferred') {
+      continue;
+    }
+    if (isToolAllowed(allowed, name)) {
+      continue;
+    }
+    if (isToolAllowlistExempt(name, asm.registry.get(name)?.source, coreOn)) {
+      continue;
+    }
+    tools.set(name, 'owner-disabled');
+  }
+}
+function buildSkillBoundaries(
+  def: AgentDefinition,
+  universe: CapabilityUniverse,
+  enabled: PackRunOutput[],
+  packs: ReadonlyMap<string, PackAvailability>,
+  asm: Assembly,
+): Map<string, SkillAvailability> {
+  const skills = new Map<string, SkillAvailability>();
+  for (const name of def.skills ?? []) {
+    skills.set(name, 'available');
+  }
+  for (const reg of universe.registrations) {
+    const availability = skillStatusOfPack(packs.get(reg.pack.name));
+    for (const name of reg.pack.meta.skills) {
+      if (!skills.has(name)) {
+        skills.set(name, availability);
+      }
+    }
+  }
+  for (const out of enabled) {
+    for (const skill of out.skills) {
+      skills.set(skill.name, 'available');
+    }
+  }
+  for (const entry of asm.ex.entries) {
+    if (entry.kind === 'skill') {
+      skills.set(entry.item, skillStatusOfExplain(entry));
+    }
+  }
+  return skills;
+}
+function skillStatusOfExplain(entry: ExplainEntry): SkillAvailability {
+  switch (entry.status) {
+    case 'granted':
+    case 'overrode-host':
+    case 'deferred':
+      return 'available';
+    case 'denied-by-universe':
+      return entry.reason === 'not in agent skills allowlist' ? 'owner-disabled' : 'not-granted';
+    case 'misconfigured':
+      return 'misconfigured';
+    case 'runtime-unavailable':
+      return 'runtime-unavailable';
+    case 'disabled':
+    case 'dropped-by-mode':
+    case 'denied-by-permission':
+      return 'owner-disabled';
+  }
+}
+function toolStatusOfPack(availability: PackAvailability | undefined): ToolAvailability {
+  switch (availability) {
+    case 'enabled':
+      return 'available';
+    case 'owner-disabled':
+      return 'owner-disabled';
+    case 'not-granted':
+      return 'not-granted';
+    case 'runtime-unavailable':
+      return 'runtime-unavailable';
+    case 'misconfigured':
+      return 'misconfigured';
+    case undefined:
+      return 'not-granted';
+  }
+}
+function skillStatusOfPack(availability: PackAvailability | undefined): SkillAvailability {
+  switch (availability) {
+    case 'enabled':
+      return 'available';
+    case 'owner-disabled':
+      return 'owner-disabled';
+    case 'not-granted':
+      return 'not-granted';
+    case 'runtime-unavailable':
+      return 'runtime-unavailable';
+    case 'misconfigured':
+      return 'misconfigured';
+    case undefined:
+      return 'not-granted';
+  }
+}
+function toolStatusOfExplain(entry: ExplainEntry): ToolAvailability {
+  switch (entry.status) {
+    case 'granted':
+    case 'overrode-host':
+      return 'available';
+    case 'deferred':
+      return 'deferred';
+    case 'disabled':
+      return 'owner-disabled';
+    case 'dropped-by-mode':
+      return entry.reason.endsWith(' preload') ? 'deferred' : 'owner-disabled';
+    case 'denied-by-permission':
+      return 'permission-denied';
+    case 'denied-by-universe':
+      if (entry.reason === INTERACTIVE_HIDDEN_REASON || entry.reason === 'spawn sandbox') {
+        return 'runtime-unavailable';
+      }
+      return 'not-granted';
+    case 'misconfigured':
+      return 'misconfigured';
+    case 'runtime-unavailable':
+      return 'runtime-unavailable';
+  }
+}
+function reportMissingRequestedTools(
+  asm: Assembly,
+  def: AgentDefinition,
+  boundaries: CapabilityBoundaries,
+): void {
+  if (def.tools === undefined) {
+    return;
+  }
+  for (const name of new Set(def.tools)) {
+    if (asm.registry.has(name) || asm.registry.has(resolveToolAlias(name))) {
+      continue;
+    }
+    if (hasAbsentToolExplain(asm.ex.entries, name)) {
+      continue;
+    }
+    const availability = toolAvailabilityOf(boundaries, name);
+    if (availability === undefined || availability === 'available' || availability === 'deferred') {
+      asm.fatal.push(`tool "${name}" is requested by the agent but no granted source provides it`);
+      continue;
+    }
+    const reason = toolAvailabilityReason(availability);
+    const source = 'agent tools list';
+    if (availability === 'permission-denied') {
+      asm.ex.deniedByPermission(name, 'tool', source, reason);
+    } else if (availability === 'runtime-unavailable') {
+      asm.ex.deniedByUniverse(name, 'tool', source, reason);
+    } else if (availability === 'misconfigured') {
+      asm.ex.misconfigured(name, 'tool', source, reason);
+    } else {
+      asm.ex.disabled(name, 'tool', source, reason);
+    }
+  }
+}
+function hasAbsentToolExplain(entries: ExplainEntry[], name: string): boolean {
+  const alias = resolveToolAlias(name);
+  return entries.some(
+    (entry) =>
+      entry.kind === 'tool' &&
+      (entry.item === name || entry.item === alias) &&
+      entry.status !== 'granted' &&
+      entry.status !== 'deferred' &&
+      entry.status !== 'overrode-host',
+  );
+}
+function filteredDiscover(
+  def: AgentDefinition,
+  universe: CapabilityUniverse,
+  packs: ReadonlyMap<string, PackAvailability>,
+  toolPacks: ReadonlyMap<string, string>,
+): ((name: string) => ToolDefinition | undefined) | undefined {
+  const discover = universe.discoverTool;
+  if (discover === undefined) {
+    return undefined;
+  }
+  const blocked = new Set((def.disallowedTools ?? []).map(resolveToolAlias));
+  const modeBlocked = new Set((universe.mode?.disabledTools ?? []).map(resolveToolAlias));
+  const allowed = def.tools === undefined ? undefined : toolAllowlistOf(def.tools);
+  const allowedServers = new Set(def.mcpServers ?? []);
+  const permissions = universe.permissions;
+  const coreOn = isOn(def.packs?.[CORE_PACK]);
+  return (name) => {
+    const found = discover(name);
+    if (found === undefined) {
+      return undefined;
+    }
+    const toolName = found.name;
+    const alias = resolveToolAlias(toolName);
+    const pack = toolPacks.get(toolName);
+    if (
+      pack !== undefined &&
+      universe.baseRegistry.get(toolName) === undefined &&
+      packs.get(pack) !== 'enabled'
+    ) {
+      return undefined;
+    }
+    if (blocked.has(toolName) || blocked.has(alias) || modeBlocked.has(toolName)) {
+      return undefined;
+    }
+    if (
+      allowed !== undefined &&
+      !isToolAllowed(allowed, toolName) &&
+      !isToolAllowlistExempt(toolName, 'host', coreOn)
+    ) {
+      return undefined;
+    }
+    if (universe.sandbox === true && (found.group === 'agents' || found.interactive === true)) {
+      return undefined;
+    }
+    if (
+      permissions !== undefined &&
+      (found.operations ?? []).some((op) => permissions[op] === 'deny')
+    ) {
+      return undefined;
+    }
+    if (found.operations?.includes('mcp') === true) {
+      const server = found.group;
+      if (server !== undefined && !allowedServers.has(server)) {
+        return undefined;
+      }
+    }
+    return found;
+  };
 }

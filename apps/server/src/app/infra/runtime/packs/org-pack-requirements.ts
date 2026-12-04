@@ -16,6 +16,10 @@ function packDependencySatisfied(packName: string, deps: WireOrgPackFilter): boo
       return deps.threads !== undefined;
     case 'issues':
       return deps.issues !== undefined || deps.issueTracker !== undefined;
+    case 'directory':
+      return deps.directory !== undefined;
+    case 'org-admin':
+      return deps.orgAdmin !== undefined;
     case 'manager':
       return deps.manager !== undefined;
     case 'knowledge-memory':

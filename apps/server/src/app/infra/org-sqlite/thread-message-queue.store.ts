@@ -1,7 +1,9 @@
-import type { MessageQuote } from '@harnesys/contracts';
-import type { Attachment } from 'harnesys';
 import type { Kysely, Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import type {
+  EnqueueThreadMessageInput,
+  EnqueueThreadMessageResult,
+} from '../../domain/thread/thread-message-queue.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
@@ -12,27 +14,6 @@ import { mapQueueRow, type QueuedThreadMessage } from './thread-message-queue.ro
 import { appendPeopleMessage } from './thread-transcript.store.ts';
 
 export type { QueuedThreadMessage } from './thread-message-queue.row.ts';
-
-export interface EnqueueThreadMessageInput {
-  threadId: string;
-  threadSeq?: number | null;
-  text: string;
-  attachments?: Attachment[] | null;
-  origin?: string | null;
-  clientEventId?: string | null;
-  mode?: string | null;
-  quote?: MessageQuote | null;
-  author?: { provider: string; providerUserId: string; displayName: string } | null;
-  targetAgentIds?: string[];
-  threadScoped?: boolean;
-  targetRunId?: string | null;
-}
-
-export interface EnqueueThreadMessageResult {
-  threadSeq: number | null;
-  itemIds: string[];
-  duplicate: boolean;
-}
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -58,6 +39,10 @@ async function insertTargets(
         thread_seq: threadSeq,
         target_agent_id: targetAgentId,
         mode: input.mode ? input.mode : null,
+        mentioned_actor_ids:
+          input.mentionedActorIds && input.mentionedActorIds.length > 0
+            ? JSON.stringify(input.mentionedActorIds)
+            : null,
         queued_at: new Date().toISOString(),
       })
       .onConflict((conflict) => conflict.doNothing())
@@ -100,6 +85,10 @@ async function enqueueSingle(
       client_event_id: input.clientEventId ? input.clientEventId : null,
       mode: input.mode ? input.mode : null,
       quote: input.quote ? JSON.stringify(input.quote) : null,
+      mentioned_actor_ids:
+        input.mentionedActorIds && input.mentionedActorIds.length > 0
+          ? JSON.stringify(input.mentionedActorIds)
+          : null,
       target_run_id: input.targetRunId ? input.targetRunId : null,
       target_agent_id: input.targetAgentIds?.[0] ? input.targetAgentIds[0] : null,
       queued_at: new Date().toISOString(),
@@ -160,6 +149,9 @@ async function enqueueInUnit(
     clientEventId: input.clientEventId ?? null,
     quote: input.quote ?? null,
     author: input.author ?? null,
+    ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
+      ? { mentionedActorIds: input.mentionedActorIds }
+      : {}),
   });
   if (people.duplicate) {
     return { threadSeq: people.threadSeq, itemIds: [], duplicate: true };
@@ -192,6 +184,7 @@ function queuedSelect(executor: OrgExecutor, orgId: string, threadId: string) {
       'queue.client_event_id',
       'queue.mode',
       'queue.quote',
+      'queue.mentioned_actor_ids',
       'queue.queued_at',
       'queue.delivered_at',
       'event.metadata as event_metadata',

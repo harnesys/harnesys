@@ -48,6 +48,7 @@ INSERT INTO thread_plans (org_id, thread_id, updated_at)
 function layoutAt(home: string): HostFsLayoutPort {
   return {
     orgDbPath: (orgId: string) => join(home, 'orgs', orgId, 'org.db'),
+    identityDbPath: () => join(home, 'identity.db'),
     ensureOrgDir: (orgId: string) => {
       mkdirSync(join(home, 'orgs', orgId), { recursive: true });
     },
@@ -94,9 +95,12 @@ describe('thread peripheral org_id migration', () => {
     writeLegacyDatabase();
     const first = openOrgSqlite(layout, ORG_ID);
 
-    expect(columnNames(first.sqlite, 'thread_agents')).toContain('org_id');
-    expect(orgIds(first.sqlite, 'thread_agents')).toEqual([ORG_ID]);
-    expect(indexColumns(first.sqlite, 'thread_agents_agent_idx')).toEqual(['org_id', 'agent_id']);
+    expect(
+      first.sqlite
+        .query("SELECT name FROM sqlite_master WHERE type='table' AND name='thread_agents'")
+        .all(),
+    ).toEqual([]);
+    expect(columnNames(first.sqlite, 'thread_members')).toContain('actor_id');
 
     expect(columnNames(first.sqlite, 'attachments')).toContain('org_id');
     expect(orgIds(first.sqlite, 'attachments')).toEqual([ORG_ID]);
@@ -109,14 +113,11 @@ describe('thread peripheral org_id migration', () => {
 
   test('reopening a migrated database is a no-op', async () => {
     writeLegacyDatabase();
-    const first = openOrgSqlite(layout, ORG_ID);
-    const columns = columnNames(first.sqlite, 'thread_agents');
+    const _first = openOrgSqlite(layout, ORG_ID);
     await teardownOrgSqlite(layout, ORG_ID);
 
     const second = openOrgSqlite(layout, ORG_ID);
 
-    expect(columnNames(second.sqlite, 'thread_agents')).toEqual(columns);
-    expect(orgIds(second.sqlite, 'thread_agents')).toEqual([ORG_ID]);
     expect(indexColumns(second.sqlite, 'attachments_thread_idx')).toEqual(['org_id', 'thread_id']);
   });
 });

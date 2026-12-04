@@ -1,4 +1,4 @@
-import type { IssueType } from '@harnesys/studio-shared';
+import type { AssigneeKind, IssueType } from '@harnesys/studio-shared';
 import { create } from 'zustand';
 
 export type IssueViewMode = 'kanban' | 'list';
@@ -8,7 +8,8 @@ export interface IssueFilters {
   priorities: number[];
   types: IssueType[];
   labels: string[];
-  assignees: string[];
+  assigneeActorIds: string[];
+  assigneeKinds: AssigneeKind[];
   archived: boolean;
 }
 
@@ -40,7 +41,8 @@ export const EMPTY_ISSUE_FILTERS: IssueFilters = {
   priorities: [],
   types: [],
   labels: [],
-  assignees: [],
+  assigneeActorIds: [],
+  assigneeKinds: [],
   archived: false,
 };
 

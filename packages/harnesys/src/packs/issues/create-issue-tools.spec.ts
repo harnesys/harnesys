@@ -1,0 +1,247 @@
+import { describe, expect, test } from 'bun:test';
+import type { BoardRulePreview, IssueNudgeOutcome, IssueNudgeResponse } from '@harnesys/contracts';
+import type { CapabilityScope } from '../../domain/pack.ts';
+import type {
+  IssueAssignInput,
+  IssueCreateInput,
+  IssueMoveInput,
+} from '../../ports/issue-tracker.ts';
+import type { ToolDefinition } from '../../ports/tools.ts';
+import { createIssueTools } from './create-issue-tools.ts';
+import { createIssueWorkspaceTools } from './create-issue-workspace-tools.ts';
+
+const scope: CapabilityScope = {
+  orgId: 'org-1',
+  agentId: 'agent-1',
+  sourceIds: [],
+  threadId: 'thread-1',
+};
+
+function toolOf(tools: ToolDefinition[], name: string): ToolDefinition {
+  const found = tools.find((entry) => entry.name === name);
+  if (!found) {
+    throw new Error(`missing tool ${name}`);
+  }
+  return found;
+}
+
+function fakeIssues(captured: {
+  create: IssueCreateInput[];
+  assign: IssueAssignInput[];
+  moves: IssueMoveInput[];
+}) {
+  return {
+    create: async (_scope: CapabilityScope, input: IssueCreateInput) => {
+      captured.create.push(input);
+      return { id: 'issue-1', title: input.title, statusKey: input.statusKey ?? 'todo' };
+    },
+    assign: async (_scope: CapabilityScope, _issueId: string, input: IssueAssignInput) => {
+      captured.assign.push(input);
+      return { id: 'issue-1' };
+    },
+    move: async (_scope: CapabilityScope, _issueId: string, input: IssueMoveInput) => {
+      captured.moves.push(input);
+      return { id: 'issue-1' };
+    },
+    previewMove: async (
+      _scope: CapabilityScope,
+      _issueId: string,
+      input: IssueMoveInput,
+    ): Promise<BoardRulePreview> => {
+      return {
+        assignee: null,
+        executionProfileId: null,
+        ruleId: null,
+        targetStatusKey: input.to,
+        finalStatusKey: input.to,
+        addLabelIds: [],
+        removeLabelIds: [],
+        unassign: false,
+        notifications: [],
+        stopped: false,
+        dispatch: 'fire',
+        matchedRuleIds: [],
+        skippedRules: [],
+      };
+    },
+  } as never;
+}
+
+function nudgeResult(issueId: string, outcome: IssueNudgeOutcome): IssueNudgeResponse {
+  return {
+    issue: { id: issueId, title: issueId, statusKey: 'doing' } as never,
+    outcome,
+    retryAt: outcome === 'thread-busy' ? '2026-01-01T00:10:00.000Z' : null,
+    message: outcome === 'failed' ? 'launch failed' : null,
+  };
+}
+
+describe('issue tool assignment inputs', () => {
+  test('issue_create forwards the deprecated agent alias without forcing a canonical actor', async () => {
+    const captured: { create: IssueCreateInput[]; assign: IssueAssignInput[]; moves: [] } = {
+      create: [],
+      assign: [],
+      moves: [],
+    };
+    const tools = createIssueWorkspaceTools({
+      issues: fakeIssues(captured),
+      resolveScope: () => scope,
+    });
+    await toolOf(tools, 'issue_create').execute(
+      { boardId: 'board-1', title: 'Alias', assigneeAgentId: 'agent-1' },
+      {} as never,
+    );
+    expect(captured.create[0]?.assigneeAgentId).toBe('agent-1');
+    expect(captured.create[0]?.assigneeActorId).toBeUndefined();
+  });
+
+  test('issue_assign forwards the explicit target and stopActiveRun', async () => {
+    const captured: { create: []; assign: IssueAssignInput[]; moves: [] } = {
+      create: [],
+      assign: [],
+      moves: [],
+    };
+    const tools = createIssueTools({
+      issues: fakeIssues(captured),
+      resolveScope: () => scope,
+    });
+    await toolOf(tools, 'issue_assign').execute(
+      {
+        issueId: 'issue-1',
+        target: { kind: 'department-lead', departmentId: 'unit-1' },
+        stopActiveRun: true,
+      },
+      {} as never,
+    );
+    expect(captured.assign[0]).toMatchObject({
+      target: { kind: 'department-lead', departmentId: 'unit-1' },
+      stopActiveRun: true,
+    });
+  });
+});
+
+describe('issue_create compact', () => {
+  test('single create returns only the compact summary', async () => {
+    const captured: { create: IssueCreateInput[]; assign: []; moves: [] } = {
+      create: [],
+      assign: [],
+      moves: [],
+    };
+    const tools = createIssueWorkspaceTools({
+      issues: fakeIssues(captured),
+      resolveScope: () => scope,
+    });
+    const result = (await toolOf(tools, 'issue_create').execute(
+      { boardId: 'board-1', title: 'Compact', statusKey: 'doing', compact: true },
+      {} as never,
+    )) as Record<string, unknown>;
+    expect(result).toEqual({ id: 'issue-1', title: 'Compact', statusKey: 'doing' });
+  });
+
+  test('batch items are compact summaries, failed entries unchanged', async () => {
+    const captured: { create: IssueCreateInput[]; assign: []; moves: [] } = {
+      create: [],
+      assign: [],
+      moves: [],
+    };
+    const tools = createIssueWorkspaceTools({
+      issues: fakeIssues(captured),
+      resolveScope: () => scope,
+    });
+    const result = (await toolOf(tools, 'issue_create').execute(
+      {
+        boardId: 'board-1',
+        compact: true,
+        issues: [{ title: 'First' }, { title: 'Second' }],
+      },
+      {} as never,
+    )) as { created: number; issues: unknown[]; failed: unknown[] };
+    expect(result.issues).toEqual([
+      { id: 'issue-1', title: 'First', statusKey: 'todo' },
+      { id: 'issue-1', title: 'Second', statusKey: 'todo' },
+    ]);
+    expect(result.failed).toEqual([]);
+  });
+});
+
+describe('issue_nudge batch', () => {
+  test('thread-busy and waiting are deferred, never fired', async () => {
+    const outcomes: Record<string, IssueNudgeOutcome> = {
+      a: 'fired',
+      b: 'thread-busy',
+      c: 'waiting',
+      d: 'failed',
+    };
+    const tools = createIssueTools({
+      issues: {
+        nudge: async (_scope: CapabilityScope, issueId: string) =>
+          nudgeResult(issueId, outcomes[issueId] ?? 'failed'),
+      } as never,
+      resolveScope: () => scope,
+    });
+    const result = (await toolOf(tools, 'issue_nudge').execute(
+      { issueIds: ['a', 'b', 'c', 'd'] },
+      {} as never,
+    )) as {
+      fired: number;
+      deferred: number;
+      failed: number;
+      results: IssueNudgeResponse[];
+      errors: unknown[];
+    };
+    expect(result.fired).toBe(1);
+    expect(result.deferred).toBe(2);
+    expect(result.failed).toBe(1);
+    expect(result.results.map((row) => row.outcome)).toEqual([
+      'fired',
+      'thread-busy',
+      'waiting',
+      'failed',
+    ]);
+    expect(result.errors).toEqual([]);
+  });
+});
+
+describe('issue_move preview', () => {
+  test('returns the preview without moving or commenting', async () => {
+    const captured: { create: []; assign: []; moves: IssueMoveInput[] } = {
+      create: [],
+      assign: [],
+      moves: [],
+    };
+    const tools = createIssueTools({
+      issues: fakeIssues(captured),
+      resolveScope: () => scope,
+    });
+    const result = (await toolOf(tools, 'issue_move').execute(
+      {
+        issueId: 'issue-1',
+        to: 'done',
+        preview: true,
+        comment: 'must not be written',
+      },
+      {} as never,
+    )) as BoardRulePreview;
+    expect(result.targetStatusKey).toBe('done');
+    expect(result.dispatch).toBe('fire');
+    expect(captured.moves).toEqual([]);
+  });
+
+  test('rejects preview with a moves batch', async () => {
+    const captured: { create: []; assign: []; moves: IssueMoveInput[] } = {
+      create: [],
+      assign: [],
+      moves: [],
+    };
+    const tools = createIssueTools({
+      issues: fakeIssues(captured),
+      resolveScope: () => scope,
+    });
+    expect(
+      await toolOf(tools, 'issue_move').execute(
+        { preview: true, moves: [{ issueId: 'issue-1', to: 'done' }] },
+        {} as never,
+      ),
+    ).toEqual({ error: 'preview supports one issueId/to, not moves' });
+  });
+});

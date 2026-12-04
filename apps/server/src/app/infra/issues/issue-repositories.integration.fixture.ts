@@ -13,6 +13,7 @@ import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persiste
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { IssueBoardRepositoryAdapter } from './board-repository.adapter.ts';
 import { createTestLayout } from './board-repository.test-layout.ts';
+import { IssueAssignmentAdapter } from './issue-assignment.adapter.ts';
 import { IssueAttachmentRepositoryAdapter } from './issue-attachment-repository.adapter.ts';
 import { IssueCommentRepositoryAdapter } from './issue-comment-repository.adapter.ts';
 import { IssueDependencyRepositoryAdapter } from './issue-dependency-repository.adapter.ts';
@@ -29,6 +30,7 @@ export interface Harness {
   labels: IssueLabelRepositoryAdapter;
   comments: IssueCommentRepositoryAdapter;
   dependencies: IssueDependencyRepositoryAdapter;
+  assignments: IssueAssignmentAdapter;
   attachments: IssueAttachmentRepositoryAdapter;
   executions: IssueExecutionAdapter;
   cleanup(orgId: string): Promise<void>;
@@ -63,6 +65,7 @@ function postgresHarness(): Harness {
     cleanup: async (orgId) => {
       const session = await provider.openOrg(orgId);
       const db = session.kysely;
+      await db.deleteFrom('issue_assignments').where('org_id', '=', orgId).execute();
       await db.deleteFrom('issue_dependencies').where('org_id', '=', orgId).execute();
       await db.deleteFrom('issue_attachments').where('org_id', '=', orgId).execute();
       await db.deleteFrom('issue_comments').where('org_id', '=', orgId).execute();
@@ -88,6 +91,7 @@ function adaptersOf(
     labels: new IssueLabelRepositoryAdapter(provider),
     comments: new IssueCommentRepositoryAdapter(provider),
     dependencies: new IssueDependencyRepositoryAdapter(provider),
+    assignments: new IssueAssignmentAdapter(provider, transactions),
     attachments: new IssueAttachmentRepositoryAdapter(provider),
     executions: new IssueExecutionAdapter(provider),
   };
@@ -141,7 +145,7 @@ export async function createBoard(
       statusKey: 'todo',
       priority: 3,
       type: 'task',
-      assigneeAgentId: null,
+      createdByActorId: null,
       labels: [],
       parentIssueId: null,
       dueDate: null,
@@ -171,6 +175,14 @@ class StubLifecycle implements RunLifecycleStore {
   }
 
   async activeByThread(): Promise<never> {
+    throw new Error('not used');
+  }
+
+  async listActiveByAgent(): Promise<never> {
+    throw new Error('not used');
+  }
+
+  async listActiveByThreads(): Promise<never> {
     throw new Error('not used');
   }
 

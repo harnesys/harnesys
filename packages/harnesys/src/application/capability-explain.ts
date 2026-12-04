@@ -13,11 +13,13 @@ export function projectToolRegistry(registry: RunRegistry): Map<string, ToolDefi
     [...registry].map(([name, entry]) => [name, { ...entry.def, exposure: entry.exposure }]),
   );
 }
-export type ExplainKind = 'tool' | 'skill' | 'mcp' | 'hook' | 'subagent' | 'note' | 'path';
+export type ExplainKind = 'tool' | 'pack' | 'skill' | 'mcp' | 'hook' | 'subagent' | 'note' | 'path';
 export type ExplainStatus =
   | 'granted'
   | 'deferred'
   | 'disabled'
+  | 'misconfigured'
+  | 'runtime-unavailable'
   | 'dropped-by-mode'
   | 'denied-by-universe'
   | 'denied-by-permission'
@@ -35,6 +37,7 @@ export interface ExplainLog {
   granted: NoteFn;
   deferred: NoteFn;
   disabled: NoteFn;
+  misconfigured: NoteFn;
   droppedByMode: NoteFn;
   deniedByUniverse: NoteFn;
   deniedByPermission: NoteFn;
@@ -52,16 +55,17 @@ export function createExplainLog(): ExplainLog {
     granted: note('granted'),
     deferred: note('deferred'),
     disabled: note('disabled'),
+    misconfigured: note('misconfigured'),
     droppedByMode: note('dropped-by-mode'),
     deniedByUniverse: note('denied-by-universe'),
     deniedByPermission: note('denied-by-permission'),
     overrodeHost: note('overrode-host'),
   };
 }
-export function isOn(assignment: PackAssignment | undefined): boolean {
+export function isOn(assignment: PackAssignment | null | undefined): boolean {
   return assignment !== undefined && assignment !== null && assignment !== false;
 }
-export function overrideOf(assignment: PackAssignment | undefined): PackOverride {
+export function overrideOf(assignment: PackAssignment | null | undefined): PackOverride {
   if (typeof assignment === 'object' && assignment !== null) {
     return assignment;
   }

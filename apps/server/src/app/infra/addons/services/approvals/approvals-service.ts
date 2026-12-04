@@ -1,11 +1,11 @@
 import { Injectable } from '@harnesys/brix';
+import { ApprovalRequestService } from '../../../../application/approvals/approval-request.service.ts';
 import type {
   HostCallContext,
   HostMethodSpec,
   HostServiceModule,
 } from '../../../../domain/addons/host-service.ts';
 import type { ApprovalContext } from '../../../../domain/approval/approval.ts';
-import { ApprovalStorePort } from '../../../../domain/approval/approval-store.port.ts';
 import { serviceMethod } from '../method.ts';
 
 interface ApprovalRequestParams {
@@ -33,7 +33,7 @@ export class ApprovalsHostService implements HostServiceModule {
   readonly namespace = 'approvals';
   readonly methods: readonly HostMethodSpec[];
 
-  constructor(private readonly store: ApprovalStorePort) {
+  constructor(private readonly requests: ApprovalRequestService) {
     this.methods = [
       serviceMethod('approvals.request', undefined, (ctx, params) =>
         this.request(ctx, params as ApprovalRequestParams),
@@ -51,7 +51,7 @@ export class ApprovalsHostService implements HostServiceModule {
       ...(params.context.tool === undefined ? {} : { tool: params.context.tool }),
       ...(params.context.note === undefined ? {} : { note: params.context.note }),
     };
-    const record = await this.store.request(ctx.orgId, {
+    const result = await this.requests.request(ctx.orgId, {
       runId: crypto.randomUUID(),
       agentId: params.agentId,
       threadId: params.threadId ?? null,
@@ -61,6 +61,6 @@ export class ApprovalsHostService implements HostServiceModule {
       options: params.options,
       context,
     });
-    return { id: record.id };
+    return { id: result.approval.id };
   }
 }

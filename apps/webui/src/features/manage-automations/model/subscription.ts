@@ -1,5 +1,6 @@
 import {
   type FieldValue,
+  NotificationTargetSchema,
   PLATFORM_TRIGGER_OWNER,
   type TriggerInstanceView,
 } from '@harnesys/contracts';
@@ -162,11 +163,73 @@ export interface SubscriptionTargetState {
   recipient: Record<string, FieldValue>;
 }
 
+export const INBOX_CHANNEL = 'inbox';
+
+export type InboxRecipientKind =
+  | 'org-notice'
+  | 'actor'
+  | 'department-lead'
+  | 'department-members'
+  | 'org-role';
+
 export interface SubscriptionNotifyReadiness {
   channel: NotificationChannelView | undefined;
   recipientErrors: FieldErrors;
+  inboxError: string | null;
   missingConnection: boolean;
   ready: boolean;
+}
+
+function plainRecipient(recipient: Record<string, FieldValue>): Record<string, string> | null {
+  const plain: Record<string, string> = {};
+  for (const [key, value] of Object.entries(recipient)) {
+    if (value === undefined || value === null) {
+      continue;
+    }
+    if (typeof value === 'string') {
+      plain[key] = value;
+      continue;
+    }
+    if (typeof value === 'number' || typeof value === 'boolean') {
+      plain[key] = String(value);
+      continue;
+    }
+    return null;
+  }
+  return plain;
+}
+
+/** The inbox accepts org notice, actor, unit or org-role targets; the contract owns the shapes. */
+export function inboxRecipientError(recipient: Record<string, FieldValue>): string | null {
+  const plain = plainRecipient(recipient);
+  if (plain === null) {
+    return 'Inbox recipients use actorId, departmentId + targetKind, or targetKind + role.';
+  }
+  return NotificationTargetSchema.safeParse(plain).success
+    ? null
+    : 'Pick an inbox recipient: the whole org, one teammate, a unit lead or members, or an org role.';
+}
+
+export function inboxRecipientKindOf(
+  recipient: Record<string, FieldValue>,
+): InboxRecipientKind | null {
+  const plain = plainRecipient(recipient);
+  if (plain === null) {
+    return null;
+  }
+  if (Object.keys(plain).length === 0) {
+    return 'org-notice';
+  }
+  if (typeof plain.actorId === 'string') {
+    return 'actor';
+  }
+  if (plain.targetKind === 'department-lead' || plain.targetKind === 'department-members') {
+    return plain.targetKind;
+  }
+  if (plain.targetKind === 'org-role') {
+    return 'org-role';
+  }
+  return null;
 }
 
 /** Single owner of notify-target readiness: channel picked, connected, recipients valid. */
@@ -178,9 +241,14 @@ export function subscriptionNotifyReadiness(
   const recipientErrors = buildValidator(channel?.configFields ?? [])(target.recipient, {});
   const missingConnection =
     channel?.connection.required === true && channel.connection.connected === false;
+  const inboxError =
+    target.channel === INBOX_CHANNEL ? inboxRecipientError(target.recipient) : null;
   const ready =
-    target.channel.length > 0 && !missingConnection && Object.keys(recipientErrors).length === 0;
-  return { channel, recipientErrors, missingConnection, ready };
+    target.channel.length > 0 &&
+    !missingConnection &&
+    inboxError === null &&
+    Object.keys(recipientErrors).length === 0;
+  return { channel, recipientErrors, inboxError, missingConnection, ready };
 }
 
 /** Desk-automation view of a platform subscription instance for the shared trigger dialog. */

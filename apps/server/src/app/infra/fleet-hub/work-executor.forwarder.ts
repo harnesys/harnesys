@@ -31,6 +31,9 @@ export async function startPlacedForwarder(args: {
         type: 'user',
         text: envelope.inputText ?? '',
         ...(envelope.effort ? { effort: envelope.effort } : {}),
+        ...(envelope.mentionedActorIds && envelope.mentionedActorIds.length > 0
+          ? { mentionedActorIds: envelope.mentionedActorIds }
+          : {}),
         ...(attachments.length > 0 ? { attachments } : {}),
       },
     ],

@@ -1,16 +1,17 @@
 import { Injectable } from '@harnesys/brix';
 import type { IssuePublic, UpdateIssueBody } from '@harnesys/contracts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { decideWorktreeFieldPatch } from '../../domain/issue/decide-worktree-field-patch.ts';
 import {
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
-  IssueExecutionActiveException,
   IssueNotFoundException,
   IssueValidationException,
   IssueWorktreeBoundException,
@@ -28,16 +29,19 @@ import type { RepositoryWorktree } from '../../domain/source/repository-worktree
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { AssignmentService } from './assignment.service.ts';
+import { assignmentTargetFromInput } from './assignment-input.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
-import { knownAssigneeOf } from './issue-assignee.ts';
-import { toIssuePublic } from './issue-mappers.ts';
+import { IssuePublicService } from './issue-public.service.ts';
 import { validateWorkspaceSubpath } from './issue-subpath.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
 
 export interface UpdateIssueRequest {
   orgId: string;
   issueId: string;
+  principal?: Principal;
   actorAgentId?: string | null;
   body: UpdateIssueBody;
 }
@@ -59,6 +63,10 @@ export class UpdateIssueUseCase {
     private readonly profiles: ExecutionProfilePort,
     private readonly materializations: SourceMaterializationPort,
     private readonly driver: SourceDriverPort,
+    private readonly assignments: AssignmentService,
+    private readonly actorDirectory: ActorDirectoryPort,
+    private readonly actingActors: CollaborationActorResolver,
+    private readonly publics: IssuePublicService,
     private readonly contentProxy?: FleetContentProxyPort,
   ) {}
 
@@ -76,33 +84,49 @@ export class UpdateIssueUseCase {
       throw new IssueBoardArchivedException(board.id);
     }
     const patch = await this.buildPatch(request, issue);
-    if (this.assignConflicts(board, issue, patch)) {
-      const active = await this.executions.findActiveByIssue(orgId, issue.id);
-      if (active) {
-        throw new IssueExecutionActiveException(issue.id, active.id);
-      }
-    }
     let updated = await this.issues.update(orgId, issue.id, patch);
+    updated = await this.applyAssignment(request, updated);
     if (this.shouldFire(board, issue, updated)) {
       updated = await this.fireAssignee(request, updated, board);
     }
     this.events.emit(orgId, { type: 'issue', issue: updated });
-    return await toIssuePublic(updated, {
-      worktrees: this.worktrees,
-      layout: this.layout,
-      hostId: this.machineConfig.get().id,
-    });
+    return await this.publics.one(orgId, updated);
   }
 
-  private assignConflicts(board: IssueBoardRecord, issue: IssueRecord, patch: IssuePatch): boolean {
-    if (
-      patch.assigneeAgentId === undefined ||
-      patch.assigneeAgentId === null ||
-      patch.assigneeAgentId === issue.assigneeAgentId
-    ) {
-      return false;
+  private async applyAssignment(
+    request: UpdateIssueRequest,
+    issue: IssueRecord,
+  ): Promise<IssueRecord> {
+    const target = await assignmentTargetFromInput(
+      request.body,
+      this.actorDirectory,
+      request.orgId,
+    );
+    if (target === undefined) {
+      return issue;
     }
-    return this.isStartedStatus(board, issue.statusKey);
+    const byActorId = await this.actingActors.resolve({
+      orgId: request.orgId,
+      ...(request.principal === undefined ? {} : { principal: request.principal }),
+      ...(request.actorAgentId === undefined ? {} : { agentId: request.actorAgentId }),
+    });
+    if (target === null) {
+      const result = await this.assignments.unassign({
+        orgId: request.orgId,
+        issueId: issue.id,
+        byActorId,
+        reason: 'manual',
+      });
+      return result.issue;
+    }
+    const result = await this.assignments.assign({
+      orgId: request.orgId,
+      issueId: issue.id,
+      target,
+      byActorId,
+      reason: 'manual',
+    });
+    return result.issue;
   }
 
   private isStartedStatus(board: IssueBoardRecord, statusKey: string): boolean {
@@ -200,7 +224,6 @@ export class UpdateIssueUseCase {
         body.workspaceSubpath === null ? null : validateWorkspaceSubpath(body.workspaceSubpath);
     }
     await this.applyWorktreeFields(request, issue, body, patch);
-    patch.assigneeAgentId = await knownAssigneeOf(this.agents, request.orgId, body.assigneeAgentId);
     return patch;
   }
 

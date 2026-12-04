@@ -17,6 +17,7 @@ export interface AgentRecord {
   level: AgentLevel;
   parentId: string | null;
   departmentId: string | null;
+  ownerActorId: string | null;
   executionProfileId: string | null;
   status: AgentStatus;
   sharedSourceIds: string[];
@@ -42,7 +43,7 @@ export type AgentPatch = Partial<{
   budgetUsdDaily: number | null;
   level: AgentLevel;
   parentId: string | null;
-  departmentId: string | null;
+  ownerActorId: string | null;
   executionProfileId: string | null;
   status: AgentStatus;
   sharedSourceIds: string[];

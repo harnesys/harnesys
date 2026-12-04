@@ -1,11 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import type { IssueLabelInsert, IssueLabelRecord } from '../../domain/issue/label.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { StubEvents } from './create-issue.use-case.work-fakes.ts';
 import { CreateIssueLabelUseCase } from './create-issue-label.use-case.ts';
 
 const NOW = new Date(0).toISOString();
 const ORG_ID = 'org-1';
+
+class ImmediateTransactions extends OrgTransactionPort {
+  async runInTransaction<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
+    return await work();
+  }
+
+  afterCommit(): void {}
+}
 
 class UnorderedLabelRows extends IssueLabelRepositoryPort {
   readonly persisted: IssueLabelRecord[] = [
@@ -44,7 +53,7 @@ describe('CreateIssueLabelUseCase', () => {
   test('returns exactly the created record, not the list tail', async () => {
     const labels = new UnorderedLabelRows();
     const events = new StubEvents();
-    const useCase = new CreateIssueLabelUseCase(labels, events);
+    const useCase = new CreateIssueLabelUseCase(labels, events, new ImmediateTransactions());
 
     const response = await useCase.execute({
       orgId: ORG_ID,

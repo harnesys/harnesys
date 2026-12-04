@@ -18,7 +18,7 @@ Bundled agent presets live in `apps/server/assets/presets/agents/<name>/{config.
 
 `explorer` and `general` run with `policy: "error"` and are the usual spawn targets; all other presets use `ask`, so an exhausted run parks for the owner.
 
-**No dead pack names ship today:** the bundled Genie config lists 16 packs, all registered (see `genie/config.json`). The host pack list (`apps/server/src/app/domain/runtime/org-pack-list.ts`) has 21 names; scheduling and webhooks are not among them — they are add-on capabilities surfaced through the `automations` pack, not core pack names. An unregistered name in any agent config logs `pack "x" is not registered by the host` and grants no tools; do not put invented pack names into `capabilities`.
+**No dead pack names ship today:** the bundled Genie config lists 16 packs, all registered (see `genie/config.json`). The host pack list (`apps/server/src/app/domain/runtime/org-pack-list.ts`) has 23 names; scheduling and webhooks are not among them — they are add-on capabilities surfaced through the `automations` pack, not core pack names. An unregistered name in any agent config logs `pack "x" is not registered by the host` and grants no tools; do not put invented pack names into `capabilities`.
 
 ## How presets become agents
 

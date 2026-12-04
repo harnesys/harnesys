@@ -15,6 +15,10 @@ import type {
   ThreadSummary,
 } from '@harnesys/studio-shared';
 import { getActiveOrgId } from './active-org';
+import { toStudioSummary } from './thread-summary';
+
+export { toStudioSummary } from './thread-summary';
+
 import { ApiError, apiJson, apiUrl } from './client';
 import { authenticatedFetch } from './session';
 
@@ -23,8 +27,7 @@ export interface CreateThreadInput {
   icon?: string;
   color?: string;
   agentId?: string;
-  agentIds?: string[];
-  participantUserIds?: string[];
+  memberActorIds?: string[];
   kind?: 'chat' | 'group' | 'schedule' | 'webhook' | 'issue';
   issueId?: string;
   parentThreadId?: string;
@@ -46,38 +49,6 @@ export function requireOrgId(): string {
 
 export function threadsBase(orgId: string): string {
   return `/api/orgs/${encodeURIComponent(orgId)}/threads`;
-}
-
-export function toStudioSummary(record: ContractThreadSummary): ThreadSummary {
-  return {
-    id: record.id,
-    title: record.title,
-    agentId: record.agentId,
-    members: record.members,
-    autoReplyAgentId: record.autoReplyAgentId,
-    policy: record.policy,
-    participants: record.participants,
-    projectId: record.orgId,
-    kind: record.kind,
-    issueId: record.issueId ?? null,
-    parentThreadId: record.parentThreadId,
-    forkAt: record.forkAt,
-    inheritedEventCount: 0,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-    lastReadAt: record.lastReadAt,
-    unread: record.unread,
-    pinned: record.pinned,
-    runMode: record.runMode,
-    runProfileId: record.runProfileId,
-    runDirectory: record.runDirectory,
-    workspaceRef: record.workspaceRef ?? null,
-    bindingLocked: record.bindingLocked,
-    activeRun: record.activeRun,
-    lastError: record.lastError ?? null,
-    icon: record.icon ?? null,
-    color: record.color ?? null,
-  };
 }
 
 export function toStudioRecord(record: ThreadPublic): ThreadRecord {
@@ -111,13 +82,9 @@ export function syncThreadEvents(id: string, afterThreadSeq: number): Promise<Th
 
 export function createThreadRecord(body: CreateThreadInput): Promise<ThreadRecord> {
   const orgId = requireOrgId();
-  if (!body.agentId) {
-    throw new ApiError(400, 'agentId is required');
-  }
   const payload: CreateThreadBody = {
-    agentId: body.agentId,
-    ...(body.agentIds?.length ? { agentIds: body.agentIds } : {}),
-    ...(body.participantUserIds?.length ? { participantUserIds: body.participantUserIds } : {}),
+    ...(body.agentId ? { agentId: body.agentId } : {}),
+    ...(body.memberActorIds?.length ? { memberActorIds: body.memberActorIds } : {}),
     ...(body.title ? { title: body.title } : {}),
     ...(body.icon ? { icon: body.icon } : {}),
     ...(body.color ? { color: body.color } : {}),
@@ -133,6 +100,14 @@ export function createThreadRecord(body: CreateThreadInput): Promise<ThreadRecor
   }).then(toStudioRecord);
 }
 
+export function createDirectThread(actorId: string, title?: string): Promise<ThreadRecord> {
+  const orgId = requireOrgId();
+  return apiJson<ThreadPublic>(`${threadsBase(orgId)}/dm`, {
+    method: 'POST',
+    body: JSON.stringify({ actorId, ...(title ? { title } : {}) }),
+  }).then(toStudioRecord);
+}
+
 export interface SendThreadRunOptions {
   id: string;
   text: string;
@@ -143,12 +118,23 @@ export interface SendThreadRunOptions {
   skills?: string[];
   clientEventId?: string;
   workspaceRef?: WorkspaceRef;
+  mentionedActorIds?: string[];
 }
 
 export function sendThreadRun(options: SendThreadRunOptions): Promise<ContractAcceptedRun> {
   const orgId = requireOrgId();
-  const { id, text, quote, effort, mode, skills, clientEventId, attachmentIds, workspaceRef } =
-    options;
+  const {
+    id,
+    text,
+    quote,
+    effort,
+    mode,
+    skills,
+    clientEventId,
+    attachmentIds,
+    workspaceRef,
+    mentionedActorIds,
+  } = options;
   return apiJson<ContractAcceptedRun>(`${threadsBase(orgId)}/${encodeURIComponent(id)}/runs`, {
     method: 'POST',
     body: JSON.stringify({
@@ -160,6 +146,7 @@ export function sendThreadRun(options: SendThreadRunOptions): Promise<ContractAc
       ...(skills?.length ? { skills } : {}),
       ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(workspaceRef ? { workspaceRef } : {}),
+      ...(mentionedActorIds?.length ? { mentionedActorIds } : {}),
     }),
   }).then((accepted) =>
     accepted.status === 'stored'
@@ -295,13 +282,12 @@ export function cancelRun(threadId: string, runId: string): Promise<void> {
   );
 }
 
-export function markThreadRead(id: string): Promise<ThreadRecord> {
+export function markThreadRead(id: string): Promise<ThreadSummary> {
   const orgId = requireOrgId();
-  return apiJson<ThreadRecord>(`${threadsBase(orgId)}/${encodeURIComponent(id)}/read`, {
+  return apiJson<ContractThreadSummary>(`${threadsBase(orgId)}/${encodeURIComponent(id)}/read`, {
     method: 'POST',
-  });
+  }).then(toStudioSummary);
 }
-
 export interface UpdateThreadBindingInput {
   runProfileId?: string | null;
   runDirectory?: string | null;

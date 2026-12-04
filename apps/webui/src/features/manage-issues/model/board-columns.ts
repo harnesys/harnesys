@@ -1,3 +1,4 @@
+import type { AssignAction } from '@harnesys/contracts';
 import type {
   BoardRuleRecord,
   BoardStatus,
@@ -63,8 +64,8 @@ export function rulesForStatus(rules: BoardRuleRecord[], statusKey: string): Boa
     .sort((a, b) => a.position - b.position);
 }
 
-export function ruleAssignActions(rule: BoardRuleRecord) {
-  return rule.actions.filter((action) => action.type === 'assign_agent');
+export function ruleAssignActions(rule: BoardRuleRecord): AssignAction[] {
+  return rule.actions.filter((action): action is AssignAction => action.type === 'assign');
 }
 
 export function issueHasRule(

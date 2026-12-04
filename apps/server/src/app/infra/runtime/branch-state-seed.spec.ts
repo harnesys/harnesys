@@ -25,6 +25,12 @@ class StubLifecycle implements RunLifecycleStore {
   async activeByThread(): Promise<RunRecord | null> {
     return null;
   }
+  async listActiveByAgent(): Promise<RunRecord[]> {
+    return [];
+  }
+  async listActiveByThreads(): Promise<RunRecord[]> {
+    return [];
+  }
   async childrenByParent(): Promise<RunRecord[]> {
     return [];
   }
@@ -106,6 +112,8 @@ function threadRecord(): ThreadRecord {
     orgId: ORG_ID,
     title: 't',
     kind: 'chat',
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy: { version: 1 },
     lastThreadSeq: 0,
@@ -119,7 +127,6 @@ function threadRecord(): ThreadRecord {
     workspaceRef: null,
     createdAt: now,
     updatedAt: now,
-    lastReadAt: now,
   };
 }
 

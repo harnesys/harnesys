@@ -40,7 +40,10 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     return writeExecutorFor(orgId, session);
   }
 
-  async request(orgId: string, input: ApprovalRequestInput): Promise<{ id: string }> {
+  async request(
+    orgId: string,
+    input: ApprovalRequestInput,
+  ): Promise<{ id: string; created: boolean }> {
     return this.transactions.runInTransaction(orgId, async () => {
       const session = await this.provider.openOrg(orgId);
       const executor = this.writeExecutor(orgId, session);
@@ -54,7 +57,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
         .where('status', '<>', 'superseded')
         .executeTakeFirst();
       if (existing !== undefined && existing.status !== 'cancelled') {
-        return { id: existing.id };
+        return { id: existing.id, created: false };
       }
       if (existing !== undefined) {
         await executor
@@ -87,12 +90,13 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
           options: JSON.stringify(input.options),
           context: JSON.stringify(input.context),
           status: 'pending',
+          target_actor_id: input.targetActorId,
           resume_state: 'pending',
           decision_seq: 0,
           created_at: new Date().toISOString(),
         })
         .execute();
-      return { id };
+      return { id, created: true };
     });
   }
 
@@ -117,6 +121,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
         .set({
           status,
           decided_by: input.surface,
+          decided_by_actor_id: input.decidedByActorId,
           decided_at: new Date().toISOString(),
           decision_seq: sql<number>`decision_seq + 1`,
           resume_state: 'decided',
@@ -141,6 +146,9 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     let query = executor.selectFrom('approvals').selectAll().where('org_id', '=', orgId);
     if (filter.status !== undefined) {
       query = query.where('status', '=', filter.status);
+    }
+    if (filter.statuses !== undefined && filter.statuses.length > 0) {
+      query = query.where('status', 'in', filter.statuses);
     }
     if (filter.before !== undefined) {
       const before = filter.before;
@@ -190,6 +198,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
         .set({
           status: 'cancelled',
           decided_by: 'system',
+          decided_by_actor_id: null,
           decided_at: new Date().toISOString(),
           decision_seq: sql<number>`decision_seq + 1`,
         })
@@ -255,6 +264,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
         .set({
           status: 'cancelled',
           decided_by: 'system',
+          decided_by_actor_id: null,
           decided_at: new Date().toISOString(),
           decision_seq: sql<number>`decision_seq + 1`,
           resume_state: 'applied',

@@ -1,95 +1,143 @@
+import type { InboxItemKind, InboxStatus } from '@harnesys/contracts';
 import { useState } from 'react';
-import type { InboxApprovalRecord } from '@/entities/approval';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/empty';
-import { Skeleton } from '@/shared/ui/skeleton';
+import { useSearchParams } from 'react-router';
+import { useOrgId } from '@/shared/config/location';
+import { Button } from '@/shared/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
-import { useInbox } from '../model/use-inbox';
-import { InboxCard } from './inbox-card';
-import { NotificationsList } from './notifications-list';
+import { useInboxUnread, useMarkAllInboxRead } from '../model/use-inbox-items';
+import { ApprovalsPanel } from './approvals-panel';
+import { InboxList } from './inbox-list';
+
+type InboxTab = 'all' | 'assignments' | 'mentions' | 'approvals' | 'escalations';
+
+const TAB_KINDS: Record<Exclude<InboxTab, 'approvals'>, InboxItemKind | undefined> = {
+  all: undefined,
+  assignments: 'assignment',
+  mentions: 'mention',
+  escalations: 'escalation',
+};
+
+function parseInboxTab(value: string | null): InboxTab {
+  if (
+    value === 'assignments' ||
+    value === 'mentions' ||
+    value === 'approvals' ||
+    value === 'escalations'
+  ) {
+    return value;
+  }
+  return 'all';
+}
 
 export function InboxBoard() {
-  const [tab, setTab] = useState<'pending' | 'history' | 'notifications'>('pending');
-  const pending = useInbox('pending');
-  const all = useInbox();
-  const decided = (all.data?.items ?? [])
-    .filter((item) => item.status !== 'pending')
-    .sort((a, b) => (b.decidedAt ?? b.createdAt).localeCompare(a.decidedAt ?? a.createdAt));
+  const orgId = useOrgId() ?? '';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = parseInboxTab(searchParams.get('tab'));
+  const selectedApprovalId = searchParams.get('approval');
+  const [status, setStatus] = useState<InboxStatus>('unread');
+  const unread = useInboxUnread(orgId);
+  const selectTab = (value: string) => {
+    const nextTab = parseInboxTab(value);
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', nextTab);
+    if (nextTab !== 'approvals') {
+      next.delete('approval');
+    }
+    setSearchParams(next, { replace: true });
+  };
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(value) => {
-        setTab(value as 'pending' | 'history' | 'notifications');
-      }}
-    >
+    <Tabs value={tab} onValueChange={selectTab}>
       <TabsList className="h-8 w-full">
-        <TabsTrigger value="pending" className="flex-1" data-testid="inbox-tab-pending">
-          Pending{pending.data ? ` (${pending.data.items.length})` : ''}
+        <TabsTrigger value="all" className="flex-1" data-testid="inbox-tab-all">
+          All{unread.data ? ` (${unread.data.unread})` : ''}
         </TabsTrigger>
-        <TabsTrigger value="history" className="flex-1" data-testid="inbox-tab-history">
-          History{all.data ? ` (${decided.length})` : ''}
+        <TabsTrigger value="assignments" className="flex-1" data-testid="inbox-tab-assignments">
+          Assignments
         </TabsTrigger>
-        <TabsTrigger value="notifications" className="flex-1" data-testid="inbox-tab-notifications">
-          Notifications
+        <TabsTrigger value="mentions" className="flex-1" data-testid="inbox-tab-mentions">
+          Mentions
+        </TabsTrigger>
+        <TabsTrigger value="approvals" className="flex-1" data-testid="inbox-tab-approvals">
+          Approvals
+        </TabsTrigger>
+        <TabsTrigger value="escalations" className="flex-1" data-testid="inbox-tab-escalations">
+          Escalations
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="pending" className="mt-4">
-        <ApprovalList
-          items={pending.data?.items ?? []}
-          loading={pending.isPending}
-          emptyTitle="No pending approvals"
-          emptyDescription="When an agent parks on a gate, its approval request lands here."
-        />
+      <TabsContent value="all" className="mt-4">
+        <InboxListPanel tab="all" status={status} onStatusChange={setStatus} />
       </TabsContent>
-      <TabsContent value="history" className="mt-4">
-        <ApprovalList
-          items={decided}
-          loading={all.isPending}
-          emptyTitle="No decisions yet"
-          emptyDescription="Approved and denied requests are kept here."
-        />
+      <TabsContent value="assignments" className="mt-4">
+        <InboxListPanel tab="assignments" status={status} onStatusChange={setStatus} />
       </TabsContent>
-      <TabsContent value="notifications" className="mt-4">
-        <NotificationsList />
+      <TabsContent value="mentions" className="mt-4">
+        <InboxListPanel tab="mentions" status={status} onStatusChange={setStatus} />
+      </TabsContent>
+      <TabsContent value="approvals" className="mt-4">
+        <ApprovalsPanel selectedApprovalId={selectedApprovalId} />
+      </TabsContent>
+      <TabsContent value="escalations" className="mt-4">
+        <InboxListPanel tab="escalations" status={status} onStatusChange={setStatus} />
       </TabsContent>
     </Tabs>
   );
 }
 
-function ApprovalList({
-  items,
-  loading,
-  emptyTitle,
-  emptyDescription,
+function InboxListPanel({
+  tab,
+  status,
+  onStatusChange,
 }: {
-  items: InboxApprovalRecord[];
-  loading: boolean;
-  emptyTitle: string;
-  emptyDescription: string;
+  tab: Exclude<InboxTab, 'approvals'>;
+  status: InboxStatus;
+  onStatusChange: (status: InboxStatus) => void;
 }) {
-  if (loading) {
-    return (
-      <div className="flex flex-col gap-3" data-testid="inbox-loading">
-        {[0, 1, 2].map((index) => (
-          <Skeleton key={index} className="h-28 rounded-lg" />
-        ))}
-      </div>
-    );
-  }
-  if (items.length === 0) {
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>{emptyTitle}</EmptyTitle>
-          <EmptyDescription>{emptyDescription}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
-  }
+  const markAll = useMarkAllInboxRead();
   return (
     <div className="flex flex-col gap-3">
-      {items.map((item) => (
-        <InboxCard key={item.id} approval={item} />
-      ))}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1 rounded-lg bg-muted p-0.5">
+          <Button
+            variant={status === 'unread' ? 'secondary' : 'ghost'}
+            size="sm"
+            className="h-7"
+            aria-pressed={status === 'unread'}
+            onClick={() => {
+              onStatusChange('unread');
+            }}
+            data-testid="inbox-status-unread"
+          >
+            Unread
+          </Button>
+          <Button
+            variant={status === 'history' ? 'secondary' : 'ghost'}
+            size="sm"
+            className="h-7"
+            aria-pressed={status === 'history'}
+            onClick={() => {
+              onStatusChange('history');
+            }}
+            data-testid="inbox-status-history"
+          >
+            History
+          </Button>
+        </div>
+        {status === 'unread' ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 text-muted-foreground"
+            disabled={markAll.isPending}
+            onClick={() => {
+              markAll.mutate();
+            }}
+            data-testid="inbox-mark-all-read"
+          >
+            Mark all read
+          </Button>
+        ) : null}
+      </div>
+      <InboxList kind={TAB_KINDS[tab]} status={status} />
     </div>
   );
 }

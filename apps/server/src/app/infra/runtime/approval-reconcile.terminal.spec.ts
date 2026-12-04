@@ -50,7 +50,6 @@ async function seedCompletedRun(orgId: string, runId: string, threadId: string):
       title: 'Thread',
       created_at: now,
       updated_at: now,
-      last_read_at: now,
     })
     .execute();
   await session.kysely
@@ -84,6 +83,7 @@ test('terminal-run cleanup pages through more than 50 pending approvals', async 
       question: 'allow?',
       options: ['approve', 'deny'],
       context: { source: 'permission' },
+      targetActorId: null,
     });
   }
   const reconcile = createApprovalReconcile({

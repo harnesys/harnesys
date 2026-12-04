@@ -15,6 +15,7 @@ import type {
 } from 'harnesys';
 import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
 import {
   EventClaimPort,
   type EventClaimRecord,
@@ -45,6 +46,7 @@ import type {
   ThreadRecord,
 } from '../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { StubApprovalAuthority } from '../approvals/approval-authority.fakes.ts';
 import {
   MemoryApprovalEvents,
   MemoryApprovalStore,
@@ -55,6 +57,7 @@ import {
 } from '../approvals/approval-fakes.ts';
 import { makeRunRecord, makeThread, RUN_ID, THREAD_ID } from './respond-run.use-case.fixtures.ts';
 import { RespondRunUseCase } from './respond-run.use-case.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 
 export {
   APPROVAL_ID,
@@ -74,6 +77,12 @@ class StubLifecycle implements RunLifecycleStore {
   }
   activeByThread(): Promise<RunRecord | null> {
     return Promise.resolve(null);
+  }
+  listActiveByAgent(): Promise<RunRecord[]> {
+    return Promise.resolve([]);
+  }
+  listActiveByThreads(): Promise<RunRecord[]> {
+    return Promise.resolve([]);
   }
   childrenByParent(): Promise<RunRecord[]> {
     return Promise.resolve([]);
@@ -123,6 +132,14 @@ class StubThreads extends ThreadRepositoryPort {
   async findById(_orgId: string, id: string): Promise<ThreadRecord | undefined> {
     return id === THREAD_ID ? makeThread() : undefined;
   }
+  async findByDmKey(): Promise<ThreadRecord | undefined> {
+    return undefined;
+  }
+
+  async findLatestChatWithAgent(): Promise<ThreadRecord | undefined> {
+    return undefined;
+  }
+
   async listByOrg(): Promise<ThreadRecord[]> {
     return [];
   }
@@ -136,9 +153,6 @@ class StubThreads extends ThreadRepositoryPort {
     throw new Error('not used');
   }
   async patch(_orgId: string, _id: string, _patch: ThreadPatch): Promise<ThreadRecord> {
-    throw new Error('not used');
-  }
-  async markRead(): Promise<ThreadRecord> {
     throw new Error('not used');
   }
   async updateTitle(): Promise<ThreadRecord> {
@@ -161,8 +175,9 @@ class StubThreads extends ThreadRepositoryPort {
   async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
     return (await this.threadIdsWithRuns()).has(threadId);
   }
-}
 
+  async lockForDeletion(): Promise<void> {}
+}
 export class StubExecutor extends LocalExecutorPort {
   readonly sessionCalls: { threadId: string; agentId: string }[] = [];
   async lifecycle(): Promise<RunLifecycleStore> {
@@ -314,6 +329,7 @@ export function buildUseCase(
   events: MemoryApprovalEvents,
   executor: StubExecutor = new StubExecutor(),
   rules: MemoryPermissionRules = new MemoryPermissionRules(),
+  authority: ApprovalAuthorityPort = new StubApprovalAuthority(),
 ) {
   return new RespondRunUseCase(
     new StubThreads(),
@@ -324,9 +340,11 @@ export function buildUseCase(
     new StubModes(),
     store,
     events,
+    authority,
     rules,
     new StubFileRules(),
     new StubMachineConfig(),
     new StubSourceLocation(),
+    Object.create(ThreadAccessService.prototype) as ThreadAccessService,
   );
 }

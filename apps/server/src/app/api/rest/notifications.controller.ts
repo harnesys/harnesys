@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { ListNotificationsUseCase } from '../../application/notifications/list-notifications.use-case.ts';
 import { MarkNotificationReadUseCase } from '../../application/notifications/mark-notification-read.use-case.ts';
 import { NotificationChannelCatalogPort } from '../../domain/addons/ports/notification-channel-catalog.port.ts';
+import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 
 const NotificationListQuerySchema = z.object({
@@ -15,7 +16,7 @@ const NotificationListQuerySchema = z.object({
 });
 type NotificationListQuery = z.infer<typeof NotificationListQuerySchema>;
 
-@UseGuards(OrgAccessGuard)
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/notifications')
 export class NotificationsController {
   constructor(
@@ -47,7 +48,7 @@ export class NotificationsController {
   }
 }
 
-@UseGuards(OrgAccessGuard)
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/notification-channels')
 export class NotificationChannelsController {
   constructor(private readonly channelCatalog: NotificationChannelCatalogPort) {}

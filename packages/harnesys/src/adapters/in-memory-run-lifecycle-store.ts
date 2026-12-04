@@ -126,6 +126,19 @@ export class InMemoryRunLifecycleStore implements RunLifecycleStore {
     }
     return Promise.resolve(latest ? { ...latest } : null);
   }
+  listActiveByAgent(agentId: string): Promise<RunRecord[]> {
+    const active = [...this.runs.values()].filter(
+      (record) => record.agentId === agentId && RUN_NON_TERMINAL.includes(record.status),
+    );
+    return Promise.resolve(active.map((record) => ({ ...record })));
+  }
+  listActiveByThreads(threadIds: readonly string[]): Promise<RunRecord[]> {
+    const ids = new Set(threadIds);
+    const active = [...this.runs.values()].filter(
+      (record) => ids.has(record.threadId) && RUN_NON_TERMINAL.includes(record.status),
+    );
+    return Promise.resolve(active.map((record) => ({ ...record })));
+  }
   childrenByParent(parentRunId: string): Promise<RunRecord[]> {
     const all = [...this.runs.values()].filter((record) => record.parentRunId === parentRunId);
     return Promise.resolve(all.map((record) => ({ ...record })));

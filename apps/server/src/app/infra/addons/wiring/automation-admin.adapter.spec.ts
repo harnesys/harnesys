@@ -24,7 +24,13 @@ import {
 } from '../../../application/addons/triggers/manage-instance.fakes.ts';
 import { ManageTriggerInstanceUseCase } from '../../../application/addons/triggers/manage-instance.use-case.ts';
 import { TestTriggerScriptUseCase } from '../../../application/addons/triggers/test-trigger-script.use-case.ts';
-import { FakeThreadAgents, FakeThreads } from '../../../application/threads/thread.fakes.ts';
+import { notificationTargetHarness } from '../../../application/notifications/notification-target.fixture.ts';
+import { FakeThreads } from '../../../application/threads/thread.fakes.ts';
+import {
+  addAgentMember,
+  MemoryActorStore,
+  MemoryThreadMembers,
+} from '../../../application/threads/thread-member.fakes.ts';
 import { BindingRepositoryPort } from '../../../domain/addons/ports/binding-repository.port.ts';
 import type { OrgAddonRow } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgMachineStore } from '../../../domain/machine/org-machine-store.port.ts';
@@ -44,9 +50,7 @@ const WEBHOOK_ADDON = 'harnesys.webhook';
 const WEBHOOK_KIND = 'webhook.http';
 const CRON_ADDON = 'harnesys.scheduler';
 const CRON_KIND = 'scheduler.cron';
-
 let open: { db: Kysely<OrgDB>; sqlite: Database } | null = null;
-
 afterEach(async () => {
   if (open !== null) {
     await open.db.destroy();
@@ -54,17 +58,14 @@ afterEach(async () => {
     open = null;
   }
 });
-
 function openDb(): { db: Kysely<OrgDB>; sqlite: Database } {
   const sqlite = new Database(':memory:');
   ensureAddonsPlatformSchema((sql) => sqlite.exec(sql));
   open = { db: createBunSqliteKysely<OrgDB>(sqlite), sqlite };
   return open;
 }
-
 class MemoryProvider extends PersistenceProvider {
   readonly dialect = 'sqlite';
-
   constructor(private readonly db: Kysely<OrgDB>) {
     super();
   }
@@ -131,7 +132,8 @@ function buildHarness() {
   const catalog = new InMemoryCatalog();
   const calls = new NoopCalls();
   const threads = new FakeThreads();
-  const threadAgents = new FakeThreadAgents();
+  const threadMembers = new MemoryThreadMembers();
+  const actors = new MemoryActorStore();
 
   void orgAddons.upsert(addonRow(WEBHOOK_ADDON, '2.2.2'));
   void orgAddons.upsert(addonRow(CRON_ADDON, '1.6.0'));
@@ -199,10 +201,9 @@ function buildHarness() {
       runDirectory: null,
       createdAt: '2026-12-02T00:00:00.000Z',
       updatedAt: '2026-12-02T00:00:00.000Z',
-      lastReadAt: '2026-12-02T00:00:00.000Z',
     }),
   );
-  void threadAgents.ensure(ORG, THREAD_ID, AGENT_ID);
+  addAgentMember(threadMembers, actors, ORG, THREAD_ID, AGENT_ID);
 
   const scriptRuns = new FakeScriptRuns();
   const manage = new ManageTriggerInstanceUseCase(
@@ -213,11 +214,13 @@ function buildHarness() {
     calls,
     new FakeAudit(),
     threads,
-    threadAgents,
+    threadMembers,
+    actors,
     new FakeAutomationEvents(),
     new FakeTriggerWorkspace(),
     scriptRuns,
     new FakeChannelCatalog(),
+    notificationTargetHarness().resolver,
     new NullLogger(),
   );
   const automations = new AutomationAdminAdapter(
@@ -321,7 +324,6 @@ describe('automation trigger instance ids', () => {
       enabled: true,
     });
     expect((await repo.find(ORG, webhookId))?.enabled).toBe(true);
-
     const cron = (await runTool(tools, 'automation_create', {
       addonId: CRON_ADDON,
       kind: CRON_KIND,

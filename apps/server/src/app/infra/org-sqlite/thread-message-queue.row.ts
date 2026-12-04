@@ -1,21 +1,8 @@
 import type { MessageQuote } from '@harnesys/contracts';
 import type { Attachment } from 'harnesys';
+import type { QueuedThreadMessage } from '../../domain/thread/thread-message-queue.ts';
 
-export interface QueuedThreadMessage {
-  itemId: string;
-  threadId: string;
-  threadSeq: number | null;
-  targetAgentId: string | null;
-  targetRunId: string | null;
-  text: string;
-  attachments: Attachment[] | null;
-  origin: string | null;
-  clientEventId: string | null;
-  mode: string | null;
-  quote: MessageQuote | null;
-  queuedAt: string;
-  deliveredAt: string | null;
-}
+export type { QueuedThreadMessage } from '../../domain/thread/thread-message-queue.ts';
 
 export interface QueueJoinRow {
   item_id: string;
@@ -29,6 +16,7 @@ export interface QueueJoinRow {
   client_event_id: string | null;
   mode: string | null;
   quote: string | null;
+  mentioned_actor_ids: string | null;
   queued_at: string;
   delivered_at: string | null;
   event_metadata: string | null;
@@ -50,6 +38,7 @@ export function mapQueueRow(row: QueueJoinRow): QueuedThreadMessage {
       row.client_event_id ?? (typeof meta.clientEventId === 'string' ? meta.clientEventId : null),
     mode: row.mode ?? (typeof meta.mode === 'string' ? meta.mode : null),
     quote: parseQuote(row.quote) ?? parseQuote(meta.quote),
+    mentionedActorIds: parseMentionIds(row.mentioned_actor_ids ?? meta.mentionedActorIds),
     queuedAt: row.queued_at,
     deliveredAt: row.delivered_at ?? null,
   };
@@ -88,6 +77,23 @@ function parseMetadata(raw: string | null): Record<string, unknown> {
       : {};
   } catch {
     return {};
+  }
+}
+
+function parseMentionIds(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.filter((item): item is string => typeof item === 'string');
+  }
+  if (typeof raw !== 'string') {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
   }
 }
 

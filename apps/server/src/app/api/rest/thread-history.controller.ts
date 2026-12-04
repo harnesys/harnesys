@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query } from '@harnesys/brix';
+import { Controller, Get, Param, Query, UseGuards } from '@harnesys/brix';
 import type {
   ThreadArtifactsResponse,
   ThreadHistoryPage,
@@ -12,8 +12,11 @@ import { GetThreadHistoryUseCase } from '../../application/threads/get-thread-hi
 import { GetThreadSummaryUseCase } from '../../application/threads/get-thread-summary.use-case.ts';
 import { ListRunArtifactsUseCase } from '../../application/threads/list-run-artifacts.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { DeskReadGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/threads')
 export class ThreadHistoryController {
   constructor(
@@ -39,6 +42,7 @@ export class ThreadHistoryController {
       ...(query.aroundThreadSeq === undefined ? {} : { aroundThreadSeq: query.aroundThreadSeq }),
       ...(query.limitRuns === undefined ? {} : { limitRuns: query.limitRuns }),
       ...(principal.kind === 'user' ? { userId: principal.userId } : {}),
+      principal,
     });
   }
 
@@ -52,6 +56,7 @@ export class ThreadHistoryController {
       orgId,
       threadId,
       ...(principal.kind === 'user' ? { userId: principal.userId } : {}),
+      principal,
     });
   }
 
@@ -60,15 +65,17 @@ export class ThreadHistoryController {
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('runId') runId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<ThreadSubtreeResponse> {
-    return this.getRunSubtree.execute({ orgId, threadId, runId });
+    return this.getRunSubtree.execute({ orgId, threadId, runId, principal });
   }
 
   @Get(':threadId/artifacts')
   artifacts(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<ThreadArtifactsResponse> {
-    return this.listRunArtifacts.execute({ orgId, threadId });
+    return this.listRunArtifacts.execute({ orgId, threadId, principal });
   }
 }

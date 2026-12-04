@@ -1,10 +1,12 @@
 import type {
-  AgentCatalogCreateInput,
   AutomationAdminPort,
   CapabilityScope,
+  DirectoryPort,
   HostEngineEntry,
+  InboxToolPort,
   IssueTrackerPort,
   McpManagePort,
+  OrgAdminPort,
   PackRegistration,
   ProcessJobRegistry,
   RunEventStore,
@@ -13,8 +15,8 @@ import type {
 import { createProcessJobRegistry } from 'harnesys';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import { dashboardsToolsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
-import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import { DeskEventsPort } from '../../../domain/desk/desk-events.port.ts';
@@ -27,6 +29,7 @@ import { MachineConfigPort } from '../../../domain/machine/machine-config.port.t
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
 import type { ModelQuotaFactoryPort } from '../../../domain/model-quota/model-quota-factory.port.ts';
 import { PermissionRuleStorePort } from '../../../domain/permissions/permission-rule-store.port.ts';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { PlanEventsPort } from '../../../domain/plan/plan-events.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { isHostWired, orgPackNames } from '../../../domain/runtime/org-pack-list.ts';
@@ -36,7 +39,7 @@ import { SourceLocationPort } from '../../../domain/source/source-location.port.
 import { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import { TerminalSessionsPort } from '../../../domain/terminal/terminal-session.port.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
-import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import type { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import { requireHostToolScope } from '../host-tool-scope.ts';
@@ -44,6 +47,14 @@ import { ModelCatalog } from '../model-catalog.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import type { BrowserLoginRuntimeDeps, OrgRuntimeDeps } from '../org-runtime.types.ts';
 import { agentCatalogCreate } from './agent-catalog-create.ts';
+import {
+  AgentDeletionUnavailableError,
+  agentDeletionService,
+} from './agent-deletion-tools.holder.ts';
+import type {
+  OrgAgentsCatalogLocalWrites,
+  OrgAgentsCatalogWrites,
+} from './org-agents-catalog.port.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 import type { OrgIssueDeps } from './org-issue.port.ts';
 import type { OrgKnowledgeDeps } from './org-knowledge.port.ts';
@@ -65,7 +76,9 @@ export interface WireOrgPacksDeps {
   profiles?: ExecutionProfilePort;
   secrets?: SecretStorePort;
   threads?: ThreadRepositoryPort;
-  threadAgents?: ThreadAgentRepositoryPort;
+  threadMembers?: ThreadMemberRepositoryPort;
+  actors?: ActorDirectoryPort;
+  transactions?: OrgTransactionPort;
   executor?: LocalExecutorPort;
   events?: RunEventStore;
   deskEvents?: DeskEventsPort;
@@ -73,6 +86,9 @@ export interface WireOrgPacksDeps {
   automations?: AutomationAdminPort;
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
+  directory?: DirectoryPort;
+  orgAdmin?: OrgAdminPort;
+  inbox?: InboxToolPort;
   signals?: SignalToolsDeps;
   manager?: OrgManagerDeps;
   knowledge?: OrgKnowledgeDeps;
@@ -91,7 +107,7 @@ export interface WireOrgPacksDeps {
   mcpManage?: McpManagePort;
   modes?: ModePresetRegistryPort;
   sourcesPack?: OrgSourcesDeps;
-  createAgent?: (input: AgentCatalogCreateInput, scope: CapabilityScope) => Promise<AgentRecord>;
+  writes: OrgAgentsCatalogWrites;
   plugins?: OrgPluginRuntimeSource;
   baseRegistry?: () => Map<string, ToolDefinition>;
   engineSnapshot?: HostEngineEntry[];
@@ -104,12 +120,16 @@ export interface WireOrgPacksDeps {
 export interface WireOrgPackFilter {
   persistence?: PersistenceProvider;
   threads?: ThreadRepositoryPort;
-  threadAgents?: ThreadAgentRepositoryPort;
+  threadMembers?: ThreadMemberRepositoryPort;
+  actors?: ActorDirectoryPort;
   automations?: AutomationAdminPort;
   lsp?: LspPort;
   deskEvents?: DeskEventsPort;
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
+  directory?: DirectoryPort;
+  orgAdmin?: OrgAdminPort;
+  inbox?: InboxToolPort;
   signals?: SignalToolsDeps;
   manager?: OrgManagerDeps;
   knowledge?: OrgKnowledgeDeps;
@@ -126,6 +146,30 @@ export interface WiredOrgPacks {
   jobs: ProcessJobRegistry;
 }
 
+export const PLACED_AGENT_WRITES_UNAVAILABLE_REASON =
+  'agent writes are unavailable on a placed/fleet runtime (read-only snapshot); run this on the host runtime or use the project UI';
+
+export function hostAgentWrites(deps: OrgRuntimeDeps): OrgAgentsCatalogLocalWrites {
+  return {
+    kind: 'local',
+    createAgent: agentCatalogCreate({
+      orgId: deps.orgId,
+      agents: deps.agents,
+      providers: deps.providers,
+      models: deps.models,
+    }),
+    deleteAgent: async (orgId, agentId) => {
+      const deletion = agentDeletionService();
+      if (deletion === undefined) {
+        throw new AgentDeletionUnavailableError();
+      }
+      await deletion.delete({ orgId, agentId, activeRuns: 'refuse' });
+    },
+    actors: deps.actors,
+    transactions: deps.transactions,
+  };
+}
+
 export function orgPackInputs(
   deps: OrgRuntimeDeps,
   engineSnapshot?: HostEngineEntry[],
@@ -140,7 +184,9 @@ export function orgPackInputs(
     persistence: deps.persistence,
     agents: deps.agents,
     threads: deps.threads,
-    threadAgents: deps.threadAgents,
+    threadMembers: deps.threadMembers,
+    actors: deps.actors,
+    transactions: deps.transactions,
     ...(events !== undefined ? { events } : {}),
     providers: deps.providers,
     models: deps.models,
@@ -151,12 +197,7 @@ export function orgPackInputs(
     machineConfig: deps.machineConfig,
     planEvents: deps.planEvents,
     ...optionalInputs(deps),
-    createAgent: agentCatalogCreate({
-      orgId: deps.orgId,
-      agents: deps.agents,
-      providers: deps.providers,
-      models: deps.models,
-    }),
+    writes: hostAgentWrites(deps),
     plugins: deps.plugins,
     orgSettings: deps.orgSettings,
     mcpManage: deps.mcpManage,
@@ -185,6 +226,9 @@ function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
     ...(deps.secrets ? { secrets: deps.secrets } : {}),
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
     ...(deps.issues ? { issues: deps.issues } : {}),
+    directory: deps.directory,
+    orgAdmin: deps.orgAdmin,
+    inbox: deps.inbox,
     ...(deps.manager ? { manager: deps.manager } : {}),
     ...(deps.skills ? { skills: deps.skills } : {}),
     ...(deps.sourcesPack ? { sourcesPack: deps.sourcesPack } : {}),
@@ -205,19 +249,12 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
   });
   const liveScope = (): CapabilityScope => requireHostToolScope();
 
-  const createAgent =
-    deps.createAgent ??
-    ((input: AgentCatalogCreateInput, scope: CapabilityScope) =>
-      Promise.reject(
-        new Error(`agents_create unavailable for ${input.name} in org ${scope.orgId}`),
-      ));
-
   const agentsPort = new OrgAgentsCatalogPort({
     orgId: deps.orgId,
     agents: deps.agents,
     providers: deps.providers,
     models: deps.models,
-    createAgent,
+    writes: deps.writes,
     ...(deps.plugins !== undefined ? { plugins: deps.plugins } : {}),
     ...(deps.modes !== undefined ? { modes: deps.modes } : {}),
     ...(deps.profiles !== undefined ? { profiles: deps.profiles } : {}),

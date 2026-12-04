@@ -1,7 +1,13 @@
-import type { BoardRule, IssueFireOutcome, IssueFireTrailEntry } from '@harnesys/contracts';
+import type {
+  BoardRule,
+  IssueFireOutcome,
+  IssueFireTrailEntry,
+  IssueNudgeOutcome,
+} from '@harnesys/contracts';
 import type { BoardStatus } from '@harnesys/studio-shared';
 import { RotateCcwIcon } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
+import { useIssueStore } from '@/entities/issue';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { nudgeIssueRecord } from '@/shared/api';
 import { formatFullDate } from '@/shared/lib/format-clock';
@@ -92,17 +98,39 @@ function FireRetryButton({ orgId, issueId }: { orgId: string; issueId: string })
       type="button"
       className="inline-flex w-fit items-center gap-1 rounded-md border border-destructive/35 px-2 py-0.5 text-[11px] text-destructive transition-colors hover:bg-destructive/10"
       onClick={() => {
-        void nudgeIssueRecord(orgId, issueId).catch((error: unknown) => {
-          toast.add({
-            title: 'Re-run failed',
-            description: error instanceof Error ? error.message : 'Retry failed',
-            type: 'error',
-          });
-        });
+        void runNudge(orgId, issueId);
       }}
     >
       <RotateCcwIcon className="size-3" />
       Re-run
     </button>
   );
+}
+
+async function runNudge(orgId: string, issueId: string): Promise<void> {
+  try {
+    const result = await nudgeIssueRecord(orgId, issueId);
+    useIssueStore.getState().upsert(result.issue);
+    toast.add({
+      title: nudgeTitle(result.outcome),
+      ...(result.message ? { description: result.message } : {}),
+      type: result.outcome === 'failed' ? 'error' : 'info',
+    });
+  } catch (error) {
+    toast.add({
+      title: 'Nudge failed',
+      description: error instanceof Error ? error.message : 'Retry failed',
+      type: 'error',
+    });
+  }
+}
+
+function nudgeTitle(outcome: IssueNudgeOutcome): string {
+  if (outcome === 'fired') {
+    return 'Agent re-run started';
+  }
+  if (outcome === 'failed') {
+    return 'Nudge failed';
+  }
+  return 'Nudge deferred';
 }

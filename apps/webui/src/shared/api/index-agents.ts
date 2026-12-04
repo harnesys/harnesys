@@ -1,4 +1,16 @@
 export {
+  type ActorKind,
+  type ActorPublic,
+  type ActorStatus,
+  fetchMyActor,
+  fetchOrgActors,
+  type ListActorsInput,
+  myActorQuery,
+  myActorQueryKey,
+  orgActorsQuery,
+  orgActorsQueryKey,
+} from './actors';
+export {
   type AgentCapabilitiesView,
   agentCapabilitiesQuery,
   agentCapabilitiesQueryKey,
@@ -33,13 +45,27 @@ export {
   updateAgentRecord,
 } from './agents';
 export {
+  type AddDepartmentMemberBody,
+  addDepartmentMemberInOrg,
   type CreateDepartmentBody,
   createDepartmentInOrg,
+  type DepartmentChainMode,
+  type DepartmentChainResponse,
+  type DepartmentMemberPublic,
   type DepartmentPublic,
   deleteDepartmentInOrg,
+  departmentChainQuery,
+  departmentChainQueryKey,
+  departmentChainsQueryKey,
+  fetchDepartmentChain,
   fetchOrgDepartments,
+  orgDepartmentsQuery,
+  orgDepartmentsQueryKey,
+  removeDepartmentMemberInOrg,
   type UpdateDepartmentBody,
+  type UpdateDepartmentMemberBody,
   updateDepartmentInOrg,
+  updateDepartmentMemberInOrg,
 } from './departments';
 export {
   createModePreset,

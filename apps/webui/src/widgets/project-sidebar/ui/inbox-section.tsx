@@ -41,8 +41,10 @@ export function InboxSection({
     );
   }
   const agentName = (thread: Thread): string => {
-    const agent: Agent | undefined = agents.find((item) => item.id === thread.agentId);
-    return agent?.name ?? thread.agentId;
+    const agent: Agent | undefined = thread.agentId
+      ? agents.find((item) => item.id === thread.agentId)
+      : undefined;
+    return agent?.name ?? thread.title;
   };
   return (
     <div className="flex flex-col gap-0.5 pb-1">

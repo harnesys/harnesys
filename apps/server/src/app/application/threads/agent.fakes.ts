@@ -55,6 +55,7 @@ export function memoryAgent(
     level: 'delegate',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     sharedSourceIds: [],

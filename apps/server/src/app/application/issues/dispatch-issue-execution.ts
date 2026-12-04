@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { IssueDispatchPreview } from '@harnesys/contracts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import {
@@ -8,6 +9,7 @@ import {
 import type { IssueFireReason, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import {
   decideIssueReservation,
   isOwnIssueExecutionTransition,
@@ -60,11 +62,40 @@ export interface DispatchIssueExecutionInput {
 export type DispatchIssueExecutionResult =
   | { kind: 'blocked'; notification: string }
   | { kind: 'idempotent' }
-  | { kind: 'dispatched'; runId: string | null; outcome: string };
+  | { kind: 'dispatched'; runId: string | null; outcome: string; error?: string };
 
-export async function dispatchIssueExecution(
-  input: DispatchIssueExecutionInput,
-): Promise<DispatchIssueExecutionResult> {
+export interface EvaluateIssueDispatchInput {
+  orgId: string;
+  issue: IssueRecord;
+  statusKey: string;
+  agentId: string;
+  actorAgentId?: string | null;
+  executions: IssueExecutionPort;
+  sources: SourceRegistryPort;
+  materializations: SourceMaterializationPort;
+  worktrees: RepositoryWorktreePort;
+  machineConfig: MachineConfigPort;
+  layout: HostFsLayoutPort;
+  driver: SourceDriverPort;
+  contentProxy?: FleetContentProxyPort;
+}
+
+export type IssueDispatchEvaluation =
+  | { kind: 'blocked'; notification: string }
+  | { kind: 'idempotent' }
+  | { kind: 'active'; execution: IssueExecution }
+  | { kind: 'handoff-blocked'; reason: string }
+  | {
+      kind: 'ready';
+      correlationId: string;
+      workspace: IssueWorkspaceResolution;
+      observation: IssueWorktreeBinding | null;
+      releaseExecution: IssueExecution | null;
+    };
+
+export async function evaluateIssueDispatch(
+  input: EvaluateIssueDispatchInput,
+): Promise<IssueDispatchEvaluation> {
   const correlationId = issueExecutionCorrelationId(input.issue.id, input.statusKey, input.agentId);
   const workspace = await resolveIssueWorkspace({
     orgId: input.orgId,
@@ -77,84 +108,12 @@ export async function dispatchIssueExecution(
     driver: input.driver,
   });
   if (workspace.plan === 'blocked') {
-    const notification = blockedWorktreeNotificationText(workspace.branch ?? '');
-    input.events.emit(input.orgId, {
-      type: 'rule-notification',
-      boardId: input.board.id,
-      issueId: input.issue.id,
-      text: notification,
-    });
-    return { kind: 'blocked', notification };
+    return {
+      kind: 'blocked',
+      notification: blockedWorktreeNotificationText(workspace.branch ?? ''),
+    };
   }
   const observation = await resolveObservation(input, workspace);
-  if ((await reserveDecision(input, correlationId, observation)) === 'idempotent') {
-    return { kind: 'idempotent' };
-  }
-  if (workspace.plan === 'checkout') {
-    await emitCheckoutWarning(input, workspace);
-  }
-
-  const now = new Date().toISOString();
-  const reservationId = randomUUID();
-  const reserved = await input.executions.reserve({
-    id: reservationId,
-    orgId: input.orgId,
-    issueId: input.issue.id,
-    agentId: input.agentId,
-    correlationId,
-    requestedStatus: input.statusKey,
-    ruleId: input.ruleId ?? null,
-    profileId: input.profileId ?? null,
-    worktreeId: observation?.worktreeId ?? null,
-    createdAt: now,
-    updatedAt: now,
-  });
-  if (reserved.id !== reservationId) {
-    return { kind: 'idempotent' };
-  }
-  await input.onReserved?.();
-  try {
-    return await fireReservedExecution({
-      input,
-      reservedId: reserved.id,
-      binding: observation,
-      sourceId: workspace.sourceId,
-      workspaceSubpath: input.issue.workspaceSubpath,
-      branch: workspace.plan === 'checkout' ? workspace.branch : null,
-      correlationId,
-    });
-  } catch (error) {
-    await input.executions.release(input.orgId, reserved.id, new Date().toISOString());
-    throw error;
-  }
-}
-
-async function resolveObservation(
-  input: DispatchIssueExecutionInput,
-  workspace: IssueWorkspaceResolution,
-): Promise<IssueWorktreeBinding | null> {
-  if (workspace.worktree === null) {
-    return null;
-  }
-  return observeWorktreeBinding(
-    {
-      orgId: input.orgId,
-      machineConfig: input.machineConfig,
-      layout: input.layout,
-      driver: input.driver,
-      ...(input.contentProxy ? { contentProxy: input.contentProxy } : {}),
-    },
-    workspace.worktree,
-  );
-}
-
-type ReservationDecision = ReturnType<typeof decideIssueReservation>;
-
-async function reserveDecision(
-  input: DispatchIssueExecutionInput,
-  correlationId: string,
-  observation: IssueWorktreeBinding | null,
-): Promise<'ready' | 'idempotent'> {
   const existing = await input.executions.findActiveByIssue(input.orgId, input.issue.id);
   const ownTransition =
     existing !== null &&
@@ -171,23 +130,122 @@ async function reserveDecision(
       : null,
     checkHandoff: observation !== null && (existing === null || ownTransition),
   });
-  assertDecisionDispatchable(decision, input.issue.id);
-  if (decision.kind === 'idempotent') {
-    return 'idempotent';
-  }
-  if (ownTransition && existing) {
-    await input.executions.release(input.orgId, existing.id, new Date().toISOString());
-  }
-  return 'ready';
-}
-
-function assertDecisionDispatchable(decision: ReservationDecision, issueId: string): void {
   if (decision.kind === 'conflict') {
-    throw new IssueExecutionActiveException(issueId, decision.execution.id);
+    return { kind: 'active', execution: decision.execution };
   }
   if (decision.kind === 'handoff-blocked') {
-    throw new IssueHandoffBlockedException(issueId, decision.reason);
+    return { kind: 'handoff-blocked', reason: decision.reason };
   }
+  if (decision.kind === 'idempotent') {
+    return { kind: 'idempotent' };
+  }
+  return {
+    kind: 'ready',
+    correlationId,
+    workspace,
+    observation,
+    releaseExecution: ownTransition ? existing : null,
+  };
+}
+
+export function previewIssueDispatch(evaluation: IssueDispatchEvaluation): IssueDispatchPreview {
+  switch (evaluation.kind) {
+    case 'blocked':
+    case 'handoff-blocked':
+      return 'blocked';
+    case 'idempotent':
+    case 'active':
+      return 'waiting';
+    case 'ready':
+      return 'fire';
+  }
+}
+
+export async function dispatchIssueExecution(
+  input: DispatchIssueExecutionInput,
+): Promise<DispatchIssueExecutionResult> {
+  const evaluation = await evaluateIssueDispatch(input);
+  if (evaluation.kind === 'blocked') {
+    input.events.emit(input.orgId, {
+      type: 'rule-notification',
+      boardId: input.board.id,
+      issueId: input.issue.id,
+      text: evaluation.notification,
+    });
+    return { kind: 'blocked', notification: evaluation.notification };
+  }
+  if (evaluation.kind === 'active') {
+    throw new IssueExecutionActiveException(input.issue.id, evaluation.execution.id);
+  }
+  if (evaluation.kind === 'handoff-blocked') {
+    throw new IssueHandoffBlockedException(input.issue.id, evaluation.reason);
+  }
+  if (evaluation.kind === 'idempotent') {
+    return { kind: 'idempotent' };
+  }
+  if (evaluation.releaseExecution !== null) {
+    await input.executions.release(
+      input.orgId,
+      evaluation.releaseExecution.id,
+      new Date().toISOString(),
+    );
+  }
+  if (evaluation.workspace.plan === 'checkout') {
+    await emitCheckoutWarning(input, evaluation.workspace);
+  }
+
+  const now = new Date().toISOString();
+  const reservationId = randomUUID();
+  const reserved = await input.executions.reserve({
+    id: reservationId,
+    orgId: input.orgId,
+    issueId: input.issue.id,
+    agentId: input.agentId,
+    correlationId: evaluation.correlationId,
+    requestedStatus: input.statusKey,
+    ruleId: input.ruleId ?? null,
+    profileId: input.profileId ?? null,
+    worktreeId: evaluation.observation?.worktreeId ?? null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  if (reserved.id !== reservationId) {
+    return { kind: 'idempotent' };
+  }
+  await input.onReserved?.();
+  try {
+    return await fireReservedExecution({
+      input,
+      reservedId: reserved.id,
+      binding: evaluation.observation,
+      sourceId: evaluation.workspace.sourceId,
+      workspaceSubpath: input.issue.workspaceSubpath,
+      branch: evaluation.workspace.plan === 'checkout' ? evaluation.workspace.branch : null,
+      correlationId: evaluation.correlationId,
+    });
+  } catch (error) {
+    await input.executions.release(input.orgId, reserved.id, new Date().toISOString());
+    throw error;
+  }
+}
+
+async function resolveObservation(
+  input: EvaluateIssueDispatchInput,
+  workspace: IssueWorkspaceResolution,
+): Promise<IssueWorktreeBinding | null> {
+  if (workspace.worktree === null) {
+    return null;
+  }
+  return observeWorktreeBinding(
+    {
+      orgId: input.orgId,
+      machineConfig: input.machineConfig,
+      layout: input.layout,
+      driver: input.driver,
+      ...(input.contentProxy ? { contentProxy: input.contentProxy } : {}),
+    },
+    workspace.worktree,
+  );
 }
 
 async function emitCheckoutWarning(
@@ -250,5 +308,10 @@ async function fireReservedExecution(args: {
     return { kind: 'dispatched', runId: fired.runId, outcome: fired.outcome };
   }
   await input.executions.release(input.orgId, reservedId, new Date().toISOString());
-  return { kind: 'dispatched', runId: null, outcome: fired.outcome };
+  return {
+    kind: 'dispatched',
+    runId: null,
+    outcome: fired.outcome,
+    ...(fired.outcome === 'failed' && fired.error ? { error: fired.error } : {}),
+  };
 }

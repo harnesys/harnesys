@@ -5,6 +5,12 @@ import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import {
+  stubActingActors,
+  stubActorDirectory,
+  stubAssignments,
+  stubPublics,
+} from './assignment.test-fakes.ts';
+import {
   MemoryAgents,
   MemoryBoards,
   MemoryIssues,
@@ -59,6 +65,7 @@ function agentRecord(): AgentRecord {
     level: 'top',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     acl: [],
@@ -100,6 +107,13 @@ function issueRecord(): IssueRecord {
     priority: 3,
     type: 'task',
     assigneeAgentId: null,
+    assigneeActorId: null,
+    assignee: null,
+    assignedByActorId: null,
+    assignedBy: null,
+    assignedAt: null,
+    createdByActorId: null,
+    createdBy: null,
     labels: [],
     parentIssueId: null,
     dueDate: null,
@@ -142,6 +156,10 @@ async function buildHarness(labels: MemoryLabels): Promise<{
     new StubProfiles(),
     createMaterializations(),
     createDriver(),
+    stubAssignments(issues),
+    stubActorDirectory(),
+    stubActingActors(),
+    stubPublics(),
   );
   return { useCase, issues };
 }

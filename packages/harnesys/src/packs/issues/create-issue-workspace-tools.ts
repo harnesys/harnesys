@@ -2,6 +2,7 @@ import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   IssueDependencyType,
   IssueTrackerPort,
+  IssueTransitionResult,
   IssueType,
   IssueUpdateInput,
 } from '../../ports/issue-tracker.ts';
@@ -21,6 +22,7 @@ interface IssueCreateInput {
   priority?: number;
   type?: IssueType;
   labels?: string[];
+  assigneeActorId?: string;
   assigneeAgentId?: string;
   parentIssueId?: string;
   dueDate?: string;
@@ -32,6 +34,7 @@ interface IssueCreateInput {
 }
 interface IssueCreateToolInput extends Partial<IssueCreateInput> {
   issues?: IssueCreateInput[];
+  compact?: boolean;
 }
 interface IssueUpdateEntry {
   issueId: string;
@@ -41,6 +44,7 @@ interface IssueUpdateEntry {
   priority?: number;
   type?: IssueType;
   labels?: string[];
+  assigneeActorId?: string;
   assigneeAgentId?: string;
   dueDate?: string;
   sourceId?: string;
@@ -57,6 +61,14 @@ function clearable(value: string | undefined): string | null | undefined {
   }
   return value === 'clear' ? null : value;
 }
+function compactIssue(issue: IssueTransitionResult) {
+  return {
+    id: issue.id,
+    title: issue.title,
+    statusKey: issue.statusKey,
+    ...(issue.fireSuppressed === undefined ? {} : { fireSuppressed: issue.fireSuppressed }),
+  };
+}
 function issueUpdatePatch(input: IssueUpdateToolInput): IssueUpdateInput {
   return {
     boardId: input.boardId,
@@ -65,6 +77,8 @@ function issueUpdatePatch(input: IssueUpdateToolInput): IssueUpdateInput {
     priority: input.priority,
     type: input.type,
     labels: input.labels,
+    assigneeActorId:
+      input.assigneeActorId === 'unassign' ? null : (input.assigneeActorId ?? undefined),
     assigneeAgentId:
       input.assigneeAgentId === 'unassign' ? null : (input.assigneeAgentId ?? undefined),
     dueDate: clearable(input.dueDate),
@@ -94,7 +108,14 @@ const issueCreateProperties = {
     description:
       'Label ids or exact existing label titles (label_list); unknown labels fail — create them with label_create first',
   },
-  assigneeAgentId: { type: 'string' },
+  assigneeActorId: {
+    type: 'string',
+    description: 'Canonical actor id from org_directory; people and agents share actors.',
+  },
+  assigneeAgentId: {
+    type: 'string',
+    description: 'Deprecated alias for an agent assignee; mapped to the agent actor.',
+  },
   parentIssueId: { type: 'string' },
   dueDate: { type: 'string' },
   sourceId: {
@@ -140,7 +161,14 @@ const issueUpdateProperties = {
     description:
       'Label ids or exact existing label titles (label_list); unknown labels fail — create them with label_create first',
   },
-  assigneeAgentId: { type: 'string' },
+  assigneeActorId: {
+    type: 'string',
+    description: 'Canonical actor id; use "unassign" to clear.',
+  },
+  assigneeAgentId: {
+    type: 'string',
+    description: 'Deprecated agent alias; use "unassign" to clear.',
+  },
   dueDate: { type: 'string' },
   sourceId: {
     type: 'string',
@@ -172,7 +200,8 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
       priority: entry.priority,
       type: entry.type,
       labels: entry.labels,
-      assigneeAgentId: entry.assigneeAgentId ?? null,
+      ...(entry.assigneeActorId !== undefined ? { assigneeActorId: entry.assigneeActorId } : {}),
+      ...(entry.assigneeAgentId !== undefined ? { assigneeAgentId: entry.assigneeAgentId } : {}),
       parentIssueId: entry.parentIssueId,
       dueDate: entry.dueDate ?? null,
       dependencies: entry.dependencies,
@@ -181,14 +210,41 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
       branch: entry.branch,
       worktreeOnStatus: entry.worktreeOnStatus,
     });
+  const createBatch = async (scope: CapabilityScope, input: IssueCreateToolInput) => {
+    if (input.title !== undefined) {
+      throw new Error('Provide either title or issues, not both');
+    }
+    const outcome = await runBatch(
+      input.issues ?? [],
+      'issues',
+      (entry) => {
+        const boardId = entry.boardId ?? input.boardId;
+        if (boardId === undefined) {
+          throw new Error('entry needs boardId, or pass a top-level boardId as the batch default');
+        }
+        return createEntry(scope, { ...entry, boardId });
+      },
+      (entry, error) => ({ title: entry.title, error }),
+    );
+    return {
+      created: outcome.done,
+      issues: input.compact === true ? outcome.items.map(compactIssue) : outcome.items,
+      failed: outcome.failed,
+    };
+  };
   return [
     tool('issue_create', {
       group: 'issues',
-      description: `Create an issue on a board (boardId from issue_board_list). Creating in a work column with an assignee fires that agent; open blockers suppress the firing (the issue is still created and assigned, the result carries fireSuppressed naming the blockers). dependencies adds blockers at creation. The issue location belongs to the issue, not to the agent: every run on it, by any agent it is handed to, uses the same source. Pass sourceId (source_list) and optional branch; without sourceId the issue runs in the organization Workspace (the isWorkspace entry in source_list). With a branch, a worktree for that branch is used when it exists, otherwise a checkout on that branch, otherwise the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch; in a batch a top-level boardId is the default for entries without their own; a batch reports { created, issues, failed }. ${BATCH_CALL_HINT}`,
+      description: `Create an issue on a board (boardId from issue_board_list). Assign with assigneeActorId (canonical; org_directory lists people and agents); assigneeAgentId is accepted as a deprecated agent alias. Creating in a work column with an agent assignee fires that agent; a person assignee never starts a run; open blockers suppress the agent firing (the issue is still created and assigned, the result carries fireSuppressed naming the blockers). dependencies adds blockers at creation. The issue location belongs to the issue, not to the agent: every run on it, by any agent it is handed to, uses the same source. Pass sourceId (source_list) and optional branch; without sourceId the issue runs in the organization Workspace (the isWorkspace entry in source_list). With a branch, a worktree for that branch is used when it exists, otherwise a checkout on that branch, otherwise the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch; in a batch a top-level boardId is the default for entries without their own; a batch reports { created, issues, failed }. Set compact (top level) when only the created ids matter: a single create returns { id, title, statusKey, fireSuppressed? } instead of the full issue, and batch issues carry the same compact summaries. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
           ...issueCreateProperties,
+          compact: {
+            type: 'boolean',
+            description:
+              'Return compact summaries { id, title, statusKey, fireSuppressed? } instead of full issues (single and batch items)',
+          },
           issues: {
             type: 'array',
             items: {
@@ -204,38 +260,22 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
           const scope = deps.resolveScope();
           const input = raw as IssueCreateToolInput;
           if (input.issues !== undefined) {
-            if (input.title !== undefined) {
-              throw new Error('Provide either title or issues, not both');
-            }
-            const outcome = await runBatch(
-              input.issues,
-              'issues',
-              (entry) => {
-                const boardId = entry.boardId ?? input.boardId;
-                if (boardId === undefined) {
-                  throw new Error(
-                    'entry needs boardId, or pass a top-level boardId as the batch default',
-                  );
-                }
-                return createEntry(scope, { ...entry, boardId });
-              },
-              (entry, error) => ({ title: entry.title, error }),
-            );
-            return { created: outcome.done, issues: outcome.items, failed: outcome.failed };
+            return await createBatch(scope, input);
           }
           if (input.boardId === undefined || input.title === undefined) {
             throw new Error('Provide boardId and title, or an issues array');
           }
-          return await createEntry(scope, {
+          const created = await createEntry(scope, {
             ...input,
             boardId: input.boardId,
             title: input.title,
           });
+          return input.compact === true ? compactIssue(created) : created;
         }),
     }),
     tool('issue_update', {
       group: 'issues',
-      description: `Edit issues without changing their column: title, description, priority (1..4), type, labels, assigneeAgentId (use "unassign" to clear), dueDate (use "clear"), boardId, sourceId/branch for the issue location (use "clear" on sourceId to fall back to the organization Workspace), worktreeOnStatus. The location belongs to the issue: every agent it is handed to runs in the same place. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }. ${BATCH_CALL_HINT}`,
+      description: `Edit issues without changing their column: title, description, priority (1..4), type, labels, assigneeActorId (canonical; use "unassign" to clear), assigneeAgentId (deprecated agent alias), dueDate (use "clear"), boardId, sourceId/branch for the issue location (use "clear" on sourceId to fall back to the organization Workspace), worktreeOnStatus. The location belongs to the issue: every agent it is handed to runs in the same place. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {

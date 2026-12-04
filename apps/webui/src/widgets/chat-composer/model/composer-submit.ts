@@ -35,6 +35,7 @@ export function submitComposer(options: ComposerSubmitOptions): void {
     files,
     mode: options.mode,
     skills: options.payload.skills,
+    mentionedActorIds: options.payload.mentionedActorIds,
   })
     .then(() => {
       options.clear();

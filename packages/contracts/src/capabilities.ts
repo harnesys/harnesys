@@ -36,6 +36,7 @@ export type ListOrgToolsResponse = z.infer<typeof ListOrgToolsResponseSchema>;
 
 export const ExplainKindSchema = z.enum([
   'tool',
+  'pack',
   'skill',
   'mcp',
   'hook',
@@ -49,6 +50,8 @@ export const ExplainStatusSchema = z.enum([
   'granted',
   'deferred',
   'disabled',
+  'misconfigured',
+  'runtime-unavailable',
   'dropped-by-mode',
   'denied-by-universe',
   'denied-by-permission',
@@ -79,9 +82,23 @@ export const AgentRosterEntrySchema = z.object({
 });
 export type AgentRosterEntry = z.infer<typeof AgentRosterEntrySchema>;
 
+export const AgentCapabilityIssueSchema = z.object({
+  pack: z.string().nullable(),
+  reason: z.string(),
+});
+export type AgentCapabilityIssue = z.infer<typeof AgentCapabilityIssueSchema>;
+
 export const AgentCapabilitiesViewSchema = z.object({
   explain: z.array(ExplainEntrySchema),
   registry: z.array(AgentCapabilityRegistryEntrySchema),
   subagents: z.array(AgentRosterEntrySchema),
+  issues: z.array(AgentCapabilityIssueSchema).optional(),
+  tools: z
+    .object({
+      requested: z.array(z.string()),
+      granted: z.array(z.string()),
+      missing: z.array(z.string()),
+    })
+    .optional(),
 });
 export type AgentCapabilitiesView = z.infer<typeof AgentCapabilitiesViewSchema>;

@@ -7,6 +7,7 @@ import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { AgentRegistryAdapter } from '../agent/agent-registry.adapter.ts';
 import { DeskEventsAdapter } from '../desk/desk-events.adapter.ts';
 import { findConsolidationCursor } from '../memory/org-memory-consolidation.store.ts';
+import { ActorDirectoryAdapter } from '../org-sqlite/actor-directory.adapter.ts';
 import { PostgresPersistenceProvider } from '../persistence/postgres/postgres-persistence-provider.ts';
 import {
   DATABASE_URL,
@@ -18,7 +19,7 @@ import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixtu
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { LlmModelAdapter } from '../provider/llm-model.adapter.ts';
 import { LlmProviderAdapter } from '../provider/llm-provider.adapter.ts';
-import { ThreadAgentRepositoryAdapter } from '../thread/thread-agent-repository.adapter.ts';
+import { ThreadMemberRepositoryAdapter } from '../thread/thread-member-repository.adapter.ts';
 import { ThreadRepositoryAdapter } from '../thread/thread-repository.adapter.ts';
 import { ModelCatalog } from './model-catalog.ts';
 import { createOrgRunStores, openRunStoreSession } from './org-run-stores.ts';
@@ -42,7 +43,8 @@ describePostgres('memory after-run pass on Postgres', () => {
   const transactions = new OrgTransactionStore(provider, new RecordingLogger());
   const agents = new AgentRegistryAdapter(provider, transactions, new DeskEventsAdapter());
   const threads = new ThreadRepositoryAdapter(provider);
-  const threadAgents = new ThreadAgentRepositoryAdapter(provider);
+  const threadMembers = new ThreadMemberRepositoryAdapter(provider);
+  const actors = new ActorDirectoryAdapter(provider);
   const providers = new LlmProviderAdapter(provider);
   const models = new LlmModelAdapter(provider);
   const orgIds: string[] = [];
@@ -109,16 +111,31 @@ describePostgres('memory after-run pass on Postgres', () => {
         title: 'Memory thread',
         created_at: NOW,
         updated_at: NOW,
-        last_read_at: NOW,
+      })
+      .execute();
+    const agentActorId = crypto.randomUUID();
+    await session.kysely
+      .insertInto('actors')
+      .values({
+        id: agentActorId,
+        org_id: orgId,
+        kind: 'agent',
+        ref_id: 'agent-1',
+        display_name: 'agent-1',
+        status: 'active',
+        listed: 0,
+        created_at: NOW,
+        updated_at: NOW,
       })
       .execute();
     await session.kysely
-      .insertInto('thread_agents')
+      .insertInto('thread_members')
       .values({
         org_id: orgId,
         thread_id: 'thread-1',
-        agent_id: 'agent-1',
-        created_at: NOW,
+        actor_id: agentActorId,
+        role: 'member',
+        joined_at: NOW,
       })
       .execute();
     await session.kysely
@@ -155,7 +172,8 @@ describePostgres('memory after-run pass on Postgres', () => {
       transactions,
       agents,
       threads,
-      threadAgents,
+      threadMembers,
+      actors,
       providers,
       models,
       catalog,

@@ -3,6 +3,9 @@ import { useShallow } from 'zustand/react/shallow';
 import type { AgentStatus } from '@/entities/agent';
 import { TERMINAL_EVENT_TYPES, useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
+import { isWaiting } from './waiting-state';
+
+export { isWaiting };
 export function useAgentLiveStatus(agentId: string): AgentStatus {
   const threads = useThreadStore(
     useShallow((state) => state.items.filter((item) => item.agentId === agentId)),
@@ -34,24 +37,6 @@ export function useThreadWaiting(threadId: string | null): boolean {
     }
     return isWaiting(state.events[threadId] ?? []);
   });
-}
-export function isWaiting(events: SessionEvent[]): boolean {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i];
-    if (event.type === 'text-delta' || event.type === 'reasoning-delta') {
-      continue;
-    }
-    if (TERMINAL_EVENT_TYPES.has(event.type)) {
-      return false;
-    }
-    if (event.type === 'hitl.answer' || event.type === 'wait.resumed') {
-      return false;
-    }
-    if (event.type === 'ask' || event.type === 'wait.started') {
-      return true;
-    }
-  }
-  return false;
 }
 
 function hasRunningSession(events: SessionEvent[]): boolean {

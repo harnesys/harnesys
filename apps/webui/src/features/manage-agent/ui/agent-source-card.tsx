@@ -15,6 +15,7 @@ export interface AgentSourceCardProps {
   granted: boolean;
   locked?: boolean;
   lockLabel?: string;
+  invalidReason?: string;
   onToggleGrant: (next: boolean) => void;
   tools?: SourceCardTool[];
   toolsHint?: string | null;
@@ -32,6 +33,7 @@ export function AgentSourceCard({
   granted,
   locked = false,
   lockLabel,
+  invalidReason,
   onToggleGrant,
   tools = [],
   toolsHint,
@@ -43,16 +45,18 @@ export function AgentSourceCard({
 }: AgentSourceCardProps) {
   const [expanded, setExpanded] = useState(false);
   const grantChecked = locked ? true : granted;
+  const invalid = invalidReason !== undefined;
   return (
     <Row
       testId={`draft-source-${name}`}
       icon={kind === 'pack' ? <PackageIcon /> : <PuzzleIcon />}
       title={label?.title ?? name}
       meta={kind}
-      muted={!grantChecked}
+      muted={!grantChecked || invalid}
       chips={
         <>
           {label?.addon ? <RowChip>{label.addon}</RowChip> : null}
+          {invalid ? <RowChip tone="danger">config invalid</RowChip> : null}
           {locked && lockLabel ? <RowChip tone="accent">{lockLabel}</RowChip> : null}
         </>
       }
@@ -63,13 +67,21 @@ export function AgentSourceCard({
         <Switch
           size="sm"
           checked={grantChecked}
-          disabled={locked}
+          disabled={locked || invalid}
           onCheckedChange={(next) => onToggleGrant(Boolean(next))}
-          aria-label={`${kind} ${label?.title ?? name}${locked && lockLabel ? ` (${lockLabel})` : ''}`}
+          aria-label={`${kind} ${label?.title ?? name}${locked && lockLabel ? ` (${lockLabel})` : ''}${invalid ? ' (config invalid)' : ''}`}
         />
       }
       alwaysShowActions
     >
+      {invalid ? (
+        <p
+          className="wrap-anywhere px-1 pb-1 text-destructive text-xs leading-snug"
+          data-testid={`draft-source-${name}-config-invalid`}
+        >
+          Invalid pack configuration: {invalidReason}
+        </p>
+      ) : null}
       {kind === 'pack' ? (
         <RowSection label="Tools" count={tools.length}>
           {tools.length === 0 ? (
@@ -81,7 +93,7 @@ export function AgentSourceCard({
               <SourceToolRow
                 key={tool.name}
                 tool={tool}
-                editable={granted}
+                editable={granted && !invalid}
                 onToggleTool={onToggleTool}
                 onExposure={onExposure}
               />

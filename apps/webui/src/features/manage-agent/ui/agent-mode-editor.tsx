@@ -12,7 +12,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { MODE_INSTRUCTIONS_MAX } from '../model/agent-mode-fields';
 import {
-  CORE_SOURCE,
   expandEmptyPreload,
   isSourceGranted,
   type PackAssignmentMap,
@@ -160,8 +159,7 @@ export function AgentModeEditor({
         ) : null}
         <RowList>
           {packNames.map((packName) => {
-            const isCore = packName === CORE_SOURCE;
-            const granted = isCore || preloadEmpty || isSourceGranted(modePacks[packName]);
+            const granted = preloadEmpty || isSourceGranted(modePacks[packName]);
             return (
               <AgentSourceCard
                 key={packName}
@@ -169,8 +167,6 @@ export function AgentModeEditor({
                 name={packName}
                 label={labels.get(packName)}
                 granted={granted}
-                locked={isCore}
-                lockLabel={isCore ? 'Required' : undefined}
                 tools={sourceToolRows(capabilitiesView, `pack:${packName}`, modeOverride)}
                 toolsHint="Save the agent to tune per-tool overrides."
                 onToggleGrant={(next) => toggleModeGrant(packName, next)}

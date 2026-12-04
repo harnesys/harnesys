@@ -37,6 +37,16 @@ export interface PackOverride {
 export type PackAssignment = boolean | PackConfig | PackOverride;
 export type PackName = string;
 export type AgentPacks = Record<PackName, PackAssignment>;
+export type PackAvailability =
+  | 'enabled'
+  | 'owner-disabled'
+  | 'not-granted'
+  | 'runtime-unavailable'
+  | 'misconfigured';
+export interface PackConfigIssue {
+  pack: string | null;
+  reason: string;
+}
 export type PackValueIssueCode =
   | 'packs_value'
   | 'packs_spec'

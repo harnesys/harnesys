@@ -10,8 +10,8 @@ import { OrgEpisodicPort } from './org-episodic.port.ts';
 
 function seedThread(sqlite: Database, threadId: string, orgId: string): void {
   sqlite.run(
-    `INSERT INTO threads (id, org_id, title, created_at, updated_at, last_read_at)
-     VALUES (?, ?, 't', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+    `INSERT INTO threads (id, org_id, title, created_at, updated_at)
+     VALUES (?, ?, 't', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
     [threadId, orgId],
   );
   sqlite.run(

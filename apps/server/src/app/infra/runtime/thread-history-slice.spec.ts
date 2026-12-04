@@ -52,6 +52,8 @@ function threadRecord(policy: ThreadPolicy, kind: ThreadKind): ThreadRecord {
     orgId: ORG_ID,
     title: 't',
     kind,
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy,
     lastThreadSeq: 0,
@@ -65,7 +67,6 @@ function threadRecord(policy: ThreadPolicy, kind: ThreadKind): ThreadRecord {
     workspaceRef: null,
     createdAt: now,
     updatedAt: now,
-    lastReadAt: now,
   };
 }
 

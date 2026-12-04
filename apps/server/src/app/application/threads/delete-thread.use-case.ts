@@ -1,16 +1,20 @@
 import { Injectable } from '@harnesys/brix';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentSemanticStorePort } from '../../domain/agent/agent-memory.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { AttachmentStoragePort } from '../../domain/thread/attachment-storage.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
 import { triggerInstanceThreadId } from './trigger-thread-binding.ts';
 
 export interface DeleteThreadRequest {
   orgId: string;
   threadId: string;
+  principal?: Principal;
 }
 
 @Injectable()
@@ -22,6 +26,8 @@ export class DeleteThreadUseCase {
     private readonly executor: LocalExecutorPort,
     private readonly triggerInstances: TriggerInstanceRepositoryPort,
     private readonly semantic: AgentSemanticStorePort,
+    private readonly access: ThreadAccessService,
+    private readonly audience: ThreadAudienceResolver,
   ) {}
 
   async execute(request: DeleteThreadRequest): Promise<void> {
@@ -29,11 +35,15 @@ export class DeleteThreadUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
+    if (request.principal) {
+      await this.access.assertManage(request.orgId, thread, request.principal);
+    }
     await this.cancelActiveRun(request.orgId, request.threadId);
     await this.disableThreadTriggers(request.orgId, request.threadId);
     await this.threads.delete(request.orgId, request.threadId);
     await this.semantic.removeThreadFacts(request.orgId, request.threadId);
     await this.storage.removeThread(this.layout.threadDir(request.orgId, request.threadId));
+    this.audience.invalidate(request.orgId, request.threadId);
   }
 
   async deleteByIssue(orgId: string, issueId: string): Promise<void> {

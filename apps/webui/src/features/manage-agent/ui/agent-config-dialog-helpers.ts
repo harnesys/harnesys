@@ -1,11 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Agent } from '@/entities/agent';
 import { getActiveOrgId } from '@/shared/api/active-org';
+import { orgActorsQueryKey } from '@/shared/api/actors';
+import { orgDepartmentsQueryKey } from '@/shared/api/departments';
 import { orgAgentCapabilitiesQueryKey } from '@/shared/api/org-capabilities';
 import { toast } from '@/shared/ui/toast';
 import type { AgentCapabilitiesDraft, AgentConfigResult } from '../model/agent-config';
 import { agentFieldsFrom, agentFieldsSchema, toAgentDraft } from '../model/agent-fields';
 import { mcpServerPluginOf, skillPluginOf } from '../model/capability-allowlist';
+import { packGrantsForDraft } from '../model/draft-overrides';
 import { updateAgent, updateAgentCapabilities } from '../model/update-agent';
 
 export function deletedConfigResult(agent: Agent): AgentConfigResult {
@@ -21,7 +24,12 @@ export function initialCapabilities(agent: Agent | null): AgentCapabilitiesDraft
     skills: agent?.skills ?? [],
     mcpServers: agent?.mcpServers ?? [],
     compaction: agent?.compaction,
-    capabilities: agent?.capabilities ?? {},
+    capabilities: packGrantsForDraft({
+      capabilities: agent?.capabilities,
+      defaulted: agent === null || agent.capabilitiesDefaulted === true,
+    }),
+    capabilitiesTouched: false,
+    ...(agent?.tools !== undefined ? { tools: agent.tools } : {}),
     hooks: agent?.hooks ?? [],
     enabledPlugins: agent?.enabledPlugins ?? {},
   };
@@ -65,6 +73,12 @@ export async function persistAgentConfigEdit(input: {
     await input.queryClient.invalidateQueries({
       queryKey: orgAgentCapabilitiesQueryKey(getActiveOrgId() ?? input.orgId, input.agentId),
     });
+    await input.queryClient.invalidateQueries({
+      queryKey: orgActorsQueryKey(input.orgId),
+    });
+    await input.queryClient.invalidateQueries({
+      queryKey: orgDepartmentsQueryKey(input.orgId),
+    });
     if (input.successTitle) {
       toast.add({ title: input.successTitle });
     }
@@ -81,7 +95,11 @@ export function mergeCapabilitiesDraft(
   prev: AgentCapabilitiesDraft,
   patch: Partial<AgentCapabilitiesDraft>,
 ): AgentCapabilitiesDraft {
-  const merged = { ...prev, ...patch };
+  const merged = {
+    ...prev,
+    ...patch,
+    ...(patch.capabilities !== undefined ? { capabilitiesTouched: true } : {}),
+  };
   if (patch.enabledPlugins === undefined) {
     return merged;
   }

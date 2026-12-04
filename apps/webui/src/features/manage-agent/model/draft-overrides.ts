@@ -1,6 +1,7 @@
 import type { PackCatalogTool } from '@harnesys/contracts';
 import type {
   AgentCapabilitiesView,
+  AgentCapabilityIssue,
   AgentCapabilityRegistryEntry,
   PackAssignment,
   PackOverride,
@@ -8,7 +9,21 @@ import type {
 import type { ExplainEntry, ExplainKind, ExplainStatus, ToolExposure } from 'harnesys';
 import { z } from 'zod';
 export const CORE_SOURCE = 'core';
+export const LEGACY_DEFAULT_PACK_NAMES = ['core', 'files', 'shell'] as const;
 export type PackAssignmentMap = Record<string, PackAssignment | null>;
+export function legacyDefaultPackGrants(): PackAssignmentMap {
+  const map: PackAssignmentMap = {};
+  for (const name of LEGACY_DEFAULT_PACK_NAMES) {
+    map[name] = {};
+  }
+  return map;
+}
+export function packGrantsForDraft(input: {
+  capabilities: PackAssignmentMap | undefined;
+  defaulted: boolean;
+}): PackAssignmentMap {
+  return input.defaulted ? legacyDefaultPackGrants() : (input.capabilities ?? {});
+}
 const disabledToolsSchema = z.array(z.string().trim().min(1)).max(64);
 const toolExposureSchema = z.enum(['direct', 'deferred']);
 export const PackOverrideSchema = z.object({
@@ -117,13 +132,38 @@ export interface SourceCardTool {
   status: ExplainStatus;
   reason: string;
 }
+export function configIssues(view: AgentCapabilitiesView | undefined): AgentCapabilityIssue[] {
+  return view?.issues ?? [];
+}
+export function globalPackConfigIssue(view: AgentCapabilitiesView | undefined): string | undefined {
+  return view?.issues?.find((entry) => entry.pack === null)?.reason;
+}
+export function packConfigIssue(
+  view: AgentCapabilitiesView | undefined,
+  pack: string,
+): string | undefined {
+  const issue = view?.issues?.find((entry) => entry.pack === pack);
+  if (issue !== undefined) {
+    return issue.reason;
+  }
+  return view?.explain.find(
+    (entry) =>
+      entry.kind === 'pack' && entry.source === `pack:${pack}` && entry.status === 'misconfigured',
+  )?.reason;
+}
 function registryOf(
   view: AgentCapabilitiesView | undefined,
   name: string,
 ): AgentCapabilityRegistryEntry | undefined {
   return view?.registry.find((entry) => entry.name === name);
 }
-const TERMINAL_STATUSES: ExplainStatus[] = ['disabled', 'dropped-by-mode', 'denied-by-universe'];
+const ALLOWLIST_REASON = 'not in agent tools allowlist';
+const TERMINAL_STATUSES: ExplainStatus[] = [
+  'disabled',
+  'misconfigured',
+  'dropped-by-mode',
+  'denied-by-universe',
+];
 function isTerminal(entry: ExplainEntry): boolean {
   return TERMINAL_STATUSES.includes(entry.status);
 }
@@ -145,11 +185,17 @@ function lockedOutsideDraft(
   ownsDisabledTools: boolean,
   draftGranted: boolean,
 ): boolean {
+  if (entry.status === 'misconfigured') {
+    return true;
+  }
   if (entry.status === 'dropped-by-mode') {
     return true;
   }
   if (entry.status === 'denied-by-universe') {
     return !(ownsDisabledTools && draftGranted && entry.reason === 'pack not granted');
+  }
+  if (entry.status === 'disabled' && entry.reason === ALLOWLIST_REASON) {
+    return true;
   }
   if (!ownsDisabledTools) {
     return isTerminal(entry);

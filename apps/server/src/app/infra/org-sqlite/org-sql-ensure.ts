@@ -1,5 +1,4 @@
 import {
-  backfillThreadsResponderMode,
   CREATE_ADDONS_SQL,
   CREATE_AGENT_MEMORY_SQL,
   CREATE_AGENTS_SQL,
@@ -8,9 +7,11 @@ import {
   CREATE_BOARD_RULES_SQL,
   CREATE_BOARD_STATUSES_SQL,
   CREATE_COMPACTION_REQUESTS_SQL,
+  CREATE_DEPARTMENT_MEMBERS_SQL,
   CREATE_DEPARTMENTS_SQL,
   CREATE_EXECUTION_PROFILE_NODES_SQL,
   CREATE_EXECUTION_PROFILES_SQL,
+  CREATE_ISSUE_ASSIGNMENTS_SQL,
   CREATE_ISSUE_ATTACHMENTS_SQL,
   CREATE_ISSUE_BOARDS_SQL,
   CREATE_ISSUE_COMMENTS_SQL,
@@ -36,18 +37,13 @@ import {
   CREATE_RUNS_SQL,
   CREATE_SECRETS_SQL,
   CREATE_SIGNALS_SQL,
-  CREATE_THREAD_AGENTS_SQL,
   CREATE_THREAD_LOG_DELETIONS_SQL,
   CREATE_THREAD_MESSAGE_QUEUE_SQL,
-  CREATE_THREAD_PARTICIPANTS_SQL,
   CREATE_THREAD_PLANS_SQL,
-  CREATE_THREADS_ISSUE_IDX_SQL,
-  CREATE_THREADS_SQL,
   CREATE_USAGE_SQL,
   DROP_LEGACY_TRIGGERS_SQL,
   ensureKnowledgeFts,
   ensureSourcesSchema,
-  migrateAgentsDepartmentColumn,
   migrateAgentsExecutionProfileColumn,
   migrateAgentsPolicyColumns,
   migrateApprovalsResumeStateColumn,
@@ -56,11 +52,12 @@ import {
   migrateIssueExecutionCorrelationIndex,
   migrateNodesDockerColumn,
   migrateSourcesVcsColumns,
+  migrateStructureColumns,
   migrateThreadLogDeletionsClosedRange,
   migrateThreadPlansTable,
-  migrateThreadsInheritedEventCount,
   migrateUsageTable,
 } from './org-sql.ts';
+import { CREATE_ACTORS_SQL } from './org-sql-actors.ts';
 import { ensureAddonsPlatformSchema } from './org-sql-addons-platform.ts';
 import { ensureAppsSchema } from './org-sql-apps.ts';
 import { ensureBrowserSchema } from './org-sql-browser.ts';
@@ -68,6 +65,12 @@ import {
   CREATE_DASHBOARDS_SQL,
   migrateDashboardPresentationColumns,
 } from './org-sql-dashboards.ts';
+import {
+  CREATE_ESCALATION_EVENTS_SQL,
+  CREATE_ESCALATION_POLICIES_SQL,
+  CREATE_ESCALATION_SEED_STATE_SQL,
+  CREATE_ESCALATION_STEPS_SQL,
+} from './org-sql-escalation.ts';
 import {
   CREATE_INVITES_INDEX_SQL,
   CREATE_INVITES_SQL,
@@ -79,9 +82,6 @@ import {
   assertIssuesStatusKey,
   assertRunEventsThreadScoped,
   assertRunsAgentSnapshot,
-  assertThreadsKindIsConversation,
-  assertThreadsOwnMembership,
-  assertThreadsThreadSeq,
 } from './org-sql-guards.ts';
 import { CREATE_HOOK_RUNS_SQL } from './org-sql-hooks.ts';
 import { CREATE_HOST_CONNECTIONS_SQL, CREATE_HOST_JOBS_SQL } from './org-sql-hosts.ts';
@@ -119,12 +119,11 @@ import {
   migrateThreadMessageQueueModeColumn,
   migrateThreadMessageQueueQuoteColumn,
   migrateThreadMessageQueueTargetRunColumn,
-  migrateThreadsBindingColumns,
   migrateThreadsPolicyContextWindow,
-  migrateThreadsWorkspaceRefColumn,
   migrateWorkspaceModeSandboxToThread,
 } from './org-sql-migrations.ts';
 import { CREATE_PERMISSION_RULES_SQL, migratePermissionRules } from './org-sql-permission-rules.ts';
+import { ensureThreadsSchema } from './org-sql-thread-schema.ts';
 
 export {
   migrateAgentMemoryConsolidationColumns,
@@ -201,12 +200,14 @@ export function ensureOrgSchema(
   ensureAppsSchema(exec, all);
   exec(CREATE_LLM_PROVIDERS_SQL);
   exec(CREATE_LLM_MODELS_SQL);
+  exec(CREATE_ACTORS_SQL);
+  migrateStructureColumns(exec, all);
   exec(CREATE_AGENTS_SQL);
   exec(CREATE_HOOK_RUNS_SQL);
   migrateAgentsPolicyColumns(exec, all);
   migrateAgentsExecutionProfileColumn(exec, all);
-  migrateAgentsDepartmentColumn(exec, all);
   exec(CREATE_DEPARTMENTS_SQL);
+  exec(CREATE_DEPARTMENT_MEMBERS_SQL);
   exec(CREATE_MODE_PRESETS_SQL);
   migrateModePresetToolColumns(exec, all);
   exec(CREATE_PLUGINS_SQL);
@@ -214,19 +215,7 @@ export function ensureOrgSchema(
   ensureAddonsPlatformSchema(exec, all);
   ensureKnowledgeSchema(exec, all, orgId);
   ensureKnowledgeFts(exec);
-  exec(CREATE_THREADS_SQL);
-  assertThreadsOwnMembership(all);
-  assertThreadsKindIsConversation(all);
-  migrateThreadsInheritedEventCount(exec, all);
-  if (all) {
-    migrateThreadsBindingColumns(exec, all);
-    migrateThreadsWorkspaceRefColumn(exec, all);
-  }
-  assertThreadsThreadSeq(all);
-  exec(CREATE_THREAD_AGENTS_SQL);
-  exec(CREATE_THREAD_PARTICIPANTS_SQL);
-  exec(CREATE_THREADS_ISSUE_IDX_SQL);
-  backfillThreadsResponderMode(exec);
+  ensureThreadsSchema(exec, all);
   exec(CREATE_ISSUE_BOARDS_SQL);
   exec(CREATE_BOARD_STATUSES_SQL);
   exec(CREATE_BOARD_RULES_SQL);
@@ -239,10 +228,15 @@ export function ensureOrgSchema(
     migrateIssueColumns(exec, all);
   }
   migrateIssuesDispatchColumns(exec, all);
+  exec(CREATE_ISSUE_ASSIGNMENTS_SQL);
   exec(CREATE_ISSUE_COMMENTS_SQL);
   exec(CREATE_ISSUE_DEPENDENCIES_SQL);
   exec(CREATE_ISSUE_ATTACHMENTS_SQL);
   exec(CREATE_ISSUE_EXECUTIONS_SQL);
+  exec(CREATE_ESCALATION_POLICIES_SQL);
+  exec(CREATE_ESCALATION_STEPS_SQL);
+  exec(CREATE_ESCALATION_EVENTS_SQL);
+  exec(CREATE_ESCALATION_SEED_STATE_SQL);
   exec(CREATE_SIGNALS_SQL);
   if (all) {
     migrateIssueExecutionCorrelationIndex(exec, all);

@@ -1,15 +1,18 @@
 import { Injectable } from '@harnesys/brix';
 import { THREAD_HISTORY_PAGE_MAX_BYTES, type ThreadSubtreeResponse } from '@harnesys/contracts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { RunLifecycleReaderPort } from '../../domain/thread/run-lifecycle-reader.port.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 import { projectThreadEvents } from './thread-events-projection.ts';
 
 export interface GetRunSubtreeRequest {
   orgId: string;
   threadId: string;
   runId: string;
+  principal: Principal;
 }
 
 const ARRAY_OVERHEAD_BYTES = 2;
@@ -37,6 +40,7 @@ export class GetRunSubtreeUseCase {
     private readonly threads: ThreadRepositoryPort,
     private readonly runs: RunLifecycleReaderPort,
     private readonly history: ThreadHistoryPagePort,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(request: GetRunSubtreeRequest): Promise<ThreadSubtreeResponse> {
@@ -44,6 +48,7 @@ export class GetRunSubtreeUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
+    await this.access.assertRead(request.orgId, thread, request.principal);
     const runs = await this.runs.listByThread(request.orgId, request.threadId);
     if (!runs.some((run) => run.runId === request.runId)) {
       throw new ThreadNotFoundException(`${request.threadId}:${request.runId}`);

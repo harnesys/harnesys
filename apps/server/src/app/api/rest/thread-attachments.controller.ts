@@ -1,14 +1,19 @@
-import { Controller, Ctx, Get, HttpCode, Param, Post } from '@harnesys/brix';
+import { Controller, Ctx, Get, HttpCode, Param, Post, UseGuards } from '@harnesys/brix';
 import type { ListThreadAttachmentsResponse, ThreadAttachment } from '@harnesys/contracts';
 import type { Context } from 'hono';
 import { GetThreadAttachmentUseCase } from '../../application/threads/get-thread-attachment.use-case.ts';
 import { ListThreadAttachmentsUseCase } from '../../application/threads/list-thread-attachments.use-case.ts';
 import { UploadThreadAttachmentUseCase } from '../../application/threads/upload-thread-attachment.use-case.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import type { AttachmentRecord } from '../../domain/thread/attachment.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
+import { DeskReadGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 import { OrgIdFromRequest, OrgIdHeader } from '../org-id.ts';
 import { contentDisposition } from './content-disposition.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('threads')
 export class ThreadAttachmentsController {
   constructor(
@@ -21,8 +26,9 @@ export class ThreadAttachmentsController {
   async listAttachments(
     @OrgIdHeader() orgId: string,
     @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<ListThreadAttachmentsResponse> {
-    return { items: (await this.list.execute(orgId, threadId)).map(toDto) };
+    return { items: (await this.list.execute(orgId, threadId, principal)).map(toDto) };
   }
 
   @Post(':threadId/attachments')
@@ -30,6 +36,7 @@ export class ThreadAttachmentsController {
   async uploadAttachment(
     @OrgIdHeader() orgId: string,
     @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
     @Ctx() ctx: Context,
   ): Promise<ThreadAttachment> {
     const body = await ctx.req.parseBody();
@@ -44,6 +51,7 @@ export class ThreadAttachmentsController {
       name: file.name || 'file',
       mediaType: file.type || 'application/octet-stream',
       bytes,
+      principal,
     });
     return toDto(meta);
   }
@@ -53,8 +61,14 @@ export class ThreadAttachmentsController {
     @OrgIdFromRequest() orgId: string,
     @Param('threadId') threadId: string,
     @Param('attachmentId') attachmentId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<Response> {
-    const { meta, fileName, bytes } = await this.get.execute({ orgId, threadId, attachmentId });
+    const { meta, fileName, bytes } = await this.get.execute({
+      orgId,
+      threadId,
+      attachmentId,
+      principal,
+    });
     const disposition = contentDisposition(
       meta.kind === 'file' ? 'attachment' : 'inline',
       fileName,

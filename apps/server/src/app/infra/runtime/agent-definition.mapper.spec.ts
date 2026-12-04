@@ -14,6 +14,7 @@ function recordOf(config: Record<string, unknown>) {
     level: 'delegate' as const,
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active' as const,
     sharedSourceIds: [],
@@ -134,6 +135,58 @@ describe('toAgentDefinition generation', () => {
   test('absent generation leaves the handle undefined so server defaults apply', () => {
     const def = toAgentDefinition(recordOf({}), { model: undefined, provider: undefined });
     expect(def.generation).toBeUndefined();
+  });
+});
+
+describe('toAgentDefinition tools and pack declarations', () => {
+  test('absent config keeps legacy defaults and leaves tools undefined', () => {
+    const def = toAgentDefinition(recordOf({}), { model: undefined, provider: undefined });
+    expect(def.packs).toEqual({ core: {}, files: {}, shell: {} });
+    expect(def.packDeclarations).toEqual({ core: true, files: true, shell: true });
+    expect(def.tools).toBeUndefined();
+  });
+
+  test('explicit toolsJson is canonicalized and echoed as the allowlist', () => {
+    const def = toAgentDefinition(recordOf({ toolsJson: ['Bash', 'shell'] }), {
+      model: undefined,
+      provider: undefined,
+    });
+    expect(def.tools).toEqual(['shell']);
+  });
+
+  test('owner-disabled packs survive as packDeclarations while packs stays enabled-only', () => {
+    const def = toAgentDefinition(
+      recordOf({ capabilitiesJson: { files: false, shell: true }, toolsJson: [] }),
+      { model: undefined, provider: undefined },
+    );
+    expect(def.packs).toEqual({ shell: {} });
+    expect(def.packDeclarations).toEqual({ files: false, shell: {} });
+  });
+
+  test('malformed tools config warns and fails closed to an empty allowlist', () => {
+    const warnings: string[] = [];
+    const def = toAgentDefinition(
+      recordOf({ toolsJson: [42] }),
+      { model: undefined, provider: undefined },
+      (reason) => warnings.push(reason),
+    );
+    expect(def.tools).toEqual([]);
+    expect(warnings.some((reason) => reason.includes('tools config ignored'))).toBe(true);
+  });
+
+  test('invalid pack values warn and stay disabled instead of looking owner-disabled', () => {
+    const warnings: string[] = [];
+    const def = toAgentDefinition(
+      recordOf({ capabilitiesJson: { files: { disabledTools: 'write_file' } } }),
+      { model: undefined, provider: undefined },
+      (reason) => warnings.push(reason),
+    );
+    expect(def.packs).toEqual({});
+    expect(def.packDeclarations).toEqual({ files: null });
+    expect(def.packConfigIssues).toEqual([
+      { pack: 'files', reason: 'disabledTools must be an array of strings' },
+    ]);
+    expect(warnings.some((reason) => reason.includes('packs.files'))).toBe(true);
   });
 });
 

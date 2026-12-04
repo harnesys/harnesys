@@ -1,15 +1,5 @@
-import type { DepartmentPublic } from '@harnesys/contracts';
 import { create } from 'zustand';
-
-export interface Department {
-  id: string;
-  orgId: string;
-  name: string;
-  parentId: string | null;
-  leadAgentId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
+import type { Department } from './department';
 
 interface DepartmentStore {
   items: Department[];
@@ -18,18 +8,6 @@ interface DepartmentStore {
   upsert: (department: Department) => void;
   replaceOrg: (orgId: string, departments: Department[]) => void;
   remove: (departmentId: string) => void;
-}
-
-export function toClientDepartment(record: DepartmentPublic): Department {
-  return {
-    id: record.id,
-    orgId: record.orgId,
-    name: record.name,
-    parentId: record.parentId,
-    leadAgentId: record.leadAgentId,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-  };
 }
 
 function upsertDepartment(items: Department[], department: Department): Department[] {

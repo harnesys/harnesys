@@ -1,3 +1,4 @@
+import type { ActorKind, AssignAction, AssignmentTarget } from '@harnesys/contracts';
 import type { BoardRuleRecord } from './board.ts';
 import {
   type EngineIssue,
@@ -9,10 +10,14 @@ import {
 } from './rule-engine.ts';
 
 export interface PickedAssignment {
-  agentId: string;
+  target: AssignmentTarget;
+  actorId: string;
+  actorKind: ActorKind;
+  agentId: string | null;
   executionProfileId: string | null;
   ruleId: string;
-  ownerUserId: string | null;
+  createdByActorId: string | null;
+  createdByUserId: string | null;
 }
 
 export interface PickAssignmentInput {
@@ -38,27 +43,47 @@ function pickFromRule(
   event: RuleEvent,
   input: PickAssignmentInput,
 ): PickedAssignment | null | undefined {
-  if (!triggerMatches(rule.trigger, event)) {
-    return undefined;
-  }
-  if (evaluateConditions(rule.conditions, input.issue, input.refs) !== 'matched') {
+  if (!ruleMatches(rule, event, input)) {
     return undefined;
   }
   for (const action of rule.actions) {
     if (action.type === 'unassign') {
       return null;
     }
-    if (action.type === 'assign_agent' && input.refs.agentExists(action.agentId)) {
-      return {
-        agentId: action.agentId,
-        executionProfileId: action.executionProfileId ?? null,
-        ruleId: rule.id,
-        ownerUserId: rule.createdByUserId,
-      };
+    if (action.type === 'assign') {
+      const picked = pickedAssignment(rule, action, input);
+      if (picked !== null) {
+        return picked;
+      }
     }
   }
-  if (rule.actions.some((action) => action.type === 'stop')) {
+  return rule.actions.some((action) => action.type === 'stop') ? null : undefined;
+}
+
+function ruleMatches(rule: BoardRuleRecord, event: RuleEvent, input: PickAssignmentInput): boolean {
+  return (
+    triggerMatches(rule.trigger, event) &&
+    evaluateConditions(rule.conditions, input.issue, input.refs) === 'matched'
+  );
+}
+
+function pickedAssignment(
+  rule: BoardRuleRecord,
+  action: AssignAction,
+  input: PickAssignmentInput,
+): PickedAssignment | null {
+  const resolved = input.refs.resolveAssignTarget(action.target, input.issue.assigneeActorId);
+  if (resolved.actor === null) {
     return null;
   }
-  return undefined;
+  return {
+    target: action.target,
+    actorId: resolved.actor.id,
+    actorKind: resolved.actor.kind,
+    agentId: resolved.actor.kind === 'agent' ? resolved.actor.refId : null,
+    executionProfileId: action.executionProfileId ?? null,
+    ruleId: rule.id,
+    createdByActorId: input.refs.authorActorId(rule),
+    createdByUserId: rule.createdByUserId,
+  };
 }

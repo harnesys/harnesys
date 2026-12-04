@@ -1,7 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import { DownloadIcon, KanbanIcon, ListIcon, PlusIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
+import { useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueLabelStore, useIssueStore } from '@/entities/issue';
+import { orgActorsQuery } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { entityColorTintClass } from '@/shared/lib/entity-colors';
 import { Button } from '@/shared/ui/button';
@@ -29,6 +32,9 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
   const agents = useAgentStore(
     useShallow((state) => state.items.filter((agent) => agent.orgId === orgId)),
   );
+  const actorsQuery = useQuery(orgActorsQuery(orgId));
+  const actors = actorsQuery.data?.items ?? [];
+  const departments = useDepartmentStore(useShallow((state) => state.inOrg(orgId)));
   const settings = useBoardViewSettings(boardId);
   const setViewMode = (mode: IssueViewMode) =>
     useIssueViewStore.getState().patch(boardId, { mode });
@@ -41,6 +47,10 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
   }
   const statuses = board.statuses;
   const archived = board.status === 'archived';
+  const owningUnit = departments.find((department) => department.id === board.departmentId);
+  const subtitle = [board.description, owningUnit ? `Unit: ${owningUnit.name}` : null]
+    .filter((part) => part !== undefined && part !== '')
+    .join(' · ');
   const boardIssues = items.filter((issue) => issue.boardId === boardId);
   const filtered = applyIssueFilters(boardIssues, settings.filters);
   const entryStatus = statuses.find((status) => status.isEntry);
@@ -62,7 +72,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
             </span>
           ) : undefined
         }
-        subtitle={board.description || undefined}
+        subtitle={subtitle || undefined}
         actions={
           <>
             <ToggleGroup
@@ -96,9 +106,9 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
               }
             />
             <BoardFilterPopover
+              orgId={orgId}
               filters={settings.filters}
               statuses={statuses}
-              agents={agents}
               onPatch={(patch) => useIssueViewStore.getState().setFilters(boardId, patch)}
             />
             <Button
@@ -145,6 +155,8 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           statuses={statuses}
           rules={board.rules}
           agents={agents}
+          actors={actors}
+          departments={departments}
           orgId={orgId}
           hiddenStatuses={settings.hiddenStatuses}
         />
@@ -158,7 +170,6 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
             )}
             statuses={statuses}
             labels={labels}
-            agents={agents}
             orgId={orgId}
             sortField={settings.sort.field}
             sortOrder={settings.sort.order}

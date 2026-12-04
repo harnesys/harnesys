@@ -1,19 +1,27 @@
 import { Injectable } from '@harnesys/brix';
-import type { AgentPublic, UpdateAgentBody } from '@harnesys/contracts';
+import type { ActorRef, AgentPublic, UpdateAgentBody } from '@harnesys/contracts';
+import { canonicalToolNames } from 'harnesys';
+import { toActorRef } from '../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
   AgentConflictException,
   AgentValidationException,
 } from '../../domain/agent/agent.error.ts';
-import type { AgentPatch } from '../../domain/agent/agent.ts';
+import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { syncAgentActor } from '../actors/agent-actor-sync.ts';
 import { requireDepartment } from '../departments/department.helpers.ts';
+import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import {
+  assertAgentWriteAccess,
   requireAgent,
   stripHookConfig,
   toAgentPublic,
@@ -23,11 +31,13 @@ import {
 } from './agent.helpers.ts';
 import { validateAgentHooks } from './agent-hooks.validation.ts';
 import { type AgentWorkspaceRefDeps, validateAgentWorkspaceRef } from './agent-workspace-ref.ts';
+import { withPackExplicitness } from './create-agent.use-case.ts';
 
 export interface UpdateAgentRequest {
   orgId: string;
   agentId: string;
   body: UpdateAgentBody;
+  principal?: Principal | null;
 }
 
 @Injectable()
@@ -40,9 +50,13 @@ export class UpdateAgentUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
+    private readonly actorPort: ActorDirectoryPort,
+    private readonly memberships: DepartmentMembershipService,
+    private readonly transactions: OrgTransactionPort,
   ) {}
 
   async execute(request: UpdateAgentRequest): Promise<AgentPublic> {
+    assertAgentWriteAccess(request.principal, request.orgId);
     const agent = await requireAgent(this.agents, request.orgId, request.agentId);
     if (request.body.departmentId !== undefined && request.body.departmentId !== null) {
       await requireDepartment(this.departments, request.orgId, request.body.departmentId);
@@ -59,23 +73,46 @@ export class UpdateAgentUseCase {
       },
       request,
     );
-    await assignHooksPatch(this.agents, request, agent.mcpServers, patch);
-    return toAgentPublic(await this.agents.update(request.orgId, request.agentId, patch));
+    await assignHooksPatch(this.agents, request, agent, patch);
+    const updated = await this.transactions.runInTransaction(request.orgId, async () => {
+      const row = await this.agents.update(request.orgId, request.agentId, patch);
+      const current = (await this.agents.findById(request.orgId, request.agentId)) ?? row;
+      const synced = await syncAgentActor(this.actorPort, request.orgId, current);
+      if (request.body.departmentId === undefined) {
+        return current;
+      }
+      await this.memberships.setPrimary({
+        orgId: request.orgId,
+        actorId: synced.actor.id,
+        departmentId: request.body.departmentId,
+      });
+      return (await this.agents.findById(request.orgId, request.agentId)) ?? current;
+    });
+    return toAgentPublic(updated, await this.ownerRef(request.orgId, updated));
+  }
+
+  private async ownerRef(orgId: string, record: AgentRecord): Promise<ActorRef | null> {
+    const ownerActorId = record.ownerActorId ?? null;
+    if (ownerActorId === null) {
+      return null;
+    }
+    const actor = await this.actorPort.findById(orgId, ownerActorId);
+    return actor === null ? null : toActorRef(actor);
   }
 }
 
 async function assignHooksPatch(
   agents: AgentRegistryPort,
   request: UpdateAgentRequest,
-  mcpServers: string[],
+  agent: AgentRecord,
   patch: AgentPatch,
 ): Promise<void> {
   const body = request.body;
   if (body.hooks !== undefined) {
     const result = validateAgentHooks(body.hooks, {
       agentId: request.agentId,
-      mcpServers,
-      agentIds: (await agents.list(request.orgId)).map((agent) => agent.id),
+      mcpServers: agent.mcpServers,
+      agentIds: (await agents.list(request.orgId)).map((row) => row.id),
     });
     if (!result.ok) {
       throw new AgentValidationException('invalid agent hooks', { issues: result.issues });
@@ -83,7 +120,20 @@ async function assignHooksPatch(
     patch.hooks = result.hooks;
   }
   if (body.config !== undefined) {
-    patch.config = stripHookConfig(body.config);
+    patch.config = withPackExplicitness(stripHookConfig(body.config), agent.config);
+  }
+  if (body.tools !== undefined) {
+    const config = { ...(patch.config ?? agent.config) };
+    delete config.tools;
+    delete config.toolsJson;
+    if (body.tools !== null) {
+      const parsed = canonicalToolNames(body.tools);
+      if ('error' in parsed) {
+        throw new AgentValidationException(`tools ${parsed.error}`);
+      }
+      config.toolsJson = parsed.tools;
+    }
+    patch.config = config;
   }
 }
 
@@ -167,9 +217,6 @@ function assignPolicyPatch(body: UpdateAgentBody, patch: AgentPatch): void {
   }
   if (body.parentId !== undefined) {
     patch.parentId = body.parentId;
-  }
-  if (body.departmentId !== undefined) {
-    patch.departmentId = body.departmentId;
   }
   if (body.status !== undefined) {
     patch.status = body.status;

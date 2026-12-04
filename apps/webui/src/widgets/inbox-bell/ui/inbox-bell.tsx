@@ -1,10 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellIcon } from 'lucide-react';
-import { useEffect } from 'react';
-import { inboxPendingQuery, inboxQueryKey } from '@/entities/approval';
 import { useErroredThreads } from '@/features/desk';
-import { useUnreadNotifications } from '@/features/manage-inbox/model/use-notifications';
-import { watchApprovalEvents } from '@/shared/api/events';
+import { useInboxUnread } from '@/features/manage-inbox/model/use-inbox-items';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { cn } from '@/shared/lib/utils';
@@ -13,28 +9,15 @@ import { Button } from '@/shared/ui/button';
 export function InboxBell({ className }: { className?: string }) {
   const orgId = useOrgId() ?? '';
   const { openInbox } = useStudioNavigation();
-  const queryClient = useQueryClient();
-  const { data } = useQuery(inboxPendingQuery(orgId));
+  const unread = useInboxUnread(orgId);
   const erroredThreads = useErroredThreads(orgId ? [orgId] : []);
-  const unreadNotifications = useUnreadNotifications(orgId);
-  useEffect(() => {
-    if (!orgId) {
-      return;
-    }
-    return watchApprovalEvents((eventOrgId) => {
-      if (eventOrgId === orgId) {
-        void queryClient.invalidateQueries({ queryKey: [...inboxQueryKey, orgId] });
-      }
-    });
-  }, [orgId, queryClient]);
-  const count =
-    (data?.items.length ?? 0) + erroredThreads.length + (unreadNotifications.data?.unread ?? 0);
+  const count = (unread.data?.unread ?? 0) + erroredThreads.length;
   return (
     <Button
       variant="ghost"
       size="icon-sm"
       title="Inbox"
-      aria-label={`Inbox, ${count} pending`}
+      aria-label={`Inbox, ${count} unread`}
       onClick={() => {
         openInbox();
       }}

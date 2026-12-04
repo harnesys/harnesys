@@ -18,7 +18,12 @@ import type {
 } from '../../../domain/usage/usage-port.ts';
 import { UsagePort } from '../../../domain/usage/usage-port.ts';
 import { OrgManagerPort } from './org-manager.port.ts';
-import { MemoryAgents, MemoryThreadAgents, MemoryThreads } from './wire-org-packs.fakes.ts';
+import {
+  MemoryActorStore,
+  MemoryAgents,
+  MemoryThreadMembers,
+  MemoryThreads,
+} from './wire-org-packs.fakes.ts';
 
 export class FakeUsage extends UsagePort {
   spendByAgent = new Map<string, number>();
@@ -92,8 +97,8 @@ export class FakeApprovals extends ApprovalStorePort {
     }
     return [];
   }
-  async request(): Promise<{ id: string }> {
-    return { id: 'a' };
+  async request(): Promise<{ id: string; created: boolean }> {
+    return { id: 'a', created: true };
   }
   async decide(): Promise<{
     winner: boolean;
@@ -139,6 +144,13 @@ export class FakeIssues extends IssueRepositoryPort {
   async insert(rec: IssueInsert): Promise<IssueRecord> {
     const row: IssueRecord = {
       ...rec,
+      assigneeAgentId: null,
+      assigneeActorId: null,
+      assignee: null,
+      assignedByActorId: null,
+      assignedBy: null,
+      assignedAt: null,
+      createdBy: null,
       blockedReason: rec.blockedReason ?? null,
       retryAt: rec.retryAt ?? null,
     };
@@ -211,7 +223,8 @@ export class FakeOrgSettings extends OrgSettingsPort {
 export function managerPort(parts?: {
   agents?: MemoryAgents;
   threads?: MemoryThreads;
-  threadAgents?: MemoryThreadAgents;
+  threadMembers?: MemoryThreadMembers;
+  actors?: MemoryActorStore;
   usage?: FakeUsage;
   approvals?: FakeApprovals;
   issues?: FakeIssues;
@@ -222,7 +235,8 @@ export function managerPort(parts?: {
   port: OrgManagerPort;
   agents: MemoryAgents;
   threads: MemoryThreads;
-  threadAgents: MemoryThreadAgents;
+  threadMembers: MemoryThreadMembers;
+  actors: MemoryActorStore;
   usage: FakeUsage;
   approvals: FakeApprovals;
   issues: FakeIssues;
@@ -232,7 +246,8 @@ export function managerPort(parts?: {
 } {
   const agents = parts?.agents ?? new MemoryAgents();
   const threads = parts?.threads ?? new MemoryThreads();
-  const threadAgents = parts?.threadAgents ?? new MemoryThreadAgents();
+  const threadMembers = parts?.threadMembers ?? new MemoryThreadMembers();
+  const actors = parts?.actors ?? new MemoryActorStore();
   const usage = parts?.usage ?? new FakeUsage();
   const approvals = parts?.approvals ?? new FakeApprovals();
   const issues = parts?.issues ?? new FakeIssues();
@@ -242,7 +257,8 @@ export function managerPort(parts?: {
   const port = new OrgManagerPort({
     agents,
     threads,
-    threadAgents,
+    threadMembers,
+    actors,
     usage,
     approvals,
     issues,
@@ -254,7 +270,8 @@ export function managerPort(parts?: {
     port,
     agents,
     threads,
-    threadAgents,
+    threadMembers,
+    actors,
     usage,
     approvals,
     issues,

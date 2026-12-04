@@ -34,6 +34,9 @@ export interface QueuedSpawnCall {
   input: unknown;
   budget?: unknown;
   permissions?: unknown;
+  workspace?: unknown;
+  sourceIds?: unknown;
+  sourceLevels?: unknown;
   spawnId: string;
 }
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -64,6 +67,9 @@ function spawnCallsOf(result: unknown): QueuedSpawnCall[] {
       input: spawnInputOf(row.input),
       ...(row.budget !== undefined ? { budget: row.budget } : {}),
       ...(row.permissions !== undefined ? { permissions: row.permissions } : {}),
+      ...(row.workspace !== undefined ? { workspace: row.workspace } : {}),
+      ...(row.sourceIds !== undefined ? { sourceIds: row.sourceIds } : {}),
+      ...(row.sourceLevels !== undefined ? { sourceLevels: row.sourceLevels } : {}),
       spawnId: crypto.randomUUID(),
     });
   }

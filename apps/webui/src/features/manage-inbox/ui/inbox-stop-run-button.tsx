@@ -1,7 +1,7 @@
 import { SquareIcon } from 'lucide-react';
 import { type InboxApprovalRecord, parksRun } from '@/entities/approval';
 import { Button } from '@/shared/ui/button';
-import { useStopRun } from '../model/use-inbox';
+import { useStopRun } from '../model/use-approvals';
 
 export function InboxStopRunButton({ approval }: { approval: InboxApprovalRecord }) {
   const stopRun = useStopRun();

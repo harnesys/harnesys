@@ -108,7 +108,7 @@ export function actionsUseProfile(raw: string, profileId: string): boolean {
       (action) =>
         typeof action === 'object' &&
         action !== null &&
-        (action as { type?: unknown }).type === 'assign_agent' &&
+        (action as { type?: unknown }).type === 'assign' &&
         (action as { executionProfileId?: unknown }).executionProfileId === profileId,
     );
   } catch {

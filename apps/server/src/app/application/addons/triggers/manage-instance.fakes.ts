@@ -3,7 +3,13 @@ import { AutomationEventsPort } from '../../../domain/automations/automation-eve
 import type { EventCatalogEntry } from '../../../domain/events/event-catalog.port.ts';
 import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
 import { toThreadRecord } from '../../../domain/thread/thread.ts';
-import { FakeThreadAgents, FakeThreads } from '../../threads/thread.fakes.ts';
+import { notificationTargetHarness } from '../../notifications/notification-target.fixture.ts';
+import { FakeThreads } from '../../threads/thread.fakes.ts';
+import {
+  addAgentMember,
+  MemoryActorStore,
+  MemoryThreadMembers,
+} from '../../threads/thread-member.fakes.ts';
 import {
   FakeAudit,
   FakeChannelCatalog,
@@ -105,7 +111,8 @@ export function build(
   const calls = callsArg ?? new NoopCalls();
   const threads = new FakeThreads();
   const eventCatalog = new FakeEventCatalog();
-  const threadAgents = new FakeThreadAgents();
+  const threadMembers = new MemoryThreadMembers();
+  const actors = new MemoryActorStore();
   threads.items.set(
     THREAD_ID,
     toThreadRecord({
@@ -121,12 +128,12 @@ export function build(
       runDirectory: null,
       createdAt: 't0',
       updatedAt: 't0',
-      lastReadAt: 't0',
     }),
   );
-  void threadAgents.ensure(ORG, THREAD_ID, AGENT_ID);
+  addAgentMember(threadMembers, actors, ORG, THREAD_ID, AGENT_ID);
   const automationEvents = new FakeAutomationEvents();
   const channelCatalog = new FakeChannelCatalog();
+  const targets = notificationTargetHarness();
   const useCase = new ManageTriggerInstanceUseCase(
     orgAddons,
     catalog,
@@ -135,11 +142,13 @@ export function build(
     calls,
     new FakeAudit(),
     threads,
-    threadAgents,
+    threadMembers,
+    actors,
     automationEvents,
     new FakeTriggerWorkspace(),
     buildTriggerScripts(triggers).runs,
     channelCatalog,
+    targets.resolver,
     new NullLogger(),
   );
   return {
@@ -147,9 +156,11 @@ export function build(
     triggers,
     calls,
     threads,
-    threadAgents,
+    threadMembers,
+    actors,
     eventCatalog,
     automationEvents,
     channelCatalog,
+    targets,
   };
 }

@@ -118,7 +118,6 @@ describe('attachment adapters', () => {
       runDirectory: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      lastReadAt: new Date().toISOString(),
     });
   });
 

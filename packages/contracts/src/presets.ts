@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { AgentPresetBudgetSchema } from './agent.ts';
 import {
   BoardStatusSchema,
-  NotifyOwnerActionSchema,
   RuleConditionSchema,
+  RuleNotifyActionSchema,
   RuleTriggerSchema,
   SetStatusActionSchema,
 } from './boards.ts';
@@ -31,6 +31,7 @@ export const AgentPresetBodySchema = z.object({
   instructions: z.string().trim().min(1),
   color: EntityColorSchema.optional(),
   skills: z.array(z.string()).optional(),
+  tools: z.array(z.string().trim().min(1)).optional(),
   mcpServers: z.array(z.string()).optional(),
   budget: AgentPresetBudgetSchema.optional(),
   capabilities: z.record(z.string(), z.record(z.string(), z.unknown()).nullable()).optional(),
@@ -54,6 +55,13 @@ export const TeamPresetRoleSchema = z.object({
 });
 export type TeamPresetRole = z.infer<typeof TeamPresetRoleSchema>;
 
+export const PresetAssignRoleActionSchema = z.object({
+  type: z.literal('assign_role'),
+  roleKey: z.string().trim().min(1),
+  executionProfileId: z.string().uuid().optional(),
+});
+export type PresetAssignRoleAction = z.infer<typeof PresetAssignRoleActionSchema>;
+
 export const PresetAssignAgentActionSchema = z.object({
   type: z.literal('assign_agent'),
   roleKey: z.string().trim().min(1),
@@ -61,10 +69,18 @@ export const PresetAssignAgentActionSchema = z.object({
 });
 export type PresetAssignAgentAction = z.infer<typeof PresetAssignAgentActionSchema>;
 
+export const PresetNotifyOwnerActionSchema = z.object({
+  type: z.literal('notify_owner'),
+  text: z.string().trim().min(1).max(2000),
+});
+export type PresetNotifyOwnerAction = z.infer<typeof PresetNotifyOwnerActionSchema>;
+
 export const PresetRuleActionSchema = z.discriminatedUnion('type', [
+  PresetAssignRoleActionSchema,
   PresetAssignAgentActionSchema,
   SetStatusActionSchema,
-  NotifyOwnerActionSchema,
+  RuleNotifyActionSchema,
+  PresetNotifyOwnerActionSchema,
 ]);
 export type PresetRuleAction = z.infer<typeof PresetRuleActionSchema>;
 

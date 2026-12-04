@@ -1,26 +1,12 @@
 import type { ApprovalKind, ApprovalStatus } from '@harnesys/contracts';
 import { APPROVAL_PARK_SOURCES } from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
-import {
-  type InboxApprovalRecord,
-  inboxQueryKey,
-  inboxQueryKeyFor,
-  listInbox,
-} from '../api/approval';
+import { approvalsScopeKey, type InboxApprovalRecord, listApprovals } from '../api/approval';
 
-export function inboxQuery(orgId: string, status?: ApprovalStatus) {
+export function approvalsQuery(orgId: string) {
   return queryOptions({
-    queryKey: inboxQueryKeyFor(orgId, status),
-    queryFn: () => listInbox(orgId, status ? { status } : {}),
-    enabled: Boolean(orgId),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
-export function inboxPendingQuery(orgId: string) {
-  return queryOptions({
-    queryKey: [...inboxQueryKey, orgId, 'pending'] as const,
-    queryFn: () => listInbox(orgId, { status: 'pending' }),
+    queryKey: approvalsScopeKey(orgId),
+    queryFn: () => listApprovals(orgId),
     enabled: Boolean(orgId),
     staleTime: Number.POSITIVE_INFINITY,
   });
@@ -63,6 +49,10 @@ export function statusTone(status: ApprovalStatus): 'wait' | 'ok' | 'danger' | '
     default:
       return 'off';
   }
+}
+
+export function deciderLabel(approval: InboxApprovalRecord): string {
+  return approval.decidedByActor?.displayName ?? approval.decidedBy ?? 'system';
 }
 
 export function parksRun(approval: InboxApprovalRecord): boolean {

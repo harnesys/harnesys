@@ -1,4 +1,5 @@
 import { AccountsController } from './rest/accounts.controller.ts';
+import { ActorsController } from './rest/actors.controller.ts';
 import { AddonPublicRoutesController } from './rest/addon-public-routes.controller.ts';
 import { AddonRoutesController } from './rest/addon-routes.controller.ts';
 import { AddonViewersController } from './rest/addon-viewers.controller.ts';
@@ -29,6 +30,8 @@ import { ContentSearchController } from './rest/content-search.controller.ts';
 import { DashboardsController } from './rest/dashboards.controller.ts';
 import { DepartmentsController } from './rest/departments.controller.ts';
 import { DiscoveryController } from './rest/discovery.controller.ts';
+import { EscalationEventsController } from './rest/escalation-events.controller.ts';
+import { EscalationPoliciesController } from './rest/escalation-policies.controller.ts';
 import { EulaController } from './rest/eula.controller.ts';
 import { EventsCatalogController } from './rest/events-catalog.controller.ts';
 import { EventsWatchController } from './rest/events-watch.controller.ts';
@@ -42,7 +45,10 @@ import { HostJobsController } from './rest/host-jobs.controller.ts';
 import { HostSkillsController } from './rest/host-skills.controller.ts';
 import { HostsController } from './rest/hosts.controller.ts';
 import { IdentityLinksController } from './rest/identity-links.controller.ts';
+import { InboxController } from './rest/inbox.controller.ts';
+import { IssueAssignmentsController } from './rest/issue-assignments.controller.ts';
 import { IssueDispatchController } from './rest/issue-dispatch.controller.ts';
+import { IssueEscalationsController } from './rest/issue-escalations.controller.ts';
 import { IssuesController } from './rest/issues.controller.ts';
 import { KnowledgeController } from './rest/knowledge.controller.ts';
 import { KnowledgeOrgController } from './rest/knowledge-org.controller.ts';
@@ -90,6 +96,7 @@ import { ThreadExportController } from './rest/thread-export.controller.ts';
 import { ThreadFilesController } from './rest/thread-files.controller.ts';
 import { ThreadHistoryController } from './rest/thread-history.controller.ts';
 import { ThreadIssueController } from './rest/thread-issue.controller.ts';
+import { ThreadMembersController } from './rest/thread-members.controller.ts';
 import { ThreadMessageQueueController } from './rest/thread-message-queue.controller.ts';
 import { ThreadRawModelRequestsController } from './rest/thread-raw-model-requests.controller.ts';
 import { ThreadSyncController } from './rest/thread-sync.controller.ts';
@@ -141,7 +148,10 @@ export const API_CONTROLLERS = [
   KnowledgeOrgController,
   VaultController,
   AgentsController,
+  ActorsController,
   DepartmentsController,
+  EscalationPoliciesController,
+  EscalationEventsController,
   FileRulesController,
   PermissionRulesController,
   CapabilitiesController,
@@ -169,6 +179,7 @@ export const API_CONTROLLERS = [
   AddonViewersController,
   BrowserController,
   ThreadsController,
+  ThreadMembersController,
   ThreadSyncController,
   ThreadHistoryController,
   ThreadIssueController,
@@ -181,7 +192,9 @@ export const API_CONTROLLERS = [
   ApprovalsController,
   BoardsController,
   IssuesController,
+  IssueAssignmentsController,
   IssueDispatchController,
+  IssueEscalationsController,
   LabelsController,
   EventsCatalogController,
   EventsWatchController,
@@ -196,4 +209,5 @@ export const API_CONTROLLERS = [
   DashboardsController,
   NotificationsController,
   NotificationChannelsController,
+  InboxController,
 ];

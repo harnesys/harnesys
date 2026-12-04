@@ -1,17 +1,21 @@
 import type { RunLifecycleStore } from 'harnesys';
-import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { releaseIssueExecution } from '../../application/issues/release-issue-execution.ts';
+import type { IssueEventsPort, IssueRunOutcomeKind } from '../../domain/issue/issue-events.port.ts';
+import type { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { reconcileIssueExecution } from '../../domain/issue/issue-execution.ts';
 
 export interface RecoverIssueExecutionsDeps {
   orgId: string;
   executions: IssueExecutionPort;
   lifecycle: RunLifecycleStore;
+  events?: IssueEventsPort;
 }
 
 export async function recoverIssueExecutionsIfPresent(input: {
   orgId: string;
   executions: IssueExecutionPort | undefined;
   lifecycle: RunLifecycleStore;
+  events?: IssueEventsPort;
 }): Promise<number> {
   if (!input.executions) {
     return 0;
@@ -20,6 +24,7 @@ export async function recoverIssueExecutionsIfPresent(input: {
     orgId: input.orgId,
     executions: input.executions,
     lifecycle: input.lifecycle,
+    ...(input.events === undefined ? {} : { events: input.events }),
   });
 }
 
@@ -41,8 +46,34 @@ export async function recoverIssueExecutions(deps: RecoverIssueExecutionsDeps): 
     if (action.kind !== 'release') {
       continue;
     }
-    await deps.executions.release(deps.orgId, execution.id, now);
-    released += 1;
+    if (execution.runId === null || runStatus === null) {
+      await deps.executions.release(deps.orgId, execution.id, now);
+      released += 1;
+      continue;
+    }
+    const releasedExecution = await releaseIssueExecution(
+      {
+        orgId: deps.orgId,
+        issueExecutions: deps.executions,
+        ...(deps.events === undefined ? {} : { events: deps.events }),
+      },
+      execution.runId,
+      now,
+      { kind: outcomeOfRunStatus(runStatus) },
+    );
+    if (releasedExecution !== null) {
+      released += 1;
+    }
   }
   return released;
+}
+
+function outcomeOfRunStatus(status: string): IssueRunOutcomeKind {
+  if (status === 'completed') {
+    return 'completed';
+  }
+  if (status === 'cancelled') {
+    return 'cancelled';
+  }
+  return 'failed';
 }

@@ -22,6 +22,7 @@ import { quoteBlockText } from '../domain/message-quote.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { Event } from '../domain/snapshot.ts';
 import type { AgentsResolve } from '../ports/create-runtime.ts';
+import type { DelegatedAccessResolver } from '../ports/delegated-access.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
 import type { ContextFileRunEntry } from '../ports/llm-plan.ts';
 import type { Logger } from '../ports/logger.ts';
@@ -383,6 +384,7 @@ function normalizeInputAttachments(input: unknown): {
   attachments?: Attachment[];
   origin?: string;
   quote?: MessageQuote;
+  mentionedActorIds?: string[];
 } {
   if (typeof input === 'string') {
     return input ? { text: input } : {};
@@ -394,6 +396,9 @@ function normalizeInputAttachments(input: unknown): {
   const text = typeof rec.text === 'string' ? rec.text : undefined;
   const origin = typeof rec.origin === 'string' ? rec.origin : undefined;
   const quote = rec.quote as MessageQuote | undefined;
+  const mentionedActorIds = Array.isArray(rec.mentionedActorIds)
+    ? rec.mentionedActorIds.filter((id): id is string => typeof id === 'string')
+    : undefined;
   const atts: Attachment[] = [];
   const seenPaths = new Set<string>();
   if (Array.isArray(rec.attachments)) {
@@ -442,6 +447,7 @@ function normalizeInputAttachments(input: unknown): {
     attachments: atts.length > 0 ? atts : undefined,
     origin: origin || undefined,
     quote,
+    ...(mentionedActorIds && mentionedActorIds.length > 0 ? { mentionedActorIds } : {}),
   };
 }
 export interface GraphOpts {
@@ -466,6 +472,7 @@ export interface GraphOpts {
   startNodeId?: string;
   outputHint?: unknown;
   notes?: LlmNoteProvider[];
+  capabilityNotes?: LlmNoteProvider[];
   packOutputs?: PackRunMap;
   capabilitySet?: CapabilitySet;
   universe?: CapabilityUniverse;
@@ -509,7 +516,7 @@ export interface GraphOpts {
   contextEntries?: ContextFileRunEntry[];
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
-  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy | Promise<FileAccessPolicy>;
+  delegatedAccessFor?: DelegatedAccessResolver;
   runtime?: RuntimePromptInfo;
   modelQuota?: ModelQuotaPort;
 }
@@ -640,6 +647,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   let input = opts.input;
   let toolRegistry = opts.toolRegistry;
   let inputRecorded = opts.inputRecorded === true;
+  let capabilitySet = opts.capabilitySet;
+  let capabilityNotes: LlmNoteProvider[] = opts.capabilityNotes ?? [];
   let caps = selectPackOutputs(agent, opts.packOutputs ?? new Map());
   printPackDiagnostics(caps.diagnostics, opts.logger);
   const loaded = await opts.state.load();
@@ -1097,6 +1106,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             if (normalized.quote) {
               meta.quote = normalized.quote;
             }
+            if (normalized.mentionedActorIds) {
+              meta.mentionedActorIds = normalized.mentionedActorIds;
+            }
             const ue = await commit('running', 'user.message', 'recorded', meta);
             yield ue;
             stampFromEvent(userMsg, ue, 'user');
@@ -1468,7 +1480,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             notes.push(loopNote(loopGuard.tool, loopGuard.streak));
           }
           const notesErrors: string[] = [];
-          if (opts.notes?.length || caps.enabled.length > 0) {
+          if (opts.notes?.length || capabilityNotes.length > 0 || caps.enabled.length > 0) {
             const noteCtx: LlmNoteContext = {
               agentId: agent.id,
               runId,
@@ -1479,7 +1491,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               permissions: opts.permissions,
               userText: typeof input === 'string' ? input : undefined,
             };
-            for (const provider of opts.notes ?? []) {
+            for (const provider of [...(opts.notes ?? []), ...capabilityNotes]) {
               try {
                 notes.push(...(await provider(noteCtx)));
               } catch (e) {
@@ -1728,6 +1740,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           toolRegistry: toolRegistry,
           permissions: opts.permissions,
           paths: opts.paths,
+          ...(capabilitySet !== undefined ? { boundaries: capabilitySet.boundaries } : {}),
           signal: opts.signal ?? new AbortController().signal,
           runId,
           nodeId: cur,
@@ -2108,6 +2121,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           plan,
           input,
           toolRegistry,
+          capabilitySet,
           agents: spawnAgents,
         };
         prepared = prepareSpawn(node as SpawnNodeSpec, spawnOpts, slots, attempted);
@@ -2228,8 +2242,10 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       plan = prepared.plan;
       input = prepared.input;
       toolRegistry = prepared.toolRegistry;
+      capabilitySet = prepared.capabilitySet;
+      capabilityNotes = prepared.capabilityNotes;
       inputRecorded = false;
-      caps = selectPackOutputs(agent, opts.packOutputs ?? new Map());
+      caps = selectPackOutputs(agent, prepared.packOutputs);
       printPackDiagnostics(caps.diagnostics, opts.logger);
       agentJson = JSON.stringify(agent);
       orderJson = JSON.stringify(plan.order);
@@ -2268,7 +2284,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         });
         const mapIter = executeMap(
           prepared,
-          { ...opts, agent, plan, input, toolRegistry, hooks },
+          { ...opts, agent, plan, input, toolRegistry, capabilitySet, hooks },
           st,
           startGraph,
         );

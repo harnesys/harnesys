@@ -1,9 +1,23 @@
 import { PACK_PREFIX } from '../../application/capability-set.ts';
+import type { PackInventoryGroup } from '../../ports/agents-catalog.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
+
+function sourceView(group: PackInventoryGroup, detailed: boolean): Record<string, unknown> {
+  return {
+    source: group.source,
+    availability: group.availability,
+    ...(group.reason !== undefined ? { reason: group.reason } : {}),
+    tools: detailed ? group.tools : group.tools.map((entry) => entry.name),
+    ...(group.disabledTools !== undefined ? { disabledTools: group.disabledTools } : {}),
+    ...(group.deferred !== undefined ? { deferred: group.deferred } : {}),
+    ...(group.toolCount !== undefined ? { toolCount: group.toolCount } : {}),
+    ...(group.allowed !== undefined ? { allowed: group.allowed } : {}),
+  };
+}
 
 export function createPacksToolsTool(deps: CreateAgentsToolsParams): ToolDefinition {
   return tool('packs_tools', {
@@ -11,12 +25,14 @@ export function createPacksToolsTool(deps: CreateAgentsToolsParams): ToolDefinit
     operations: ['agents'],
     sideEffect: 'read',
     description:
-      'What each tool source actually grants. Default is compact: [{source: "pack:<name>" | "host" | "mcp:<server>", tools: ["<tool name>", ...], enabled?, disabled?}] — tool names only. ' +
+      'What each tool source actually grants. Default is compact: [{source: "pack:<name>" | "host" | "mcp:<server>", availability: "enabled" | "owner-disabled" | "not-granted" | "runtime-unavailable" | "misconfigured", reason?, tools: ["<tool name>", ...], disabledTools?: [{name, reason}], deferred?, toolCount?, allowed?}] — tool names only. ' +
       'Pass a pack filter or detail: true for the full tool objects [{name, description, sideEffect, operations, interactive}]. ' +
-      'Read it before composing packs for agents_create / agents_create_subagent: enabling a pack grants ALL tools it carries, so trim per task with the object assignment — ' +
+      'availability tells you why a source is (not) usable: enabled = granted and provided by the host; owner-disabled = the owner explicitly disabled it (false/null); not-granted = installed but never granted to this agent (enable it, it is not disabled); runtime-unavailable = granted but the host/fleet does not provide it; misconfigured = the stored pack value is invalid and stays disabled until the owner fixes it. ' +
+      'allowed is the intersection with the agent tool allowlist; tools are never hidden because of that allowlist. disabledTools and deferred are listed separately. ' +
+      'Read it before composing packs or tools for agents_create / agents_create_subagent: enabling a pack grants ALL tools it carries, so trim per task with the object assignment — ' +
       'packs: { files: { disabledTools: ["write_file"] } } removes single tools, ' +
       'packs: { files: { exposure: { edit_file: "deferred" } } } hides tools from the system prompt until load_tools reveals them. ' +
-      "With agentId (default: you) the view is that agent's reality: per-pack overrides from its row are applied and trimmed tools are listed in disabled; enabled: false marks packs not granted to it (listed for reference, what enabling them would carry). " +
+      "With agentId (default: you) the view is that agent's reality: per-pack overrides from its row are applied and trimmed tools are listed in disabledTools; owner-disabled and not-granted packs are listed for reference, showing what enabling them would carry. " +
       'A smaller toolset is cheaper per step and harder to mis-click.',
     input: {
       type: 'object',
@@ -34,7 +50,7 @@ export function createPacksToolsTool(deps: CreateAgentsToolsParams): ToolDefinit
         agentId: {
           type: 'string',
           description:
-            "Optional agent id: apply that agent's real packs assignments (disabledTools/exposure trims, enabled marks, mcpServers). Defaults to the calling agent.",
+            "Optional agent id: apply that agent's real packs assignments (disabledTools/exposure trims, availability, mcpServers). Defaults to the calling agent.",
         },
       },
     },
@@ -59,15 +75,10 @@ export function createPacksToolsTool(deps: CreateAgentsToolsParams): ToolDefinit
               );
         const detailed = rec.pack !== undefined || rec.detail === true;
         return {
-          sources: filtered.map((g) => ({
-            source: g.source,
-            tools: detailed ? g.tools : g.tools.map((t) => t.name),
-            ...(g.enabled !== undefined ? { enabled: g.enabled } : {}),
-            ...(g.disabled !== undefined ? { disabled: g.disabled } : {}),
-          })),
+          sources: filtered.map((group) => sourceView(group, detailed)),
           totals: {
             sources: filtered.length,
-            tools: filtered.reduce((sum, g) => sum + g.tools.length, 0),
+            tools: filtered.reduce((sum, group) => sum + group.tools.length, 0),
           },
           ...(detailed
             ? {}

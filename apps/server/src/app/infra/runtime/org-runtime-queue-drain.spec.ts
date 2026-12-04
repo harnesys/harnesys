@@ -99,6 +99,28 @@ function setup() {
   };
 }
 
+describe('drainThreadMessageQueue mentions', () => {
+  test('delivers stored person and agent mentions to the target run', async () => {
+    const { deps, persistence, transactions, sent } = setup();
+    await enqueueThreadMessage(transactions, persistence, ORG_ID, {
+      threadId: 'thread-1',
+      text: 'handoff',
+      targetAgentIds: ['agent-2'],
+      mentionedActorIds: ['actor-user-1', 'actor-agent-2'],
+    });
+
+    const result = await drainThreadMessageQueue(deps, 'thread-1');
+
+    expect(result.status).toBe('delivered');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      threadId: 'thread-1',
+      agentId: 'agent-2',
+      mentionedActorIds: ['actor-user-1', 'actor-agent-2'],
+    });
+  });
+});
+
 describe('drainThreadMessageQueue dead-run guard', () => {
   test('clears a steering item whose target run is absent without dispatching', async () => {
     const { deps, persistence, transactions, sent, undelivered } = setup();

@@ -1,15 +1,19 @@
 import { DEFAULT_PERMISSIONS, RUN_TERMINAL_EVENT_TYPES } from '../../constants.ts';
 import type { AgentDefinition } from '../../domain/agent-definition.ts';
+import type { PermissionMap } from '../../ports/permissions.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
+import { bindCapabilitySetTools, capabilityNoteProviders } from '../agent-identity.ts';
+import type { CapabilitySet } from '../capability-set.ts';
 import { resolveCapabilitySet, sandboxUniverse } from '../capability-set.ts';
 import { compileOrThrow } from '../compile.ts';
 import type { GraphOpts } from '../graph.ts';
-import { type ChildRunner, childFailureEvent } from '../graph-spawn.ts';
+import {
+  type ChildRunner,
+  childFailureEvent,
+  inheritedCapabilityUniverse,
+} from '../graph-spawn.ts';
 import type { PackRunMap } from '../packs/pack-run.ts';
 import { intersectPermissions } from '../permissions.ts';
-import { subtractDeniedTools } from '../tool-registry.ts';
-import { createLoadToolsTool } from '../tools/create-load-tools-tool.ts';
-import { LOAD_TOOLS_NAME } from '../tools/exposure.ts';
 
 export interface HookDelegationResult {
   text: string;
@@ -27,25 +31,33 @@ export async function delegateHookAgent(input: {
   const childDef: AgentDefinition = { ...def, hooks: undefined };
   const plan = compileOrThrow(childDef, parent.logger);
   const childState = parent.state.child(spawnId);
-  const { registry, packOutputs } = childRegistry(parent, childDef);
+  const permissions = intersectPermissions(
+    def.permissions ?? DEFAULT_PERMISSIONS,
+    parent.permissions ?? DEFAULT_PERMISSIONS,
+  );
+  const { registry, packOutputs, capabilitySet } = childRegistry(parent, childDef, permissions);
+  const delegatedAccess = await parent.delegatedAccessFor?.({ agent: childDef });
+  for (const warning of delegatedAccess?.warnings ?? []) {
+    parent.logger?.warn(`[delegated-access] ${warning}`);
+  }
   const childOpts: GraphOpts = {
     agent: childDef,
     input: prompt,
     state: childState,
-    permissions: intersectPermissions(
-      def.permissions ?? DEFAULT_PERMISSIONS,
-      parent.permissions ?? DEFAULT_PERMISSIONS,
-    ),
-    paths: parent.paths,
-    process: parent.process,
+    permissions,
+    paths: delegatedAccess?.paths ?? parent.paths,
+    process: delegatedAccess?.process ?? parent.process,
     models: parent.models,
-    fileAccess: (await parent.fileAccessFor?.(childDef)) ?? parent.fileAccess,
+    fileAccess: delegatedAccess?.fileAccess ?? parent.fileAccess,
+    ...(delegatedAccess?.runtime !== undefined ? { runtime: delegatedAccess.runtime } : {}),
     toolRegistry: registry,
     plan,
     toolMessages: parent.toolMessages,
     mergeState: parent.mergeState,
     signal: parent.signal,
     notes: parent.notes,
+    capabilitySet,
+    capabilityNotes: capabilityNoteProviders(capabilitySet),
     contextNote: parent.contextNote,
     contextEntries: parent.contextEntries,
     packOutputs,
@@ -105,28 +117,37 @@ export async function delegateHookAgent(input: {
 
 interface ChildRegistry {
   registry: Map<string, ToolDefinition>;
-  packOutputs?: PackRunMap;
+  packOutputs: PackRunMap;
+  capabilitySet: CapabilitySet;
 }
 
-function childRegistry(parent: GraphOpts, childDef: AgentDefinition): ChildRegistry {
-  if (parent.universe !== undefined) {
-    const childSet = resolveCapabilitySet(childDef, sandboxUniverse(parent.universe));
-    const registry = new Map(
-      [...childSet.registry].map(([name, entry]) => [
-        name,
-        { ...entry.def, exposure: entry.exposure },
-      ]),
+function childRegistry(
+  parent: GraphOpts,
+  childDef: AgentDefinition,
+  permissions: PermissionMap,
+): ChildRegistry {
+  const universe =
+    parent.universe !== undefined
+      ? sandboxUniverse(parent.universe, permissions)
+      : inheritedCapabilityUniverse(parent, childDef, {
+          sandbox: true,
+          permissions,
+          hostTools: 'all',
+        });
+  const capabilitySet = resolveCapabilitySet(childDef, universe);
+  if (capabilitySet.fatal.length > 0) {
+    parent.logger?.warn(
+      `[capabilities] hook delegate ${childDef.id}: ${capabilitySet.fatal.join('; ')}`,
     );
-    return { registry, packOutputs: childSet.packOutputs };
   }
-  const registry = subtractDeniedTools(parent.toolRegistry, childDef);
-  for (const [name, def] of registry) {
-    if (def.group === 'agents') {
-      registry.delete(name);
-    }
-  }
-  registry.set(LOAD_TOOLS_NAME, createLoadToolsTool(registry));
-  return { registry, packOutputs: parent.packOutputs };
+  const registry = new Map(
+    [...capabilitySet.registry].map(([name, entry]) => [
+      name,
+      { ...entry.def, exposure: entry.exposure },
+    ]),
+  );
+  bindCapabilitySetTools(childDef, capabilitySet, registry, parent.skills);
+  return { registry, packOutputs: capabilitySet.packOutputs, capabilitySet };
 }
 
 function lastMessage(state: Record<string, unknown>): unknown {

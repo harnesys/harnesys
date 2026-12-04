@@ -1,3 +1,4 @@
+import type { ActorsTable } from './org-db.actors.ts';
 import type {
   AddonBindingsTable,
   AddonConfigTable,
@@ -14,7 +15,13 @@ import type {
   AddonWorkerLeasesTable,
   OrgAddonsTable,
 } from './org-db.addons.ts';
-import type { AgentsTable, DepartmentsTable } from './org-db.agents.ts';
+import type {
+  AgentOwnerBackfillStateTable,
+  AgentsTable,
+  DepartmentMembersTable,
+  DepartmentsTable,
+  TeamBootstrapRunsTable,
+} from './org-db.agents.ts';
 import type {
   AppAccountsTable,
   AppsTable,
@@ -26,6 +33,12 @@ import type {
   DashboardWidgetStateTable,
   DashboardWidgetsTable,
 } from './org-db.dashboards.ts';
+import type {
+  EscalationEventsTable,
+  EscalationPoliciesTable,
+  EscalationSeedStateTable,
+  EscalationStepsTable,
+} from './org-db.escalation.ts';
 import type {
   InvitesTable,
   NodeCommandsTable,
@@ -40,6 +53,7 @@ import type { HostConnectionsTable, HostJobsTable } from './org-db.hosts.ts';
 import type {
   BoardRulesTable,
   BoardStatusesTable,
+  IssueAssignmentsTable,
   IssueAttachmentsTable,
   IssueBoardsTable,
   IssueCommentsTable,
@@ -93,11 +107,12 @@ import type {
   SignalsTable,
   SourceOperationGrantsTable,
   SourceWriteLeasesTable,
-  ThreadAgentsTable,
   ThreadLogDeletionsTable,
+  ThreadMembersTable,
   ThreadMessageQueueTable,
   ThreadParticipantsTable,
   ThreadPlansTable,
+  ThreadReadStatesTable,
   ThreadsTable,
 } from './org-db.runtime.ts';
 import type {
@@ -116,6 +131,7 @@ import type {
 } from './org-db.usage.ts';
 
 export type {
+  ActorsTable,
   AddonBindingsTable,
   AddonConfigTable,
   AddonJobStateTable,
@@ -129,6 +145,7 @@ export type {
   AddonTriggerPendingPostsTable,
   AddonTriggerScriptRunsTable,
   AddonWorkerLeasesTable,
+  AgentOwnerBackfillStateTable,
   AgentsTable,
   AppAccountsTable,
   ApprovalsTable,
@@ -143,7 +160,12 @@ export type {
   DashboardsTable,
   DashboardWidgetStateTable,
   DashboardWidgetsTable,
+  DepartmentMembersTable,
   DepartmentsTable,
+  EscalationEventsTable,
+  EscalationPoliciesTable,
+  EscalationSeedStateTable,
+  EscalationStepsTable,
   EventClaimsTable,
   ExecutionProfileNodesTable,
   ExecutionProfilesTable,
@@ -151,6 +173,7 @@ export type {
   HostConnectionsTable,
   HostJobsTable,
   InvitesTable,
+  IssueAssignmentsTable,
   IssueAttachmentsTable,
   IssueBoardsTable,
   IssueCommentsTable,
@@ -205,17 +228,20 @@ export type {
   SourceOperationGrantsTable,
   SourcesTable,
   SourceWriteLeasesTable,
-  ThreadAgentsTable,
+  TeamBootstrapRunsTable,
   ThreadLogDeletionsTable,
+  ThreadMembersTable,
   ThreadMessageQueueTable,
   ThreadParticipantsTable,
   ThreadPlansTable,
+  ThreadReadStatesTable,
   ThreadsTable,
   UsageTable,
   WorkerOrgOperationReceiptsTable,
 };
 
 export interface OrgDB extends AddonTables {
+  actors: ActorsTable;
   runs: RunsTable;
   run_events: RunEventsTable;
   event_claims: EventClaimsTable;
@@ -237,7 +263,8 @@ export interface OrgDB extends AddonTables {
   model_quota_reservations: ModelQuotaReservationsTable;
   threads: ThreadsTable;
   attachments: AttachmentsTable;
-  thread_agents: ThreadAgentsTable;
+  thread_members: ThreadMembersTable;
+  thread_read_states: ThreadReadStatesTable;
   thread_participants: ThreadParticipantsTable;
   thread_plans: ThreadPlansTable;
   approvals: ApprovalsTable;
@@ -255,7 +282,14 @@ export interface OrgDB extends AddonTables {
   price_overrides: PriceOverridesTable;
   notifications: NotificationsTable;
   agents: AgentsTable;
+  agent_owner_backfill_state: AgentOwnerBackfillStateTable;
+  team_bootstrap_runs: TeamBootstrapRunsTable;
   departments: DepartmentsTable;
+  department_members: DepartmentMembersTable;
+  escalation_policies: EscalationPoliciesTable;
+  escalation_steps: EscalationStepsTable;
+  escalation_events: EscalationEventsTable;
+  escalation_seed_state: EscalationSeedStateTable;
   org_ticket_keys: OrgTicketKeysTable;
   llm_providers: LlmProvidersTable;
   llm_models: LlmModelsTable;
@@ -268,6 +302,7 @@ export interface OrgDB extends AddonTables {
   board_statuses: BoardStatusesTable;
   board_rules: BoardRulesTable;
   issues: IssuesTable;
+  issue_assignments: IssueAssignmentsTable;
   issue_labels: IssueLabelsTable;
   issue_comments: IssueCommentsTable;
   issue_dependencies: IssueDependenciesTable;

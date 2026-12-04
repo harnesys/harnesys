@@ -60,6 +60,8 @@ export interface RunLifecycleStore {
   create(run: RunCreateInput, events?: PendingSessionEvent[]): Promise<RunRecord>;
   get(runId: string): Promise<RunRecord | null>;
   activeByThread(threadId: string): Promise<RunRecord | null>;
+  listActiveByAgent(agentId: string): Promise<RunRecord[]>;
+  listActiveByThreads(threadIds: readonly string[]): Promise<RunRecord[]>;
   childrenByParent(parentRunId: string): Promise<RunRecord[]>;
   claim(runId: string, instanceId: string, ttlMs: number): Promise<RunRecord | null>;
   transition(runId: string, expectedEpoch: number, patch: RunTransitionPatch): Promise<RunRecord>;

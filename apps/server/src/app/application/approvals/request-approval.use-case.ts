@@ -1,29 +1,35 @@
-import { Injectable } from '@harnesys/brix';
+import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type {
   ApprovalPublic,
   ApprovalContext as ContractApprovalContext,
   CreateApprovalBody,
 } from '@harnesys/contracts';
-import { type ApprovalContext } from '../../domain/approval/approval.ts';
-import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
-import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
-import { toApprovalPublic } from './approval.helpers.ts';
+import type { ActorRecord } from '../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import type { ApprovalContext } from '../../domain/approval/approval.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
+import { actorIdsOf, toApprovalPublic } from './approval.helpers.ts';
+import { ApprovalRequestService } from './approval-request.service.ts';
 
 export interface RequestApprovalRequest {
   orgId: string;
   body: CreateApprovalBody;
+  principal: Principal;
 }
 
 @Injectable()
 export class RequestApprovalUseCase {
   constructor(
-    private readonly store: ApprovalStorePort,
-    private readonly events: ApprovalEventsPort,
+    private readonly requests: ApprovalRequestService,
+    private readonly actors: ActorDirectoryPort,
   ) {}
 
   async execute(request: RequestApprovalRequest): Promise<ApprovalPublic> {
-    const context = contextFromBody(request.body.context);
-    const { id } = await this.store.request(request.orgId, {
+    if (!authorize(request.principal, 'desk.write', { orgId: request.orgId })) {
+      throw new ForbiddenException('desk.write capability is required');
+    }
+    const result = await this.requests.request(request.orgId, {
       runId: request.body.runId,
       agentId: request.body.agentId,
       threadId: request.body.threadId ?? null,
@@ -31,14 +37,14 @@ export class RequestApprovalUseCase {
       kind: request.body.kind,
       question: request.body.question,
       options: request.body.options,
-      context,
+      context: contextFromBody(request.body.context),
     });
-    const row = await this.store.get(request.orgId, id);
-    if (!row) {
-      throw new Error(`approval insert missing: ${id}`);
-    }
-    this.events.emit(request.orgId, { type: 'requested', approval: row });
-    return toApprovalPublic(row);
+    const ids = new Set(actorIdsOf([result.approval]));
+    const actors = await this.actors.listAll(request.orgId);
+    const actorById = new Map<string, ActorRecord>(
+      actors.filter((actor) => ids.has(actor.id)).map((actor) => [actor.id, actor]),
+    );
+    return toApprovalPublic(result.approval, actorById);
   }
 }
 

@@ -67,7 +67,6 @@ function harnessOf(options?: HarnessOptions): Harness {
       title: THREAD_ID,
       createdAt: AT,
       updatedAt: AT,
-      lastReadAt: AT,
     })
     .run();
   const session = sessionOfOrg(handle, ORG_ID);

@@ -6,7 +6,10 @@ import type { PackRegistration } from '../domain/pack.ts';
 import { definePack, registerPack } from '../domain/pack.ts';
 import type { Event, Snapshot } from '../domain/snapshot.ts';
 import type { AgentsResolve } from '../ports/create-runtime.ts';
+import type { DelegatedAccess, DelegatedAccessRequest } from '../ports/delegated-access.ts';
+import type { FileAccessPolicy } from '../ports/file-access.ts';
 import { PermissionGrantsPort } from '../ports/permission-grants-port.ts';
+import type { RuntimePromptInfo } from '../ports/runtime-prompt.ts';
 import type { RuntimeState } from '../ports/runtime-state.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
@@ -36,6 +39,17 @@ const PARENT: AgentDefinition = {
     nodes: { start: { type: 'core:start' }, end: { type: 'core:end' } },
     edges: [{ from: 'start', to: 'end' }],
   },
+};
+
+const READER: AgentDefinition = {
+  ...CHILD,
+  id: 'reader',
+  permissions: { 'fs.write': 'allow', process: 'allow', network: 'allow', agents: 'allow' },
+};
+
+const READER_AGENTS: AgentsResolve = {
+  resolve: (id) => (id === READER.id ? READER : undefined),
+  list: () => [{ id: READER.id, name: READER.id }],
 };
 
 function snapshot(status: string, state: Record<string, unknown> = {}): Snapshot {
@@ -485,6 +499,28 @@ describe('spawn permissions', () => {
     expect(captured[0]?.permissions?.['fs.read']).toBe('allow');
   });
 
+  test('a child def that omits fs.read inherits the default allow', async () => {
+    const { parent } = wiredOpts({
+      permissions: {
+        'fs.write': 'allow',
+        process: 'allow',
+        network: 'allow',
+        mcp: 'allow',
+        agents: 'allow',
+      },
+      agents: READER_AGENTS,
+    });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: { spawns: [{ agentId: READER.id, input: 'task', budget: { maxSteps: 10 } }] },
+    });
+    const captured: GraphOpts[] = [];
+    await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
+    expect(captured[0]?.permissions?.['fs.read']).toBe('allow');
+    expect(captured[0]?.permissions?.['fs.write']).toBe('allow');
+  });
+
   test('rejects an invalid gate value in a spawn call', () => {
     const { parent } = wiredOpts();
     expect(() =>
@@ -649,6 +685,7 @@ describe('spawn capability allowlists', () => {
     const child: AgentDefinition = {
       ...CHILD,
       packs: { core: true, files: true },
+      skills: ['guide-a'],
     };
     const agents: AgentsResolve = {
       resolve: (id) => (id === child.id ? child : undefined),
@@ -656,7 +693,7 @@ describe('spawn capability allowlists', () => {
     };
     const { parent } = wiredOpts({
       agents,
-      agent: { ...PARENT, skills: ['guide-a'] },
+      agent: { ...PARENT, skills: ['hidden'] },
       skills: fakeSkills({ 'guide-a': 'GUIDE A BODY', hidden: 'HIDDEN BODY' }),
       toolRegistry: new Map<string, ToolDefinition>([
         ['read_file', toolOf('read_file')],
@@ -685,6 +722,178 @@ describe('spawn capability allowlists', () => {
     expect(allowed).toEqual({ instructions: 'GUIDE A BODY', files: [] });
     const outside = await load?.execute({ name: 'hidden' }, { cwd: '/', paths: { allow: [] } });
     expect(outside).toMatchObject({ error: true, code: 'SKILL_NOT_ENABLED' });
+  });
+});
+
+describe('spawn delegated access', () => {
+  test('fails a workspace override when the host has no delegated access resolver', async () => {
+    const { parent, settled } = wiredOpts();
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: {
+        spawns: [
+          {
+            agentId: CHILD.id,
+            input: 'task',
+            budget: { maxSteps: 10 },
+            workspace: { kind: 'folder', path: '/tmp/child-workspace' },
+          },
+        ],
+      },
+    });
+    await executeSpawn(prepared, parent, captureRunner([]));
+    const reports = await settled(1);
+    expect(reports[0]?.error?.code).toBe('spawn_access_unsupported');
+  });
+
+  test('reports a resolver source denial as a child error', async () => {
+    const { parent, settled } = wiredOpts({
+      delegatedAccessFor: async () => {
+        throw Object.assign(new Error('requested spawn source "src-x" is not shared'), {
+          code: 'spawn_sources_denied',
+        });
+      },
+    });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: {
+        spawns: [
+          { agentId: CHILD.id, input: 'task', budget: { maxSteps: 10 }, sourceIds: ['src-x'] },
+        ],
+      },
+    });
+    await executeSpawn(prepared, parent, captureRunner([]));
+    const reports = await settled(1);
+    expect(reports[0]?.error?.code).toBe('spawn_sources_denied');
+    expect(reports[0]?.error?.message).toContain('not shared');
+  });
+
+  test('passes workspace and source narrowing to the resolver and applies its access', async () => {
+    const requests: DelegatedAccessRequest[] = [];
+    const access: DelegatedAccess = {
+      fileAccess: () => ({ decision: 'allow' }),
+      paths: {
+        cwd: '/child-root',
+        threadDir: '/thread',
+        allow: ['/thread/attachments', '/child-root'],
+        write: ['/child-root'],
+      },
+      warnings: ['child source grant "src-z" clipped: the parent run does not share it'],
+    };
+    const { parent } = wiredOpts({
+      delegatedAccessFor: async (request) => {
+        requests.push(request);
+        return access;
+      },
+    });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: {
+        spawns: [
+          {
+            agentId: CHILD.id,
+            input: 'task',
+            budget: { maxSteps: 10 },
+            workspace: { kind: 'folder', path: '/tmp/child-workspace' },
+            sourceIds: ['src-a'],
+            sourceLevels: { 'src-a': 'read' },
+          },
+        ],
+      },
+    });
+    const captured: GraphOpts[] = [];
+    await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
+    expect(requests[0]).toMatchObject({
+      workspace: { kind: 'folder', path: '/tmp/child-workspace' },
+      sourceIds: ['src-a'],
+      sourceLevels: { 'src-a': 'read' },
+    });
+    expect(captured[0]?.paths).toBe(access.paths);
+    expect(captured[0]?.fileAccess).toBe(access.fileAccess);
+  });
+
+  test('resolves a child record without overrides and clamps parent edit access', async () => {
+    const requests: DelegatedAccessRequest[] = [];
+    const parentFileAccess: FileAccessPolicy = () => ({ decision: 'allow' });
+    const childReadOnlyAccess: FileAccessPolicy = (request) =>
+      request.action === 'edit'
+        ? { decision: 'deny', reason: 'shared source is read-only for this delegate' }
+        : { decision: 'allow' };
+    const parentPaths = { cwd: '/parent-root', threadDir: '/thread-dir' };
+    const childRuntime: RuntimePromptInfo = {
+      hostName: 'host',
+      environment: 'host',
+      primaryDirectory: '/child-root',
+      primaryKind: 'source',
+      threadDir: '/thread-dir',
+      sharedSources: [],
+    };
+    const { parent } = wiredOpts({
+      paths: parentPaths,
+      fileAccess: parentFileAccess,
+      delegatedAccessFor: async (request) => {
+        requests.push(request);
+        return { fileAccess: childReadOnlyAccess, runtime: childRuntime };
+      },
+    });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: { spawns: [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 10 } }] },
+    });
+    const captured: GraphOpts[] = [];
+    await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.agent.id).toBe(CHILD.id);
+    expect(requests[0]?.workspace).toBeUndefined();
+    expect(requests[0]?.sourceIds).toBeUndefined();
+    expect(requests[0]?.sourceLevels).toBeUndefined();
+    expect(captured[0]?.fileAccess).toBe(childReadOnlyAccess);
+    expect(captured[0]?.paths).toBe(parentPaths);
+    expect(captured[0]?.runtime).toBe(childRuntime);
+    const sharedFile = '/shared/src/file.txt';
+    expect(parentFileAccess({ path: sharedFile, action: 'edit' }).decision).toBe('allow');
+    expect(captured[0]?.fileAccess?.({ path: sharedFile, action: 'edit' }).decision).toBe('deny');
+    expect(captured[0]?.fileAccess?.({ path: sharedFile, action: 'read' }).decision).toBe('allow');
+  });
+
+  test('settles a spawn with the resolver error when no overrides are supplied', async () => {
+    const { parent, settled } = wiredOpts({
+      delegatedAccessFor: async () => {
+        throw Object.assign(new Error('child record cannot be resolved'), {
+          code: 'spawn_sources_denied',
+        });
+      },
+    });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: { spawns: [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 10 } }] },
+    });
+    const captured: GraphOpts[] = [];
+    await executeSpawn(prepared, parent, captureRunner(captured));
+    const reports = await settled(1);
+    expect(reports[0]?.error?.code).toBe('spawn_sources_denied');
+    expect(reports[0]?.error?.message).toContain('cannot be resolved');
+    expect(captured).toHaveLength(0);
+  });
+
+  test('keeps parent access when the host has no resolver', async () => {
+    const parentFileAccess: FileAccessPolicy = () => ({ decision: 'allow' });
+    const parentPaths = { cwd: '/parent-root', threadDir: '/thread-dir' };
+    const { parent } = wiredOpts({
+      paths: parentPaths,
+      fileAccess: parentFileAccess,
+    });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: { spawns: [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 10 } }] },
+    });
+    const captured: GraphOpts[] = [];
+    await executeSpawn(prepared, parent, captureRunner(captured));
+    await waitUntil(() => captured.length === 1);
+    expect(captured[0]?.fileAccess).toBe(parentFileAccess);
+    expect(captured[0]?.paths).toBe(parentPaths);
   });
 });
 

@@ -39,6 +39,7 @@ export function toRuleRecord(row: BoardRulesTable): BoardRuleRecord {
     position: row.position,
     enabled: row.enabled === 1,
     createdByUserId: row.created_by_user_id,
+    createdByActorId: row.created_by_actor_id,
     createdAt: row.created_at,
   };
 }

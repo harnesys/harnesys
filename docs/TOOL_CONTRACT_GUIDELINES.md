@@ -33,6 +33,27 @@ an unconfigured state returns the named gap plus setup steps. Silent fallbacks (
 skipped servers with no signal, priced-at-zero from missing prices) are forbidden; fix the wiring or
 surface the cause.
 
+## Capability states
+
+When a tool, skill or pack cannot be offered, the surface must name the cause instead of a generic
+"not found". The five causes are one concept owned by `packages/harnesys/src/application/tool-availability.ts`:
+
+- `owner-disabled`: explicit `false`/`null`, a `disabledTools` trim, or a mode/allowlist trim. This is
+  an intentional owner decision; the action is to ask the owner to enable it.
+- `not-granted`: the agent was never granted the pack or tool. The action is to ask the owner to grant
+  it; it is not disabled.
+- `runtime-unavailable`: granted, but the host/fleet does not provide the pack, or the sandbox removed
+  an interactive/agents-pack tool. The action is to move the agent or remove the pack; a sandbox-hidden
+  tool is the parent's to run.
+- `permission-denied`: the permission policy denies the operation for this run. Do not retry or work
+  around it; the owner or user changes the policy.
+- `deferred`: reachable after `load_tools` with the exact name.
+
+`packs_tools` exposes `availability`, `reason` and `allowed`; `load_tools` returns withheld names under
+`unavailable`; unknown names are typos and return nearest matches. Agents must not report these states
+as bugs, retry the identical call, or substitute another tool. The same distinction applies to
+`load_skill`. A pack upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool stays unavailable until it is listed.
+
 ## Compact-by-default listings
 
 Collection tools (rosters, inventories, catalogs) default to the minimally sufficient projection:
@@ -52,6 +73,8 @@ name/role/model/packs/budget, which is what delegation decisions read.
 
 A behavior change ships, in the same diff, every surface that describes it: tool description, pack meta
 (`packages/harnesys/src/packs/*/index.ts`), `harnesys-system/references/packs.md`, affected skill prose.
+The `tools` allowlist belongs in the same surfaces as `packs`: it narrows pack, host and MCP tools,
+cannot be widened by a pack upgrade, and is required by `agents_create`/`agents_create_subagent`.
 Generated skill references (`scripts/gen-widget-skill-refs.ts`, CI `skills:check`) regenerate with the
 code, not after it. Preset instructions (`apps/server/assets/presets/agents/`) describe user-configurable
 environment conditionally ("the board's review column if it has one; check issue_board_list") because

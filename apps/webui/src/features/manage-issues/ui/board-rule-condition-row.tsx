@@ -1,4 +1,9 @@
-import type { IssueType, RuleCondition, RuleConditionType } from '@harnesys/contracts';
+import type {
+  AssigneeKind,
+  IssueType,
+  RuleCondition,
+  RuleConditionType,
+} from '@harnesys/contracts';
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
 import { ChevronLeftIcon, PlusIcon, TrashIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -24,6 +29,7 @@ const CONDITION_TYPE_ITEMS = [
   { value: 'has_priority', label: 'Priority is' },
   { value: 'has_type', label: 'Type is' },
   { value: 'has_open_blockers', label: 'Open blockers' },
+  { value: 'assignee_kind', label: 'Assignee kind' },
 ];
 
 const LABEL_CONDITION_TYPES: RuleConditionType[] = ['has_label', 'has_not_label'];
@@ -170,6 +176,28 @@ export function ConditionRow({
           </SelectContent>
         </Select>
       ) : null}
+      {condition.type === 'assignee_kind' ? (
+        <Select
+          items={[
+            { value: 'user', label: 'Person' },
+            { value: 'agent', label: 'Agent' },
+            { value: 'none', label: 'Unassigned' },
+          ]}
+          value={condition.value}
+          onValueChange={(value) =>
+            value && onChange({ type: 'assignee_kind', value: value as AssigneeKind })
+          }
+        >
+          <SelectTrigger size="sm" className={FIELD_CLASS}>
+            <SelectValue placeholder="Assignee kind" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="user">Person</SelectItem>
+            <SelectItem value="agent">Agent</SelectItem>
+            <SelectItem value="none">Unassigned</SelectItem>
+          </SelectContent>
+        </Select>
+      ) : null}
       <Button
         type="button"
         variant="ghost"
@@ -291,6 +319,9 @@ function defaultCondition(type: string): RuleCondition {
   if (type === 'has_type') {
     return { type: 'has_type', issueType: 'task' };
   }
+  if (type === 'assignee_kind') {
+    return { type: 'assignee_kind', value: 'agent' };
+  }
   return { type: 'has_open_blockers', value: true };
 }
 
@@ -311,6 +342,9 @@ function switchConditionType(
   }
   if (type === 'has_open_blockers') {
     return { type, value: prev.type === 'has_open_blockers' ? prev.value : true };
+  }
+  if (type === 'assignee_kind') {
+    return { type, value: prev.type === 'assignee_kind' ? prev.value : 'agent' };
   }
   return null;
 }

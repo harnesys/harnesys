@@ -13,8 +13,6 @@ import { providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
 import { useStudioLocation } from '@/shared/config/location';
-import { parseEntityRefDrag } from '@/shared/lib/entity-ref-drag';
-import { parseFileRefDrag } from '@/shared/lib/file-ref-drag';
 import { InputGroup, InputGroupAddon } from '@/shared/ui/input-group';
 import { toast } from '@/shared/ui/toast';
 import { RetryBanner, useRetrySignal } from '@/widgets/thread-run-status';
@@ -27,18 +25,11 @@ import {
 } from '../model/agent-effort';
 import { composerUsage } from '../model/composer-context';
 import type { ComposerPayload } from '../model/composer-doc';
-import { clearComposerDraft, readComposerDraft } from '../model/composer-drafts';
+import { readComposerDraft } from '../model/composer-drafts';
 import { type ComposerMode, composerModeItems, resolveComposerMode } from '../model/composer-mode';
-import { executeComposerSlash, submitComposer } from '../model/composer-submit';
-import {
-  type ComposerDropPrompt,
-  captureComposerDrop,
-  filesFromPrompt,
-  linksFromPrompt,
-  promptLinksReady,
-  refDropPrompt,
-  resolvePromptLinks,
-} from '../model/drop-prompt';
+import { handleComposerDropEvent } from '../model/drop-handler';
+import { type ComposerDropPrompt, filesFromPrompt, resolvePromptLinks } from '../model/drop-prompt';
+import { runEditorSlashCommand, submitEditorComposer } from '../model/editor-submit';
 import { useComposerFileOptions } from '../model/file-source';
 import { threadMentionOptions } from '../model/mention-source';
 import { modelContextWindow } from '../model/model-context';
@@ -73,7 +64,7 @@ export function ChatComposer({
   assistant = false,
 }: {
   thread: Thread;
-  agent: Agent;
+  agent: Agent | null;
   assistant?: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -86,10 +77,10 @@ export function ChatComposer({
   const streaming = phase === 'live' || phase === 'queued';
   const streamLabel = streamStatusLabel(phase);
   const retrying = useRetrySignal(thread?.id ?? null) !== null;
-  const activeRunId =
-    useSessionStore((state) => (thread ? (state.activeRuns[thread.id]?.runId ?? null) : null)) ??
-    thread?.activeRun?.runId ??
-    null;
+  const selectedActiveRunId = useSessionStore((state) =>
+    thread ? (state.activeRuns[thread.id]?.runId ?? null) : null,
+  );
+  const activeRunId = activeRunIdOf(selectedActiveRunId, thread);
   const hitl = pendingHitl(events);
   const [hasText, setHasText] = useState(() => Boolean(readComposerDraft(thread.id)?.payload.text));
   const [pendingTokens, setPendingTokens] = useState<string[]>(
@@ -109,17 +100,15 @@ export function ChatComposer({
   const verified = agentModelVerified(modelId, providers);
   const disabled = sending || Boolean(hitl) || phase === 'parked';
   const contextWindow = modelContextWindow(modelId, providers);
-  const modelIncomplete = contextWindow === 0;
+  const modelIncomplete = isModelIncomplete(agent, contextWindow);
   const usage = composerUsage(events, contextWindow);
   const inputModalities = modelInputModalities(modelId, providers);
   const allowed = allowedAttachKinds(inputModalities);
-  const pendingNames = pendingTokens.flatMap((token) => {
-    const file = getPendingFile(token);
-    return file ? [file.name] : [];
-  });
+  const pendingNames = pendingFileNames(pendingTokens);
   const fileOptions = useComposerFileOptions(thread?.id ?? null, agent, pendingNames);
   const canSend = hasText || pendingTokens.length > 0;
   const isGroupThread = thread?.kind === 'group';
+  const modelControls = showModelControls(agent, Boolean(isGroupThread));
   const agents = useAgentStore((state) => state.items);
   const mentionOptions = threadMentionOptions(thread, agents);
   const { options: replyOptions } = useReplyQuote(thread);
@@ -171,16 +160,20 @@ export function ChatComposer({
           onDragOver={(event) => {
             event.preventDefault();
           }}
-          onDrop={handleComposerDrop}
+          onDrop={(event) =>
+            handleComposerDropEvent({ event, editor: editorRef.current, setDropPrompt })
+          }
           onPaste={(event) => {
             consumeComposerPaste(event, pendingNames, addFiles);
           }}
         >
-          <BackgroundAgentsStrip
-            threadId={thread.id}
-            projectId={agent.orgId}
-            parentAgentId={agent.id}
-          />
+          {agent ? (
+            <BackgroundAgentsStrip
+              threadId={thread.id}
+              projectId={agent.orgId}
+              parentAgentId={agent.id}
+            />
+          ) : null}
           <ComposerEditor
             ref={editorRef}
             draftKey={thread.id}
@@ -216,7 +209,7 @@ export function ChatComposer({
               agent={agent}
               hasEvents={events.length > 0}
               providers={providers}
-              modelControls={!isGroupThread}
+              modelControls={modelControls}
               currentEffort={currentEffort}
               levels={levels}
               onEffortChange={setEffort}
@@ -255,37 +248,6 @@ export function ChatComposer({
     setHasText((prev) => (prev === nextHasText ? prev : nextHasText));
     setPendingTokens((prev) => (sameTokens(prev, next.attachments) ? prev : [...next.attachments]));
     prunePendingFiles(next.attachments);
-  }
-  function handleComposerDrop(event: React.DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const dataTransfer = event.dataTransfer;
-    const at = editorRef.current?.posAtPoint(event.clientX, event.clientY) ?? null;
-    const entity = parseEntityRefDrag(dataTransfer);
-    if (entity) {
-      editorRef.current?.insertEntity(entity, at);
-      return;
-    }
-    const drag = parseFileRefDrag(dataTransfer);
-    if (drag) {
-      setDropPrompt(refDropPrompt(drag, at));
-      return;
-    }
-    if (!dataTransfer.types.includes('Files')) {
-      return;
-    }
-    const prompt = captureComposerDrop(dataTransfer, at);
-    if (!prompt) {
-      return;
-    }
-    if (prompt.onlyDirectories) {
-      if (!promptLinksReady(prompt)) {
-        toast.add({ title: 'Path unavailable' });
-        return;
-      }
-      editorRef.current?.insertFileLinks(linksFromPrompt(prompt), prompt.at);
-      return;
-    }
-    setDropPrompt(prompt);
   }
   function linkDropPrompt() {
     if (!dropPrompt) {
@@ -341,36 +303,42 @@ export function ChatComposer({
     if (!thread) {
       return;
     }
-    const payload = editorRef.current?.getPayload() ?? { text: '', skills: [], attachments: [] };
-    const files = payload.attachments.flatMap((token) => {
-      const file = getPendingFile(token);
-      return file ? [file] : [];
-    });
-    submitComposer({
-      payload,
-      files,
+    submitEditorComposer({
+      editor: editorRef.current,
       threadId: thread.id,
-      effort: isGroupThread ? undefined : currentEffort,
+      isGroupThread: Boolean(isGroupThread),
+      currentEffort,
       mode,
       disabled,
       setSending,
-      clear: () => {
-        clearComposerDraft(thread.id);
-        editorRef.current?.clear();
-      },
-      ...replyOptions,
+      replyOptions,
     });
   }
   function runSlashCommand(command: SlashCommand) {
     if (!thread) {
       return;
     }
-    void executeComposerSlash(command, {
-      threadId: thread.id,
-      disabled,
-      setSending,
-    });
+    runEditorSlashCommand({ command, threadId: thread.id, disabled, setSending });
   }
+}
+function showModelControls(agent: Agent | null, isGroup: boolean): boolean {
+  return agent !== null && !isGroup;
+}
+function activeRunIdOf(selected: string | null, thread: Thread): string | null {
+  return selected ?? thread.activeRun?.runId ?? null;
+}
+function isModelIncomplete(agent: Agent | null, contextWindow: number): boolean {
+  return agent !== null && contextWindow === 0;
+}
+function pendingFileNames(tokens: readonly string[]): string[] {
+  const names: string[] = [];
+  for (const token of tokens) {
+    const file = getPendingFile(token);
+    if (file) {
+      names.push(file.name);
+    }
+  }
+  return names;
 }
 function sameTokens(current: readonly string[], next: readonly string[]): boolean {
   return current.length === next.length && current.every((token, index) => token === next[index]);

@@ -5,6 +5,11 @@ import { AddonTransportSessionRepositoryPort } from '../../../domain/addons/port
 import { MemoryAgents } from '../../threads/agent.fakes.ts';
 import { CreateThreadUseCase } from '../../threads/create-thread.use-case.ts';
 import { FakeThreads, memoryThread } from '../../threads/thread.fakes.ts';
+import {
+  addAgentMember,
+  MemoryActorStore,
+  MemoryThreadMembers,
+} from '../../threads/thread-member.fakes.ts';
 import { UploadThreadAttachmentUseCase } from '../../threads/upload-thread-attachment.use-case.ts';
 import { FakeDispatch, NoopCalls, NullLogger } from '../addons.fakes.ts';
 import { NeutralBridgeInboundUseCase } from './neutral-bridge-inbound.use-case.ts';
@@ -29,6 +34,9 @@ function build() {
 
   const threads = new FakeThreads();
   threads.items.set('thread-1', memoryThread({ id: 'thread-1', autoReplyAgentId: null }));
+  const threadMembers = new MemoryThreadMembers();
+  const actors = new MemoryActorStore();
+  addAgentMember(threadMembers, actors, 'org1', 'thread-1', 'agent-1');
 
   const createThread = Object.create(CreateThreadUseCase.prototype) as CreateThreadUseCase;
   const outbound = Object.create(
@@ -42,6 +50,8 @@ function build() {
   const useCase = new NeutralBridgeInboundUseCase(
     bindings,
     threads,
+    threadMembers,
+    actors,
     new MemoryAgents(),
     createThread,
     dispatch,

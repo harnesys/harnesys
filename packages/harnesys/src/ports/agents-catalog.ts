@@ -1,10 +1,16 @@
+import type { ActorRef } from '@harnesys/contracts';
 import type {
   AgentBudget,
   AgentDefinition,
   AgentGraph,
   AgentModelRef,
 } from '../domain/agent-definition.ts';
-import type { CapabilityScope, PackConfig, PackOverride } from '../domain/pack.ts';
+import type {
+  CapabilityScope,
+  PackAssignment,
+  PackAvailability,
+  PackOverride,
+} from '../domain/pack.ts';
 import type { PermissionMap } from './permissions.ts';
 import type { SideEffect } from './tools.ts';
 
@@ -25,11 +31,12 @@ export interface AgentCatalogCreateInput {
   name: string;
   role: string;
   instructions: string;
+  tools?: string[];
   skills?: string[];
   mcpServers?: string[];
   hooks?: unknown[];
   budget?: AgentBudget;
-  packs?: Record<string, PackConfig | null>;
+  packs?: Record<string, PackAssignment | null>;
   graph?: AgentGraph;
   model?: AgentModelRef;
   parentId?: string;
@@ -61,6 +68,7 @@ export interface AgentCatalogPatch {
   hooks?: unknown[];
   config?: Record<string, unknown>;
   permissions?: PermissionMap;
+  tools?: string[];
 }
 export interface AgentCatalogCreated {
   id: string;
@@ -68,11 +76,16 @@ export interface AgentCatalogCreated {
   role: string;
   instructions: string;
   parentId?: string | null;
+  tools?: string[];
+  unverifiedTools?: string[];
   packs: string[];
   packsConfig?: Record<string, PackOverride>;
   model?: AgentCatalogModel;
   budget?: AgentBudget;
   permissions?: PermissionMap;
+  ownerActorId: string | null;
+  owner: ActorRef | null;
+  ownerWarning: string | null;
 }
 export interface PackToolInfo {
   name: string;
@@ -81,11 +94,19 @@ export interface PackToolInfo {
   operations?: string[];
   interactive?: boolean;
 }
+export interface PackDisabledToolInfo {
+  name: string;
+  reason: string;
+}
 export interface PackInventoryGroup {
   source: string;
   tools: PackToolInfo[];
-  enabled?: boolean;
-  disabled?: string[];
+  availability: PackAvailability;
+  reason?: string;
+  disabledTools?: PackDisabledToolInfo[];
+  deferred?: string[];
+  toolCount?: number;
+  allowed?: string[];
 }
 export interface AgentsCatalogPort {
   list(

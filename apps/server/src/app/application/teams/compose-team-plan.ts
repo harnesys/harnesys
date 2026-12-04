@@ -35,6 +35,24 @@ export interface ComposeTeamPlanInput {
   models: Record<string, string>;
 }
 
+export function toolsWithExtraPacks(
+  tools: string[],
+  extras: string[],
+  packToolsOf: (pack: string) => string[] | undefined,
+): string[] {
+  const merged = new Set(tools);
+  for (const extra of extras) {
+    const packTools = packToolsOf(extra);
+    if (packTools === undefined) {
+      throw new TeamValidationException(`unknown capabilitiesExtra pack: ${extra}`);
+    }
+    for (const tool of packTools) {
+      merged.add(tool);
+    }
+  }
+  return [...merged];
+}
+
 export function composeTeamPlan(input: ComposeTeamPlanInput): TeamPlan {
   const roleByKey = new Map(input.preset.roles.map((role) => [role.roleKey, role]));
   return {
@@ -79,7 +97,10 @@ function toPlanRule(
   roleByKey: Map<string, TeamPresetRole>,
 ): PresetBoardRule {
   for (const action of rule.actions) {
-    if (action.type === 'assign_agent' && !roleByKey.has(action.roleKey)) {
+    if (
+      (action.type === 'assign_role' || action.type === 'assign_agent') &&
+      !roleByKey.has(action.roleKey)
+    ) {
       throw new TeamValidationException(`rule references unknown role ${action.roleKey}`);
     }
   }

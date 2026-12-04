@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { PLATFORM_TRIGGER_OWNER } from '../../../domain/addons/platform-trigger.ts';
 import type { TriggerFireCompletion } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { notificationTargetHarness } from '../../notifications/notification-target.fixture.ts';
 import {
   FakeDispatch,
   FakeLocalExecutor,
@@ -55,6 +56,7 @@ describe('FireTriggerUseCase platform subscription limits', () => {
       buildTriggerScripts(triggers).useCase,
       new FakeLocalExecutor(),
       new FakeNotificationDispatch(),
+      notificationTargetHarness().resolver,
       new NullLogger(),
     );
     const platformFire = (runKey: string) =>
@@ -103,6 +105,7 @@ describe('FireTriggerUseCase platform subscription limits', () => {
       scripts.useCase,
       new FakeLocalExecutor(),
       new FakeNotificationDispatch(),
+      notificationTargetHarness().resolver,
       new NullLogger(),
     );
     const scriptFire = (runKey: string) =>

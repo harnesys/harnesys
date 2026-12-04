@@ -123,10 +123,10 @@ export function withinDeadline<T>(work: Promise<T>): Promise<T> {
 function insertThread(sqlite: Database, threadId: string): void {
   sqlite
     .prepare(
-      `INSERT INTO threads (id, org_id, title, created_at, updated_at, last_read_at)
-       VALUES (?, 'org-1', 'thread', ?, ?, ?)`,
+      `INSERT INTO threads (id, org_id, title, created_at, updated_at)
+       VALUES (?, 'org-1', 'thread', ?, ?)`,
     )
-    .run(threadId, AT, AT, AT);
+    .run(threadId, AT, AT);
 }
 
 function insertRun(sqlite: Database, runId: string, threadId: string): void {
@@ -135,7 +135,7 @@ function insertRun(sqlite: Database, runId: string, threadId: string): void {
       `INSERT INTO runs (run_id, org_id, thread_id, agent_id, agent_name, status, created_at, updated_at)
        VALUES (?, 'org-1', ?, 'agent-1', 'Coder', 'running', ?, ?)`,
     )
-    .run(runId, threadId, AT, AT);
+    .run(runId, threadId, AT);
 }
 
 export function userEvent(text: string, clientEventId?: string): SessionEvent {

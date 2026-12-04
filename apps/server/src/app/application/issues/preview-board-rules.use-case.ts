@@ -1,28 +1,58 @@
 import { Injectable } from '@harnesys/brix';
-import type { PreviewBoardRulesResponse } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type {
+  ActorRef,
+  IssueDispatchPreview,
+  PreviewBoardRulesResponse,
+} from '@harnesys/contracts';
+import { toActorRef } from '../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
+import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
 import {
   IssueBoardNotFoundException,
   IssueNotFoundException,
 } from '../../domain/issue/issue.error.ts';
+import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
+import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import { runRules } from '../../domain/issue/rule-engine.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
+import {
+  type ResolvedAssignment,
+  type ResolvedFire,
+  resolveFire,
+} from '../../domain/issue/resolve-fire.ts';
+import { type RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
+import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { AssignmentService } from './assignment.service.ts';
+import { assignmentTargetFromInput } from './assignment-input.ts';
+import { evaluateIssueDispatch, previewIssueDispatch } from './dispatch-issue-execution.ts';
+import { resolveGuardSuppression } from './issue-guard-suppression.ts';
 import {
   engineRefs,
   hasOpenBlockersAsync,
   issueClosedChecker,
   toEngineIssue,
 } from './issue-rule-support.ts';
+import { resolveExplicitAssignment } from './issue-status-assignment.ts';
+import { assertStatusOnBoard } from './issue-status-guards.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
 
 export interface PreviewBoardRulesRequest {
   orgId: string;
-  boardId: string;
+  boardId?: string;
   issueId: string;
+  statusKey?: string;
+  assigneeActorId?: string | null;
+  assigneeAgentId?: string | null;
+  actorAgentId?: string | null;
 }
 
 @Injectable()
@@ -31,56 +61,168 @@ export class PreviewBoardRulesUseCase {
     private readonly boards: IssueBoardRepositoryPort,
     private readonly issues: IssueRepositoryPort,
     private readonly labels: IssueLabelRepositoryPort,
-    private readonly agents: AgentRegistryPort,
     private readonly dependencies: IssueDependencyRepositoryPort,
+    private readonly ruleDirectory: RuleDirectoryService,
+    private readonly actors: ActorDirectoryPort,
+    private readonly assignments: AssignmentService,
+    private readonly executions: IssueExecutionPort,
+    private readonly worktrees: RepositoryWorktreePort,
+    private readonly machineConfig: MachineConfigPort,
+    private readonly layout: HostFsLayoutPort,
+    private readonly driver: SourceDriverPort,
+    private readonly sources: SourceRegistryPort,
+    private readonly materializations: SourceMaterializationPort,
+    private readonly contentProxy: FleetContentProxyPort,
   ) {}
 
   async execute(request: PreviewBoardRulesRequest): Promise<PreviewBoardRulesResponse> {
     const { orgId } = request;
-    const board = await this.boards.findById(orgId, request.boardId);
-    if (!board) {
-      throw new IssueBoardNotFoundException(request.boardId);
-    }
     const issue = await this.issues.findById(orgId, request.issueId);
-    if (!issue || issue.boardId !== board.id) {
+    if (!issue) {
       throw new IssueNotFoundException(request.issueId);
     }
+    const board = await this.loadBoard(orgId, request.boardId ?? issue.boardId, issue);
+    const targetStatusKey = request.statusKey ?? issue.statusKey;
+    assertStatusOnBoard(board, targetStatusKey);
+    const explicitTarget = await assignmentTargetFromInput(request, this.actors, orgId);
+    const explicit = await resolveExplicitAssignment({
+      assignments: this.assignments,
+      orgId,
+      issue,
+      target: explicitTarget,
+    });
+    const openBlockers = await this.hasOpenBlockers(orgId, issue);
+    const snapshot = await this.ruleDirectory.snapshot(orgId);
+    const resolved = resolveFire({
+      rules: board.rules,
+      event: { type: 'status_entered', statusKey: targetStatusKey },
+      issue: toEngineIssue(issue, openBlockers),
+      refs: await engineRefs({
+        board,
+        labels: this.labels,
+        snapshot,
+        orgId,
+      }),
+      explicitAssignee: explicit,
+      hasOpenBlockers: openBlockers,
+    });
+    const assignment = explicitTarget === null ? null : resolved.assignment;
+    const dispatch = await this.previewDispatch({
+      orgId,
+      issue,
+      board,
+      assignment,
+      resolved,
+      openBlockers,
+      actorAgentId: request.actorAgentId ?? null,
+    });
+    return {
+      preview: {
+        assignee: assignment === null ? null : actorRefOf(snapshot, assignment.actorId),
+        executionProfileId: assignment?.executionProfileId ?? null,
+        ruleId: assignment?.ruleId ?? null,
+        targetStatusKey,
+        finalStatusKey: resolved.finalStatusKey,
+        addLabelIds: resolved.addLabelIds,
+        removeLabelIds: resolved.removeLabelIds,
+        unassign: resolved.unassign,
+        notifications: resolved.notifications.map((notification) => ({
+          targets: notification.targetActorIds
+            .map((actorId) => actorRefOf(snapshot, actorId))
+            .filter((actor): actor is ActorRef => actor !== null),
+          text: notification.text,
+        })),
+        matchedRuleIds: resolved.matchedRuleIds,
+        skippedRules: resolved.skippedRules,
+        stopped: resolved.stopped,
+        dispatch,
+      },
+    };
+  }
+
+  private async loadBoard(
+    orgId: string,
+    boardId: string,
+    issue: IssueRecord,
+  ): Promise<IssueBoardRecord> {
+    const board = await this.boards.findById(orgId, boardId);
+    if (!board) {
+      throw new IssueBoardNotFoundException(boardId);
+    }
+    if (issue.boardId !== board.id) {
+      throw new IssueNotFoundException(issue.id);
+    }
+    return board;
+  }
+
+  private async hasOpenBlockers(orgId: string, issue: IssueRecord): Promise<boolean> {
     const isClosed = issueClosedChecker({
       orgId,
       issues: this.issues,
       boards: this.boards,
     });
-    const openBlockers = await hasOpenBlockersAsync(
-      await this.dependencies.listAll(orgId),
-      issue.id,
-      isClosed,
-    );
-    const outcome = runRules({
-      rules: board.rules,
-      event: { type: 'status_entered', statusKey: issue.statusKey },
-      issue: toEngineIssue(issue, openBlockers),
-      refs: await engineRefs({
-        board,
-        labels: this.labels,
-        agentIds: await agentIdsOf(this.agents, orgId),
-        orgId,
-      }),
-    });
-    const assign = outcome.assigns[0] ?? null;
-    return {
-      preview: {
-        agentId: assign?.agentId ?? null,
-        executionProfileId: assign?.executionProfileId ?? null,
-        ruleId: assign?.ruleId ?? null,
-        finalStatusKey: outcome.finalStatusKey,
-        addLabelIds: outcome.addLabelIds,
-        removeLabelIds: outcome.removeLabelIds,
-        unassign: outcome.unassign,
-        notifications: outcome.notifications.map((notification) => notification.text),
-        matchedRuleIds: outcome.matchedRuleIds,
-        skippedRules: outcome.skippedRules,
-        stopped: outcome.stopped,
-      },
-    };
+    return await hasOpenBlockersAsync(await this.dependencies.listAll(orgId), issue.id, isClosed);
   }
+
+  private async previewDispatch(input: {
+    orgId: string;
+    issue: IssueRecord;
+    board: IssueBoardRecord;
+    assignment: ResolvedAssignment | null;
+    resolved: ResolvedFire;
+    openBlockers: boolean;
+    actorAgentId: string | null;
+  }): Promise<IssueDispatchPreview> {
+    const { orgId, issue, board, assignment, resolved, openBlockers, actorAgentId } = input;
+    const finalCategory = board.statuses.find(
+      (status) => status.key === resolved.finalStatusKey,
+    )?.category;
+    if (
+      assignment === null ||
+      assignment.actorKind !== 'agent' ||
+      assignment.agentId === null ||
+      finalCategory !== 'started'
+    ) {
+      return 'none';
+    }
+    if (openBlockers || resolved.fireBlockedByBlockers) {
+      return 'blocked';
+    }
+    const suppression = await resolveGuardSuppression({
+      orgId,
+      issue,
+      board,
+      ruleId: assignment.ruleId,
+      ports: {
+        issues: this.issues,
+        boards: this.boards,
+        labels: this.labels,
+        dependencies: this.dependencies,
+      },
+    });
+    if (suppression !== null) {
+      return suppression.blockedReason === null ? 'none' : 'blocked';
+    }
+    const evaluation = await evaluateIssueDispatch({
+      orgId,
+      issue,
+      statusKey: resolved.finalStatusKey,
+      agentId: assignment.agentId,
+      actorAgentId,
+      executions: this.executions,
+      sources: this.sources,
+      materializations: this.materializations,
+      worktrees: this.worktrees,
+      machineConfig: this.machineConfig,
+      layout: this.layout,
+      driver: this.driver,
+      contentProxy: this.contentProxy,
+    });
+    return previewIssueDispatch(evaluation);
+  }
+}
+
+function actorRefOf(snapshot: RuleDirectorySnapshot, actorId: string): ActorRef | null {
+  const actor = snapshot.actors.find((row) => row.id === actorId);
+  return actor === undefined ? null : toActorRef(actor);
 }

@@ -12,6 +12,7 @@ export interface ThreadAuthor {
   provider: string;
   providerUserId: string;
   displayName: string;
+  actorId?: string;
 }
 
 export interface AppendPeopleMessageInput {
@@ -22,6 +23,7 @@ export interface AppendPeopleMessageInput {
   clientEventId?: string | null;
   quote?: MessageQuote | null;
   author?: ThreadAuthor | null;
+  mentionedActorIds?: string[] | null;
 }
 
 export interface AppendPeopleMessageResult {
@@ -84,6 +86,9 @@ export async function appendPeopleMessage(
     ...(input.clientEventId ? { clientEventId: input.clientEventId } : {}),
     ...(input.quote ? { quote: input.quote } : {}),
     ...(input.author ? { author: input.author } : {}),
+    ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
+      ? { mentionedActorIds: input.mentionedActorIds }
+      : {}),
   };
   await executor
     .insertInto('run_events')

@@ -21,13 +21,13 @@ interface AgentThreadGroup {
 
 export function IssueThreadField({
   issue,
-  assigneeAgentId,
+  agentId,
   agents,
   readOnly,
   onOpened,
 }: {
   issue: IssueRecord;
-  assigneeAgentId: string;
+  agentId: string;
   agents: Agent[];
   readOnly: boolean;
   onOpened: () => void;
@@ -40,21 +40,22 @@ export function IssueThreadField({
   const [pinnedAgentId, setPinnedAgentId] = useState<string | null>(null);
   const groups: AgentThreadGroup[] = [];
   for (const thread of [...threads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
-    if (!groups.some((group) => group.agentId === thread.agentId)) {
-      groups.push({ agentId: thread.agentId, thread });
+    const threadAgentId = thread.agentId ?? '';
+    if (!groups.some((group) => group.agentId === threadAgentId)) {
+      groups.push({ agentId: threadAgentId, thread });
     }
   }
   const active =
     groups.find((group) => group.agentId === pinnedAgentId) ??
-    groups.find((group) => group.agentId === assigneeAgentId) ??
+    groups.find((group) => group.agentId === agentId) ??
     groups[0] ??
     null;
-  const agentLabel = (agentId: string): string =>
-    agents.find((agent) => agent.id === agentId)?.name ?? 'agent';
+  const agentLabel = (id: string): string =>
+    agents.find((agent) => agent.id === id)?.name ?? 'Team thread';
   const create = (): void => {
     setCreating(true);
     void createThreadRecord({
-      agentId: assigneeAgentId,
+      agentId,
       kind: 'issue',
       issueId: issue.id,
       title: `Issue: ${issue.title}`.slice(0, 80),
@@ -89,9 +90,7 @@ export function IssueThreadField({
       });
   };
   const showCreate =
-    !readOnly &&
-    Boolean(assigneeAgentId) &&
-    !groups.some((group) => group.agentId === assigneeAgentId);
+    !readOnly && Boolean(agentId) && !groups.some((group) => group.agentId === agentId);
   if (!active && !showCreate) {
     return null;
   }
@@ -146,7 +145,7 @@ export function IssueThreadField({
               title="Open working thread"
               data-testid={`issue-thread-open-${issue.id}`}
               onClick={() => {
-                openIssueThread(active.thread.id, active.thread.agentId);
+                openIssueThread(active.thread.id, active.thread.agentId ?? '');
                 onOpened();
               }}
             >

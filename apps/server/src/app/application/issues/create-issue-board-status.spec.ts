@@ -9,6 +9,14 @@ import type {
 } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import {
+  stubActingActors,
+  stubActorDirectory,
+  stubAssignments,
+  stubPublics,
+  stubRuleDirectory,
+  stubRuleNotifier,
+} from './assignment.test-fakes.ts';
+import {
   MemoryAgents,
   MemoryBoards,
   MemoryIssues,
@@ -67,6 +75,13 @@ function issueRecord(id: string, title: string): IssueRecord {
     priority: 3,
     type: 'task',
     assigneeAgentId: null,
+    assigneeActorId: null,
+    assignee: null,
+    assignedByActorId: null,
+    assignedBy: null,
+    assignedAt: null,
+    createdByActorId: null,
+    createdBy: null,
     labels: [],
     parentIssueId: null,
     dueDate: null,
@@ -144,6 +159,12 @@ function buildUseCase(issues: MemoryIssues, dependencies: IssueDependencyReposit
     createLayout(),
     createDriver(),
     createMaterializations(),
+    stubAssignments(issues),
+    stubActorDirectory(),
+    stubActingActors(),
+    stubPublics(),
+    stubRuleDirectory(),
+    stubRuleNotifier(),
     new SilentLogger(),
   );
   return { useCase, fire };
@@ -194,7 +215,8 @@ describe('CreateIssueUseCase fire suppression', () => {
     });
 
     expect(response.issue.statusKey).toBe('in_progress');
-    expect(response.issue.assigneeAgentId).toBe('agent-1');
+    expect(response.issue.assigneeKind).toBe('agent');
+    expect(response.issue.assigneeActorId).not.toBeNull();
     expect(response.fireSuppressed?.blockers).toEqual([{ id: 'blocker-1', title: 'Wait for API' }]);
     expect(response.fireSuppressed?.message).toContain('no agent was fired');
     expect(fire.requests).toHaveLength(0);

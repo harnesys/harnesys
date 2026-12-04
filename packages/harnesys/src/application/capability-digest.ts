@@ -4,6 +4,8 @@ import type { LlmNote, LlmNoteProvider } from './llm-notes.ts';
 const DIGEST_MAX_LINES = 12;
 const ABSENT_STATUSES: readonly ExplainStatus[] = [
   'disabled',
+  'misconfigured',
+  'runtime-unavailable',
   'dropped-by-mode',
   'denied-by-universe',
   'denied-by-permission',
@@ -12,12 +14,21 @@ const ABSENT_STATUSES: readonly ExplainStatus[] = [
 export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<string>): string[] {
   const lines: string[] = [];
   const emitted = new Set<string>();
-  const absent = explain.filter(
-    (entry) =>
+  const absent = explain.filter((entry) => {
+    if (entry.kind === 'pack') {
+      return (
+        entry.status === 'disabled' ||
+        entry.status === 'misconfigured' ||
+        entry.status === 'runtime-unavailable' ||
+        entry.status === 'denied-by-universe'
+      );
+    }
+    return (
       entry.kind === 'tool' &&
       ABSENT_STATUSES.includes(entry.status) &&
-      present?.has(entry.item) !== true,
-  );
+      present?.has(entry.item) !== true
+    );
+  });
   const groupCounts = new Map<string, number>();
   for (const entry of absent) {
     const key = `${entry.source} ${entry.reason}`;
@@ -55,7 +66,7 @@ export function capabilityNote(digest: string[]): LlmNote | null {
   return {
     tag: 'capabilities',
     text:
-      'Capabilities unavailable to this run — each line names the cause (pack off, tool trimmed, mode drop, or permission deny). Never attempt them. If a task needs one, deliver the partial result and state the exact blocker instead of retrying:\n' +
+      'Capabilities unavailable to this run — each line names the cause. Owner-disabled and not-granted entries are intentional owner decisions: ask the owner to change them. Misconfigured entries mean the stored pack configuration value is invalid: ask the owner to fix the pack value in the project UI; this is not an owner-disabled decision. Runtime-unavailable entries are host/fleet limitations: move the agent to a host with the pack or remove the pack. Permission-denied entries are permission policy. Deferred tools load with load_tools. Do not report these as bugs, retry, or work around them. If a task needs one, deliver the partial result and state the exact blocker instead of retrying:\n' +
       digest.map((line) => `- ${line}`).join('\n'),
   };
 }

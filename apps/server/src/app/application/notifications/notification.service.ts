@@ -1,0 +1,190 @@
+import { Inject, Injectable, Logger } from '@harnesys/brix';
+import type {
+  NotificationField,
+  NotificationKind,
+  NotificationSourceKind,
+} from '@harnesys/contracts';
+import {
+  INBOX_CHANNEL,
+  NOTIFICATION_FANOUT_MAX_RECIPIENTS,
+  type NotificationRecord,
+} from '../../domain/notifications/notification.ts';
+import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
+import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { currentTransactionScope } from '../../domain/persistence/transaction-context.ts';
+
+export interface NotificationWriteInput {
+  orgId: string;
+  kind: NotificationKind;
+  sourceKind: NotificationSourceKind;
+  sourceId: string;
+  title: string;
+  text: string;
+  fields?: NotificationField[];
+  instanceId?: string | null;
+  channel?: string;
+  dedupeKey?: string;
+}
+
+export interface NotificationFanOutInput extends NotificationWriteInput {
+  recipientActorIds: readonly string[];
+}
+
+export interface NotificationFanOutResult {
+  delivered: number;
+  duplicates: number;
+  failed: number;
+  truncated: boolean;
+  orgNotice: boolean;
+}
+
+@Injectable()
+export class NotificationService {
+  private readonly logger: Logger;
+
+  constructor(
+    private readonly store: NotificationStorePort,
+    private readonly events: NotificationEventsPort,
+    @Inject(Logger) logger: Logger,
+    private readonly transactions: OrgTransactionPort,
+  ) {
+    this.logger = logger.child('notifications');
+  }
+
+  async notify(input: NotificationFanOutInput): Promise<NotificationFanOutResult> {
+    const recipients = [...new Set(input.recipientActorIds)];
+    const truncated = recipients.length > NOTIFICATION_FANOUT_MAX_RECIPIENTS;
+    const selected = truncated
+      ? recipients.slice(0, NOTIFICATION_FANOUT_MAX_RECIPIENTS)
+      : recipients;
+    if (truncated) {
+      this.logger.warn(
+        {
+          orgId: input.orgId,
+          kind: input.kind,
+          sourceId: input.sourceId,
+          requested: recipients.length,
+          delivered: selected.length,
+        },
+        'notification.fanout.truncated',
+      );
+    }
+    if (selected.length === 0) {
+      return await this.appendNotice(input, truncated);
+    }
+    const result: NotificationFanOutResult = {
+      delivered: 0,
+      duplicates: 0,
+      failed: 0,
+      truncated,
+      orgNotice: false,
+    };
+    for (const actorId of selected) {
+      const dedupeKey = input.dedupeKey ?? `${input.kind}:${input.sourceId}:${actorId}`;
+      try {
+        const appended = await this.store.append(input.orgId, {
+          channel: input.channel ?? INBOX_CHANNEL,
+          title: input.title,
+          text: input.text,
+          fields: input.fields ?? [],
+          instanceId: input.instanceId ?? null,
+          recipientActorId: actorId,
+          kind: input.kind,
+          sourceKind: input.sourceKind,
+          sourceId: input.sourceId,
+          dedupeKey,
+        });
+        if (appended.created) {
+          result.delivered += 1;
+          this.emit(input.orgId, appended.record);
+        } else {
+          result.duplicates += 1;
+          this.logger.info(
+            { orgId: input.orgId, kind: input.kind, sourceId: input.sourceId, actorId, dedupeKey },
+            'notification.dedupe',
+          );
+        }
+      } catch (error) {
+        result.failed += 1;
+        this.logger.warn(
+          {
+            orgId: input.orgId,
+            kind: input.kind,
+            sourceId: input.sourceId,
+            actorId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'notification.write.failed',
+        );
+      }
+    }
+    return result;
+  }
+
+  private async appendNotice(
+    input: NotificationWriteInput,
+    truncated: boolean,
+  ): Promise<NotificationFanOutResult> {
+    const result: NotificationFanOutResult = {
+      delivered: 0,
+      duplicates: 0,
+      failed: 0,
+      truncated,
+      orgNotice: true,
+    };
+    try {
+      const appended = await this.store.append(input.orgId, {
+        channel: input.channel ?? INBOX_CHANNEL,
+        title: input.title,
+        text: input.text,
+        fields: input.fields ?? [],
+        instanceId: input.instanceId ?? null,
+        recipientActorId: null,
+        kind: input.kind,
+        sourceKind: input.sourceKind,
+        sourceId: input.sourceId,
+        dedupeKey: null,
+      });
+      if (appended.created) {
+        result.delivered = 1;
+        this.emit(input.orgId, appended.record);
+      } else {
+        result.duplicates = 1;
+      }
+    } catch (error) {
+      result.failed = 1;
+      this.logger.warn(
+        {
+          orgId: input.orgId,
+          kind: input.kind,
+          sourceId: input.sourceId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        'notification.write.failed',
+      );
+    }
+    return result;
+  }
+
+  private emit(orgId: string, notification: NotificationRecord): void {
+    this.afterCommit(orgId, () => {
+      try {
+        this.events.emit(orgId, { type: 'created', notification });
+      } catch (error) {
+        this.logger.warn(
+          { orgId, notificationId: notification.id, error: String(error) },
+          'notification.event.emit.failed',
+        );
+      }
+    });
+  }
+
+  private afterCommit(orgId: string, work: () => void): void {
+    if (currentTransactionScope()?.orgId === orgId) {
+      this.transactions.afterCommit(orgId, work);
+      return;
+    }
+    work();
+  }
+}

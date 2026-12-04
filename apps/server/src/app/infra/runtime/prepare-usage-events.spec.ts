@@ -70,7 +70,6 @@ async function seedThread(db: OrgExecutor, agentId: string): Promise<string> {
       title: 'thread',
       created_at: NOW,
       updated_at: NOW,
-      last_read_at: NOW,
     })
     .execute();
   await db

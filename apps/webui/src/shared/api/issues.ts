@@ -8,6 +8,7 @@ import type {
   CreateIssueResponse,
   GetIssueBoardResponse,
   IssueBoardPublic,
+  IssueNudgeResponse,
   IssuePublic,
   ListIssueBoardsResponse,
   ListIssuesResponse,
@@ -263,11 +264,11 @@ export function updateIssueStatusRecord(
   ).then((res) => res.issue);
 }
 
-export function nudgeIssueRecord(orgId: string, issueId: string): Promise<IssueRecord> {
-  return apiJson<{ issue: IssuePublic }>(
+export function nudgeIssueRecord(orgId: string, issueId: string): Promise<IssueNudgeResponse> {
+  return apiJson<IssueNudgeResponse>(
     `${issuesBase(requireOrgId(orgId))}/${encodeURIComponent(issueId)}/nudge`,
     { method: 'POST' },
-  ).then((res) => res.issue);
+  );
 }
 
 export function redispatchIssue(

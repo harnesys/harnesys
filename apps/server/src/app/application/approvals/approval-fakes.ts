@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { Logger } from '@harnesys/brix';
 import type { ApprovalStatus } from '@harnesys/contracts';
 import { ApprovalNotFoundException } from '../../domain/approval/approval.error.ts';
 import type { ApprovalRecord, ApprovalResumePlan } from '../../domain/approval/approval.ts';
@@ -77,23 +76,7 @@ export class MemoryApprovalEvents extends ApprovalEventsPort {
   }
 }
 
-class SilentLogger extends Logger {
-  child(): Logger {
-    return new SilentLogger();
-  }
-
-  info(): void {}
-
-  debug(): void {}
-
-  warn(): void {}
-
-  error(): void {}
-}
-
-export function silentLogger(): Logger {
-  return new SilentLogger();
-}
+export { silentLogger } from './approval-logger.fakes.ts';
 
 export class MemoryApprovalStore extends ApprovalStorePort {
   private readonly rows = new Map<string, ApprovalRecord>();
@@ -103,7 +86,7 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     return this;
   }
 
-  async request(): Promise<{ id: string }> {
+  async request(): Promise<{ id: string; created: boolean }> {
     throw new Error('not used');
   }
 
@@ -113,6 +96,7 @@ export class MemoryApprovalStore extends ApprovalStorePort {
       approvalId: string;
       decision: string;
       surface?: string;
+      decidedByActorId?: string | null;
       note?: string;
       resume?: ApprovalResumePlan;
     },
@@ -128,6 +112,9 @@ export class MemoryApprovalStore extends ApprovalStorePort {
       input.decision === 'deny' || input.decision === 'block_path' ? 'denied' : 'approved';
     row.status = status;
     row.resumeState = 'decided';
+    row.decidedBy = input.surface ?? null;
+    row.decidedByActorId = input.decidedByActorId ?? null;
+    row.decidedAt = new Date().toISOString();
     row.context = {
       ...row.context,
       ...(input.note === undefined ? {} : { note: input.note }),
@@ -165,6 +152,7 @@ export class MemoryApprovalStore extends ApprovalStorePort {
       }
       row.status = 'cancelled';
       row.decidedBy = 'system';
+      row.decidedByActorId = null;
       row.decidedAt = new Date().toISOString();
       row.decisionSeq += 1;
       closed.push({ ...row });
@@ -203,6 +191,7 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     row.status = 'cancelled';
     row.resumeState = 'applied';
     row.decidedBy = 'system';
+    row.decidedByActorId = null;
     row.decidedAt = new Date().toISOString();
     row.decisionSeq += 1;
     return { ...row };

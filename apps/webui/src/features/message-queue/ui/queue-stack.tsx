@@ -9,6 +9,7 @@ import {
 import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/ui/toast';
 import { useThreadQueueStore } from '../model/queue.store';
+import { queueItemPreview } from '../model/queue-preview';
 import { useThreadQueue } from '../model/use-thread-queue';
 
 export function ThreadQueueStack({ threadId }: { threadId: string }) {
@@ -89,7 +90,7 @@ function QueueRow({
 }) {
   return (
     <li className="flex items-center gap-2 rounded-sm bg-muted/50 px-2 py-1">
-      <span className="min-w-0 flex-1 truncate">{item.text}</span>
+      <span className="min-w-0 flex-1 truncate">{queueItemPreview(item)}</span>
       {busy ? (
         <LoaderCircleIcon className="size-3 animate-spin text-muted-foreground" />
       ) : (

@@ -1,1 +1,1 @@
-export { OrgMembersPane } from './members-pane';
+export { OrgPeoplePane } from './people-pane';

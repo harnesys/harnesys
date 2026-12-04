@@ -7,6 +7,8 @@ export interface AgentCapabilitiesDraft {
   mcpServers?: string[];
   compaction?: unknown;
   capabilities?: PackAssignmentMap;
+  capabilitiesTouched?: boolean;
+  tools?: string[] | null;
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
 }

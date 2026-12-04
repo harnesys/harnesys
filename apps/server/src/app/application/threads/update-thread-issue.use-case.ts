@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { ThreadKind, ThreadSummary, UpdateThreadIssueBody } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import {
@@ -8,25 +8,24 @@ import {
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
-import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { membersOf, participantsOf, toThreadSummary } from './thread.helpers.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface UpdateThreadIssueRequest {
   orgId: string;
   threadId: string;
   body: UpdateThreadIssueBody;
+  principal: Principal;
 }
 
 @Injectable()
 export class UpdateThreadIssueUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
-    private readonly participants: ThreadParticipantRepositoryPort,
-    private readonly agents: AgentRegistryPort,
     private readonly issues: IssueRepositoryPort,
+    private readonly assembler: ThreadSummaryAssembler,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(request: UpdateThreadIssueRequest): Promise<ThreadSummary> {
@@ -34,6 +33,7 @@ export class UpdateThreadIssueUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
+    await this.access.assertWrite(request.orgId, thread, request.principal);
     const updated =
       request.body.issueId === null
         ? await this.threads.patch(request.orgId, thread.id, {
@@ -41,17 +41,9 @@ export class UpdateThreadIssueUseCase {
             ...(thread.kind === 'issue' ? { kind: 'chat' } : {}),
           })
         : await this.bindIssue(request.orgId, thread.id, request.body.issueId, thread.kind);
-    const deps = {
-      threadAgents: this.threadAgents,
-      participants: this.participants,
-      agents: this.agents,
-    };
-    return toThreadSummary({
+    return this.assembler.execute({
+      orgId: request.orgId,
       thread: updated,
-      members: await membersOf(deps, request.orgId, thread.id),
-      participants: await participantsOf(deps, request.orgId, thread.id),
-      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
-      bindingLocked: await this.threads.threadHasRuns(request.orgId, thread.id),
     });
   }
 

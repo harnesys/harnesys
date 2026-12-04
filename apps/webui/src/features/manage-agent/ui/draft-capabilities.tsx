@@ -7,11 +7,13 @@ import { orgAgentCapabilitiesQuery, orgCapabilitiesQuery } from '@/shared/api/or
 import { orgPluginsQuery } from '@/shared/api/org-plugins';
 import { RowList } from '@/shared/ui/capability-rows';
 import {
-  CORE_SOURCE,
   catalogToolRows,
+  configIssues,
+  globalPackConfigIssue,
   isSourceGranted,
   overrideOfAssignment,
   type PackAssignmentMap,
+  packConfigIssue,
   setSourceGrant,
   setToolExposure,
   sourceSections,
@@ -19,12 +21,14 @@ import {
   toggleDisabledTool,
 } from '../model/draft-overrides';
 import { AgentSourceCard } from './agent-source-card';
+import { ConfigIssuesBanner } from './config-issues-banner';
 import { PackSettingsFields, packHasSettings } from './pack-settings';
 export function DraftPacksGrants({
   orgId,
   agentId,
   isDelegate,
   capabilities,
+  allowlistMode,
   processGate,
   onCapabilitiesChange,
 }: {
@@ -32,6 +36,7 @@ export function DraftPacksGrants({
   agentId: string | null;
   isDelegate: boolean;
   capabilities: PackAssignmentMap;
+  allowlistMode: boolean;
   processGate: PermissionGate;
   onCapabilitiesChange: (next: PackAssignmentMap) => void;
 }) {
@@ -47,18 +52,29 @@ export function DraftPacksGrants({
     (pack) => !(isDelegate && pack.name === 'agents'),
   );
   const labels = packLabels(catalog.map((pack) => pack.name));
+  const issues = configIssues(view);
+  const globalIssue = globalPackConfigIssue(view);
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {!packsQuery.isPending && catalog.length === 0 ? (
         <p className="py-6 text-center text-muted-foreground text-sm">No capability packs.</p>
       ) : null}
+      <ConfigIssuesBanner issues={issues} labels={labels} />
+      {allowlistMode ? (
+        <p className="rounded-md border border-dashed px-2 py-1.5 text-muted-foreground text-xs leading-snug">
+          This agent uses an explicit tool allowlist. Choose tools in the Tools tab; pack switches
+          here only change grants.
+        </p>
+      ) : null}
       <RowList>
         {catalog.map((pack) => {
-          const isCore = pack.name === CORE_SOURCE;
-          const granted = isCore ? true : isSourceGranted(capabilities[pack.name]);
+          const packIssue = packConfigIssue(view, pack.name);
+          const invalidReason = packIssue ?? globalIssue;
+          const misconfigured = invalidReason !== undefined;
+          const granted = !misconfigured && isSourceGranted(capabilities[pack.name]);
           const base = overrideOfAssignment(capabilities[pack.name]);
           const settingsAvailable =
-            packHasSettings(pack.name, pack.hasSettings) && (isCore || granted);
+            !misconfigured && packHasSettings(pack.name, pack.hasSettings) && granted;
           return (
             <AgentSourceCard
               key={pack.name}
@@ -67,8 +83,7 @@ export function DraftPacksGrants({
               label={labels.get(pack.name)}
               description={pack.description}
               granted={granted}
-              locked={isCore}
-              lockLabel={isCore ? 'Required' : undefined}
+              invalidReason={invalidReason}
               tools={
                 agentId
                   ? sourceToolRows(view, `pack:${pack.name}`, base, {

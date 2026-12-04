@@ -24,10 +24,10 @@ import {
   RouteRequestSchema,
   SqlParamSchema,
   TransportBindingSummarySchema,
-  TransportMessageSchema,
 } from './shared.ts';
 import { sourceMethods } from './source-methods.ts';
 import { threadServiceMethods } from './thread-service-methods.ts';
+import { TransportMessageSchema } from './transport.ts';
 
 export type { MethodDirection, MethodSpec, NotificationSender } from './method-spec.ts';
 export { addonMethod, hostMethod, notificationSpec } from './method-spec.ts';

@@ -14,19 +14,22 @@ import {
   ThreadEventsPort,
   type ThreadRunEvent,
 } from '../../../domain/thread/thread-events.port.ts';
-import { TransportAskRegistry } from '../families/transport/transport-ask.registry.ts';
+import {
+  type TransportAskOutcome,
+  TransportAskRegistry,
+} from '../families/transport/transport-ask.registry.ts';
 import { TransportSessionAsk } from './transport-session.ask.ts';
 import { applyDelta } from './transport-session.draft.ts';
 import { bindingOf, TransportSessionDrafts } from './transport-session.drafts.ts';
+import {
+  ERROR_SUFFIX,
+  runIdOf,
+  STOPPED_SUFFIX,
+  suffixFor,
+  terminalOf,
+} from './transport-session.terminal.ts';
 
-const STOPPED_SUFFIX = '\n\n[stopped]';
-const ERROR_SUFFIX = '\n\n[error] ';
 const USER_RELAY_TIMEOUT_MS = 30_000;
-
-interface TerminalEvent {
-  kind: 'completed' | 'cancelled' | 'failed';
-  message?: string;
-}
 
 @Injectable()
 export class TransportSessionService {
@@ -89,7 +92,7 @@ export class TransportSessionService {
     return next;
   }
 
-  private async tryAnswer(reply: TransportAskReply): Promise<boolean> {
+  private async tryAnswer(reply: TransportAskReply): Promise<TransportAskOutcome> {
     return this.ask.tryAnswer(reply);
   }
 
@@ -326,37 +329,4 @@ export class TransportSessionService {
     await this.drafts.setTyping(row.orgId, session, true);
     this.drafts.schedule(row.orgId, session);
   }
-}
-
-function runIdOf(events: readonly SessionEvent[]): string | null {
-  for (const event of events) {
-    if (typeof event.runId === 'string' && event.runId !== '') {
-      return event.runId;
-    }
-  }
-  return null;
-}
-
-function terminalOf(events: readonly SessionEvent[]): TerminalEvent | null {
-  let found: TerminalEvent | null = null;
-  for (const event of events) {
-    if (event.type === 'run.completed') {
-      found = { kind: 'completed' };
-    } else if (event.type === 'run.cancelled') {
-      found = { kind: 'cancelled' };
-    } else if (event.type === 'run.failed') {
-      found = { kind: 'failed', message: event.message };
-    }
-  }
-  return found;
-}
-
-function suffixFor(terminal: TerminalEvent): string {
-  if (terminal.kind === 'cancelled') {
-    return STOPPED_SUFFIX;
-  }
-  if (terminal.kind === 'failed') {
-    return `${ERROR_SUFFIX}${terminal.message ?? 'run failed'}`;
-  }
-  return '';
 }

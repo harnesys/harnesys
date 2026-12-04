@@ -38,10 +38,11 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 ## Tools: direct, deferred, and `load_tools`
 
 - **Direct** tools appear in your Tools section and are callable immediately.
-- **Deferred** tools are hidden from the section; the `tools` note lists every deferred name (full descriptions while they fit) and `load_tools(["name"])` loads the schemas for the rest of the run. Call `load_tools` with no names to list every deferred tool; unknown names return the nearest matches.
+- **Deferred** tools are hidden from the section; the `tools` note lists every deferred name (full descriptions while they fit) and `load_tools(["name"])` loads the schemas for the rest of the run. Call `load_tools` with no names to list every deferred tool; unknown names return the nearest matches, while names withheld by the owner, host, or permission policy return their cause under `unavailable`.
 - Exposure is `direct` unless a pack override, mode preset, or tool default says otherwise. MCP server tools are deferred by default, so MCP needs `load_tools` first.
 - A mode preset's `packs` list acts as a preload set: every pack outside it becomes deferred for that mode. `mode.exposure` overrides individual tools.
 - `load_tools` is injected by the host when deferred tools exist; `load_skill` is injected for skills. Neither belongs to a pack.
+- `tools` on the agent is an allowlist: after packs, trims, modes, permissions and the sandbox decide what exists, a name not in `tools` is removed. Core pack tools and core services stay when `core` is on, except interactive tools the sandbox removes; host run-context tools such as `threads_history` are exempt on main-thread runs. A later pack upgrade cannot add a tool to an allowlisted agent.
 - `disallowedTools` on the agent and mode remove tools after packs are assembled; aliases like `Read`/`Bash` resolve to `read_file`/`shell`.
 
 ## Budget and graphs
@@ -51,7 +52,7 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 - `policy: "ask"`: on exhaustion the run parks with a budget interrupt and asks the owner to continue, extend or close.
 - `policy: "error"`: on exhaustion the run fails. This is forced for sandboxed runs: `map` workers and spawned delegates.
 - `map` workers inherit the parent budget with the policy forced to `error` (or `{ maxSteps: 50, policy: "error" }` when the parent has none). A worker is a text-only model call: one item plus the shared instruction, no thread history, no tools; a tool call fails that item.
-- `agents_spawn` children always run in background: the parent ends its turn after the spawn (or continues independent work), and a settling child's report enters the parent thread as a steering message, waking a new parent run; the parent never calls `wait`, sleeps or polls for it. Full output via `agents_status` (`spawnId`, `output: true`). Each spawn call must carry its own `budget`; nothing is inherited from the parent and nothing is split between siblings. A child can never exceed its parent's gates.
+- `agents_spawn` children always run in background: the parent ends its turn after the spawn (or continues independent work), and a settling child's report enters the parent thread as a steering message, waking a new parent run; the parent never calls `wait`, sleeps or polls for it. Full output via `agents_status` (`spawnId`, `output: true`). Each spawn call must carry its own `budget`; nothing is inherited from the parent and nothing is split between siblings. A child can never exceed its parent's gates. A delegate inherits the parent's effective shared sources and levels; `sourceIds`/`sourceLevels` can only narrow them, and `workspace` changes the child run root within the parent's readable access (container parents: inside mounted primary/thread only).
 - Custom graphs with cycles require `maxSteps` or `deadlineMs`, otherwise validation fails with `graph has cycle but no budget.maxSteps/deadlineMs`.
 
 ## Fleet placement
@@ -161,7 +162,7 @@ the `automations` skill.
 
 A spawned delegate is a one-shot worker with no interactive user. In one list:
 
-- **Can**: call tools from its own `packs`, load its granted `skills`, use its own `mcpServers`, read and write inside the run root according to its gate map, and return a final text report.
+- **Can**: call tools from its own `packs` narrowed by its `tools` allowlist, load its granted `skills`, use its own `mcpServers`, read and write inside the run root according to its gate map, and return a final text report. It inherits the parent's effective shared sources and levels; `sourceIds`/`sourceLevels` may only narrow them, and `workspace` changes the run root within the parent's readable access.
 - **Cannot**: `ask_user`; any approval-gated call (an `ask` gate settles it with `delegated_ask`, naming the tool and operation — upfront grants are the only path); `wait`, `map` and other interactive tools; shared-state writes (`plan_save`, `plan_item_update`, `plan_delete`, `pin_set`, `pin_remove`); the `agents` pack (nesting ban) — `control:spawn` and `control:interrupt` are rejected; and file reads outside the run root without a pre-existing allow rule (a path ask becomes `delegated_ask`; edits outside allowed roots are denied outright). `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.
 - A child's final message arrives in the parent thread as a settle report on the next parent run; it cannot ask questions back. The report carries `error`, `blocked`, `caps`, `effects`, `budget` and `toolUse` when present — read them, not only `output`.
 
@@ -173,7 +174,7 @@ Every API error follows one contract: `{ statusCode, errorCode, message, path, t
 
 Five causes, in rough order of frequency:
 
-1. The tool is not granted: no pack provides it, or `disallowedTools`/mode removed it. Ask the owner to grant the pack; only the owner edits top-level agents.
+1. The tool is not available. `owner-disabled` means an explicit `false`/`null` or a trim; `not-granted` means the pack was never granted; `runtime-unavailable` means the host/fleet does not provide the pack or the sandbox removed the tool; `deferred` means call `load_tools` with the exact name first. Ask the owner to enable or grant owner-disabled/not-granted capabilities, move the agent for runtime-unavailable, or load a deferred tool. Sandbox-hidden tools are the parent's to run. These are boundaries, not bugs: do not retry the same call or substitute another tool.
 2. The operation gate is `deny` in the effective permission map (agent definition, mode preset, or per-call grant).
 3. The gate is `ask` and the run is a sandboxed subagent — the answer is `denied in subagent context`, since there is no interactive user. (`map` workers are text-only and cannot call tools at all.)
 4. The gate is `ask`, the owner declined, or a `PermissionRequest` hook blocked it.

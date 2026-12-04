@@ -1,4 +1,4 @@
-import type { ThreadKind, WorkspaceRef } from '@harnesys/contracts';
+import type { ThreadKind, ThreadVisibility, WorkspaceRef } from '@harnesys/contracts';
 import type { Selectable } from 'kysely';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { parseThreadPolicy } from '../../domain/thread/thread-policy.ts';
@@ -11,6 +11,8 @@ export function toThread(row: Selectable<ThreadsTable>, sourceRoots: SourceRoot[
     orgId: row.org_id,
     title: row.title,
     kind: row.kind as ThreadKind,
+    visibility: row.visibility as ThreadVisibility,
+    dmKey: row.dm_key ?? null,
     autoReplyAgentId: row.auto_reply_agent_id ?? null,
     policy: parseThreadPolicy(row.policy),
     lastThreadSeq: Number(row.last_thread_seq ?? 0),
@@ -25,7 +27,6 @@ export function toThread(row: Selectable<ThreadsTable>, sourceRoots: SourceRoot[
     workspaceRef: workspaceRefOf(row, sourceRoots),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    lastReadAt: row.last_read_at || row.updated_at,
   };
 }
 

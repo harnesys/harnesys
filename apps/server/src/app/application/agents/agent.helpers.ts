@@ -1,15 +1,61 @@
-import type { AgentPublic } from '@harnesys/contracts';
+import { ForbiddenException } from '@harnesys/brix';
+import type { ActorRef, AgentPublic } from '@harnesys/contracts';
 import { DEFAULT_MODE_ID } from '@harnesys/contracts';
+import { type ActorRecord, toActorRef } from '../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
   AgentNotFoundException,
   AgentValidationException,
 } from '../../domain/agent/agent.error.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
+import { toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 
-export function toAgentPublic(record: AgentRecord): AgentPublic {
+export function assertAgentWriteAccess(
+  principal: Principal | null | undefined,
+  orgId: string,
+): void {
+  if (principal === null || principal === undefined) {
+    return;
+  }
+  if (
+    !authorize(principal, 'agent.manage', { orgId }) ||
+    !authorize(principal, 'desk.write', { orgId })
+  ) {
+    throw new ForbiddenException('agent.manage and desk.write capabilities are required');
+  }
+}
+
+export async function requireActiveUserActor(
+  actors: ActorDirectoryPort,
+  orgId: string,
+  actorId: string,
+): Promise<ActorRecord> {
+  const actor = await actors.findById(orgId, actorId);
+  if (actor === null) {
+    throw new AgentValidationException(
+      `agent owner actor not found: ${actorId}; pick an active person actorId from org_directory`,
+    );
+  }
+  if (actor.kind !== 'user') {
+    throw new AgentValidationException(
+      `agent owner must be a person, but actor ${actorId} is an ${actor.kind}; use the agent's owner actorId instead`,
+    );
+  }
+  if (actor.status !== 'active') {
+    throw new AgentValidationException(
+      `agent owner ${actor.displayName} (${actorId}) is ${actor.status}; pick an active person actorId from org_directory`,
+    );
+  }
+  return actor;
+}
+
+export function toAgentPublic(record: AgentRecord, owner: ActorRef | null = null): AgentPublic {
+  const tools = toolsFromConfig(record.config);
   const publicRecord: AgentPublic = {
     id: record.id,
     orgId: record.orgId,
@@ -21,11 +67,13 @@ export function toAgentPublic(record: AgentRecord): AgentPublic {
     level: record.level,
     parentId: record.parentId,
     departmentId: record.departmentId,
+    owner,
     executionProfileId: record.executionProfileId,
     status: record.status,
     sharedSourceIds: record.sharedSourceIds,
     secretNames: record.secretNames,
     skills: record.skills,
+    ...(tools !== undefined ? { tools } : {}),
     mcpServers: record.mcpServers,
     enabledPlugins: record.enabledPlugins,
     defaultModeId: record.defaultModeId,
@@ -42,6 +90,25 @@ export function toAgentPublic(record: AgentRecord): AgentPublic {
     publicRecord.sourceLevels = record.sourceLevels;
   }
   return publicRecord;
+}
+
+export async function ownerRefsOf(
+  orgId: string,
+  records: readonly AgentRecord[],
+  actors: ActorDirectoryPort,
+): Promise<Map<string, ActorRef>> {
+  const ids = new Set(
+    records
+      .map((record) => record.ownerActorId)
+      .filter((id): id is string => id !== null && id !== undefined),
+  );
+  if (ids.size === 0) {
+    return new Map();
+  }
+  const directory = await actors.listAll(orgId);
+  return new Map(
+    directory.filter((actor) => ids.has(actor.id)).map((actor) => [actor.id, toActorRef(actor)]),
+  );
 }
 
 const HOOK_CONFIG_KEYS = ['hooksJson', 'hooks'];

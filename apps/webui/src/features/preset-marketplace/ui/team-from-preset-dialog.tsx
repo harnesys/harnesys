@@ -1,8 +1,11 @@
 import type { CreateTeamResponse, TeamPresetDetail } from '@harnesys/contracts';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
 import { ModelSelect } from '@/features/manage-agent/ui/model-select';
 import { createTeam } from '@/shared/api';
+import { orgActorsQueryKey } from '@/shared/api/actors';
+import { orgDepartmentsQueryKey } from '@/shared/api/departments';
 import { type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/collapsible';
@@ -35,6 +38,7 @@ function TeamFromPresetDialog({
 }: DialogComponentProps<CreateTeamResponse | null, TeamFromPresetData>) {
   const orgId = data?.orgId ?? '';
   const detail = data?.detail;
+  const queryClient = useQueryClient();
   const [name, setName] = useState(detail?.name ?? '');
   const [sharedModel, setSharedModel] = useState('');
   const [roleModels, setRoleModels] = useState<Record<string, string>>({});
@@ -73,6 +77,8 @@ function TeamFromPresetDialog({
       for (const record of result.agents) {
         useAgentStore.getState().upsert(toClientAgentFromPublic(record));
       }
+      await queryClient.invalidateQueries({ queryKey: orgActorsQueryKey(orgId) });
+      await queryClient.invalidateQueries({ queryKey: orgDepartmentsQueryKey(orgId) });
       toast.add({ title: `Team created — ${result.agents.length} agents` });
       onResolve?.(result);
     } catch (error) {
@@ -165,9 +171,7 @@ function TeamFromPresetDialog({
                 </span>
                 <span className="truncate font-mono text-[10px] text-muted-foreground">
                   {rule.actions
-                    .map((action) =>
-                      action.type === 'assign_agent' ? action.roleKey : action.type,
-                    )
+                    .map((action) => (action.type === 'assign_role' ? action.roleKey : action.type))
                     .join(', ')}
                 </span>
               </div>

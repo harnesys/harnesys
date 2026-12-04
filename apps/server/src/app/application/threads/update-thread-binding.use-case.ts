@@ -2,8 +2,8 @@ import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import type { ThreadSummary, UpdateThreadBindingBody, WorkspaceRef } from '@harnesys/contracts';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
@@ -15,16 +15,16 @@ import {
   ThreadNotFoundException,
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
-import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { workspaceProtectedRoots } from './resolve-run-environment.ts';
-import { membersOf, participantsOf, toThreadSummary } from './thread.helpers.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface UpdateThreadBindingRequest {
   orgId: string;
   threadId: string;
   body: UpdateThreadBindingBody;
+  principal?: Principal;
 }
 
 export interface ApplyTriggerWorkspaceRequest {
@@ -37,21 +37,23 @@ export interface ApplyTriggerWorkspaceRequest {
 export class UpdateThreadBindingUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
-    private readonly participants: ThreadParticipantRepositoryPort,
-    private readonly agents: AgentRegistryPort,
     private readonly profiles: ExecutionProfilePort,
     private readonly sources: SourceRegistryPort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
     private readonly transactions: OrgTransactionPort,
+    private readonly assembler: ThreadSummaryAssembler,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(request: UpdateThreadBindingRequest): Promise<ThreadSummary> {
     const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
+    }
+    if (request.principal) {
+      await this.access.assertWrite(request.orgId, thread, request.principal);
     }
     if (request.body.runProfileId) {
       await this.assertProfile(request.orgId, request.body.runProfileId);
@@ -66,40 +68,29 @@ export class UpdateThreadBindingUseCase {
       request.body.workspaceRef !== undefined
         ? await this.resolveWorkspaceRef(request.orgId, request.body.workspaceRef)
         : undefined;
-    const { updated, locked } = await this.transactions.runInTransaction(
-      request.orgId,
-      async () => {
-        const current = await this.threads.findById(request.orgId, thread.id);
-        if (!current) {
-          throw new ThreadNotFoundException(request.threadId);
-        }
-        const bindingLocked = await this.threads.threadHasRuns(request.orgId, thread.id);
-        if (bindingLocked && bindingChanged(request, current, workspaceRef)) {
-          throw new ThreadValidationException('thread binding is locked after the first run');
-        }
-        const patched = await this.threads.patch(request.orgId, thread.id, {
-          ...(request.body.runProfileId !== undefined
-            ? { runProfileId: request.body.runProfileId }
-            : {}),
-          ...(request.body.runDirectory !== undefined
-            ? { runDirectory: request.body.runDirectory }
-            : {}),
-          ...(workspaceRef !== undefined ? { workspaceRef } : {}),
-        });
-        return { updated: patched, locked: bindingLocked };
-      },
-    );
-    const deps = {
-      threadAgents: this.threadAgents,
-      participants: this.participants,
-      agents: this.agents,
-    };
-    return toThreadSummary({
+    const updated = await this.transactions.runInTransaction(request.orgId, async () => {
+      const current = await this.threads.findById(request.orgId, thread.id);
+      if (!current) {
+        throw new ThreadNotFoundException(request.threadId);
+      }
+      const bindingLocked = await this.threads.threadHasRuns(request.orgId, thread.id);
+      if (bindingLocked && bindingChanged(request, current, workspaceRef)) {
+        throw new ThreadValidationException('thread binding is locked after the first run');
+      }
+      const patched = await this.threads.patch(request.orgId, thread.id, {
+        ...(request.body.runProfileId !== undefined
+          ? { runProfileId: request.body.runProfileId }
+          : {}),
+        ...(request.body.runDirectory !== undefined
+          ? { runDirectory: request.body.runDirectory }
+          : {}),
+        ...(workspaceRef !== undefined ? { workspaceRef } : {}),
+      });
+      return patched;
+    });
+    return this.assembler.execute({
+      orgId: request.orgId,
       thread: updated,
-      members: await membersOf(deps, request.orgId, updated.id),
-      participants: await participantsOf(deps, request.orgId, updated.id),
-      active: (await this.threads.findActiveRun(request.orgId, thread.id)) ?? null,
-      bindingLocked: locked,
     });
   }
 

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { ErrorObject } from 'ajv';
 import Ajv from 'ajv';
-import { formatAjvErrors, validateToolInput } from './tool-registry.ts';
+import type { ToolDefinition } from '../ports/tools.ts';
+import { formatAjvErrors, subtractDeniedTools, validateToolInput } from './tool-registry.ts';
 
 function errorsFor(schema: unknown, data: unknown): ErrorObject[] {
   const ajv = new Ajv({ allErrors: true });
@@ -32,6 +33,26 @@ describe('validateToolInput', () => {
     const bad = validateToolInput(schema, { wrong: 1 });
     expect(bad.ok).toBe(false);
     expect(bad.errors).toContain('message');
+  });
+});
+
+describe('subtractDeniedTools allowlist', () => {
+  test('keeps core services, host run-context tools, and core-pack tools', () => {
+    const plain = (name: string): ToolDefinition => ({
+      name,
+      description: name,
+      input: { type: 'object', properties: {} },
+      execute: () => 'ok',
+    });
+    const registry = new Map(
+      ['keep', 'drop', 'load_tools', 'threads_history', 'ask_user'].map(
+        (name): [string, ToolDefinition] => [name, plain(name)],
+      ),
+    );
+    const out = subtractDeniedTools(registry, { tools: ['keep'], packs: { core: true } });
+    expect([...out.keys()]).toEqual(['keep', 'load_tools', 'threads_history', 'ask_user']);
+    const coreOff = subtractDeniedTools(registry, { tools: ['keep'], packs: {} });
+    expect([...coreOff.keys()]).toEqual(['keep', 'load_tools', 'threads_history']);
   });
 });
 

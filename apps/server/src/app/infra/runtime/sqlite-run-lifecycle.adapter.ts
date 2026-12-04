@@ -100,7 +100,6 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
       return record;
     });
   }
-
   async get(runId: string): Promise<RunRecord | null> {
     const row = await this.readExecutor()
       .selectFrom('runs')
@@ -110,7 +109,6 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
       .executeTakeFirst();
     return row === undefined ? null : rowToRecord(row);
   }
-
   async activeByThread(threadId: string): Promise<RunRecord | null> {
     const row = await this.readExecutor()
       .selectFrom('runs')
@@ -124,7 +122,30 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
       .executeTakeFirst();
     return row === undefined ? null : rowToRecord(row);
   }
-
+  private activeRunsQuery() {
+    return this.readExecutor()
+      .selectFrom('runs')
+      .select(RUN_RECORD_COLUMNS)
+      .where('org_id', '=', this.deps.orgId)
+      .where('status', 'in', [...RUN_NON_TERMINAL]);
+  }
+  async listActiveByAgent(agentId: string): Promise<RunRecord[]> {
+    const rows = await this.activeRunsQuery()
+      .where('agent_id', '=', agentId)
+      .orderBy('created_at', 'asc')
+      .execute();
+    return rows.map(rowToRecord);
+  }
+  async listActiveByThreads(threadIds: readonly string[]): Promise<RunRecord[]> {
+    if (threadIds.length === 0) {
+      return [];
+    }
+    const rows = await this.activeRunsQuery()
+      .where('thread_id', 'in', [...threadIds])
+      .orderBy('created_at', 'asc')
+      .execute();
+    return rows.map(rowToRecord);
+  }
   async childrenByParent(parentRunId: string): Promise<RunRecord[]> {
     const rows = await this.readExecutor()
       .selectFrom('runs')
@@ -135,7 +156,6 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
       .execute();
     return rows.map(rowToRecord);
   }
-
   async claim(runId: string, instanceId: string, ttlMs: number): Promise<RunRecord | null> {
     const row = await this.writeExecutor()
       .updateTable('runs')
@@ -153,7 +173,6 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
       .executeTakeFirst();
     return row === undefined ? null : rowToRecord(row);
   }
-
   async transition(
     runId: string,
     expectedEpoch: number,

@@ -1,0 +1,64 @@
+import { Inject, Injectable, Logger } from '@harnesys/brix';
+import {
+  type EventsWatchAudience,
+  ORG_AUDIENCE,
+} from '../../domain/events-watch/events-watch-audience.ts';
+import { effectiveThreadVisibility } from '../../domain/thread/thread-access.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
+import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+
+const MAX_CACHE_ENTRIES = 5_000;
+
+@Injectable()
+export class ThreadAudienceResolver {
+  private readonly cache = new Map<string, EventsWatchAudience | null>();
+  private readonly logger: Logger;
+
+  constructor(
+    private readonly threads: ThreadRepositoryPort,
+    private readonly members: ThreadMemberRepositoryPort,
+    @Inject(Logger) logger: Logger,
+  ) {
+    this.logger = logger.child('thread-audience');
+  }
+
+  async resolve(orgId: string, threadId: string): Promise<EventsWatchAudience | null> {
+    const key = `${orgId}:${threadId}`;
+    if (this.cache.has(key)) {
+      return this.cache.get(key) ?? null;
+    }
+    const thread = await this.threads.findById(orgId, threadId);
+    if (thread === undefined) {
+      return null;
+    }
+    let audience: EventsWatchAudience | null;
+    if (effectiveThreadVisibility(thread.kind, thread.visibility) === 'org') {
+      audience = ORG_AUDIENCE;
+    } else {
+      const members = await this.members.listByThread(orgId, threadId);
+      audience =
+        members.length === 0
+          ? null
+          : { kind: 'actors', actorIds: members.map((row) => row.actorId) };
+    }
+    this.remember(key, audience);
+    return audience;
+  }
+
+  invalidate(orgId: string, threadId: string): void {
+    this.cache.delete(`${orgId}:${threadId}`);
+  }
+
+  private remember(key: string, audience: EventsWatchAudience | null): void {
+    if (this.cache.size >= MAX_CACHE_ENTRIES) {
+      const oldest = this.cache.keys().next();
+      if (!oldest.done) {
+        this.cache.delete(oldest.value);
+      }
+    }
+    this.cache.set(key, audience);
+    if (audience === null) {
+      this.logger.warn({ key }, 'thread audience unresolved; sensitive frames will be dropped');
+    }
+  }
+}

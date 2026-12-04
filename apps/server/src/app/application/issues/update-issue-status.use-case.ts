@@ -1,14 +1,19 @@
 import { Injectable, Logger } from '@harnesys/brix';
-import type { UpdateIssueStatusBody, UpdateIssueStatusResponse } from '@harnesys/contracts';
+import type {
+  AssignmentTarget,
+  UpdateIssueStatusBody,
+  UpdateIssueStatusResponse,
+} from '@harnesys/contracts';
 import { SignalWakePort } from 'harnesys';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
-import { UnknownBoardStatusException } from '../../domain/issue/board.error.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import type { IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
@@ -26,31 +31,40 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { agentIdsOf } from '../agents/agent.helpers.ts';
+import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
+import { AssignmentService } from './assignment.service.ts';
+import { assignmentTargetFromInput } from './assignment-input.ts';
 import { autoCreateIssueWorktree } from './auto-create-issue-worktree.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
-import { knownAssigneeOf } from './issue-assignee.ts';
 import {
   persistSuppressedGuardTransition,
   resolveGuardSuppression,
 } from './issue-guard-suppression.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
-import { toIssuePublic } from './issue-mappers.ts';
+import { IssuePublicService } from './issue-public.service.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-rule-fire.ts';
 import {
   engineRefs,
   issueStatusChangeKind,
-  resolveAssignee,
   ruleTraceOf,
   warnResolvedOutcome,
 } from './issue-rule-support.ts';
+import {
+  assignmentTargetOf,
+  persistIssueStatus,
+  resolveExplicitAssignment,
+} from './issue-status-assignment.ts';
+import { assertStatusOnBoard } from './issue-status-guards.ts';
+import { RuleDirectoryService } from './rule-directory.service.ts';
+import { RuleNotifier } from './rule-notifier.ts';
 
 export interface UpdateIssueStatusRequest {
   orgId: string;
   issueId: string;
+  principal?: Principal;
   actorAgentId?: string | null;
   body: UpdateIssueStatusBody;
 }
@@ -78,6 +92,12 @@ export class UpdateIssueStatusUseCase {
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
+    private readonly assignments: AssignmentService,
+    private readonly actorDirectory: ActorDirectoryPort,
+    private readonly actingActors: CollaborationActorResolver,
+    private readonly publics: IssuePublicService,
+    private readonly ruleDirectory: RuleDirectoryService,
+    private readonly ruleNotifier: RuleNotifier,
     logger: Logger,
   ) {
     this.log = logger.child('update-issue-status');
@@ -91,8 +111,19 @@ export class UpdateIssueStatusUseCase {
       orgId,
       request.issueId,
     );
-    this.assertStatusOnBoard(board, body.statusKey);
-    const explicit = await knownAssigneeOf(this.agents, orgId, body.assigneeAgentId);
+    assertStatusOnBoard(board, body.statusKey);
+    const explicitTarget = await assignmentTargetFromInput(body, this.actorDirectory, orgId);
+    const explicit = await resolveExplicitAssignment({
+      assignments: this.assignments,
+      orgId,
+      issue,
+      target: explicitTarget,
+    });
+    const byActorId = await this.actingActors.resolve({
+      orgId,
+      ...(request.principal === undefined ? {} : { principal: request.principal }),
+      ...(request.actorAgentId === undefined ? {} : { agentId: request.actorAgentId }),
+    });
     const blockers = await openBlockerRefs({
       orgId,
       issueId: issue.id,
@@ -103,6 +134,7 @@ export class UpdateIssueStatusUseCase {
       event: { type: 'status_entered', statusKey: body.statusKey },
       issue: {
         statusKey: issue.statusKey,
+        assigneeActorId: issue.assigneeActorId,
         labels: issue.labels,
         priority: issue.priority,
         type: issue.type,
@@ -111,10 +143,10 @@ export class UpdateIssueStatusUseCase {
       refs: await engineRefs({
         board,
         labels: this.labels,
-        agentIds: await agentIdsOf(this.agents, orgId),
+        snapshot: await this.ruleDirectory.snapshot(orgId),
         orgId,
       }),
-      explicitAssignee: explicit ?? null,
+      explicitAssignee: explicit,
       hasOpenBlockers: blockers.length > 0,
     });
     warnResolvedOutcome(this.log, orgId, board.id, resolved);
@@ -123,11 +155,12 @@ export class UpdateIssueStatusUseCase {
       orgId,
       issue,
       board,
-      explicit,
+      explicitTarget,
       resolved,
       labelIds: applyLabelMutations(issue.labels, resolved),
       now,
       actorAgentId: request.actorAgentId ?? null,
+      byActorId,
     });
     await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
     this.events.emit(orgId, {
@@ -147,20 +180,19 @@ export class UpdateIssueStatusUseCase {
       orgId,
       finalIssue,
     );
-    for (const text of resolved.notifications) {
+    for (const notification of resolved.notifications) {
       this.events.emit(orgId, {
         type: 'rule-notification',
         boardId: board.id,
         issueId: issue.id,
-        text,
+        text: notification.text,
       });
     }
+    if (resolved.notifications.length > 0) {
+      await this.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
+    }
     const suppressed = fireSuppressionForBlockers({ blockers, resolved, board });
-    const result = await toIssuePublic(finalIssue, {
-      worktrees: this.worktrees,
-      layout: this.layout,
-      hostId: this.machineConfig.get().id,
-    });
+    const result = await this.publics.one(orgId, finalIssue);
     return {
       ...result,
       ruleTrace: ruleTraceOf(resolved),
@@ -172,34 +204,51 @@ export class UpdateIssueStatusUseCase {
     orgId: string;
     issue: IssueRecord;
     board: IssueBoardRecord;
-    explicit: string | null | undefined;
+    explicitTarget: AssignmentTarget | null | undefined;
     resolved: ResolvedFire;
     labelIds: string[];
     now: string;
     actorAgentId: string | null;
+    byActorId: string | null;
   }): Promise<IssueRecord> {
-    const { orgId, issue, board, explicit, resolved, labelIds, now } = input;
+    const { orgId, issue, board, explicitTarget, resolved, labelIds, now, byActorId } = input;
     const finalCategory = board.statuses.find(
       (status) => status.key === resolved.finalStatusKey,
     )?.category;
-    const agentId = resolved.agentId;
-    if (agentId === null || finalCategory !== 'started') {
-      return this.persistStatus({
+    const assignment = explicitTarget === null ? null : resolved.assignment;
+    const assignmentTarget = assignmentTargetOf(explicitTarget, resolved);
+    const assignmentReason = explicitTarget !== undefined ? 'manual' : 'rule';
+    const assignmentRuleId = explicitTarget !== undefined ? null : (assignment?.ruleId ?? null);
+    if (
+      assignment === null ||
+      assignment.actorKind !== 'agent' ||
+      finalCategory !== 'started' ||
+      resolved.fireBlockedByBlockers
+    ) {
+      return persistIssueStatus({
+        issues: this.issues,
+        boards: this.boards,
+        assignments: this.assignments,
         orgId,
         issue,
         finalStatusKey: resolved.finalStatusKey,
-        explicit,
-        firedAgentId: null,
-        unassign: resolved.unassign,
+        assignmentTarget,
+        assignmentReason,
+        assignmentRuleId,
         labelIds,
         now,
+        byActorId,
       });
+    }
+    const agentId = assignment.agentId;
+    if (agentId === null) {
+      return issue;
     }
     const suppression = await resolveGuardSuppression({
       orgId,
       issue,
       board,
-      ruleId: resolved.ruleId,
+      ruleId: assignment.ruleId,
       ports: {
         issues: this.issues,
         boards: this.boards,
@@ -213,16 +262,18 @@ export class UpdateIssueStatusUseCase {
         issue,
         board,
         resolved,
-        explicit,
+        assignmentTarget,
         labelIds,
         now,
         blockedReason: suppression.blockedReason,
         agentId,
+        assignments: this.assignments,
+        byActorId,
       });
     }
     const agent = await this.agents.findById(orgId, agentId);
     const effective = resolveEffectiveProfile({
-      issueRuleProfileId: resolved.executionProfileId,
+      issueRuleProfileId: assignment.executionProfileId,
       agentProfileId: agent?.executionProfileId ?? null,
       orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
@@ -236,20 +287,24 @@ export class UpdateIssueStatusUseCase {
       actorAgentId: input.actorAgentId,
       reason: resolved.reason,
       matchedLabelId: null,
-      ownerUserId: resolved.ownerUserId,
-      ruleId: resolved.ruleId,
-      issueRuleProfileId: resolved.executionProfileId,
+      ownerUserId: assignment.ownerUserId,
+      ruleId: assignment.ruleId,
+      issueRuleProfileId: assignment.executionProfileId,
       profileId: effective.profileId,
       onReserved: async () => {
-        updated = await this.persistStatus({
+        updated = await persistIssueStatus({
+          issues: this.issues,
+          boards: this.boards,
+          assignments: this.assignments,
           orgId,
           issue,
           finalStatusKey: resolved.finalStatusKey,
-          explicit,
-          firedAgentId: agentId,
-          unassign: false,
+          assignmentTarget,
+          assignmentReason,
+          assignmentRuleId,
           labelIds,
           now,
+          byActorId,
         });
       },
       executions: this.executions,
@@ -265,53 +320,21 @@ export class UpdateIssueStatusUseCase {
       contentProxy: this.contentProxy,
     });
     if (dispatch.kind !== 'dispatched') {
-      updated = await this.persistStatus({
+      updated = await persistIssueStatus({
+        issues: this.issues,
+        boards: this.boards,
+        assignments: this.assignments,
         orgId,
         issue,
         finalStatusKey: resolved.finalStatusKey,
-        explicit,
-        firedAgentId: null,
-        unassign: resolved.unassign,
+        assignmentTarget,
+        assignmentReason,
+        assignmentRuleId,
         labelIds,
         now,
+        byActorId,
       });
     }
     return (await this.issues.findById(orgId, issue.id)) ?? updated ?? issue;
-  }
-
-  private async persistStatus(input: {
-    orgId: string;
-    issue: IssueRecord;
-    finalStatusKey: string;
-    explicit: string | null | undefined;
-    firedAgentId: string | null;
-    unassign: boolean;
-    labelIds: string[];
-    now: string;
-  }): Promise<IssueRecord> {
-    const { orgId, issue, finalStatusKey, explicit, firedAgentId, unassign, labelIds, now } = input;
-    const category = await this.statusCategory(orgId, issue.boardId, finalStatusKey);
-    const patch: IssuePatch = {
-      statusKey: finalStatusKey,
-      labels: labelIds,
-      assigneeAgentId: resolveAssignee(explicit, firedAgentId, unassign, issue.assigneeAgentId),
-      closedAt:
-        category === 'finished' || category === 'cancelled' ? (issue.closedAt ?? now) : null,
-      blockedReason: null,
-      updatedAt: now,
-    };
-    return await this.issues.update(orgId, issue.id, patch);
-  }
-
-  private async statusCategory(orgId: string, boardId: string, statusKey: string) {
-    const board = await this.boards.findById(orgId, boardId);
-    return board?.statuses.find((status) => status.key === statusKey)?.category;
-  }
-
-  private assertStatusOnBoard(board: IssueBoardRecord, statusKey: string): void {
-    const keys = board.statuses.map((status) => status.key);
-    if (!keys.includes(statusKey)) {
-      throw new UnknownBoardStatusException(statusKey, keys);
-    }
   }
 }

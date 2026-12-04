@@ -1,14 +1,23 @@
-import type { BoardRule, BoardRuleInput, BoardRulePreview, BoardStatus } from '@harnesys/contracts';
+import type {
+  ActorPublic,
+  BoardRule,
+  BoardRuleInput,
+  BoardRulePreview,
+  BoardStatus,
+} from '@harnesys/contracts';
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import { CheckIcon, CircleAlertIcon, FlaskConicalIcon, PlusIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { type Agent, AgentRecordAvatar } from '@/entities/agent';
+import { ActorAvatar } from '@/entities/actor';
+import type { Agent } from '@/entities/agent';
+import { useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import {
   executionProfilesQuery,
   LOCAL_EXECUTION_PROFILE_ID,
+  orgActorsQuery,
   previewBoardRules,
   removeBoardRule,
   reorderBoardRules,
@@ -40,6 +49,9 @@ export function BoardRulesEditor({
   statusScope?: string;
 }) {
   const { data: profiles } = useQuery(executionProfilesQuery(orgId));
+  const { data: actorsData } = useQuery(orgActorsQuery(orgId));
+  const departments = useDepartmentStore(useShallow((state) => state.inOrg(orgId)));
+  const actors: readonly ActorPublic[] = actorsData?.items ?? [];
   const upsertBoard = useIssueBoardStore((state) => state.upsert);
   const [previewIssueId, setPreviewIssueId] = useState('');
   const boardIssues = useIssueStore(
@@ -81,9 +93,7 @@ export function BoardRulesEditor({
     void persist({
       trigger: statusKey ? { type: 'status_entered', statusKey } : { type: 'issue_created' },
       conditions: [],
-      actions: agents[0]
-        ? [{ type: 'assign_agent', agentId: agents[0].id }]
-        : [{ type: 'notify_owner', text: 'Rule fired' }],
+      actions: [{ type: 'assign', target: { kind: 'assignee-department-lead' } }],
       guards: [],
       position: ordered.length,
       enabled: true,
@@ -173,7 +183,6 @@ export function BoardRulesEditor({
             error={previewQuery.isError}
             preview={preview}
             issueStatusKey={previewIssue?.statusKey ?? ''}
-            agents={agents}
             statuses={statuses}
             labels={labels}
           />
@@ -198,6 +207,8 @@ export function BoardRulesEditor({
               orgId={orgId}
               statuses={statuses}
               agents={agents}
+              actors={actors}
+              departments={departments}
               labels={labels}
               profiles={profiles?.items ?? []}
               defaultProfileId={profiles?.defaultProfileId ?? LOCAL_EXECUTION_PROFILE_ID}
@@ -231,7 +242,6 @@ function RulePreviewSummary({
   error,
   preview,
   issueStatusKey,
-  agents,
   statuses,
   labels,
 }: {
@@ -239,7 +249,6 @@ function RulePreviewSummary({
   error: boolean;
   preview: BoardRulePreview | undefined;
   issueStatusKey: string;
-  agents: Agent[];
   statuses: BoardStatus[];
   labels: IssueLabelRecord[];
 }) {
@@ -249,7 +258,6 @@ function RulePreviewSummary({
   if (error || !preview) {
     return <p className="mt-2 text-destructive text-xs">Could not run the test.</p>;
   }
-  const agent = preview.agentId ? agents.find((item) => item.id === preview.agentId) : undefined;
   const status = statuses.find((item) => item.key === preview.finalStatusKey);
   const moves = status && preview.finalStatusKey !== issueStatusKey ? status : undefined;
   const labelTitles = (ids: string[]): string =>
@@ -261,10 +269,10 @@ function RulePreviewSummary({
       data-testid="board-rule-preview-result"
     >
       <ResultRow label="Assignee">
-        {agent ? (
-          <span className="flex items-center gap-1.5">
-            <AgentRecordAvatar agent={agent} />
-            {agent.name}
+        {preview.assignee ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ActorAvatar actor={preview.assignee} size="xs" />
+            {preview.assignee.displayName}
           </span>
         ) : (
           <span className="text-muted-foreground">No one</span>
@@ -278,9 +286,16 @@ function RulePreviewSummary({
         <ResultRow label="Removes label">{labelTitles(preview.removeLabelIds)}</ResultRow>
       ) : null}
       {preview.unassign ? <ResultRow label="Assignee">Cleared</ResultRow> : null}
-      {preview.notifications.map((text, index) => (
-        <ResultRow key={`${text}-${index}`} label="Notifies">
-          {text}
+      {preview.notifications.map((notification, index) => (
+        <ResultRow key={`${notification.text}-${index}`} label="Notifies">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span>{notification.text}</span>
+            <span className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+              {notification.targets.length === 0
+                ? 'No target resolves'
+                : notification.targets.map((actor) => actor.displayName).join(', ')}
+            </span>
+          </span>
         </ResultRow>
       ))}
       <div
@@ -299,7 +314,9 @@ function RulePreviewSummary({
             ? 'No rule matches this issue.'
             : `${matched} ${matched === 1 ? 'rule' : 'rules'} matched.`}
           {preview.skippedRules.length > 0
-            ? ` ${preview.skippedRules.length} skipped (missing label or agent).`
+            ? ` ${preview.skippedRules.length} skipped (${preview.skippedRules
+                .map((rule) => rule.reason)
+                .join(', ')}).`
             : ''}
           {preview.stopped ? ' Processing stopped here.' : ''}
         </span>

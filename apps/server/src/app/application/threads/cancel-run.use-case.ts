@@ -4,6 +4,7 @@ import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import { PendingPlacementPort } from '../../domain/fleet/pending-placement.port.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
@@ -11,11 +12,13 @@ import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { releaseIssueExecution } from '../issues/release-issue-execution.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 
 export interface CancelRunRequest {
   orgId: string;
   threadId: string;
   runId: string;
+  principal?: Principal;
 }
 
 @Injectable()
@@ -30,12 +33,16 @@ export class CancelRunUseCase {
     private readonly issueEvents: IssueEventsPort,
     private readonly claims: EventClaimPort,
     private readonly commands: NodeCommandQueuePort,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(request: CancelRunRequest): Promise<CancelRunResponse> {
     const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
+    }
+    if (request.principal) {
+      await this.access.assertWrite(request.orgId, thread, request.principal);
     }
     const lifecycle = await this.executor.lifecycle(request.orgId);
     const rec = await lifecycle.get(request.runId);
@@ -58,6 +65,7 @@ export class CancelRunUseCase {
       },
       request.runId,
       now,
+      { kind: 'cancelled' },
     );
     if (hadPending) {
       this.fleetEvents.emit(request.orgId);

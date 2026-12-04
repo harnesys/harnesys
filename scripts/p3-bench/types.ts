@@ -112,7 +112,8 @@ export interface IntegrityCounts {
   agentRunEvents: number;
   claims: number;
   queue: number;
-  threadAgents: number;
+  threadMembers: number;
+  threadReadStates: number;
 }
 
 export interface MigrationSummary {

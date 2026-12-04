@@ -3,6 +3,7 @@ import { AppConfigSchema } from '../../../../config.schema.ts';
 import { CreateRelayOrgUseCase } from '../../../application/org-machine/create-relay-org.use-case.ts';
 import { EnsureWorkspaceUseCase } from '../../../application/source/ensure-workspace.use-case.ts';
 import { SendThreadMessageUseCase } from '../../../application/threads/send-thread-message.use-case.ts';
+import { ThreadMentionNotifier } from '../../../application/threads/thread-mention.notifier.ts';
 import { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import {
   type HostConnectionRecord,
@@ -29,6 +30,7 @@ import { HostFsLayoutAdapter } from '../../fs-layout/host-fs-layout.adapter.ts';
 import { MachineConfigAdapter } from '../../machine-json/machine-config.adapter.ts';
 import { OrgMachineStoreAdapter } from '../../machine-json/org-machine-store.adapter.ts';
 import { ModePresetRegistryAdapter } from '../../mode-presets/mode-preset-registry.adapter.ts';
+import { ActorDirectoryAdapter } from '../../org-sqlite/actor-directory.adapter.ts';
 import { EventClaimAdapter } from '../../org-sqlite/event-claim.adapter.ts';
 import { NodeRepositoryAdapter } from '../../org-sqlite/node-repository.adapter.ts';
 import { OrgAuditAdapter } from '../../org-sqlite/org-audit.adapter.ts';
@@ -47,11 +49,20 @@ import { SourceSkillsAdapter } from '../../skills/source-skills.adapter.ts';
 import { SourceLocationAdapter } from '../../source/source-location.adapter.ts';
 import { SourceMaterializationAdapter } from '../../source/source-materialization.adapter.ts';
 import { SourceRegistryAdapter } from '../../source/source-registry.adapter.ts';
-import { ThreadAgentRepositoryAdapter } from '../../thread/thread-agent-repository.adapter.ts';
 import { ThreadEventsAdapter } from '../../thread/thread-events.adapter.ts';
+import { ThreadMemberRepositoryAdapter } from '../../thread/thread-member-repository.adapter.ts';
+import { ThreadMessageQueueAdapter } from '../../thread/thread-message-queue.adapter.ts';
 import { ThreadParticipantRepositoryAdapter } from '../../thread/thread-participant-repository.adapter.ts';
 import { ThreadRepositoryAdapter } from '../../thread/thread-repository.adapter.ts';
 import { PostgresPersistenceProvider } from './postgres-persistence-provider.ts';
+
+class RuntimeExecutor {
+  constructor(private readonly runtimeOf: (orgId: string) => Promise<OrgRuntime>) {}
+
+  async drainMessageQueue(orgId: string, threadId: string) {
+    return (await this.runtimeOf(orgId)).drainMessageQueue(threadId);
+  }
+}
 
 class NoopSkills implements SkillRegistry {
   async list(): Promise<SkillSummary[]> {
@@ -157,14 +168,6 @@ class FakeHostConnections extends HostConnectionRepositoryPort {
   async setHostKeys(): Promise<void> {}
 }
 
-class RuntimeExecutor {
-  constructor(private readonly runtimeOf: (orgId: string) => Promise<OrgRuntime>) {}
-
-  async drainMessageQueue(orgId: string, threadId: string) {
-    return (await this.runtimeOf(orgId)).drainMessageQueue(threadId);
-  }
-}
-
 export interface ChatRuntimeHarness {
   readonly orgId: string;
   readonly home: string;
@@ -174,7 +177,8 @@ export interface ChatRuntimeHarness {
   readonly machineConfig: MachineConfigAdapter;
   readonly orgs: OrgMachineStoreAdapter;
   readonly threads: ThreadRepositoryAdapter;
-  readonly threadAgents: ThreadAgentRepositoryAdapter;
+  readonly threadMembers: ThreadMemberRepositoryAdapter;
+  readonly actors: ActorDirectoryAdapter;
   readonly agents: AgentRegistryAdapter;
   readonly profiles: ExecutionProfileAdapter;
   readonly sources: SourceRegistryAdapter;
@@ -211,7 +215,8 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
   const orgs = new OrgMachineStoreAdapter(layout);
   const nodes = new NodeRepositoryAdapter(layout, provider);
   const threads = new ThreadRepositoryAdapter(provider);
-  const threadAgents = new ThreadAgentRepositoryAdapter(provider);
+  const threadMembers = new ThreadMemberRepositoryAdapter(provider);
+  const actors = new ActorDirectoryAdapter(provider);
   const participants = new ThreadParticipantRepositoryAdapter(provider);
   const deskEvents = new DeskEventsAdapter();
   const agents = new AgentRegistryAdapter(provider, transactions, deskEvents);
@@ -269,8 +274,9 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
     containers: new FakeContainers(),
     nodes,
     threads,
-    threadAgents,
+    threadMembers,
     participants,
+    actors,
     agents,
     modes,
     sources,
@@ -296,13 +302,15 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
   });
 
   const executor = new RuntimeExecutor(async () => runtime);
+  const notifier = Object.create(ThreadMentionNotifier.prototype) as ThreadMentionNotifier;
+  notifier.notify = async () => {};
   const sendMessage = new SendThreadMessageUseCase(
-    provider,
-    transactions,
+    new ThreadMessageQueueAdapter(transactions, provider),
     threads,
     executor as never,
     audit,
     threadEvents,
+    notifier,
   );
 
   return {
@@ -314,7 +322,8 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
     machineConfig,
     orgs,
     threads,
-    threadAgents,
+    threadMembers,
+    actors,
     agents,
     profiles,
     sources,

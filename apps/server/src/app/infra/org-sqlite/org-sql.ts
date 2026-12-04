@@ -7,6 +7,13 @@ import type { ColumnInfo } from './org-sql-usage.ts';
 import { migrateRepositoryWorktreeBranchUniqueIndex } from './org-sql-worktrees.ts';
 
 export {
+  CREATE_APPROVALS_SQL,
+  CREATE_NOTIFICATIONS_SQL,
+  migrateApprovalsResumeStateColumn,
+  migrateApprovalsTable,
+} from './org-sql-approvals-notifications.ts';
+export {
+  CREATE_ISSUE_ASSIGNMENTS_SQL,
   CREATE_ISSUE_ATTACHMENTS_SQL,
   CREATE_ISSUE_BOARDS_SQL,
   CREATE_ISSUE_COMMENTS_SQL,
@@ -74,6 +81,31 @@ export function migrateAgentsPolicyColumns(
   }
 }
 
+export function migrateStructureColumns(
+  exec: (sql: string) => void,
+  all?: (sql: string) => ColumnInfo[],
+): void {
+  if (!all) {
+    return;
+  }
+  if (all('PRAGMA table_info(agents)').length > 0) {
+    migrateSqliteColumns(exec, all, 'agents', [
+      { name: 'owner_actor_id', ddl: 'TEXT REFERENCES actors(id) ON DELETE SET NULL' },
+    ]);
+  }
+  if (all('PRAGMA table_info(departments)').length > 0) {
+    migrateSqliteColumns(exec, all, 'departments', [
+      { name: 'kind', ddl: `TEXT NOT NULL DEFAULT 'department'` },
+      { name: 'description', ddl: `TEXT NOT NULL DEFAULT ''` },
+    ]);
+  }
+  if (all('PRAGMA table_info(issue_boards)').length > 0) {
+    migrateSqliteColumns(exec, all, 'issue_boards', [
+      { name: 'department_id', ddl: 'TEXT REFERENCES departments(id) ON DELETE SET NULL' },
+    ]);
+  }
+}
+
 export function migrateAgentsExecutionProfileColumn(
   exec: (sql: string) => void,
   all?: (sql: string) => ColumnInfo[],
@@ -84,19 +116,6 @@ export function migrateAgentsExecutionProfileColumn(
   const present = new Set(all('PRAGMA table_info(agents)').map((col) => col.name));
   if (!present.has('execution_profile_id')) {
     exec(`ALTER TABLE agents ADD COLUMN execution_profile_id TEXT`);
-  }
-}
-
-export function migrateAgentsDepartmentColumn(
-  exec: (sql: string) => void,
-  all?: (sql: string) => ColumnInfo[],
-): void {
-  if (!all) {
-    return;
-  }
-  const present = new Set(all('PRAGMA table_info(agents)').map((col) => col.name));
-  if (!present.has('department_id')) {
-    exec(`ALTER TABLE agents ADD COLUMN department_id TEXT`);
   }
 }
 
@@ -211,7 +230,7 @@ CREATE TABLE IF NOT EXISTS agents (
   budget_usd_daily REAL,
   level TEXT NOT NULL DEFAULT 'top',
   parent_id TEXT,
-  department_id TEXT,
+  owner_actor_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
   placement TEXT NOT NULL DEFAULT '{"prefer":"any"}',
   execution_profile_id TEXT,
   status TEXT NOT NULL DEFAULT 'active',
@@ -220,6 +239,8 @@ CREATE TABLE IF NOT EXISTS agents (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS agents_org_id_name_unique
   ON agents(org_id, name);
+CREATE INDEX IF NOT EXISTS agents_owner_actor_idx
+  ON agents(org_id, owner_actor_id);
 `;
 
 export const CREATE_DEPARTMENTS_SQL = `
@@ -227,13 +248,32 @@ CREATE TABLE IF NOT EXISTS departments (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,
   name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'department',
+  description TEXT NOT NULL DEFAULT '',
   parent_id TEXT,
-  lead_agent_id TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS departments_org_id_name_unique
   ON departments(org_id, name);
+`;
+
+export const CREATE_DEPARTMENT_MEMBERS_SQL = `
+CREATE TABLE IF NOT EXISTS department_members (
+  org_id TEXT NOT NULL,
+  department_id TEXT NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  actor_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('lead','deputy','member')),
+  is_primary INTEGER NOT NULL DEFAULT 0,
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, department_id, actor_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS department_members_one_lead
+  ON department_members(org_id, department_id) WHERE role = 'lead';
+CREATE UNIQUE INDEX IF NOT EXISTS department_members_one_primary
+  ON department_members(org_id, actor_id) WHERE is_primary = 1;
+CREATE INDEX IF NOT EXISTS department_members_actor_idx
+  ON department_members(org_id, actor_id);
 `;
 
 export const CREATE_MODE_PRESETS_SQL = `
@@ -435,12 +475,13 @@ export function ensureKnowledgeFts(exec: (sql: string) => void): void {
   }
 }
 
-export const CREATE_THREADS_SQL = `
-CREATE TABLE IF NOT EXISTS threads (
+export const THREADS_TABLE_BODY_SQL = `
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,
   title TEXT NOT NULL,
-  kind TEXT NOT NULL DEFAULT 'chat' CHECK(kind IN ('chat', 'group', 'schedule', 'webhook', 'issue')),
+  kind TEXT NOT NULL DEFAULT 'chat',
+  visibility TEXT NOT NULL DEFAULT 'org' CHECK(visibility IN ('org', 'members')),
+  dm_key TEXT,
   auto_reply_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
   policy TEXT NOT NULL DEFAULT '{"version":1}',
   last_thread_seq INTEGER NOT NULL DEFAULT 0,
@@ -454,21 +495,60 @@ CREATE TABLE IF NOT EXISTS threads (
   run_directory TEXT,
   workspace_ref TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  last_read_at TEXT NOT NULL
-);
+  updated_at TEXT NOT NULL
+`;
+
+export const CREATE_THREADS_DM_INDEX_SQL = `
+CREATE UNIQUE INDEX IF NOT EXISTS threads_dm_key_unique
+  ON threads(org_id, dm_key) WHERE dm_key IS NOT NULL;
+`;
+
+export const THREADS_INDEXES_SQL = `
+CREATE INDEX IF NOT EXISTS threads_org_idx ON threads(org_id);
+CREATE INDEX IF NOT EXISTS threads_issue_idx ON threads(issue_id);
+${CREATE_THREADS_DM_INDEX_SQL}
+`;
+
+export const CREATE_THREADS_SQL = `
+CREATE TABLE IF NOT EXISTS threads (${THREADS_TABLE_BODY_SQL});
 CREATE INDEX IF NOT EXISTS threads_org_idx ON threads(org_id);
 `;
 
-export const CREATE_THREAD_AGENTS_SQL = `
-CREATE TABLE IF NOT EXISTS thread_agents (
+export function migrateThreadsDmKeyIndex(
+  exec: (sql: string) => void,
+  all?: (sql: string) => Array<{ name: string }>,
+): void {
+  if (!all) {
+    return;
+  }
+  const columns = new Set(all('PRAGMA table_info(threads)').map((column) => column.name));
+  if (columns.has('dm_key')) {
+    exec(CREATE_THREADS_DM_INDEX_SQL);
+  }
+}
+
+export const CREATE_THREAD_MEMBERS_SQL = `
+CREATE TABLE IF NOT EXISTS thread_members (
   org_id TEXT NOT NULL,
   thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
-  created_at TEXT NOT NULL,
-  PRIMARY KEY (thread_id, agent_id)
+  actor_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('owner', 'member')),
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, thread_id, actor_id)
 );
-CREATE INDEX IF NOT EXISTS thread_agents_agent_idx ON thread_agents(org_id, agent_id);
+CREATE INDEX IF NOT EXISTS thread_members_actor_idx
+  ON thread_members(org_id, actor_id, thread_id);
+`;
+
+export const CREATE_THREAD_READ_STATES_SQL = `
+CREATE TABLE IF NOT EXISTS thread_read_states (
+  org_id TEXT NOT NULL,
+  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  actor_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
+  last_seen_at TEXT NOT NULL,
+  muted_at TEXT,
+  PRIMARY KEY (org_id, thread_id, actor_id)
+);
 `;
 
 export const CREATE_THREADS_ISSUE_IDX_SQL = `
@@ -570,10 +650,16 @@ CREATE TABLE IF NOT EXISTS board_rules (
   position INTEGER NOT NULL DEFAULT 0,
   enabled INTEGER NOT NULL DEFAULT 1,
   created_by_user_id TEXT,
+  created_by_actor_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS board_rules_board_idx ON board_rules(board_id, position);
+`;
+
+export const CREATE_ISSUE_EXECUTIONS_ISSUE_UPDATED_INDEX_SQL = `
+CREATE INDEX IF NOT EXISTS issue_executions_issue_updated_idx
+  ON issue_executions(org_id, issue_id, updated_at);
 `;
 
 export const CREATE_ISSUE_EXECUTIONS_SQL = `
@@ -600,6 +686,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS issue_executions_org_correlation_unique
   ON issue_executions(org_id, correlation_id)
   WHERE state IN ('reserved', 'active', 'handoff');
 CREATE INDEX IF NOT EXISTS issue_executions_run_idx ON issue_executions(org_id, run_id);
+${CREATE_ISSUE_EXECUTIONS_ISSUE_UPDATED_INDEX_SQL}
 `;
 
 export const CREATE_SIGNALS_SQL = `
@@ -679,45 +766,6 @@ CREATE TABLE IF NOT EXISTS attachments (
 CREATE INDEX IF NOT EXISTS attachments_thread_idx ON attachments(org_id, thread_id);
 `;
 
-export const CREATE_APPROVALS_SQL = `
-CREATE TABLE IF NOT EXISTS approvals (
-  id TEXT PRIMARY KEY,
-  org_id TEXT NOT NULL DEFAULT '',
-  run_id TEXT NOT NULL,
-  agent_id TEXT NOT NULL,
-  thread_id TEXT,
-  interrupt_id TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  question TEXT NOT NULL,
-  options TEXT NOT NULL,
-  context TEXT NOT NULL DEFAULT '{}',
-  status TEXT NOT NULL DEFAULT 'pending',
-  decided_by TEXT,
-  decided_at TEXT,
-  decision_seq INTEGER NOT NULL DEFAULT 0,
-  resume_state TEXT NOT NULL DEFAULT 'pending',
-  created_at TEXT NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS approvals_run_interrupt
-  ON approvals(org_id, run_id, interrupt_id)
-  WHERE status <> 'superseded';
-CREATE INDEX IF NOT EXISTS approvals_status ON approvals(org_id, status);
-`;
-
-export const CREATE_NOTIFICATIONS_SQL = `
-CREATE TABLE IF NOT EXISTS notifications (
-  id TEXT PRIMARY KEY,
-  org_id TEXT NOT NULL,
-  channel TEXT NOT NULL,
-  title TEXT NOT NULL,
-  text TEXT NOT NULL,
-  fields_json TEXT NOT NULL DEFAULT '[]',
-  read_at TEXT,
-  created_at TEXT NOT NULL,
-  source_instance_id TEXT
-);
-CREATE INDEX IF NOT EXISTS notifications_org_idx ON notifications(org_id, created_at);
-`;
 export const CREATE_USAGE_SQL = `
 CREATE TABLE IF NOT EXISTS usage (
   id TEXT PRIMARY KEY,
@@ -756,33 +804,6 @@ CREATE TABLE IF NOT EXISTS price_overrides (
   output_per_1m REAL NOT NULL
 );
 `;
-
-export function migrateApprovalsTable(
-  exec: (sql: string) => void,
-  all: (sql: string) => ColumnInfo[],
-): void {
-  const columns = all(`PRAGMA table_info(approvals)`);
-  if (columns.length === 0) {
-    return;
-  }
-  if (!columns.some((column) => column.name === 'ttl_at')) {
-    return;
-  }
-  exec('DROP INDEX IF EXISTS approvals_status_ttl;');
-  exec('ALTER TABLE approvals DROP COLUMN ttl_at;');
-}
-
-export function migrateApprovalsResumeStateColumn(
-  exec: (sql: string) => void,
-  all: (sql: string) => ColumnInfo[],
-): void {
-  const columns = all('PRAGMA table_info(approvals)');
-  if (columns.length === 0 || columns.some((column) => column.name === 'resume_state')) {
-    return;
-  }
-  exec(`ALTER TABLE approvals ADD COLUMN resume_state TEXT NOT NULL DEFAULT 'pending'`);
-  exec(`UPDATE approvals SET resume_state = 'applied' WHERE status <> 'pending'`);
-}
 
 export const DROP_LEGACY_TRIGGERS_SQL = `
 DROP TABLE IF EXISTS schedules;

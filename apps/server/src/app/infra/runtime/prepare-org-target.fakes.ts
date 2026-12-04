@@ -53,16 +53,20 @@ export class MemoryThreads extends ThreadRepositoryPort {
     return this.thread;
   }
 
+  async findByDmKey(): Promise<ThreadRecord | undefined> {
+    return undefined;
+  }
+
+  async findLatestChatWithAgent(): Promise<ThreadRecord | undefined> {
+    return undefined;
+  }
+
   async insert(rec: ThreadRecord): Promise<ThreadRecord> {
     this.thread = rec;
     return rec;
   }
 
   async patch(): Promise<ThreadRecord> {
-    return notUsed();
-  }
-
-  async markRead(): Promise<ThreadRecord> {
     return notUsed();
   }
 
@@ -91,6 +95,8 @@ export class MemoryThreads extends ThreadRepositoryPort {
   async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
     return (await this.threadIdsWithRuns()).has(threadId);
   }
+
+  async lockForDeletion(): Promise<void> {}
 }
 
 export class MemoryAgents extends AgentRegistryPort {

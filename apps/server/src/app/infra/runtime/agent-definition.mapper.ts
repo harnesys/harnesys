@@ -19,16 +19,17 @@ import type {
   AgentGraph,
   AgentModelRef,
   AgentObservability,
-  AgentPacks,
   PermissionMap,
   PortRef,
   RawRequestMode,
   ToolExposure,
   ToolOutputSettings,
 } from 'harnesys';
-import { normalizePackAssignment } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
+import { agentPackDeclarations, toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 import type { LlmModel, LlmProvider } from '../../domain/provider/llm-provider.port.ts';
+
+export { packsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 
 export interface AgentModelLookup {
   model: LlmModel | undefined;
@@ -73,6 +74,8 @@ export function toAgentDefinition(
   const observability = observabilityFromConfig(agent.config);
   const memoryPolicy = parseMemoryPolicy(agent.config.memoryPolicyJson);
   const generation = generationFromConfig(agent.config);
+  const packConfig = agentPackDeclarations(agent.config, onWarning);
+  const tools = toolsFromConfig(agent.config, onWarning);
   return {
     id: agent.id,
     name: agent.name,
@@ -81,8 +84,11 @@ export function toAgentDefinition(
     model: resolveModelRef(lookup, agent.config),
     ...(generation ? { generation } : {}),
     skills: agent.skills,
+    ...(tools !== undefined ? { tools } : {}),
     mcpServers: agent.mcpServers,
-    packs: packsFromConfig(agent.config),
+    packs: packConfig.packs,
+    packDeclarations: packConfig.declarations,
+    ...(packConfig.issues.length > 0 ? { packConfigIssues: packConfig.issues } : {}),
     enabledPlugins: Object.keys(agent.enabledPlugins).length ? agent.enabledPlugins : undefined,
     graph,
     budget,
@@ -232,24 +238,6 @@ export function permissionsFromConfig(config: Record<string, unknown>): Permissi
     return undefined;
   }
   return raw as PermissionMap;
-}
-
-export function packsFromConfig(config: Record<string, unknown>): AgentPacks {
-  const raw = config.capabilitiesJson ?? config.packs ?? config.capabilities;
-  if (!raw || typeof raw !== 'object') {
-    return { core: true, files: true, shell: true };
-  }
-  const packs: AgentPacks = {};
-  for (const [name, assignment] of Object.entries(raw as Record<string, unknown>)) {
-    if (assignment === undefined || assignment === null || assignment === false) {
-      continue;
-    }
-    packs[name] = normalizePackAssignment(assignment as boolean | Record<string, unknown>);
-  }
-  if (Object.keys(packs).length === 0) {
-    return { core: true, files: true, shell: true };
-  }
-  return packs;
 }
 
 export function modesFromConfig(config: Record<string, unknown>): AgentMode[] {

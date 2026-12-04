@@ -5,11 +5,13 @@ import {
   coreCapability,
   dashboardsCapability,
   decisionCapability,
+  directoryCapability,
   filesCapability,
   imageCapability,
   issuesCapability,
   managerCapability,
   mcpCapability,
+  orgAdminCapability,
   planCapability,
   registerPack,
   shellCapability,
@@ -61,7 +63,10 @@ export function registrationForPack(packName: string, ctx: WireOrgPackContext) {
   }
   switch (packName) {
     case 'core':
-      return registerPack(coreCapability, { resolveScope: ctx.stubScope });
+      return registerPack(coreCapability, {
+        ports: ctx.deps.inbox === undefined ? {} : { inbox: ctx.deps.inbox },
+        resolveScope: ctx.stubScope,
+      });
     case 'files':
       return filesRegistration(ctx);
     case 'image':
@@ -90,6 +95,10 @@ export function registrationForPack(packName: string, ctx: WireOrgPackContext) {
       return threadsRegistration(ctx);
     case 'issues':
       return issuesRegistration(ctx);
+    case 'directory':
+      return directoryRegistration(ctx);
+    case 'org-admin':
+      return orgAdminRegistration(ctx);
     case 'signals':
       return signalsRegistration(ctx);
     case 'automations':
@@ -237,6 +246,28 @@ function issuesRegistration(ctx: WireOrgPackContext) {
   }
   return registerPack(issuesCapability, {
     ports: { issues: tracker },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+function directoryRegistration(ctx: WireOrgPackContext) {
+  const directory = ctx.deps.directory;
+  if (!directory) {
+    return undefined;
+  }
+  return registerPack(directoryCapability, {
+    ports: { directory },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+function orgAdminRegistration(ctx: WireOrgPackContext) {
+  const admin = ctx.deps.orgAdmin;
+  if (!admin) {
+    return undefined;
+  }
+  return registerPack(orgAdminCapability, {
+    ports: { admin },
     resolveScope: ctx.liveScope,
   });
 }

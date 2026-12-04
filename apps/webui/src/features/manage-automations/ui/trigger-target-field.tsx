@@ -34,7 +34,7 @@ export async function resolveTriggerThread(input: {
 
 interface TriggerThreadOption {
   id: string;
-  agentId: string;
+  agentId: string | null;
   title: string;
   runProfileId?: string | null;
   workspaceRef?: WorkspaceRef | null;

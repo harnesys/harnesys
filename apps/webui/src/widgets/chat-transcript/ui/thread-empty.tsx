@@ -1,5 +1,6 @@
 import { MessagesSquareIcon } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
+import { useThreadStore } from '@/entities/thread';
 import { useAgentThreads } from '@/features/desk';
 import { useOpenThreadTab } from '@/features/ide';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
@@ -23,16 +24,31 @@ export function ThreadEmpty({
   threadId,
   assistant = false,
 }: {
-  agent: Agent;
+  agent: Agent | null;
   threadId: string;
   assistant?: boolean;
 }) {
   const timeZone = useOrgTimeZone();
   const openThreadTab = useOpenThreadTab();
-  const recentThreads = useAgentThreads(agent.id)
-    .filter((thread) => thread.id !== threadId)
+  const thread = useThreadStore((state) => state.byId(threadId));
+  const recentThreads = useAgentThreads(agent?.id ?? null)
+    .filter((item) => item.id !== threadId)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, MAX_RECENT_THREADS);
+  if (!agent) {
+    return (
+      <CategoryLanding data-testid="chat-empty-thread" className="fade-in animate-in duration-200">
+        <CategoryLandingEyebrow>
+          {thread?.kind === 'direct' ? 'DIRECT MESSAGE' : 'CHANNEL'}
+        </CategoryLandingEyebrow>
+        <CategoryLandingTitle>{thread?.title ?? 'New conversation'}</CategoryLandingTitle>
+        <CategoryLandingDescription>
+          This is the start of the conversation. Messages are visible to the people and agents in
+          this thread.
+        </CategoryLandingDescription>
+      </CategoryLanding>
+    );
+  }
   if (assistant) {
     return <AssistantEmptyThread agent={agent} threadId={threadId} />;
   }

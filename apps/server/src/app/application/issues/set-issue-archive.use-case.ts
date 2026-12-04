@@ -3,7 +3,7 @@ import type { IssuePublic } from '@harnesys/contracts';
 import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
-import { toIssuePublic } from './issue-mappers.ts';
+import { IssuePublicService } from './issue-public.service.ts';
 
 export interface SetIssueArchiveRequest {
   orgId: string;
@@ -16,6 +16,7 @@ export class SetIssueArchiveUseCase {
   constructor(
     private readonly issues: IssueRepositoryPort,
     private readonly events: IssueEventsPort,
+    private readonly publics: IssuePublicService,
   ) {}
 
   async execute(request: SetIssueArchiveRequest): Promise<{ issue: IssuePublic }> {
@@ -29,6 +30,6 @@ export class SetIssueArchiveUseCase {
       updatedAt: now,
     });
     this.events.emit(request.orgId, { type: 'issue', issue: updated });
-    return { issue: await toIssuePublic(updated) };
+    return { issue: await this.publics.one(request.orgId, updated) };
   }
 }

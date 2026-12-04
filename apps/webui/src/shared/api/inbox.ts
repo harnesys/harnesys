@@ -1,0 +1,99 @@
+import type {
+  InboxItemKind,
+  InboxListResponse,
+  InboxReadAllResponse,
+  InboxStatus,
+} from '@harnesys/contracts';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import { apiJson } from './client';
+
+const NOTIFICATION_ITEM_PREFIX = 'notification:';
+
+export const inboxQueryKey = ['inbox'] as const;
+
+export interface InboxQueryParams {
+  kind?: InboxItemKind;
+  status?: InboxStatus;
+  limit?: number;
+}
+
+export function inboxScopeKey(orgId: string) {
+  return [...inboxQueryKey, orgId] as const;
+}
+
+export function inboxQueryKeyFor(orgId: string, params: InboxQueryParams) {
+  return [
+    ...inboxScopeKey(orgId),
+    {
+      kind: params.kind ?? 'all',
+      status: params.status ?? 'unread',
+      limit: params.limit ?? null,
+    },
+  ] as const;
+}
+
+function inboxBase(orgId: string) {
+  return `/api/orgs/${encodeURIComponent(orgId)}/inbox`;
+}
+
+function inboxSearch(params: InboxQueryParams, cursor?: string | null): string {
+  const search = new URLSearchParams();
+  if (params.kind !== undefined) {
+    search.set('kind', params.kind);
+  }
+  if (params.status !== undefined) {
+    search.set('status', params.status);
+  }
+  if (params.limit !== undefined) {
+    search.set('limit', String(params.limit));
+  }
+  if (cursor) {
+    search.set('cursor', cursor);
+  }
+  return search.toString();
+}
+
+export function listInboxItems(
+  orgId: string,
+  params: InboxQueryParams = {},
+  cursor?: string | null,
+): Promise<InboxListResponse> {
+  const search = inboxSearch(params, cursor);
+  return apiJson<InboxListResponse>(`${inboxBase(orgId)}${search ? `?${search}` : ''}`);
+}
+
+export function inboxQuery(orgId: string, params: InboxQueryParams = {}) {
+  return queryOptions({
+    queryKey: inboxQueryKeyFor(orgId, params),
+    queryFn: () => listInboxItems(orgId, params),
+    enabled: Boolean(orgId),
+  });
+}
+
+export function inboxInfiniteQuery(orgId: string, params: InboxQueryParams = {}) {
+  return infiniteQueryOptions({
+    queryKey: inboxQueryKeyFor(orgId, params),
+    queryFn: ({ pageParam }) => listInboxItems(orgId, params, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    enabled: Boolean(orgId),
+  });
+}
+
+export function notificationIdOf(itemId: string): string {
+  if (itemId.startsWith(NOTIFICATION_ITEM_PREFIX)) {
+    return itemId.slice(NOTIFICATION_ITEM_PREFIX.length);
+  }
+  return itemId;
+}
+
+export function markInboxNotificationRead(orgId: string, itemId: string): Promise<void> {
+  const id = notificationIdOf(itemId);
+  return apiJson<void>(`${inboxBase(orgId)}/notifications/${encodeURIComponent(id)}/read`, {
+    method: 'POST',
+  });
+}
+
+export function markAllInboxRead(orgId: string): Promise<InboxReadAllResponse> {
+  return apiJson<InboxReadAllResponse>(`${inboxBase(orgId)}/read-all`, { method: 'POST' });
+}

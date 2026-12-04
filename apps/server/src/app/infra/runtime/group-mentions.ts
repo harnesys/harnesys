@@ -1,14 +1,16 @@
 import type { SessionEvent } from 'harnesys';
 import { sql } from 'kysely';
-import type { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { loadThreadRoster } from '../../application/threads/thread-roster.helpers.ts';
+import type { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import {
   type ResponderMember,
   resolveMentionedAgentIds,
 } from '../../domain/thread/responder-policy.ts';
-import type { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
+import type { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { allowsMentions } from '../../domain/thread/thread-policy.ts';
 import type { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { agentMembersOf } from '../../domain/thread/thread-roster.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import {
   enqueueThreadMessage,
@@ -23,8 +25,8 @@ export interface AgentMentionDeps {
   transactions: OrgTransactionPort;
   persistence: PersistenceProvider;
   threads: ThreadRepositoryPort;
-  threadAgents: ThreadAgentRepositoryPort;
-  agents: AgentRegistryPort;
+  threadMembers: ThreadMemberRepositoryPort;
+  actors: ActorDirectoryPort;
 }
 
 export interface AgentMentionRun {
@@ -106,16 +108,15 @@ export async function handleAgentMentions(
 }
 
 export async function agentThreadMembers(
-  deps: Pick<AgentMentionDeps, 'orgId' | 'threadAgents' | 'agents'>,
+  deps: Pick<AgentMentionDeps, 'orgId' | 'threadMembers' | 'actors'>,
   threadId: string,
 ): Promise<ResponderMember[]> {
-  const rows = await deps.threadAgents.listByThread(deps.orgId, threadId);
-  return Promise.all(
-    rows.map(async (row) => ({
-      id: row.agentId,
-      name: (await deps.agents.findById(deps.orgId, row.agentId))?.name ?? row.agentId,
-    })),
+  const roster = await loadThreadRoster(
+    { members: deps.threadMembers, actors: deps.actors },
+    deps.orgId,
+    threadId,
   );
+  return agentMembersOf(roster).map((member) => ({ id: member.agentId, name: member.name }));
 }
 
 async function runSender(

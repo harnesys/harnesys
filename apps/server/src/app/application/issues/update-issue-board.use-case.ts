@@ -1,5 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { GetIssueBoardResponse, UpdateIssueBoardBody } from '@harnesys/contracts';
+import { DepartmentNotFoundException } from '../../domain/department/department.error.ts';
+import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import type { IssueBoardPatch } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import {
@@ -19,6 +21,7 @@ export interface UpdateIssueBoardRequest {
 export class UpdateIssueBoardUseCase {
   constructor(
     private readonly boards: IssueBoardRepositoryPort,
+    private readonly departments: DepartmentRegistryPort,
     private readonly events: IssueEventsPort,
   ) {}
 
@@ -43,8 +46,25 @@ export class UpdateIssueBoardUseCase {
     if (request.body.icon !== undefined) {
       patch.icon = request.body.icon;
     }
+    if (request.body.departmentId !== undefined) {
+      patch.departmentId = await this.resolveDepartment(request.orgId, request.body.departmentId);
+    }
     const updated = await this.boards.update(request.orgId, board.id, patch);
     this.events.emit(request.orgId, { type: 'board', board: updated });
     return { board: toBoardPublic(updated) };
+  }
+
+  private async resolveDepartment(
+    orgId: string,
+    departmentId: string | null,
+  ): Promise<string | null> {
+    if (departmentId === null) {
+      return null;
+    }
+    const department = await this.departments.findById(orgId, departmentId);
+    if (!department) {
+      throw new DepartmentNotFoundException(departmentId);
+    }
+    return department.id;
   }
 }

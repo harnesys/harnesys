@@ -10,7 +10,13 @@ import type {
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import { OrgThreadsPort } from './org-threads.port.ts';
-import { MemoryAgents, MemoryThreadAgents, MemoryThreads } from './wire-org-packs.fakes.ts';
+import {
+  addAgentMember,
+  MemoryActorStore,
+  MemoryAgents,
+  MemoryThreadMembers,
+  MemoryThreads,
+} from './wire-org-packs.fakes.ts';
 
 const SCOPE: CapabilityScope = {
   orgId: 'org-1',
@@ -25,6 +31,8 @@ function thread(id: string, kind: ThreadKind = 'chat'): ThreadRecord {
     orgId: 'org-1',
     title: id,
     kind,
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy: { version: 1 },
     lastThreadSeq: 0,
@@ -38,7 +46,6 @@ function thread(id: string, kind: ThreadKind = 'chat'): ThreadRecord {
     workspaceRef: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
-    lastReadAt: '2026-01-01T00:00:00.000Z',
   };
 }
 
@@ -51,6 +58,7 @@ function queued(itemId: string, patch: Partial<QueuedThreadMessage> = {}): Queue
     text: `note ${itemId}`,
     origin: 'agent',
     clientEventId: null,
+    mentionedActorIds: [],
     queuedAt: '2026-01-01T00:00:00.000Z',
     deliveredAt: null,
     ...patch,
@@ -99,18 +107,18 @@ function setup(executor?: LocalExecutorPort) {
     thread('thread-3', 'group'),
     { ...thread('thread-9'), orgId: 'org-9' },
   ];
-  const threadAgents = new MemoryThreadAgents();
-  threadAgents.rows = [
-    { threadId: 'thread-2', agentId: 'agent-9', createdAt: '2026-01-01T00:00:00.000Z' },
-    { threadId: 'thread-3', agentId: 'agent-9', createdAt: '2026-01-01T00:00:00.000Z' },
-  ];
+  const threadMembers = new MemoryThreadMembers();
+  const actors = new MemoryActorStore();
+  addAgentMember(threadMembers, actors, 'org-1', 'thread-2', 'agent-9');
+  addAgentMember(threadMembers, actors, 'org-1', 'thread-3', 'agent-9');
   const port = new OrgThreadsPort({
     threads,
-    threadAgents,
+    threadMembers,
+    actors,
     agents: new MemoryAgents(),
     ...(executor === undefined ? {} : { executor }),
   });
-  return { port, threads, threadAgents };
+  return { port, threads, threadMembers };
 }
 
 function calls(): ExecutorCalls {
@@ -201,7 +209,7 @@ describe('OrgThreadsPort wake', () => {
   test('errors when the thread has no agent', async () => {
     const { port } = setup(fakeExecutor({ calls: calls() }));
     await expect(port.wake(SCOPE, 'thread-1', { text: 'hi' })).rejects.toThrow(
-      'thread thread-1 has no agent to wake',
+      'thread thread-1 has no agent member to wake; add an agent in thread settings first',
     );
   });
 

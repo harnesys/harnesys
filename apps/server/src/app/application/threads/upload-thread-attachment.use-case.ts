@@ -1,4 +1,5 @@
 import { Injectable } from '@harnesys/brix';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { AttachmentRecord } from '../../domain/thread/attachment.ts';
 import {
@@ -14,6 +15,7 @@ import {
 } from '../../domain/thread/thread.error.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 
 export interface UploadThreadAttachmentRequest {
   orgId: string;
@@ -21,6 +23,7 @@ export interface UploadThreadAttachmentRequest {
   name: string;
   mediaType: string;
   bytes: Uint8Array;
+  principal?: Principal;
 }
 
 @Injectable()
@@ -30,6 +33,7 @@ export class UploadThreadAttachmentUseCase {
     private readonly attachments: AttachmentRepositoryPort,
     private readonly storage: AttachmentStoragePort,
     private readonly layout: HostFsLayoutPort,
+    private readonly access?: ThreadAccessService,
     private readonly events?: ThreadEventsPort,
   ) {}
 
@@ -37,6 +41,9 @@ export class UploadThreadAttachmentUseCase {
     const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
+    }
+    if (request.principal && this.access) {
+      await this.access.assertWrite(request.orgId, thread, request.principal);
     }
     if (request.bytes.byteLength === 0) {
       throw new ThreadValidationException('attachment is empty');

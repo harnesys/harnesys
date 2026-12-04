@@ -1,7 +1,7 @@
 ---
 name: agent-creator
-description: Create and delegate to agents correctly - agents_create, agents_create_subagent, agents_spawn, agents_handoff; packs, budget, permissions, graphs, and why delegate calls fail
-when_to_use: "Before calling agents_create or agents_create_subagent, and before any non-trivial agents_spawn: choosing create vs spawn vs handoff, writing packs/budget/permissions, custom graphs, diagnosing denied or failed children"
+description: Create and delegate to agents correctly - agents_create, agents_create_subagent, agents_spawn, agents_handoff; tools allowlist, packs, budget, permissions, graphs, and why delegate calls fail
+when_to_use: "Before calling agents_create or agents_create_subagent, and before any non-trivial agents_spawn: choosing create vs spawn vs handoff, writing tools/packs/budget/permissions, custom graphs, diagnosing denied or failed children"
 ---
 
 # Agent Creator
@@ -21,21 +21,23 @@ Workspace-level concerns (schedules, memory roots, project layout) are covered b
 
 Hard rules:
 
-- Call `agents_list` before creating. Default rows omit instructions; full instructions come when a filter isolates one agent or with `verbose: true`. Creating a duplicate name fails (`agent name taken in org: X`).
-- Delegates (children) can never enable the `agents` pack: `packs.agents is forbidden for subagents (nesting ban)`. Children cannot spawn (a nested `agents_spawn` fails with `spawn is not allowed in a sandboxed run`).
+- Call `agents_list` before creating. Default rows omit instructions; full instructions come when a filter isolates one agent or with `verbose: true`. Rows show enabled `packs`, owner-disabled `packsDisabled`, and the `tools` allowlist. Creating a duplicate name fails (`agent name taken in org: X`).
+- `agents_create` and `agents_create_subagent` require `tools`: exact tool names, normally 2-5. Call `packs_tools` first. `packs` is optional; omitted means the host infers packs from `tools` (see §3).
+- Delegates (children) can never enable the `agents` pack or call its tools: `packs.agents is forbidden for subagents (nesting ban)`. Children cannot spawn (a nested `agents_spawn` fails with `spawn is not allowed in a sandboxed run`).
 - `agents_handoff` only accepts top-level agents; handing off to a delegate is rejected.
-- `agents_update` is org-wide by default — any agent, top-level or delegate; only the caller's `agents` pack spec `ownDelegatesOnly` narrows it to delegates you created (the Coder preset runs narrowed, Genie does not). `agents_delete` is always own-delegates-only. Top-level agents are also managed in the project UI. `agents_update` patches name, role, instructions, model, budget, budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions (graph and packs are owner-only); budget replaces the stored value, omitted fields drop out. A permissions change always asks the user for approval; pass rights via `permissions`, not via `config`.
+- `agents_update` is org-wide by default — any agent, top-level or delegate; only the caller's `agents` pack spec `ownDelegatesOnly` narrows it to delegates you created (the Coder preset runs narrowed, Genie does not). `agents_delete` is always own-delegates-only. Top-level agents are also managed in the project UI. `agents_update` patches name, role, instructions, model, budget, budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions, tools (graph and packs are owner-only); budget replaces the stored value, omitted fields drop out. A permissions change always asks the user for approval; pass rights via `permissions`, not via `config`.
 
 ## 2. Anatomy of a created agent
 
-`agents_create` and `agents_create_subagent` share most fields. Required: `name`, `role`, `instructions`.
+`agents_create` and `agents_create_subagent` share most fields. Required: `name`, `role`, `instructions`, `tools`.
 
 | Field | Notes |
 |---|---|
 | `instructions` | System prompt. The only prompt; it is registered as prompt key `main`. Write it self-contained (see §8). |
-| `packs` | Sources of tools, not tool names (see §3). |
+| `tools` | Required allowlist of exact tool names from `packs_tools`, normally 2-5. Packs supply the tools; this list decides which of them the agent can call. Core pack tools and core services stay when `core` is on, except interactive tools the sandbox removes. |
+| `packs` | Optional sources and settings. Omitted: the host infers packs from `tools` and, for `agents_create`, enables `core`. Pass it to set specs, trims, exposure, or explicit offs. Every pack-provided tool must belong to an enabled pack; host/MCP/core names no pack owns are accepted and echoed in `unverifiedTools` (see §3). |
 | `skills` | Registry skill names to attach (`search_skills` to browse). A name that does not exist does not fail creation; it simply never loads. Before configuring: confirm the skill is installed (visible in the registry) **and** grant it here — installing alone never gives an agent access. |
-| `mcpServers` | MCP server ids; tools arrive only for listed servers. |
+| `mcpServers` | MCP server ids; tools arrive only for listed servers and only when named in `tools`. |
 | `model` | `{ provider, model, effort?, generation? }`. Must match the provider catalog (`model not found: provider/model` otherwise). Omitted: the creator's model is inherited; if you have no model either, creation fails with `model is required: no model ref given and creator has no model`. |
 | `budget` | See §4. Omitted: the host stores `{ maxSteps: 50, policy: "ask" }` for a top-level agent; for `agents_create_subagent` the policy is forced to `"error"` (a delegate has no user to answer an `ask`). |
 | `permissions` | Gate map; both create tools accept it, and a permissions change always requires user approval (see §6). |
@@ -48,25 +50,33 @@ Differences:
 - `agents_create_subagent` sets `parentId` to you (level `delegate`): spawn-only target, cannot ask the user, permissions are capped by yours.
 - Custom graphs via tools reference `prompt: "main"` only; `state.initial` and `reducers` cannot be passed through `agents_create`/`agents_create_subagent`.
 
-## 3. Packs
+## 3. Packs and the tools allowlist
 
-A pack is a bundle of tools. Tool availability derives from packs (plus `mcpServers`, `skills`), never from a stored tool-name list. The full pack→tool inventory is maintained in one place: the `harnesys-system` skill, `references/packs.md` (load with `load_skill`); your own system prompt's Tools section always lists exactly what you have.
+A pack is a bundle of tools. The required `tools` array is the allowlist that narrows the enabled packs; `packs` chooses sources and settings. Core pack tools and core service tools (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes. The full pack→tool inventory is maintained in one place: the `harnesys-system` skill, `references/packs.md` (load with `load_skill`); your own system prompt's Tools section always lists exactly what you have.
 
 Value shapes: `true` (defaults), `{ spec?, disabledTools?, exposure? }` (per-tool overrides; `exposure` maps tool names to `direct` or `deferred`), `null`/`false` (off). Wrong shapes fail at call time (`invalid packs: packs.X must be ...`). An unknown pack name is accepted at save, then grants no tools and logs `[capabilities] pack "x" is not registered by the host` at run start — it does not fail the save or the target start.
 
+How `tools` and `packs` interact:
+
+- Omit `packs` and the host infers it from `tools`: each name maps to its owning pack, an ambiguous name fails, and `agents_create` also enables `core`. `agents_create_subagent` does not auto-add `core`.
+- Pass `packs` to set a spec, trim tools, change exposure, or turn a source off. An explicit map is exact: every pack-provided name in `tools` must belong to an enabled pack; a tool from an omitted or disabled pack fails with the pack name. Host/MCP/core names that no pack owns are accepted and listed in `unverifiedTools`.
+- `tools: []` is a valid empty allowlist: no non-core pack or host tools, while core pack tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes.
+- `disabledTools`, `disallowedTools`, mode lists, permission denies, and the sandbox are applied before the allowlist; an allowlisted name still cannot beat them.
+- Once `tools` is set, a later pack upgrade cannot add a tool to that agent. Add the name explicitly with `agents_update` (own delegates only).
+
 Gotchas that bite most often:
 
-- Omitting `packs` or passing `{}` does NOT mean "no packs": the host defaults to `{ core: true, files: true, shell: true }`. To build a read-only analyst, pass an explicit map: `{ "core": true, "files": true }` and nothing else.
+- `packs` is not a tool list: `tools` is. Creating without `tools` fails (`tools is required: list the exact tool names this agent needs...`).
 - Packs are sources: list `{"files": true}`, never `{"write_file": true}`.
 - The `agents` pack is rejected for subagents.
-- Give a delegate exactly the packs its bounded task needs; every pack widens the blast radius.
+- Give a delegate exactly the tools its bounded task needs; every extra tool is paid tokens on every step.
 
 ### Composing the toolset (applies to `agents_create` team members and `agents_create_subagent` delegates alike)
 
-1. Before assigning any pack, call `packs_tools` — the default result is compact: per source, the pack identity and tool names, no description prose. Pass `pack: "files"` (or `detail: true`) for the concrete tools with full descriptions, `sideEffect` and `operations`. A pack is all-or-nothing unless you trim it.
-2. Trim per role with the object form. Read-only analyst: `packs: { core: true, files: { disabledTools: ["write_file", "edit_file", "delete_file", "move_file", "write_docx", "write_xlsx"] } }`. Noisy pack: `{ shell: { exposure: { terminal_spawn: "deferred", terminal_kill: "deferred" } } }` keeps the tool reachable via `load_tools` but out of every prompt.
+1. Before creating, call `packs_tools` — the default result is compact: per source, pack identity, availability, tool names, and `allowed` when the target has an allowlist. Pass `pack: "files"` (or `detail: true`) for the concrete tools with full descriptions, `sideEffect` and `operations`.
+2. Build `tools` from that inventory, then add `packs` only for settings or trims. Read-only analyst: `tools: ["read_file", "list_dir", "grep", "glob"]`, `packs: { core: true, files: { disabledTools: ["write_file", "edit_file", "delete_file", "move_file", "write_docx", "write_xlsx"] } }`. Noisy pack: `{ shell: { exposure: { terminal_spawn: "deferred", terminal_kill: "deferred" } } }` keeps the tool reachable via `load_tools` but out of every prompt.
 3. After a child settles, `agents_status` returns `toolUse: { total, used[], unused[] }` — the child's real tool footprint. If `unused` dominates (roughly more than half of `total`), recreate the agent with those tools trimmed; unused tools are paid tokens on every step and wrong-call bait.
-4. `agents_update` cannot change packs (owner-only field): to re-trim, create a fresh agent/delegate with the corrected map and delete the old one.
+4. `agents_update` cannot change packs (owner-only field). On a host narrowed by `ownDelegatesOnly`, it can replace `tools` for your own delegates, but every name must already come from the target's enabled packs or be a core service, so the replacement narrows and never widens the sources; it cannot unset the allowlist, and `[]` is an explicit empty allowlist, not a return to full pack access. To change packs, create a fresh agent/delegate with the corrected map and delete the old one.
 
 ## 4. Budget
 
@@ -79,15 +89,16 @@ Fields: `maxSteps` (node executions; the start node counts and the last allowed 
 
 ## 5. Spawning children (`agents_spawn`)
 
-Call shape: `calls: [{ agentId, input, budget, permissions? }]`, max 32 calls. Every child runs in background: the call returns immediately with the started children (`agentId`, `spawnId`) and any denied entries. There is no foreground/blocking mode and no way to wait on a background child; the sandboxed child itself has no `wait` either. When a child settles, its report enters your thread as a steering message and wakes a new run of yours. End your turn after spawning or continue independent work; never call `wait`, sleep or poll for a child — a parked run holds the report until the wait resolves. Collect full child output later with `agents_status` (`spawnId`, `output: true`). Spawn on a placed (fleet/worker) run is denied with an actionable error: delegation needs a thread run.
+Call shape: `calls: [{ agentId, input, budget, permissions?, workspace?, sourceIds?, sourceLevels? }]`, max 32 calls. Every child runs in background: the call returns immediately with the started children (`agentId`, `spawnId`) and any denied entries. There is no foreground/blocking mode and no way to wait on a background child; the sandboxed child itself has no `wait` either. When a child settles, its report enters your thread as a steering message and wakes a new run of yours. End your turn after spawning or continue independent work; never call `wait`, sleep or poll for a child — a parked run holds the report until the wait resolves. Collect full child output later with `agents_status` (`spawnId`, `output: true`). Spawn on a placed (fleet/worker) run is denied with an actionable error: delegation needs a thread run.
 
 - `agentId` resolves as exact id, unique id prefix (8+ chars), or name. Unknown or ambiguous fails at call time with the roster listed: `unknown spawn target "X". Available agents: ...`.
 - `input` is required: a plain string (wrapped into one user message) or `{ messages: [{ role: "user", content: "..." }] }`. Anything else is rejected: `input must be a string or { messages: [{ role, content }] }`.
 - `budget` is required per call: `{ maxSteps?, maxTokens?, deadlineMs? }`, at least one limit. It is the child's full quota for the run — independent of the parent's budget and of sibling children; a missing limit is unlimited. `policy` in it is accepted and ignored.
 - `permissions` pre-approves gates for this child (see §6). Grants are the only approval path: children never escalate asks to you or the user.
+- `workspace`, `sourceIds`, `sourceLevels` narrow the child run. A delegate inherits your effective shared sources and levels; `sourceIds` may only pick a subset of yours and `sourceLevels` may only lower them (outside sources fail `spawn_sources_denied`, a higher level fails `spawn_source_level_denied`). `workspace` changes the child run root: `inherit` (default), `thread`, `source`/`worktree` with an optional `subpath`, or an absolute existing `folder`. It must stay inside your readable access; a container parent accepts only its mounted primary/thread directory, and a `folder` must be outside protected roots.
 - The spawn tool result carries denials (`spawn_target_missing`, `spawn_budget_required` (no per-call budget), `spawn_budget_invalid`); a child that dies later settles with an error its report carries: `agent_invalid` (broken child definition), `sandbox_blocked`, `delegated_ask` (an `ask` gate was hit without a grant), `spawn_aborted` (stopped via `agents_stop` or the parent aborting it), `stopped_by_hook`, `provider_rate_limited` / `provider_unavailable` / `provider_unauthorized` / `provider_error`, `budget_exceeded`, or the raw run status. A provider 5xx or 429 is retried by the host automatically; a persistent `provider_unavailable` means re-spawn later or use another model.
 
-A child run is sandboxed. What it can do: use its own `packs`, `skills` and `mcpServers`, work inside the run root under its gate map, and return one final text report. What it cannot do:
+A child run is sandboxed. What it can do: use its own `tools` allowlist and `packs`, its `skills` and `mcpServers`, work inside the run root under its gate map, and return one final text report. It never inherits your pack tools. What it cannot do:
 
 - `ask_user`, approvals, and any `ask`-gated call: hitting one settles the child with `delegated_ask`, naming the tool and operation; upfront grants are the only approval path.
 - `wait`, `map`, and other interactive tools; a child cannot park or fan out.
@@ -205,6 +216,10 @@ Reference examples live in `apps/server/assets/presets/agents/<name>/{config.jso
 | `denied in subagent context: X requires permission...` or `delegated_ask` | Child hit an `ask` gate | Grant `permissions` in the spawn call or on the delegate definition |
 | `denied in subagent context: X writes state shared...` | Child called a parent-only tool | Parent runs `plan_save` / `pin_set` / etc. itself; child returns data |
 | `packs.agents is forbidden for subagents` | `agents` pack on a delegate | Remove it; delegates never spawn |
+| `tools is required: list the exact tool names...` | Create call omitted `tools` | Call `packs_tools`, then pass 2-5 exact names |
+| `unknown tool "X": it is not provided by any wired pack...` | Typo or a pack not installed | Call `packs_tools` for exact names; use the nearest match it suggests |
+| `tool "X" belongs to pack "Y", which is not enabled in packs` | Explicit `packs` map omits the owner | Enable pack `Y` or drop `X` from `tools` |
+| `tools not provided by the target agent's enabled packs` | `agents_update` tried to widen the source set | Add the pack first on a new delegate; `tools` only narrows enabled packs |
 | `spawn is not allowed in a sandboxed run` | A child tried `agents_spawn` | Fan out from the parent instead |
 | `input must be a string or { messages: [...] }` | Bad spawn input shape | Pass a string or the messages array |
 | `unknown spawn target "X"` | Wrong id/name | Resolve via `agents_list` (id, 8+ char prefix, or exact name) |
@@ -220,7 +235,7 @@ Reference examples live in `apps/server/assets/presets/agents/<name>/{config.jso
 
 ## 10. Verify after creating or spawning
 
-1. `agents_list` shows the agent with the intended packs, model object (`{ provider, model, effort? }`), and level; rows omit instructions unless a filter isolates that single agent or `verbose: true` is passed.
+1. `agents_list` shows the agent with the intended `tools`, packs, model object (`{ provider, model, effort? }`), and level; rows omit instructions unless a filter isolates that single agent or `verbose: true` is passed.
 2. Smoke-test a new delegate with a read-only task before giving it write grants.
 3. Read the spawn result for denied entries at call time, and every settle report when it arrives: `error`, `blocked`, `budget` - not just `output`.
 4. If the `manager` pack is enabled for you, run `manager_pulse` / `usage_report` after fan-outs to confirm the runs and their cost; without that pack, read the settle reports and `agents_status` instead.

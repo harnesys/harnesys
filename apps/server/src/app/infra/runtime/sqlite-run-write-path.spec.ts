@@ -132,10 +132,10 @@ function lifecycleOf(
 function insertThread(sqlite: Database, threadId: string, orgId: string): void {
   sqlite
     .prepare(
-      `INSERT INTO threads (id, org_id, title, created_at, updated_at, last_read_at)
-       VALUES (?, ?, 'thread', ?, ?, ?)`,
+      `INSERT INTO threads (id, org_id, title, created_at, updated_at)
+       VALUES (?, ?, 'thread', ?, ?)`,
     )
-    .run(threadId, orgId, AT, AT, AT);
+    .run(threadId, orgId, AT, AT);
 }
 
 function runOf(runId: string, threadId: string = THREAD_ID): RunCreateInput {

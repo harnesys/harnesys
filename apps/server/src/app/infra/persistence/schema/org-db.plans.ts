@@ -17,6 +17,8 @@ export interface ApprovalsTable {
   decision_seq: Generated<number>;
   resume_state: Generated<string>;
   created_at: string;
+  target_actor_id: string | null;
+  decided_by_actor_id: string | null;
 }
 
 export interface ModePresetsTable {

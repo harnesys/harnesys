@@ -18,15 +18,19 @@ import {
   type ThreadWakeInput,
   type ThreadWakeResult,
 } from 'harnesys';
+import { loadThreadRosters } from '../../../application/threads/thread-roster.helpers.ts';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
-import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
+import { agentMembersOf, personMembersOf } from '../../../domain/thread/thread-roster.ts';
 
 export interface OrgThreadsPortDeps {
   threads: ThreadRepositoryPort;
-  threadAgents: ThreadAgentRepositoryPort;
+  threadMembers: ThreadMemberRepositoryPort;
+  actors: ActorDirectoryPort;
   agents: AgentRegistryPort;
   events?: RunEventStore;
   episodic?: EpisodicPort;
@@ -42,29 +46,44 @@ export class OrgThreadsPort implements ThreadsPort {
 
   async list(scope: CapabilityScope): Promise<ThreadSummary[]> {
     const rows = await this.deps.threads.listByOrg(scope.orgId);
-    const agentIdByThread = new Map<string, string>();
-    for (const member of await this.deps.threadAgents.listByThreads(
+    const rosters = await loadThreadRosters(
+      { members: this.deps.threadMembers, actors: this.deps.actors },
       scope.orgId,
       rows.map((row) => row.id),
-    )) {
-      if (!agentIdByThread.has(member.threadId)) {
-        agentIdByThread.set(member.threadId, member.agentId);
-      }
-    }
-    const items = await Promise.all(
-      rows.map(async (row) => {
-        const agentId = agentIdByThread.get(row.id) ?? '';
-        const agent = agentId ? await this.deps.agents.findById(scope.orgId, agentId) : undefined;
-        return {
-          id: row.id,
-          title: row.title,
-          kind: row.kind,
-          agentId,
-          agentName: agent?.name ?? agentId,
-        };
-      }),
     );
-    return items;
+    return rows.map((row) => {
+      const roster = rosters.get(row.id);
+      const agents = roster === undefined ? [] : agentMembersOf(roster);
+      const people = roster === undefined ? [] : personMembersOf(roster);
+      const first = agents.at(0);
+      return {
+        id: row.id,
+        title: row.title,
+        kind: row.kind,
+        agentId: first?.agentId ?? null,
+        agentName: first?.name ?? null,
+        members: [
+          ...agents.map((member) => ({
+            actorId: member.actorId,
+            kind: 'agent' as const,
+            displayName: member.name,
+            handle: null,
+            agentId: member.agentId,
+            role: (roster?.members.find((row) => row.actorId === member.actorId)?.role ??
+              'member') as 'owner' | 'member',
+          })),
+          ...people.map((member) => ({
+            actorId: member.actorId,
+            kind: 'user' as const,
+            displayName: member.name,
+            handle: member.handle,
+            agentId: null,
+            role: (roster?.members.find((row) => row.actorId === member.actorId)?.role ??
+              'member') as 'owner' | 'member',
+          })),
+        ],
+      };
+    });
   }
 
   async history(scope: CapabilityScope, query: ThreadHistoryQuery): Promise<ThreadHistoryPage> {
@@ -112,11 +131,18 @@ export class OrgThreadsPort implements ThreadsPort {
     if (this.deps.executor === undefined) {
       throw new Error('threads_wake is unavailable: executor is not wired');
     }
-    const agentId = (await this.deps.threadAgents.listByThread(scope.orgId, threadId)).at(
-      0,
-    )?.agentId;
+    const roster = (
+      await loadThreadRosters(
+        { members: this.deps.threadMembers, actors: this.deps.actors },
+        scope.orgId,
+        [threadId],
+      )
+    ).get(threadId);
+    const agentId = roster === undefined ? undefined : agentMembersOf(roster).at(0)?.agentId;
     if (agentId === undefined) {
-      throw new Error(`thread ${threadId} has no agent to wake`);
+      throw new Error(
+        `thread ${threadId} has no agent member to wake; add an agent in thread settings first`,
+      );
     }
     const enqueued = await this.deps.executor.enqueueThreadMessage(scope.orgId, {
       threadId,
@@ -142,6 +168,18 @@ export class OrgThreadsPort implements ThreadsPort {
     const target = await this.threadInOrg(scope, threadId);
     if (this.deps.executor === undefined) {
       throw new Error('threads_inbox is unavailable: executor is not wired');
+    }
+    const roster = (
+      await loadThreadRosters(
+        { members: this.deps.threadMembers, actors: this.deps.actors },
+        scope.orgId,
+        [target],
+      )
+    ).get(target);
+    if (roster === undefined || agentMembersOf(roster).length === 0) {
+      throw new Error(
+        `thread ${target} has no agent member; inbox items need an agent target — add an agent in thread settings first`,
+      );
     }
     const requested = Math.max(1, Math.min(limit, INBOX_LIMIT_MAX));
     const items = await this.deps.executor.listThreadQueue(scope.orgId, target, requested);

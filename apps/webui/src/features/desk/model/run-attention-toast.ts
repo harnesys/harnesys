@@ -1,34 +1,44 @@
+import type { NotificationKind, NotificationRecord } from '@harnesys/contracts';
 import type { EventsWatchApprovalRecord } from '@harnesys/studio-shared';
 import { useThreadStore } from '@/entities/thread';
-import { useIdeStore } from '@/features/ide/model/ide.store';
+import {
+  openApprovalSubject,
+  openIssueSubject,
+  openThreadSubject,
+} from '@/features/manage-inbox/model/inbox-subjects';
 import { studioPath } from '@/shared/config/routes';
 import { toast } from '@/shared/ui/toast';
 import { useDeskStore } from './desk.store';
 
 export interface RunToastNav {
   isViewing: (threadId: string) => boolean;
+  isThreadMuted: (threadId: string) => boolean;
   openThread: (threadId: string) => void;
+  openIssue: (issueId: string) => void;
+  openApproval: (approvalId: string) => void;
   openInbox: () => void;
 }
 
 export function createRunToastNav(orgId: string, navigate: (to: string) => void): RunToastNav {
+  const go = (to: string) => {
+    void navigate(to);
+  };
   return {
     isViewing: (threadId) =>
       document.visibilityState === 'visible' &&
       useDeskStore.getState().focusedThreadId === threadId,
+    isThreadMuted: (threadId) => useThreadStore.getState().isMuted(threadId),
     openThread: (threadId) => {
-      const thread = useThreadStore.getState().byId(threadId);
-      if (!thread) {
-        void navigate(studioPath.inbox(orgId));
-        return;
-      }
-      const projectId = thread.orgId ?? orgId;
-      useIdeStore.getState().openThread(projectId, thread.agentId, threadId);
-      useDeskStore.getState().setFocusedThreadId(threadId);
-      void navigate(studioPath.thread(orgId, projectId, threadId));
+      openThreadSubject(orgId, threadId, go);
+    },
+    openIssue: (issueId) => {
+      openIssueSubject(orgId, issueId, go);
+    },
+    openApproval: (approvalId) => {
+      openApprovalSubject(orgId, approvalId, go);
     },
     openInbox: () => {
-      void navigate(studioPath.inbox(orgId));
+      navigate(studioPath.inbox(orgId));
     },
   };
 }
@@ -43,7 +53,7 @@ export function toastRunFinished(
   status: 'completed' | 'cancelled',
   nav: RunToastNav,
 ): void {
-  if (nav.isViewing(threadId)) {
+  if (nav.isViewing(threadId) || nav.isThreadMuted(threadId)) {
     return;
   }
   if (!shouldToast(`finished:${threadId}:${runId}`)) {
@@ -66,7 +76,7 @@ export function toastRunFailed(
   message: string,
   nav: RunToastNav,
 ): void {
-  if (nav.isViewing(threadId)) {
+  if (nav.isViewing(threadId) || nav.isThreadMuted(threadId)) {
     return;
   }
   if (!shouldToast(`failed:${threadId}:${runId}`)) {
@@ -84,7 +94,7 @@ export function toastRunFailed(
 }
 
 export function toastRunWaiting(threadId: string, runId: string, nav: RunToastNav): void {
-  if (nav.isViewing(threadId)) {
+  if (nav.isViewing(threadId) || nav.isThreadMuted(threadId)) {
     return;
   }
   if (!shouldToast(`await:${threadId}:${runId}`)) {
@@ -106,21 +116,74 @@ export function toastApprovalRequested(
   nav: RunToastNav,
 ): void {
   const threadId = approval.threadId;
-  if (threadId && nav.isViewing(threadId)) {
+  if (threadId && (nav.isViewing(threadId) || nav.isThreadMuted(threadId))) {
     return;
   }
   if (threadId && !shouldToast(`await:${threadId}:${approval.runId}`)) {
     return;
   }
-  const open = () => (threadId ? nav.openThread(threadId) : nav.openInbox());
+  const open = () => (threadId ? nav.openThread(threadId) : nav.openApproval(approval.id));
   toast.add({
     title: 'Approval needed',
     description: approval.question || (threadId ? threadLabel(threadId) : undefined),
     type: 'warning',
     timeout: TOAST_DEDUPE_WINDOW_MS,
-    actionProps: { children: threadId ? 'Open' : 'Open inbox', onClick: open },
+    actionProps: { children: threadId ? 'Open' : 'Review approval', onClick: open },
     data: { onClick: open },
   });
+}
+
+interface NotificationToastCopy {
+  title: string;
+  type: 'info' | 'warning';
+}
+
+const NOTIFICATION_TOAST_COPY: Partial<Record<NotificationKind, NotificationToastCopy>> = {
+  assignment: { title: 'Assigned to you', type: 'info' },
+  mention: { title: 'You were mentioned', type: 'info' },
+  escalation: { title: 'Escalation alert', type: 'warning' },
+  agent: { title: 'Agent run needs attention', type: 'warning' },
+};
+
+export function toastNotification(notification: NotificationRecord, nav: RunToastNav): void {
+  const copy = NOTIFICATION_TOAST_COPY[notification.kind];
+  if (!copy) {
+    return;
+  }
+  if (
+    notification.sourceKind === 'thread' &&
+    notification.sourceId !== null &&
+    notification.kind !== 'mention' &&
+    nav.isThreadMuted(notification.sourceId)
+  ) {
+    return;
+  }
+  if (!shouldToast(`notification:${notification.id}`)) {
+    return;
+  }
+  const open = notificationOpen(notification, nav);
+  toast.add({
+    title: copy.title,
+    description: notification.title,
+    type: copy.type,
+    timeout: TOAST_DEDUPE_WINDOW_MS,
+    actionProps: { children: 'Open', onClick: open },
+    data: { onClick: open },
+  });
+}
+
+function notificationOpen(notification: NotificationRecord, nav: RunToastNav): () => void {
+  const sourceId = notification.sourceId;
+  if (sourceId === null) {
+    return () => nav.openInbox();
+  }
+  if (notification.sourceKind === 'issue') {
+    return () => nav.openIssue(sourceId);
+  }
+  if (notification.sourceKind === 'thread') {
+    return () => nav.openThread(sourceId);
+  }
+  return () => nav.openInbox();
 }
 
 function threadLabel(threadId: string): string | undefined {

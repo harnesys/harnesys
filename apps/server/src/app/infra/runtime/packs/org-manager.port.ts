@@ -6,6 +6,8 @@ import type {
   ManagerUsageRow,
 } from 'harnesys';
 import { ManagerObservationPort } from 'harnesys';
+import { loadThreadRosters } from '../../../application/threads/thread-roster.helpers.ts';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ApprovalStorePort } from '../../../domain/approval/approval-store.port.ts';
 import type { IssueBoardRecord } from '../../../domain/issue/board.ts';
@@ -14,15 +16,17 @@ import { IssueRepositoryPort } from '../../../domain/issue/issue-repository.port
 import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
 import { buildPulse } from '../../../domain/manager/pulse-math.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
-import { ThreadAgentRepositoryPort } from '../../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
+import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
 import { localDayRange } from '../../../domain/usage/daily-budget.ts';
 import { UsagePort } from '../../../domain/usage/usage-port.ts';
 
 export interface OrgManagerDeps {
   agents: AgentRegistryPort;
   threads: ThreadRepositoryPort;
-  threadAgents: ThreadAgentRepositoryPort;
+  threadMembers: ThreadMemberRepositoryPort;
+  actors: ActorDirectoryPort;
   usage: UsagePort;
   approvals: ApprovalStorePort;
   issues: IssueRepositoryPort;
@@ -55,12 +59,19 @@ export class OrgManagerPort extends ManagerObservationPort {
     const agents = await this.deps.agents.list(scope.orgId);
     const threads = await this.deps.threads.listByOrg(scope.orgId);
     const agentIdByThread = new Map<string, string>();
-    for (const member of await this.deps.threadAgents.listByThreads(
+    const rosters = await loadThreadRosters(
+      { members: this.deps.threadMembers, actors: this.deps.actors },
       scope.orgId,
       threads.map((thread) => thread.id),
-    )) {
-      if (!agentIdByThread.has(member.threadId)) {
-        agentIdByThread.set(member.threadId, member.agentId);
+    );
+    for (const thread of threads) {
+      const roster = rosters.get(thread.id);
+      if (roster === undefined) {
+        continue;
+      }
+      const agent = agentMembersOf(roster).at(0);
+      if (agent !== undefined) {
+        agentIdByThread.set(thread.id, agent.agentId);
       }
     }
     const range = localDayRange(this.deps.orgSettings.get(scope.orgId).timezone, new Date());

@@ -48,7 +48,11 @@ export function packConfig(rec: AgentRecord, sourceRoots: SourceRoot[]): Record<
   };
 }
 
-export function toRecord(row: Selectable<AgentsTable>, sourceRoots: SourceRoot[]): AgentRecord {
+export function toRecord(
+  row: Selectable<AgentsTable>,
+  sourceRoots: SourceRoot[],
+  departmentId: string | null,
+): AgentRecord {
   const packed = parseObject(row.config);
   const skills = parseStringArray(packed[CONFIG_SKILLS]);
   const mcpServers = parseStringArray(packed[CONFIG_MCP]);
@@ -82,7 +86,8 @@ export function toRecord(row: Selectable<AgentsTable>, sourceRoots: SourceRoot[]
     budgetUsdDaily: row.budget_usd_daily ?? null,
     level: row.level as AgentLevel,
     parentId: row.parent_id,
-    departmentId: row.department_id ?? null,
+    departmentId,
+    ownerActorId: row.owner_actor_id,
     executionProfileId: row.execution_profile_id ?? null,
     status: row.status as AgentStatus,
     sharedSourceIds,

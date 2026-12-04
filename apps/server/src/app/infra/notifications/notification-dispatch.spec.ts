@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { NotificationService } from '../../application/notifications/notification.service.ts';
 import { AddonException } from '../../domain/addons/errors.ts';
 import type { NotificationDispatchInput } from '../../domain/addons/ports/notification-dispatch.port.ts';
 import type {
   NotificationAppendInput,
+  NotificationAppendResult,
   NotificationRecord,
+  NotificationUnreadSummary,
 } from '../../domain/notifications/notification.ts';
 import type { NotificationEvent } from '../../domain/notifications/notification-events.port.ts';
 import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
@@ -15,6 +18,7 @@ import {
   FakeInstanceSupervisor,
   FakeOrgAddonRepository,
 } from '../addons/families/testing/repo-fakes.ts';
+import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
 import { NotificationChannelCatalogAdapter } from './notification-channel-catalog.adapter.ts';
 import { NotificationDispatchAdapter } from './notification-dispatch.adapter.ts';
 
@@ -24,28 +28,54 @@ class RecordingStore extends NotificationStorePort {
   override async append(
     orgId: string,
     input: NotificationAppendInput,
-  ): Promise<NotificationRecord> {
+  ): Promise<NotificationAppendResult> {
     this.appended.push({ orgId, input });
     return {
-      id: 'n-1',
-      orgId,
-      channel: input.channel,
-      title: input.title,
-      text: input.text,
-      fields: input.fields,
-      readAt: null,
-      createdAt: 'now',
-      instanceId: input.instanceId,
+      record: {
+        id: crypto.randomUUID(),
+        orgId,
+        channel: input.channel,
+        title: input.title,
+        text: input.text,
+        fields: input.fields,
+        readAt: null,
+        createdAt: new Date().toISOString(),
+        instanceId: input.instanceId,
+        recipientActorId: input.recipientActorId ?? null,
+        kind: input.kind ?? 'system',
+        sourceKind: input.sourceKind ?? null,
+        sourceId: input.sourceId ?? null,
+        deliveredAt: null,
+      },
+      created: true,
     };
   }
   override async list(): Promise<NotificationRecord[]> {
     return [];
   }
+  override async listForActor(): Promise<NotificationRecord[]> {
+    return [];
+  }
   override async markRead(): Promise<NotificationRecord | null> {
     return null;
   }
+  override async markReadForActor(): Promise<NotificationRecord | null> {
+    return null;
+  }
+  override async markDeliveredForActor(): Promise<number> {
+    return 0;
+  }
+  override async markAllReadForActor(): Promise<number> {
+    return 0;
+  }
   override async unreadCount(): Promise<number> {
     return 0;
+  }
+  override async unreadCountForActor(): Promise<number> {
+    return 0;
+  }
+  override async unreadSummaryForActor(): Promise<NotificationUnreadSummary> {
+    return { unread: 0, assignments: 0, mentions: 0 };
   }
 }
 
@@ -81,9 +111,14 @@ function build() {
   const bindings = new FakeBindingRepository();
   const supervisor = new FakeInstanceSupervisor();
   const calls = new FakeAddonCallPort();
-  const adapter = new NotificationDispatchAdapter(
+  const notifications = new NotificationService(
     store,
     events,
+    new FakeLogger(),
+    directTransactions(),
+  );
+  const adapter = new NotificationDispatchAdapter(
+    notifications,
     registry,
     orgAddons,
     bindings,
@@ -123,18 +158,32 @@ function dispatchInput(overrides?: Partial<NotificationDispatchInput>): Notifica
 }
 
 describe('NotificationDispatchAdapter', () => {
-  test('inbox delivers by appending and emitting then reports notified', async () => {
+  test('inbox delivers through NotificationService as an org notice and emits', async () => {
     const { adapter, store, events } = build();
     const outcome = await adapter.deliver(dispatchInput());
     expect(outcome).toBe('notified');
     expect(store.appended).toHaveLength(1);
     expect(store.appended[0]).toMatchObject({
       orgId: OWNER.orgId,
-      input: { channel: 'inbox', title: 'Build failed', instanceId: 'inst-1' },
+      input: {
+        channel: 'inbox',
+        title: 'Build failed',
+        instanceId: 'inst-1',
+        kind: 'system',
+        sourceKind: 'system',
+      },
     });
-    expect(events.emitted).toEqual([
-      { type: 'created', notification: expect.objectContaining({ channel: 'inbox' }) },
-    ]);
+    expect(store.appended[0]?.input.recipientActorId).toBeNull();
+    expect(events.emitted).toHaveLength(1);
+  });
+
+  test('inbox fans out personal notifications to the resolved recipients', async () => {
+    const { adapter, store } = build();
+    const outcome = await adapter.deliver(
+      dispatchInput({ recipientActorIds: ['actor-1', 'actor-2'] }),
+    );
+    expect(outcome).toBe('notified');
+    expect(store.appended.map((row) => row.input.recipientActorId)).toEqual(['actor-1', 'actor-2']);
   });
 
   test('addon channel runs ensureRunning with a notification reason and delivers via RPC', async () => {

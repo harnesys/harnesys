@@ -1,13 +1,13 @@
 import { queryOptions } from '@tanstack/react-query';
 import {
   fetchOrgAgents,
-  fetchOrgDepartments,
   listAutomations,
   listIssueBoards,
   listIssueLabels,
   listIssues,
   listOrgTerminals,
   listThreads,
+  orgDepartmentsQuery,
 } from '@/shared/api';
 import {
   getOrgGitFileStatus,
@@ -31,11 +31,7 @@ export function deskAgentsQuery(scopeId: string) {
 }
 
 export function deskDepartmentsQuery(scopeId: string) {
-  return queryOptions({
-    queryKey: deskQueryKey('departments', scopeId),
-    queryFn: () => fetchOrgDepartments(scopeId),
-    enabled: Boolean(scopeId),
-  });
+  return orgDepartmentsQuery(scopeId);
 }
 
 export function deskThreadsQuery(scopeId: string) {

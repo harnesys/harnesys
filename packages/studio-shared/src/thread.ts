@@ -1,4 +1,4 @@
-import type { WorkspaceRef } from '@harnesys/contracts';
+import type { ActorRef, WorkspaceRef } from '@harnesys/contracts';
 import type {
   Event,
   RequestPlan,
@@ -10,8 +10,9 @@ import type {
 } from 'harnesys';
 
 export type { Event, RequestPlan, RequestSection, SessionEvent, SessionEventType, Snapshot };
-export const THREAD_KINDS = ['chat', 'group', 'schedule', 'webhook', 'issue'] as const;
+export const THREAD_KINDS = ['direct', 'chat', 'group', 'schedule', 'webhook', 'issue'] as const;
 export type ThreadKind = (typeof THREAD_KINDS)[number];
+export type ThreadVisibility = 'org' | 'members';
 export type ThreadHistoryMode = 'full' | 'none' | 'last';
 export interface ThreadContextFile {
   path: string;
@@ -36,8 +37,11 @@ export const DEFAULT_CONTEXT_FILES: readonly ThreadContextFile[] = [
   { path: 'AGENTS.md', enabled: true },
 ];
 export interface ThreadMemberRef {
-  id: string;
-  name: string;
+  actor: ActorRef;
+  agentId: string | null;
+  role: 'owner' | 'member';
+  joinedAt: string;
+  mutedAt: string | null;
 }
 export interface ThreadParticipantRef {
   id: string;
@@ -66,20 +70,22 @@ export interface ThreadLastError {
 export interface ThreadRecord {
   id: string;
   title: string;
-  agentId: string;
+  agentId: string | null;
   members: ThreadMemberRef[];
   autoReplyAgentId: string | null;
   policy: ThreadPolicy;
   participants: ThreadParticipantRef[];
   projectId: string;
   kind: ThreadKind;
+  visibility: ThreadVisibility;
   issueId: string | null;
   parentThreadId: string | null;
   forkAt: string | null;
   inheritedEventCount: number;
   createdAt: string;
   updatedAt: string;
-  lastReadAt: string;
+  lastSeenAt: string | null;
+  mutedAt: string | null;
   unread: boolean;
   pinned: boolean;
   runMode?: string;
@@ -94,7 +100,7 @@ export interface ThreadRecord {
   color: string | null;
 }
 export interface ThreadAgentRef {
-  members: readonly { id: string }[];
+  members: readonly ThreadMemberRef[];
   autoReplyAgentId?: string | null;
   kind: ThreadKind;
 }
@@ -109,13 +115,15 @@ export type ThreadSummary = Pick<
   | 'participants'
   | 'projectId'
   | 'kind'
+  | 'visibility'
   | 'issueId'
   | 'parentThreadId'
   | 'forkAt'
   | 'inheritedEventCount'
   | 'createdAt'
   | 'updatedAt'
-  | 'lastReadAt'
+  | 'lastSeenAt'
+  | 'mutedAt'
   | 'unread'
   | 'pinned'
   | 'runMode'
@@ -128,20 +136,24 @@ export type ThreadSummary = Pick<
   | 'icon'
   | 'color'
 >;
+function agentRefIdOf(member: ThreadMemberRef): string | undefined {
+  return member.agentId ?? undefined;
+}
 export function threadsForAgent<T extends ThreadAgentRef>(
   threads: readonly T[],
   agentId: string,
 ): T[] {
   return threads.filter(
-    (thread) => thread.kind !== 'group' && thread.members.some((member) => member.id === agentId),
+    (thread) =>
+      thread.kind !== 'group' && thread.members.some((member) => agentRefIdOf(member) === agentId),
   );
 }
 export function primaryAgentIdOf(thread: ThreadAgentRef): string | undefined {
   const autoReply = thread.autoReplyAgentId ?? undefined;
-  if (autoReply && thread.members.some((member) => member.id === autoReply)) {
+  if (autoReply && thread.members.some((member) => agentRefIdOf(member) === autoReply)) {
     return autoReply;
   }
-  return thread.members[0]?.id;
+  return thread.members.map(agentRefIdOf).find((agentId) => agentId !== undefined);
 }
 export interface RunAcceptedResponse {
   status: 'queued' | 'waiting' | 'failed';
@@ -155,6 +167,7 @@ export interface StoredMessageResponse {
   reason: StoredMessageReason;
   threadId: string;
   threadSeq: number;
+  message?: string;
 }
 export type AcceptedRunResponse = RunAcceptedResponse | StoredMessageResponse;
 export type CompactThreadSkipReason =

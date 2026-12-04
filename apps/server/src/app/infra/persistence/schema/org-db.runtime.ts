@@ -63,6 +63,8 @@ export interface ThreadsTable {
   org_id: string;
   title: string;
   kind: Generated<string>;
+  visibility: Generated<string>;
+  dm_key: string | null;
   auto_reply_agent_id: string | null;
   policy: Generated<string>;
   last_thread_seq: Generated<number>;
@@ -77,7 +79,22 @@ export interface ThreadsTable {
   workspace_ref: string | null;
   created_at: string;
   updated_at: string;
-  last_read_at: string;
+}
+
+export interface ThreadMembersTable {
+  org_id: string;
+  thread_id: string;
+  actor_id: string;
+  role: Generated<string>;
+  joined_at: string;
+}
+
+export interface ThreadReadStatesTable {
+  org_id: string;
+  thread_id: string;
+  actor_id: string;
+  last_seen_at: string;
+  muted_at: string | null;
 }
 
 export interface AttachmentsTable {
@@ -112,16 +129,10 @@ export interface ThreadMessageQueueTable {
   client_event_id: string | null;
   mode: string | null;
   quote: string | null;
+  mentioned_actor_ids: string | null;
   target_run_id: string | null;
   queued_at: string;
   delivered_at: string | null;
-}
-
-export interface ThreadAgentsTable {
-  org_id: string;
-  thread_id: string;
-  agent_id: string;
-  created_at: string;
 }
 
 export interface ThreadParticipantsTable {

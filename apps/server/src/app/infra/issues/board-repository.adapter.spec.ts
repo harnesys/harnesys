@@ -44,7 +44,7 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
         trigger: { type: 'status_entered', statusKey: 'ghost' },
         conditions: [],
         guards: [],
-        actions: [{ type: 'assign_agent', agentId: crypto.randomUUID() }],
+        actions: [{ type: 'assign', target: { kind: 'actor', actorId: crypto.randomUUID() } }],
         position: 0,
         enabled: true,
       }),
@@ -55,8 +55,16 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
       conditions: [],
       guards: [],
       actions: [
-        { type: 'assign_agent', agentId: crypto.randomUUID(), executionProfileId: 'local' },
-        { type: 'notify_owner', text: 'moved to doing' },
+        {
+          type: 'assign',
+          target: { kind: 'actor', actorId: crypto.randomUUID() },
+          executionProfileId: 'local',
+        },
+        {
+          type: 'notify',
+          targets: [{ targetKind: 'org-role', role: 'owner' }],
+          text: 'moved to doing',
+        },
       ],
       position: 0,
       enabled: true,
@@ -76,12 +84,54 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
       trigger: { type: 'status_entered', statusKey: 'doing' },
       conditions: [],
       guards: [],
-      actions: [{ type: 'assign_agent', agentId: crypto.randomUUID() }],
+      actions: [{ type: 'assign', target: { kind: 'actor', actorId: crypto.randomUUID() } }],
       position: 0,
       enabled: true,
     });
     expect(renamed.name).toBe('Renamed watchdog');
     expect((await adapter.findById(orgId, boardId))?.rules[0]?.name).toBe('Renamed watchdog');
+  });
+
+  test('owning unit is stored, cleared and nulled when the unit is deleted', async () => {
+    const now = new Date().toISOString();
+    const departmentId = crypto.randomUUID();
+    const dbPath = join(home, 'orgs', orgId, 'org.db');
+    const writer = new Database(dbPath);
+    writer
+      .query(
+        'INSERT INTO departments (id, org_id, name, kind, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(departmentId, orgId, 'Platform', 'department', '', now, now);
+    writer.close();
+
+    const boardId = crypto.randomUUID();
+    await adapter.insert({
+      id: boardId,
+      orgId,
+      name: 'Platform board',
+      description: '',
+      color: '#000000',
+      icon: 'box',
+      status: 'active',
+      departmentId,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+      statuses: BOARD_TEMPLATES.simple.statuses.map((status) => ({ ...status })),
+    });
+    expect((await adapter.findById(orgId, boardId))?.departmentId).toBe(departmentId);
+
+    await adapter.update(orgId, boardId, { departmentId: null, updatedAt: now });
+    expect((await adapter.findById(orgId, boardId))?.departmentId).toBeNull();
+
+    await adapter.update(orgId, boardId, { departmentId, updatedAt: now });
+    expect((await adapter.findById(orgId, boardId))?.departmentId).toBe(departmentId);
+
+    const deleter = new Database(dbPath);
+    deleter.exec('PRAGMA foreign_keys = ON');
+    deleter.query('DELETE FROM departments WHERE id = ?').run(departmentId);
+    deleter.close();
+    expect((await adapter.findById(orgId, boardId))?.departmentId).toBeNull();
   });
 
   test('ensure creates board tables and issues.status_key column', () => {

@@ -65,6 +65,11 @@ export class IssueEventsBridge implements ModuleInitHook, ModuleDestroyHook {
           issueId: event.issueId,
           runId: event.runId,
           agentId: event.agentId,
+          outcome: event.outcome,
+          message: event.message ?? null,
+          code: event.code ?? null,
+          startedAt: event.startedAt,
+          settledAt: event.settledAt,
           budgetExhaustion: event.budgetExhaustion ?? null,
         });
         return;
@@ -81,6 +86,8 @@ function issueSnapshot(issue: IssueRecord) {
     statusKey: issue.statusKey,
     priority: issue.priority,
     assigneeAgentId: issue.assigneeAgentId,
+    assigneeActorId: issue.assigneeActorId,
+    assigneeKind: issue.assignee?.kind ?? 'none',
     labels: issue.labels,
     closedAt: issue.closedAt,
     updatedAt: issue.updatedAt,

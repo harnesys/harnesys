@@ -1,15 +1,27 @@
-import { CheckIcon, Settings2Icon, Trash2Icon } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { CheckIcon, LogOutIcon, Settings2Icon, Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
+import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
+import { useThreadStore } from '@/entities/thread';
 import { useIdeStore } from '@/features/ide';
 import { closeThread, confirmDeleteThread } from '@/features/switch-thread';
-import { updateThreadMeta } from '@/shared/api';
+import {
+  leaveThread,
+  myActorQuery,
+  updateThreadMeta,
+  updateThreadReadState,
+  updateThreadVisibility,
+} from '@/shared/api';
+import { getActiveOrgId } from '@/shared/api/active-org';
+import { currentUserQuery } from '@/shared/api/sessions';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { Button } from '@/shared/ui/button';
-import { Field, FieldLabel } from '@/shared/ui/field';
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { InputGroupButton } from '@/shared/ui/input-group';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
+import { Switch } from '@/shared/ui/switch';
 import { ThreadColorPicker, ThreadIconPicker } from '@/shared/ui/thread-appearance-picker';
 import { toast } from '@/shared/ui/toast';
 import { mutateThread } from '../model/thread-members-mutation';
@@ -26,6 +38,9 @@ import {
 
 export function ThreadSettings({ thread, className }: { thread: Thread; className?: string }) {
   const isGroup = thread.kind === 'group';
+  const isDirect = thread.kind === 'direct';
+  const isConversation = isGroup || thread.kind === 'chat' || isDirect;
+  const hasAgentMember = thread.members.some((member) => member.actor.kind === 'agent');
   const canDelete = thread.kind === 'chat' || isGroup;
   return (
     <Popover>
@@ -42,10 +57,14 @@ export function ThreadSettings({ thread, className }: { thread: Thread; classNam
       >
         <Settings2Icon />
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-96 space-y-4 p-3">
+      <PopoverContent
+        align="start"
+        side="top"
+        className="max-h-[70vh] w-96 space-y-4 overflow-y-auto p-3"
+      >
         <p className="font-medium text-sm">Thread settings</p>
         <TitleField thread={thread} />
-        {isGroup ? (
+        {isConversation ? (
           <section className="space-y-2">
             <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
               Members
@@ -54,14 +73,21 @@ export function ThreadSettings({ thread, className }: { thread: Thread; classNam
           </section>
         ) : null}
         {isGroup ? <AppearanceField thread={thread} /> : null}
-        <ThreadContextFiles thread={thread} />
-        <HistoryModeField thread={thread} />
-        <HistoryAnchorField thread={thread} />
-        <ResponderModeField thread={thread} />
-        {isGroup ? <AutoReplyAgentField thread={thread} /> : null}
-        {isGroup ? <MentionGatingField thread={thread} /> : null}
+        {isConversation ? <VisibilityField thread={thread} /> : null}
+        {hasAgentMember ? (
+          <>
+            <ThreadContextFiles thread={thread} />
+            <HistoryModeField thread={thread} />
+            <HistoryAnchorField thread={thread} />
+            <ResponderModeField thread={thread} />
+          </>
+        ) : null}
+        {isGroup && hasAgentMember ? <AutoReplyAgentField thread={thread} /> : null}
+        {isGroup && hasAgentMember ? <MentionGatingField thread={thread} /> : null}
+        {isConversation ? <MuteField thread={thread} /> : null}
         <DownloadThreadDiagnostics thread={thread} />
         {canDelete ? <DeleteThreadButton thread={thread} isGroup={isGroup} /> : null}
+        {isConversation && !isDirect ? <LeaveThreadButton thread={thread} /> : null}
       </PopoverContent>
     </Popover>
   );
@@ -115,6 +141,71 @@ function TitleField({ thread }: { thread: Thread }) {
   );
 }
 
+function useThreadViewer(thread: Thread) {
+  const orgId = getActiveOrgId() ?? '';
+  const myActor = useQuery(myActorQuery(orgId));
+  const me = useQuery(currentUserQuery());
+  const myActorId = myActor.data?.id ?? null;
+  const viewer = thread.members.find((member) => member.actor.id === myActorId) ?? null;
+  const canManage =
+    viewer?.role === 'owner' || me.data?.capabilities.includes('member.manage') === true;
+  return { viewer, canManage, myActorId };
+}
+
+function VisibilityField({ thread }: { thread: Thread }) {
+  const { canManage } = useThreadViewer(thread);
+  if (!canManage || (thread.kind !== 'chat' && thread.kind !== 'group')) {
+    return null;
+  }
+  const shared = thread.visibility !== 'members';
+  return (
+    <Field orientation="horizontal" className="items-start justify-between gap-3">
+      <FieldContent>
+        <FieldTitle>Share with org</FieldTitle>
+        <FieldDescription>
+          {shared
+            ? 'Anyone in the org can read this thread.'
+            : 'Only thread members can read this thread.'}
+        </FieldDescription>
+      </FieldContent>
+      <Switch
+        aria-label="Share with org"
+        checked={shared}
+        data-testid="thread-visibility"
+        onCheckedChange={(checked) =>
+          void mutateThread(() => updateThreadVisibility(thread.id, checked ? 'org' : 'members'))
+        }
+      />
+    </Field>
+  );
+}
+
+function MuteField({ thread }: { thread: Thread }) {
+  const { myActorId } = useThreadViewer(thread);
+  if (!myActorId) {
+    return null;
+  }
+  const muted = thread.mutedAt !== null && thread.mutedAt !== undefined;
+  return (
+    <Field orientation="horizontal" className="items-start justify-between gap-3">
+      <FieldContent>
+        <FieldTitle>Mute conversation</FieldTitle>
+        <FieldDescription>
+          Muted threads do not show unread badges or toasts. Direct mentions still notify you.
+        </FieldDescription>
+      </FieldContent>
+      <Switch
+        aria-label="Mute conversation"
+        checked={muted}
+        data-testid="thread-muted"
+        onCheckedChange={(checked) =>
+          void mutateThread(() => updateThreadReadState(thread.id, { muted: checked }))
+        }
+      />
+    </Field>
+  );
+}
+
 function AppearanceField({ thread }: { thread: Thread }) {
   return (
     <section className="space-y-2">
@@ -132,6 +223,45 @@ function AppearanceField({ thread }: { thread: Thread }) {
         />
       </div>
     </section>
+  );
+}
+
+function LeaveThreadButton({ thread }: { thread: Thread }) {
+  const { viewer } = useThreadViewer(thread);
+  const { openDesk } = useStudioNavigation();
+  if (!viewer) {
+    return null;
+  }
+  const leave = () => {
+    void leaveThread(thread.id)
+      .then(() => {
+        useSessionStore.getState().removeForThreads([thread.id]);
+        useThreadStore.getState().remove(thread.id);
+        const orgId = thread.orgId;
+        if (orgId) {
+          useIdeStore.getState().closeByEntity(orgId, 'thread', thread.id);
+        }
+        openDesk();
+      })
+      .catch((error: unknown) => {
+        toast.add({
+          title: 'Could not leave conversation',
+          description: error instanceof Error ? error.message : 'Request failed',
+        });
+      });
+  };
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="w-full"
+      data-testid="thread-leave"
+      onClick={leave}
+    >
+      <LogOutIcon className="size-3" />
+      Leave conversation
+    </Button>
   );
 }
 

@@ -1,7 +1,10 @@
+import type { EventsWatchAudience } from './events-watch-audience.ts';
+
 export interface EventsWatchFrame {
   seq: number;
   topic: string;
   data: string;
+  audience: EventsWatchAudience;
 }
 
 export const KEEP_ALIVE_FRAME = ':\n\n';

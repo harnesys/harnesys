@@ -8,6 +8,27 @@ export const NotificationFieldSchema = z.object({
 });
 export type NotificationField = z.infer<typeof NotificationFieldSchema>;
 
+export const NotificationKindSchema = z.enum([
+  'system',
+  'assignment',
+  'mention',
+  'escalation',
+  'structure',
+  'agent',
+]);
+export type NotificationKind = z.infer<typeof NotificationKindSchema>;
+
+export const NotificationSourceKindSchema = z.enum([
+  'issue',
+  'thread',
+  'approval',
+  'run',
+  'actor',
+  'unit',
+  'system',
+]);
+export type NotificationSourceKind = z.infer<typeof NotificationSourceKindSchema>;
+
 export const NotificationRecordSchema = z.object({
   id: z.string().uuid(),
   orgId: z.string().min(1),
@@ -18,6 +39,11 @@ export const NotificationRecordSchema = z.object({
   readAt: z.string().nullable().default(null),
   createdAt: z.string().min(1),
   instanceId: z.string().nullable().default(null),
+  recipientActorId: z.string().nullable().default(null),
+  kind: NotificationKindSchema.default('system'),
+  sourceKind: NotificationSourceKindSchema.nullable().default(null),
+  sourceId: z.string().nullable().default(null),
+  deliveredAt: z.string().nullable().default(null),
 });
 export type NotificationRecord = z.infer<typeof NotificationRecordSchema>;
 

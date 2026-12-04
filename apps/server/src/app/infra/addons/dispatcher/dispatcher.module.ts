@@ -1,5 +1,6 @@
 import { Module } from '@harnesys/brix';
 import { AddonsApplicationModule } from '../../../application/addons/addons-application.module.ts';
+import { ApprovalUseCaseModule } from '../../../application/approvals/approval.use-case.module.ts';
 import { AppsUseCaseModule } from '../../../application/apps/apps.use-case.module.ts';
 import { SkillsUseCaseModule } from '../../../application/skills/skills.use-case.module.ts';
 import { ThreadUseCaseModule } from '../../../application/threads/thread.use-case.module.ts';
@@ -45,6 +46,7 @@ import { PermissionEngine } from './permission-engine.ts';
     EventsModule,
     ThreadUseCaseModule,
     AppsUseCaseModule,
+    ApprovalUseCaseModule,
     SkillsUseCaseModule,
     AddonsApplicationModule,
     AddonCatalogModule,

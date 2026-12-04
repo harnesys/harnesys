@@ -1,40 +1,60 @@
 import type {
   RunLifecycleStatus,
   ThreadActiveRun,
-  ThreadMember,
+  ThreadMemberPublic,
   ThreadParticipant,
   ThreadPublic,
   ThreadSummary,
 } from '@harnesys/contracts';
 import type { RunAttribution, RunVia } from 'harnesys';
-import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
-import { ThreadInvariantException } from '../../domain/thread/thread.error.ts';
+import { toActorRef } from '../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type {
   ThreadActiveRun as StoredActiveRun,
   ThreadInsert,
   ThreadParticipantRecord,
+  ThreadReadStateRecord,
   ThreadRecord,
 } from '../../domain/thread/thread.ts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
+import { isThreadUnreadForActor } from '../../domain/thread/thread.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
+import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { projectThreadEvents } from './thread-events-projection.ts';
 
 export const DEFAULT_THREAD_TITLE = 'New chat';
 
 export interface ThreadSummaryDeps {
-  threadAgents: ThreadAgentRepositoryPort;
+  members: ThreadMemberRepositoryPort;
+  readStates: ThreadReadStateRepositoryPort;
   participants: ThreadParticipantRepositoryPort;
-  agents: AgentRegistryPort;
+  actors: ActorDirectoryPort;
 }
 
 export async function insertAgentThread(
-  deps: { threads: ThreadRepositoryPort; threadAgents: ThreadAgentRepositoryPort },
+  deps: {
+    threads: ThreadRepositoryPort;
+    members: ThreadMemberRepositoryPort;
+    actors: ActorDirectoryPort;
+  },
   rec: ThreadInsert,
   agentId: string,
 ): Promise<ThreadRecord> {
   const thread = await deps.threads.insert(rec);
-  await deps.threadAgents.ensure(rec.orgId, thread.id, agentId);
+  const actor = await deps.actors.findByRef(rec.orgId, 'agent', agentId);
+  if (actor === null) {
+    throw new Error(
+      `agent ${agentId} has no actor in org ${rec.orgId}; cannot create its thread membership`,
+    );
+  }
+  await deps.members.ensure({
+    orgId: rec.orgId,
+    threadId: thread.id,
+    actorId: actor.id,
+    role: 'member',
+    joinedAt: rec.createdAt,
+  });
   return thread;
 }
 
@@ -42,26 +62,41 @@ export async function membersOf(
   deps: ThreadSummaryDeps,
   orgId: string,
   threadId: string,
-): Promise<ThreadMember[]> {
-  const agentNames = new Map(
-    (await deps.agents.list(orgId)).map((agent) => [agent.id, agent.name] as const),
-  );
-  const rows = await deps.threadAgents.listByThread(orgId, threadId);
-  return rows.map((row) => ({ id: row.agentId, name: agentNames.get(row.agentId) ?? row.agentId }));
+): Promise<ThreadMemberPublic[]> {
+  return (await membersByThread(deps, orgId, [threadId])).get(threadId) ?? [];
 }
 
 export async function membersByThread(
   deps: ThreadSummaryDeps,
   orgId: string,
   threadIds: string[],
-): Promise<Map<string, ThreadMember[]>> {
-  const agentNames = new Map(
-    (await deps.agents.list(orgId)).map((agent) => [agent.id, agent.name] as const),
+): Promise<Map<string, ThreadMemberPublic[]>> {
+  const out = new Map<string, ThreadMemberPublic[]>();
+  if (threadIds.length === 0) {
+    return out;
+  }
+  const [rows, readStates, actors] = await Promise.all([
+    deps.members.listByThreads(orgId, threadIds),
+    deps.readStates.listByThreads(orgId, threadIds),
+    deps.actors.listAll(orgId),
+  ]);
+  const actorById = new Map(actors.map((actor) => [actor.id, actor] as const));
+  const mutedByActor = new Map(
+    readStates.map((row) => [`${row.threadId}:${row.actorId}`, row.mutedAt] as const),
   );
-  const out = new Map<string, ThreadMember[]>();
-  for (const row of await deps.threadAgents.listByThreads(orgId, threadIds)) {
+  for (const row of rows) {
+    const actor = actorById.get(row.actorId);
+    if (actor === undefined) {
+      continue;
+    }
     const list = out.get(row.threadId) ?? [];
-    list.push({ id: row.agentId, name: agentNames.get(row.agentId) ?? row.agentId });
+    list.push({
+      actor: toActorRef(actor),
+      agentId: actor.kind === 'agent' ? actor.refId : null,
+      role: row.role,
+      joinedAt: row.joinedAt,
+      mutedAt: mutedByActor.get(`${row.threadId}:${row.actorId}`) ?? null,
+    });
     out.set(row.threadId, list);
   }
   return out;
@@ -101,23 +136,18 @@ export function toParticipant(record: ThreadParticipantRecord): ThreadParticipan
   };
 }
 
-export function isThreadUnread(updatedAt: string, lastReadAt: string): boolean {
-  return updatedAt > lastReadAt;
-}
-
 export function unreadOf(input: {
   thread: ThreadRecord;
-  participants: ThreadParticipant[];
-  userId?: string | null;
+  readState: ThreadReadStateRecord | undefined;
+  actorCreatedAt: string | null;
 }): boolean {
-  const { thread, participants, userId } = input;
-  if (thread.kind === 'group' && userId) {
-    const me = participants.find(
-      (item) => item.provider === 'app' && item.providerUserId === userId,
-    );
-    return isThreadUnread(thread.updatedAt, me?.lastSeenAt ?? thread.createdAt);
-  }
-  return isThreadUnread(thread.updatedAt, thread.lastReadAt);
+  return isThreadUnreadForActor({
+    threadUpdatedAt: input.thread.updatedAt,
+    threadCreatedAt: input.thread.createdAt,
+    actorCreatedAt: input.actorCreatedAt,
+    lastSeenAt: input.readState?.lastSeenAt ?? null,
+    mutedAt: input.readState?.mutedAt ?? null,
+  });
 }
 
 export interface RunAttributionNames {
@@ -225,52 +255,65 @@ export function lastErrorOf(
 
 export interface ThreadSummaryInput {
   thread: ThreadRecord;
-  members: ThreadMember[];
+  members: ThreadMemberPublic[];
   participants: ThreadParticipant[];
   active: ActiveRunSource | null;
+  unread: boolean;
+  lastSeenAt?: string | null;
+  mutedAt?: string | null;
   waitingForProfileId?: string;
   names?: RunAttributionNames;
   bindingLocked?: boolean;
-  userId?: string | null;
 }
 
-export function primaryAgentIdOf(thread: ThreadRecord, memberIds: string[]): string | undefined {
+export function agentActorRefIdOf(member: ThreadMemberPublic): string | undefined {
+  return member.agentId ?? undefined;
+}
+
+export function primaryAgentIdOfIds(
+  thread: ThreadRecord,
+  agentIds: readonly string[],
+): string | undefined {
   const autoReply = thread.autoReplyAgentId;
-  if (autoReply && memberIds.includes(autoReply)) {
+  if (autoReply !== null && agentIds.includes(autoReply)) {
     return autoReply;
   }
-  return memberIds[0];
+  return agentIds[0];
+}
+
+export function primaryAgentIdOf(
+  thread: ThreadRecord,
+  members: ThreadMemberPublic[],
+): string | null {
+  const autoReply = thread.autoReplyAgentId;
+  if (autoReply !== null && members.some((member) => agentActorRefIdOf(member) === autoReply)) {
+    return autoReply;
+  }
+  return members.map(agentActorRefIdOf).find((agentId) => agentId !== undefined) ?? null;
 }
 
 export function toThreadSummary(input: ThreadSummaryInput): ThreadSummary {
   const { thread, members, participants, active, bindingLocked, names, waitingForProfileId } =
     input;
-  const agentId = primaryAgentIdOf(
-    thread,
-    members.map((member) => member.id),
-  );
-  if (!agentId) {
-    throw new ThreadInvariantException(`thread ${thread.id} has no member agents`, {
-      threadId: thread.id,
-    });
-  }
   return {
     id: thread.id,
     orgId: thread.orgId,
     title: thread.title,
-    agentId,
+    agentId: primaryAgentIdOf(thread, members),
     members,
     autoReplyAgentId: thread.autoReplyAgentId,
     policy: thread.policy,
     participants,
     kind: thread.kind,
+    visibility: thread.visibility,
     issueId: thread.issueId ?? null,
     parentThreadId: thread.parentThreadId,
     forkAt: thread.forkAt,
     createdAt: thread.createdAt,
     updatedAt: thread.updatedAt,
-    lastReadAt: thread.lastReadAt,
-    unread: unreadOf({ thread, participants, userId: input.userId }),
+    lastSeenAt: input.lastSeenAt ?? null,
+    mutedAt: input.mutedAt ?? null,
+    unread: input.unread,
     pinned: pinnedOf(thread),
     icon: iconOf(thread),
     color: colorOf(thread),
@@ -292,27 +335,4 @@ export function toThreadPublic(
     events: projectThreadEvents(input.events),
     inheritedEventCount: input.inheritedEventCount ?? 0,
   };
-}
-
-export function waitingForProfileIdFromEvents(events: unknown[]): string | undefined {
-  for (let i = events.length - 1; i >= 0; i -= 1) {
-    const event = events[i];
-    if (!event || typeof event !== 'object') {
-      continue;
-    }
-    const record = event as Record<string, unknown>;
-    if (record.type === 'placement.decided' && typeof record.profileId === 'string') {
-      if (typeof record.selectedNodeId !== 'string') {
-        return record.profileId;
-      }
-    }
-    if (record.type !== 'wait.started' || typeof record.prompt !== 'string') {
-      continue;
-    }
-    const match = /^waiting for profile (.+)$/.exec(record.prompt);
-    if (match?.[1]) {
-      return match[1];
-    }
-  }
-  return undefined;
 }

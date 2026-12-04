@@ -8,34 +8,51 @@ import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import type { ResolvedFire } from '../../domain/issue/resolve-fire.ts';
 import type { EngineIssue, EngineRefs } from '../../domain/issue/rule-engine.ts';
+import { triggerMatches } from '../../domain/issue/rule-engine.ts';
+import {
+  assigneeKindOf,
+  type RuleDirectorySnapshot,
+  resolveRuleAssignTarget,
+  resolveRuleNotifyTargets,
+  ruleAuthorActorId,
+} from '../../domain/issue/rule-targets.ts';
 
 export async function engineRefs(input: {
   board: IssueBoardRecord;
   labels: IssueLabelRepositoryPort;
-  agentIds: ReadonlySet<string>;
+  snapshot: RuleDirectorySnapshot;
   orgId: string;
 }): Promise<EngineRefs> {
   const keys = new Set(input.board.statuses.map((status) => status.key));
-  const refs = collectRuleRefs(input.board);
-  const labelIds = await knownLabelIds(input.labels, input.orgId, refs.labelIds);
+  const labelIds = await knownLabelIds(input.labels, input.orgId, collectRuleLabelIds(input.board));
   return {
     statusExists: (statusKey) => keys.has(statusKey),
     labelExists: (labelId) => labelIds.has(labelId),
-    agentExists: (agentId) => input.agentIds.has(agentId),
+    agentExists: (agentId) => input.snapshot.agents.some((agent) => agent.id === agentId),
+    assigneeKind: (actorId) => assigneeKindOf(input.snapshot, actorId),
+    resolveAssignTarget: (target, assigneeActorId) =>
+      resolveRuleAssignTarget({
+        snapshot: input.snapshot,
+        target,
+        assigneeActorId,
+      }),
+    resolveNotifyTargets: (target, context) =>
+      resolveRuleNotifyTargets({
+        snapshot: input.snapshot,
+        target,
+        context,
+      }),
+    authorActorId: (rule) => ruleAuthorActorId(input.snapshot, rule),
   };
 }
 
-function collectRuleRefs(board: IssueBoardRecord): {
-  labelIds: Set<string>;
-  agentIds: Set<string>;
-} {
+function collectRuleLabelIds(board: IssueBoardRecord): Set<string> {
   const labelIds = new Set<string>();
-  const agentIds = new Set<string>();
   for (const rule of board.rules) {
     collectConditionRefs(rule.conditions, labelIds);
-    collectActionRefs(rule.actions, labelIds, agentIds);
+    collectActionRefs(rule.actions, labelIds);
   }
-  return { labelIds, agentIds };
+  return labelIds;
 }
 
 function collectConditionRefs(conditions: RuleCondition[], labelIds: Set<string>): void {
@@ -46,15 +63,8 @@ function collectConditionRefs(conditions: RuleCondition[], labelIds: Set<string>
   }
 }
 
-function collectActionRefs(
-  actions: RuleAction[],
-  labelIds: Set<string>,
-  agentIds: Set<string>,
-): void {
+function collectActionRefs(actions: RuleAction[], labelIds: Set<string>): void {
   for (const action of actions) {
-    if (action.type === 'assign_agent' || action.type === 'wake_agent') {
-      agentIds.add(action.agentId);
-    }
     if (action.type === 'add_label' || action.type === 'remove_label') {
       labelIds.add(action.labelId);
     }
@@ -78,6 +88,7 @@ async function knownLabelIds(
 export function toEngineIssue(issue: IssueRecord, hasOpenBlockers: boolean): EngineIssue {
   return {
     statusKey: issue.statusKey,
+    assigneeActorId: issue.assigneeActorId,
     labels: issue.labels,
     priority: issue.priority,
     type: issue.type,
@@ -141,27 +152,9 @@ export function issueStatusChangeKind(
   return 'status';
 }
 
-export function resolveAssignee(
-  explicit: string | null | undefined,
-  firedAgentId: string | null,
-  unassign: boolean,
-  current: string | null,
-): string | null {
-  if (explicit !== undefined) {
-    return explicit;
-  }
-  if (firedAgentId !== null) {
-    return firedAgentId;
-  }
-  if (unassign) {
-    return null;
-  }
-  return current;
-}
-
 export function ruleTraceOf(resolved: ResolvedFire): RuleTrace {
   return {
-    ruleId: resolved.ruleId,
+    ruleId: resolved.assignment?.ruleId ?? null,
     matchedRuleIds: resolved.matchedRuleIds,
     skippedRules: resolved.skippedRules,
   };
@@ -187,4 +180,37 @@ export function warnResolvedOutcome(
     { orgId, boardId, reason: resolved.stop.reason, statusKey: resolved.stop.statusKey },
     'board rule cascade stopped',
   );
+}
+
+export function ruleAssigningActor(
+  board: IssueBoardRecord,
+  issue: IssueRecord,
+  refs: EngineRefs,
+): {
+  ruleId: string | null;
+  executionProfileId: string | null;
+  ownerUserId: string | null;
+  createdByActorId: string | null;
+} {
+  const event = { type: 'status_entered', statusKey: issue.statusKey } as const;
+  for (const rule of board.rules) {
+    if (!rule.enabled || !triggerMatches(rule.trigger, event)) {
+      continue;
+    }
+    for (const action of rule.actions) {
+      if (action.type !== 'assign') {
+        continue;
+      }
+      const resolved = refs.resolveAssignTarget(action.target, issue.assigneeActorId);
+      if (resolved.actor?.id === issue.assigneeActorId) {
+        return {
+          ruleId: rule.id,
+          executionProfileId: action.executionProfileId ?? null,
+          ownerUserId: rule.createdByUserId,
+          createdByActorId: refs.authorActorId(rule),
+        };
+      }
+    }
+  }
+  return { ruleId: null, executionProfileId: null, ownerUserId: null, createdByActorId: null };
 }

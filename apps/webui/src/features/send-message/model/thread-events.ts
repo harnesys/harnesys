@@ -14,6 +14,10 @@ export function dispatchThreadEvents(frame: EventsWatchThreadEventsFrame): void 
   if (!threadId) {
     return;
   }
+  const thread = useThreadStore.getState().byId(threadId);
+  if (!thread || (thread.orgId !== undefined && thread.orgId !== frame.orgId)) {
+    return;
+  }
   for (const event of frame.events ?? []) {
     try {
       applyEvent(threadId, event, frame.orgId);

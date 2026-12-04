@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@harnesys/brix';
 import type { OrgNodeIdentity, TaskEnvelope } from '@harnesys/contracts';
 import type { SessionEvent } from 'harnesys';
+import { InboxToolPort } from 'harnesys';
 import { OrgExecutionReplicaPort } from '../../domain/fleet/org-execution-replica.port.ts';
 import { KnowledgeSearchPort } from '../../domain/knowledge/knowledge-search.port.ts';
 import { KnowledgeStorePort } from '../../domain/knowledge/knowledge-store.port.ts';
@@ -14,6 +15,7 @@ import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { OrgDirectoryPort } from '../runtime/packs/org-directory.port.ts';
 import {
   isPlacementExpired,
   PlacedRunSessions,
@@ -74,6 +76,8 @@ export class WorkerWorkExecutor {
     private readonly plugins: PluginRuntimePort,
     private readonly sourceSkills: SourceSkillsPort,
     private readonly modelQuotaFactory: ModelQuotaFactoryPort,
+    private readonly directory: OrgDirectoryPort,
+    private readonly inbox: InboxToolPort,
     logger: Logger,
   ) {
     this.log = logger.child('worker-work-executor');
@@ -205,6 +209,8 @@ export class WorkerWorkExecutor {
       plugins: this.plugins,
       sourceSkills: this.sourceSkills,
       orgSettings,
+      directory: this.directory,
+      inbox: this.inbox,
       issueTracker: new RelayIssueTrackerPort({
         relayUrl: identity.relayUrl,
         orgId: identity.orgId,

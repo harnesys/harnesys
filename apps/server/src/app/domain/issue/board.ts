@@ -17,6 +17,7 @@ export interface IssueBoardRecord {
   color: string;
   icon: string;
   status: IssueBoardStatus;
+  departmentId?: string | null;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -32,6 +33,7 @@ export interface IssueBoardInsert {
   color: string;
   icon: string;
   status: IssueBoardStatus;
+  departmentId?: string | null;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -45,6 +47,7 @@ export type IssueBoardPatch = Partial<{
   icon: string;
   status: IssueBoardStatus;
   archivedAt: string | null;
+  departmentId: string | null;
   updatedAt: string;
 }>;
 
@@ -58,12 +61,14 @@ export interface BoardRuleRecord {
   position: number;
   enabled: boolean;
   createdByUserId: string | null;
+  createdByActorId: string | null;
   createdAt: string;
 }
 
 export interface BoardRuleWrite extends BoardRuleInput {
   id?: string;
   createdByUserId?: string | null;
+  createdByActorId?: string | null;
 }
 
 export type { BoardRuleInput, BoardStatus, BoardStatusInput };

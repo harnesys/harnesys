@@ -29,7 +29,7 @@ export const TIMESTAMP = 1762300800000;
 const runs = schema.runsTable;
 const INSERT_CLAIM_SQL =
   'INSERT INTO event_claims (run_id, org_id, node_id, lease_until, token, done_at) VALUES (?, ?, ?, ?, ?, ?)';
-const ENSURE_THREAD_SQL = `INSERT OR IGNORE INTO threads (id, org_id, title, created_at, updated_at, last_read_at) VALUES (?, ?, ?, ?, ?, ?)`;
+const ENSURE_THREAD_SQL = `INSERT OR IGNORE INTO threads (id, org_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`;
 
 export const RUN_COLUMNS =
   'run_id org_id thread_id agent_id agent_name status interrupt_id wait_fire_at wake_key parent_run_id attempt lease_instance_id lease_expires_at lease_epoch last_seq started_by_user_id via on_node_id environment purpose created_at updated_at'.split(
@@ -42,7 +42,7 @@ export const RUN_EVENT_COLUMNS =
   );
 
 export const THREAD_COLUMNS =
-  'id org_id title kind auto_reply_agent_id policy last_thread_seq conversation_count parent_thread_id fork_at inherited_event_count metadata issue_id run_profile_id run_directory workspace_ref created_at updated_at last_read_at'.split(
+  'id org_id title kind auto_reply_agent_id policy last_thread_seq conversation_count parent_thread_id fork_at inherited_event_count metadata issue_id run_profile_id run_directory workspace_ref created_at updated_at visibility dm_key'.split(
     ' ',
   );
 
@@ -100,7 +100,6 @@ export function threadValues(id: string): InsertObject<OrgDB, 'threads'> {
     title: `Thread ${id}`,
     created_at: NOW,
     updated_at: NOW,
-    last_read_at: NOW,
   };
 }
 
@@ -148,7 +147,6 @@ export function insertThreadWithDrizzle(
       title: `Thread ${id}`,
       createdAt: NOW,
       updatedAt: NOW,
-      lastReadAt: NOW,
     })
     .run();
 }

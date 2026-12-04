@@ -186,7 +186,6 @@ function replicaInvitesTailSuite(createHarness: () => FleetHarness): void {
         workspace_ref: null,
         created_at: NOW,
         updated_at: NOW,
-        last_read_at: NOW,
       })
       .execute();
   }

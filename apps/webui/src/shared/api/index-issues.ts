@@ -1,4 +1,11 @@
 export {
+  assignIssue,
+  issueAssignmentsQuery,
+  issueAssignmentsQueryKey,
+  listIssueAssignments,
+  unassignIssue,
+} from './issue-assignments';
+export {
   addIssueComment,
   addIssueDependency,
   addIssueSourceAttachment,

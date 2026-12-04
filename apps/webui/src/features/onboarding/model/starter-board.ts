@@ -6,6 +6,7 @@ import {
   createIssueRecord,
   type IssueBoardRecord,
   listIssues,
+  orgActorsQuery,
   saveBoardRule,
 } from '@/shared/api';
 import { orgSettingsQuery, orgSettingsQueryKey, patchOrgSettings } from '@/shared/api/org-skills';
@@ -148,6 +149,11 @@ async function ensureStarterRule(
   if (!agent) {
     return false;
   }
+  const actors = (await queryClient.fetchQuery(orgActorsQuery(orgId))).items;
+  const actor = actors.find((item) => item.kind === 'agent' && item.agentId === agent.id);
+  if (!actor) {
+    return false;
+  }
   const board =
     knownBoard ??
     pickStarterBoard(await queryClient.fetchQuery(deskBoardsQuery(orgId)), storedBoardId);
@@ -156,7 +162,7 @@ async function ensureStarterRule(
     await saveBoardRule(orgId, board.id, {
       trigger: { type: 'status_entered', statusKey: STARTER_RULE_STATUS },
       conditions: [],
-      actions: [{ type: 'assign_agent', agentId: agent.id }],
+      actions: [{ type: 'assign', target: { kind: 'actor', actorId: actor.id } }],
       guards: [],
       position: STARTER_RULE_POSITION,
       enabled: true,

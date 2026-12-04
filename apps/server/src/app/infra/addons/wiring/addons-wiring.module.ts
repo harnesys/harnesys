@@ -1,5 +1,6 @@
 import { Module } from '@harnesys/brix';
 import { AutomationAdminPort } from 'harnesys';
+import { ActorUseCaseModule } from '../../../application/actors/actor.use-case.module.ts';
 import { AddonDataPort } from '../../../application/addons/addon-data.port.ts';
 import { AddonRpcPort } from '../../../application/addons/addon-rpc.port.ts';
 import { AddonsApplicationModule } from '../../../application/addons/addons-application.module.ts';
@@ -34,6 +35,7 @@ import { ManageTriggerInstanceUseCase } from '../../../application/addons/trigge
 import { RunTriggerScriptsUseCase } from '../../../application/addons/triggers/run-trigger-scripts.use-case.ts';
 import { TestTriggerScriptUseCase } from '../../../application/addons/triggers/test-trigger-script.use-case.ts';
 import { TriggerScriptProcessPort } from '../../../application/addons/triggers/trigger-script-process.port.ts';
+import { ApprovalUseCaseModule } from '../../../application/approvals/approval.use-case.module.ts';
 import { AccountsFacadePort } from '../../../application/apps/accounts-facade.port.ts';
 import { AppsUseCaseModule } from '../../../application/apps/apps.use-case.module.ts';
 import { ThreadUseCaseModule } from '../../../application/threads/thread.use-case.module.ts';
@@ -143,7 +145,6 @@ import { InstanceReplayHook } from './supervisor-hooks/instance-replay-hook.ts';
 import { ManifestPermissionProvider } from './supervisor-hooks/manifest-permission-provider.ts';
 import { AddonReasonsToLive } from './supervisor-hooks/reasons-to-live.ts';
 import { WiredSupervisorHooks } from './supervisor-hooks/wired-supervisor-hooks.ts';
-
 /**
  * Composition point of the addon platform: imports every parallel-built
  * module, binds ports to adapters, and is registered globally so addon
@@ -160,12 +161,14 @@ import { WiredSupervisorHooks } from './supervisor-hooks/wired-supervisor-hooks.
     AddonSourceModule,
     AddonAppsBridgeModule,
     AddonsApplicationModule,
+    ActorUseCaseModule,
     EventsModule,
     MachineHomeModule,
     AppsModule,
     ThreadUseCaseModule,
     SecretModule,
     AppsUseCaseModule,
+    ApprovalUseCaseModule,
     FleetHubModule,
     TriggerScriptsModule,
     EventTriggerEngineModule,

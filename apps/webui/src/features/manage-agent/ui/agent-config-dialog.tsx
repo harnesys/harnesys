@@ -172,14 +172,14 @@ export function AgentConfigDialog({
   function buildResult(values: AgentFieldsOutput): AgentConfigResult {
     const draft = toAgentDraft(values);
     const sanitized = sanitizeForModel(draft.modelId, draft.effort, draft.generation, providers);
-    const includeGraph = graphTouchedRef.current || rootAgent?.id === '';
-    const graph = includeGraph ? graphDocRef.current : undefined;
+    const graph = graphTouchedRef.current || rootAgent?.id === '' ? graphDocRef.current : undefined;
     return {
       fields: {
         ...draft,
         ...sanitized,
         sharedSourceIds: sharedSourceIdsRef.current,
         sourceLevels: sourceLevelsRef.current,
+        tools: capabilitiesRef.current.tools,
         ...(graph !== undefined ? { graph } : {}),
       },
       capabilities: capabilitiesRef.current,

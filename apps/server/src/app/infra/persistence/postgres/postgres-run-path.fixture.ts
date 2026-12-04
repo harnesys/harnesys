@@ -122,7 +122,6 @@ export async function insertThread(
     runDirectory: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    lastReadAt: new Date().toISOString(),
   });
 }
 
@@ -136,7 +135,8 @@ export async function cleanupOrgs(session: OrgSession, orgIds: readonly string[]
   await db.deleteFrom('thread_log_deletions').where('org_id', 'in', orgIds).execute();
   await db.deleteFrom('run_events').where('org_id', 'in', orgIds).execute();
   await db.deleteFrom('runs').where('org_id', 'in', orgIds).execute();
-  await db.deleteFrom('thread_agents').where('org_id', 'in', orgIds).execute();
+  await db.deleteFrom('thread_members').where('org_id', 'in', orgIds).execute();
+  await db.deleteFrom('thread_read_states').where('org_id', 'in', orgIds).execute();
   await db.deleteFrom('attachments').where('org_id', 'in', orgIds).execute();
   await db.deleteFrom('thread_plans').where('org_id', 'in', orgIds).execute();
   await db.deleteFrom('thread_participants').where('org_id', 'in', orgIds).execute();

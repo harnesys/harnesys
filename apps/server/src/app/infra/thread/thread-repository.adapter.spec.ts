@@ -104,16 +104,15 @@ describe('ThreadRepositoryAdapter', () => {
     expect(workspace.workspaceRef).toEqual(workspaceRef);
     expect(workspace.runDirectory).toBe('/work/folder');
 
-    const lastReadAt = '2026-02-01T00:00:00.000Z';
-    expect((await patch({ lastReadAt })).lastReadAt).toBe(lastReadAt);
+    expect((await patch({ visibility: 'members' })).visibility).toBe('members');
     expect(await repo.findById(ORG_1, 'thread-patch')).toMatchObject({
       title: 'renamed',
       kind: 'group',
+      visibility: 'members',
       autoReplyAgentId: AGENT_A,
       issueId: ISSUE_ID,
       runProfileId: 'profile-1',
       runDirectory: '/work/folder',
-      lastReadAt,
     });
   });
 
@@ -161,23 +160,12 @@ describe('ThreadRepositoryAdapter', () => {
     );
   });
 
-  test('markRead keeps the later timestamp; touch and delete ignore missing rows', async () => {
+  test('touch and delete ignore missing rows', async () => {
     const repo = h.adapter;
     const created = await repo.insert(
       h.baseThread('thread-read', {
         updatedAt: '2026-01-02T00:00:00.000Z',
-        lastReadAt: '2026-01-02T00:00:00.000Z',
       }),
-    );
-
-    expect((await repo.markRead(ORG_1, 'thread-read', '2025-01-01T00:00:00.000Z')).lastReadAt).toBe(
-      '2026-01-02T00:00:00.000Z',
-    );
-    expect((await repo.markRead(ORG_1, 'thread-read', '2027-01-01T00:00:00.000Z')).lastReadAt).toBe(
-      '2027-01-01T00:00:00.000Z',
-    );
-    await expect(repo.markRead(ORG_1, 'missing', '2027-01-01T00:00:00.000Z')).rejects.toThrow(
-      ThreadNotFoundException,
     );
 
     await repo.touch(ORG_1, 'thread-read');
@@ -193,7 +181,7 @@ describe('ThreadRepositoryAdapter', () => {
     const cascaded = [
       'runs',
       'run_events',
-      'thread_agents',
+      'thread_members',
       'attachments',
       'thread_message_queue',
       'thread_log_deletions',
@@ -263,6 +251,50 @@ describe('ThreadRepositoryAdapter', () => {
     expect(threadIds.has('thread-child-only')).toBe(true);
     expect(threadIds.has('thread-terminal')).toBe(true);
     expect(threadIds.has('thread-wrong')).toBe(false);
+  });
+
+  test('finds a direct thread by dm key and keeps the key unique per org', async () => {
+    const repo = h.adapter;
+    const first = await repo.insert(
+      h.baseThread('thread-dm', {
+        kind: 'direct',
+        visibility: 'members',
+        dmKey: 'actor-a:actor-b',
+      }),
+    );
+    expect(first.dmKey).toBe('actor-a:actor-b');
+    expect((await repo.findByDmKey(ORG_1, 'actor-a:actor-b'))?.id).toBe('thread-dm');
+    await expect(
+      repo.insert(
+        h.baseThread('thread-dm-copy', {
+          kind: 'direct',
+          visibility: 'members',
+          dmKey: 'actor-a:actor-b',
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  test('multiple chats with one agent coexist and the latest one is reusable', async () => {
+    h.seedAgent(AGENT_A, 'alpha');
+    h.seedUserActor('user-1', 'Ada');
+    const repo = h.adapter;
+    for (const [id, updatedAt] of [
+      ['chat-old', '2026-01-02T00:00:00.000Z'],
+      ['chat-new', '2026-01-03T00:00:00.000Z'],
+    ] as const) {
+      await repo.insert(
+        h.baseThread(id, {
+          kind: 'chat',
+          visibility: 'members',
+          updatedAt,
+        }),
+      );
+      h.seedMember(id, `actor-${AGENT_A}`, 'member');
+      h.seedMember(id, 'user-1', 'owner');
+    }
+    expect((await repo.findLatestChatWithAgent(ORG_1, 'user-1', AGENT_A))?.id).toBe('chat-new');
+    expect((await repo.listByOrg(ORG_1)).filter((row) => row.kind === 'chat')).toHaveLength(2);
   });
 
   test('findByIssueAndAgent joins membership without filtering thread kind', async () => {

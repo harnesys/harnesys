@@ -11,6 +11,8 @@ import {
   updateAgent,
   updateAgentCapabilities,
 } from '@/features/manage-agent';
+import { orgActorsQueryKey } from '@/shared/api/actors';
+import { orgDepartmentsQueryKey } from '@/shared/api/departments';
 import { orgAgentCapabilitiesQueryKey } from '@/shared/api/org-capabilities';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { toast } from '@/shared/ui/toast';
@@ -51,7 +53,7 @@ export function AgentsSection({
     if (!thread) {
       return;
     }
-    const memberIds = new Set(thread.members.map((member) => member.id));
+    const memberIds = new Set(thread.members.map((member) => member.actor.id));
     for (const owner of roots) {
       if (memberIds.has(owner.id)) {
         useAgentsDisplayStore.getState().expand(owner.id);
@@ -93,6 +95,8 @@ export function AgentsSection({
         await queryClient.invalidateQueries({
           queryKey: orgAgentCapabilitiesQueryKey(item.orgId, item.id),
         });
+        await queryClient.invalidateQueries({ queryKey: orgActorsQueryKey(item.orgId) });
+        await queryClient.invalidateQueries({ queryKey: orgDepartmentsQueryKey(item.orgId) });
       } catch (error) {
         toast.add({
           title: error instanceof Error ? error.message : 'Could not save agent',

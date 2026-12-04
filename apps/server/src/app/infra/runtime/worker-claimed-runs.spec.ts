@@ -50,7 +50,6 @@ describe('worker claimed runs', () => {
         kind: 'chat',
         createdAt: STALE_ISO,
         updatedAt: STALE_ISO,
-        lastReadAt: STALE_ISO,
       })
       .run();
     session.db

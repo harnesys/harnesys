@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   CreateIssueLabelBody,
   CreateIssueLabelResponse,
@@ -10,7 +20,10 @@ import { CreateIssueLabelUseCase } from '../../application/issues/create-issue-l
 import { DeleteIssueLabelUseCase } from '../../application/issues/delete-issue-label.use-case.ts';
 import { ListIssueLabelsUseCase } from '../../application/issues/list-issue-labels.use-case.ts';
 import { UpdateIssueLabelUseCase } from '../../application/issues/update-issue-label.use-case.ts';
+import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/labels')
 export class LabelsController {
   constructor(
@@ -25,6 +38,7 @@ export class LabelsController {
     return this.listLabels.execute(orgId);
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post()
   @HttpCode(201)
   create(
@@ -34,6 +48,7 @@ export class LabelsController {
     return this.createLabel.execute({ orgId, body });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch(':labelId')
   update(
     @Param('orgId') orgId: string,
@@ -43,6 +58,7 @@ export class LabelsController {
     return this.updateLabel.execute({ orgId, labelId, body });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete(':labelId')
   @HttpCode(204)
   async delete(@Param('orgId') orgId: string, @Param('labelId') labelId: string): Promise<void> {

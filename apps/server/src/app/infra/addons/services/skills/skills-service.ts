@@ -3,14 +3,17 @@ import type { EffectiveSkill, ListEffectiveSkillsResponse, OrgSkill } from '@har
 import { AddonError } from '@harnesys/sdk';
 import { GetEffectiveSkillsUseCase } from '../../../../application/skills/get-effective-skills.use-case.ts';
 import { ListOrgSkillsUseCase } from '../../../../application/skills/list-org-skills.use-case.ts';
+import { loadThreadRoster } from '../../../../application/threads/thread-roster.helpers.ts';
+import { ActorDirectoryPort } from '../../../../domain/actor/actor-directory.port.ts';
 import type {
   HostCallContext,
   HostMethodSpec,
   HostServiceModule,
 } from '../../../../domain/addons/host-service.ts';
 import { AgentNotFoundException } from '../../../../domain/agent/agent.error.ts';
-import { ThreadAgentRepositoryPort } from '../../../../domain/thread/thread-agent-repository.port.ts';
+import { ThreadMemberRepositoryPort } from '../../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../../domain/thread/thread-repository.port.ts';
+import { agentMembersOf } from '../../../../domain/thread/thread-roster.ts';
 import { serviceMethod } from '../method.ts';
 
 const SKILLS_LIMITS = { timeoutMs: 10000 };
@@ -29,7 +32,8 @@ export class SkillsHostService implements HostServiceModule {
 
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly threadAgents: ThreadAgentRepositoryPort,
+    private readonly threadMembers: ThreadMemberRepositoryPort,
+    private readonly actors: ActorDirectoryPort,
     private readonly effectiveSkills: GetEffectiveSkillsUseCase,
     private readonly orgSkills: ListOrgSkillsUseCase,
   ) {
@@ -50,9 +54,16 @@ export class SkillsHostService implements HostServiceModule {
     if (!thread) {
       throw new AddonError('not_found', { detail: `thread ${params.threadId} not found` });
     }
-    const agentId = (await this.threadAgents.listByThread(ctx.orgId, params.threadId))[0]?.agentId;
+    const roster = await loadThreadRoster(
+      { members: this.threadMembers, actors: this.actors },
+      ctx.orgId,
+      params.threadId,
+    );
+    const agentId = agentMembersOf(roster)[0]?.agentId;
     if (!agentId) {
-      return { skills: [] };
+      throw new AddonError('not_found', {
+        detail: `thread ${params.threadId} has no agent member; add an agent in thread settings first`,
+      });
     }
     let effective: ListEffectiveSkillsResponse;
     try {

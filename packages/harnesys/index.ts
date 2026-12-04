@@ -33,6 +33,7 @@ export {
   resolveAgentIdentity,
 } from './src/application/agent-identity.ts';
 export { attachmentToolResultOf } from './src/application/attachment-result.ts';
+export { overrideOf } from './src/application/capability-explain.ts';
 export type {
   CapabilitySet,
   CapabilitySource,
@@ -207,11 +208,18 @@ export { composeSkillRegistries } from './src/application/skills/compose-skill-r
 export { createLoadSkillTool } from './src/application/skills/create-load-skill-tool.ts';
 export { parseSkillFile } from './src/application/skills/parse-skill-file.ts';
 export { filterSkills, formatSkillsCatalog } from './src/application/skills/skills-catalog.ts';
+export type {
+  CapabilityBoundaries,
+  SkillAvailability,
+  ToolAvailability,
+} from './src/application/tool-availability.ts';
 export {
-  CC_TOOL_ALIASES,
-  PLANNED_CC_TOOLS,
-  resolveToolAlias,
-} from './src/application/tool-aliases.ts';
+  isToolAllowed,
+  isToolAllowlistExempt,
+  packAvailabilityReason,
+  toolAllowlistOf,
+  unavailableToolText,
+} from './src/application/tool-availability.ts';
 export type {
   ToolMessage,
   UnansweredToolCall,
@@ -402,7 +410,9 @@ export type {
   CapabilityScope,
   Pack,
   PackAssignment,
+  PackAvailability,
   PackConfig,
+  PackConfigIssue,
   PackCtx,
   PackMeta,
   PackOverride,
@@ -469,6 +479,13 @@ export { parseSignalKey, type SignalKey } from './src/domain/signal-key.ts';
 export type { SkillDocument, SkillSummary } from './src/domain/skill.ts';
 export type { CommitKind, Cursor, CursorPhase, Event, Snapshot } from './src/domain/snapshot.ts';
 export { RUNTIME_VERSION } from './src/domain/snapshot.ts';
+export {
+  CC_TOOL_ALIASES,
+  canonicalToolNames,
+  mcpToolPrefix,
+  PLANNED_CC_TOOLS,
+  resolveToolAlias,
+} from './src/domain/tool-name.ts';
 export type { ResolvedToolOutputSettings } from './src/domain/tool-output.ts';
 export {
   DEFAULT_TOOL_OUTPUT_HEAD_CHARS,
@@ -489,6 +506,8 @@ export type {
 } from './src/packs/dashboards/port.ts';
 export type { DecisionCapabilityPorts } from './src/packs/decision/index.ts';
 export { decisionCapability } from './src/packs/decision/index.ts';
+export type { DirectoryCapabilityPorts } from './src/packs/directory/index.ts';
+export { directoryCapability } from './src/packs/directory/index.ts';
 export { imageCapability } from './src/packs/image/index.ts';
 export type { IssuesCapabilityPorts } from './src/packs/issues/index.ts';
 export { issuesCapability } from './src/packs/issues/index.ts';
@@ -524,6 +543,8 @@ export {
 export { formatFactLine, relevanceScore } from './src/packs/memory/relevance.ts';
 export type { SemanticMemoryPorts } from './src/packs/memory/semantic.ts';
 export { semanticMemoryCapability } from './src/packs/memory/semantic.ts';
+export type { OrgAdminCapabilityPorts } from './src/packs/org-admin/index.ts';
+export { orgAdminCapability } from './src/packs/org-admin/index.ts';
 export type { PlanCapabilityPorts } from './src/packs/plan/index.ts';
 export { planCapability } from './src/packs/plan/index.ts';
 export {
@@ -614,6 +635,7 @@ export type {
   AgentCatalogPatch,
   AgentCatalogSummary,
   AgentsCatalogPort,
+  PackDisabledToolInfo,
   PackInventoryGroup,
   PackToolInfo,
 } from './src/ports/agents-catalog.ts';
@@ -635,6 +657,12 @@ export type {
 } from './src/ports/create-runtime.ts';
 export type { DecisionEvaluationRequest } from './src/ports/decision-evaluation.ts';
 export { DecisionEvaluationPort } from './src/ports/decision-evaluation.ts';
+export type {
+  DelegatedAccess,
+  DelegatedAccessRequest,
+  DelegatedAccessResolver,
+  DelegatedSourceLevel,
+} from './src/ports/delegated-access.ts';
 export type { FileRuleInput } from './src/ports/file-access.ts';
 export {
   type FileAccessPolicy,
@@ -726,9 +754,21 @@ export type {
 } from './src/ports/image-generation.ts';
 export { ImageGenerationPort } from './src/ports/image-generation.ts';
 export type {
+  InboxToolAcknowledgeResult,
+  InboxToolItem,
+  InboxToolListInput,
+  InboxToolListResult,
+  InboxToolSummary,
+} from './src/ports/inbox.ts';
+export { InboxToolPort } from './src/ports/inbox.ts';
+export type {
+  AssigneeKind,
+  AssignmentTarget,
   BoardRuleInput,
   BoardRuleRecord,
   BoardStatus,
+  IssueAssigneeRef,
+  IssueAssignInput,
   IssueAttachmentRecord,
   IssueBoardCreateInput,
   IssueBoardRecord,
@@ -738,6 +778,11 @@ export type {
   IssueDependencyRecord,
   IssueDependencyType,
   IssueDetail,
+  IssueDispatchState,
+  IssueEscalationFireInput,
+  IssueEscalationFireResult,
+  IssueEscalationNoPendingStep,
+  IssueEscalationPreviewInput,
   IssueFireSuppression,
   IssueLabelCreateInput,
   IssueLabelRecord,
@@ -844,6 +889,46 @@ export {
   SPEECH_RESPONSE_FORMATS,
   SUPPORTED_MODEL_KINDS,
 } from './src/ports/models.ts';
+export type {
+  OrgActorPrimaryUnitInput,
+  OrgActorPrimaryUnitResult,
+  OrgAdminPort,
+  OrgAgentOwnerInput,
+  OrgAgentOwnerResult,
+  OrgBoardUnitInput,
+  OrgEscalationPolicyDeleteInput,
+  OrgMemberAccountRole,
+  OrgMemberRemoveInput,
+  OrgMemberRole,
+  OrgMemberRow,
+  OrgMemberUpdateInput,
+  OrgMemberUpdateResult,
+  OrgUnitChainInput,
+  OrgUnitDeleteInput,
+  OrgUnitMemberAddInput,
+  OrgUnitMemberRemoveInput,
+  OrgUnitMemberUpdateInput,
+  OrgUnitUpdateInput,
+} from './src/ports/org-admin.ts';
+export type {
+  DirectoryActorRef,
+  DirectoryActorRow,
+  DirectoryChart,
+  DirectoryChartActor,
+  DirectoryChartNode,
+  DirectoryChartQuery,
+  DirectoryListing,
+  DirectoryListQuery,
+  DirectoryOwnerHealth,
+  DirectoryPort,
+  DirectoryTeamCard,
+  DirectoryTeamMember,
+  DirectoryTeamUnit,
+  DirectoryUnitDetail,
+  DirectoryUnitMember,
+  DirectoryUnitMembership,
+  DirectoryUnitRow,
+} from './src/ports/org-directory.ts';
 export type { PathsConfig } from './src/ports/paths.ts';
 export { PermissionGrantsPort } from './src/ports/permission-grants-port.ts';
 export type { PermissionGate, PermissionMap } from './src/ports/permissions.ts';
@@ -916,6 +1001,8 @@ export type {
   SourcesUiVisibility,
   SourcesUpdateInput,
 } from './src/ports/sources.ts';
+export type { TeamBootstrapRunClaim } from './src/ports/team-bootstrap-run.ts';
+export { TeamBootstrapRunPort } from './src/ports/team-bootstrap-run.ts';
 export type {
   ThreadAttachmentPutInput,
   ThreadAttachmentRecord,

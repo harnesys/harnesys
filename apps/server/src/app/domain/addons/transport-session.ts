@@ -1,3 +1,5 @@
+import type { TransportSender } from '@harnesys/sdk';
+
 export type TransportSessionStatus = 'streaming' | 'parked' | 'closed';
 
 export interface TransportSessionRow {
@@ -33,4 +35,5 @@ export interface TransportAskReply {
   provider: string;
   channel: string;
   text: string;
+  from?: TransportSender;
 }

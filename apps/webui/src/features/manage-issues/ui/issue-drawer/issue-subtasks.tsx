@@ -3,6 +3,7 @@ import type { IssueRecord, IssueType } from '@harnesys/studio-shared';
 import { ISSUE_TYPES } from '@harnesys/studio-shared';
 import { CheckSquareIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
+import { ActorAvatar } from '@/entities/actor';
 import { useIssueBoardStore } from '@/entities/issue';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
@@ -82,6 +83,17 @@ export function IssueSubtasks({
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
+                {sub.assignee ? (
+                  <span
+                    className="flex min-w-0 items-center gap-1"
+                    title={`Assignee: ${sub.assignee.displayName}`}
+                  >
+                    <ActorAvatar actor={sub.assignee} size="xs" />
+                    <span className="max-w-24 truncate text-[10px] text-muted-foreground">
+                      {sub.assignee.displayName}
+                    </span>
+                  </span>
+                ) : null}
                 <span
                   className="size-1.5 rounded-full"
                   style={{
@@ -127,7 +139,6 @@ function SubtaskCreateForm({
       priority,
       type,
       labels: [],
-      assigneeAgentId: '',
       dueDate: null,
       sourceId: parent.sourceId ?? '',
       branch: null,

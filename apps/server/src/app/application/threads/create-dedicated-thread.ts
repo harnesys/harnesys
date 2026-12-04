@@ -1,11 +1,13 @@
 import type { ThreadKind } from '@harnesys/contracts';
-import { ThreadAgentRepositoryPort } from '../../domain/thread/thread-agent-repository.port.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { insertAgentThread } from './thread.helpers.ts';
 
 export interface DedicatedThreadDeps {
   threads: ThreadRepositoryPort;
-  threadAgents: ThreadAgentRepositoryPort;
+  members: ThreadMemberRepositoryPort;
+  actors: ActorDirectoryPort;
 }
 
 export interface DedicatedThreadInput {
@@ -32,7 +34,6 @@ export function insertDedicatedThread(deps: DedicatedThreadDeps, input: Dedicate
       runDirectory: null,
       createdAt: now,
       updatedAt: now,
-      lastReadAt: now,
     },
     input.agentId,
   );

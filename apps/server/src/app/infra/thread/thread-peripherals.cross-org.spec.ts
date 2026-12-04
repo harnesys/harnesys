@@ -6,20 +6,21 @@ import { join } from 'node:path';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { openOrgSqlite, teardownOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import {
+  actorsTable,
   agentsTable,
   attachmentsTable,
   runEventsTable,
   runSnapshotsTable,
   runsTable,
-  threadAgentsTable,
+  threadMembersTable,
   threadParticipantsTable,
   threadPlansTable,
   threadsTable,
 } from '../org-sqlite/schema/index.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { AttachmentRepositoryAdapter } from './attachment-repository.adapter.ts';
-import { ThreadAgentRepositoryAdapter } from './thread-agent-repository.adapter.ts';
 import { ThreadExportReaderAdapter } from './thread-export-reader.adapter.ts';
+import { ThreadMemberRepositoryAdapter } from './thread-member-repository.adapter.ts';
 import { ThreadParticipantRepositoryAdapter } from './thread-participant-repository.adapter.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
 
@@ -27,6 +28,8 @@ const ORG_A = 'org-a';
 const ORG_B = 'org-b';
 const AGENT_A = 'agent-a';
 const AGENT_B = 'agent-b';
+const ACTOR_A = 'actor-a';
+const ACTOR_B = 'actor-b';
 const THREAD_A = 'thread-a';
 const THREAD_B = 'thread-b';
 const RUN_A = 'run-a';
@@ -37,6 +40,7 @@ function sharedLayoutAt(home: string): HostFsLayoutPort {
   const dir = join(home, 'shared');
   return {
     orgDbPath: (_orgId: string) => join(dir, 'org.db'),
+    identityDbPath: () => join(home, 'identity.db'),
     ensureOrgDir: (_orgId: string) => {
       mkdirSync(dir, { recursive: true });
     },
@@ -70,18 +74,62 @@ function seedPeripherals(layout: HostFsLayoutPort): void {
       },
     ])
     .run();
+
   database
-    .insert(threadsTable)
+    .insert(actorsTable)
     .values([
-      { id: THREAD_A, orgId: ORG_A, title: THREAD_A, createdAt: AT, updatedAt: AT, lastReadAt: AT },
-      { id: THREAD_B, orgId: ORG_B, title: THREAD_B, createdAt: AT, updatedAt: AT, lastReadAt: AT },
+      {
+        id: ACTOR_A,
+        orgId: ORG_A,
+        kind: 'agent',
+        refId: AGENT_A,
+        displayName: 'alpha',
+        status: 'active',
+        listed: false,
+        createdAt: AT,
+        updatedAt: AT,
+      },
+      {
+        id: ACTOR_B,
+        orgId: ORG_B,
+        kind: 'agent',
+        refId: AGENT_B,
+        displayName: 'beta',
+        status: 'active',
+        listed: false,
+        createdAt: AT,
+        updatedAt: AT,
+      },
     ])
     .run();
   database
-    .insert(threadAgentsTable)
+    .insert(threadsTable)
     .values([
-      { orgId: ORG_A, threadId: THREAD_A, agentId: AGENT_A, createdAt: AT },
-      { orgId: ORG_B, threadId: THREAD_B, agentId: AGENT_B, createdAt: AT },
+      {
+        id: THREAD_A,
+        orgId: ORG_A,
+        title: THREAD_A,
+        visibility: 'org',
+        dmKey: null,
+        createdAt: AT,
+        updatedAt: AT,
+      },
+      {
+        id: THREAD_B,
+        orgId: ORG_B,
+        title: THREAD_B,
+        visibility: 'org',
+        dmKey: null,
+        createdAt: AT,
+        updatedAt: AT,
+      },
+    ])
+    .run();
+  database
+    .insert(threadMembersTable)
+    .values([
+      { orgId: ORG_A, threadId: THREAD_A, actorId: ACTOR_A, role: 'member', joinedAt: AT },
+      { orgId: ORG_B, threadId: THREAD_B, actorId: ACTOR_B, role: 'member', joinedAt: AT },
     ])
     .run();
   database
@@ -233,15 +281,16 @@ describe('thread peripherals org scope', () => {
   });
 
   test('every repository read and write stays inside its org', async () => {
-    const members = new ThreadAgentRepositoryAdapter(provider);
-    expect((await members.listByThread(ORG_A, THREAD_A)).map((row) => row.agentId)).toEqual([
-      AGENT_A,
+    const members = new ThreadMemberRepositoryAdapter(provider);
+    expect((await members.listByThread(ORG_A, THREAD_A)).map((row) => row.actorId)).toEqual([
+      ACTOR_A,
     ]);
     expect(await members.listByThread(ORG_A, THREAD_B)).toEqual([]);
     expect(
       (await members.listByThreads(ORG_A, [THREAD_A, THREAD_B])).map((row) => row.threadId),
     ).toEqual([THREAD_A]);
-    expect(await members.listThreadIdsByAgent(ORG_A, AGENT_B)).toEqual([]);
+    expect(await members.listThreadIdsByActor(ORG_A, ACTOR_B)).toEqual([]);
+    expect(await members.listThreadIdsByActor(ORG_A, ACTOR_A)).toEqual([THREAD_A]);
 
     const participants = new ThreadParticipantRepositoryAdapter(provider);
     expect((await participants.listByThread(ORG_A, THREAD_A)).map((row) => row.id)).toEqual([
@@ -289,10 +338,10 @@ describe('thread peripherals org scope', () => {
 
     await threads.delete(ORG_A, THREAD_A);
 
-    expect(countOf(sqlite, 'thread_agents', ORG_A, THREAD_A)).toBe(0);
+    expect(countOf(sqlite, 'thread_members', ORG_A, THREAD_A)).toBe(0);
     expect(countOf(sqlite, 'attachments', ORG_A, THREAD_A)).toBe(0);
     expect(countOf(sqlite, 'thread_plans', ORG_A, THREAD_A)).toBe(1);
-    expect(countOf(sqlite, 'thread_agents', ORG_B, THREAD_B)).toBe(1);
+    expect(countOf(sqlite, 'thread_members', ORG_B, THREAD_B)).toBe(1);
     expect(countOf(sqlite, 'attachments', ORG_B, THREAD_B)).toBe(1);
     expect(countOf(sqlite, 'thread_plans', ORG_B, THREAD_B)).toBe(1);
   });

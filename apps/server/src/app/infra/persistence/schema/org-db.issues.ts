@@ -7,6 +7,7 @@ export interface IssueBoardsTable {
   icon: string;
   status: string;
   archived_at: string | null;
+  department_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -36,6 +37,7 @@ export interface BoardRulesTable {
   position: number;
   enabled: number;
   created_by_user_id: string | null;
+  created_by_actor_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -49,7 +51,10 @@ export interface IssuesTable {
   status_key: string;
   priority: number;
   type: string;
-  assignee_agent_id: string | null;
+  assignee_actor_id: string | null;
+  assigned_by_actor_id: string | null;
+  assigned_at: string | null;
+  created_by_actor_id: string | null;
   labels: string;
   parent_issue_id: string | null;
   due_date: string | null;
@@ -65,6 +70,20 @@ export interface IssuesTable {
   archived_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface IssueAssignmentsTable {
+  id: string;
+  org_id: string;
+  issue_id: string;
+  from_actor_id: string | null;
+  to_actor_id: string | null;
+  by_actor_id: string | null;
+  reason: string;
+  rule_id: string | null;
+  escalation_event_id: string | null;
+  note: string | null;
+  created_at: string;
 }
 
 export interface IssueLabelsTable {
@@ -84,6 +103,7 @@ export interface IssueCommentsTable {
   author_agent_id: string | null;
   body: string;
   created_at: string;
+  author_actor_id: string | null;
 }
 
 export interface IssueDependenciesTable {

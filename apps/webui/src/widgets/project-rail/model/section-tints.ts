@@ -2,6 +2,7 @@ import type { SidebarSectionId } from '@/widgets/project-sidebar';
 
 export const SECTION_TINTS: Record<SidebarSectionId, string> = {
   inbox: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+  direct: 'bg-teal-500/15 text-teal-600 dark:text-teal-400',
   agents: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
   channels: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400',
   issues: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',

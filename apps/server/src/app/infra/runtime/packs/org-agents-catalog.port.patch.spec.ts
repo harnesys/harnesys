@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { AgentCatalogPatch, CapabilityScope } from 'harnesys';
+import { MemoryActorStore } from '../../../application/actors/actor-directory.fixture.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
+import type { OrgAgentsCatalogLocalWrites } from './org-agents-catalog.port.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 
 const NOW = '2026-01-01T00:00:00.000Z';
@@ -19,6 +21,7 @@ function agentRecord(parts: Partial<AgentRecord> = {}): AgentRecord {
     level: 'top',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     sharedSourceIds: [],
@@ -75,6 +78,18 @@ function scope(): CapabilityScope {
   return { orgId: 'org-1', agentId: 'caller-1', sourceIds: [], threadId: 'thread-1' };
 }
 
+function writes(): OrgAgentsCatalogLocalWrites {
+  return {
+    kind: 'local',
+    createAgent: () => Promise.reject(new Error('not used')),
+    deleteAgent: () => Promise.reject(new Error('not used')),
+    actors: new MemoryActorStore(),
+    transactions: {
+      runInTransaction: async (_orgId: string, work: () => Promise<unknown>) => await work(),
+    } as never,
+  };
+}
+
 describe('OrgAgentsCatalogPort.patch', () => {
   test('any agent can patch a top-level agent: model resolved, config merged, graph preserved', async () => {
     const updated: AgentRecord[] = [];
@@ -85,7 +100,7 @@ describe('OrgAgentsCatalogPort.patch', () => {
       agents: reg,
       providers: providers(),
       models: models(),
-      createAgent: () => Promise.reject(new Error('not used')),
+      writes: writes(),
     });
     const patch: AgentCatalogPatch = {
       instructions: 'step 3: pass sourceId',
@@ -111,7 +126,7 @@ describe('OrgAgentsCatalogPort.patch', () => {
       agents: reg,
       providers: providers(),
       models: models(),
-      createAgent: () => Promise.reject(new Error('not used')),
+      writes: writes(),
     });
     await port.patch(scope(), 'child-1', { parentId: null });
     expect(updated[0]?.level).toBe('top');
@@ -126,7 +141,7 @@ describe('OrgAgentsCatalogPort.patch', () => {
       agents: reg,
       providers: providers(),
       models: models(),
-      createAgent: () => Promise.reject(new Error('not used')),
+      writes: writes(),
     });
     await expect(port.patch(scope(), 'agent-top', { name: 'Taken' })).rejects.toThrow(
       'agent name taken in org',
@@ -148,7 +163,7 @@ describe('OrgAgentsCatalogPort.patch', () => {
       agents: reg,
       providers: providers(),
       models: models(),
-      createAgent: () => Promise.reject(new Error('not used')),
+      writes: writes(),
     });
     await port.patch(scope(), 'agent-top', {
       permissions: { 'fs.write': 'allow', agents: 'ask' },
@@ -169,7 +184,7 @@ describe('OrgAgentsCatalogPort.patch', () => {
       agents: reg,
       providers: providers(),
       models: models(),
-      createAgent: () => Promise.reject(new Error('not used')),
+      writes: writes(),
     });
     await expect(
       port.patch(scope(), 'agent-top', {

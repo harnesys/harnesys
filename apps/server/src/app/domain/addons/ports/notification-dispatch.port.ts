@@ -5,6 +5,8 @@ export interface NotificationDispatchInput {
   instanceId: string;
   channel: string;
   recipient: Record<string, string>;
+  recipientActorIds?: readonly string[];
+  deliveryKey?: string;
   title: string;
   text: string;
   fields: NotificationField[];

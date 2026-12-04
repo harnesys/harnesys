@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { DeleteThreadEventResponse } from '@harnesys/contracts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import {
   ThreadNotFoundException,
@@ -9,12 +10,14 @@ import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import type { ThreadLogDeletion } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface DeleteThreadEventRequest {
   orgId: string;
   threadId: string;
   threadSeq: number;
+  principal: Principal;
   userId?: string;
 }
 
@@ -28,6 +31,7 @@ export class DeleteThreadEventUseCase {
     private readonly assembler: ThreadSummaryAssembler,
     private readonly executor: LocalExecutorPort,
     private readonly threadEvents: ThreadEventsPort,
+    private readonly access: ThreadAccessService,
   ) {}
 
   async execute(request: DeleteThreadEventRequest): Promise<DeleteThreadEventResponse> {
@@ -35,6 +39,7 @@ export class DeleteThreadEventUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
+    await this.access.assertWrite(request.orgId, thread, request.principal);
     const events = await this.executor.events(request.orgId);
     const target = await events.eventAt(request.threadId, request.threadSeq);
     if (!target) {

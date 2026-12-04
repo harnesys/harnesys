@@ -1,16 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import type { OrgSettings } from '@harnesys/contracts';
 import { OrgSettingsSchema } from '@harnesys/contracts';
-import type { AutomationAdminPort, McpManagePort } from 'harnesys';
+import type { AutomationAdminPort, DirectoryPort, McpManagePort, OrgAdminPort } from 'harnesys';
 import { SignalStorePort, SignalWakePort } from 'harnesys';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
+import { memoryAgent } from '../../../application/threads/agent.fakes.ts';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import { isHostWired, orgPackNames } from '../../../domain/runtime/org-pack-list.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 import { SqlitePersistenceProvider } from '../../persistence/sqlite/sqlite-persistence-provider.ts';
+import { directTransactions } from '../../persistence/transaction/org-transaction.fixture.ts';
 import { ModelCatalog } from '../model-catalog.ts';
+import { setAgentDeletionService } from './agent-deletion-tools.holder.ts';
+import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 import type { OrgIssueDeps } from './org-issue.port.ts';
 import type { OrgManagerDeps } from './org-manager.port.ts';
 import type { OrgSkillsDeps } from './org-skills.pack.port.ts';
@@ -19,13 +23,19 @@ import {
   FakeKnowledgeSearch,
   FakeKnowledgeStore,
   FakeSources,
+  MemoryActorStore,
   MemoryAgents,
   MemoryModels,
   MemoryProviders,
-  MemoryThreadAgents,
+  MemoryThreadMembers,
   MemoryThreads,
 } from './wire-org-packs.fakes.ts';
-import { type WireOrgPacksDeps, wireOrgPackNames, wireOrgPacks } from './wire-org-packs.ts';
+import {
+  orgPackInputs,
+  type WireOrgPacksDeps,
+  wireOrgPackNames,
+  wireOrgPacks,
+} from './wire-org-packs.ts';
 
 const BASE_PACKS = ['core', 'files', 'shell', 'web', 'agents'];
 
@@ -50,9 +60,12 @@ function fullDeps(): WireOrgPacksDeps {
     models,
     catalog: new ModelCatalog('org-1', providers, models),
     threads: new MemoryThreads(),
-    threadAgents: new MemoryThreadAgents(),
+    threadMembers: new MemoryThreadMembers(),
+    actors: new MemoryActorStore(),
     orgSettings: new FakeOrgSettings(),
     issues: {} as OrgIssueDeps,
+    directory: {} as DirectoryPort,
+    orgAdmin: {} as OrgAdminPort,
     manager: {} as OrgManagerDeps,
     skills: {} as OrgSkillsDeps,
     sourcesPack: {} as OrgSourcesDeps,
@@ -78,6 +91,7 @@ function fullDeps(): WireOrgPacksDeps {
     knowledge: { search: new FakeKnowledgeSearch(), store: new FakeKnowledgeStore(), sources },
     sources,
     dashboards: {} as OrgDashboardsDeps,
+    writes: { kind: 'unavailable', reason: 'test snapshot' },
   };
 }
 
@@ -90,6 +104,7 @@ function baseDeps(): WireOrgPacksDeps {
     providers,
     models,
     catalog: new ModelCatalog('org-1', providers, models),
+    writes: { kind: 'unavailable', reason: 'test snapshot' },
   };
 }
 
@@ -105,7 +120,8 @@ describe('wireOrgPacks', () => {
   test('postgres deps register memory packs and omit manager and knowledge packs', () => {
     const names = wireOrgPackNames({
       threads: {} as never,
-      threadAgents: {} as never,
+      threadMembers: {} as never,
+      actors: {} as never,
       secrets: {} as never,
       persistence: {} as never,
       sources: {} as never,
@@ -120,5 +136,55 @@ describe('wireOrgPacks', () => {
     const run = () => wireOrgPacks(baseDeps());
     expect(run).not.toThrow();
     expect(packNamesOf(baseDeps())).toEqual(BASE_PACKS);
+  });
+
+  test('org-admin registers only when the admin port is supplied', () => {
+    expect(packNamesOf(fullDeps())).toContain('org-admin');
+    expect(packNamesOf(baseDeps())).not.toContain('org-admin');
+    expect(wireOrgPackNames({ orgAdmin: {} as OrgAdminPort })).toContain('org-admin');
+    expect(wireOrgPackNames({})).not.toContain('org-admin');
+  });
+
+  test('host agent writes stay usable without the deletion service', async () => {
+    setAgentDeletionService(undefined);
+    const providers = new MemoryProviders();
+    const models = new MemoryModels();
+    const agents = new MemoryAgents();
+    const actors = new MemoryActorStore();
+    const parent = await agents.insert(memoryAgent({ id: 'parent', name: 'Parent' }));
+    const deps = {
+      orgId: 'org-1',
+      agents,
+      providers,
+      models,
+      actors,
+      transactions: directTransactions(),
+    } as never;
+
+    const inputs = orgPackInputs(deps);
+    expect(() => wireOrgPacks(inputs)).not.toThrow();
+    const writes = inputs.writes;
+    if (writes.kind !== 'local') {
+      throw new Error('agent writes must stay local without the deletion service');
+    }
+
+    const scope = { orgId: 'org-1', agentId: parent.id, sourceIds: [], threadId: '_' };
+    const created = await writes.createAgent(
+      { name: 'Child', role: 'operator', instructions: '', parentId: parent.id },
+      scope,
+    );
+    expect(await agents.findById('org-1', created.id)).toBeDefined();
+
+    const port = new OrgAgentsCatalogPort({
+      orgId: 'org-1',
+      agents,
+      providers,
+      models,
+      writes,
+    });
+    expect((await port.list(scope)).map((row) => row.id)).toContain(created.id);
+    expect(await port.remove(scope, created.id)).toEqual({
+      error: expect.stringContaining('agent deletion service is not wired'),
+    });
   });
 });

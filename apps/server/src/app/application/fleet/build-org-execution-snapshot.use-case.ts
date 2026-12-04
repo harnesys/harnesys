@@ -5,6 +5,7 @@ import {
   OrgExecutionSnapshotSchema,
   type ProviderSnapshot,
 } from '@harnesys/contracts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
@@ -17,7 +18,7 @@ import {
 } from '../../domain/secret/vault-keys.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { toAgentPublic } from '../agents/agent.helpers.ts';
+import { ownerRefsOf, toAgentPublic } from '../agents/agent.helpers.ts';
 
 @Injectable()
 export class BuildOrgExecutionSnapshotUseCase {
@@ -30,10 +31,19 @@ export class BuildOrgExecutionSnapshotUseCase {
     private readonly revisions: OrgConfigRevisionPort,
     private readonly hub: FleetHubPort,
     private readonly fileRules: FileAccessRulePort,
+    private readonly actors: ActorDirectoryPort,
   ) {}
 
   async execute(orgId: string): Promise<OrgExecutionSnapshot> {
-    const agents = (await this.agents.list(orgId)).map(toAgentPublic);
+    const agentRecords = await this.agents.list(orgId);
+    const owners = await ownerRefsOf(orgId, agentRecords, this.actors);
+    const agents = agentRecords.map((record) => {
+      const ownerActorId = record.ownerActorId ?? null;
+      return toAgentPublic(
+        record,
+        ownerActorId === null ? null : (owners.get(ownerActorId) ?? null),
+      );
+    });
     const sources = (await this.sources.list(orgId)).map((source) => ({
       id: source.id,
       orgId: source.orgId,

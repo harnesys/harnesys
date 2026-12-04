@@ -46,7 +46,6 @@ export async function insertThread(
       title: 'P3c2 thread',
       created_at: now(),
       updated_at: now(),
-      last_read_at: now(),
     })
     .execute();
 }

@@ -18,6 +18,7 @@ import {
   LayersIcon,
   type LucideIcon,
   MessageSquareIcon,
+  NetworkIcon,
   PackageIcon,
   PuzzleIcon,
   RefreshCwIcon,
@@ -53,6 +54,7 @@ export const WINDOW_SETTINGS_CATEGORIES = [
   'apps',
   'secrets',
   'general',
+  'structure',
   'members',
   'usage',
   'audit',
@@ -252,9 +254,15 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
         icon: Building2Icon,
       },
       {
+        id: 'structure',
+        label: 'Structure',
+        description: 'Units, leads, members and reporting lines.',
+        icon: NetworkIcon,
+      },
+      {
         id: 'members',
-        label: 'Members',
-        description: 'People with access to this organization, their roles and invite links.',
+        label: 'People',
+        description: 'People and agents in this organization, their units and access.',
         icon: UsersIcon,
       },
       {

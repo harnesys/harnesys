@@ -1,12 +1,14 @@
 import { Module } from '@harnesys/brix';
 import { SignalStorePort, SignalWakePort } from 'harnesys';
 import { AddonsApplicationModule } from '../../application/addons/addons-application.module.ts';
+import { ApprovalUseCaseModule } from '../../application/approvals/approval.use-case.module.ts';
 import { BrowserLoginUseCaseModule } from '../../application/browser-login/browser-login.use-case.module.ts';
 import { PlanEventsPort } from '../../domain/plan/plan-events.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { RunLifecycleReaderPort } from '../../domain/thread/run-lifecycle-reader.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
+import { ActorModule } from '../actor/actor.module.ts';
 import { AddonCatalogModule } from '../addons/catalog/catalog.module.ts';
 import { AgentModule } from '../agent/agent.module.ts';
 import { HookRunModule } from '../agent/hook-run.module.ts';
@@ -33,6 +35,8 @@ import { SourceModule } from '../source/source.module.ts';
 import { TerminalModule } from '../terminal/terminal.module.ts';
 import { ThreadModule } from '../thread/thread.module.ts';
 import { LocalExecutorAdapter } from './local-executor.adapter.ts';
+import { OrgAdminToolsModule } from './packs/org-admin-tools.module.ts';
+import { OrgDirectoryPort } from './packs/org-directory.port.ts';
 import { SignalModule } from './packs/signal.module.ts';
 import { RunLifecycleReaderAdapter } from './run-lifecycle-reader.adapter.ts';
 import { SignalWakeAdapter } from './signal-wake.adapter.ts';
@@ -47,6 +51,8 @@ import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
     ThreadModule,
     AgentModule,
     AddonsApplicationModule,
+    ApprovalUseCaseModule,
+    ActorModule,
     DepartmentModule,
     HookRunModule,
     ModePresetsModule,
@@ -68,8 +74,10 @@ import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
     FleetHubModule,
     BrowserModule,
     BrowserLoginUseCaseModule,
+    OrgAdminToolsModule,
   ],
   providers: [
+    OrgDirectoryPort,
     { provide: WaitTickerGatePort, useClass: WaitTickerGateAdapter },
     { provide: LocalExecutorPort, useClass: LocalExecutorAdapter },
     { provide: SignalWakePort, useClass: SignalWakeAdapter },
@@ -78,6 +86,7 @@ import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
   ],
   exports: [
     LocalExecutorPort,
+    OrgDirectoryPort,
     SignalWakePort,
     SignalStorePort,
     RunLifecycleReaderPort,

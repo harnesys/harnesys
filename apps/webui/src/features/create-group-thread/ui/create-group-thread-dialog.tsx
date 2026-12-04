@@ -1,9 +1,10 @@
+import type { ActorPublic } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
-import { AgentRecordAvatar, useAgentStore } from '@/entities/agent';
+import { useState } from 'react';
+import { ActorAvatar, ActorKindBadge } from '@/entities/actor';
 import { openGroupThread } from '@/features/switch-thread';
+import { myActorQuery, orgActorsQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { membersQuery } from '@/shared/api/members';
 import { cn } from '@/shared/lib/utils';
 import { type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
@@ -17,31 +18,36 @@ import {
 import { Input } from '@/shared/ui/input';
 import { ThreadColorPicker, ThreadIconPicker } from '@/shared/ui/thread-appearance-picker';
 import { toast } from '@/shared/ui/toast';
-import { UserAvatar } from '@/shared/ui/user-avatar';
 
 export function CreateGroupThreadDialog({ onResolve }: DialogComponentProps<string | null>) {
   const orgId = getActiveOrgId();
-  const agents = useAgentStore((state) => state.items);
-  const users = useQuery({ ...membersQuery(orgId ?? ''), enabled: Boolean(orgId) });
+  const actors = useQuery({ ...orgActorsQuery(orgId ?? ''), enabled: Boolean(orgId) });
+  const me = useQuery({ ...myActorQuery(orgId ?? ''), enabled: Boolean(orgId) });
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState<string | null>(null);
   const [color, setColor] = useState<string | null>(null);
-  const [agentIds, setAgentIds] = useState<string[]>([]);
-  const [participantUserIds, setParticipantUserIds] = useState<string[]>([]);
+  const [memberActorIds, setMemberActorIds] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
-  const orgAgents = agents.filter((agent) => agent.orgId === orgId);
-  const canCreate = title.trim().length > 0 && agentIds.length > 0 && !pending;
+  const candidates = (actors.data?.items ?? []).filter(
+    (actor) => actor.status === 'active' && actor.id !== me.data?.id,
+  );
+  const people = candidates.filter((actor) => actor.kind === 'user');
+  const agents = candidates.filter((actor) => actor.kind === 'agent');
+  const canCreate = title.trim().length > 0 && memberActorIds.length > 0 && !pending;
 
-  function toggle(list: string[], id: string): string[] {
-    return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+  function toggle(actorId: string): void {
+    setMemberActorIds((current) =>
+      current.includes(actorId)
+        ? current.filter((item) => item !== actorId)
+        : [...current, actorId],
+    );
   }
 
   async function create(): Promise<void> {
     setPending(true);
     try {
       const threadId = await openGroupThread({
-        agentIds,
-        participantUserIds,
+        memberActorIds,
         title: title.trim(),
         ...(icon ? { icon } : {}),
         ...(color ? { color } : {}),
@@ -61,7 +67,8 @@ export function CreateGroupThreadDialog({ onResolve }: DialogComponentProps<stri
       <DialogHeader>
         <DialogTitle>New channel</DialogTitle>
         <DialogDescription>
-          Pick the agents that answer and the people who can join the conversation.
+          Pick the people and agents who take part. Channels are shared with the org by default; the
+          owner can make one private later.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
@@ -84,42 +91,8 @@ export function CreateGroupThreadDialog({ onResolve }: DialogComponentProps<stri
           </div>
           <ThreadColorPicker value={color} onChange={setColor} testIdPrefix="channel-color" />
         </div>
-        <div className="space-y-1">
-          <div className="font-medium text-muted-foreground text-xs">Agents</div>
-          <div className="flex max-h-32 flex-wrap gap-1 overflow-auto">
-            {orgAgents.map((agent) => (
-              <PickerChip
-                key={agent.id}
-                label={agent.name}
-                selected={agentIds.includes(agent.id)}
-                onToggle={() => setAgentIds((current) => toggle(current, agent.id))}
-                avatar={<AgentRecordAvatar agent={agent} size="xs" title={agent.name} />}
-              />
-            ))}
-          </div>
-        </div>
-        <div className="space-y-1">
-          <div className="font-medium text-muted-foreground text-xs">Users</div>
-          <div className="flex max-h-32 flex-wrap gap-1 overflow-auto">
-            {(users.data ?? []).map((user) => (
-              <PickerChip
-                key={user.userId}
-                label={user.name || user.login}
-                selected={participantUserIds.includes(user.userId)}
-                onToggle={() => setParticipantUserIds((current) => toggle(current, user.userId))}
-                avatar={
-                  <UserAvatar
-                    name={user.name || user.login}
-                    seed={user.userId}
-                    color={user.color}
-                    size="xs"
-                    title={user.name || user.login}
-                  />
-                }
-              />
-            ))}
-          </div>
-        </div>
+        <ActorGroup label="People" actors={people} selected={memberActorIds} onToggle={toggle} />
+        <ActorGroup label="Agents" actors={agents} selected={memberActorIds} onToggle={toggle} />
       </div>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={() => onResolve?.(null)}>
@@ -133,33 +106,45 @@ export function CreateGroupThreadDialog({ onResolve }: DialogComponentProps<stri
   );
 }
 
-function PickerChip({
+function ActorGroup({
   label,
-  avatar,
+  actors,
   selected,
   onToggle,
 }: {
   label: string;
-  avatar: ReactNode;
-  selected: boolean;
-  onToggle: () => void;
+  actors: ActorPublic[];
+  selected: string[];
+  onToggle: (actorId: string) => void;
 }) {
+  if (actors.length === 0) {
+    return null;
+  }
   return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      data-testid={`channel-participant-${label}`}
-      onClick={onToggle}
-      className={cn(
-        'flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-2 text-sm transition-colors',
-        selected
-          ? 'bg-primary text-primary-foreground'
-          : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
-      )}
-    >
-      {avatar}
-      <span className="max-w-36 truncate">{label}</span>
-    </button>
+    <div className="space-y-1">
+      <div className="font-medium text-muted-foreground text-xs">{label}</div>
+      <div className="flex max-h-32 flex-wrap gap-1 overflow-auto">
+        {actors.map((actor) => (
+          <button
+            key={actor.id}
+            type="button"
+            aria-pressed={selected.includes(actor.id)}
+            data-testid={`channel-participant-${actor.id}`}
+            onClick={() => onToggle(actor.id)}
+            className={cn(
+              'flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-2 text-sm transition-colors',
+              selected.includes(actor.id)
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            <ActorAvatar actor={actor} size="xs" />
+            <span className="max-w-36 truncate">{actor.displayName}</span>
+            <ActorKindBadge kind={actor.kind} />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

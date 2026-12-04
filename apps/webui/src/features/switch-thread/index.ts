@@ -1,6 +1,7 @@
 export {
   branchThread,
   closeThread,
+  openActorChat,
   openGroupThread,
   openNewThread,
   threadById,

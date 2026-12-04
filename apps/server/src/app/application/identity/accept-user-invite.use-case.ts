@@ -10,6 +10,7 @@ import { MembershipRepository } from '../../domain/identity/membership-repositor
 import { PasswordHasher } from '../../domain/identity/password-hasher.port.ts';
 import { UserInviteStore } from '../../domain/identity/user-invite-repository.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
+import { ActorDirectory } from '../actors/actor-directory.ts';
 import { hashToken } from './hash-token.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
 
@@ -46,6 +47,7 @@ export class AcceptUserInviteUseCase {
     private readonly hasher: PasswordHasher,
     private readonly audit: IdentityAudit,
     private readonly transactions: IdentityTransactionPort,
+    private readonly actorDirectory: ActorDirectory,
   ) {}
 
   async execute(input: AcceptUserInviteInput): Promise<AcceptedUserInvite> {
@@ -54,6 +56,7 @@ export class AcceptUserInviteUseCase {
     if (outcome.kind === 'invalid') {
       throw new UserInviteInvalidException();
     }
+    await this.actorDirectory.afterUserWrite(outcome.orgId, outcome.userId);
     return { userId: outcome.userId, orgId: outcome.orgId };
   }
 

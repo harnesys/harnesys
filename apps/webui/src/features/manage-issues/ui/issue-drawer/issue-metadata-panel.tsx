@@ -1,9 +1,7 @@
 import type { IssueFireTrailEntry, IssuePublic } from '@harnesys/contracts';
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { ISSUE_TYPES, type IssueType } from '@harnesys/studio-shared';
-import { UserRoundIcon } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
-import { AgentRecordAvatar } from '@/entities/agent';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import type { IssueBoardRecord } from '@/shared/api/issues';
 import { entityColorTintClass } from '@/shared/lib/entity-colors';
@@ -20,14 +18,13 @@ import {
   issueTypeIcon,
   priorityMeta,
 } from '../../model/issue-meta';
+import { IssueAssignmentField } from './issue-assignment-field';
 import { IssueBlockedNotice } from './issue-blocked-notice';
 import { IssueDueDate } from './issue-due-date';
 import { IssueFireTrail } from './issue-fire-trail';
 import { IssueLabelField } from './issue-label-input';
 import { IssueRedispatchButton } from './issue-redispatch-button';
 import { IssueThreadField } from './issue-thread-field';
-
-const NONE = '__none__';
 
 export interface MetadataPanelProps {
   orgId: string;
@@ -40,7 +37,7 @@ export interface MetadataPanelProps {
   readOnly: boolean;
   onDraftChange: (draft: IssueFormDraft) => void;
   onStatusChange: (statusKey: string) => void;
-  onAssigneeChange: (agentId: string | null) => void;
+  onOpenAssigneePicker: () => void;
   onBoardChange: (boardId: string) => void;
   onDetailReload: () => void;
   onClose: () => void;
@@ -66,13 +63,12 @@ export function IssueMetadataPanel({
   readOnly,
   onDraftChange,
   onStatusChange,
-  onAssigneeChange,
+  onOpenAssigneePicker,
   onBoardChange,
   onDetailReload,
   onClose,
 }: MetadataPanelProps) {
   const timeZone = useOrgTimeZone();
-  const assignableAgents = agents.filter((agent) => !agent.parentId);
   const fireTrail: IssueFireTrailEntry[] = publicIssue?.fireTrail ?? issue.fireTrail;
   return (
     <div className="w-full shrink-0 space-y-5 overflow-y-auto border-t p-6 text-xs md:w-64 md:border-t-0">
@@ -120,64 +116,34 @@ export function IssueMetadataPanel({
       </MetaField>
 
       <MetaField title="Assignee">
-        <Select
-          items={[
-            { value: NONE, label: 'Unassigned' },
-            ...assignableAgents.map((agent) => ({ value: agent.id, label: agent.name })),
-          ]}
-          value={draft.assigneeAgentId || NONE}
-          onValueChange={(value) =>
-            onAssigneeChange(!value || value === NONE ? null : String(value))
-          }
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Unassigned">
-              {(value: unknown) => {
-                const agent = assignableAgents.find((item) => item.id === value);
-                return (
-                  <SelectChip
-                    icon={<AssigneeMark agent={agent ?? null} />}
-                    label={agent?.name ?? 'Unassigned'}
-                  />
-                );
-              }}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NONE}>
-              <span className="flex items-center gap-2">
-                <AssigneeMark agent={null} />
-                Unassigned
-              </span>
-            </SelectItem>
-            {assignableAgents.map((agent) => (
-              <SelectItem key={agent.id} value={agent.id}>
-                <span className="flex items-center gap-2">
-                  <AssigneeMark agent={agent} />
-                  {agent.name}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <IssueAssignmentField
+          orgId={orgId}
+          issue={issue}
+          readOnly={readOnly}
+          onOpenPicker={onOpenAssigneePicker}
+        />
       </MetaField>
 
-      <IssueThreadField
-        issue={issue}
-        assigneeAgentId={draft.assigneeAgentId}
-        agents={agents}
-        readOnly={readOnly}
-        onOpened={onClose}
-      />
+      {issue.dispatch?.kind === 'agent' ? (
+        <>
+          <IssueThreadField
+            issue={issue}
+            agentId={issue.dispatch.agentId}
+            agents={agents}
+            readOnly={readOnly}
+            onOpened={onClose}
+          />
 
-      <IssueRedispatchButton
-        orgId={orgId}
-        issueId={issue.id}
-        statuses={statuses}
-        statusKey={issue.statusKey}
-        readOnly={readOnly}
-        onDispatched={onDetailReload}
-      />
+          <IssueRedispatchButton
+            orgId={orgId}
+            issueId={issue.id}
+            statuses={statuses}
+            statusKey={issue.statusKey}
+            readOnly={readOnly}
+            onDispatched={onDetailReload}
+          />
+        </>
+      ) : null}
 
       <MetaField title="Board">
         <Select
@@ -294,6 +260,9 @@ export function IssueMetadataPanel({
       />
 
       <div className="space-y-2.5 border-t pt-4 text-[11px] text-muted-foreground">
+        {issue.createdBy ? (
+          <ReadOnlyRow label="Created by" value={issue.createdBy.displayName} />
+        ) : null}
         <ReadOnlyRow label="Created" value={formatFullDate(issue.createdAt, timeZone)} />
         <ReadOnlyRow label="Updated" value={formatFullDate(issue.updatedAt, timeZone)} />
         {issue.closedAt ? (
@@ -341,11 +310,4 @@ function SelectChip({ icon, label }: { icon: React.ReactNode; label: string }) {
       <span className="truncate">{label}</span>
     </span>
   );
-}
-
-function AssigneeMark({ agent }: { agent: Agent | null }) {
-  if (!agent) {
-    return <UserRoundIcon className="size-4 shrink-0 text-muted-foreground/40" />;
-  }
-  return <AgentRecordAvatar agent={agent} />;
 }

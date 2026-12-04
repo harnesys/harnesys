@@ -183,6 +183,8 @@ export function threadRecord(runMode: string | undefined): ThreadRecord {
     orgId: 'org-1',
     title: 't',
     kind: 'chat',
+    visibility: 'org',
+    dmKey: null,
     autoReplyAgentId: null,
     policy: { version: 1 },
     lastThreadSeq: 0,
@@ -196,7 +198,6 @@ export function threadRecord(runMode: string | undefined): ThreadRecord {
     workspaceRef: null,
     createdAt: now,
     updatedAt: now,
-    lastReadAt: now,
   };
 }
 
@@ -213,6 +214,7 @@ export function agentRecord(sharedSourceIds: string[] = []): AgentRecord {
     level: 'top',
     parentId: null,
     departmentId: null,
+    ownerActorId: null,
     executionProfileId: null,
     status: 'active',
     sharedSourceIds,

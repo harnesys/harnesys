@@ -22,6 +22,7 @@ import {
   recordCompleted,
   validCheckpointEntries,
 } from './tool-approve-checkpoint.ts';
+import type { CapabilityBoundaries } from './tool-availability.ts';
 import { buildToolMessage, type ToolMessage } from './tool-message.ts';
 import { runBatchWorkerPool } from './tool-pool.ts';
 export interface ToolCallResult {
@@ -64,6 +65,7 @@ export interface ToolCallContext {
   permissionGrants?: PermissionGrantsPort;
   runControl?: RunToolControl;
   awaitGuard?: (wakeKey: string) => string | null | Promise<string | null>;
+  boundaries?: CapabilityBoundaries;
 }
 function codeError(code: string, message: string): never {
   throw Object.assign(new Error(message), { code });

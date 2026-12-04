@@ -9,12 +9,13 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@harnesys/brix';
 import type {
   AcceptedRunResponse,
   AddThreadAgentBody,
-  AddThreadParticipantBody,
   CancelRunResponse,
+  CreateDirectThreadBody,
   CreateThreadBody,
   DeleteThreadEventResponse,
   ListThreadsResponse,
@@ -32,7 +33,7 @@ import type {
 } from '@harnesys/contracts';
 import {
   AddThreadAgentBodySchema,
-  AddThreadParticipantBodySchema,
+  CreateDirectThreadBodySchema,
   CreateThreadBodySchema,
   RejectRunBodySchema,
   RespondRunBodySchema,
@@ -44,8 +45,8 @@ import {
 } from '@harnesys/contracts';
 import type { ThreadPlanRecord } from '@harnesys/studio-shared';
 import { AddThreadAgentUseCase } from '../../application/threads/add-thread-agent.use-case.ts';
-import { AddThreadParticipantUseCase } from '../../application/threads/add-thread-participant.use-case.ts';
 import { CancelRunUseCase } from '../../application/threads/cancel-run.use-case.ts';
+import { CreateDirectThreadUseCase } from '../../application/threads/create-direct-thread.use-case.ts';
 import { CreateThreadUseCase } from '../../application/threads/create-thread.use-case.ts';
 import { DeleteThreadUseCase } from '../../application/threads/delete-thread.use-case.ts';
 import { DeleteThreadEventUseCase } from '../../application/threads/delete-thread-event.use-case.ts';
@@ -56,8 +57,11 @@ import { GetThreadPlanUseCase } from '../../application/threads/get-thread-plan.
 import { ListThreadsUseCase } from '../../application/threads/list-threads.use-case.ts';
 import { MarkThreadReadUseCase } from '../../application/threads/mark-thread-read.use-case.ts';
 import { RemoveThreadAgentUseCase } from '../../application/threads/remove-thread-agent.use-case.ts';
-import { RemoveThreadParticipantUseCase } from '../../application/threads/remove-thread-participant.use-case.ts';
 import { RespondRunUseCase } from '../../application/threads/respond-run.use-case.ts';
+import {
+  webRejectRunRequest,
+  webRespondRunRequest,
+} from '../../application/threads/respond-run-request.ts';
 import { RetryRunUseCase } from '../../application/threads/retry-run.use-case.ts';
 import { userRunStart } from '../../application/threads/run-attribution.ts';
 import { SendThreadRunUseCase } from '../../application/threads/send-thread-run.use-case.ts';
@@ -67,14 +71,17 @@ import { UpdateThreadMetaUseCase } from '../../application/threads/update-thread
 import { UpdateThreadPolicyUseCase } from '../../application/threads/update-thread-policy.use-case.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import { DeskReadGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import { streamRunSse } from './thread-run-sse.ts';
-
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/threads')
 export class ThreadsController {
   constructor(
     private readonly listThreads: ListThreadsUseCase,
     private readonly createThread: CreateThreadUseCase,
+    private readonly createDirectThread: CreateDirectThreadUseCase,
     private readonly sendThreadRun: SendThreadRunUseCase,
     private readonly cancelRun: CancelRunUseCase,
     private readonly respondRun: RespondRunUseCase,
@@ -91,48 +98,53 @@ export class ThreadsController {
     private readonly updateThreadMeta: UpdateThreadMetaUseCase,
     private readonly addThreadAgent: AddThreadAgentUseCase,
     private readonly removeThreadAgent: RemoveThreadAgentUseCase,
-    private readonly addThreadParticipant: AddThreadParticipantUseCase,
-    private readonly removeThreadParticipant: RemoveThreadParticipantUseCase,
     private readonly executor: LocalExecutorPort,
     private readonly logger: Logger,
   ) {}
-
   @Get()
   list(
     @Param('orgId') orgId: string,
     @SessionPrincipal() principal: Principal,
   ): Promise<ListThreadsResponse> {
-    return this.listThreads.execute({
-      orgId,
-      ...(principal.kind === 'user' ? { userId: principal.userId } : {}),
-    });
+    return this.listThreads.execute({ orgId, principal });
   }
-
   @Post()
   @HttpCode(201)
   async create(
     @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(CreateThreadBodySchema) body: CreateThreadBody,
   ): Promise<ThreadPublic> {
-    return this.createThread.execute({ orgId, body });
+    return this.createThread.execute({ orgId, principal, body });
+  }
+  @Post('dm')
+  @HttpCode(200)
+  createDm(
+    @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: Principal,
+    @Body(CreateDirectThreadBodySchema) body: CreateDirectThreadBody,
+  ): Promise<ThreadPublic> {
+    return this.createDirectThread.execute({ orgId, principal, body });
   }
 
   @Patch(':threadId/policy')
   async updatePolicy(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(UpdateThreadPolicyBodySchema) body: UpdateThreadPolicyBody,
   ): Promise<ThreadSummary> {
-    return this.updateThreadPolicy.execute({ orgId, threadId, body });
+    return this.updateThreadPolicy.execute({ orgId, threadId, body, principal });
   }
 
   @Patch(':threadId/meta')
   async updateMeta(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(UpdateThreadMetaBodySchema) body: UpdateThreadMetaBody,
   ): Promise<ThreadSummary> {
-    return this.updateThreadMeta.execute({ orgId, threadId, body });
+    return this.updateThreadMeta.execute({ orgId, threadId, body, principal });
   }
 
   @Post(':threadId/agents')
@@ -140,9 +152,10 @@ export class ThreadsController {
   async addAgent(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(AddThreadAgentBodySchema) body: AddThreadAgentBody,
   ): Promise<ThreadSummary> {
-    return this.addThreadAgent.execute({ orgId, threadId, body });
+    return this.addThreadAgent.execute({ orgId, threadId, body, principal });
   }
 
   @Delete(':threadId/agents/:agentId')
@@ -151,45 +164,28 @@ export class ThreadsController {
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('agentId') agentId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<ThreadSummary> {
-    return this.removeThreadAgent.execute({ orgId, threadId, agentId });
-  }
-
-  @Post(':threadId/participants')
-  @HttpCode(201)
-  async addParticipant(
-    @Param('orgId') orgId: string,
-    @Param('threadId') threadId: string,
-    @Body(AddThreadParticipantBodySchema) body: AddThreadParticipantBody,
-  ): Promise<ThreadSummary> {
-    return this.addThreadParticipant.execute({ orgId, threadId, body });
-  }
-
-  @Delete(':threadId/participants/:participantId')
-  @HttpCode(200)
-  async removeParticipant(
-    @Param('orgId') orgId: string,
-    @Param('threadId') threadId: string,
-    @Param('participantId') participantId: string,
-  ): Promise<ThreadSummary> {
-    return this.removeThreadParticipant.execute({ orgId, threadId, participantId });
+    return this.removeThreadAgent.execute({ orgId, threadId, agentId, principal });
   }
 
   @Patch(':threadId/binding')
   updateBinding(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(UpdateThreadBindingBodySchema) body: UpdateThreadBindingBody,
   ): Promise<ThreadSummary> {
-    return this.updateThreadBinding.execute({ orgId, threadId, body });
+    return this.updateThreadBinding.execute({ orgId, threadId, body, principal });
   }
 
   @Get(':threadId/plan')
   plan(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<ThreadPlanRecord | null> {
-    return this.getThreadPlan.execute({ orgId, threadId });
+    return this.getThreadPlan.execute({ orgId, threadId, principal });
   }
 
   @Delete(':threadId/plan')
@@ -197,14 +193,19 @@ export class ThreadsController {
   async deletePlan(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<void> {
-    await this.deleteThreadPlan.execute({ orgId, threadId });
+    await this.deleteThreadPlan.execute({ orgId, threadId, principal });
   }
 
   @Delete(':threadId')
   @HttpCode(204)
-  async remove(@Param('orgId') orgId: string, @Param('threadId') threadId: string): Promise<void> {
-    await this.deleteThread.execute({ orgId, threadId });
+  async remove(
+    @Param('orgId') orgId: string,
+    @Param('threadId') threadId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<void> {
+    await this.deleteThread.execute({ orgId, threadId, principal });
   }
 
   @Get(':threadId/events/:threadSeq')
@@ -212,11 +213,13 @@ export class ThreadsController {
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('threadSeq') threadSeq: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<GetThreadEventResponse> {
     return this.getThreadEvent.execute({
       orgId,
       threadId,
       threadSeq: Number(threadSeq),
+      principal,
     });
   }
 
@@ -232,6 +235,7 @@ export class ThreadsController {
       orgId,
       threadId,
       threadSeq: Number(threadSeq),
+      principal,
       ...(principal.kind === 'user' ? { userId: principal.userId } : {}),
     });
   }
@@ -248,6 +252,7 @@ export class ThreadsController {
       orgId,
       threadId,
       body,
+      principal,
       attribution: userRunStart(principal),
     });
   }
@@ -264,6 +269,7 @@ export class ThreadsController {
       orgId,
       threadId,
       body,
+      principal,
       attribution: userRunStart(principal),
     });
   }
@@ -274,8 +280,9 @@ export class ThreadsController {
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('runId') runId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<CancelRunResponse> {
-    return this.cancelRun.execute({ orgId, threadId, runId });
+    return this.cancelRun.execute({ orgId, threadId, runId, principal });
   }
 
   @Post(':threadId/runs/:runId/retry')
@@ -284,8 +291,9 @@ export class ThreadsController {
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('runId') runId: string,
+    @SessionPrincipal() principal: Principal,
   ): Promise<RetryRunResponse> {
-    return this.retryRun.execute({ orgId, threadId, runId });
+    return this.retryRun.execute({ orgId, threadId, runId, principal });
   }
 
   @Post(':threadId/read')
@@ -295,47 +303,46 @@ export class ThreadsController {
     @Param('threadId') threadId: string,
     @SessionPrincipal() principal: Principal,
   ): Promise<ThreadPublic> {
-    return this.markThreadRead.execute({
-      orgId,
-      threadId,
-      ...(principal.kind === 'user' ? { userId: principal.userId } : {}),
-    });
+    return this.markThreadRead.execute({ orgId, threadId, principal });
   }
-
   @Post(':threadId/runs/:runId/respond')
   @HttpCode(200)
   respond(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('runId') runId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(RespondRunBodySchema) body: RespondRunBody,
   ): Promise<RespondRunResponse> {
-    return this.respondRun.execute({ orgId, threadId, runId, body });
+    return this.respondRun.execute(
+      webRespondRunRequest({ orgId, threadId, runId }, body, principal),
+    );
   }
-
   @Post(':threadId/runs/:runId/reject')
   @HttpCode(200)
   reject(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('runId') runId: string,
+    @SessionPrincipal() principal: Principal,
     @Body(RejectRunBodySchema) body: RejectRunBody,
   ): Promise<RespondRunResponse> {
-    return this.respondRun.reject({ orgId, threadId, runId, body });
+    return this.respondRun.reject(webRejectRunRequest({ orgId, threadId, runId }, body, principal));
   }
-
   @Get(':threadId/runs/:runId/events')
   async events(
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Param('runId') runId: string,
     @Query(StreamRunEventsQuerySchema) query: StreamRunEventsQuery,
+    @SessionPrincipal() principal: Principal,
   ): Promise<Response> {
     const iterable = await this.streamRunEvents.execute({
       orgId,
       threadId,
       runId,
       fromSeq: query.fromSeq,
+      principal,
     });
     const lifecycle = await this.executor.lifecycle(orgId);
     return streamRunSse(runId, iterable, lifecycle, this.logger);

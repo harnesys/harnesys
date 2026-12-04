@@ -1,0 +1,114 @@
+import { Database } from 'bun:sqlite';
+import { describe, expect, test } from 'bun:test';
+import {
+  assertOrgSchemaSupported,
+  ensureOrgMigrationLedger,
+  runOrgMigration,
+} from './org-migration-runner.ts';
+import { ORG_SQLITE_MIGRATION_VERSIONS, runOrgMigrations } from './org-migrations.ts';
+import { CREATE_ACTORS_SQL } from './org-sql-actors.ts';
+import { ensureOrgSchema } from './org-sql-ensure.ts';
+
+function tableExists(sqlite: Database, name: string): boolean {
+  const row = sqlite
+    .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(name) as { name: string } | null;
+  return row !== null;
+}
+
+describe('org migration ledger', () => {
+  test('applies the actor step once and a second run is a no-op', () => {
+    const sqlite = new Database(':memory:');
+    try {
+      ensureOrgSchema((sql) => sqlite.exec(sql));
+      runOrgMigrations(sqlite, 'org-1');
+      runOrgMigrations(sqlite, 'org-1');
+
+      expect(tableExists(sqlite, 'actors')).toBe(true);
+      const ledger = sqlite
+        .query('SELECT version FROM org_schema_migrations ORDER BY version')
+        .all() as Array<{ version: string }>;
+      expect(ledger).toEqual([
+        { version: '0042_actors' },
+        { version: '0043_structure' },
+        { version: '0044_notifications' },
+        { version: '0045_assignments' },
+        { version: '0046_escalations' },
+        { version: '0047_rule_targets' },
+        { version: '0048_threads' },
+        { version: '0049_escalation_seed_state' },
+        { version: '0050_queue_mentions' },
+        { version: '0051_agent_ownership' },
+      ]);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test('returns no-op without executing work for an applied version', () => {
+    const sqlite = new Database(':memory:');
+    try {
+      let runs = 0;
+      const request = {
+        sqlite,
+        orgId: 'org-1',
+        version: '0042_actors',
+        knownVersions: ORG_SQLITE_MIGRATION_VERSIONS,
+      };
+      expect(
+        runOrgMigration(request, () => {
+          runs += 1;
+          sqlite.exec(CREATE_ACTORS_SQL);
+        }),
+      ).toEqual({ applied: true });
+      expect(
+        runOrgMigration(request, () => {
+          runs += 1;
+        }),
+      ).toEqual({ applied: false });
+      expect(runs).toBe(1);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test('refuses an org whose stored version is newer than the code', () => {
+    const sqlite = new Database(':memory:');
+    try {
+      ensureOrgMigrationLedger(sqlite);
+      sqlite.run(
+        `INSERT INTO org_schema_migrations (version, applied_at)
+         VALUES ('9999_future', '2026-12-03T00:00:00.000Z')`,
+      );
+
+      expect(() =>
+        assertOrgSchemaSupported(sqlite, 'org-1', ORG_SQLITE_MIGRATION_VERSIONS),
+      ).toThrow(/Org org-1 uses schema version 9999_future/);
+      expect(() => runOrgMigrations(sqlite, 'org-1')).toThrow(/newer than this server supports/);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test('restores foreign_keys=ON after a destructive step', () => {
+    const sqlite = new Database(':memory:');
+    try {
+      const result = runOrgMigration(
+        {
+          sqlite,
+          orgId: 'org-1',
+          version: '0042_actors',
+          knownVersions: ORG_SQLITE_MIGRATION_VERSIONS,
+          destructive: true,
+        },
+        () => {
+          sqlite.exec(CREATE_ACTORS_SQL);
+        },
+      );
+      expect(result).toEqual({ applied: true });
+      expect(sqlite.query('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
+    } finally {
+      sqlite.close();
+    }
+  });
+});

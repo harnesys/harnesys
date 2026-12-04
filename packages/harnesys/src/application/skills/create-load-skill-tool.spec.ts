@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { SkillDocument } from '../../domain/skill.ts';
 import type { SkillRegistry } from '../../ports/skills.ts';
+import type { CapabilityBoundaries, SkillAvailability } from '../tool-availability.ts';
 import { createLoadSkillTool } from './create-load-skill-tool.ts';
 
 function registryOf(doc: SkillDocument): SkillRegistry {
@@ -26,11 +27,24 @@ const DOC: SkillDocument = {
 
 const EMPTY = registryOf({ name: 'other', description: 'other', instructions: '' });
 
-async function load(registry: SkillRegistry, name: string, installed?: SkillRegistry) {
-  const toolDefinition = createLoadSkillTool(
-    registry,
-    installed === undefined ? {} : { installed },
-  );
+async function load(
+  registry: SkillRegistry,
+  name: string,
+  installed?: SkillRegistry,
+  availability?: SkillAvailability,
+) {
+  const boundaries: CapabilityBoundaries | undefined =
+    availability === undefined
+      ? undefined
+      : {
+          packs: new Map(),
+          tools: new Map(),
+          skills: new Map([[name, availability]]),
+        };
+  const toolDefinition = createLoadSkillTool(registry, {
+    ...(installed === undefined ? {} : { installed }),
+    ...(boundaries === undefined ? {} : { boundaries }),
+  });
   return await toolDefinition.execute({ name }, { cwd: '/', paths: { allow: [] } });
 }
 
@@ -48,5 +62,20 @@ describe('load_skill', () => {
   test('stays UNKNOWN_SKILL when the skill is not installed at all', async () => {
     const result = await load(EMPTY, 'missing', EMPTY);
     expect(result).toMatchObject({ error: true, code: 'UNKNOWN_SKILL' });
+  });
+
+  test('classifies skills withheld by their pack', async () => {
+    expect(await load(EMPTY, 'automations', undefined, 'owner-disabled')).toMatchObject({
+      error: true,
+      code: 'SKILL_OWNER_DISABLED',
+    });
+    expect(await load(EMPTY, 'automations', undefined, 'not-granted')).toMatchObject({
+      error: true,
+      code: 'SKILL_NOT_GRANTED',
+    });
+    expect(await load(EMPTY, 'automations', undefined, 'runtime-unavailable')).toMatchObject({
+      error: true,
+      code: 'SKILL_RUNTIME_UNAVAILABLE',
+    });
   });
 });

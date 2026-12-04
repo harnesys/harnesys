@@ -1,4 +1,5 @@
 import type {
+  ActorKind,
   ApprovalBudget,
   ApprovalDecisionScope,
   ApprovalKind,
@@ -9,6 +10,11 @@ import type {
 
 export const APPROVAL_LIST_DEFAULT_LIMIT = 50;
 export const APPROVAL_LIST_MAX_LIMIT = 500;
+
+export interface ActingActor {
+  kind: ActorKind;
+  refId: string;
+}
 
 export type ApprovalResumeState = 'pending' | 'decided' | 'applied';
 
@@ -48,7 +54,9 @@ export interface ApprovalRecord {
   options: ApprovalOption[];
   context: ApprovalContext;
   status: ApprovalStatus;
+  targetActorId: string | null;
   decidedBy: string | null;
+  decidedByActorId: string | null;
   decidedAt: string | null;
   decisionSeq: number;
   resumeState: ApprovalResumeState;
@@ -64,7 +72,10 @@ export interface ApprovalRequestInput {
   question: string;
   options: ApprovalOption[];
   context: ApprovalContext;
+  targetActorId: string | null;
 }
+
+export type ApprovalRequestDraft = Omit<ApprovalRequestInput, 'targetActorId'>;
 
 export interface ApprovalListCursor {
   createdAt: string;
@@ -78,6 +89,7 @@ export interface ApprovalResumeCursor {
 
 export interface ApprovalListFilter {
   status?: ApprovalStatus;
+  statuses?: readonly ApprovalStatus[];
   limit?: number;
   before?: ApprovalListCursor;
 }
@@ -86,6 +98,7 @@ export interface ApprovalDecideInput {
   approvalId: string;
   decision: ApprovalOption;
   surface: ApprovalSurface;
+  decidedByActorId: string | null;
   note?: string;
   resume?: ApprovalResumePlan;
 }

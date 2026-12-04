@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, Query } from '@harnesys/brix';
+import { Body, Controller, Get, Param, Put, Query, UseGuards } from '@harnesys/brix';
 import {
   type ContentWriteBody,
   ContentWriteBodySchema,
@@ -12,7 +12,12 @@ import {
 import { ListThreadFilesUseCase } from '../../application/threads/list-thread-files.use-case.ts';
 import { ReadThreadFileUseCase } from '../../application/threads/read-thread-file.use-case.ts';
 import { WriteThreadFileUseCase } from '../../application/threads/write-thread-file.use-case.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
+import { DeskReadGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/threads/:threadId/files')
 export class ThreadFilesController {
   constructor(
@@ -26,8 +31,9 @@ export class ThreadFilesController {
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Query(ThreadFilesQuerySchema) query: ThreadFilesQuery,
+    @SessionPrincipal() principal: Principal,
   ): Promise<ThreadFilesTreeResponse> {
-    return this.list.execute({ orgId, threadId, subPath: query.subPath });
+    return this.list.execute({ orgId, threadId, subPath: query.subPath, principal });
   }
 
   @Get('content')
@@ -35,11 +41,13 @@ export class ThreadFilesController {
     @Param('orgId') orgId: string,
     @Param('threadId') threadId: string,
     @Query(ThreadFilePathQuerySchema) query: ThreadFilePathQuery,
+    @SessionPrincipal() principal: Principal,
   ): Promise<Response> {
     const { fileName, mediaType, bytes } = await this.read.execute({
       orgId,
       threadId,
       path: query.path,
+      principal,
     });
     return new Response(new Uint8Array(bytes), {
       headers: {
@@ -55,6 +63,7 @@ export class ThreadFilesController {
     @Param('threadId') threadId: string,
     @Query(ThreadFilePathQuerySchema) query: ThreadFilePathQuery,
     @Body(ContentWriteBodySchema) body: ContentWriteBody,
+    @SessionPrincipal() principal: Principal,
   ): Promise<ContentWriteResponse> {
     return this.write.execute({
       orgId,
@@ -62,6 +71,7 @@ export class ThreadFilesController {
       path: query.path,
       content: body.content,
       encoding: body.encoding,
+      principal,
     });
   }
 }

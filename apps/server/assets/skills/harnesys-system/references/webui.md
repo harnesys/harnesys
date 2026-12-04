@@ -24,7 +24,7 @@ Desk tabs are addressed under the desk route: `thread/<threadId>`, `board/<board
 
 ## Desk shell
 
-- **Left sidebar** (`widgets/project-sidebar`): org header, setup checklist, inbox bell and assistant toggle in the header; then accordion sections Inbox, Agents, Channels, Issues, Sources, Dashboards, Automations, Git, Terminal. Sections can be reordered, collapsed, hidden and resized; a collapsed sidebar becomes an icon rail. Footer holds the app version (links to Updates) and the section visibility/config menus.
+- **Left sidebar** (`widgets/project-sidebar`): org header, setup checklist, inbox bell and assistant toggle in the header; then accordion sections Inbox, Direct messages, Agents, Channels, Issues, Sources, Dashboards, Automations, Git, Terminal. Sections can be reordered, collapsed, hidden and resized; a collapsed sidebar becomes an icon rail. Footer holds the app version (links to Updates) and the section visibility/config menus.
 - **Center**: an IDE-style tab area. Opening a thread, board, dashboard, file, diff or terminal adds a tab; with no tabs the desk shows the “Nothing open” home with actions to start a thread or an issue.
 - **Right inspector**: for a thread it shows the agent inspector (Inspector, Files, Memory, Requests tabs), for a dashboard it shows the widget constructor, for a file it shows file details. Width is resizable.
 
@@ -32,10 +32,11 @@ Desk tabs are addressed under the desk route: `thread/<threadId>`, `board/<board
 
 | Section | Lists | Actions |
 |---|---|---|
-| Inbox | Threads waiting for approval or errored (with counts/badges). | Open thread; bell opens the Inbox page. |
+| Inbox | Unread assignment, mention and escalation notifications, plus pending approvals with counts/badges. | Open the item; bell opens the Inbox page. |
+| Direct messages | Person-to-person `direct` threads. | `+` opens New chat; a person starts a DM, several people a group, an agent an agent chat. |
 | Agents | Top-level agents, with their threads nested; delegates shown under parents. | `+` opens the preset marketplace; gear opens Configure agent. |
 | Channels | Group threads (`kind: group`). | `+` opens the new-channel dialog (members, agent responders). |
-| Issues | Boards, sorted by last update. | `+` creates a board from a template; gear opens board settings. |
+| Issues | Boards, sorted by last update; each row shows its owning unit when set. | `+` creates a board from a template; gear opens board settings. |
 | Sources | Attached folders and git repositories with file trees and index state. | `+` attaches a folder, a remote git source, or a folder on a saved SSH host; visibility/index controls. SSH sources support files and terminal until the host becomes a fleet node. |
 | Dashboards | Org dashboards. | `+` creates a dashboard; gear edits name/icon/color or deletes. |
 | Automations | Installed add-on trigger automations with status and label. | `+` opens the trigger picker (only kinds whose add-on is connected); gear configures thread/mode/workspace and the **Scripts** block (pre/post commands, gate, Test, recent runs), the same values an agent sets through the add-on's trigger tools. |
@@ -44,14 +45,14 @@ Desk tabs are addressed under the desk route: `thread/<threadId>`, `board/<board
 
 ## Boards and issues
 
-Open a board from Issues; it becomes a tab. The board surface (`features/manage-issues/ui/board-surface.tsx`) has columns for each status, filtered and sorted views, and a card per issue.
+Open a board from Issues; it becomes a tab. The board surface (`features/manage-issues/ui/board-surface.tsx`) has columns for each status, filtered and sorted views, and a card per issue. The board header shows the owning unit when set (`Unit: <name>`).
 
 - **Board templates** (`packages/contracts/src/board-templates.ts`): `dev` (Backlog → Todo → In Progress → In Review → Done / Cancelled), `simple` (Todo/Doing/Done), `crm` (Lead → Qualified → Negotiation → Won/Lost), `blank` (Backlog/Done).
 - **Statuses** carry `category` (`backlog`, `started`, `finished`, `cancelled`), a color and an optional entry flag. Transitions are free; moving an issue is drag-and-drop or the move dialog.
-- **Rules** fire on `status_entered` or `issue_created`, with conditions (`has_label`, `has_not_label`, `has_priority`, `has_type`, `has_open_blockers`) and actions (`assign_agent`, `set_status`, `notify_owner`, `add_label`, `remove_label`, `unassign`, `stop`). `assign_agent` may pin an execution profile. Rules cascade up to 5 transitions and preview before save.
-- **Issue drawer**: title and Markdown description, status, priority (1–4), type (`task`, `bug`, `research`, `feature`, `improvement`, `review`), assignee agent, labels, due date, parent issue/subtasks, dependencies (`blocks`, `relates`, `duplicate`), attachments (uploaded file or source-file reference), comments, fire trail, and the source/branch/worktree binding when the issue runs against a repo.
+- **Rules** fire on `status_entered` or `issue_created`, with conditions (`has_label`, `has_not_label`, `has_priority`, `has_type`, `has_open_blockers`, `assignee_kind`) and actions (`assign`, `set_status`, `notify`, `add_label`, `remove_label`, `unassign`, `stop`, `wake_agent`). `assign` takes an actor, unit-lead or assignee-unit-lead target and may pin an execution profile. `notify` fans out to actor, unit, org-role, assignee or author targets. Skipped targets report `unresolved-target`, `departed-target` or `unsupported-target`. Rules cascade up to 5 transitions and preview before save.
+- **Issue drawer**: title and Markdown description, status, priority (1–4), type (`task`, `bug`, `research`, `feature`, `improvement`, `review`), assignee actor (person or agent; units resolve to their lead), assigned-by/time, labels, due date, parent issue/subtasks, dependencies (`blocks`, `relates`, `duplicate`), attachments (uploaded file or source-file reference), comments, fire trail, dispatch state, and the source/branch/worktree binding when the issue runs against a repo. `assigneeAgentId` is a transitional derived field; the canonical values are `assigneeActorId`/`assigneeKind`.
 - **Dispatch**: an assigned issue entering a `started` status fires that agent in an issue thread (`kind: issue`). Only one active execution per issue; handoff is blocked by an active run, uncommitted changes or unpushed commits. “Nudge” re-fires the assignee after edits.
-- **Board settings** (gear): board name, description, color, icon; statuses editor (add/rename/reorder/remove, entry status); rules editor with preview; danger zone (archive/delete board).
+- **Board settings** (gear): board name, description, owning unit (unit picker, clearable), color, icon; statuses editor (add/rename/reorder/remove, entry status); rules editor with preview; danger zone (archive/delete board). The owning unit drives escalation resolution for the board's issues; without one, rules use the assignee's primary unit.
 
 ## Dashboards
 
@@ -63,9 +64,25 @@ Open from the Dashboards section; each dashboard is a tab with a pixel canvas an
 - Dashboard settings (gear) rename, recolor, change icon or delete; widgets can be moved on the 8 px grid, resized and deleted.
 - Full authoring contract lives in the bundled `widget-creator` skill; the `dashboards` pack exposes `dashboards_*` and `dashboard_widgets_*` tools.
 
+## Chat
+
+The New chat dialog (`features/create-chat`) starts one of three conversations: one person opens a private
+`direct` thread, several people a `group` channel, one agent a `chat` thread. New agent chats are
+private by default (`members`, owner plus agent); the thread settings popover offers **Share with
+org** (`PATCH /threads/:id/visibility`), mute/read state, members and roles, context files,
+responder mode and leave/delete. A `group` channel lists every member actor; a person-to-person DM
+is idempotent by `dm_key`. Legacy `chat`, `issue`, `schedule` and `webhook` threads stay org-visible.
+The composer sends explicit `mentionedActorIds` with the `@handle` text; a mention of a person lands
+in their inbox, a mention of an agent wakes that agent. Direct messages and Channels are separate
+sidebar sections; agent threads stay under the agent row.
+
 ## Inbox
 
-The bell opens `/o/<orgId>/inbox`: a board with **Pending** and **History** tabs. Each card is an approval (permission, plan, budget or question) with the originating thread, or a file/spend notice; cards offer approve/deny and a stop-run action. Pending approvals also appear in the sidebar Inbox section and as system notifications/sound when enabled.
+The bell opens `/o/<orgId>/inbox`: tabs **All**, **Assignments**, **Mentions**, **Approvals** and
+**Escalations**, with Pending/History on the list tabs. Notifications are personal (assignment,
+mention, escalation, structure) and org notices appear read-only in All; approvals are decided in
+the Approvals tab and are not duplicated as notification rows. Each card links to its subject;
+updates arrive over SSE. The sidebar Inbox section and the bell show the personal unread count.
 
 ## Agents
 
@@ -110,7 +127,8 @@ The bell opens `/o/<orgId>/inbox`: a board with **Pending** and **History** tabs
 | Integrations | `providers` | LLM and embedding providers, model discovery/attach, import/export. |
 | Integrations | `secrets` | Org secrets and variables for MCP, integrations and SSH host credentials; secret values keep newlines, so pasted private keys stay valid. |
 | Organization | `general` | Org name/description, leave, delete. |
-| Organization | `members` | Members and invite codes. |
+| Organization | `structure` | Unit tree, kind, lead, members, primary unit, reporting lines and escalation policies. |
+| Organization | `members` | People and agents directory with unit/status/owner filters, access, members and invite codes. |
 | Organization | `usage` | Token and cost usage, budgets. |
 | Organization | `audit` | Security and fleet events. |
 | Support | `support` | Ways to support the project. |

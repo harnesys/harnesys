@@ -17,3 +17,12 @@ export class AgentConflictException extends ConflictException {
     super(message);
   }
 }
+
+export class AgentHasActiveRunException extends ConflictException {
+  constructor(agentId: string, runIds: readonly string[]) {
+    super(
+      `Agent has an active run and cannot be deleted: ${agentId}; stop the run in its thread and retry`,
+      { code: 'AgentHasActiveRun', agentId, runIds },
+    );
+  }
+}

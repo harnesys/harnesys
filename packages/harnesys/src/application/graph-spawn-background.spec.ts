@@ -6,7 +6,12 @@ import type { ModelsPort } from '../ports/models.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { compileOrThrow } from './compile.ts';
 import { type GraphOpts, startGraph } from './graph.ts';
-import type { BackgroundReportInput, BackgroundSpawnRegistry, ChildRunner } from './graph-spawn.ts';
+import type {
+  BackgroundReportInput,
+  BackgroundSpawnRegistry,
+  ChildRunner,
+  SpawnCall,
+} from './graph-spawn.ts';
 import { createBackgroundSpawnRegistry } from './run-engine.ts';
 
 const MODELS: ModelsPort = {
@@ -57,6 +62,19 @@ const CHILD: AgentDefinition = {
       { from: 'start', to: 'act' },
       { from: 'act', to: 'end' },
     ],
+  },
+};
+
+const CHILD_INVALID: AgentDefinition = {
+  id: 'child',
+  prompts: {},
+  graph: {
+    nodes: {
+      start: { type: 'core:start' },
+      second: { type: 'core:start' },
+      end: { type: 'core:end' },
+    },
+    edges: [{ from: 'start', to: 'end' }],
   },
 };
 
@@ -120,13 +138,23 @@ async function waitUntil(predicate: () => boolean, attempts = 100): Promise<void
   throw new Error('condition was not met in time');
 }
 
-function parentOf(spawnId: string): AgentDefinition {
+function parentOf(spawnId: string, spawn: Pick<SpawnCall, 'workspace'> = {}): AgentDefinition {
   return {
     id: 'parent',
     prompts: { main: { instructions: 'work' } },
     model: { provider: 'test', model: 'test' },
     state: {
-      initial: { spawns: [{ agentId: 'child', input: 'go', spawnId, budget: { maxSteps: 10 } }] },
+      initial: {
+        spawns: [
+          {
+            agentId: 'child',
+            input: 'go',
+            spawnId,
+            budget: { maxSteps: 10 },
+            ...spawn,
+          },
+        ],
+      },
     },
     graph: {
       nodes: {
@@ -207,6 +235,7 @@ function needsInputChildRunner(): ChildRunner {
                       input: { path: 'out.txt' },
                       toolCallId: 'call-1',
                       operation: 'fs.write',
+                      subject: { file: { path: '/work/repo/out.txt', action: 'edit' } },
                     },
                   },
                 },
@@ -309,6 +338,8 @@ describe('background spawn calls', () => {
     expect(reports[0]?.spawnId).toBe('spawn-bg-ask');
     expect(reports[0]?.error?.code).toBe('delegated_ask');
     expect(reports[0]?.error?.message).toContain('write_file (fs.write)');
+    expect(reports[0]?.error?.message).toContain('/work/repo/out.txt');
+    expect(reports[0]?.error?.message).toContain('allowed roots');
     expect(registry.listByThread('session-bg-ask')[0]?.blocked).toEqual([
       { tool: 'write_file', reason: 'fs.write: allow fs.write?' },
     ]);
@@ -318,6 +349,74 @@ describe('background spawn calls', () => {
     expect(failed[0]?.metadata).toMatchObject({
       code: 'delegated_ask',
       message: expect.stringContaining('write_file (fs.write)'),
+    });
+  });
+
+  test('a delegated access failure journals a terminal run.failed matching the settle error', async () => {
+    pingCount = 0;
+    gate = null;
+    releaseChild = null;
+    const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
+    const reports: BackgroundReportInput[] = [];
+    const journal: Event[] = [];
+    const state = new InMemoryRuntimeState('session-bg-access');
+    await run(
+      state,
+      parentOf('spawn-bg-access', { workspace: { kind: 'folder', path: '/root' } }),
+      {
+        backgroundSpawns: registry,
+        backgroundReport: (input) => reports.push(input),
+        delegatedAccessFor: async () => {
+          throw Object.assign(new Error('spawn workspace /root is not permitted'), {
+            code: 'spawn_workspace_invalid',
+          });
+        },
+        childJournal: (_spawnId, ev) => {
+          journal.push(ev);
+        },
+      },
+    );
+    await waitUntil(() => reports.length > 0);
+    expect(reports[0]?.spawnId).toBe('spawn-bg-access');
+    expect(reports[0]?.error?.code).toBe('spawn_workspace_invalid');
+    expect(reports[0]?.error?.message).toBe('spawn workspace /root is not permitted');
+    const failed = journal.filter((ev) => ev.type === 'run.failed');
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.runId).toBe('spawn-bg-access');
+    expect(failed[0]?.agentId).toBe('child');
+    expect(failed[0]?.metadata).toMatchObject({
+      code: 'spawn_workspace_invalid',
+      message: 'spawn workspace /root is not permitted',
+    });
+  });
+
+  test('a child compile failure journals a terminal run.failed matching the settle error', async () => {
+    pingCount = 0;
+    gate = null;
+    releaseChild = null;
+    const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
+    const reports: BackgroundReportInput[] = [];
+    const journal: Event[] = [];
+    const state = new InMemoryRuntimeState('session-bg-invalid');
+    await run(state, parentOf('spawn-bg-invalid'), {
+      backgroundSpawns: registry,
+      backgroundReport: (input) => reports.push(input),
+      agents: { resolve: (id) => (id === 'child' ? CHILD_INVALID : undefined) },
+      childJournal: (_spawnId, ev) => {
+        journal.push(ev);
+      },
+    });
+    await waitUntil(() => reports.length > 0);
+    expect(reports[0]?.spawnId).toBe('spawn-bg-invalid');
+    expect(reports[0]?.error?.code).toBe('agent_invalid');
+    expect(reports[0]?.error?.message).toContain('start_count');
+    const failed = journal.filter((ev) => ev.type === 'run.failed');
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.runId).toBe('spawn-bg-invalid');
+    expect(failed[0]?.agentId).toBe('child');
+    expect(failed[0]?.metadata).toMatchObject({
+      code: 'agent_invalid',
+      message: expect.stringContaining('start_count'),
     });
   });
 

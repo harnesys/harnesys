@@ -1,4 +1,8 @@
 import { Module } from '@harnesys/brix';
+import { ActorUseCaseModule } from '../actors/actor.use-case.module.ts';
+import { DepartmentUseCaseModule } from '../departments/department.use-case.module.ts';
+import { IssueAssignmentUseCaseModule } from '../issues/issue-assignment.use-case.module.ts';
+import { ThreadUseCaseModule } from '../threads/thread.use-case.module.ts';
 import { AcceptUserInviteUseCase } from './accept-user-invite.use-case.ts';
 import { ChangePasswordUseCase } from './change-password.use-case.ts';
 import { ConfirmIdentityLinkUseCase } from './confirm-identity-link.use-case.ts';
@@ -56,6 +60,12 @@ const IDENTITY_USE_CASES = [
 ];
 
 @Module({
+  imports: [
+    ActorUseCaseModule,
+    DepartmentUseCaseModule,
+    IssueAssignmentUseCaseModule,
+    ThreadUseCaseModule,
+  ],
   providers: [...IDENTITY_USE_CASES],
   exports: [...IDENTITY_USE_CASES],
 })

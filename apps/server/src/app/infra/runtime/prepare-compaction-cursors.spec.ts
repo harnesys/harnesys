@@ -29,16 +29,16 @@ function storeOf(): SqliteRunEventStore {
   const at = '2026-11-05T00:00:00.000Z';
   sqlite
     .prepare(
-      `INSERT INTO threads (id, org_id, title, created_at, updated_at, last_read_at)
-       VALUES (?, ?, 'thread', ?, ?, ?)`,
+      `INSERT INTO threads (id, org_id, title, created_at, updated_at)
+       VALUES (?, ?, 'thread', ?, ?)`,
     )
-    .run(THREAD_ID, ORG_ID, at, at, at);
+    .run(THREAD_ID, ORG_ID, at, at);
   sqlite
     .prepare(
       `INSERT INTO runs (run_id, org_id, thread_id, agent_id, agent_name, status, created_at, updated_at)
        VALUES (?, ?, ?, 'agent-1', 'Coder', 'running', ?, ?)`,
     )
-    .run(RUN_ID, ORG_ID, THREAD_ID, at, at);
+    .run(RUN_ID, ORG_ID, THREAD_ID, at);
   const prepare = createCompactionCursorPreparer();
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
   const session: SqliteOrgSession = {

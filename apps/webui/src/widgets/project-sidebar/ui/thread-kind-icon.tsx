@@ -1,5 +1,11 @@
 import type { ThreadKind } from '@harnesys/studio-shared';
-import { CalendarClockIcon, EarthIcon, MessagesSquareIcon, SquareKanbanIcon } from 'lucide-react';
+import {
+  CalendarClockIcon,
+  EarthIcon,
+  MessagesSquareIcon,
+  SquareKanbanIcon,
+  UserRoundIcon,
+} from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { ChannelIcon } from '@/shared/ui/icon';
 
@@ -12,8 +18,8 @@ export function threadKindInk(kind: ThreadKind): string | null {
     case 'webhook':
       return 'text-violet-500/90';
     case 'group':
-      return null;
     case 'chat':
+    case 'direct':
       return null;
   }
 }
@@ -41,5 +47,7 @@ export function ThreadKindIcon({
       return <ChannelIcon icon={icon} color={color} className={className} />;
     case 'chat':
       return <MessagesSquareIcon className={cn(className, ink)} aria-hidden />;
+    case 'direct':
+      return <UserRoundIcon className={cn(className, ink)} aria-hidden />;
   }
 }

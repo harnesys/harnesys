@@ -11,10 +11,12 @@ export interface UploadAndSendOptions {
   files: File[];
   mode: ComposerMode;
   skills: string[];
+  mentionedActorIds: string[];
   onFailure?: () => void;
 }
 export async function uploadAndSend(options: UploadAndSendOptions): Promise<void> {
-  const { threadId, content, quote, effort, files, mode, skills, onFailure } = options;
+  const { threadId, content, quote, effort, files, mode, skills, mentionedActorIds, onFailure } =
+    options;
   const uploaded: ThreadAttachment[] = [];
   for (const file of files) {
     uploaded.push(await uploadThreadAttachment(threadId, file));
@@ -27,6 +29,7 @@ export async function uploadAndSend(options: UploadAndSendOptions): Promise<void
     attachments: uploaded,
     mode,
     skills,
+    mentionedActorIds,
     onFailure,
   });
 }

@@ -23,6 +23,12 @@ class StubLifecycle implements RunLifecycleStore {
   activeByThread(): Promise<RunRecord | null> {
     return Promise.resolve(null);
   }
+  listActiveByAgent(): Promise<RunRecord[]> {
+    return Promise.resolve([]);
+  }
+  listActiveByThreads(): Promise<RunRecord[]> {
+    return Promise.resolve([]);
+  }
   childrenByParent(): Promise<RunRecord[]> {
     return Promise.resolve([]);
   }

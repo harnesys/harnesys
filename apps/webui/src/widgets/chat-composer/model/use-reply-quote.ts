@@ -1,13 +1,14 @@
 import type { MessageQuote } from '@harnesys/contracts';
 import { useReplyTargetStore } from '@/features/message-quote';
 
+export interface ComposerReplyOptions {
+  quote?: MessageQuote;
+  clearQuote?: () => void;
+  restoreQuote?: () => void;
+}
 export interface ComposerReplyQuote {
   target: MessageQuote | undefined;
-  options: {
-    quote?: MessageQuote;
-    clearQuote?: () => void;
-    restoreQuote?: () => void;
-  };
+  options: ComposerReplyOptions;
 }
 
 export function useReplyQuote(thread: { id: string } | null | undefined): ComposerReplyQuote {

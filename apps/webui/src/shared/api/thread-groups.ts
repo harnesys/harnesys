@@ -1,4 +1,4 @@
-import type { ThreadSummary as ContractThreadSummary } from '@harnesys/contracts';
+import type { ThreadSummary as ContractThreadSummary, ThreadVisibility } from '@harnesys/contracts';
 import type { ThreadContextFile, ThreadHistoryMode, ThreadSummary } from '@harnesys/studio-shared';
 import { getActiveOrgId } from './active-org';
 import { apiJson } from './client';
@@ -59,12 +59,47 @@ export function updateThreadMeta(
   return threadMutation(threadId, '/meta', 'PATCH', input);
 }
 
-export function addThreadAgent(threadId: string, agentId: string): Promise<ThreadSummary> {
-  return threadMutation(threadId, '/agents', 'POST', { agentId });
+export type ThreadMemberRole = 'owner' | 'member';
+
+export function addThreadMember(
+  threadId: string,
+  actorId: string,
+  role?: ThreadMemberRole,
+): Promise<ThreadSummary> {
+  return threadMutation(threadId, '/members', 'POST', {
+    actorId,
+    ...(role ? { role } : {}),
+  });
 }
 
-export function removeThreadAgent(threadId: string, agentId: string): Promise<ThreadSummary> {
-  return threadMutation(threadId, `/agents/${encodeURIComponent(agentId)}`, 'DELETE');
+export function removeThreadMember(threadId: string, actorId: string): Promise<ThreadSummary> {
+  return threadMutation(threadId, `/members/${encodeURIComponent(actorId)}`, 'DELETE');
+}
+
+export function updateThreadMember(
+  threadId: string,
+  actorId: string,
+  role: ThreadMemberRole,
+): Promise<ThreadSummary> {
+  return threadMutation(threadId, `/members/${encodeURIComponent(actorId)}`, 'PATCH', { role });
+}
+
+export function leaveThread(threadId: string): Promise<ThreadSummary> {
+  return threadMutation(threadId, '/leave', 'POST');
+}
+
+export function updateThreadVisibility(
+  threadId: string,
+  visibility: ThreadVisibility,
+): Promise<ThreadSummary> {
+  return threadMutation(threadId, '/visibility', 'PATCH', { visibility });
+}
+
+export function updateThreadReadState(
+  threadId: string,
+  input: { read?: boolean; muted?: boolean },
+): Promise<ThreadSummary> {
+  return threadMutation(threadId, '/read-state', 'PATCH', input);
 }
 
 export function addThreadParticipant(threadId: string, userId: string): Promise<ThreadSummary> {

@@ -6,6 +6,7 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { issueRecord } from './dispatch-issue-execution.fakes.ts';
 import {
   blockedWorktreeNotificationText,
   checkoutSiblingNotificationText,
@@ -19,35 +20,6 @@ import {
 } from './issue-dispatch-support.ts';
 
 const NOW = new Date(0).toISOString();
-
-function issueRecord(parts: Partial<IssueRecord> = {}): IssueRecord {
-  return {
-    id: 'issue-1',
-    orgId: 'org-1',
-    boardId: 'board-1',
-    title: 'Fix dispatch',
-    description: '',
-    statusKey: 'todo',
-    priority: 2,
-    type: 'task',
-    assigneeAgentId: null,
-    labels: [],
-    parentIssueId: null,
-    dueDate: null,
-    closedAt: null,
-    fireTrail: [],
-    blockedReason: null,
-    retryAt: null,
-    sourceId: 'src-1',
-    workspaceSubpath: null,
-    branch: 'main',
-    worktreeOnStatus: null,
-    archivedAt: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-    ...parts,
-  };
-}
 
 function sourceRecord(id: string): SourceRecord {
   return {

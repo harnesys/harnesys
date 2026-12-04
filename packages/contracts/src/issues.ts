@@ -1,10 +1,12 @@
 import { z } from 'zod';
+import { ActorRefSchema, AssigneeKindSchema } from './actor.ts';
 import {
   BoardRuleSchema,
   BoardStatusSchema,
   BoardTemplateKeySchema,
   RuleTraceSchema,
 } from './boards.ts';
+import { IssueDispatchStateSchema } from './issue-assignment.ts';
 import { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
 
 export { ExecutionProfileIdSchema } from './execution-profile.ts';
@@ -29,6 +31,7 @@ export const IssueBoardPublicSchema = z.object({
   description: z.string(),
   color: z.string(),
   icon: z.string(),
+  departmentId: z.string().nullable(),
   status: IssueBoardStatusSchema,
   archivedAt: z.string().nullable(),
   createdAt: z.string().min(1),
@@ -71,7 +74,13 @@ export const IssuePublicSchema = z.object({
   statusKey: z.string().min(1),
   priority: IssuePrioritySchema,
   type: IssueTypeSchema,
-  assigneeAgentId: z.string().uuid().nullable(),
+  assigneeActorId: z.string().nullable(),
+  assigneeKind: AssigneeKindSchema,
+  assignee: ActorRefSchema.nullable(),
+  assignedBy: ActorRefSchema.nullable(),
+  assignedAt: z.string().min(1).nullable(),
+  createdBy: ActorRefSchema.nullable(),
+  dispatch: IssueDispatchStateSchema,
   labels: z.array(z.string().uuid()),
   parentIssueId: z.string().uuid().nullable(),
   dueDate: z.string().nullable(),
@@ -90,6 +99,17 @@ export const IssuePublicSchema = z.object({
 });
 export type IssuePublic = z.infer<typeof IssuePublicSchema>;
 
+export const IssueNudgeOutcomeSchema = z.enum(['fired', 'thread-busy', 'waiting', 'failed']);
+export type IssueNudgeOutcome = z.infer<typeof IssueNudgeOutcomeSchema>;
+
+export const IssueNudgeResponseSchema = z.object({
+  issue: IssuePublicSchema,
+  outcome: IssueNudgeOutcomeSchema,
+  retryAt: z.string().min(1).nullable(),
+  message: z.string().min(1).nullable(),
+});
+export type IssueNudgeResponse = z.infer<typeof IssueNudgeResponseSchema>;
+
 export const IssueBlockerRefSchema = z.object({
   id: z.string().uuid(),
   title: z.string().min(1),
@@ -107,6 +127,7 @@ export const IssueCommentPublicSchema = z.object({
   issueId: z.string().uuid(),
   authorType: IssueCommentAuthorTypeSchema,
   authorAgentId: z.string().uuid().nullable(),
+  author: ActorRefSchema.nullable(),
   body: z.string(),
   createdAt: z.string().min(1),
 });
@@ -152,6 +173,7 @@ export const CreateIssueBoardBodySchema = z
     icon: z.string().trim().optional(),
     template: BoardTemplateKeySchema.optional(),
     statuses: z.array(BoardStatusSchema).min(2).optional(),
+    departmentId: z.string().uuid().nullable().optional(),
   })
   .refine((body) => (body.template === undefined) !== (body.statuses === undefined), {
     message: 'provide either template or statuses',
@@ -164,6 +186,7 @@ export const UpdateIssueBoardBodySchema = z.object({
   description: z.string().trim().optional(),
   color: z.string().trim().optional(),
   icon: z.string().trim().optional(),
+  departmentId: z.string().uuid().nullable().optional(),
 });
 export type UpdateIssueBoardBody = z.infer<typeof UpdateIssueBoardBodySchema>;
 
@@ -175,6 +198,7 @@ export const CreateIssueBodySchema = z.object({
   priority: IssuePrioritySchema.optional(),
   type: IssueTypeSchema.optional(),
   labels: z.array(z.string().uuid()).optional(),
+  assigneeActorId: z.string().min(1).nullable().optional(),
   assigneeAgentId: z.string().uuid().nullable().optional(),
   parentIssueId: z.string().uuid().optional(),
   dueDate: z.string().nullable().optional(),
@@ -206,6 +230,7 @@ export const UpdateIssueBodySchema = z.object({
   priority: IssuePrioritySchema.optional(),
   type: IssueTypeSchema.optional(),
   labels: z.array(z.string().uuid()).optional(),
+  assigneeActorId: z.string().min(1).nullable().optional(),
   assigneeAgentId: z.string().uuid().nullable().optional(),
   dueDate: z.string().nullable().optional(),
   sourceId: z.string().uuid().nullable().optional(),
@@ -217,6 +242,7 @@ export type UpdateIssueBody = z.infer<typeof UpdateIssueBodySchema>;
 
 export const UpdateIssueStatusBodySchema = z.object({
   statusKey: z.string().min(1),
+  assigneeActorId: z.string().min(1).nullable().optional(),
   assigneeAgentId: z.string().uuid().nullable().optional(),
 });
 export type UpdateIssueStatusBody = z.infer<typeof UpdateIssueStatusBodySchema>;
@@ -272,6 +298,8 @@ export type GetIssueBoardResponse = z.infer<typeof GetIssueBoardResponseSchema>;
 export const ListIssuesQuerySchema = z.object({
   boardId: z.string().uuid().optional(),
   includeArchived: z.enum(['true', 'false']).optional(),
+  assigneeActorId: z.string().min(1).optional(),
+  assigneeKind: AssigneeKindSchema.optional(),
 });
 export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
 
@@ -311,3 +339,8 @@ export const ListIssueCommentsResponseSchema = z.object({
   items: z.array(IssueCommentPublicSchema),
 });
 export type ListIssueCommentsResponse = z.infer<typeof ListIssueCommentsResponseSchema>;
+
+export const AssignIssueResponseSchema = z.object({
+  issue: IssuePublicSchema,
+});
+export type AssignIssueResponse = z.infer<typeof AssignIssueResponseSchema>;

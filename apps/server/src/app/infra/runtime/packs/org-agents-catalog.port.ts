@@ -1,3 +1,4 @@
+import { ConflictException } from '@harnesys/brix';
 import type {
   AgentCatalogCreated,
   AgentCatalogCreateInput,
@@ -12,25 +13,41 @@ import type {
   PackRegistration,
   ToolDefinition,
 } from 'harnesys';
+import { syncAgentActor } from '../../../application/actors/agent-actor-sync.ts';
 import { validateExecutionProfileId } from '../../../application/agents/agent.helpers.ts';
 import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../../domain/execution-profile/execution-profile.port.ts';
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
+import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import type { PluginAgentEntry } from '../../../domain/plugin/plugin-runtime.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { toAgentDefinition } from '../agent-definition.mapper.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import { assignRegistryValidated, buildConfigPatch } from './org-agent-patch.ts';
+import { ownerFieldsOf } from './org-agents-owner.ts';
 import { packInventoryOf } from './pack-inventory.ts';
+
+export interface OrgAgentsCatalogLocalWrites {
+  kind: 'local';
+  createAgent: (input: AgentCatalogCreateInput, scope: CapabilityScope) => Promise<AgentRecord>;
+  deleteAgent: (orgId: string, agentId: string) => Promise<void>;
+  actors: ActorDirectoryPort;
+  transactions: OrgTransactionPort;
+}
+
+export type OrgAgentsCatalogWrites =
+  | OrgAgentsCatalogLocalWrites
+  | { kind: 'unavailable'; reason: string };
 
 export interface OrgAgentsCatalogDeps {
   orgId: string;
   agents: AgentRegistryPort;
   providers: LlmProviderPort;
   models: LlmModelPort;
-  createAgent: (input: AgentCatalogCreateInput, scope: CapabilityScope) => Promise<AgentRecord>;
+  writes: OrgAgentsCatalogWrites;
   plugins?: OrgPluginRuntimeSource;
   modes?: ModePresetRegistryPort;
   profiles?: ExecutionProfilePort;
@@ -101,7 +118,12 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     scope: CapabilityScope,
     input: AgentCatalogCreateInput,
   ): Promise<AgentCatalogCreated> {
-    const created = await this.deps.createAgent(input, scope);
+    const writes = this.requireWrites();
+    const created = await this.writeWithActorSync(writes, scope.orgId, async () => {
+      const row = await writes.createAgent(input, scope);
+      await this.syncActor(writes, row);
+      return row;
+    });
     const def = await definitionOf(this.deps, created);
     const packsConfig = Object.fromEntries(
       Object.entries(def.packs ?? {}).filter(
@@ -114,11 +136,13 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       role: created.role,
       instructions: created.instructions,
       parentId: created.parentId,
+      ...(def.tools !== undefined ? { tools: def.tools } : {}),
       packs: Object.keys(def.packs ?? {}).filter((name) => def.packs?.[name]),
       ...(Object.keys(packsConfig).length > 0 ? { packsConfig } : {}),
       ...(def.model ? { model: def.model } : {}),
       ...(def.budget ? { budget: def.budget } : {}),
       ...(def.permissions ? { permissions: def.permissions } : {}),
+      ...(await ownerFieldsOf(writes.actors, scope.orgId, created)),
     };
   }
 
@@ -133,6 +157,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
   }
 
   async patch(scope: CapabilityScope, id: string, patch: AgentCatalogPatch): Promise<void> {
+    const writes = this.requireWrites();
     const agent = await this.deps.agents.findById(scope.orgId, id);
     if (!agent) {
       throw new Error(`agent "${id}" not found`);
@@ -149,7 +174,11 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       );
     }
     const next = await this.buildPatch(agent, patch, executionProfileId);
-    await this.deps.agents.update(scope.orgId, id, next);
+    await this.writeWithActorSync(writes, scope.orgId, async () => {
+      const row = await this.deps.agents.update(scope.orgId, id, next);
+      const updated = (await this.deps.agents.findById(scope.orgId, id)) ?? row;
+      await this.syncActor(writes, updated);
+    });
   }
 
   private async buildPatch(
@@ -242,8 +271,38 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     if (agent.parentId !== scope.agentId) {
       return { error: 'not your delegate' };
     }
-    await this.deps.agents.delete(scope.orgId, id);
+    const writes = this.deps.writes;
+    if (writes.kind === 'unavailable') {
+      return { error: writes.reason };
+    }
+    try {
+      await writes.deleteAgent(scope.orgId, id);
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        return { error: error.message };
+      }
+      throw error;
+    }
     return { ok: true };
+  }
+  private requireWrites(): OrgAgentsCatalogLocalWrites {
+    const writes = this.deps.writes;
+    if (writes.kind === 'unavailable') {
+      throw new Error(writes.reason);
+    }
+    return writes;
+  }
+
+  private async syncActor(writes: OrgAgentsCatalogLocalWrites, agent: AgentRecord): Promise<void> {
+    await syncAgentActor(writes.actors, agent.orgId, agent);
+  }
+
+  private async writeWithActorSync<T>(
+    writes: OrgAgentsCatalogLocalWrites,
+    orgId: string,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    return await writes.transactions.runInTransaction(orgId, work);
   }
 
   private async enabledPluginAgents(scope: CapabilityScope): Promise<PluginAgentEntry[]> {

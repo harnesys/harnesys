@@ -1,5 +1,6 @@
 import type { BudgetExtension, BudgetLimitKind } from './agent-definition.ts';
 import type { JsonSchema } from './json-schema.ts';
+import type { ToolAskSubject } from './tool-subject.ts';
 export const RUNTIME_VERSION = '0.3.0';
 export type CommitKind = 'intent' | 'recorded';
 export type CursorPhase = 'scheduled' | 'intent' | 'executing' | 'recorded' | 'unknown' | 'failed';
@@ -14,6 +15,7 @@ export interface CursorInterrupt {
     input: unknown;
     toolCallId: string;
     operation?: string;
+    subject?: ToolAskSubject;
   };
   output?: unknown;
   waitMode?: 'sleep' | 'gate' | 'await';
