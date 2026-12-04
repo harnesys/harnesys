@@ -1,45 +1,17 @@
-import type {
-  ActorPublic,
-  EscalationEventKind,
-  EscalationPolicyPublic,
-  ListEscalationPoliciesResponse,
-} from '@harnesys/contracts';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon } from 'lucide-react';
-import { useState } from 'react';
+import type { ActorPublic, EscalationEventKind, EscalationPolicyPublic } from '@harnesys/contracts';
+import { PlusIcon, Trash2Icon } from 'lucide-react';
 import type { Department } from '@/entities/department';
-import {
-  createEscalationPolicy,
-  deleteEscalationPolicy,
-  ESCALATION_EVENT_OPTIONS,
-  escalationEventLabel,
-  escalationPoliciesQueryKey,
-  escalationPolicyPreviewQueryKey,
-  updateEscalationPolicy,
-} from '@/entities/escalation';
+import { ESCALATION_EVENT_OPTIONS, escalationEventLabel } from '@/entities/escalation';
 import { relativeTimeText } from '@/shared/lib/relative-time';
-import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import { RowChip } from '@/shared/ui/capability-rows';
+import { DetailSheetFooter } from '@/shared/ui/detail-sheet';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { Switch } from '@/shared/ui/switch';
-import { toast } from '@/shared/ui/toast';
-import {
-  createBodyFromDraft,
-  ESCALATION_MAX_STEPS,
-  emptyPolicyDraft,
-  emptyStepDraft,
-  moveStep,
-  policyDraftFromPolicy,
-  removeStepAt,
-  replaceStepAt,
-  sanitizeStepForEvent,
-  updateBodyFromDraft,
-  validatePolicyDraft,
-} from '../model/escalation-policy-draft';
+import { ESCALATION_MAX_STEPS } from '../model/escalation-policy-draft';
+import type { PolicyForm } from './escalation-policy-form';
 import { EscalationPolicyPreview } from './escalation-policy-preview';
 import { EscalationStepEditor } from './escalation-step-editor';
 import { EscalationUnitChain } from './escalation-unit-chain';
@@ -55,135 +27,30 @@ function saveLabel(pending: boolean, policy: EscalationPolicyPublic | null): str
   return policy ? 'Save changes' : 'Create policy';
 }
 
-export function EscalationPolicyEditor({
+export function PolicyFields({
+  form,
   orgId,
   departments,
   actors,
   actorsError,
-  policy,
-  event,
   departmentId,
   canManage,
-  onSaved,
-  onCancel,
-  onDeleted,
 }: {
+  form: PolicyForm;
   orgId: string;
   departments: readonly Department[];
   actors: readonly ActorPublic[];
   actorsError: unknown;
-  policy: EscalationPolicyPublic | null;
-  event: EscalationEventKind;
   departmentId: string | null;
   canManage: boolean;
-  onSaved: (policy: EscalationPolicyPublic) => void;
-  onCancel: () => void;
-  onDeleted: () => void;
 }) {
-  const queryClient = useQueryClient();
-  const [draft, setDraft] = useState(() =>
-    policy ? policyDraftFromPolicy(policy) : emptyPolicyDraft(event),
-  );
-  const [error, setError] = useState<string | null>(null);
+  const { policy, draft } = form;
   const unit = departmentId === null ? null : departments.find((item) => item.id === departmentId);
   const eventItems = Object.fromEntries(
     ESCALATION_EVENT_OPTIONS.map((kind) => [kind, escalationEventLabel(kind)]),
   );
-  const save = useMutation({
-    mutationFn: () => {
-      const problems = validatePolicyDraft(draft);
-      if (problems.length > 0) {
-        throw new Error(problems.join(' • '));
-      }
-      if (policy) {
-        const body = updateBodyFromDraft(draft);
-        if (!body) {
-          throw new Error('Fix the highlighted steps before saving');
-        }
-        return updateEscalationPolicy(orgId, policy.id, body);
-      }
-      const body = createBodyFromDraft(draft, departmentId);
-      if (!body) {
-        throw new Error('Fix the highlighted steps before saving');
-      }
-      return createEscalationPolicy(orgId, body);
-    },
-    onSuccess: (saved) => {
-      setError(null);
-      queryClient.setQueryData<ListEscalationPoliciesResponse>(
-        escalationPoliciesQueryKey(orgId),
-        (current) => {
-          const items = current?.items.filter((item) => item.id !== saved.id) ?? [];
-          return { items: [...items, saved] };
-        },
-      );
-      void queryClient.invalidateQueries({ queryKey: escalationPoliciesQueryKey(orgId) });
-      void queryClient.invalidateQueries({
-        queryKey: escalationPolicyPreviewQueryKey(orgId, saved.id),
-      });
-      toast.add({
-        title: policy ? 'Escalation policy saved' : 'Escalation policy created',
-        description: saved.name,
-      });
-      onSaved(saved);
-    },
-    onError: (err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Could not save the escalation policy');
-    },
-  });
-  const remove = useMutation({
-    mutationFn: () => {
-      if (!policy) {
-        return Promise.resolve();
-      }
-      return deleteEscalationPolicy(orgId, policy.id);
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: escalationPoliciesQueryKey(orgId) });
-      toast.add({ title: 'Escalation policy deleted', description: policy?.name ?? '' });
-      onDeleted();
-    },
-    onError: (err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Could not delete the escalation policy');
-    },
-  });
-
-  const confirmRemove = () => {
-    if (!policy) {
-      return;
-    }
-    void alert
-      .confirm({
-        title: `Delete ${policy.name}?`,
-        description:
-          'Future escalations for this event and scope stop. Existing escalation history stays readable.',
-        confirmText: 'Delete policy',
-        variant: 'destructive',
-      })
-      .then((confirmed) => {
-        if (confirmed) {
-          remove.mutate();
-        }
-      });
-  };
-
-  const changeEvent = (next: EscalationEventKind) => {
-    setDraft((current) => ({
-      ...current,
-      event: next,
-      steps: current.steps.map((step) => sanitizeStepForEvent(step, next)),
-    }));
-  };
-
   return (
     <div className="flex flex-col gap-4" data-testid="escalation-policy-editor">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 truncate font-medium text-sm">
-          {policy ? policy.name : 'New escalation policy'}
-        </p>
-        <RowChip tone="neutral">{escalationEventLabel(draft.event)}</RowChip>
-        <RowChip tone="neutral">{unit ? unit.name : 'Organization'}</RowChip>
-      </div>
       {!canManage ? (
         <p className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-muted-foreground text-xs leading-4">
           Read-only. Editing escalation policies requires the org.update capability.
@@ -198,7 +65,7 @@ export function EscalationPolicyEditor({
             disabled={!canManage}
             placeholder="Escalate stale work"
             data-testid="escalation-policy-name"
-            onChange={(changeEvent) => setDraft({ ...draft, name: changeEvent.target.value })}
+            onChange={(changeEvent) => form.patch({ name: changeEvent.target.value })}
           />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -213,7 +80,7 @@ export function EscalationPolicyEditor({
                 disabled={!canManage}
                 onValueChange={(value) => {
                   if (typeof value === 'string' && isEventKind(value)) {
-                    changeEvent(value);
+                    form.changeEvent(value);
                   }
                 }}
               >
@@ -237,7 +104,7 @@ export function EscalationPolicyEditor({
                 checked={draft.enabled}
                 disabled={!canManage}
                 data-testid="escalation-policy-enabled"
-                onCheckedChange={(checked) => setDraft({ ...draft, enabled: checked })}
+                onCheckedChange={(checked) => form.patch({ enabled: checked })}
               />
               <span className="text-muted-foreground text-xs">
                 {draft.enabled ? 'Escalations run' : 'Paused'}
@@ -269,13 +136,9 @@ export function EscalationPolicyEditor({
             canMoveUp={index > 0}
             canMoveDown={index < draft.steps.length - 1}
             canRemove={draft.steps.length > 1 && canManage}
-            onChange={(next) =>
-              setDraft({ ...draft, steps: replaceStepAt(draft.steps, index, next) })
-            }
-            onRemove={() => setDraft({ ...draft, steps: removeStepAt(draft.steps, index) })}
-            onMove={(direction) =>
-              setDraft({ ...draft, steps: moveStep(draft.steps, index, direction) })
-            }
+            onChange={(next) => form.replaceStep(index, next)}
+            onRemove={() => form.removeStep(index)}
+            onMove={(direction) => form.moveStep(index, direction)}
           />
         ))}
         {canManage ? (
@@ -286,7 +149,7 @@ export function EscalationPolicyEditor({
             className="self-start"
             disabled={draft.steps.length >= ESCALATION_MAX_STEPS}
             data-testid="escalation-policy-add-step"
-            onClick={() => setDraft({ ...draft, steps: [...draft.steps, emptyStepDraft()] })}
+            onClick={form.addStep}
           >
             <PlusIcon />
             Add step
@@ -303,51 +166,70 @@ export function EscalationPolicyEditor({
           testId="escalation-policy-actors-error"
         />
       ) : null}
-      {error ? (
+      {form.error ? (
         <SettingsErrorBanner
-          message={error}
-          onRetry={() => setError(null)}
+          message={form.error}
+          onRetry={form.dismissError}
           testId="escalation-policy-error"
         />
       ) : null}
-      {canManage ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            disabled={save.isPending || remove.isPending}
-            data-testid="escalation-policy-save"
-            onClick={() => save.mutate()}
-          >
-            {saveLabel(save.isPending, policy)}
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-          {policy ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="ml-auto text-destructive hover:text-destructive"
-              disabled={remove.isPending}
-              data-testid="escalation-policy-delete"
-              onClick={confirmRemove}
-            >
-              Delete
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {!canManage ? (
-        <Button type="button" size="sm" variant="outline" className="self-start" onClick={onCancel}>
-          Close
-        </Button>
-      ) : null}
       {policy ? <EscalationPolicyPreview orgId={orgId} policyId={policy.id} /> : null}
-      {departmentId && unit ? (
+      {departmentId !== null && unit ? (
         <EscalationUnitChain orgId={orgId} departmentId={departmentId} unitName={unit.name} />
       ) : null}
     </div>
+  );
+}
+
+export function PolicyFormFooter({
+  form,
+  canManage,
+  onClose,
+}: {
+  form: PolicyForm;
+  canManage: boolean;
+  onClose: () => void;
+}) {
+  const { policy } = form;
+  if (!canManage) {
+    return (
+      <DetailSheetFooter>
+        <span className="flex-1" />
+        <Button type="button" size="sm" variant="outline" onClick={onClose}>
+          Close
+        </Button>
+      </DetailSheetFooter>
+    );
+  }
+  return (
+    <DetailSheetFooter>
+      {policy ? (
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          disabled={form.deleting}
+          data-testid="escalation-policy-delete"
+          onClick={form.confirmRemove}
+        >
+          <Trash2Icon />
+          Delete policy
+        </Button>
+      ) : null}
+      <div className="ml-auto flex items-center gap-2">
+        <Button type="button" size="sm" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={form.saving || form.deleting}
+          data-testid="escalation-policy-save"
+          onClick={form.save}
+        >
+          {saveLabel(form.saving, policy)}
+        </Button>
+      </div>
+    </DetailSheetFooter>
   );
 }

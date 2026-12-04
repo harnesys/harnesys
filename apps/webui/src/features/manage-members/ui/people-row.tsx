@@ -3,11 +3,12 @@ import { LockIcon, MoreHorizontalIcon } from 'lucide-react';
 import {
   ActorAvatar,
   ActorKindBadge,
-  ActorStatusBadge,
+  ActorStatusLine,
   actorPrimaryUnit,
   actorUnitRoleLabel,
 } from '@/entities/actor';
 import type { MemberView } from '@/shared/api/members';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
 import {
@@ -24,11 +25,11 @@ export function PeopleTableHead() {
   return (
     <thead>
       <tr className="border-b bg-muted/40 text-left font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
-        <th className="px-3 py-2">Member</th>
+        <th className="px-4 py-2.5">Member</th>
         <th className="hidden px-3 py-2 md:table-cell">Unit &amp; role</th>
         <th className="hidden px-3 py-2 lg:table-cell">Access</th>
-        <th className="px-3 py-2">Status</th>
-        <th className="hidden px-3 py-2 text-right xl:table-cell">Open work</th>
+        <th className="w-28 px-3 py-2">Status</th>
+        <th className="hidden w-24 px-3 py-2 text-right xl:table-cell">Open work</th>
         <th className="w-10 px-2 py-2">
           <span className="sr-only">Actions</span>
         </th>
@@ -63,7 +64,10 @@ export function PersonRow({
   const role = member ? membershipRole(member.capabilities) : null;
   return (
     <tr
-      className="cursor-pointer border-b transition-colors last:border-b-0 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      className={cn(
+        'cursor-pointer border-b transition-colors last:border-b-0 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+        actor.status === 'departed' && 'opacity-60',
+      )}
       tabIndex={0}
       data-testid={`people-actor-${actor.id}`}
       onClick={onOpen}
@@ -74,7 +78,7 @@ export function PersonRow({
         }
       }}
     >
-      <td className="max-w-72 px-3 py-2.5">
+      <td className="max-w-72 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <ActorAvatar actor={actor} size="md" />
           <div className="flex min-w-0 flex-col gap-0.5 leading-tight">
@@ -120,7 +124,7 @@ export function PersonRow({
         )}
       </td>
       <td className="px-3 py-2.5">
-        <ActorStatusBadge status={actor.status} />
+        <ActorStatusLine status={actor.status} />
       </td>
       <td className="hidden px-3 py-2.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums xl:table-cell">
         {actor.openAssignments === null ? '—' : `${actor.openAssignments} open`}

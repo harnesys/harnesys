@@ -8,6 +8,40 @@ import {
   InputGroupInput,
 } from '@/shared/ui/input-group';
 
+export function SettingsPageHead({
+  title,
+  count,
+  description,
+  actions,
+}: {
+  title: string;
+  count?: number;
+  description?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div
+      className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3"
+      data-testid="settings-page-head"
+    >
+      <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1.5">
+        <h1 className="flex items-center gap-2.5 font-semibold text-2xl tracking-tight">
+          {title}
+          {typeof count === 'number' ? (
+            <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium font-mono text-muted-foreground text-xs tabular-nums">
+              {count}
+            </span>
+          ) : null}
+        </h1>
+        {description ? (
+          <p className="max-w-2xl text-muted-foreground text-sm leading-relaxed">{description}</p>
+        ) : null}
+      </div>
+      {actions ? <div className="flex shrink-0 items-center gap-2 pt-0.5">{actions}</div> : null}
+    </div>
+  );
+}
+
 export function SettingsPageBar({
   start,
   actions,

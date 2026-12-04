@@ -1,15 +1,19 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { LinkIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useOrgStore } from '@/features/switch-org/org-context';
 import { appMetaQuery } from '@/shared/api';
 import { watchHostsChanged } from '@/shared/api/events';
 import { fleetConnectInfoQuery, fleetNodesQuery, selfNodeCached } from '@/shared/api/fleet';
 import { hostsQuery, hostsQueryKey } from '@/shared/api/hosts';
+import { Button } from '@/shared/ui/button';
 import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import type { HostCardHandlers } from './host-card';
 import { HostSheet } from './host-sheet';
 import type { HostSheetTab } from './host-sheet-tab';
 import { HostsGrid } from './hosts-grid';
+import { HostsInvites } from './hosts-invites';
 import { HostsSummary } from './hosts-summary';
 import { ThisMachineCard } from './this-machine-card';
 import { useCheckAllHosts } from './use-check-all-hosts';
@@ -87,11 +91,30 @@ export function HostsPage({ orgId }: { orgId: string }) {
   };
 
   if (!roleKnown) {
-    return <div className="flex w-full flex-col gap-8" data-testid="hosts-page" />;
+    return <div className="flex w-full flex-col gap-6" data-testid="hosts-page" />;
   }
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="hosts-page">
+    <div className="flex w-full flex-col gap-6" data-testid="hosts-page">
+      <SettingsPageHead
+        title="Hosts"
+        count={isRelay && !hostList.isPending ? visibleHosts.length : undefined}
+        description="Machines this organization can reach: the local relay, SSH connections, and fleet workers that accept assigned work."
+        actions={
+          isRelay ? (
+            <>
+              <Button variant="outline" onClick={onInvite} data-testid="hosts-invite-open">
+                <LinkIcon />
+                Invite worker
+              </Button>
+              <Button onClick={onAddHost} data-testid="hosts-add">
+                <PlusIcon />
+                Add host
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
       {bannerError ? (
         <SettingsErrorBanner
           message={bannerError}
@@ -123,7 +146,6 @@ export function HostsPage({ orgId }: { orgId: string }) {
         isRelay={isRelay}
         nodes={nodes}
         localNodeId={nodeId}
-        onInvite={onInvite}
         onLeave={() => {
           void leaveOrganization();
         }}
@@ -142,6 +164,8 @@ export function HostsPage({ orgId }: { orgId: string }) {
           handlers={handlers}
         />
       ) : null}
+
+      {isRelay ? <HostsInvites orgId={orgId} relayUrl={relayUrl} onIssue={onInvite} /> : null}
 
       <HostSheet
         orgId={orgId}

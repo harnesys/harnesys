@@ -5,7 +5,12 @@ import { accountsQuery, appsQuery, catalogQuery } from '@/shared/api/apps';
 import { Button } from '@/shared/ui/button';
 import { EntityCardGrid } from '@/shared/ui/entity-card';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
-import { SettingsFilterCount, SettingsSearch, SettingsToolbar } from '@/shared/ui/settings-page';
+import {
+  SettingsFilterCount,
+  SettingsPageHead,
+  SettingsSearch,
+  SettingsToolbar,
+} from '@/shared/ui/settings-page';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { ProviderCard } from './provider-card.tsx';
 import { isConnected, providerSearchText, providerViews } from './provider-views.ts';
@@ -68,6 +73,17 @@ export function AppsPane({ orgId }: { orgId: string }) {
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="manage-apps-pane">
+      <SettingsPageHead
+        title="Apps"
+        count={pending || !catalog ? undefined : providers.length}
+        description="Provider applications and connected accounts shared by every add-on. Connect once here; add-ons request access to the account they need."
+        actions={
+          <Button type="button" variant="outline" onClick={refresh} data-testid="apps-refresh">
+            <RefreshCwIcon />
+            Refresh
+          </Button>
+        }
+      />
       {loadError ? (
         <SettingsErrorBanner
           message={loadError.message}
@@ -89,6 +105,7 @@ export function AppsPane({ orgId }: { orgId: string }) {
                 ariaLabel="Search apps"
               />
               <Tabs
+                className="ml-auto"
                 value={filter}
                 onValueChange={(next) => {
                   if (next === 'all' || next === 'connected' || next === 'not-connected') {
@@ -105,17 +122,6 @@ export function AppsPane({ orgId }: { orgId: string }) {
                   ))}
                 </TabsList>
               </Tabs>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="ml-auto text-muted-foreground"
-                onClick={refresh}
-                data-testid="apps-refresh"
-              >
-                <RefreshCwIcon />
-                Refresh
-              </Button>
             </SettingsToolbar>
           ) : null}
           {providers.length === 0 ? (
@@ -139,7 +145,7 @@ export function AppsPane({ orgId }: { orgId: string }) {
           ) : null}
           {visible.length > 0 ? (
             <div data-testid="apps-grid">
-              <EntityCardGrid>
+              <EntityCardGrid className="lg:grid-cols-3">
                 {visible.map((view) => (
                   <ProviderCard key={view.provider.id} orgId={orgId} view={view} />
                 ))}

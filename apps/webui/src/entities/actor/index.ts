@@ -5,7 +5,7 @@ export {
   actorUnitRoleLabel,
 } from './model/actor';
 export { ActorAvatar } from './ui/actor-avatar';
-export { ActorKindBadge, ActorStatusBadge } from './ui/actor-badges';
+export { ActorKindBadge, ActorStatusBadge, ActorStatusLine } from './ui/actor-badges';
 export { ActorCardSheet } from './ui/actor-card-sheet';
 export {
   ActorPicker,

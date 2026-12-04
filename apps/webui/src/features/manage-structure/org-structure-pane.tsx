@@ -1,33 +1,31 @@
-import type { ActorPublic } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClockIcon, NetworkIcon, PlusIcon } from 'lucide-react';
+import {
+  BotIcon,
+  ClockIcon,
+  NetworkIcon,
+  PlusIcon,
+  TriangleAlertIcon,
+  UserIcon,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ActorAvatar } from '@/entities/actor';
-import { type Department, departmentKindLabel, toClientDepartment } from '@/entities/department';
+import { type Department, toClientDepartment } from '@/entities/department';
 import { updateDepartment } from '@/features/manage-department';
 import { orgActorsQuery, orgDepartmentsQuery } from '@/shared/api';
 import { currentUserQuery } from '@/shared/api/sessions';
 import { studioPath } from '@/shared/config/routes';
 import { Button } from '@/shared/ui/button';
-import { RowChip } from '@/shared/ui/capability-rows';
-import {
-  DetailSection,
-  DetailSheetBody,
-  DetailSheetContent,
-  DetailSheetHeader,
-} from '@/shared/ui/detail-sheet';
+import { DetailSheetBody, DetailSheetContent, DetailSheetHeader } from '@/shared/ui/detail-sheet';
 import { EntityIconTile } from '@/shared/ui/entity-card';
 import { RowListSkeleton, SettingsErrorBanner, SettingsWarnBanner } from '@/shared/ui/settings-kit';
-import { SettingsPageBar } from '@/shared/ui/settings-page';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Sheet } from '@/shared/ui/sheet';
-import { departmentPath, leaderlessDepartments } from './model/structure';
+import { leaderlessDepartments } from './model/structure';
 import { departmentActionError } from './model/structure-errors';
-import { DepartmentChainPreview } from './ui/department-chain-preview';
 import { OrgChart } from './ui/org-chart';
-import { UnitEditor } from './ui/unit-editor';
-import { UnitLeadership } from './ui/unit-leadership';
-import { UnitMembers } from './ui/unit-members';
+import { UnitFields, UnitFormFooter, useUnitForm } from './ui/unit-editor';
+import { UnitSheet } from './ui/unit-sheet';
 
 export function OrgStructurePane({ orgId }: { orgId: string }) {
   const queryClient = useQueryClient();
@@ -80,32 +78,36 @@ export function OrgStructurePane({ orgId }: { orgId: string }) {
     setSelectedId(departmentId);
   };
   return (
-    <div className="flex w-full flex-col gap-6" data-testid="structure-pane">
-      <SettingsPageBar
-        start={
-          <>
-            Units {departments.length} · Agents {agents} · People {people}
-          </>
-        }
+    <div className="flex min-h-0 w-full flex-1 flex-col gap-6" data-testid="structure-pane">
+      <SettingsPageHead
+        title="Structure"
+        count={departments.length}
+        description={`How the organization is arranged: units, nesting, and who leads each. ${agents} agent${agents === 1 ? '' : 's'} and ${people} ${people === 1 ? 'person' : 'people'} work across these units.`}
         actions={
           <>
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => void navigate(studioPath.settings(orgId, 'escalations'))}
             >
               <ClockIcon />
               Escalation policies
             </Button>
             {canManage ? (
-              <Button type="button" size="sm" data-testid="structure-create" onClick={openCreate}>
+              <Button type="button" data-testid="structure-create" onClick={openCreate}>
                 <PlusIcon />
                 Add unit
               </Button>
             ) : null}
           </>
         }
+      />
+
+      <StructureSummary
+        units={departments.length}
+        agents={agents}
+        people={people}
+        leaderless={leaderless.length}
       />
 
       {leaderless.length > 0 ? (
@@ -178,18 +180,13 @@ export function OrgStructurePane({ orgId }: { orgId: string }) {
                 title="New unit"
                 description="A unit holds members and nests under a parent. Drag it on the chart to reparent later."
               />
-              <DetailSheetBody className="px-5 py-4">
-                <UnitEditor
-                  key="new-unit"
-                  orgId={orgId}
-                  departments={departments}
-                  unit={null}
-                  canManage={canManage}
-                  onCreated={openUnit}
-                  onDeleted={() => undefined}
-                  onCancel={() => setCreating(false)}
-                />
-              </DetailSheetBody>
+              <NewUnitForm
+                orgId={orgId}
+                departments={departments}
+                canManage={canManage}
+                onCreated={openUnit}
+                onCancel={() => setCreating(false)}
+              />
             </>
           ) : null}
           {!creating && selected ? (
@@ -200,7 +197,6 @@ export function OrgStructurePane({ orgId }: { orgId: string }) {
               departments={departments}
               actors={actors}
               canManage={canManage}
-              onClose={() => setSelectedId(null)}
               onDeleted={() => setSelectedId(null)}
             />
           ) : null}
@@ -210,98 +206,86 @@ export function OrgStructurePane({ orgId }: { orgId: string }) {
   );
 }
 
-function UnitSheet({
+function NewUnitForm({
   orgId,
-  department,
   departments,
-  actors,
   canManage,
-  onClose,
-  onDeleted,
+  onCreated,
+  onCancel,
 }: {
   orgId: string;
-  department: Department;
   departments: readonly Department[];
-  actors: readonly ActorPublic[];
   canManage: boolean;
-  onClose: () => void;
-  onDeleted: () => void;
+  onCreated: (departmentId: string) => void;
+  onCancel: () => void;
 }) {
-  const path = departmentPath(departments, department.id);
-  const pathLabel = path.length > 1 ? path.map((unit) => unit.name).join(' / ') : 'Root unit';
-  const childCount = departments.filter((unit) => unit.parentId === department.id).length;
+  const form = useUnitForm({
+    orgId,
+    departments,
+    unit: null,
+    onCreated,
+    onDeleted: () => undefined,
+  });
   return (
     <>
-      <DetailSheetHeader
-        icon={
-          department.lead ? (
-            <ActorAvatar actor={department.lead} size="lg" />
-          ) : (
-            <EntityIconTile tone="accent" size="lg">
-              <NetworkIcon />
-            </EntityIconTile>
-          )
-        }
-        title={department.name}
-        badges={
-          <>
-            <RowChip tone="neutral">{departmentKindLabel(department.kind)}</RowChip>
-            {department.lead ? null : <RowChip tone="warn">No lead</RowChip>}
-          </>
-        }
-        description={
-          <>
-            <span className="truncate font-mono text-[11px]">{pathLabel}</span>
-            <span>·</span>
-            <span>
-              {department.members.length} member{department.members.length === 1 ? '' : 's'}
-            </span>
-            {childCount > 0 ? (
-              <>
-                <span>·</span>
-                <span>
-                  {childCount} child unit{childCount === 1 ? '' : 's'}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-      />
-      <DetailSheetBody>
-        <DetailSection title="Leadership">
-          <UnitLeadership
-            orgId={orgId}
-            department={department}
-            actors={actors}
-            departments={departments}
-            canManage={canManage}
-          />
-        </DetailSection>
-        <DetailSection title="Unit details">
-          <UnitEditor
-            key={department.id}
-            orgId={orgId}
-            departments={departments}
-            unit={department}
-            canManage={canManage}
-            onCreated={() => undefined}
-            onDeleted={onDeleted}
-            onCancel={onClose}
-          />
-        </DetailSection>
-        <div className="border-border/40 border-b px-5 py-4">
-          <UnitMembers
-            orgId={orgId}
-            department={department}
-            departments={departments}
-            actors={actors}
-            canManage={canManage}
-          />
-        </div>
-        <div className="px-5 py-4">
-          <DepartmentChainPreview orgId={orgId} departmentId={department.id} />
-        </div>
+      <DetailSheetBody className="px-5 py-4">
+        <UnitFields form={form} departments={departments} canManage={canManage} />
       </DetailSheetBody>
+      <UnitFormFooter form={form} canManage={canManage} onCancel={onCancel} />
     </>
+  );
+}
+
+function StructureSummary({
+  units,
+  agents,
+  people,
+  leaderless,
+}: {
+  units: number;
+  agents: number;
+  people: number;
+  leaderless: number;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="structure-summary">
+      <SummaryChip icon={<NetworkIcon />}>
+        {units} unit{units === 1 ? '' : 's'}
+      </SummaryChip>
+      <SummaryChip icon={<BotIcon />}>
+        {agents} agent{agents === 1 ? '' : 's'}
+      </SummaryChip>
+      <SummaryChip icon={<UserIcon />}>
+        {people} {people === 1 ? 'person' : 'people'}
+      </SummaryChip>
+      {leaderless > 0 ? (
+        <SummaryChip icon={<TriangleAlertIcon />} tone="warn">
+          {leaderless} without a lead
+        </SummaryChip>
+      ) : null}
+    </div>
+  );
+}
+
+function SummaryChip({
+  icon,
+  tone = 'neutral',
+  children,
+}: {
+  icon: ReactNode;
+  tone?: 'neutral' | 'warn';
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={
+        tone === 'warn'
+          ? 'inline-flex items-center gap-1.5 rounded-full border border-status-warn/30 bg-status-warn/10 px-2.5 py-1 text-status-warn [&_svg]:size-3.5'
+          : 'inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-muted-foreground [&_svg]:size-3.5'
+      }
+    >
+      {icon}
+      {children}
+    </span>
   );
 }

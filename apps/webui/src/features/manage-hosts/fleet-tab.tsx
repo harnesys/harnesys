@@ -1,5 +1,5 @@
 import type { HostView } from '@harnesys/contracts';
-import { ArrowUpRightIcon, RotateCwIcon, ScrollTextIcon, Trash2Icon } from 'lucide-react';
+import { ArrowUpRightIcon, RotateCwIcon, ScrollTextIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
@@ -137,18 +137,6 @@ export function FleetTab({ orgId, host, busy, handlers }: FleetTabProps) {
           <ScrollTextIcon className="size-3.5" />
           Logs
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:text-destructive"
-          disabled={busy}
-          onClick={() => handlers.onUninstallWorker(host)}
-          data-testid="fleet-tab-uninstall"
-        >
-          <Trash2Icon className="size-3.5" />
-          Uninstall
-        </Button>
       </div>
 
       {host.jobId ? (
@@ -200,15 +188,6 @@ function FleetNodeOnly({ host, handlers }: { host: HostView; handlers: HostCardH
         </Button>
         <Button type="button" variant="outline" size="sm" disabled>
           Logs
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:text-destructive"
-          disabled
-        >
-          Uninstall
         </Button>
       </div>
     </div>

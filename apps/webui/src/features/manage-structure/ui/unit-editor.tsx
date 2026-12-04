@@ -1,5 +1,6 @@
 import type { DepartmentKind, DepartmentPublic, UpdateDepartmentBody } from '@harnesys/contracts';
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import {
   DEPARTMENT_KIND_OPTIONS,
@@ -9,6 +10,7 @@ import {
 import { createDepartment, deleteDepartment, updateDepartment } from '@/features/manage-department';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
+import { DetailSheetFooter } from '@/shared/ui/detail-sheet';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
@@ -58,6 +60,16 @@ async function persistUnit(
   return updateDepartment(queryClient, orgId, unit.id, body);
 }
 
+function isDirty(unit: Department | null, draft: UnitDraft): boolean {
+  return (
+    unit !== null &&
+    (draft.name.trim() !== unit.name ||
+      draft.description.trim() !== unit.description ||
+      draft.kind !== unit.kind ||
+      draft.parentId !== unit.parentId)
+  );
+}
+
 function saveLabel(pending: boolean, unit: Department | null): string {
   if (pending) {
     return 'Saving...';
@@ -65,42 +77,60 @@ function saveLabel(pending: boolean, unit: Department | null): string {
   return unit ? 'Save changes' : 'Create unit';
 }
 
-export function UnitEditor({
+export interface UnitForm {
+  unit: Department | null;
+  name: string;
+  description: string;
+  kind: DepartmentKind;
+  parentId: string | null;
+  error: string | null;
+  dirty: boolean;
+  saving: boolean;
+  deleting: boolean;
+  childCount: number;
+  setName: (value: string) => void;
+  setDescription: (value: string) => void;
+  setKind: (value: DepartmentKind) => void;
+  setParentId: (value: string | null) => void;
+  reset: () => void;
+  save: () => void;
+  confirmRemove: () => void;
+}
+
+export function useUnitForm({
   orgId,
   departments,
   unit,
-  canManage,
   onCreated,
   onDeleted,
-  onCancel,
 }: {
   orgId: string;
   departments: readonly Department[];
   unit: Department | null;
-  canManage: boolean;
   onCreated: (departmentId: string) => void;
   onDeleted: () => void;
-  onCancel?: () => void;
-}) {
+}): UnitForm {
   const queryClient = useQueryClient();
   const [name, setName] = useState(unit?.name ?? '');
   const [description, setDescription] = useState(unit?.description ?? '');
   const [kind, setKind] = useState<DepartmentKind>(unit?.kind ?? 'department');
   const [parentId, setParentId] = useState<string | null>(unit?.parentId ?? null);
   const [error, setError] = useState<string | null>(null);
-  const children = unit ? departments.filter((item) => item.parentId === unit.id) : [];
-  const parentChoices = parentOptions(departments, unit?.id ?? null);
-  const parentItems = {
-    '': 'No parent (root)',
-    ...Object.fromEntries(
-      parentChoices.map((department) => [department.id, unitLabel(departments, department.id)]),
-    ),
-  };
-  const kindItems = Object.fromEntries(
-    DEPARTMENT_KIND_OPTIONS.map((option) => [option, departmentKindLabel(option)]),
-  );
+  const dirty = isDirty(unit, { name, description, kind, parentId });
+  const childCount = unit ? departments.filter((item) => item.parentId === unit.id).length : 0;
 
-  const save = useMutation({
+  const reset = () => {
+    if (!unit) {
+      return;
+    }
+    setName(unit.name);
+    setDescription(unit.description);
+    setKind(unit.kind);
+    setParentId(unit.parentId);
+    setError(null);
+  };
+
+  const saveMutation = useMutation({
     mutationFn: () =>
       persistUnit(queryClient, orgId, unit, {
         name: name.trim(),
@@ -124,7 +154,7 @@ export function UnitEditor({
     },
   });
 
-  const remove = useMutation({
+  const removeMutation = useMutation({
     mutationFn: () => {
       if (!unit) {
         return Promise.resolve();
@@ -157,11 +187,52 @@ export function UnitEditor({
       })
       .then((confirmed) => {
         if (confirmed) {
-          remove.mutate();
+          removeMutation.mutate();
         }
       });
   };
 
+  return {
+    unit,
+    name,
+    description,
+    kind,
+    parentId,
+    error,
+    dirty,
+    saving: saveMutation.isPending,
+    deleting: removeMutation.isPending,
+    childCount,
+    setName,
+    setDescription,
+    setKind,
+    setParentId,
+    reset,
+    save: () => saveMutation.mutate(),
+    confirmRemove,
+  };
+}
+
+export function UnitFields({
+  form,
+  departments,
+  canManage,
+}: {
+  form: UnitForm;
+  departments: readonly Department[];
+  canManage: boolean;
+}) {
+  const { unit, name, description, kind, parentId, error } = form;
+  const parentChoices = parentOptions(departments, unit?.id ?? null);
+  const parentItems = {
+    '': 'No parent (root)',
+    ...Object.fromEntries(
+      parentChoices.map((department) => [department.id, unitLabel(departments, department.id)]),
+    ),
+  };
+  const kindItems = Object.fromEntries(
+    DEPARTMENT_KIND_OPTIONS.map((option) => [option, departmentKindLabel(option)]),
+  );
   return (
     <div className="flex flex-col gap-4" data-testid="structure-unit-editor">
       {!canManage ? (
@@ -178,7 +249,7 @@ export function UnitEditor({
             disabled={!canManage}
             placeholder="Platform"
             data-testid="structure-unit-name"
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => form.setName(event.target.value)}
           />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -188,7 +259,7 @@ export function UnitEditor({
               value={kind}
               items={kindItems}
               disabled={!canManage}
-              onValueChange={(next) => setKind(next ?? 'department')}
+              onValueChange={(next) => form.setKind(next ?? 'department')}
             >
               <SelectTrigger className="w-full" size="sm">
                 <SelectValue />
@@ -208,7 +279,7 @@ export function UnitEditor({
               value={parentId ?? ''}
               items={parentItems}
               disabled={!canManage}
-              onValueChange={(next) => setParentId(next === '' || next === null ? null : next)}
+              onValueChange={(next) => form.setParentId(next === '' || next === null ? null : next)}
             >
               <SelectTrigger className="w-full" size="sm">
                 <SelectValue placeholder="No parent (root)" />
@@ -233,56 +304,70 @@ export function UnitEditor({
             placeholder="What this unit owns and how accountability works."
             className="min-h-20"
             data-testid="structure-unit-description"
-            onChange={(event) => setDescription(event.target.value)}
+            onChange={(event) => form.setDescription(event.target.value)}
           />
         </Field>
       </FieldGroup>
       {error ? <SettingsErrorBanner message={error} testId="structure-unit-error" /> : null}
-      {canManage ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            disabled={save.isPending || !name.trim()}
-            data-testid="structure-unit-save"
-            onClick={() => save.mutate()}
-          >
-            {saveLabel(save.isPending, unit)}
-          </Button>
-          {onCancel ? (
-            <Button type="button" size="sm" variant="outline" onClick={onCancel}>
-              Cancel
-            </Button>
-          ) : null}
-          {unit ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="ml-auto text-destructive hover:text-destructive"
-              disabled={remove.isPending || children.length > 0}
-              title={
-                children.length > 0
-                  ? 'Move or delete child units before deleting this one'
-                  : 'Delete unit'
-              }
-              data-testid="structure-unit-delete"
-              onClick={confirmRemove}
-            >
-              Delete
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {unit && children.length > 0 ? (
-        <p
-          className="rounded-md border border-status-warn/40 bg-status-warn/10 px-2.5 py-2 text-status-warn text-xs leading-4"
-          data-testid="structure-unit-children"
-        >
-          {children.length} child unit{children.length === 1 ? '' : 's'} must be moved or deleted
-          before this unit can be deleted.
-        </p>
-      ) : null}
     </div>
+  );
+}
+
+export function UnitFormFooter({
+  form,
+  canManage,
+  onCancel,
+}: {
+  form: UnitForm;
+  canManage: boolean;
+  onCancel?: () => void;
+}) {
+  if (!canManage) {
+    return null;
+  }
+  const { unit } = form;
+  const blocked = form.childCount > 0;
+  return (
+    <DetailSheetFooter>
+      {unit ? (
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          disabled={form.deleting || blocked}
+          title={
+            blocked
+              ? `Move or delete its ${form.childCount} child unit${form.childCount === 1 ? '' : 's'} first`
+              : undefined
+          }
+          data-testid="structure-unit-delete"
+          onClick={form.confirmRemove}
+        >
+          <Trash2Icon />
+          Delete unit
+        </Button>
+      ) : null}
+      <div className="ml-auto flex items-center gap-2">
+        {unit && form.dirty ? (
+          <Button type="button" size="sm" variant="ghost" onClick={form.reset}>
+            Discard
+          </Button>
+        ) : null}
+        {!unit && onCancel ? (
+          <Button type="button" size="sm" variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          size="sm"
+          disabled={form.saving || !form.name.trim() || (unit !== null && !form.dirty)}
+          data-testid="structure-unit-save"
+          onClick={form.save}
+        >
+          {saveLabel(form.saving, unit)}
+        </Button>
+      </div>
+    </DetailSheetFooter>
   );
 }

@@ -1,6 +1,5 @@
 import type { ActorPublic } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { ActorCardSheet } from '@/entities/actor';
 import { useMessageActor } from '@/features/message-actor';
@@ -18,6 +17,7 @@ import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { SettingsFilterCount, SettingsSearch, SettingsToolbar } from '@/shared/ui/settings-page';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
 import {
@@ -37,7 +37,7 @@ import {
 } from '../model/people-filters';
 import { openResetMemberPasswordDialog } from '../reset-member-password-dialog';
 import { MemberAccessSheet } from './member-access-sheet';
-import { MemberManagementSection } from './member-management-section';
+import { MemberManagementActions, MemberManagementSection } from './member-management-section';
 import { PeopleTableHead, PersonRow } from './people-row';
 
 const KIND_FILTERS: readonly { value: PeopleKindFilter; label: string }[] = [
@@ -73,7 +73,6 @@ export function PeopleDirectory({
   loading,
   error,
   onRetry,
-  action,
 }: {
   orgId: string;
   actors: readonly ActorPublic[];
@@ -86,7 +85,6 @@ export function PeopleDirectory({
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  action?: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const me = useQuery(myActorQuery(orgId));
@@ -184,6 +182,9 @@ export function PeopleDirectory({
     setOpenActorId(null);
     setAccessMember(member);
   };
+  const activeCount = visible.filter((actor) => actor.status === 'active').length;
+  const departedCount = visible.filter((actor) => actor.status === 'departed').length;
+  const inactiveCount = visible.length - activeCount - departedCount;
 
   return (
     <div className="flex flex-col gap-6" data-testid="people-directory">
@@ -293,7 +294,6 @@ export function PeopleDirectory({
             ))}
           </SelectContent>
         </Select>
-        {action}
       </SettingsToolbar>
 
       {loading ? <RowListSkeleton rows={4} testId="people-loading" /> : null}
@@ -328,7 +328,7 @@ export function PeopleDirectory({
         />
       ) : null}
       {visible.length > 0 ? (
-        <div className="overflow-hidden rounded-lg border" data-testid="people-table">
+        <div className="overflow-hidden rounded-xl border bg-card" data-testid="people-table">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[42rem] text-sm">
               <PeopleTableHead />
@@ -370,6 +370,24 @@ export function PeopleDirectory({
               Showing <span className="font-mono tabular-nums">{visible.length}</span> of{' '}
               <span className="font-mono tabular-nums">{actors.length}</span> members
             </span>
+            <span className="flex items-center gap-3">
+              <span className="flex items-center gap-1.5">
+                <StatusDot tone="ok" />
+                {activeCount} active
+              </span>
+              {inactiveCount > 0 ? (
+                <span className="flex items-center gap-1.5">
+                  <StatusDot tone="warn" />
+                  {inactiveCount} inactive
+                </span>
+              ) : null}
+              {departedCount > 0 ? (
+                <span className="flex items-center gap-1.5">
+                  <StatusDot tone="danger" />
+                  {departedCount} departed
+                </span>
+              ) : null}
+            </span>
           </div>
         </div>
       ) : null}
@@ -380,9 +398,10 @@ export function PeopleDirectory({
         open={openActor !== null}
         onClose={() => setOpenActorId(null)}
         onMessage={messageActor}
-        extra={
-          openActorMember ? (
-            <MemberManagementSection
+        extra={openActorMember ? <MemberManagementSection member={openActorMember} /> : null}
+        footer={
+          openActorMember && canManage ? (
+            <MemberManagementActions
               member={openActorMember}
               canManage={canManage}
               onManageAccess={() => openAccess(openActorMember)}

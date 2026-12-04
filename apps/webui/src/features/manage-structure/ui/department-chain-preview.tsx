@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { ActorAvatar } from '@/entities/actor';
 import { departmentKindLabel } from '@/entities/department';
 import { departmentChainQuery } from '@/shared/api';
-import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
 import { SettingsErrorBanner, SettingsWarnBanner } from '@/shared/ui/settings-kit';
+import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 
 const CHAIN_MODES: readonly { value: DepartmentChainMode; label: string }[] = [
   { value: 'accountable', label: 'Accountable' },
@@ -24,26 +24,29 @@ export function DepartmentChainPreview({
   const query = useQuery(departmentChainQuery(orgId, departmentId, mode));
   return (
     <div className="flex flex-col gap-2" data-testid="structure-chain-preview">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-medium text-sm">Chain preview</p>
-        <div className="flex items-center gap-1">
-          {CHAIN_MODES.map((option) => (
-            <Button
-              key={option.value}
-              type="button"
-              size="xs"
-              variant={mode === option.value ? 'secondary' : 'ghost'}
-              onClick={() => setMode(option.value)}
-            >
-              {option.label}
-            </Button>
-          ))}
-        </div>
+      <div className="flex flex-col gap-1">
+        <p className="font-medium text-sm">Who is accountable</p>
+        <p className="text-muted-foreground text-xs leading-5">
+          Walks up from this unit to find who answers for it. Accountable skips agent leads and
+          picks the nearest active person; Any lead accepts the first active lead or deputy.
+        </p>
       </div>
-      <p className="text-[11px] text-muted-foreground leading-snug">
-        Accountable skips agent leads and resolves the nearest active person; any lead accepts the
-        first active lead or deputy of either kind.
-      </p>
+      <Tabs
+        value={mode}
+        onValueChange={(next) => {
+          if (next === 'accountable' || next === 'any') {
+            setMode(next);
+          }
+        }}
+      >
+        <TabsList>
+          {CHAIN_MODES.map((option) => (
+            <TabsTrigger key={option.value} value={option.value}>
+              {option.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       {query.isPending ? <p className="text-muted-foreground text-xs">Resolving chain...</p> : null}
       {query.isError ? (
         <SettingsErrorBanner
@@ -56,7 +59,7 @@ export function DepartmentChainPreview({
       ) : null}
       {query.data ? (
         <div className="flex flex-col gap-2">
-          <div className="rounded-md border border-border/60 bg-muted/20 px-2.5 py-2">
+          <div className="flex flex-col gap-1.5 rounded-xl border bg-card px-3 py-3">
             <p className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
               Resolved
             </p>
@@ -78,7 +81,7 @@ export function DepartmentChainPreview({
             {query.data.steps.map((step) => (
               <li
                 key={`${step.unit.id}:${step.status}`}
-                className="flex flex-wrap items-center gap-1.5 rounded-md border border-border/40 px-2 py-1.5"
+                className="flex flex-wrap items-center gap-1.5 rounded-lg border bg-card px-3 py-2"
               >
                 <span className="font-medium text-xs">{step.unit.name}</span>
                 <RowChip tone="neutral">{departmentKindLabel(step.unit.kind)}</RowChip>

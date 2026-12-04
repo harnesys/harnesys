@@ -4,6 +4,7 @@ import { orgActorsQuery } from '@/shared/api';
 import { memberInvitesQueryKey, membersQuery } from '@/shared/api/members';
 import { currentUserQuery } from '@/shared/api/sessions';
 import { Button } from '@/shared/ui/button';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { openInviteMemberDialog } from './invite-member-dialog';
 import { MemberInvitesContainer } from './ui/member-invites-container';
 import { PeopleDirectory } from './ui/people-directory';
@@ -46,6 +47,19 @@ export function OrgPeoplePane({ orgId }: { orgId: string }) {
   };
   return (
     <div className="flex w-full flex-col gap-6" data-testid="people-pane">
+      <SettingsPageHead
+        title="Members"
+        count={actorsQuery.isSuccess ? actors.length : undefined}
+        description="People and agents share one directory. Units, roles, and ownership follow the organization structure, so there is no second access list to reconcile."
+        actions={
+          canInvite ? (
+            <Button type="button" data-testid="people-invite" onClick={onInvite}>
+              <PlusIcon />
+              Invite member
+            </Button>
+          ) : undefined
+        }
+      />
       <PeopleDirectory
         orgId={orgId}
         actors={actors}
@@ -58,14 +72,6 @@ export function OrgPeoplePane({ orgId }: { orgId: string }) {
         loading={actorsQuery.isPending}
         error={directoryError}
         onRetry={() => void actorsQuery.refetch()}
-        action={
-          canInvite ? (
-            <Button type="button" size="sm" data-testid="people-invite" onClick={onInvite}>
-              <PlusIcon />
-              Invite member
-            </Button>
-          ) : null
-        }
       />
       {canInvite ? (
         <MemberInvitesContainer

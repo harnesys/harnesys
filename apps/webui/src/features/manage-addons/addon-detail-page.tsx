@@ -1,14 +1,12 @@
 import type { AddonTrust, OrgAddonDetail, OrgAddonHealth } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftIcon, ChevronRightIcon, PuzzleIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Fragment } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import { addonPackagesQuery } from '@/shared/api/addon-packages';
 import { orgAddonDetailQuery } from '@/shared/api/addons';
 import { studioPath } from '@/shared/config/routes';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
 import { Card } from '@/shared/ui/card';
 import { SettingsErrorBanner, SettingsWarnBanner } from '@/shared/ui/settings-kit';
@@ -38,52 +36,27 @@ import {
 import { renderSection } from './section-registry';
 import { DiagnosticsSection } from './sections/diagnostics-section';
 
-export function AddonDetailPage() {
-  const { orgId, addonId } = useParams();
+export function AddonDetailPane({ orgId, addonId }: { orgId: string; addonId: string }) {
   const navigate = useNavigate();
-  if (!orgId || !addonId) {
-    return <Navigate to="/" replace />;
-  }
-  return <AddonDetail orgId={orgId} addonId={addonId} navigate={navigate} />;
-}
-
-function AddonDetail({
-  orgId,
-  addonId,
-  navigate,
-}: {
-  orgId: string;
-  addonId: string;
-  navigate: (path: string) => void;
-}) {
   const queryClient = useQueryClient();
   const detail = useQuery(orgAddonDetailQuery(orgId, addonId));
   const packages = useQuery(addonPackagesQuery());
   const backPath = studioPath.settings(orgId, 'addons');
-  const goBack = () => navigate(backPath);
+  const goBack = () => void navigate(backPath);
 
   if (detail.isPending) {
     return (
-      <DetailShell
-        onBack={goBack}
-        testId="addon-detail-loading"
-        body={<p className="px-6 py-8 text-muted-foreground text-sm">Loading add-on...</p>}
-      />
+      <p className="text-muted-foreground text-sm" data-testid="addon-detail-loading">
+        Loading add-on...
+      </p>
     );
   }
   if (detail.isError) {
     return (
-      <DetailShell
-        onBack={goBack}
-        body={
-          <div className="px-6 py-8">
-            <SettingsErrorBanner
-              message={detail.error instanceof Error ? detail.error.message : String(detail.error)}
-              onRetry={() => void detail.refetch()}
-              testId="addon-detail-error"
-            />
-          </div>
-        }
+      <SettingsErrorBanner
+        message={detail.error instanceof Error ? detail.error.message : String(detail.error)}
+        onRetry={() => void detail.refetch()}
+        testId="addon-detail-error"
       />
     );
   }
@@ -110,85 +83,41 @@ function AddonDetail({
   const invalidate = () => void invalidateAddonScope(queryClient, orgId);
 
   return (
-    <DetailShell
-      onBack={goBack}
-      title={value.title}
-      body={
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-7 py-10">
-          <AddonHero detail={value} trust={trust}>
-            <AddonControls orgId={orgId} detail={value} onRemoved={goBack} />
-          </AddonHero>
-          {banners.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              {banners.map((banner) => (
-                <AddonBannerBlock key={banner.id} banner={banner} />
-              ))}
-            </div>
-          ) : null}
-          <div className="flex min-w-0 flex-col">
-            {entries.map((entry, index) => (
-              <Fragment
-                key={
-                  entry.kind === 'known'
-                    ? `${entry.section.type}-${index}`
-                    : `${entry.sectionType}-${index}`
-                }
-              >
-                {renderSection(entry, {
-                  orgId,
-                  addonId,
-                  detail: value,
-                  installed,
-                  onRefresh: invalidate,
-                })}
-              </Fragment>
-            ))}
-            {installed ? (
-              <KnowledgeSourcesSection orgId={orgId} addonId={addonId} detail={value} />
-            ) : null}
-            {installed ? <DiagnosticsSection orgId={orgId} addonId={addonId} /> : null}
-            {installed ? <AddonLogPanel orgId={orgId} addonId={addonId} /> : null}
-          </div>
+    <div className="flex w-full flex-col gap-6" data-testid="addon-detail-page">
+      <AddonHero detail={value} trust={trust}>
+        <AddonControls orgId={orgId} detail={value} onRemoved={goBack} />
+      </AddonHero>
+      {banners.length > 0 ? (
+        <div className="flex flex-col gap-3">
+          {banners.map((banner) => (
+            <AddonBannerBlock key={banner.id} banner={banner} />
+          ))}
         </div>
-      }
-    />
-  );
-}
-
-function DetailShell({
-  onBack,
-  body,
-  title,
-  testId,
-}: {
-  onBack: () => void;
-  body: ReactNode;
-  title?: string;
-  testId?: string;
-}) {
-  return (
-    <div
-      className="flex h-svh min-h-0 w-full flex-col bg-background"
-      data-testid={testId ?? 'addon-detail-page'}
-    >
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          onClick={onBack}
-          data-testid="addon-detail-back"
-        >
-          <ArrowLeftIcon data-icon="inline-start" />
-          Add-ons
-        </Button>
-        <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/50" />
-        <span className="flex min-w-0 items-center gap-1.5 text-sm">
-          <PuzzleIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium">{title ?? 'Add-on'}</span>
-        </span>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
+      ) : null}
+      <div className="flex min-w-0 flex-col">
+        {entries.map((entry, index) => (
+          <Fragment
+            key={
+              entry.kind === 'known'
+                ? `${entry.section.type}-${index}`
+                : `${entry.sectionType}-${index}`
+            }
+          >
+            {renderSection(entry, {
+              orgId,
+              addonId,
+              detail: value,
+              installed,
+              onRefresh: invalidate,
+            })}
+          </Fragment>
+        ))}
+        {installed ? (
+          <KnowledgeSourcesSection orgId={orgId} addonId={addonId} detail={value} />
+        ) : null}
+        {installed ? <DiagnosticsSection orgId={orgId} addonId={addonId} /> : null}
+        {installed ? <AddonLogPanel orgId={orgId} addonId={addonId} /> : null}
+      </div>
     </div>
   );
 }
@@ -198,6 +127,15 @@ function stateLabel(detail: OrgAddonDetail): string {
     return 'Not enabled';
   }
   return detail.enabled ? 'Enabled' : 'Disabled';
+}
+
+function MetaItem({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-[11px] text-muted-foreground uppercase tracking-wide">{label}</span>
+      <span className="text-[13px]">{value}</span>
+    </div>
+  );
 }
 
 function AddonHero({
@@ -283,15 +221,6 @@ function HealthValue({ health }: { health: OrgAddonHealth }) {
       <StatusDot tone={addonHealthTone(health)} label={addonHealthLabel(health)} />
       {addonHealthLabel(health)}
     </span>
-  );
-}
-
-function MetaItem({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-[11px] text-muted-foreground uppercase tracking-wide">{label}</span>
-      <span className="text-[13px]">{value}</span>
-    </div>
   );
 }
 

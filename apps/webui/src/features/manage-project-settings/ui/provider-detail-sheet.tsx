@@ -11,8 +11,9 @@ import {
   DetailSheetHeader,
 } from '@/shared/ui/detail-sheet';
 import { EntityIconTile } from '@/shared/ui/entity-card';
+import { SettingsToggle } from '@/shared/ui/settings-kit';
 import { Sheet } from '@/shared/ui/sheet';
-import { Switch } from '@/shared/ui/switch';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { providerDriverLabel, providerModelsAttached } from './provider-display';
 import type { ModelAttachInput, ModelDetachInput, ModelPatchInput } from './provider-model-row';
 import { ProviderModelsSection } from './provider-models-section';
@@ -76,27 +77,31 @@ export function ProviderDetailSheet({
                 <span>{providerDriverLabel(provider.driver)}</span>
                 <span>·</span>
                 <span>{providerModelsAttached(provider.models.length)}</span>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <StatusDot tone={provider.enabled ? 'ok' : 'off'} />
+                  {provider.enabled ? 'Enabled' : 'Disabled'}
+                </span>
               </>
-            }
-            actions={
-              <span className="inline-flex items-center gap-2 text-muted-foreground text-xs">
-                <Switch
-                  size="sm"
-                  checked={provider.enabled}
-                  aria-label={
-                    provider.enabled ? `Disable ${provider.name}` : `Enable ${provider.name}`
-                  }
-                  onCheckedChange={(enabled) =>
-                    onUpdate({ id: provider.id, enabled: Boolean(enabled) })
-                  }
-                />
-                {provider.enabled ? 'Enabled' : 'Disabled'}
-              </span>
             }
           />
           <DetailSheetBody>
+            <div className="border-border/40 border-b px-5 py-1">
+              <SettingsToggle
+                id="provider-enabled"
+                label="Enabled"
+                description="Turn off to stop agents from using this provider's models. Nothing is deleted."
+                checked={provider.enabled}
+                onCheckedChange={(enabled) => onUpdate({ id: provider.id, enabled })}
+              />
+            </div>
             <DetailSection title="Connection">
-              <ProviderSettingsFields selected={provider} catalog={catalog} onUpdate={onUpdate} />
+              <ProviderSettingsFields
+                orgId={orgId}
+                selected={provider}
+                catalog={catalog}
+                onUpdate={onUpdate}
+              />
             </DetailSection>
             <div className="border-border/40 border-b px-5 pb-5">
               <ProviderModelsSection

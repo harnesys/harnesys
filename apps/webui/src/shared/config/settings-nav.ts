@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react';
 import {
   AppWindowIcon,
   BellIcon,
@@ -17,7 +18,6 @@ import {
   HeartHandshakeIcon,
   KeyRoundIcon,
   LayersIcon,
-  type LucideIcon,
   MessageSquareIcon,
   NetworkIcon,
   PackageIcon,
@@ -77,7 +77,158 @@ export interface SettingsNavGroup {
   items: SettingsNavItem[];
 }
 
+/** Ordered by day-to-day usage: the most visited sections come first. */
 export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
+  {
+    id: 'organization',
+    label: 'Organization',
+    items: [
+      {
+        id: 'structure',
+        label: 'Structure',
+        description: 'Units, leads, members, and reporting lines.',
+        icon: NetworkIcon,
+      },
+      {
+        id: 'members',
+        label: 'Members',
+        description: 'People and agents in this organization.',
+        icon: UsersIcon,
+      },
+      {
+        id: 'escalations',
+        label: 'Escalation policies',
+        description: 'What happens when work stops moving.',
+        icon: ClockIcon,
+      },
+      {
+        id: 'usage',
+        label: 'Usage',
+        description: 'Usage and budgets for this organization.',
+        icon: ChartColumnIcon,
+      },
+      {
+        id: 'audit',
+        label: 'Audit',
+        description: 'Security and fleet events for this organization.',
+        icon: ScrollTextIcon,
+      },
+      {
+        id: 'general',
+        label: 'General',
+        description: 'Organization name, description, leave, and delete.',
+        icon: Building2Icon,
+      },
+    ],
+  },
+  {
+    id: 'agent-setup',
+    label: 'Agent setup',
+    items: [
+      {
+        id: 'skills',
+        label: 'Skills',
+        description: 'Organization skills (SKILL.md under org skills dir).',
+        icon: WrenchIcon,
+      },
+      {
+        id: 'mcp',
+        label: 'MCP',
+        description: 'Organization MCP servers in mcp.json.',
+        icon: PuzzleIcon,
+      },
+      {
+        id: 'modes',
+        label: 'Mode presets',
+        description: 'Permission and pack presets for agent modes.',
+        icon: CircleDotIcon,
+      },
+      {
+        id: 'memory',
+        label: 'Memory',
+        description: 'Model pins and background passes shared by all agents in this organization.',
+        icon: BrainIcon,
+      },
+      {
+        id: 'packages',
+        label: 'Packages',
+        description: 'Capability packs and tool catalog for this organization.',
+        icon: PackageIcon,
+      },
+      {
+        id: 'addons',
+        label: 'Add-ons',
+        description: 'Connect integrations and enable add-ons for this organization.',
+        icon: PuzzleIcon,
+      },
+      {
+        id: 'plugins',
+        label: 'Plugins',
+        description: 'Organization plugins under pluginsDir / plugins-data.',
+        icon: BlocksIcon,
+      },
+      {
+        id: 'lsp',
+        label: 'LSP',
+        description: 'Organization language server defaults (lsp.json).',
+        icon: BracesIcon,
+      },
+      {
+        id: 'toolchain',
+        label: 'Toolchain',
+        description: 'PATH resolution for binaries on this host: shell, node version, extra dirs.',
+        icon: BoxesIcon,
+      },
+      {
+        id: 'browser',
+        label: 'Browser',
+        description: 'Web search defaults and per-host browser engines for the web pack.',
+        icon: GlobeIcon,
+      },
+    ],
+  },
+  {
+    id: 'integrations',
+    label: 'Integrations',
+    items: [
+      {
+        id: 'providers',
+        label: 'Providers',
+        description: 'LLM and embedding endpoints available to every agent.',
+        icon: CpuIcon,
+      },
+      {
+        id: 'apps',
+        label: 'Apps',
+        description: 'Application and account connections shared by every add-on.',
+        icon: AppWindowIcon,
+      },
+      {
+        id: 'secrets',
+        label: 'Secrets',
+        description: 'Encrypted secrets and readable variables for integrations.',
+        icon: KeyRoundIcon,
+      },
+    ],
+  },
+  {
+    id: 'infrastructure',
+    label: 'Infrastructure',
+    items: [
+      {
+        id: 'hosts',
+        label: 'Hosts',
+        description: 'Machines this organization can reach: SSH connections and fleet workers.',
+        icon: ServerIcon,
+      },
+      {
+        id: 'profiles',
+        label: 'Execution',
+        description: 'Pools of hosts where agents may run.',
+        icon: LayersIcon,
+      },
+    ],
+  },
   {
     id: 'workspace',
     label: 'Workspace',
@@ -87,12 +238,6 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
         label: 'Appearance',
         description: 'Theme, scale, and accent.',
         icon: SunIcon,
-      },
-      {
-        id: 'vcs',
-        label: 'VCS',
-        description: 'Commit message model and format, git diagnostics, and status colors.',
-        icon: GitBranchIcon,
       },
       {
         id: 'chat',
@@ -105,6 +250,12 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
         label: 'Editor',
         description: 'Font, tabs, wrapping, minimap, and whitespace for the code editor.',
         icon: CodeIcon,
+      },
+      {
+        id: 'vcs',
+        label: 'VCS',
+        description: 'Commit message model and format, git diagnostics, and status colors.',
+        icon: GitBranchIcon,
       },
       {
         id: 'notifications',
@@ -138,156 +289,6 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
     ],
   },
   {
-    id: 'agent-setup',
-    label: 'Agent setup',
-    items: [
-      {
-        id: 'skills',
-        label: 'Skills',
-        description: 'Organization skills (SKILL.md under org skills dir).',
-        icon: WrenchIcon,
-      },
-      {
-        id: 'mcp',
-        label: 'MCP',
-        description: 'Organization MCP servers in mcp.json.',
-        icon: PuzzleIcon,
-      },
-      {
-        id: 'modes',
-        label: 'Mode presets',
-        description: 'Permission and pack presets for agent modes.',
-        icon: CircleDotIcon,
-      },
-      {
-        id: 'memory',
-        label: 'Memory',
-        description: 'Model pins and background passes shared by all agents in this organization.',
-        icon: BrainIcon,
-      },
-      {
-        id: 'plugins',
-        label: 'Plugins',
-        description: 'Organization plugins under pluginsDir / plugins-data.',
-        icon: BlocksIcon,
-      },
-      {
-        id: 'packages',
-        label: 'Packages',
-        description: 'Capability packs and tool catalog for this organization.',
-        icon: PackageIcon,
-      },
-      {
-        id: 'lsp',
-        label: 'LSP',
-        description: 'Organization language server defaults (lsp.json).',
-        icon: BracesIcon,
-      },
-      {
-        id: 'toolchain',
-        label: 'Toolchain',
-        description: 'PATH resolution for binaries on this host: shell, node version, extra dirs.',
-        icon: BoxesIcon,
-      },
-      {
-        id: 'addons',
-        label: 'Add-ons',
-        description: 'Connect integrations and enable add-ons for this organization.',
-        icon: PuzzleIcon,
-      },
-      {
-        id: 'browser',
-        label: 'Browser',
-        description: 'Web search defaults and per-host browser engines for the web pack.',
-        icon: GlobeIcon,
-      },
-    ],
-  },
-  {
-    id: 'infrastructure',
-    label: 'Infrastructure',
-    items: [
-      {
-        id: 'hosts',
-        label: 'Hosts',
-        description: 'Machines this organization can reach: SSH connections and fleet workers.',
-        icon: ServerIcon,
-      },
-      {
-        id: 'profiles',
-        label: 'Execution',
-        description: 'Pools of hosts where agents may run.',
-        icon: LayersIcon,
-      },
-    ],
-  },
-  {
-    id: 'integrations',
-    label: 'Integrations',
-    items: [
-      {
-        id: 'apps',
-        label: 'Apps',
-        description: 'Application and account connections shared by every add-on.',
-        icon: AppWindowIcon,
-      },
-      {
-        id: 'providers',
-        label: 'Providers',
-        description: 'LLM and embedding endpoints available to every agent.',
-        icon: CpuIcon,
-      },
-      {
-        id: 'secrets',
-        label: 'Secrets',
-        description: 'Encrypted secrets and readable variables for integrations.',
-        icon: KeyRoundIcon,
-      },
-    ],
-  },
-  {
-    id: 'organization',
-    label: 'Organization',
-    items: [
-      {
-        id: 'general',
-        label: 'General',
-        description: 'Organization name, description, leave, and delete.',
-        icon: Building2Icon,
-      },
-      {
-        id: 'structure',
-        label: 'Structure',
-        description: 'Units, leads, members, and reporting lines.',
-        icon: NetworkIcon,
-      },
-      {
-        id: 'escalations',
-        label: 'Escalation policies',
-        description: 'What happens when work stops moving.',
-        icon: ClockIcon,
-      },
-      {
-        id: 'members',
-        label: 'Members',
-        description: 'People and agents in this organization.',
-        icon: UsersIcon,
-      },
-      {
-        id: 'usage',
-        label: 'Usage',
-        description: 'Usage and budgets for this organization.',
-        icon: ChartColumnIcon,
-      },
-      {
-        id: 'audit',
-        label: 'Audit',
-        description: 'Security and fleet events for this organization.',
-        icon: ScrollTextIcon,
-      },
-    ],
-  },
-  {
     id: 'support',
     items: [
       {
@@ -309,4 +310,8 @@ export function findSettingsItem(id: string): SettingsNavItem | undefined {
     }
   }
   return undefined;
+}
+
+export function findSettingsGroupLabel(id: string): string | undefined {
+  return WINDOW_SETTINGS_GROUPS.find((group) => group.items.some((item) => item.id === id))?.label;
 }

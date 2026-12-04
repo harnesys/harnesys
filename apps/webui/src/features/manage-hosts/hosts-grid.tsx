@@ -1,12 +1,6 @@
 import type { HostView } from '@harnesys/contracts';
-import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
+import { EntityAddCard, EntityCardGrid } from '@/shared/ui/entity-card';
 import { SettingsEmpty, SettingsSection } from '@/shared/ui/settings-kit';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { HostCard, type HostCardHandlers } from './host-card';
@@ -36,33 +30,6 @@ export function HostsGrid({
       count={loading ? undefined : hosts.length}
       description="SSH connections and fleet workers this organization can reach."
       testId="hosts-grid"
-      actions={
-        <>
-          <Button type="button" size="sm" onClick={onAddSsh} data-testid="hosts-add">
-            <PlusIcon className="size-3.5" />
-            Add SSH host
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  aria-label="More add options"
-                  data-testid="hosts-add-menu"
-                />
-              }
-            >
-              <ChevronDownIcon className="size-3.5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={onInvite} data-testid="hosts-add-invite">
-                Invite a worker
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </>
-      }
     >
       {loading ? <HostsGridSkeleton /> : null}
       {!loading && hosts.length === 0 ? (
@@ -88,7 +55,7 @@ export function HostsGrid({
         />
       ) : null}
       {!loading && hosts.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2" data-testid="hosts-cards">
+        <EntityCardGrid className="lg:grid-cols-3">
           {hosts.map((host) => (
             <HostCard
               key={host.id}
@@ -98,7 +65,13 @@ export function HostsGrid({
               handlers={handlers}
             />
           ))}
-        </div>
+          <EntityAddCard
+            title="Add host"
+            description="Connect an SSH machine"
+            onClick={onAddSsh}
+            testId="hosts-add-card"
+          />
+        </EntityCardGrid>
       ) : null}
     </SettingsSection>
   );
@@ -106,7 +79,7 @@ export function HostsGrid({
 
 function HostsGridSkeleton() {
   return (
-    <div className="grid gap-3 sm:grid-cols-2" data-testid="hosts-skeleton">
+    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3" data-testid="hosts-skeleton">
       {Array.from({ length: 2 }, (_, row) => (
         <div key={`host-skeleton-${row}`} className="flex flex-col gap-3 rounded-xl border p-4">
           <Skeleton className="h-4 w-32" />

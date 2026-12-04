@@ -1,13 +1,14 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { type ActiveInvite, issueInvite, listInvites, revokeInvite } from '@/shared/api/fleet';
+import { issueInvite } from '@/shared/api/fleet';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
 import { DialogFooter } from '@/shared/ui/dialog';
 import { Input } from '@/shared/ui/input';
-import { SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import { hostInvitesQueryKey, joinCardText } from './invites-query';
 
 interface InviteDialogData {
   orgId: string;
@@ -23,7 +24,8 @@ interface IssuedInviteCard {
 export function openInviteWorkerDialog(data: InviteDialogData): Promise<boolean | null> {
   return dialog.open<boolean, InviteDialogData>(InviteWorkerDialog, {
     title: 'Invite a worker',
-    description: 'Issue a one-time code, then join from the other machine.',
+    description:
+      'Issue a one-time code, then join from the other machine. Active codes are listed on the Hosts page.',
     data,
     className: 'sm:max-w-lg',
     testId: 'hosts-invite-dialog',
@@ -33,12 +35,7 @@ export function openInviteWorkerDialog(data: InviteDialogData): Promise<boolean 
 function InviteWorkerDialog({ onResolve, data }: DialogComponentProps<boolean, InviteDialogData>) {
   const orgId = data?.orgId ?? '';
   const queryClient = useQueryClient();
-  const invitesKey = ['hosts', orgId, 'invites'] as const;
-  const { data: invites = [] } = useQuery({
-    queryKey: invitesKey,
-    queryFn: () => listInvites(orgId),
-    enabled: Boolean(orgId),
-  });
+  const invitesKey = hostInvitesQueryKey(orgId);
   const [nodeName, setNodeName] = useState('worker');
   const [issued, setIssued] = useState<IssuedInviteCard | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,19 +55,6 @@ function InviteWorkerDialog({ onResolve, data }: DialogComponentProps<boolean, I
       await queryClient.invalidateQueries({ queryKey: invitesKey });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not issue an invite');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const revoke = async (invite: ActiveInvite) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await revokeInvite(orgId, invite.inviteId);
-      await queryClient.invalidateQueries({ queryKey: invitesKey });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not revoke the invite');
     } finally {
       setBusy(false);
     }
@@ -132,9 +116,7 @@ function InviteWorkerDialog({ onResolve, data }: DialogComponentProps<boolean, I
             size="sm"
             className="w-fit"
             onClick={() => {
-              void navigator.clipboard.writeText(
-                `Relay URL: ${issued.relayUrl}\nOrg ID: ${issued.orgId}\nInvite code: ${issued.code}`,
-              );
+              void navigator.clipboard.writeText(joinCardText(issued));
             }}
             data-testid="hosts-invite-copy"
           >
@@ -142,39 +124,6 @@ function InviteWorkerDialog({ onResolve, data }: DialogComponentProps<boolean, I
           </Button>
         </div>
       ) : null}
-
-      {invites.length === 0 ? (
-        <SettingsEmpty
-          title="No active invites"
-          description="Issue a code when you want another machine to join this organization."
-          testId="hosts-invite-empty"
-        />
-      ) : (
-        <ul className="flex max-h-56 flex-col divide-y divide-border/60 overflow-y-auto">
-          {invites.map((invite) => (
-            <li
-              key={invite.inviteId}
-              className="flex items-center justify-between gap-3 px-1 py-2.5"
-            >
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="font-mono text-sm tracking-[0.18em]">{invite.code}</span>
-                <span className="truncate text-muted-foreground text-xs">{invite.nodeName}</span>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground"
-                disabled={busy}
-                onClick={() => void revoke(invite)}
-                data-testid={`hosts-invite-revoke-${invite.inviteId}`}
-              >
-                Revoke
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
 
       <DialogFooter>
         <Button type="button" onClick={() => onResolve?.(true)} data-testid="hosts-invite-done">

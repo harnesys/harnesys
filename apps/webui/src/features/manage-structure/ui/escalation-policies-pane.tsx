@@ -1,33 +1,23 @@
-import type { EscalationEventKind, EscalationPolicyPublic } from '@harnesys/contracts';
+import type { EscalationEventKind } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRightIcon, NetworkIcon, PlusIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { InfoIcon, NetworkIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Department } from '@/entities/department';
-import {
-  ESCALATION_EVENT_OPTIONS,
-  escalationEventLabel,
-  escalationPoliciesQuery,
-  escalationStepActionLabel,
-  escalationTargetKindLabel,
-  formatEscalationOffset,
-} from '@/entities/escalation';
+import { ESCALATION_EVENT_OPTIONS, escalationPoliciesQuery } from '@/entities/escalation';
 import { orgActorsQuery } from '@/shared/api/actors';
 import { currentUserQuery } from '@/shared/api/sessions';
 import { studioPath } from '@/shared/config/routes';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
+import { EntityCardGrid } from '@/shared/ui/entity-card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
-import { SettingsFilterCount, SettingsPageBar } from '@/shared/ui/settings-page';
-import { unitLabel } from '../model/structure';
-import { EscalationPolicyEditor } from './escalation-policy-editor';
-
-interface EditorTarget {
-  event: EscalationEventKind;
-  policyId: string | null;
-}
+import { SettingsFilterCount, SettingsPageHead } from '@/shared/ui/settings-page';
+import { inheritedPolicy } from '../model/escalation-scope';
+import { descendantIds, unitLabel } from '../model/structure';
+import { PolicyCard } from './escalation-policy-card';
+import { EscalationPolicySheet, type EscalationPolicyTarget } from './escalation-policy-sheet';
 
 export function EscalationPoliciesPane({
   orgId,
@@ -43,36 +33,34 @@ export function EscalationPoliciesPane({
   const policies = useQuery({ ...escalationPoliciesQuery(orgId), enabled: canRead });
   const actors = useQuery({ ...orgActorsQuery(orgId), enabled: canRead });
   const [scope, setScope] = useState<string>('org');
-  const [editing, setEditing] = useState<EditorTarget | null>(null);
+  const [target, setTarget] = useState<EscalationPolicyTarget | null>(null);
   const departmentId = scope === 'org' ? null : scope;
   const scopePolicies = (policies.data?.items ?? []).filter(
     (policy) => policy.departmentId === departmentId,
   );
-  const editorPolicy =
-    editing === null || editing.policyId === null
+  const sheetPolicy =
+    target === null || target.policyId === null
       ? null
-      : (scopePolicies.find((policy) => policy.id === editing.policyId) ?? null);
+      : (scopePolicies.find((policy) => policy.id === target.policyId) ?? null);
   const scopeItems = {
     org: 'Organization',
     ...Object.fromEntries(
       departments.map((department) => [department.id, unitLabel(departments, department.id)]),
     ),
   };
+  const inheritedCount = ESCALATION_EVENT_OPTIONS.filter(
+    (event) =>
+      !scopePolicies.some((policy) => policy.event === event) &&
+      inheritedPolicy(policies.data?.items ?? [], departments, departmentId, event) !== null,
+  ).length;
   const unconfiguredEvent = ESCALATION_EVENT_OPTIONS.find(
     (event) => !scopePolicies.some((policy) => policy.event === event),
   );
   const addDisabled = policies.isPending || policies.isError || unconfiguredEvent === undefined;
-  let addTitle = 'Add a policy for an event without one';
-  if (policies.isPending) {
-    addTitle = 'Loading policies';
-  } else if (policies.isError) {
-    addTitle = 'Policies could not be loaded';
-  } else if (unconfiguredEvent === undefined) {
-    addTitle = 'Every event already has a policy in this scope';
-  }
+  const addTitle = addPolicyTitle(policies.isPending, policies.isError, unconfiguredEvent);
   const selectScope = (next: string) => {
     setScope(next);
-    setEditing(null);
+    setTarget(null);
   };
 
   if (me.isPending) {
@@ -99,37 +87,14 @@ export function EscalationPoliciesPane({
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="escalation-policies-pane">
-      <SettingsPageBar
-        start={
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Select
-              value={scope}
-              items={scopeItems}
-              onValueChange={(value) => selectScope(String(value))}
-            >
-              <SelectTrigger className="w-full text-foreground sm:w-72" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="org">Organization</SelectItem>
-                {departments.map((department) => (
-                  <SelectItem key={department.id} value={department.id}>
-                    {unitLabel(departments, department.id)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span className="hidden text-muted-foreground text-xs lg:inline">
-              Nearest enabled policy wins.
-            </span>
-          </div>
-        }
+      <SettingsPageHead
+        title="Escalation policies"
+        description="Decide who is notified, and when, if an event goes unanswered. Policies are set for the whole organization or per unit; the nearest enabled policy wins."
         actions={
           <>
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => void navigate(studioPath.settings(orgId, 'structure'))}
             >
               <NetworkIcon />
@@ -138,13 +103,12 @@ export function EscalationPoliciesPane({
             {canManage ? (
               <Button
                 type="button"
-                size="sm"
                 data-testid="escalation-policy-add"
                 disabled={addDisabled}
                 title={addTitle}
                 onClick={() => {
                   if (unconfiguredEvent) {
-                    setEditing({ event: unconfiguredEvent, policyId: null });
+                    setTarget({ event: unconfiguredEvent, policyId: null });
                   }
                 }}
               >
@@ -155,6 +119,20 @@ export function EscalationPoliciesPane({
           </>
         }
       />
+      <ScopeBar
+        scope={scope}
+        scopeItems={scopeItems}
+        departments={departments}
+        departmentId={departmentId}
+        onSelect={selectScope}
+      />
+      <p className="-mt-2 flex items-start gap-2 text-muted-foreground text-xs leading-5">
+        <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
+        <span>
+          The closest enabled policy wins. A unit without its own policy falls back to its parent
+          unit, then to the organization. Steps run in order while the event stays unresolved.
+        </span>
+      </p>
 
       {policies.isPending ? (
         <RowListSkeleton rows={4} testId="escalation-policies-loading" />
@@ -172,195 +150,120 @@ export function EscalationPoliciesPane({
       ) : null}
 
       {policies.data ? (
-        <div className="flex flex-col gap-2" data-testid="escalation-policy-list">
+        <div className="flex flex-col gap-3" data-testid="escalation-policy-list">
           <div className="flex items-center gap-2 px-1">
-            <p className="font-medium text-sm">Policies</p>
-            <SettingsFilterCount value={scopePolicies.length} />
+            <p className="font-medium text-sm">Events</p>
+            <SettingsFilterCount value={ESCALATION_EVENT_OPTIONS.length} />
             <span className="flex-1" />
             <span className="text-[11px] text-muted-foreground">
-              {scopePolicies.filter((policy) => policy.enabled).length} enabled ·{' '}
-              {ESCALATION_EVENT_OPTIONS.length - scopePolicies.length} unconfigured
+              {scopePolicies.filter((policy) => policy.enabled).length} enabled
+              {inheritedCount > 0 ? ` · ${inheritedCount} inherited` : ''} ·{' '}
+              {ESCALATION_EVENT_OPTIONS.length - scopePolicies.length - inheritedCount} not
+              configured
             </span>
           </div>
-          {ESCALATION_EVENT_OPTIONS.map((event) => {
-            const policy = scopePolicies.find((item) => item.event === event) ?? null;
-            const expanded = editing?.event === event;
-            return (
-              <PolicyCard
-                key={event}
-                event={event}
-                policy={policy}
-                expanded={expanded}
-                unitScope={departmentId !== null}
-                canManage={canManage}
-                onToggle={() => {
-                  setEditing(expanded ? null : { event, policyId: policy?.id ?? null });
-                }}
-                onAdd={() => setEditing({ event, policyId: null })}
-                editor={
-                  expanded ? (
-                    <EscalationPolicyEditor
-                      key={`${scope}:${editing?.policyId ?? 'new'}:${event}`}
-                      orgId={orgId}
-                      departments={departments}
-                      actors={actors.data?.items ?? []}
-                      actorsError={actors.isError ? actors.error : null}
-                      policy={editorPolicy}
-                      event={editorPolicy?.event ?? event}
-                      departmentId={departmentId}
-                      canManage={canManage}
-                      onSaved={(saved) => setEditing({ event: saved.event, policyId: saved.id })}
-                      onCancel={() => setEditing(null)}
-                      onDeleted={() => setEditing(null)}
-                    />
-                  ) : null
-                }
-              />
-            );
-          })}
+          <EntityCardGrid className="lg:grid-cols-3">
+            {ESCALATION_EVENT_OPTIONS.map((event) => {
+              const policy = scopePolicies.find((item) => item.event === event) ?? null;
+              return (
+                <PolicyCard
+                  key={event}
+                  event={event}
+                  policy={policy}
+                  inherited={
+                    policy
+                      ? null
+                      : inheritedPolicy(policies.data.items, departments, departmentId, event)
+                  }
+                  canManage={canManage}
+                  departments={departments}
+                  actors={actors.data?.items ?? []}
+                  onOpen={() => setTarget({ event, policyId: policy?.id ?? null })}
+                />
+              );
+            })}
+          </EntityCardGrid>
         </div>
       ) : null}
+
+      <EscalationPolicySheet
+        orgId={orgId}
+        departments={departments}
+        actors={actors.data?.items ?? []}
+        actorsError={actors.isError ? actors.error : null}
+        target={target}
+        policy={sheetPolicy}
+        departmentId={departmentId}
+        canManage={canManage}
+        onClose={() => setTarget(null)}
+        onSaved={(saved) => setTarget({ event: saved.event, policyId: saved.id })}
+        onDeleted={() => setTarget(null)}
+      />
     </div>
   );
 }
 
-function PolicyCard({
-  event,
-  policy,
-  expanded,
-  unitScope,
-  canManage,
-  onToggle,
-  onAdd,
-  editor,
+function addPolicyTitle(
+  pending: boolean,
+  failed: boolean,
+  unconfigured: EscalationEventKind | undefined,
+): string {
+  if (pending) {
+    return 'Loading policies';
+  }
+  if (failed) {
+    return 'Policies could not be loaded';
+  }
+  return unconfigured === undefined
+    ? 'Every event already has a policy in this scope'
+    : 'Add a policy for an event without one';
+}
+
+function ScopeBar({
+  scope,
+  scopeItems,
+  departments,
+  departmentId,
+  onSelect,
 }: {
-  event: EscalationEventKind;
-  policy: EscalationPolicyPublic | null;
-  expanded: boolean;
-  unitScope: boolean;
-  canManage: boolean;
-  onToggle: () => void;
-  onAdd: () => void;
-  editor: ReactNode;
+  scope: string;
+  scopeItems: Record<string, string>;
+  departments: readonly Department[];
+  departmentId: string | null;
+  onSelect: (next: string) => void;
 }) {
+  const childUnits = departmentId === null ? 0 : descendantIds(departments, departmentId).size;
   return (
     <section
-      className="overflow-hidden rounded-lg border"
-      data-testid={`escalation-policy-row-${event}`}
+      className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-card px-4 py-3"
+      data-testid="escalation-scope-bar"
     >
-      <div className="flex min-w-0 items-center gap-2 px-3 py-2.5">
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-          aria-expanded={expanded}
-          onClick={onToggle}
-        >
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="truncate font-medium text-sm">{escalationEventLabel(event)}</span>
-              {policy ? (
-                <>
-                  <RowChip tone={policy.enabled ? 'ok' : 'neutral'}>
-                    {policy.enabled ? 'Enabled' : 'Paused'}
-                  </RowChip>
-                  <RowChip tone="neutral">
-                    {policy.steps.length} step{policy.steps.length === 1 ? '' : 's'}
-                  </RowChip>
-                </>
-              ) : (
-                <RowChip tone="neutral">No policy</RowChip>
-              )}
-            </span>
-            <span className="truncate text-[11px] text-muted-foreground">
-              {policy ? policySummary(policy) : emptySummary(unitScope)}
-            </span>
-          </span>
-          <ChevronRightIcon
-            className={
-              expanded
-                ? 'size-4 shrink-0 rotate-90 text-muted-foreground transition-transform'
-                : 'size-4 shrink-0 text-muted-foreground transition-transform'
-            }
-          />
-        </button>
-        <div className="flex shrink-0 items-center gap-1">
-          <PolicySideAction
-            policy={policy}
-            expanded={expanded}
-            canManage={canManage}
-            onToggle={onToggle}
-            onAdd={onAdd}
-          />
-        </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="text-[11px] text-muted-foreground uppercase tracking-wide">
+          Applying to
+        </span>
+        <Select value={scope} items={scopeItems} onValueChange={(value) => onSelect(String(value))}>
+          <SelectTrigger className="w-full sm:w-80" size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="org">Organization</SelectItem>
+            {departments.map((department) => (
+              <SelectItem key={department.id} value={department.id}>
+                {unitLabel(departments, department.id)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
-      {expanded ? (
-        <div className="border-t bg-muted/10 px-3 py-3" data-testid="escalation-policy-editor-wrap">
-          {editor}
-        </div>
-      ) : null}
+      <span className="ml-auto flex flex-wrap items-center gap-2">
+        <RowChip tone="neutral">
+          <NetworkIcon className="size-3" />
+          {departmentId === null
+            ? `Covers all ${departments.length} units`
+            : `Covers ${childUnits} child unit${childUnits === 1 ? '' : 's'}`}
+        </RowChip>
+      </span>
     </section>
   );
-}
-
-function PolicySideAction({
-  policy,
-  expanded,
-  canManage,
-  onToggle,
-  onAdd,
-}: {
-  policy: EscalationPolicyPublic | null;
-  expanded: boolean;
-  canManage: boolean;
-  onToggle: () => void;
-  onAdd: () => void;
-}) {
-  if (expanded) {
-    return (
-      <Button type="button" variant="ghost" size="xs" onClick={onToggle}>
-        Close
-      </Button>
-    );
-  }
-  if (canManage && policy) {
-    return (
-      <Button type="button" variant="outline" size="xs" onClick={onToggle}>
-        Edit
-      </Button>
-    );
-  }
-  if (canManage) {
-    return (
-      <Button type="button" variant="outline" size="xs" onClick={onAdd}>
-        <PlusIcon />
-        Add
-      </Button>
-    );
-  }
-  if (policy) {
-    return (
-      <Button type="button" variant="ghost" size="xs" onClick={onToggle}>
-        View
-      </Button>
-    );
-  }
-  return null;
-}
-
-function policySummary(policy: EscalationPolicyPublic): string {
-  if (policy.steps.length === 0) {
-    return 'No steps configured.';
-  }
-  return policy.steps
-    .map(
-      (step) =>
-        `${formatEscalationOffset(step.afterMinutes)}: ${escalationStepActionLabel(step)} ${escalationTargetKindLabel(step.target.kind).toLowerCase()}`,
-    )
-    .join(' · ');
-}
-
-function emptySummary(unitScope: boolean): string {
-  return unitScope
-    ? 'No policy at this unit; the nearest ancestor unit or org policy applies until one is added.'
-    : 'No org policy for this event; unit policies can still apply.';
 }

@@ -1,6 +1,10 @@
-import type { ActorPublic, DepartmentMemberRole } from '@harnesys/contracts';
+import type {
+  ActorPublic,
+  DepartmentMemberPublic,
+  DepartmentMemberRole,
+} from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { MessageCircleIcon, Trash2Icon } from 'lucide-react';
+import { MessageCircleIcon, MoreHorizontalIcon, StarIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import {
   ActorAvatar,
@@ -22,6 +26,13 @@ import { useMessageActor } from '@/features/message-actor';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/shared/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { Switch } from '@/shared/ui/switch';
@@ -146,117 +157,10 @@ export function UnitMembers({
   };
 
   return (
-    <div className="flex flex-col gap-3" data-testid="structure-unit-members">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="font-medium text-sm">Members</p>
-        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-          {department.members.length}
-        </span>
-      </div>
-      {department.members.length === 0 ? (
-        <p className="rounded-md border border-dashed px-3 py-5 text-center text-muted-foreground text-xs">
-          No members yet. Add people and agents to make this unit real.
-        </p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-border/30 rounded-lg border">
-          {department.members.map((member) => (
-            <li
-              key={member.actor.id}
-              className="flex flex-wrap items-center gap-2 px-2.5 py-2"
-              data-testid={`structure-member-${member.actor.id}`}
-            >
-              <ActorAvatar actor={member.actor} size="md" />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-sm">{member.actor.displayName}</span>
-                  <ActorKindBadge kind={member.actor.kind} />
-                  {member.isPrimary ? <RowChip tone="accent">Primary</RowChip> : null}
-                </span>
-                <span className="text-[11px] text-muted-foreground">
-                  {departmentMemberRoleLabel(member.role)}
-                  {member.actor.status !== 'active' ? ' · ' : ''}
-                  {member.actor.status !== 'active' ? (
-                    <ActorStatusBadge status={member.actor.status} />
-                  ) : null}
-                </span>
-              </span>
-              <span className="flex shrink-0 items-center gap-1.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="text-muted-foreground hover:text-foreground"
-                  title={
-                    actorMessageDisabledReason(member.actor) ??
-                    `Message ${member.actor.displayName}`
-                  }
-                  aria-label={`Message ${member.actor.displayName}`}
-                  disabled={
-                    actorMessageDisabledReason(member.actor) !== null || busy === member.actor.id
-                  }
-                  data-testid={`structure-member-message-${member.actor.id}`}
-                  onClick={() => messageActor(member.actor)}
-                >
-                  <MessageCircleIcon />
-                </Button>
-                {canManage ? (
-                  <span className="flex shrink-0 items-center gap-1.5">
-                    <Select
-                      value={member.role}
-                      items={Object.fromEntries(
-                        ROLE_OPTIONS.map((role) => [role, departmentMemberRoleLabel(role)]),
-                      )}
-                      disabled={busy === member.actor.id}
-                      onValueChange={(next) => {
-                        if (next === 'lead' || next === 'deputy' || next === 'member') {
-                          void changeRole(member.actor.id, next);
-                        }
-                      }}
-                    >
-                      <SelectTrigger size="sm" className="w-24">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROLE_OPTIONS.map((role) => (
-                          <SelectItem key={role} value={role}>
-                            {departmentMemberRoleLabel(role)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                      <Switch
-                        size="sm"
-                        checked={member.isPrimary}
-                        disabled={busy === member.actor.id}
-                        aria-label={`Primary unit for ${member.actor.displayName}`}
-                        onCheckedChange={(checked) => void togglePrimary(member.actor.id, checked)}
-                      />
-                      Primary
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="text-muted-foreground hover:text-destructive"
-                      title="Remove member"
-                      aria-label={`Remove ${member.actor.displayName}`}
-                      disabled={busy === member.actor.id}
-                      onClick={() => void remove(member.actor.id, member.actor.displayName)}
-                    >
-                      <Trash2Icon />
-                    </Button>
-                  </span>
-                ) : null}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error ? <SettingsErrorBanner message={error} testId="structure-members-error" /> : null}
+    <div className="flex flex-col gap-4" data-testid="structure-unit-members">
       {canManage ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-dashed px-2.5 py-2.5">
-          <p className="font-medium text-xs">Add a person or agent</p>
+        <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3 py-3">
+          <p className="font-medium text-sm">Add a person or agent</p>
           <ActorPicker
             groups={addGroups}
             value={selectedActor}
@@ -264,31 +168,14 @@ export function UnitMembers({
             testId="structure-member-picker"
             onSelect={onPickActor}
           />
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
+          <div className="flex flex-wrap items-center gap-3">
+            <RoleSelect
               value={addRole}
-              items={Object.fromEntries(
-                ROLE_OPTIONS.map((role) => [role, departmentMemberRoleLabel(role)]),
-              )}
               disabled={busy === 'add'}
-              onValueChange={(next) => {
-                if (next === 'lead' || next === 'deputy' || next === 'member') {
-                  setAddRole(next);
-                }
-              }}
-            >
-              <SelectTrigger size="sm" className="w-28">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ROLE_OPTIONS.map((role) => (
-                  <SelectItem key={role} value={role}>
-                    {departmentMemberRoleLabel(role)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              className="w-28"
+              onChange={setAddRole}
+            />
+            <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
               <Switch
                 size="sm"
                 checked={addPrimary}
@@ -296,7 +183,7 @@ export function UnitMembers({
                 aria-label="Make the new membership primary"
                 onCheckedChange={setAddPrimary}
               />
-              Primary
+              Primary unit
             </span>
             <Button
               type="button"
@@ -311,6 +198,150 @@ export function UnitMembers({
           </div>
         </div>
       ) : null}
+      {error ? <SettingsErrorBanner message={error} testId="structure-members-error" /> : null}
+      {department.members.length === 0 ? (
+        <p className="rounded-xl border border-dashed px-3 py-8 text-center text-muted-foreground text-xs">
+          No members yet. Add people and agents to make this unit real.
+        </p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border/40 overflow-hidden rounded-xl border bg-card">
+          {department.members.map((member) => (
+            <MemberRow
+              key={member.actor.id}
+              member={member}
+              canManage={canManage}
+              busy={busy === member.actor.id}
+              onRole={(role) => void changeRole(member.actor.id, role)}
+              onPrimary={(value) => void togglePrimary(member.actor.id, value)}
+              onRemove={() => void remove(member.actor.id, member.actor.displayName)}
+              onMessage={() => messageActor(member.actor)}
+            />
+          ))}
+        </ul>
+      )}
     </div>
+  );
+}
+
+function RoleSelect({
+  value,
+  disabled,
+  className,
+  onChange,
+}: {
+  value: DepartmentMemberRole;
+  disabled: boolean;
+  className?: string;
+  onChange: (role: DepartmentMemberRole) => void;
+}) {
+  return (
+    <Select
+      value={value}
+      items={Object.fromEntries(
+        ROLE_OPTIONS.map((role) => [role, departmentMemberRoleLabel(role)]),
+      )}
+      disabled={disabled}
+      onValueChange={(next) => {
+        if (next === 'lead' || next === 'deputy' || next === 'member') {
+          onChange(next);
+        }
+      }}
+    >
+      <SelectTrigger size="sm" className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {ROLE_OPTIONS.map((role) => (
+          <SelectItem key={role} value={role}>
+            {departmentMemberRoleLabel(role)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function MemberRow({
+  member,
+  canManage,
+  busy,
+  onRole,
+  onPrimary,
+  onRemove,
+  onMessage,
+}: {
+  member: DepartmentMemberPublic;
+  canManage: boolean;
+  busy: boolean;
+  onRole: (role: DepartmentMemberRole) => void;
+  onPrimary: (value: boolean) => void;
+  onRemove: () => void;
+  onMessage: () => void;
+}) {
+  const messageReason = actorMessageDisabledReason(member.actor);
+  return (
+    <li
+      className="flex min-w-0 items-center gap-3 px-3 py-2.5"
+      data-testid={`structure-member-${member.actor.id}`}
+    >
+      <ActorAvatar actor={member.actor} size="md" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="truncate font-medium text-sm">{member.actor.displayName}</span>
+          <ActorKindBadge kind={member.actor.kind} />
+          {member.isPrimary ? <RowChip tone="accent">Primary</RowChip> : null}
+          {member.actor.status !== 'active' ? (
+            <ActorStatusBadge status={member.actor.status} />
+          ) : null}
+        </span>
+        {canManage ? null : (
+          <span className="text-muted-foreground text-xs">
+            {departmentMemberRoleLabel(member.role)}
+          </span>
+        )}
+      </span>
+      {canManage ? (
+        <RoleSelect value={member.role} disabled={busy} className="w-24" onChange={onRole} />
+      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground"
+              disabled={busy}
+              aria-label={`Actions for ${member.actor.displayName}`}
+            />
+          }
+        >
+          <MoreHorizontalIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem
+            disabled={messageReason !== null}
+            onClick={onMessage}
+            data-testid={`structure-member-message-${member.actor.id}`}
+          >
+            <MessageCircleIcon />
+            Message
+          </DropdownMenuItem>
+          {canManage ? (
+            <>
+              <DropdownMenuItem onClick={() => onPrimary(!member.isPrimary)}>
+                <StarIcon />
+                {member.isPrimary ? 'Unset primary unit' : 'Make primary unit'}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={onRemove}>
+                <Trash2Icon />
+                Remove from unit
+              </DropdownMenuItem>
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
   );
 }

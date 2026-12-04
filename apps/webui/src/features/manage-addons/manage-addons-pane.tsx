@@ -1,12 +1,11 @@
 import type { AddonGrantEntry, OrgAddonDetail } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  EllipsisIcon,
   PackageOpenIcon,
   RefreshCwIcon,
-  SearchIcon,
   ShieldCheckIcon,
   Trash2Icon,
-  XIcon,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
@@ -24,9 +23,21 @@ import {
 import { studioPath } from '@/shared/config/routes';
 import { dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import { Input } from '@/shared/ui/input';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/shared/ui/dropdown-menu';
+import { EntityCardGrid } from '@/shared/ui/entity-card';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import {
+  SettingsFilterCount,
+  SettingsPageHead,
+  SettingsSearch,
+  SettingsToolbar,
+} from '@/shared/ui/settings-page';
+import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
 import { AddonTile } from './addon-tile';
 import { ConsentDialog } from './consent-dialog';
@@ -34,6 +45,8 @@ import { HostPolicyDialog } from './host-policy-dialog';
 import { InstallAddonDialog } from './install-addon-dialog';
 import type { AddonCardModel } from './lib/addon-cards';
 import { buildCards } from './lib/addon-cards';
+
+type AddonTab = 'installed' | 'marketplace';
 
 interface AddonEmptyState {
   testId: string;
@@ -63,6 +76,7 @@ export function ManageAddonsPane({ orgId }: { orgId: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
+  const [tab, setTab] = useState<AddonTab>('installed');
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['addons', orgId] });
@@ -195,8 +209,8 @@ export function ManageAddonsPane({ orgId }: { orgId: string }) {
   );
 
   const renderGrid = (items: AddonCardModel[]) => (
-    <div className="grid gap-3 sm:grid-cols-2" data-testid="manage-addons-list">
-      {items.map(renderTile)}
+    <div data-testid="manage-addons-list">
+      <EntityCardGrid className="lg:grid-cols-3">{items.map(renderTile)}</EntityCardGrid>
     </div>
   );
 
@@ -218,90 +232,93 @@ export function ManageAddonsPane({ orgId }: { orgId: string }) {
   };
 
   return (
-    <div className="flex w-full flex-col gap-4" data-testid="manage-addons-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="manage-addons-pane">
+      <SettingsPageHead
+        title="Add-ons"
+        count={isPending ? undefined : installedCards.length}
+        description="Packages that extend this organization with capabilities, apps, and automations. Enable one to review and grant the rights it requests."
+        actions={
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="outline" size="icon" aria-label="More actions">
+                    <EllipsisIcon />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  disabled={pending}
+                  onClick={() => void reload()}
+                  data-testid="addon-reload"
+                >
+                  <RefreshCwIcon />
+                  Reload packages
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={pending}
+                  onClick={() => void prune()}
+                  data-testid="addon-prune"
+                >
+                  <Trash2Icon />
+                  Prune unused
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setPolicyOpen(true)}
+                  data-testid="addon-source-policy"
+                >
+                  <ShieldCheckIcon />
+                  Source policy
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button onClick={openInstallDialog} data-testid="addon-install">
+              <PackageOpenIcon />
+              Install package
+            </Button>
+          </>
+        }
+      />
       {error ? <SettingsErrorBanner message={error} testId="manage-addons-error" /> : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 max-w-sm grow basis-52">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="pr-8 pl-8 font-mono text-sm"
-            placeholder="Search add-ons..."
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            data-testid="addon-search"
-          />
-          {q ? (
-            <button
-              type="button"
-              aria-label="Clear search"
-              className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              onClick={() => setQ('')}
-            >
-              <XIcon className="size-3.5" />
-            </button>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-1 sm:ml-auto">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            disabled={pending}
-            onClick={() => void reload()}
-            data-testid="addon-reload"
-          >
-            <RefreshCwIcon />
-            Reload
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            onClick={openInstallDialog}
-            data-testid="addon-install"
-          >
-            <PackageOpenIcon />
-            Install package
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            disabled={pending}
-            onClick={() => void prune()}
-            data-testid="addon-prune"
-          >
-            <Trash2Icon />
-            Prune unused
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            onClick={() => setPolicyOpen(true)}
-            data-testid="addon-source-policy"
-          >
-            <ShieldCheckIcon />
-            Source policy
-          </Button>
-        </div>
-      </div>
-      <Tabs defaultValue="installed">
-        <TabsList className="w-full">
-          <TabsTrigger value="installed" className="flex-1">
-            Installed
-          </TabsTrigger>
-          <TabsTrigger value="marketplace" className="flex-1">
-            Marketplace
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="installed" className="mt-4" data-testid="manage-addons-installed">
+      <SettingsToolbar>
+        <SettingsSearch
+          value={q}
+          onValueChange={setQ}
+          placeholder="Search add-ons"
+          ariaLabel="Search add-ons"
+          className="sm:w-72"
+        />
+        <Tabs
+          className="ml-auto"
+          value={tab}
+          onValueChange={(next) => {
+            if (next === 'installed' || next === 'marketplace') {
+              setTab(next);
+            }
+          }}
+        >
+          <TabsList aria-label="Filter add-ons">
+            <TabsTrigger value="installed">
+              Installed
+              <SettingsFilterCount value={installedCards.length} />
+            </TabsTrigger>
+            <TabsTrigger value="marketplace">
+              Marketplace
+              <SettingsFilterCount value={marketplaceCards.length} />
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </SettingsToolbar>
+      {tab === 'installed' ? (
+        <div data-testid="manage-addons-installed">
           {renderTab(installedCards, INSTALLED_EMPTY)}
-        </TabsContent>
-        <TabsContent value="marketplace" className="mt-4" data-testid="manage-addons-marketplace">
+        </div>
+      ) : (
+        <div data-testid="manage-addons-marketplace">
           {renderTab(marketplaceCards, MARKETPLACE_EMPTY)}
-        </TabsContent>
-      </Tabs>
+        </div>
+      )}
       <ConsentDialog
         key={consent ? `${consent.addonId}:${consent.version}` : 'consent-none'}
         open={consent !== null}

@@ -1,15 +1,18 @@
 import type { ActorRef } from '@harnesys/contracts';
-import { MinusIcon, NetworkIcon, PlusIcon, RotateCcwIcon } from 'lucide-react';
-import { useState } from 'react';
+import { GripVerticalIcon, MinusIcon, NetworkIcon, PlusIcon, RotateCcwIcon } from 'lucide-react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ActorAvatar } from '@/entities/actor';
 import type { Department } from '@/entities/department';
 import { departmentKindLabel, departmentMemberCount } from '@/entities/department';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { RowChip } from '@/shared/ui/capability-rows';
 import { SettingsEmpty } from '@/shared/ui/settings-kit';
 import { SettingsSearch } from '@/shared/ui/settings-page';
 import { childrenByParent, descendantIds } from '../model/structure';
+
+const MIN_SCALE = 0.5;
+const MAX_SCALE = 1.3;
+const SCALE_STEP = 0.1;
 
 export function OrgChart({
   departments,
@@ -29,8 +32,33 @@ export function OrgChart({
   const [query, setQuery] = useState('');
   const [scale, setScale] = useState(1);
   const [draggedId, setDraggedId] = useState<string | null>(null);
+  const viewportRef = useRef<HTMLElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const children = childrenByParent(departments);
   const roots = children.get(null) ?? [];
+  const treeSignature = departments
+    .map((department) => `${department.id}:${department.parentId ?? ''}`)
+    .join('|');
+
+  const fitToView = useCallback(() => {
+    const viewport = viewportRef.current;
+    const content = contentRef.current;
+    if (!viewport || !content || content.offsetWidth === 0) {
+      return;
+    }
+    const ratio = Math.min(
+      viewport.clientWidth / content.offsetWidth,
+      viewport.clientHeight / content.offsetHeight,
+      1,
+    );
+    setScale(Math.max(MIN_SCALE, ratio));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (treeSignature.length > 0) {
+      fitToView();
+    }
+  }, [treeSignature, fitToView]);
   const needle = query.trim().toLowerCase();
   const matchingIds = new Set(
     needle.length === 0
@@ -50,7 +78,7 @@ export function OrgChart({
 
   return (
     <section
-      className="flex min-w-0 flex-col overflow-hidden rounded-lg border"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card"
       data-testid="structure-org-chart"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-3 py-2">
@@ -61,9 +89,12 @@ export function OrgChart({
           ariaLabel="Find a unit"
           className="sm:w-56"
         />
-        <span className="hidden text-[11px] text-muted-foreground lg:inline">
-          Drag a unit onto another to reparent
-        </span>
+        {canManage ? (
+          <span className="hidden items-center gap-1.5 text-muted-foreground text-xs lg:inline-flex">
+            <GripVerticalIcon className="size-3.5" />
+            Drag a unit onto another to reparent
+          </span>
+        ) : null}
         <span className="flex-1" />
         <div className="flex items-center gap-0.5">
           <Button
@@ -71,8 +102,8 @@ export function OrgChart({
             variant="ghost"
             size="icon-xs"
             aria-label="Zoom out"
-            disabled={scale <= 0.7}
-            onClick={() => setScale((current) => Math.max(0.7, current - 0.1))}
+            disabled={scale <= MIN_SCALE}
+            onClick={() => setScale((current) => Math.max(MIN_SCALE, current - SCALE_STEP))}
           >
             <MinusIcon />
           </Button>
@@ -84,8 +115,8 @@ export function OrgChart({
             variant="ghost"
             size="icon-xs"
             aria-label="Zoom in"
-            disabled={scale >= 1.3}
-            onClick={() => setScale((current) => Math.min(1.3, current + 0.1))}
+            disabled={scale >= MAX_SCALE}
+            onClick={() => setScale((current) => Math.min(MAX_SCALE, current + SCALE_STEP))}
           >
             <PlusIcon />
           </Button>
@@ -94,7 +125,7 @@ export function OrgChart({
             variant="ghost"
             size="icon-xs"
             aria-label="Reset zoom"
-            onClick={() => setScale(1)}
+            onClick={fitToView}
           >
             <RotateCcwIcon />
           </Button>
@@ -103,7 +134,8 @@ export function OrgChart({
 
       <section
         aria-label="Organization chart"
-        className="min-h-[22rem] overflow-auto bg-muted/10 p-6"
+        ref={viewportRef}
+        className="min-h-[22rem] flex-1 overflow-auto bg-muted/10"
         onDragOver={(event) => {
           if (canManage && draggedId) {
             event.preventDefault();
@@ -118,21 +150,24 @@ export function OrgChart({
         }}
       >
         {roots.length === 0 ? (
-          <SettingsEmpty
-            title="No units yet"
-            description="Create the first division, department, team, or squad."
-            action={
-              canManage && onCreate ? (
-                <Button type="button" size="sm" onClick={onCreate}>
-                  <PlusIcon />
-                  Add unit
-                </Button>
-              ) : null
-            }
-          />
+          <div className="flex min-h-full items-center justify-center p-8">
+            <SettingsEmpty
+              title="No units yet"
+              description="Create the first division, department, team, or squad."
+              action={
+                canManage && onCreate ? (
+                  <Button type="button" size="sm" onClick={onCreate}>
+                    <PlusIcon />
+                    Add unit
+                  </Button>
+                ) : null
+              }
+            />
+          </div>
         ) : (
           <div
-            className="min-w-max"
+            ref={contentRef}
+            className="min-w-max p-8"
             style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
           >
             <div className="flex items-start gap-8">
@@ -274,7 +309,7 @@ function UnitNode({
       draggable={canManage}
       data-testid={`structure-unit-${department.id}`}
       className={cn(
-        'flex w-56 flex-col gap-2 rounded-lg border bg-card p-3 text-left transition-colors hover:border-foreground/25',
+        'flex w-60 flex-col gap-2.5 rounded-xl border bg-card p-3 text-left shadow-xs transition-all hover:border-foreground/25 hover:shadow-sm',
         selected && 'border-primary ring-2 ring-primary/20',
         dropTarget && 'border-primary bg-primary/5 ring-2 ring-primary/20',
         dragged && 'opacity-50',
@@ -317,7 +352,7 @@ function UnitNode({
         onDragEnd();
       }}
     >
-      <div className="flex min-w-0 items-start gap-2">
+      <div className="flex min-w-0 items-start gap-2.5">
         {lead ? (
           <ActorAvatar actor={lead} size="md" />
         ) : (
@@ -326,19 +361,26 @@ function UnitNode({
           </span>
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-medium text-sm">{department.name}</span>
-            <RowChip tone="neutral">{departmentKindLabel(department.kind)}</RowChip>
-          </div>
-          <span
-            className={cn(
-              'truncate text-[11px]',
-              lead ? 'text-muted-foreground' : 'text-status-warn',
-            )}
-          >
-            {lead ? `Lead: ${lead.displayName}` : 'No lead assigned'}
+          <span className="truncate font-medium text-sm">{department.name}</span>
+          <span className="text-[11px] text-muted-foreground uppercase tracking-wide">
+            {departmentKindLabel(department.kind)}
           </span>
         </div>
+      </div>
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs',
+          lead ? 'bg-muted/40 text-muted-foreground' : 'bg-status-warn/10 text-status-warn',
+        )}
+      >
+        {lead ? (
+          <>
+            <span className="shrink-0">Lead</span>
+            <span className="truncate font-medium text-foreground">{lead.displayName}</span>
+          </>
+        ) : (
+          <span>No lead assigned</span>
+        )}
       </div>
       <div className="flex min-w-0 items-center gap-3 text-[11px] text-muted-foreground">
         <span>

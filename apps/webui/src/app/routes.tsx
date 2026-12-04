@@ -48,16 +48,6 @@ const SignInPage = lazy(() =>
 const SignUpPage = lazy(() =>
   import('@/pages/sign-up').then((module) => ({ default: module.SignUpPage })),
 );
-const AddonDetailPage = lazy(() =>
-  import('@/features/manage-addons/addon-detail-page').then((module) => ({
-    default: module.AddonDetailPage,
-  })),
-);
-const AppProviderPage = lazy(() =>
-  import('@/features/manage-apps/ui/provider-page').then((module) => ({
-    default: module.AppProviderPage,
-  })),
-);
 const WorkerRelayPage = lazy(() =>
   import('@/features/relay-link').then((module) => ({ default: module.WorkerRelayPage })),
 );
@@ -176,8 +166,8 @@ export const routes: RouteObject[] = [
           },
           { path: 'settings', element: <SettingsIndexRedirect /> },
           { path: 'settings/:category', element: <SettingsPage /> },
-          { path: 'settings/addons/:addonId', element: <AddonDetailPage /> },
-          { path: 'settings/apps/:providerId', element: <AppProviderPage /> },
+          { path: 'settings/addons/:addonId', element: <SettingsPage /> },
+          { path: 'settings/apps/:providerId', element: <SettingsPage /> },
           { path: 'inbox', element: <InboxPage /> },
           {
             element: <ProjectPage />,

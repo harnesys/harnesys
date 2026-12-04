@@ -5,9 +5,8 @@ import type {
   AppView,
 } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AppWindowIcon, ArrowLeftIcon } from 'lucide-react';
 import { useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { Navigate } from 'react-router';
 import {
   accountsQuery,
   appsQuery,
@@ -20,13 +19,14 @@ import {
 } from '@/shared/api/apps';
 import { ApiError } from '@/shared/api/client';
 import { studioPath } from '@/shared/config/routes';
-import { Button } from '@/shared/ui/button';
+import { Button, buttonVariants } from '@/shared/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog';
 import { SettingsEmpty, SettingsErrorBanner, SettingsSection } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { buildKindIndex } from '../model/catalog.ts';
 import { ConnectDialog } from './connect/connect-dialog.tsx';
 import { EditAccountDialog, EditAppDialog } from './edit-dialogs.tsx';
-import { ConnectAction, ProviderHero } from './provider-hero.tsx';
+import { ConnectAction } from './provider-hero.tsx';
 import { AccountRecordCard, AppRecordCard } from './record-cards.tsx';
 
 interface Holder {
@@ -40,24 +40,7 @@ interface ConnectTarget {
   reconnect: AccountView | null;
 }
 
-export function AppProviderPage() {
-  const { orgId, providerId } = useParams();
-  const navigate = useNavigate();
-  if (!orgId || !providerId) {
-    return <Navigate to="/" replace />;
-  }
-  return <ProviderPage orgId={orgId} providerId={providerId} navigate={navigate} />;
-}
-
-function ProviderPage({
-  orgId,
-  providerId,
-  navigate,
-}: {
-  orgId: string;
-  providerId: string;
-  navigate: (path: string) => void;
-}) {
+export function AppProviderPane({ orgId, providerId }: { orgId: string; providerId: string }) {
   const queryClient = useQueryClient();
   const catalogResult = useQuery(catalogQuery(orgId));
   const appsResult = useQuery(appsQuery(orgId));
@@ -116,20 +99,10 @@ function ProviderPage({
   const provider = catalog?.providers.find((item) => item.id === providerId);
 
   if (catalogResult.isPending || !catalog) {
-    return (
-      <ProviderShell navigate={navigate} backPath={backPath}>
-        <p className="px-6 py-8 text-muted-foreground text-sm">Loading provider...</p>
-      </ProviderShell>
-    );
+    return <p className="text-muted-foreground text-sm">Loading provider...</p>;
   }
   if (loadError) {
-    return (
-      <ProviderShell navigate={navigate} backPath={backPath}>
-        <div className="px-6 py-8">
-          <SettingsErrorBanner message={loadError.message} testId="manage-apps-error" />
-        </div>
-      </ProviderShell>
-    );
+    return <SettingsErrorBanner message={loadError.message} testId="manage-apps-error" />;
   }
   if (!provider) {
     return <Navigate to={backPath} replace />;
@@ -146,9 +119,24 @@ function ProviderPage({
   const accountKindById = new Map(provider.accountKinds.map((kind) => [kind.kind, kind]));
 
   return (
-    <ProviderShell navigate={navigate} backPath={backPath}>
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-8">
-        <ProviderHero provider={provider} apps={apps.length} accounts={accounts.length} />
+    <div className="flex w-full flex-col gap-6" data-testid="app-provider-page">
+      <div className="flex flex-col gap-6">
+        <SettingsPageHead
+          title={provider.label}
+          description={provider.description}
+          actions={
+            provider.docsUrl ? (
+              <a
+                className={buttonVariants({ variant: 'outline' })}
+                href={provider.docsUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Docs
+              </a>
+            ) : undefined
+          }
+        />
         {actionError ? (
           <div className="flex flex-col gap-2">
             <SettingsErrorBanner message={actionError} testId="manage-apps-action-error" />
@@ -289,41 +277,6 @@ function ProviderPage({
           }}
         />
       ) : null}
-    </ProviderShell>
-  );
-}
-
-function ProviderShell({
-  navigate,
-  backPath,
-  children,
-}: {
-  navigate: (path: string) => void;
-  backPath: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className="flex h-svh min-h-0 w-full flex-col bg-background"
-      data-testid="app-provider-page"
-    >
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          onClick={() => navigate(backPath)}
-          data-testid="app-provider-back"
-        >
-          <ArrowLeftIcon data-icon="inline-start" />
-          Back to settings
-        </Button>
-        <span className="flex items-center gap-1.5 text-muted-foreground text-sm">
-          <AppWindowIcon className="size-4" />
-          Apps
-        </span>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
 }

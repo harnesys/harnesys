@@ -12,8 +12,15 @@ import { studioPath } from '@/shared/config/routes';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { EntityAddCard, EntityCardGrid } from '@/shared/ui/entity-card';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
-import { SettingsFilterCount, SettingsSearch, SettingsToolbar } from '@/shared/ui/settings-page';
+import {
+  SettingsFilterCount,
+  SettingsPageHead,
+  SettingsSearch,
+  SettingsToolbar,
+} from '@/shared/ui/settings-page';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { resolveHostStatus } from './fleet-host-status';
 import { NewProfileSheet } from './new-profile-sheet';
 import { ProfileCard } from './profile-card';
 import { ProfileDetailSheet } from './profile-detail-sheet';
@@ -37,6 +44,7 @@ export function ProfilesPane({ orgId }: { orgId: string }) {
   const selectedProfile = selectedProfileId
     ? (profiles.find((profile) => profile.id === selectedProfileId) ?? null)
     : null;
+  const onlineHosts = nodes.filter((node) => resolveHostStatus(node) === 'online').length;
   const defaultCount = profiles.filter((profile) => profile.isDefault).length;
   const customCount = profiles.length - defaultCount;
   const normalizedSearch = search.trim().toLowerCase();
@@ -101,6 +109,23 @@ export function ProfilesPane({ orgId }: { orgId: string }) {
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="profiles-pane">
+      <SettingsPageHead
+        title="Execution"
+        count={profilesQuery.isSuccess ? profiles.length : undefined}
+        description="A profile is a pool of hosts where agents may run. Every agent uses a profile; the default catches anything that has not been assigned one."
+        actions={
+          <>
+            <Link to={studioPath.hosts(orgId)} className={buttonVariants({ variant: 'outline' })}>
+              <ServerIcon />
+              Manage hosts
+            </Link>
+            <Button type="button" onClick={openCreate}>
+              <PlusIcon />
+              New profile
+            </Button>
+          </>
+        }
+      />
       {queryError ? (
         <SettingsErrorBanner
           message={queryError}
@@ -141,18 +166,12 @@ export function ProfilesPane({ orgId }: { orgId: string }) {
               </TabsList>
             </Tabs>
 
-            <span className="ml-auto" />
-            <Link
-              to={studioPath.hosts(orgId)}
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              <ServerIcon />
-              Manage hosts
-            </Link>
-            <Button type="button" size="sm" onClick={openCreate}>
-              <PlusIcon />
-              New profile
-            </Button>
+            <span className="ml-auto flex items-center gap-1.5 text-muted-foreground text-xs tabular-nums">
+              <StatusDot tone="ok" />
+              {onlineHosts} online
+              <StatusDot tone="off" className="ml-2" />
+              {nodes.length - onlineHosts} offline
+            </span>
           </SettingsToolbar>
         ) : null}
 
@@ -197,7 +216,7 @@ export function ProfilesPane({ orgId }: { orgId: string }) {
 
         {showGrid ? (
           <div data-testid="fleet-profiles-list">
-            <EntityCardGrid>
+            <EntityCardGrid className="lg:grid-cols-3">
               {visibleProfiles.map((profile) => (
                 <ProfileCard
                   key={profile.id}

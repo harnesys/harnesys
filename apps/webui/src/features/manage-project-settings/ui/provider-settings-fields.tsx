@@ -1,6 +1,8 @@
 import type { Driver, ProviderPublic, StudioCatalog } from '@harnesys/studio-shared';
 import { isDriver } from '@harnesys/studio-shared';
 import { useState } from 'react';
+import { Link } from 'react-router';
+import { studioPath } from '@/shared/config/routes';
 import { Field, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import {
@@ -12,7 +14,7 @@ import {
   SelectValue,
 } from '@/shared/ui/select';
 import { DRIVER_ITEMS } from './driver-items';
-import { ProviderEndpointFields } from './provider-endpoint';
+import { hasUnresolvedEndpoint, ProviderEndpointFields } from './provider-endpoint';
 
 interface ProviderPatch {
   id: string;
@@ -22,9 +24,11 @@ interface ProviderPatch {
 }
 
 function ProviderKeyHint({
+  orgId,
   apiKeySecretName,
   hasKey,
 }: {
+  orgId: string;
   apiKeySecretName?: string | null;
   hasKey: boolean;
 }) {
@@ -33,7 +37,12 @@ function ProviderKeyHint({
       <p className="text-muted-foreground text-xs">
         Linked vault secret: <code className="font-mono">secret:{apiKeySecretName}</code>
         {' · '}
-        manage in Settings → Secrets
+        <Link
+          to={studioPath.settings(orgId, 'secrets')}
+          className="underline underline-offset-2 hover:text-foreground"
+        >
+          Manage in Secrets
+        </Link>
       </p>
     );
   }
@@ -47,15 +56,19 @@ function ProviderKeyHint({
   return null;
 }
 export function ProviderSettingsFields({
+  orgId,
   selected,
   catalog,
   onUpdate,
 }: {
+  orgId: string;
   selected: ProviderPublic;
   catalog: StudioCatalog | undefined;
   onUpdate: (patch: ProviderPatch) => void;
 }) {
   const [keySaved, setKeySaved] = useState(false);
+  const [pending, setPending] = useState<{ providerId: string; apiUrl: string } | null>(null);
+  const pendingUrl = pending?.providerId === selected.id ? pending.apiUrl : null;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field>
@@ -66,6 +79,7 @@ export function ProviderSettingsFields({
           onValueChange={(value) => {
             if (value && isDriver(value)) {
               const presets = catalog?.drivers.find((item) => item.id === value)?.endpoints ?? [];
+              setPending(null);
               onUpdate({
                 id: selected.id,
                 driver: value,
@@ -89,11 +103,16 @@ export function ProviderSettingsFields({
         </Select>
       </Field>
       <ProviderEndpointFields
-        apiUrl={selected.apiUrl ?? ''}
+        apiUrl={pendingUrl ?? selected.apiUrl ?? ''}
         idPrefix={`provider-${selected.id}`}
         endpoints={catalog?.drivers.find((item) => item.id === selected.driver)?.endpoints ?? []}
         defaultUrl={catalog?.drivers.find((item) => item.id === selected.driver)?.defaultUrl ?? ''}
         onApiUrlChange={(apiUrl) => {
+          if (hasUnresolvedEndpoint(apiUrl)) {
+            setPending({ providerId: selected.id, apiUrl });
+            return;
+          }
+          setPending(null);
           if (apiUrl === (selected.apiUrl ?? '')) {
             return;
           }
@@ -112,7 +131,7 @@ export function ProviderSettingsFields({
           key={`${selected.id}-key-${selected.hasKey}-${selected.apiKeySecretName ?? ''}`}
           type="password"
           defaultValue=""
-          placeholder={selected.hasKey ? 'Replace stored key' : 'Enter API key'}
+          placeholder={selected.hasKey ? 'Replace stored key' : 'Paste API key'}
           autoComplete="off"
           className="font-mono"
           onFocus={() => setKeySaved(false)}
@@ -126,7 +145,16 @@ export function ProviderSettingsFields({
             setKeySaved(true);
           }}
         />
-        <ProviderKeyHint apiKeySecretName={selected.apiKeySecretName} hasKey={selected.hasKey} />
+        {selected.hasKey ? null : (
+          <p className="text-muted-foreground text-xs">
+            No key yet. The key is stored in the vault as a secret and never shown again.
+          </p>
+        )}
+        <ProviderKeyHint
+          orgId={orgId}
+          apiKeySecretName={selected.apiKeySecretName}
+          hasKey={selected.hasKey}
+        />
       </Field>
     </div>
   );

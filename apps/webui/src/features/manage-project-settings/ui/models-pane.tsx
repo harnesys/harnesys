@@ -1,13 +1,16 @@
 import type { DiscoveredModelView, ProviderExportBundle } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { PlusIcon, UploadIcon } from 'lucide-react';
+import { DownloadIcon, KeyRoundIcon, PlusIcon, UploadIcon } from 'lucide-react';
 import type { ChangeEvent } from 'react';
 import { useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { catalogQuery } from '@/shared/api';
+import { studioPath } from '@/shared/config/routes';
 import { alert, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { EntityAddCard, EntityCardGrid } from '@/shared/ui/entity-card';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { toast } from '@/shared/ui/toast';
 import {
   useAttachProviderModel,
@@ -72,7 +75,7 @@ export function ModelsPane({ orgId }: { orgId: string }) {
     void dialog
       .open(ProviderForm, {
         title: 'Add provider',
-        description: 'Pick the driver and the API, Coding Plan, or region host.',
+        description: 'Pick the driver and the API, Token Plan, Coding Plan, or region host.',
         className: 'sm:max-w-sm',
       })
       .then((draft) => {
@@ -132,7 +135,8 @@ export function ModelsPane({ orgId }: { orgId: string }) {
     void alert
       .confirm({
         title: `Delete ${name}?`,
-        description: 'Stored models on this provider leave the list.',
+        description:
+          'Its attached models are removed. Agents that use them cannot start new runs until another model is chosen.',
         confirmText: 'Delete',
         variant: 'destructive',
       })
@@ -154,20 +158,23 @@ export function ModelsPane({ orgId }: { orgId: string }) {
   return (
     <div className="flex w-full flex-col gap-6" data-testid="models-pane">
       <div className="flex flex-col gap-6">
-        <ProvidersToolbar
-          search={search}
-          onSearchChange={setSearch}
-          filter={filter}
-          onFilterChange={setFilter}
-          counts={counts}
-          exporting={exportProviders.isPending}
-          exportDisabled={providers.length === 0}
-          onExport={() => void handleExport()}
+        <SettingsPageHead
+          title="Providers"
+          count={providers.length}
+          description="LLM and embedding endpoints available to every agent. A provider owns its connection, its vault key, and the models agents can pick."
           actions={
             <>
               <Button
                 variant="outline"
-                size="sm"
+                data-testid="providers-export"
+                disabled={exportProviders.isPending || providers.length === 0}
+                onClick={() => void handleExport()}
+              >
+                <DownloadIcon />
+                Export
+              </Button>
+              <Button
+                variant="outline"
                 data-testid="providers-import"
                 disabled={importProviders.isPending}
                 onClick={() => importFileRef.current?.click()}
@@ -183,12 +190,19 @@ export function ModelsPane({ orgId }: { orgId: string }) {
                 data-testid="providers-import-file"
                 onChange={(event) => void handleImportFile(event)}
               />
-              <Button size="sm" onClick={openCreateProvider}>
+              <Button onClick={openCreateProvider}>
                 <PlusIcon />
                 Add provider
               </Button>
             </>
           }
+        />
+        <ProvidersToolbar
+          search={search}
+          onSearchChange={setSearch}
+          filter={filter}
+          onFilterChange={setFilter}
+          counts={counts}
         />
 
         {providersQuery.isError ? (
@@ -224,7 +238,7 @@ export function ModelsPane({ orgId }: { orgId: string }) {
                 }
               />
             ) : null}
-            <EntityCardGrid>
+            <EntityCardGrid className="lg:grid-cols-3">
               {visible.map((provider) => (
                 <ProviderCard
                   key={provider.id}
@@ -239,6 +253,19 @@ export function ModelsPane({ orgId }: { orgId: string }) {
                 onClick={openCreateProvider}
               />
             </EntityCardGrid>
+            <p className="flex items-center gap-2 text-muted-foreground text-xs">
+              <KeyRoundIcon className="size-3.5 shrink-0" />
+              <span>
+                API keys live in the vault, not on this page. Rotating a secret updates every
+                provider that references it.{' '}
+                <Link
+                  to={studioPath.settings(orgId, 'secrets')}
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  Open Secrets
+                </Link>
+              </span>
+            </p>
           </>
         ) : null}
       </div>

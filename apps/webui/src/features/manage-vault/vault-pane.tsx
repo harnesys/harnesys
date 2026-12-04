@@ -1,16 +1,31 @@
 import type { VaultEntry, VaultEntryKind } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon } from 'lucide-react';
+import { KeyRoundIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
+import { useProviders } from '@/features/manage-project-settings/model/use-providers';
 import { deleteVaultEntry, putVaultEntry, vaultQuery, vaultQueryKeyFor } from '@/shared/api/vault';
+import { studioPath } from '@/shared/config/routes';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
-import { SettingsPanel, SettingsSearch, SettingsToolbar } from '@/shared/ui/settings-page';
+import {
+  SettingsFilterCount,
+  SettingsPageHead,
+  SettingsPanel,
+  SettingsSearch,
+  SettingsToolbar,
+} from '@/shared/ui/settings-page';
+import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
 import { VaultEntryFormSheet } from './vault-entry-form-sheet';
 import {
+  deleteDescription,
+  providersUsingSecret,
+  VAULT_FILTER_LABELS,
+  VAULT_FILTERS,
   type VaultEntryInput,
+  type VaultFilter,
   vaultEntryKey,
   vaultKindLabel,
   vaultReference,
@@ -26,6 +41,8 @@ interface VaultValueUpdate {
 export function VaultPane({ orgId }: { orgId: string }) {
   const queryClient = useQueryClient();
   const vault = useQuery(vaultQuery(orgId));
+  const providers = useProviders(orgId).data ?? [];
+  const [filter, setFilter] = useState<VaultFilter>('all');
   const [search, setSearch] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -40,9 +57,26 @@ export function VaultPane({ orgId }: { orgId: string }) {
   const visibleSecrets = secrets.filter((entry) => matchesQuery(entry, normalizedSearch));
   const visibleVariables = variables.filter((entry) => matchesQuery(entry, normalizedSearch));
   const noMatches =
-    searching && items.length > 0 && visibleSecrets.length === 0 && visibleVariables.length === 0;
-  const showSecrets = items.length === 0 || visibleSecrets.length > 0 || !searching;
-  const showVariables = items.length === 0 || visibleVariables.length > 0 || !searching;
+    searching && items.length > 0 && visibleSecrets.length + visibleVariables.length === 0;
+  const showSecrets = sectionVisible(
+    filter,
+    'secret',
+    items.length,
+    visibleSecrets.length,
+    searching,
+  );
+  const showVariables = sectionVisible(
+    filter,
+    'variable',
+    items.length,
+    visibleVariables.length,
+    searching,
+  );
+  const filterCounts: Record<VaultFilter, number> = {
+    all: items.length,
+    secret: secrets.length,
+    variable: variables.length,
+  };
   const selectedEntry = selectedKey
     ? (items.find((entry) => vaultEntryKey(entry) === selectedKey) ?? null)
     : null;
@@ -108,10 +142,7 @@ export function VaultPane({ orgId }: { orgId: string }) {
     void alert
       .confirm({
         title: `Delete ${entry.kind} “${entry.name}”?`,
-        description:
-          entry.kind === 'secret'
-            ? 'Providers or MCP configs that reference this secret will stop resolving until you recreate it.'
-            : 'References to this variable will resolve empty until you recreate it.',
+        description: deleteDescription(entry, providersUsingSecret(entry, providers)),
         confirmText: 'Delete',
         variant: 'destructive',
       })
@@ -124,6 +155,17 @@ export function VaultPane({ orgId }: { orgId: string }) {
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="vault-pane">
+      <SettingsPageHead
+        title="Secrets"
+        count={items.length}
+        description="Encrypted values that providers, MCP servers, and add-ons reference by name. Secrets are write-only; variables can be read back by authorized members."
+        actions={
+          <Button onClick={() => openNewEntry('secret')} data-testid="vault-add">
+            <PlusIcon />
+            New entry
+          </Button>
+        }
+      />
       <SettingsToolbar>
         <SettingsSearch
           value={search}
@@ -132,6 +174,24 @@ export function VaultPane({ orgId }: { orgId: string }) {
           ariaLabel="Search secrets"
           className="sm:w-72"
         />
+        <Tabs
+          className="ml-auto"
+          value={filter}
+          onValueChange={(value) => {
+            if (VAULT_FILTERS.some((item) => item === value)) {
+              setFilter(value);
+            }
+          }}
+        >
+          <TabsList aria-label="Filter by kind">
+            {VAULT_FILTERS.map((value) => (
+              <TabsTrigger key={value} value={value}>
+                {VAULT_FILTER_LABELS[value]}
+                <SettingsFilterCount value={filterCounts[value]} />
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </SettingsToolbar>
       {vault.isError ? (
         <SettingsErrorBanner
@@ -167,23 +227,12 @@ export function VaultPane({ orgId }: { orgId: string }) {
               providers and integrations.
             </>
           }
-          actions={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => openNewEntry('secret')}
-              data-testid="vault-add"
-            >
-              <PlusIcon />
-              Add secret
-            </Button>
-          }
           testId="vault-section-secrets"
         >
           {visibleSecrets.length > 0 ? (
             <VaultList
               entries={visibleSecrets}
+              providers={providers}
               onOpen={(entry) => setSelectedKey(vaultEntryKey(entry))}
             />
           ) : (
@@ -201,23 +250,12 @@ export function VaultPane({ orgId }: { orgId: string }) {
               <code className="font-mono text-foreground/80">var:NAME</code>.
             </>
           }
-          actions={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => openNewEntry('variable')}
-              data-testid="vault-add-variable"
-            >
-              <PlusIcon />
-              Add variable
-            </Button>
-          }
           testId="vault-section-variables"
         >
           {visibleVariables.length > 0 ? (
             <VaultList
               entries={visibleVariables}
+              providers={providers}
               onOpen={(entry) => setSelectedKey(vaultEntryKey(entry))}
             />
           ) : (
@@ -225,7 +263,25 @@ export function VaultPane({ orgId }: { orgId: string }) {
           )}
         </SettingsPanel>
       ) : null}
+      {!vault.isPending && !vault.isError ? (
+        <p className="flex items-center gap-2 text-muted-foreground text-xs">
+          <KeyRoundIcon className="size-3.5 shrink-0" />
+          <span>
+            Rotating a secret updates every consumer on its next request. Provider keys are linked
+            from{' '}
+            <Link
+              to={studioPath.settings(orgId, 'providers')}
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              Providers
+            </Link>
+            .
+          </span>
+        </p>
+      ) : null}
       <VaultEntrySheet
+        orgId={orgId}
+        providers={providers}
         entry={selectedEntry}
         busy={updateMutation.isPending}
         deleting={deleteMutation.isPending}
@@ -246,6 +302,19 @@ export function VaultPane({ orgId }: { orgId: string }) {
       />
     </div>
   );
+}
+
+function sectionVisible(
+  filter: VaultFilter,
+  kind: VaultEntryKind,
+  total: number,
+  matched: number,
+  searching: boolean,
+): boolean {
+  if (filter !== 'all' && filter !== kind) {
+    return false;
+  }
+  return total === 0 || matched > 0 || !searching;
 }
 
 function matchesQuery(entry: VaultEntry, query: string): boolean {

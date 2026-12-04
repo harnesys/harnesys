@@ -1,6 +1,3 @@
-import { DownloadIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Button } from '@/shared/ui/button';
 import { SettingsFilterCount, SettingsSearch, SettingsToolbar } from '@/shared/ui/settings-page';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 
@@ -19,10 +16,6 @@ interface ProvidersToolbarProps {
   filter: ProviderFilter;
   onFilterChange: (filter: ProviderFilter) => void;
   counts: Record<ProviderFilter, number>;
-  exporting: boolean;
-  exportDisabled: boolean;
-  onExport: () => void;
-  actions?: ReactNode;
 }
 
 export function ProvidersToolbar({
@@ -31,10 +24,6 @@ export function ProvidersToolbar({
   filter,
   onFilterChange,
   counts,
-  exporting,
-  exportDisabled,
-  onExport,
-  actions,
 }: ProvidersToolbarProps) {
   return (
     <SettingsToolbar>
@@ -45,6 +34,7 @@ export function ProvidersToolbar({
         ariaLabel="Search providers"
       />
       <Tabs
+        className="ml-auto"
         value={filter}
         onValueChange={(value) => {
           if (PROVIDER_FILTERS.some((item) => item === value)) {
@@ -61,20 +51,6 @@ export function ProvidersToolbar({
           ))}
         </TabsList>
       </Tabs>
-      <div className="ml-auto flex flex-wrap items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          data-testid="providers-export"
-          disabled={exporting || exportDisabled}
-          onClick={onExport}
-        >
-          <DownloadIcon />
-          Export
-        </Button>
-        {actions}
-      </div>
     </SettingsToolbar>
   );
 }

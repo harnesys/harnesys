@@ -193,23 +193,6 @@ function HostFleetActions({
   if (!node) {
     return null;
   }
-  if (isSelf && node.role === 'worker') {
-    return (
-      <div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:text-destructive"
-          disabled={busy}
-          onClick={() => handlers.onLeave(host)}
-          data-testid="host-sheet-leave"
-        >
-          Leave organization
-        </Button>
-      </div>
-    );
-  }
   if (isSelf) {
     return null;
   }
@@ -234,17 +217,6 @@ function HostFleetActions({
         data-testid="host-sheet-rotate"
       >
         Rotate token
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="text-destructive hover:text-destructive"
-        disabled={busy}
-        onClick={() => handlers.onRemove(host)}
-        data-testid="host-sheet-remove"
-      >
-        Remove
       </Button>
     </div>
   );

@@ -1,12 +1,27 @@
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { orgAddonDetailQuery } from '@/shared/api/addons';
+import { catalogQuery } from '@/shared/api/apps';
 import {
   parseWindowSettingsCategory,
   studioPath,
   type WindowSettingsCategory,
 } from '@/shared/config/routes';
-import { findSettingsItem, WINDOW_SETTINGS_GROUPS } from '@/shared/config/settings-nav';
+import {
+  findSettingsGroupLabel,
+  findSettingsItem,
+  WINDOW_SETTINGS_GROUPS,
+} from '@/shared/config/settings-nav';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/shared/ui/breadcrumb';
 import { Spinner } from '@/shared/ui/spinner';
 import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
 
@@ -111,6 +126,16 @@ const ManageAddonsPane = lazy(() =>
     default: module.ManageAddonsPane,
   })),
 );
+const AppProviderPane = lazy(() =>
+  import('@/features/manage-apps/ui/provider-page').then((module) => ({
+    default: module.AppProviderPane,
+  })),
+);
+const AddonDetailPane = lazy(() =>
+  import('@/features/manage-addons/addon-detail-page').then((module) => ({
+    default: module.AddonDetailPane,
+  })),
+);
 const AppsPane = lazy(() =>
   import('@/features/manage-apps/apps-pane').then((module) => ({ default: module.AppsPane })),
 );
@@ -142,10 +167,12 @@ const SupportPane = lazy(() =>
 );
 
 export function SettingsPage() {
-  const { orgId, category } = useParams();
+  const { orgId, category, providerId, addonId } = useParams();
   const navigate = useNavigate();
-  const active = parseWindowSettingsCategory(category);
+  const active = parseWindowSettingsCategory(detailCategory(providerId, addonId, category));
+  const detailId = providerId ?? addonId;
   const meta = findSettingsItem(active);
+  const groupLabel = findSettingsGroupLabel(active);
 
   if (!orgId) {
     return null;
@@ -179,20 +206,52 @@ export function SettingsPage() {
       </aside>
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-6 md:px-8">
-          <h1 className="shrink-0 font-medium text-sm">{meta?.label ?? active}</h1>
-          {meta?.description ? (
-            <p className="hidden min-w-0 truncate text-muted-foreground text-xs md:block">
-              {meta.description}
-            </p>
-          ) : null}
+          <Breadcrumb>
+            <BreadcrumbList className="gap-2 text-xs">
+              {groupLabel ? (
+                <>
+                  <BreadcrumbItem>{groupLabel}</BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                </>
+              ) : null}
+              {detailId ? (
+                <>
+                  <BreadcrumbItem>
+                    <BreadcrumbLink render={<Link to={studioPath.settings(orgId, active)} />}>
+                      {meta?.label ?? active}
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    <BreadcrumbPage className="font-medium">
+                      {providerId ? (
+                        <ProviderCrumb orgId={orgId} providerId={providerId} />
+                      ) : (
+                        <AddonCrumb orgId={orgId} addonId={addonId ?? ''} />
+                      )}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </>
+              ) : (
+                <BreadcrumbItem>
+                  <BreadcrumbPage className="font-medium">{meta?.label ?? active}</BreadcrumbPage>
+                </BreadcrumbItem>
+              )}
+            </BreadcrumbList>
+          </Breadcrumb>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div
-            className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-8"
+            className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-8 px-6 py-8"
             data-testid={`settings-pane-${active}`}
           >
             <Suspense fallback={<Spinner className="mx-auto my-12 size-5" />}>
-              <SettingsPane category={active} orgId={orgId} />
+              <SettingsPane
+                category={active}
+                orgId={orgId}
+                providerId={providerId}
+                addonId={addonId}
+              />
             </Suspense>
           </div>
         </div>
@@ -201,7 +260,41 @@ export function SettingsPage() {
   );
 }
 
-function SettingsPane({ category, orgId }: { category: WindowSettingsCategory; orgId: string }) {
+function detailCategory(
+  providerId: string | undefined,
+  addonId: string | undefined,
+  category: string | undefined,
+): string | undefined {
+  if (providerId) {
+    return 'apps';
+  }
+  if (addonId) {
+    return 'addons';
+  }
+  return category;
+}
+
+function ProviderCrumb({ orgId, providerId }: { orgId: string; providerId: string }) {
+  const catalog = useQuery(catalogQuery(orgId));
+  return <>{catalog.data?.providers.find((item) => item.id === providerId)?.label ?? providerId}</>;
+}
+
+function AddonCrumb({ orgId, addonId }: { orgId: string; addonId: string }) {
+  const detail = useQuery(orgAddonDetailQuery(orgId, addonId));
+  return <>{detail.data?.title ?? addonId}</>;
+}
+
+function SettingsPane({
+  category,
+  orgId,
+  providerId,
+  addonId,
+}: {
+  category: WindowSettingsCategory;
+  orgId: string;
+  providerId: string | undefined;
+  addonId: string | undefined;
+}) {
   switch (category) {
     case 'appearance':
       return <AppearancePane />;
@@ -244,8 +337,16 @@ function SettingsPane({ category, orgId }: { category: WindowSettingsCategory; o
     case 'toolchain':
       return <OrgToolchainPane orgId={orgId} />;
     case 'addons':
+      if (addonId) {
+        return <AddonDetailPane key={`${orgId}-${addonId}`} orgId={orgId} addonId={addonId} />;
+      }
       return <ManageAddonsPane key={orgId} orgId={orgId} />;
     case 'apps':
+      if (providerId) {
+        return (
+          <AppProviderPane key={`${orgId}-${providerId}`} orgId={orgId} providerId={providerId} />
+        );
+      }
       return <AppsPane key={orgId} orgId={orgId} />;
     case 'providers':
       return <ModelsPane orgId={orgId} />;

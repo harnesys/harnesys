@@ -2,6 +2,7 @@ import type { HostView } from '@harnesys/contracts';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
+import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/shared/ui/sheet';
 import { StatusDot } from '@/shared/ui/status-dot';
@@ -133,9 +134,74 @@ export function HostSheet({
                 <HostSheetSources orgId={orgId} host={host} />
               </TabsContent>
             </Tabs>
+            <HostSheetFooter
+              host={host}
+              busy={busy}
+              localNodeId={localNodeId}
+              handlers={handlers}
+            />
           </>
         ) : null}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function HostSheetFooter({
+  host,
+  busy,
+  localNodeId,
+  handlers,
+}: {
+  host: HostView;
+  busy: boolean;
+  localNodeId: string | null;
+  handlers: HostCardHandlers;
+}) {
+  const node = host.node;
+  const isSelf = node !== undefined && localNodeId !== null && node.id === localNodeId;
+  if (!node) {
+    return null;
+  }
+  return (
+    <div className="mt-auto flex items-center border-t px-4 py-3">
+      {isSelf && node.role === 'worker' ? (
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          disabled={busy}
+          onClick={() => handlers.onLeave(host)}
+          data-testid="host-sheet-leave"
+        >
+          Leave organization
+        </Button>
+      ) : null}
+      {!isSelf ? (
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          disabled={busy}
+          onClick={() => handlers.onRemove(host)}
+          data-testid="host-sheet-remove"
+        >
+          Remove host
+        </Button>
+      ) : null}
+      {!isSelf && host.connection ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="ml-auto text-destructive hover:text-destructive"
+          disabled={busy}
+          onClick={() => handlers.onUninstallWorker(host)}
+          data-testid="fleet-tab-uninstall"
+        >
+          Uninstall worker
+        </Button>
+      ) : null}
+    </div>
   );
 }
