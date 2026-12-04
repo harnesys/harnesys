@@ -734,8 +734,26 @@ async function runOneChild(input: {
   signal: AbortSignal;
 }): Promise<SpawnResultItem> {
   const { parent, target, runChild, signal } = input;
+  const childState: RuntimeState = parent.state.child(target.spawnId);
+  let terminalEventSeen = false;
+  const journalTerminalFallback = (error: SpawnCallError | undefined): void => {
+    if (error === undefined || terminalEventSeen) {
+      return;
+    }
+    parent.childJournal?.(
+      target.spawnId,
+      childFailureEvent({
+        spawnId: target.spawnId,
+        agentId: target.def.id,
+        sessionId: childState.sessionId,
+        code: error.code,
+        message: error.message,
+      }),
+    );
+  };
   const accessResolution = await resolveSpawnAccess(parent, target);
   if (accessResolution.error !== undefined) {
+    journalTerminalFallback(accessResolution.error);
     return {
       agentId: target.call.agentId,
       spawnId: target.spawnId,
@@ -758,7 +776,6 @@ async function runOneChild(input: {
     });
     return hookStopEffect(outcome);
   };
-  const childState: RuntimeState = parent.state.child(target.spawnId);
   const modelInherited =
     target.def.model === undefined && parent.agent.model !== undefined
       ? { ...target.def, model: parent.agent.model }
@@ -771,15 +788,17 @@ async function runOneChild(input: {
     plan = compileOrThrow(childDef, parent.logger);
   } catch (err) {
     await stopEvent();
+    const error: SpawnCallError = {
+      code: 'agent_invalid',
+      message: err instanceof Error && err.message ? err.message : 'child agent is invalid',
+    };
+    journalTerminalFallback(error);
     return {
       agentId: target.call.agentId,
       spawnId: target.spawnId,
       ...quotaProp(target),
       output: null,
-      error: {
-        code: 'agent_invalid',
-        message: err instanceof Error && err.message ? err.message : 'child agent is invalid',
-      },
+      error,
     };
   }
   const childPerms = childPermissions({
@@ -877,22 +896,6 @@ async function runOneChild(input: {
         unused: offered.filter((n) => !usedSet.has(n)),
       },
     };
-  };
-  let terminalEventSeen = false;
-  const journalTerminalFallback = (error: SpawnCallError | undefined): void => {
-    if (error === undefined || terminalEventSeen) {
-      return;
-    }
-    parent.childJournal?.(
-      target.spawnId,
-      childFailureEvent({
-        spawnId: target.spawnId,
-        agentId: target.def.id,
-        sessionId: childState.sessionId,
-        code: error.code,
-        message: error.message,
-      }),
-    );
   };
   try {
     await parent.ensureChildRun?.(

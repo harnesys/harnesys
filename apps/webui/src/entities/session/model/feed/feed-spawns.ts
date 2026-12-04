@@ -1,9 +1,10 @@
-import type { SessionEvent } from '@harnesys/studio-shared';
+import { type SessionEvent, threadWakeView } from '@harnesys/studio-shared';
 import { stableEventKey } from '../event-keys';
 import {
   RUN_TERMINAL_EVENT_TYPES,
   type SpawnInfo,
   type SpawnSeenAt,
+  type SpawnStatus,
   type SpawnToolChip,
   type SpawnToolPhase,
   type SpawnToolStat,
@@ -136,6 +137,42 @@ export function spawnProcess(
   if (childRunId !== undefined) {
     settleSpawn(fold, childRunId, ev, seenAt);
   }
+}
+
+function reportSpawnStatus(status: string): SpawnStatus | undefined {
+  if (status === 'finished') {
+    return 'done';
+  }
+  if (status === 'failed' || status === 'stopped') {
+    return 'failed';
+  }
+  return undefined;
+}
+
+export function spawnSettleFromReport(
+  fold: SpawnFold,
+  ev: SessionEvent,
+  seenAt: SpawnSeenAt | undefined,
+): boolean {
+  if (ev.type !== 'user') {
+    return false;
+  }
+  const view = threadWakeView(ev.text, ev.origin);
+  if (view === null || view.kind !== 'background') {
+    return false;
+  }
+  const draft = fold.drafts.get(view.code);
+  if (draft === undefined || draft.info.status !== 'running') {
+    return false;
+  }
+  const status = reportSpawnStatus(view.status);
+  if (status === undefined) {
+    return false;
+  }
+  draft.info.status = status;
+  draft.info.lastSeenAt = seenOr(draft.info.lastSeenAt, seenAt, ev);
+  draft.dirty = true;
+  return true;
 }
 
 function settleSpawn(

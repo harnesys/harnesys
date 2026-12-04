@@ -12,6 +12,7 @@ import {
   splitRuns,
 } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
+import { useThreadEvents } from '@/features/desk';
 import type { IdeTab } from '@/features/ide';
 import { useOpenSpawnTab } from '@/features/ide';
 import { cancelRun, getRunSubtree } from '@/shared/api';
@@ -29,7 +30,9 @@ import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
 import { ThreadDock } from '@/widgets/thread-dock';
 import { agentFallbackName } from '../model/agent-label';
+import { spawnFallback } from '../model/spawn-fallback';
 import { useSyncedThread } from '../model/thread-sync';
+import { EventStatus } from './event-facts';
 import { RunTurn } from './run-turn';
 
 const DOT_TONE: Record<SpawnStatus, 'live' | 'idle' | 'danger'> = {
@@ -53,6 +56,98 @@ function spawnsOf(events: SessionEvent[]) {
   return spawnSnapshot(fold);
 }
 
+interface SpawnFallbackPanelProps {
+  agentId: string;
+  agentName?: string;
+  agentColor: string | null;
+  status?: string;
+  taskText?: string;
+  body?: string;
+}
+
+function SpawnFallbackPanel({
+  agentId,
+  agentName,
+  agentColor,
+  status,
+  taskText,
+  body,
+}: SpawnFallbackPanelProps) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-spawn-fallback">
+      <div className="shrink-0 border-border/60 border-b px-3 py-2">
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
+          <span
+            aria-hidden
+            className={cn('size-2 shrink-0 rounded-full', agentColorClass(agentColor))}
+          />
+          <span className="truncate font-medium text-[12px]" title={agentId}>
+            {agentName ?? agentFallbackName(agentId)}
+          </span>
+          <EventStatus status={status || 'did not start'} />
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8">
+          {taskText ? (
+            <div data-testid="ide-spawn-fallback-task">
+              <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Task</div>
+              <div className="whitespace-pre-wrap text-[12px] text-foreground leading-5">
+                {taskText}
+              </div>
+            </div>
+          ) : null}
+          {body ? (
+            <div data-testid="ide-spawn-fallback-report">
+              <div className="text-[11px] text-muted-foreground uppercase tracking-wide">
+                Report
+              </div>
+              <div className="whitespace-pre-wrap text-[length:var(--chat-font-size)] text-foreground leading-6">
+                {body}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SpawnMissingView({
+  pending,
+  events,
+  spawnId,
+}: {
+  pending: boolean;
+  events: SessionEvent[];
+  spawnId: string;
+}) {
+  const fallback = pending ? null : spawnFallback(events, spawnId);
+  const agent = useAgentStore((state) =>
+    fallback ? state.byId(fallback.event.agentId) : undefined,
+  );
+  if (!fallback?.report) {
+    return (
+      <div
+        className="flex flex-1 items-center justify-center text-muted-foreground text-sm"
+        data-testid="ide-spawn-loading"
+      >
+        {pending ? 'Loading…' : 'Spawn not found'}
+      </div>
+    );
+  }
+  return (
+    <SpawnFallbackPanel
+      agentId={fallback.event.agentId}
+      agentName={agent?.name}
+      agentColor={agent?.color ?? null}
+      status={fallback.report?.status}
+      taskText={fallback.taskText}
+      body={fallback.report?.body}
+    />
+  );
+}
+
 export function SpawnView({
   tab,
   threadId,
@@ -71,6 +166,7 @@ export function SpawnView({
   const events = subtreeQuery.data?.events ?? EMPTY_EVENTS;
   const spawns = spawnsOf(events);
   const spawn = spawns.find((item) => item.spawnId === spawnId);
+  const parentEvents = useThreadEvents(threadId);
   const agent = useAgentStore((state) => (spawn ? state.byId(spawn.agentId) : undefined));
   const thread = useThreadStore((state) => state.byId(threadId));
   const activeRun = useThreadStore((state) => state.byId(threadId)?.activeRun ?? null);
@@ -103,12 +199,7 @@ export function SpawnView({
   };
   if (!spawn) {
     return (
-      <div
-        className="flex flex-1 items-center justify-center text-muted-foreground text-sm"
-        data-testid="ide-spawn-loading"
-      >
-        {subtreeQuery.isPending ? 'Loading…' : 'Spawn not found'}
-      </div>
+      <SpawnMissingView pending={subtreeQuery.isPending} events={parentEvents} spawnId={spawnId} />
     );
   }
   const onOpenSpawn = (sid: string, spawnAgentId?: string) => {

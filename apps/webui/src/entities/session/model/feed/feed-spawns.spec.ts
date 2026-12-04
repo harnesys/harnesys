@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { SessionEvent } from '@harnesys/studio-shared';
-import { createSpawnFold, spawnProcess, spawnProcessOwned, spawnSnapshot } from './feed-spawns';
+import {
+  createSpawnFold,
+  spawnProcess,
+  spawnProcessOwned,
+  spawnSettleFromReport,
+  spawnSnapshot,
+} from './feed-spawns';
 
 function spawned(): SessionEvent {
   return {
@@ -9,6 +15,25 @@ function spawned(): SessionEvent {
     agentName: 'Worker',
     spawnId: 'spawn-1',
     taskInput: 'do work',
+  };
+}
+
+function backgroundReport(
+  spawnId: string,
+  status: string,
+  runId = 'run-report',
+  seq = 1,
+): SessionEvent {
+  return {
+    type: 'user',
+    text: [
+      `<event kind="background" source="Probe" code="${spawnId}" status="${status}">`,
+      '<body>result</body>',
+      '</event>',
+    ].join('\n'),
+    origin: 'background-agent',
+    runId,
+    seq,
   };
 }
 
@@ -49,5 +74,69 @@ describe('spawn fold ownership', () => {
       undefined,
     );
     expect(spawnSnapshot(cancelled)[0]?.status).toBe('failed');
+  });
+});
+
+describe('spawn settle from background report', () => {
+  test('settles a running spawn to failed on a failed report', () => {
+    const fold = createSpawnFold();
+    spawnProcess(fold, spawned(), undefined);
+    const report = backgroundReport('spawn-1', 'failed', 'run-report', 7);
+
+    expect(spawnSettleFromReport(fold, report, { 'run-report:7': 42 })).toBe(true);
+    const [spawn] = spawnSnapshot(fold);
+    expect(spawn?.status).toBe('failed');
+    expect(spawn?.lastSeenAt).toBe(42);
+  });
+
+  test('settles a stopped report to failed', () => {
+    const fold = createSpawnFold();
+    spawnProcess(fold, spawned(), undefined);
+
+    expect(spawnSettleFromReport(fold, backgroundReport('spawn-1', 'stopped'), undefined)).toBe(
+      true,
+    );
+    expect(spawnSnapshot(fold)[0]?.status).toBe('failed');
+  });
+
+  test('settles a running spawn to done on a finished report', () => {
+    const fold = createSpawnFold();
+    spawnProcess(fold, spawned(), undefined);
+
+    expect(spawnSettleFromReport(fold, backgroundReport('spawn-1', 'finished'), undefined)).toBe(
+      true,
+    );
+    expect(spawnSnapshot(fold)[0]?.status).toBe('done');
+  });
+
+  test('ignores user text that is not a background report', () => {
+    const fold = createSpawnFold();
+    spawnProcess(fold, spawned(), undefined);
+    const plain: SessionEvent = { type: 'user', text: 'hello there' };
+
+    expect(spawnSettleFromReport(fold, plain, undefined)).toBe(false);
+    expect(spawnSnapshot(fold)[0]?.status).toBe('running');
+  });
+
+  test('ignores a report for an unknown spawn', () => {
+    const fold = createSpawnFold();
+    spawnProcess(fold, spawned(), undefined);
+
+    expect(
+      spawnSettleFromReport(fold, backgroundReport('spawn-unknown', 'failed'), undefined),
+    ).toBe(false);
+    expect(spawnSnapshot(fold)).toHaveLength(1);
+    expect(spawnSnapshot(fold)[0]?.status).toBe('running');
+  });
+
+  test('leaves an already-done spawn unchanged', () => {
+    const fold = createSpawnFold();
+    spawnProcess(fold, spawned(), undefined);
+    spawnSettleFromReport(fold, backgroundReport('spawn-1', 'finished'), undefined);
+
+    expect(spawnSettleFromReport(fold, backgroundReport('spawn-1', 'failed'), undefined)).toBe(
+      false,
+    );
+    expect(spawnSnapshot(fold)[0]?.status).toBe('done');
   });
 });

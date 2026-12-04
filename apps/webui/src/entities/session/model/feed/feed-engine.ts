@@ -8,7 +8,13 @@ import {
   runProcess,
 } from './feed-run-fold';
 import { runSnapshot } from './feed-run-publish';
-import { createSpawnFold, spawnProcess, spawnProcessOwned, spawnSnapshot } from './feed-spawns';
+import {
+  createSpawnFold,
+  spawnProcess,
+  spawnProcessOwned,
+  spawnSettleFromReport,
+  spawnSnapshot,
+} from './feed-spawns';
 import type { FeedDecision, SpawnSeenAt, ThreadFeed } from './feed-types';
 
 interface ThreadFold {
@@ -51,6 +57,7 @@ function processEvent(
   if (advance) {
     fold.nextIndex += 1;
   }
+  spawnSettleFromReport(fold.spawns, ev, seenAt);
   const runId = ev.runId ?? '';
   if (fold.spawns.spawnIds.has(runId)) {
     spawnProcessOwned(fold.spawns, ev, runId, seenAt);

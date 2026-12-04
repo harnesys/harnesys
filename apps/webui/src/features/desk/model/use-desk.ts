@@ -11,7 +11,7 @@ import {
   useStudioLocation,
 } from '@/shared/config/location';
 import { useDeskStore } from './desk.store';
-import { isWaiting } from './use-agent-live-status';
+import { isWaiting } from './waiting-state';
 
 const EMPTY_EVENTS: SessionEvent[] = [];
 export function useDeskSelection() {
