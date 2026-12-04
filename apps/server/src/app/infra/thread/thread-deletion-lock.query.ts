@@ -1,4 +1,5 @@
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
+import { canLockRows } from '../persistence/org-sql.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 
@@ -8,10 +9,10 @@ export async function lockThreadRowsForDeletion(
   agentId: string,
   threadIds: readonly string[],
 ): Promise<void> {
-  if (provider.dialect !== 'postgres') {
+  const session = await provider.openOrg(orgId);
+  if (!canLockRows(session)) {
     return;
   }
-  const session = await provider.openOrg(orgId);
   const executor = writeExecutorFor(orgId, session);
   await rowLocked(
     executor

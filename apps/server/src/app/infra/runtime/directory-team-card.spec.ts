@@ -193,7 +193,7 @@ describe('createDirectoryTeamCardNote', () => {
     const withoutCore = createDirectoryTeamCardNote({
       orgId: 'org-1',
       directory,
-      agents: agentsWith(agentRecord({ packs: { core: false } })),
+      agents: agentsWith(agentRecord({ packs: { core: false, files: true } })),
       inbox,
     });
     const omitted = await withoutCore({
@@ -206,7 +206,7 @@ describe('createDirectoryTeamCardNote', () => {
     });
     expect(omitted[0]?.text).not.toContain('Open inbox');
     expect(myInboxAvailable(agentRecord({}))).toBe(true);
-    expect(myInboxAvailable(agentRecord({ packs: { core: false } }))).toBe(false);
+    expect(myInboxAvailable(agentRecord({ packs: { core: false, files: true } }))).toBe(false);
   });
 });
 

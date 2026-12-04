@@ -21,6 +21,9 @@ class TempLayout extends StubLayout {
   override orgDbPath(orgId?: string): string {
     return join(this.dir, `${orgId ?? ''}.db`);
   }
+  override identityDbPath(): string {
+    return join(this.dir, 'identity.db');
+  }
   override ensureOrgDir(): void {}
 }
 

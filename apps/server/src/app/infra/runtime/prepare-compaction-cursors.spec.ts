@@ -38,7 +38,7 @@ function storeOf(): SqliteRunEventStore {
       `INSERT INTO runs (run_id, org_id, thread_id, agent_id, agent_name, status, created_at, updated_at)
        VALUES (?, ?, ?, 'agent-1', 'Coder', 'running', ?, ?)`,
     )
-    .run(RUN_ID, ORG_ID, THREAD_ID, at);
+    .run(RUN_ID, ORG_ID, THREAD_ID, at, at);
   const prepare = createCompactionCursorPreparer();
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
   const session: SqliteOrgSession = {

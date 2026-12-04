@@ -46,7 +46,7 @@ describe('wait tool contract', () => {
   });
 
   test('core note routes spawned children to steering, not wait', async () => {
-    const created = coreCapability.create({} as never);
+    const created = coreCapability.create({ ports: {} } as never);
     let providers: LlmNoteProvider[] = [];
     if (created.notes !== undefined) {
       providers = Array.isArray(created.notes) ? created.notes : [created.notes];

@@ -222,7 +222,7 @@ export interface RunSeed {
 export function insertRunSeed(fixture: Fixture, seed: RunSeed): void {
   const { claim, ...row } = seed;
   const orgId = row.orgId ?? ORG_ID;
-  fixture.sqlite.query(ENSURE_THREAD_SQL).run(row.threadId, orgId, row.threadId, NOW, NOW, NOW);
+  fixture.sqlite.query(ENSURE_THREAD_SQL).run(row.threadId, orgId, row.threadId, NOW, NOW);
   fixture.db
     .insert(runs)
     .values({

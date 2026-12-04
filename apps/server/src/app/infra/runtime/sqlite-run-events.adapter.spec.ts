@@ -38,12 +38,7 @@ function storeWithDbOf(): { store: SqliteRunEventStore; db: Database; orm: OrgSq
       `INSERT INTO threads (id, org_id, title, created_at, updated_at)
        VALUES (?, 'org-1', 'thread', ?, ?)`,
     )
-    .run(
-      THREAD_ID,
-      '2026-11-05T00:00:00.000Z',
-      '2026-11-05T00:00:00.000Z',
-      '2026-11-05T00:00:00.000Z',
-    );
+    .run(THREAD_ID, '2026-11-05T00:00:00.000Z', '2026-11-05T00:00:00.000Z');
   sqlite
     .prepare(
       `INSERT INTO runs (run_id, org_id, thread_id, agent_id, agent_name, status, created_at, updated_at)

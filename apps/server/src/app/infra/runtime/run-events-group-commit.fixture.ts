@@ -135,7 +135,7 @@ function insertRun(sqlite: Database, runId: string, threadId: string): void {
       `INSERT INTO runs (run_id, org_id, thread_id, agent_id, agent_name, status, created_at, updated_at)
        VALUES (?, 'org-1', ?, 'agent-1', 'Coder', 'running', ?, ?)`,
     )
-    .run(runId, threadId, AT);
+    .run(runId, threadId, AT, AT);
 }
 
 export function userEvent(text: string, clientEventId?: string): SessionEvent {
