@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { RowListSkeleton, SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
 import { BrowserCliCard } from './browser-cli-card';
@@ -104,6 +105,10 @@ export function OrgBrowserPane({ orgId }: { orgId: string }) {
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="org-browser-pane">
+      <SettingsPageHead
+        title="Browser"
+        description="Web search defaults and per-host browser engines for the web pack."
+      />
       <SearchSettingsSection orgId={orgId} />
 
       {activeHost && <BrowserCliCard orgId={orgId} host={activeHost} />}

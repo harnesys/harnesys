@@ -5,8 +5,9 @@ import { useState } from 'react';
 import { groupTools, type PackLabel, packLabels } from '@/entities/tool-catalog';
 import { orgCapabilitiesQuery, orgToolsQuery } from '@/shared/api/org-capabilities';
 import { orgMcpConfigQuery } from '@/shared/api/org-mcp';
-import { Row, RowChip, RowHeader, RowItem, RowList, RowSection } from '@/shared/ui/capability-rows';
+import { Row, RowChip, RowItem, RowList, RowSection } from '@/shared/ui/capability-rows';
 import { RowListSkeleton, SettingsEmpty } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 
 export function OrgPackagesPane({ orgId }: { orgId: string }) {
   const toolsQuery = useQuery({
@@ -40,7 +41,12 @@ export function OrgPackagesPane({ orgId }: { orgId: string }) {
   }
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="org-packages-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="org-packages-pane">
+      <SettingsPageHead
+        title="Packages"
+        count={loading ? undefined : total}
+        description="Capability packs and tool groups available to agents in this organization."
+      />
       {loading && <RowListSkeleton rows={4} testId="packages-loading" />}
       {!loading &&
         (total === 0 ? (
@@ -49,41 +55,38 @@ export function OrgPackagesPane({ orgId }: { orgId: string }) {
             description="Install a plugin or add packs to see capability packages here."
           />
         ) : (
-          <>
-            <RowHeader label="Packages" count={total} />
-            <RowList>
-              {packs.map((pack) => (
-                <PackRow
-                  key={pack.name}
-                  pack={pack}
-                  label={labels.get(pack.name)}
-                  expanded={expandedId === `pack:${pack.name}`}
-                  onToggle={() => toggle(`pack:${pack.name}`)}
-                />
-              ))}
-              {groups.map((group) => {
-                const id = `group:${group.id}`;
-                return (
-                  <Row
-                    key={id}
-                    testId={`package-${group.id}`}
-                    icon={<WrenchIcon />}
-                    title={group.label}
-                    meta={`${group.tools.length} tools`}
-                    summary={group.hint ?? group.tools.map((tool) => tool.name).join(', ')}
-                    onToggle={() => toggle(id)}
-                    expanded={expandedId === id}
-                  >
-                    <RowSection label="Tools" count={group.tools.length}>
-                      {group.tools.map((tool) => (
-                        <ToolItem key={tool.name} tool={tool} />
-                      ))}
-                    </RowSection>
-                  </Row>
-                );
-              })}
-            </RowList>
-          </>
+          <RowList>
+            {packs.map((pack) => (
+              <PackRow
+                key={pack.name}
+                pack={pack}
+                label={labels.get(pack.name)}
+                expanded={expandedId === `pack:${pack.name}`}
+                onToggle={() => toggle(`pack:${pack.name}`)}
+              />
+            ))}
+            {groups.map((group) => {
+              const id = `group:${group.id}`;
+              return (
+                <Row
+                  key={id}
+                  testId={`package-${group.id}`}
+                  icon={<WrenchIcon />}
+                  title={group.label}
+                  meta={`${group.tools.length} tools`}
+                  summary={group.hint ?? group.tools.map((tool) => tool.name).join(', ')}
+                  onToggle={() => toggle(id)}
+                  expanded={expandedId === id}
+                >
+                  <RowSection label="Tools" count={group.tools.length}>
+                    {group.tools.map((tool) => (
+                      <ToolItem key={tool.name} tool={tool} />
+                    ))}
+                  </RowSection>
+                </Row>
+              );
+            })}
+          </RowList>
         ))}
     </div>
   );

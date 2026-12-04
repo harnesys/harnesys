@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '@/shared/ui/select';
 import { SettingsField, SettingsSection, SettingsToggle } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 
 const AUTO_SAVE_DELAY_LABELS: Record<number, string> = {
@@ -34,7 +35,11 @@ export function EditorSettingsPane() {
   const prefs = useEditorPreferences();
   const { setPreference, resetEditorPreferences } = prefs;
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="editor-settings-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="editor-settings-pane">
+      <SettingsPageHead
+        title="Editor"
+        description="Font, indentation, display, and saving behavior for the code editor."
+      />
       <SettingsSection
         label="Font"
         description="Typeface for file editors on this machine."

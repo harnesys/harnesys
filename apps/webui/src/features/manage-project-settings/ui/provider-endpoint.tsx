@@ -13,6 +13,8 @@ import {
 } from '@/shared/ui/select';
 
 const CUSTOM_ID = 'custom';
+const WORKSPACE_PLACEHOLDER = '{WorkspaceId}';
+
 interface ProviderEndpointFieldsProps {
   apiUrl: string;
   idPrefix: string;
@@ -30,11 +32,14 @@ export function ProviderEndpointFields({
   const presets = endpoints;
   const matched = matchEndpoint(presets, apiUrl);
   const [custom, setCustom] = useState(false);
+  const [workspaceId, setWorkspaceId] = useState(() => extractWorkspaceId(matched, apiUrl));
   useEffect(() => {
     setCustom(false);
   }, []);
   const hasPresets = presets.length > 1;
   const selectedId = custom || (apiUrl.trim() && !matched) ? CUSTOM_ID : (matched?.id ?? CUSTOM_ID);
+  const selectedPreset = presets.find((item) => item.id === selectedId);
+  const needsWorkspace = isWorkspaceTemplate(selectedPreset);
   const items = [
     ...presets.map((item) => ({
       value: item.id,
@@ -59,7 +64,7 @@ export function ProviderEndpointFields({
               setCustom(false);
               const found = presets.find((item) => item.id === value);
               if (found) {
-                onApiUrlChange(found.apiUrl);
+                onApiUrlChange(resolveEndpointUrl(found, workspaceId));
               }
             }}
           >
@@ -91,7 +96,31 @@ export function ProviderEndpointFields({
             </SelectContent>
           </Select>
           <FieldDescription>
-            Coding Plan and API keys are not interchangeable. Use the region the key was issued in.
+            Plans and keys are not interchangeable. Subscription plans use dedicated keys, and keys
+            only work in the region that issued them.
+          </FieldDescription>
+        </Field>
+      ) : null}
+      {needsWorkspace ? (
+        <Field>
+          <FieldLabel htmlFor={`${idPrefix}-workspace-id`}>Workspace ID</FieldLabel>
+          <Input
+            id={`${idPrefix}-workspace-id`}
+            value={workspaceId}
+            placeholder="llm-…"
+            autoComplete="off"
+            className="font-mono"
+            onChange={(event) => {
+              const next = event.target.value.trim();
+              setWorkspaceId(next);
+              if (matched) {
+                onApiUrlChange(resolveEndpointUrl(matched, next));
+              }
+            }}
+          />
+          <FieldDescription>
+            Model Studio console → Workspace Management → API Host. This region is reached only
+            through a workspace-dedicated host.
           </FieldDescription>
         </Field>
       ) : null}
@@ -128,12 +157,50 @@ export function persistedApiUrl(
   }
   return undefined;
 }
+export function hasUnresolvedEndpoint(apiUrl: string | undefined): boolean {
+  return (apiUrl ?? '').includes(WORKSPACE_PLACEHOLDER);
+}
+function isWorkspaceTemplate(endpoint: DriverEndpoint | undefined): boolean {
+  return endpoint?.apiUrl.includes(WORKSPACE_PLACEHOLDER) ?? false;
+}
+function resolveEndpointUrl(endpoint: DriverEndpoint, workspaceId: string): string {
+  if (!isWorkspaceTemplate(endpoint)) {
+    return endpoint.apiUrl;
+  }
+  return endpoint.apiUrl.replace(WORKSPACE_PLACEHOLDER, workspaceId || WORKSPACE_PLACEHOLDER);
+}
+function workspacePattern(endpoint: DriverEndpoint): RegExp | undefined {
+  if (!isWorkspaceTemplate(endpoint)) {
+    return undefined;
+  }
+  const parts = stripSlash(endpoint.apiUrl)
+    .split(WORKSPACE_PLACEHOLDER)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`^${parts.join('([^/]+)')}$`);
+}
 function matchEndpoint(endpoints: DriverEndpoint[], apiUrl: string): DriverEndpoint | undefined {
   const needle = stripSlash(apiUrl.trim());
   if (!needle) {
     return endpoints[0];
   }
-  return endpoints.find((item) => stripSlash(item.apiUrl) === needle);
+  return endpoints.find((item) => {
+    const pattern = workspacePattern(item);
+    if (pattern) {
+      return pattern.test(needle);
+    }
+    return stripSlash(item.apiUrl) === needle;
+  });
+}
+function extractWorkspaceId(endpoint: DriverEndpoint | undefined, apiUrl: string): string {
+  if (!endpoint) {
+    return '';
+  }
+  const pattern = workspacePattern(endpoint);
+  if (!pattern) {
+    return '';
+  }
+  const captured = pattern.exec(stripSlash(apiUrl.trim()))?.[1];
+  return !captured || captured === WORKSPACE_PLACEHOLDER ? '' : captured;
 }
 function stripSlash(value: string): string {
   return value.replace(/\/+$/, '');

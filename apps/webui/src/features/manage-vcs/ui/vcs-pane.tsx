@@ -15,6 +15,7 @@ import {
   SettingsSave,
   SettingsSection,
 } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
 import { GitStatusColorsSection } from './git-status-colors-section';
@@ -56,7 +57,11 @@ export function VcsPane({ orgId }: { orgId: string }) {
   }
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="vcs-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="vcs-pane">
+      <SettingsPageHead
+        title="VCS"
+        description="Commit message generation and the local git identity and status colors behind it."
+      />
       <SettingsSection
         label="Commit message"
         description="The model and format used by the generate button in the commit dialog."

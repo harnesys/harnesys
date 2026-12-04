@@ -22,12 +22,17 @@ import {
   SettingsField,
   SettingsSave,
 } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { toast } from '@/shared/ui/toast';
 import { ProfileSection } from './profile-section';
 
 export function AccountPane() {
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="account-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="account-pane">
+      <SettingsPageHead
+        title="Account"
+        description="Profile, password, and active sessions for this user on this host."
+      />
       <ProfileSection />
       <PasswordSection />
       <SessionsSection />

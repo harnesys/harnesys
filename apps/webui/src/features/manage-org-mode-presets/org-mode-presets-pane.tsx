@@ -15,8 +15,9 @@ import {
 import { orgSkillsQuery } from '@/shared/api/org-skills';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import { Row, RowChip, RowHeader, RowList } from '@/shared/ui/capability-rows';
+import { Row, RowChip, RowList } from '@/shared/ui/capability-rows';
 import { RowListSkeleton, SettingsEmpty } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { toast } from '@/shared/ui/toast';
 
 function contentPatch(draft: ModePresetDraft): UpdateModePresetBody {
@@ -134,20 +135,22 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
   const draft = editing?.kind === 'draft' ? editing : null;
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="org-mode-presets-pane">
-      <RowHeader label="Presets" count={presetsQuery.isPending ? undefined : presets.length}>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          disabled={create.isPending}
-          onClick={() => setEditing({ kind: 'draft', preset: null })}
-          data-testid="mode-presets-create"
-        >
-          <PlusIcon />
-          New preset
-        </Button>
-      </RowHeader>
+    <div className="flex w-full flex-col gap-6" data-testid="org-mode-presets-pane">
+      <SettingsPageHead
+        title="Mode presets"
+        count={presetsQuery.isPending ? undefined : presets.length}
+        description="Permission and pack presets that agents run as in this organization."
+        actions={
+          <Button
+            disabled={create.isPending}
+            onClick={() => setEditing({ kind: 'draft', preset: null })}
+            data-testid="mode-presets-create"
+          >
+            <PlusIcon />
+            New preset
+          </Button>
+        }
+      />
 
       {presetsQuery.isPending && <RowListSkeleton testId="presets-loading" />}
       {!presetsQuery.isPending &&

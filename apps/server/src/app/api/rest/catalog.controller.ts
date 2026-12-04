@@ -68,8 +68,55 @@ const KIMI_ENDPOINTS: CatalogEndpointResponse[] = [
   },
 ];
 
+const ALIBABA_ENDPOINTS: CatalogEndpointResponse[] = [
+  {
+    id: 'payg-singapore',
+    label: 'Singapore',
+    apiUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    group: 'Pay-as-you-go',
+  },
+  {
+    id: 'payg-virginia',
+    label: 'US (Virginia)',
+    apiUrl: 'https://dashscope-us.aliyuncs.com/compatible-mode/v1',
+    group: 'Pay-as-you-go',
+  },
+  {
+    id: 'payg-beijing',
+    label: 'China North 2 (Beijing)',
+    apiUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    group: 'Pay-as-you-go',
+  },
+  {
+    id: 'payg-hong-kong',
+    label: 'China (Hong Kong)',
+    apiUrl: 'https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1',
+    group: 'Pay-as-you-go',
+  },
+  {
+    id: 'payg-frankfurt',
+    label: 'Germany (Frankfurt)',
+    apiUrl: 'https://{WorkspaceId}.eu-central-1.maas.aliyuncs.com/compatible-mode/v1',
+    group: 'Pay-as-you-go',
+  },
+  {
+    id: 'payg-tokyo',
+    label: 'Japan (Tokyo)',
+    apiUrl: 'https://{WorkspaceId}.ap-northeast-1.maas.aliyuncs.com/compatible-mode/v1',
+    group: 'Pay-as-you-go',
+  },
+  {
+    id: 'token-plan-singapore',
+    label: 'Singapore',
+    apiUrl: 'https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1',
+    group: 'Token Plan (subscription)',
+  },
+];
+
 const DRIVER_ENDPOINTS: Partial<Record<(typeof DRIVERS)[number], CatalogEndpointResponse[]>> = {
   kimi: KIMI_ENDPOINTS,
+  alibaba: ALIBABA_ENDPOINTS,
+  qwen: ALIBABA_ENDPOINTS,
 };
 
 function driverEndpoints(

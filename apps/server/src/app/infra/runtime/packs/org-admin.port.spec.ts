@@ -251,6 +251,8 @@ describe('OrgAdminPackPort people', () => {
       'pass confirm=true',
     );
     await port.memberRemove(SCOPE, { userId: 'user-1', confirm: true });
-    expect(inputs).toEqual([{ orgId: ORG, userId: 'user-1', actorAgentId: AGENT }]);
+    expect(inputs).toEqual([
+      { orgId: ORG, userId: 'user-1', actorAgentId: AGENT, acknowledge: false },
+    ]);
   });
 });

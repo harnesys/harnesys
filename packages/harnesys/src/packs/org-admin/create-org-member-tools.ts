@@ -23,6 +23,7 @@ const memberUpdateSchema = z
 const memberRemoveSchema = z.object({
   userId: z.string().min(1),
   confirm: z.boolean(),
+  acknowledge: z.boolean().optional(),
 });
 
 export function createOrgMemberTools(deps: CreateOrgAdminToolsParams): ToolDefinition[] {
@@ -69,7 +70,7 @@ export function createOrgMemberTools(deps: CreateOrgAdminToolsParams): ToolDefin
     }),
     tool('org_member_remove', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Destructive: remove a person from the org by userId. Requires confirm=true. Revokes sessions, marks the actor departed, removes every unit membership, unassigns open cards and cleans thread membership; the membership record is deleted so a new invitation is required. The last-owner guard refuses removing the only member with org.delete: grant org.delete to another member first. This does not delete an agent; use the agents pack for that. Irreversible without a new invitation.`,
+      description: `${ROOT_TRUST} Destructive: remove a person from the org by userId. Requires confirm=true. Removes every unit membership (a unit they lead promotes a deputy automatically), unassigns open cards and cleans thread membership; the membership record is deleted so a new invitation is required. Sessions are revoked only when this was their last org (logins are account-wide, not per-org); the actor stays as 'departed' and history is preserved. If the removal still has consequences (open cards, agents they own, escalation steps targeting them), the server refuses unless you pass acknowledge=true, and the refusal text lists exactly what will be affected: read it, then retry with acknowledge=true to proceed. The last-owner guard refuses removing the only member with org.delete regardless of acknowledge: grant org.delete to another member first. This does not delete an agent; use the agents pack for that. Irreversible without a new invitation.`,
       operations: ['write'],
       sideEffect: 'destructive',
       input: {

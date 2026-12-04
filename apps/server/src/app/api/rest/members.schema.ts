@@ -10,6 +10,14 @@ export const MemberUpdateBodySchema = z.object({
 });
 export type MemberUpdateBody = z.infer<typeof MemberUpdateBodySchema>;
 
+export const MemberRemoveQuerySchema = z.object({
+  acknowledge: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => value === 'true'),
+});
+export type MemberRemoveQuery = z.infer<typeof MemberRemoveQuerySchema>;
+
 export const InviteAcceptBodySchema = z.object({
   code: z.string().min(1),
   login: z.string().min(1),

@@ -21,8 +21,9 @@ import {
 } from '@/shared/api/org-mcp';
 import { approvePluginServer, pluginsQueryKeyFor } from '@/shared/api/plugins';
 import { Button } from '@/shared/ui/button';
-import { RowHeader, RowList } from '@/shared/ui/capability-rows';
+import { RowList } from '@/shared/ui/capability-rows';
 import { RowListSkeleton, SettingsEmpty } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { toast } from '@/shared/ui/toast';
 
 function toProjectServer(server: McpConfigServer): ProjectMcpConfigServer {
@@ -162,36 +163,38 @@ export function OrgMcpPane({ orgId }: { orgId: string }) {
   const editBusy = upsert.isPending || remove.isPending;
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="org-mcp-pane">
-      <RowHeader label="Servers" count={configQuery.isPending ? undefined : servers.length}>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          disabled={!orgId || reload.isPending}
-          onClick={() => reload.mutate()}
-        >
-          <RefreshCwIcon />
-          Reload
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          disabled={!orgId || upsert.isPending}
-          onClick={() => {
-            void openAddMcpServerDialog().then((draft) => {
-              if (!draft) {
-                return;
-              }
-              upsert.mutate(draft);
-            });
-          }}
-        >
-          <PlusIcon />
-          Add server
-        </Button>
-      </RowHeader>
+    <div className="flex w-full flex-col gap-6" data-testid="org-mcp-pane">
+      <SettingsPageHead
+        title="MCP"
+        count={configQuery.isPending ? undefined : servers.length}
+        description="Model Context Protocol servers in mcp.json, shared by every agent in this organization."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              disabled={!orgId || reload.isPending}
+              onClick={() => reload.mutate()}
+            >
+              <RefreshCwIcon />
+              Reload
+            </Button>
+            <Button
+              disabled={!orgId || upsert.isPending}
+              onClick={() => {
+                void openAddMcpServerDialog().then((draft) => {
+                  if (!draft) {
+                    return;
+                  }
+                  upsert.mutate(draft);
+                });
+              }}
+            >
+              <PlusIcon />
+              Add server
+            </Button>
+          </>
+        }
+      />
 
       {configQuery.isPending && <RowListSkeleton testId="mcp-loading" />}
       {!configQuery.isPending &&

@@ -1,6 +1,7 @@
 import { formatTokenCount } from '@/entities/session';
 import type { UsageMemberRow } from '@/entities/usage';
 import { RowListSkeleton, SettingsEmpty, SettingsSection } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
   groupAllowedForPreset,
@@ -15,25 +16,36 @@ import { UsageTable } from './usage-table';
 
 export function UsageBoard({ orgId }: { orgId: string }) {
   const board = useUsageBoard(orgId);
+  const head = (
+    <SettingsPageHead
+      title="Usage"
+      description="Tokens and cost for this organization in the selected range."
+    />
+  );
   if (board.isLoading) {
     return (
-      <SettingsSection label="Usage" description="Tokens and cost for this organization.">
+      <div className="flex w-full flex-col gap-6" data-testid="usage-board">
+        {head}
         <RowListSkeleton rows={4} testId="usage-loading" />
-      </SettingsSection>
+      </div>
     );
   }
   if (!board.report || board.report.rows.length === 0) {
     return (
-      <SettingsEmpty
-        title="No usage in this range"
-        description="Run agents to see token and cost aggregates for the selected range and grouping."
-        testId="usage-empty"
-      />
+      <div className="flex w-full flex-col gap-6" data-testid="usage-board">
+        {head}
+        <SettingsEmpty
+          title="No usage in this range"
+          description="Run agents to see token and cost aggregates for the selected range and grouping."
+          testId="usage-empty"
+        />
+      </div>
     );
   }
   const unpricedRuns = board.report.rows.reduce((sum, row) => sum + row.unpriced, 0);
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="usage-board">
+    <div className="flex w-full flex-col gap-6" data-testid="usage-board">
+      {head}
       <UsageChart
         rows={board.report.rows}
         groupBy={board.groupBy}

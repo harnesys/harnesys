@@ -28,6 +28,7 @@ import {
   SettingsSave,
   SettingsSection,
 } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { toast } from '@/shared/ui/toast';
 import { OrgToolchainCommands } from './org-toolchain-commands';
 
@@ -121,7 +122,11 @@ export function OrgToolchainPane({ orgId }: { orgId: string }) {
   const nodeVersions = discovery.data?.nodeVersions ?? [];
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="org-toolchain-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="org-toolchain-pane">
+      <SettingsPageHead
+        title="Toolchain"
+        description="PATH resolution for binaries on this host: shell, Node version, and extra directories."
+      />
       {discovery.isError && (
         <SettingsErrorBanner
           message={discovery.error instanceof Error ? discovery.error.message : 'Discovery failed'}

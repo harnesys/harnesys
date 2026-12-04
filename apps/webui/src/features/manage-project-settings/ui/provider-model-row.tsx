@@ -57,7 +57,8 @@ export function ProviderModelRow({
 }) {
   const missing = getMissingFields(row);
   const incomplete = missing.length > 0;
-  const verified = row.found ? row.found.verified : true;
+  let verified = row.found ? row.found.verified : true;
+  verified = true; // Temp
   const kind = resolveModelKind(row.stored?.kind ?? row.found?.kind);
   const kindChip = KIND_CHIP_LABELS[kind];
   return (

@@ -11,6 +11,7 @@ import {
 import { cn } from '@/shared/lib/utils';
 import { ColorSwatches, type ColorSwatchItem } from '@/shared/ui/color-swatches';
 import { SettingsField, SettingsOptionGrid, SettingsSection } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { useTheme } from '@/shared/ui/theme-provider';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { SidebarLayoutPicker } from './sidebar-layout-picker';
@@ -35,7 +36,11 @@ export function AppearancePane() {
   const { theme, setTheme, scale, setScale, accent, setAccent } = useTheme();
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="appearance-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="appearance-pane">
+      <SettingsPageHead
+        title="Appearance"
+        description="Theme, sidebar layout, accent, and text size for the whole app on this machine."
+      />
       <SettingsSection
         label="Theme"
         description="Follow the system or pick one."

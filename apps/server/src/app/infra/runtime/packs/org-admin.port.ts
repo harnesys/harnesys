@@ -201,6 +201,7 @@ export class OrgAdminPackPort implements OrgAdminPort {
       orgId: scope.orgId,
       userId: input.userId,
       actorAgentId: scope.agentId,
+      acknowledge: input.acknowledge ?? false,
     });
   }
 

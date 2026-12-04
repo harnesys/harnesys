@@ -15,6 +15,7 @@ import { approvePluginServer, pluginsQueryKeyFor } from '@/shared/api/plugins';
 import { RowHeader, RowList } from '@/shared/ui/capability-rows';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/collapsible';
 import { RowListSkeleton, SettingsEmpty, SettingsSave } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
 import { OrgLspCatalog } from './org-lsp-catalog';
@@ -132,14 +133,14 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
   });
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="org-lsp-pane">
-      <RowHeader
-        label="Language servers"
+    <div className="flex w-full flex-col gap-6" data-testid="org-lsp-pane">
+      <SettingsPageHead
+        title="LSP"
         count={lspQuery.isPending ? undefined : servers.length}
         description={
           liveCount > 0
-            ? `${liveCount} of ${servers.length} live. Editor diagnostics and agent lsp_* tools run through them.`
-            : 'Editor diagnostics and agent lsp_* tools run through them.'
+            ? `${liveCount} of ${servers.length} language servers are live. Editor diagnostics and agent lsp_* tools run through them.`
+            : 'Editor diagnostics and agent lsp_* tools run through the language servers configured here.'
         }
       />
 

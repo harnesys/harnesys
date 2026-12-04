@@ -85,6 +85,17 @@ function removeCase(rows: MembershipRecord[]) {
           return { actorId: 'actor', threadIds: [], promotedThreadIds: [] };
         },
       } as never,
+      {
+        compute: async () => ({
+          actorId: 'actor',
+          units: [],
+          openAssignments: 0,
+          ownedAgents: [],
+          chatThreads: 0,
+          ownedChatThreads: 0,
+          escalationSteps: [],
+        }),
+      } as never,
       { child: () => ({ warn: () => {} }) } as never,
     ),
   };

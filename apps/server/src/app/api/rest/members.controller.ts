@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Public,
+  Query,
 } from '@harnesys/brix';
 import {
   type AcceptedUserInvite,
@@ -25,6 +26,10 @@ import {
   ListMembersUseCase,
   type MemberView,
 } from '../../application/identity/list-members.use-case.ts';
+import {
+  type DepartureImpact,
+  MemberDepartureImpactUseCase,
+} from '../../application/identity/member-departure-impact.use-case.ts';
 import {
   PreviewUserInviteUseCase,
   type UserInvitePreview,
@@ -46,6 +51,8 @@ import {
   InvitePreviewBodySchema,
   type MemberInviteBody,
   MemberInviteBodySchema,
+  type MemberRemoveQuery,
+  MemberRemoveQuerySchema,
   type MemberUpdateBody,
   MemberUpdateBodySchema,
 } from './members.schema.ts';
@@ -58,6 +65,7 @@ export class MembersController {
     private readonly membersList: ListMembersUseCase,
     private readonly membersUpdate: UpdateMembershipUseCase,
     private readonly membersRemove: RemoveMembershipUseCase,
+    private readonly memberDepartureImpact: MemberDepartureImpactUseCase,
     private readonly membersInvite: IssueUserInviteUseCase,
     private readonly membersInvitesList: ListMemberInvitesUseCase,
     private readonly membersInvitesRevoke: RevokeMemberInviteUseCase,
@@ -119,14 +127,24 @@ export class MembersController {
     await this.membersInvitesRevoke.execute({ principal, orgId, inviteId });
   }
 
+  @Get(':userId/departure-impact')
+  async departureImpact(
+    @Param('orgId') orgId: string,
+    @Param('userId') userId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<DepartureImpact> {
+    return await this.memberDepartureImpact.execute({ principal, orgId, userId });
+  }
+
   @Delete(':userId')
   @HttpCode(204)
   async remove(
     @Param('orgId') orgId: string,
     @Param('userId') userId: string,
+    @Query(MemberRemoveQuerySchema) query: MemberRemoveQuery,
     @SessionPrincipal() principal: Principal,
   ): Promise<void> {
-    await this.membersRemove.execute({ principal, orgId, userId });
+    await this.membersRemove.execute({ principal, orgId, userId, acknowledge: query.acknowledge });
   }
 
   @Post(':userId/reset-password')

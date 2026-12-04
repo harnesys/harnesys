@@ -27,6 +27,7 @@ import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { RowHeader, RowList } from '@/shared/ui/capability-rows';
 import { RowListSkeleton, SettingsEmpty } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
 import { openInstallSkillDialog } from './ui/install-skill-dialog';
@@ -158,55 +159,51 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
   const toggleExpand = (id: string) => setExpandedId((current) => (current === id ? null : id));
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="org-skills-pane">
-      <RowHeader
-        label="Skills"
+    <div className="flex w-full flex-col gap-6" data-testid="org-skills-pane">
+      <SettingsPageHead
+        title="Skills"
         count={skillsQuery.isPending ? undefined : skills.length}
         description="System, host, organization, plugin and source skills, in load priority."
-      >
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          disabled={!orgId || reload.isPending}
-          onClick={() => reload.mutate()}
-        >
-          <RefreshCwIcon />
-          Reload
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          disabled={!orgId}
-          onClick={() => {
-            void openInstallSkillDialog(orgId).then((installed) => {
-              if (installed) {
-                void invalidate();
-              }
-            });
-          }}
-        >
-          <PackageOpenIcon />
-          Install from repo
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          disabled={!orgId}
-          onClick={() => {
-            void openCreateSkillDialog().then((draft) => {
-              if (draft) {
-                create.mutate(draft);
-              }
-            });
-          }}
-        >
-          <PlusIcon />
-          New skill
-        </Button>
-      </RowHeader>
+        actions={
+          <>
+            <Button
+              variant="outline"
+              disabled={!orgId || reload.isPending}
+              onClick={() => reload.mutate()}
+            >
+              <RefreshCwIcon />
+              Reload
+            </Button>
+            <Button
+              variant="outline"
+              disabled={!orgId}
+              onClick={() => {
+                void openInstallSkillDialog(orgId).then((installed) => {
+                  if (installed) {
+                    void invalidate();
+                  }
+                });
+              }}
+            >
+              <PackageOpenIcon />
+              Install from repo
+            </Button>
+            <Button
+              disabled={!orgId}
+              onClick={() => {
+                void openCreateSkillDialog().then((draft) => {
+                  if (draft) {
+                    create.mutate(draft);
+                  }
+                });
+              }}
+            >
+              <PlusIcon />
+              New skill
+            </Button>
+          </>
+        }
+      />
 
       {skillsQuery.isPending ? <RowListSkeleton rows={4} testId="skills-loading" /> : null}
 

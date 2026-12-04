@@ -8,8 +8,8 @@ import { orgAddonDetailQuery } from '@/shared/api/addons';
 import { studioPath } from '@/shared/config/routes';
 import { Badge } from '@/shared/ui/badge';
 import { RowChip } from '@/shared/ui/capability-rows';
-import { Card } from '@/shared/ui/card';
 import { SettingsErrorBanner, SettingsWarnBanner } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { AddonLogPanel } from './addon-log-panel';
 import { AddonMark } from './addon-mark';
@@ -84,9 +84,12 @@ export function AddonDetailPane({ orgId, addonId }: { orgId: string; addonId: st
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="addon-detail-page">
-      <AddonHero detail={value} trust={trust}>
-        <AddonControls orgId={orgId} detail={value} onRemoved={goBack} />
-      </AddonHero>
+      <SettingsPageHead
+        title={value.title}
+        description={value.description}
+        actions={<AddonControls orgId={orgId} detail={value} onRemoved={goBack} />}
+      />
+      <AddonMeta detail={value} trust={trust} />
       {banners.length > 0 ? (
         <div className="flex flex-col gap-3">
           {banners.map((banner) => (
@@ -138,32 +141,18 @@ function MetaItem({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function AddonHero({
-  detail,
-  trust,
-  children,
-}: {
-  detail: OrgAddonDetail;
-  trust: AddonTrust | null;
-  children?: ReactNode;
-}) {
+function AddonMeta({ detail, trust }: { detail: OrgAddonDetail; trust: AddonTrust | null }) {
   return (
-    <Card className="gap-5 bg-popover p-5" data-testid="addon-detail-hero">
-      <div className="flex items-start gap-4">
-        <AddonMark size="lg" icon={detail.icon} color={detail.color} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="truncate font-heading font-medium text-xl">{detail.title}</h1>
-            <Badge variant={detail.enabled ? 'secondary' : 'outline'} data-testid="addon-state">
-              {stateLabel(detail)}
-            </Badge>
-            {trust ? <Badge variant="outline">{ADDON_TRUST_LABEL[trust]}</Badge> : null}
-          </div>
-          <p className="truncate font-mono text-[11px] text-muted-foreground">{detail.addonId}</p>
-          {detail.description ? (
-            <p className="line-clamp-2 text-[13px] text-muted-foreground">{detail.description}</p>
-          ) : null}
-        </div>
+    <div className="flex flex-col gap-3" data-testid="addon-detail-hero">
+      <div className="flex flex-wrap items-center gap-2">
+        <AddonMark size="sm" icon={detail.icon} color={detail.color} />
+        <span className="truncate font-mono text-[11px] text-muted-foreground">
+          {detail.addonId}
+        </span>
+        <Badge variant={detail.enabled ? 'secondary' : 'outline'} data-testid="addon-state">
+          {stateLabel(detail)}
+        </Badge>
+        {trust ? <Badge variant="outline">{ADDON_TRUST_LABEL[trust]}</Badge> : null}
         {detail.enabled ? <HealthValue health={detail.health} /> : null}
       </div>
       {detail.lastError ? (
@@ -210,8 +199,7 @@ function AddonHero({
           />
         ) : null}
       </div>
-      {children}
-    </Card>
+    </div>
   );
 }
 

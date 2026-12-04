@@ -18,6 +18,7 @@ import { ListOrgAuditUseCase } from './list-org-audit.use-case.ts';
 import { ListSessionsUseCase } from './list-sessions.use-case.ts';
 import { LoginUseCase } from './login.use-case.ts';
 import { LogoutUseCase } from './logout.use-case.ts';
+import { MemberDepartureImpactUseCase } from './member-departure-impact.use-case.ts';
 import { OwnerStatusUseCase } from './owner-status.use-case.ts';
 import { PreviewUserInviteUseCase } from './preview-user-invite.use-case.ts';
 import { RefreshSessionUseCase } from './refresh-session.use-case.ts';
@@ -48,6 +49,7 @@ const IDENTITY_USE_CASES = [
   ListOrgAuditUseCase,
   UpdateMembershipUseCase,
   UpdateProfileUseCase,
+  MemberDepartureImpactUseCase,
   RemoveMembershipUseCase,
   ResetMemberPasswordUseCase,
   RevokeMemberInviteUseCase,

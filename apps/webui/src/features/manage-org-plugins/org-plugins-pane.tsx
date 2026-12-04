@@ -1,11 +1,16 @@
 import { PluginsDiscoverTab } from '@/features/manage-project-settings/ui/plugins-discover-tab';
 import { PluginsInstalledTab } from '@/features/manage-project-settings/ui/plugins-installed-tab';
 import { PluginsMarketplacesTab } from '@/features/manage-project-settings/ui/plugins-marketplaces-tab';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 
 export function OrgPluginsPane({ orgId }: { orgId: string }) {
   return (
-    <div className="flex w-full flex-col gap-4" data-testid="org-plugins-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="org-plugins-pane">
+      <SettingsPageHead
+        title="Plugins"
+        description="Plugins installed for this organization, discoverable ones, and the marketplaces they come from."
+      />
       <Tabs defaultValue="installed">
         <TabsList className="w-full">
           <TabsTrigger value="installed" className="flex-1">

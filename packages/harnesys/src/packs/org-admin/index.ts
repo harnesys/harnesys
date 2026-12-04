@@ -21,7 +21,10 @@ const TOOLS = [
   ['org_actor_primary_unit_set', 'Set or clear an actor primary unit.'],
   ['org_member_list', 'List people with capabilities and derived role.'],
   ['org_member_update', 'Replace a person role preset or capability set.'],
-  ['org_member_remove', 'Remove a person from the org; requires confirm=true.'],
+  [
+    'org_member_remove',
+    'Remove a person from the org; requires confirm=true, acknowledge=true on impact.',
+  ],
   ['org_agent_owner_set', 'Set or clear an agent accountable owner.'],
   ['org_board_unit_set', 'Set or clear a board owning unit.'],
   ['org_escalation_policy_list', 'List org and unit escalation policies.'],

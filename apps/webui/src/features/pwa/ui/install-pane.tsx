@@ -1,6 +1,7 @@
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { SettingsField, SettingsSection, SettingsWarnBanner } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { isAndroidLike, isIosLike, isSecurePwaContext } from '../model/pwa';
 import { usePwaStore } from '../model/pwa.store';
 
@@ -15,7 +16,11 @@ export function InstallPane() {
   const secure = isSecurePwaContext();
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="install-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="install-pane">
+      <SettingsPageHead
+        title="Install app"
+        description="Run Harnesys on this phone, tablet, or desktop as an installed app with its own window and icon."
+      />
       <SettingsSection label="This device" description="How this browser runs the Harnesys desk.">
         <SettingsField
           label="Harnesys app"

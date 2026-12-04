@@ -11,6 +11,7 @@ import { SubscriptionsSection } from '@/features/manage-automations';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { SettingsField, SettingsSection, SettingsToggle } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 
 interface SchemeOption {
   value: ApprovalChimeScheme;
@@ -29,7 +30,11 @@ export function NotificationSettingsPane() {
   const [scheme, setScheme] = useState(getApprovalChimeScheme);
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="notification-settings-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="notification-settings-pane">
+      <SettingsPageHead
+        title="Notifications"
+        description="Approval request sounds on this machine and the subscriptions behind the alerts."
+      />
       <SettingsSection
         label="Approval requests"
         description="Sound played when an agent pauses for your approval."

@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import { SettingsSection } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import {
   COMMUNITY_LINKS,
   type CryptoAddress,
@@ -32,7 +33,11 @@ export function SupportPane() {
   const methods = SUPPORT_METHODS.filter(isSupportMethodAvailable);
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="support-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="support-pane">
+      <SettingsPageHead
+        title="Support"
+        description="Ways to back the project, if Harnesys earns its keep on your machine."
+      />
       <SettingsSection
         label="Community"
         description="Where the project lives day to day. Pick the network you already have open."

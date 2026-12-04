@@ -9,9 +9,9 @@ import {
   RowListSkeleton,
   SettingsEmpty,
   SettingsErrorBanner,
-  SettingsSection,
   SettingsWarnBanner,
 } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import {
   AUDIT_SEARCH_DEBOUNCE_MS,
   type AuditFilterState,
@@ -101,40 +101,37 @@ export function OrgAuditPane({ orgId }: { orgId: string }) {
   };
 
   return (
-    <SettingsSection
-      label="Audit log"
-      count={page.isPending ? undefined : total}
-      description="Security and fleet events for this organization, newest first."
-      testId="audit-pane"
-      actions={
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            disabled={page.isFetching}
-            onClick={() => {
-              void page.refetch();
-            }}
-            data-testid="audit-refresh"
-          >
-            <RefreshCwIcon className={page.isFetching ? 'animate-spin' : undefined} />
-            Refresh
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={exporting}
-            onClick={runExport}
-            data-testid="audit-export"
-          >
-            {exporting ? 'Exporting...' : 'Download CSV'}
-          </Button>
-        </div>
-      }
-    >
+    <div className="flex w-full flex-col gap-6" data-testid="audit-pane">
+      <SettingsPageHead
+        title="Audit"
+        count={page.isPending ? undefined : total}
+        description="Security and fleet events for this organization, newest first."
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={page.isFetching}
+              onClick={() => {
+                void page.refetch();
+              }}
+              data-testid="audit-refresh"
+            >
+              <RefreshCwIcon className={page.isFetching ? 'animate-spin' : undefined} />
+              Refresh
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={exporting}
+              onClick={runExport}
+              data-testid="audit-export"
+            >
+              {exporting ? 'Exporting...' : 'Download CSV'}
+            </Button>
+          </>
+        }
+      />
       <div className="flex flex-col gap-3">
         <AuditToolbar
           filters={filters}
@@ -182,6 +179,6 @@ export function OrgAuditPane({ orgId }: { orgId: string }) {
           <AuditPagination offset={offset} total={total} onOffset={setOffset} />
         ) : null}
       </div>
-    </SettingsSection>
+    </div>
   );
 }

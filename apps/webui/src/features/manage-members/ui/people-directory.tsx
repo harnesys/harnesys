@@ -8,11 +8,9 @@ import {
   type MemberCapability,
   type MemberView,
   membersQueryKey,
-  removeMember,
   updateMember,
 } from '@/shared/api/members';
 import { currentUserQueryKey } from '@/shared/api/sessions';
-import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
@@ -35,6 +33,7 @@ import {
   peopleUnitOptions,
   unitFilterValue,
 } from '../model/people-filters';
+import { openRemoveMemberDialog } from '../remove-member-impact-dialog';
 import { openResetMemberPasswordDialog } from '../reset-member-password-dialog';
 import { MemberAccessSheet } from './member-access-sheet';
 import { MemberManagementActions, MemberManagementSection } from './member-management-section';
@@ -135,23 +134,6 @@ export function PeopleDirectory({
       toast.add({ title: 'Access update failed', description: err.message });
     },
   });
-  const remove = useMutation({
-    mutationFn: (member: MemberView) => removeMember(orgId, member.userId),
-    onSuccess: async (_result, member) => {
-      if (accessMember?.userId === member.userId) {
-        setAccessMember(null);
-      }
-      if (openActorMember?.userId === member.userId) {
-        setOpenActorId(null);
-      }
-      await invalidate();
-      toast.add({ title: 'Member removed', description: member.login });
-    },
-    onError: (err: Error) => {
-      toast.add({ title: 'Removal failed', description: err.message });
-    },
-  });
-
   const onResetPassword = (member: MemberView) => {
     void openResetMemberPasswordDialog(orgId, {
       userId: member.userId,
@@ -164,19 +146,24 @@ export function PeopleDirectory({
     });
   };
   const onRemove = (member: MemberView) => {
-    void alert
-      .confirm({
-        title: `Remove ${member.name}?`,
-        description:
-          'They lose access to this organization and their sessions are revoked immediately. The account itself stays.',
-        confirmText: 'Remove',
-        variant: 'destructive',
-      })
-      .then((ok) => {
-        if (ok) {
-          remove.mutate(member);
-        }
-      });
+    void openRemoveMemberDialog(orgId, {
+      userId: member.userId,
+      name: member.name,
+      login: member.login,
+      isSelf: member.userId === currentUserId,
+    }).then(async (removed) => {
+      if (!removed) {
+        return;
+      }
+      if (accessMember?.userId === member.userId) {
+        setAccessMember(null);
+      }
+      if (openActorMember?.userId === member.userId) {
+        setOpenActorId(null);
+      }
+      await invalidate();
+      toast.add({ title: 'Member removed', description: member.login });
+    });
   };
   const openAccess = (member: MemberView) => {
     setOpenActorId(null);

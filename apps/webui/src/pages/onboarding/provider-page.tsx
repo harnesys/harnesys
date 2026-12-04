@@ -2,7 +2,10 @@ import type { Driver } from '@harnesys/studio-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
-import { persistedApiUrl } from '@/features/manage-project-settings/ui/provider-endpoint';
+import {
+  hasUnresolvedEndpoint,
+  persistedApiUrl,
+} from '@/features/manage-project-settings/ui/provider-endpoint';
 import { OnboardingProviderConnect } from '@/features/onboarding';
 import { WIZARD_STEP_HINTS } from '@/features/onboarding/model/onboarding-copy';
 import { wizardRail } from '@/features/onboarding/model/onboarding-steps';
@@ -46,19 +49,23 @@ export function OnboardingProviderPage() {
       setError('Name is required');
       return;
     }
+    const endpointUrl = persistedApiUrl(
+      selected?.endpoints ?? [],
+      selected?.defaultUrl ?? '',
+      draft.apiUrl,
+    );
+    if (hasUnresolvedEndpoint(endpointUrl)) {
+      setError('Enter your Workspace ID to complete the endpoint URL');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const nextUrl = persistedApiUrl(
-        selected?.endpoints ?? [],
-        selected?.defaultUrl ?? '',
-        draft.apiUrl,
-      );
       const key = draft.apiKey.trim();
       await createProvider(orgId, {
         name: trimmed,
         driver: draft.driver,
-        ...(nextUrl ? { apiUrl: nextUrl } : {}),
+        ...(endpointUrl ? { apiUrl: endpointUrl } : {}),
         ...(key ? { apiKey: key } : {}),
         enabled: true,
       });

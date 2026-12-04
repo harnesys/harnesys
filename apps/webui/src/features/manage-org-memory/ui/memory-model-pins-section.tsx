@@ -149,7 +149,7 @@ export function MemoryModelPinsSection({ orgId }: { orgId: string }) {
       testId="org-memory-model-pins"
     >
       {status.isPending ? null : (
-        <div className="flex flex-col gap-8">
+        <div className="flex gap-8">
           <ModelPinRow
             kind="embed"
             label="Embedding model"

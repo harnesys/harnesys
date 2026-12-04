@@ -21,6 +21,7 @@ import {
   SettingsSave,
   SettingsSection,
 } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
 import { OrgBackupSection } from './ui/org-backup-section';
@@ -142,7 +143,11 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
   };
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="org-general-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="org-general-pane">
+      <SettingsPageHead
+        title="General"
+        description="Organization name and description, timezone, delivery, and lifecycle actions."
+      />
       <SettingsSection
         label="Profile"
         description="Name and description for this organization on this machine."

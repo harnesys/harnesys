@@ -6,6 +6,7 @@ import type {
   EscalationTarget,
 } from '@harnesys/contracts';
 import { ArrowRightIcon, BellRingIcon } from 'lucide-react';
+import { actorStatusLabel } from '@/entities/actor';
 import type { Department } from '@/entities/department';
 import {
   escalationEventLabel,
@@ -161,10 +162,39 @@ function StepList({
           <span className="truncate text-muted-foreground">
             {targetLabel(step, departments, actors)}
           </span>
+          <StepTargetWarning step={step} actors={actors} />
         </li>
       ))}
       {hidden > 0 ? <li className="text-[11px] text-muted-foreground">+{hidden} more</li> : null}
     </ol>
+  );
+}
+
+function StepTargetWarning({
+  step,
+  actors,
+}: {
+  step: EscalationStepPublic;
+  actors: readonly ActorPublic[];
+}) {
+  if (step.target.kind !== 'actor') {
+    return null;
+  }
+  const actor = actors.find((item) => item.id === step.target.actorId);
+  if (!actor || actor.status === 'active') {
+    return null;
+  }
+  return (
+    <span
+      className={cn(
+        'shrink-0 font-medium text-[10px]',
+        actor.status === 'departed' ? 'text-status-danger' : 'text-status-warn',
+      )}
+      title={`${actor.displayName} is ${actorStatusLabel(actor.status).toLowerCase()}; this step will not reach them`}
+      data-testid={`escalation-step-target-${actor.status}`}
+    >
+      {actorStatusLabel(actor.status)}
+    </span>
   );
 }
 

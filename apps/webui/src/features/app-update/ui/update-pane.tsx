@@ -8,12 +8,25 @@ import { Button } from '@/shared/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Markdown } from '@/shared/ui/markdown';
 import { Progress } from '@/shared/ui/progress';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Switch } from '@/shared/ui/switch';
 import { isDesktop, openReleaseNotes } from '../model/app-update';
 import { useAppUpdateStore } from '../model/app-update.store';
 import { findRelease, isNewerVersion, releasePageUrl, releasesQuery } from '../model/server-update';
 
 export function UpdatePane() {
+  return (
+    <div className="flex w-full flex-col gap-6" data-testid="update-pane">
+      <SettingsPageHead
+        title="Updates"
+        description="Current version, release notes, and auto-update for this installation."
+      />
+      {isDesktop() ? <DesktopUpdateSection /> : <ServerUpdateSection />}
+    </div>
+  );
+}
+
+function DesktopUpdateSection() {
   const status = useAppUpdateStore((state) => state.status);
   const currentVersion = useAppUpdateStore((state) => state.currentVersion);
   const availableVersion = useAppUpdateStore((state) => state.availableVersion);
@@ -31,9 +44,6 @@ export function UpdatePane() {
     void loadVersion();
   }, [loadVersion]);
 
-  if (!isDesktop()) {
-    return <ServerUpdateSection />;
-  }
   const showUpdateCard =
     availableVersion !== null &&
     (status === 'available' || status === 'downloading' || status === 'ready');

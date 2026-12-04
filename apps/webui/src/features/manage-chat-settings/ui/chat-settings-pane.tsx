@@ -7,6 +7,7 @@ import {
   useChatPreferences,
 } from '@/shared/lib/chat-preferences';
 import { SettingsField, SettingsSection, SettingsToggle } from '@/shared/ui/settings-kit';
+import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { AudioSettingsSection } from './audio-settings-section';
 
@@ -20,7 +21,11 @@ export function ChatSettingsPane() {
     setFeedDetail,
   } = useChatPreferences();
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="chat-settings-pane">
+    <div className="flex w-full flex-col gap-6" data-testid="chat-settings-pane">
+      <SettingsPageHead
+        title="Chat"
+        description="Message font size, feed detail, statistics, and voice audio for the agent chat on this machine."
+      />
       <SettingsSection label="Messages" description="How the agent chat renders on this machine.">
         <SettingsField
           label="Font size"

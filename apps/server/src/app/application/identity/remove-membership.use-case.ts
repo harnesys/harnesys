@@ -1,4 +1,10 @@
-import { EntityNotFoundException, ForbiddenException, Injectable, Logger } from '@harnesys/brix';
+import {
+  BusinessRuleException,
+  EntityNotFoundException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@harnesys/brix';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import { IdentityAudit } from '../../domain/identity/identity-audit.port.ts';
@@ -11,6 +17,10 @@ import { AssignmentService } from '../issues/assignment.service.ts';
 import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
 import { assertOwnerRemains } from './last-owner.guard.ts';
+import {
+  type DepartureImpact,
+  MemberDepartureImpactUseCase,
+} from './member-departure-impact.use-case.ts';
 import { membershipAuditActor } from './membership-audit-actor.ts';
 
 export interface RemoveMembershipInput {
@@ -19,6 +29,7 @@ export interface RemoveMembershipInput {
   orgId: string;
   userId: string;
   now?: string;
+  acknowledge?: boolean;
 }
 
 @Injectable()
@@ -32,6 +43,7 @@ export class RemoveMembershipUseCase {
     private readonly departments: DepartmentMembershipService,
     private readonly assignments: AssignmentService,
     private readonly threadDepartures: ThreadDepartureService,
+    private readonly departureImpact: MemberDepartureImpactUseCase,
     private readonly logger: Logger,
   ) {}
 
@@ -53,9 +65,17 @@ export class RemoveMembershipUseCase {
       targetIsOwner: membership.capabilities.includes('org.delete'),
       nextHasOrgDelete: false,
     });
+    await this.assertAcknowledged(input);
     const now = input.now ?? new Date().toISOString();
     await this.memberships.remove(input.userId, input.orgId);
-    await this.sessions.revokeUserFamilies(input.userId, now, 'member_removed');
+    // Sessions are machine-wide (one login covers every org), so revoking them here
+    // would eject the person from unrelated orgs. Org access dies with the
+    // membership row: SessionGuard re-checks it on every request. Revocation is
+    // required only when no other membership keeps the account usable.
+    const remaining = await this.memberships.listByUser(input.userId);
+    if (remaining.length === 0) {
+      await this.sessions.revokeUserFamilies(input.userId, now, 'member_removed');
+    }
     await this.audit.append(
       identityAuditRow(now, {
         actorKind: auditActor.kind,
@@ -84,4 +104,66 @@ export class RemoveMembershipUseCase {
       }
     }
   }
+
+  private async assertAcknowledged(input: RemoveMembershipInput): Promise<void> {
+    if (input.acknowledge === true) {
+      return;
+    }
+    const impact = await this.departureImpact.compute(input.orgId, input.userId);
+    const notes = impactNotes(impact);
+    if (input.principal?.kind === 'user' && input.principal.userId === input.userId) {
+      notes.unshift('You are removing your own access to this organization.');
+    }
+    if (notes.length === 0) {
+      return;
+    }
+    throw departureAcknowledgedRequired(notes, impact);
+  }
+}
+
+function impactNotes(impact: DepartureImpact): string[] {
+  const notes: string[] = [];
+  if (impact.units.length > 0) {
+    const leads = impact.units.filter((unit) => unit.role === 'lead');
+    notes.push(
+      `unit memberships end: ${impact.units.map((unit) => unit.name).join(', ')}` +
+        (leads.length > 0
+          ? ` (lead of ${leads.map((unit) => unit.name).join(', ')}; a deputy is promoted automatically)`
+          : ''),
+    );
+  }
+  if (impact.openAssignments > 0) {
+    notes.push(`${impact.openAssignments} open cards become unassigned`);
+  }
+  if (impact.ownedAgents.length > 0) {
+    notes.push(
+      `${impact.ownedAgents.length} agents keep a departed owner (ownership is not transferred): ${impact.ownedAgents
+        .map((agent) => agent.name)
+        .join(', ')}`,
+    );
+  }
+  if (impact.chatThreads > 0) {
+    notes.push(
+      `removed from ${impact.chatThreads} chats` +
+        (impact.ownedChatThreads > 0
+          ? `; owner is promoted in ${impact.ownedChatThreads} of them`
+          : ''),
+    );
+  }
+  if (impact.escalationSteps.length > 0) {
+    notes.push(
+      `${impact.escalationSteps.length} escalation steps still target this person and fail when they fire`,
+    );
+  }
+  return notes;
+}
+
+function departureAcknowledgedRequired(
+  notes: string[],
+  impact: DepartureImpact,
+): BusinessRuleException {
+  return new BusinessRuleException(
+    `Removing this member has consequences: ${notes.join('; ')}. Repeat with acknowledge=true to proceed.`,
+    { impact },
+  );
 }

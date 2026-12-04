@@ -180,9 +180,44 @@ export function updateMember(
   );
 }
 
-export function removeMember(orgId: string, userId: string): Promise<void> {
+export interface DepartureUnitRef {
+  id: string;
+  name: string;
+  role: 'lead' | 'deputy' | 'member';
+  isPrimary: boolean;
+}
+
+export interface DepartureEscalationStepRef {
+  policyId: string;
+  policyName: string;
+  event: string;
+  position: number;
+  enabled: boolean;
+}
+
+export interface MemberDepartureImpact {
+  actorId: string | null;
+  units: DepartureUnitRef[];
+  openAssignments: number;
+  ownedAgents: { id: string; name: string }[];
+  chatThreads: number;
+  ownedChatThreads: number;
+  escalationSteps: DepartureEscalationStepRef[];
+}
+
+export function getMemberDepartureImpact(
+  orgId: string,
+  userId: string,
+): Promise<MemberDepartureImpact> {
+  return apiJson<MemberDepartureImpact>(
+    `/api/orgs/${encodeURIComponent(orgId)}/members/${encodeURIComponent(userId)}/departure-impact`,
+  );
+}
+
+export function removeMember(orgId: string, userId: string, acknowledge: boolean): Promise<void> {
+  const query = acknowledge ? '?acknowledge=true' : '';
   return apiJson<void>(
-    `/api/orgs/${encodeURIComponent(orgId)}/members/${encodeURIComponent(userId)}`,
+    `/api/orgs/${encodeURIComponent(orgId)}/members/${encodeURIComponent(userId)}${query}`,
     { method: 'DELETE' },
   );
 }

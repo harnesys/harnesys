@@ -86,6 +86,7 @@ export interface OrgMemberUpdateResult {
 export interface OrgMemberRemoveInput {
   userId: string;
   confirm: boolean;
+  acknowledge?: boolean;
 }
 
 export interface OrgAgentOwnerInput {

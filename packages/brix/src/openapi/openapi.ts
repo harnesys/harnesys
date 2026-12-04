@@ -111,7 +111,7 @@ export function pathParamNames(path: string): string[] {
 }
 
 function zodSchemaObject(schema: ZodType): Record<string, unknown> {
-  const json = z.toJSONSchema(schema) as Record<string, unknown>;
+  const json = z.toJSONSchema(schema, { io: 'input' }) as Record<string, unknown>;
   const { $schema: _schema, ...rest } = json;
   return rest;
 }
