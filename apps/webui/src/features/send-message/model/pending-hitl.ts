@@ -33,19 +33,24 @@ export function pendingHitl(events: SessionEvent[]): PendingHitl | null {
       childRunIds.add(ev.workerId);
     }
   }
+  const closedRunIds = new Set<string>();
   for (let i = events.length - 1; i >= 0; i--) {
     const ev = events[i];
     if (!ev) {
       continue;
     }
-    if (CLOSING_EVENT_TYPES.has(ev.type)) {
-      return null;
-    }
-    if (ev.type === 'hitl.answer') {
-      return null;
+    if (CLOSING_EVENT_TYPES.has(ev.type) || ev.type === 'hitl.answer') {
+      if (ev.runId === undefined) {
+        return null;
+      }
+      closedRunIds.add(ev.runId);
+      continue;
     }
     if (ev.type === 'ask') {
       if (ev.runId !== undefined && childRunIds.has(ev.runId)) {
+        continue;
+      }
+      if (ev.runId !== undefined && closedRunIds.has(ev.runId)) {
         continue;
       }
       return ev;
