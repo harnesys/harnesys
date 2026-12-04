@@ -52,10 +52,10 @@ async function validateToolReplacement(
   row: AgentCatalogSummary,
   tools: string[],
 ): Promise<{ error: string } | null> {
-  if (deps.ownDelegatesOnly !== true || row.parentId !== scope.agentId) {
+  if (row.parentId !== scope.agentId) {
     return {
       error:
-        'tools can only be replaced on your own delegates; top-level and org-wide agent updates are owner-only (use the project UI)',
+        'tools can be replaced only on delegates created by you; top-level agents are managed in the project UI',
     };
   }
   if (deps.agents.packInventory === undefined) {
@@ -150,7 +150,7 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
       'sharedSourceIds, sourceLevels {sourceId: read|edit}, secretNames, enabledPlugins, executionProfileId, ' +
       'defaultModeId, hooks (lifecycle handlers, see the hooks schema), config, permissions (replaces the stored op → allow|ask|deny map; always asks ' +
       "the user for approval; passing permissions inside config fails with an error), tools (replacement allowlist of exact names; only for your own delegates, cannot be cleared, and every tool must already belong to the target's enabled packs). " +
-      'Owner-only config escapes (packs/capabilities/graph/modes/tools and their *Json keys) are rejected here; use the project UI. ' +
+      'Owner-only config escapes (packs/capabilities/graph/modes and their *Json keys) are rejected with an error; use the project UI. ' +
       'Agent ownership is not changed here: use org_agent_owner_set with an active person actorId. ' +
       'Unknown targets, plugin agents and ambiguous names fail with an error. ' +
       'agentId accepts an exact id, a unique id prefix (8+ chars), or a name. ' +
@@ -214,7 +214,7 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
           type: 'array',
           items: { type: 'string' },
           description:
-            "Replacement allowlist of exact tool names. Available only when this host limits agents_update to your own delegates; cannot be cleared; every tool must already belong to the target agent's enabled packs.",
+            "Replacement allowlist of exact tool names, available only for delegates created by you (top-level agents are managed in the project UI); cannot be cleared; every tool must already belong to the target agent's enabled packs.",
         },
       },
       required: ['agentId'],

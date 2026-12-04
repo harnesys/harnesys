@@ -88,15 +88,19 @@ function childDetailOf(agent: BackgroundToolStatus, withOutput: boolean): Record
   };
 }
 
+export function knownBackgroundAgentsText(
+  agents: Array<{ spawnId: string; agentId: string; agentName?: string; status: string }>,
+): string {
+  return agents.map((a) => `${a.spawnId} (${a.agentName ?? a.agentId}): ${a.status}`).join(', ');
+}
+
 async function unknownSpawnError(
   control: RunToolControl,
   threadId: string,
   spawnId: string,
 ): Promise<Record<string, unknown>> {
   const known = await control.status(threadId);
-  const list = known
-    .map((a) => `${a.spawnId} (${a.agentName ?? a.agentId}): ${a.status}`)
-    .join(', ');
+  const list = knownBackgroundAgentsText(known);
   return {
     error: list
       ? `no background agent with spawnId "${spawnId}" in this thread; known: ${list}`
@@ -154,7 +158,7 @@ function agentsSendTool(): ToolDefinition {
     group: 'agents',
     sideEffect: 'write',
     description:
-      "Send a steering message to a running background subagent. It is applied at the child's next safe point (before its next model step) — it never interrupts a tool call or model call in progress. Use agents_status first: a done/failed agent cannot receive messages (rerun it via agents_spawn instead).",
+      "Send a steering message to a running background subagent. It is applied at the child's next safe point (before its next model step) — it never interrupts a tool call or model call in progress. Use agents_status first: a done/failed agent cannot receive messages (rerun it via agents_spawn instead); a settled or unknown spawnId replies with the known children and their statuses.",
     input: {
       type: 'object',
       properties: {
@@ -189,7 +193,7 @@ function agentsStopTool(): ToolDefinition {
     group: 'agents',
     sideEffect: 'destructive',
     description:
-      'Stop a running background subagent (a user-level Stop of the parent run aborts its running children too; a stopped child cannot be revived). Returns { ok } — the child aborts at its next engine checkpoint and closes as failed. Use agents_status with its spawnId afterwards to read the tail and write-effects journal, then agents_spawn to rerun the remaining work with a summary brief.',
+      'Stop a running background subagent (a user-level Stop of the parent run aborts its running children too; a stopped child cannot be revived). Returns { ok } — the child aborts at its next engine checkpoint and closes as failed. Use agents_status with its spawnId afterwards to read the tail and write-effects journal, then agents_spawn to rerun the remaining work with a summary brief. A settled or unknown spawnId replies with the known children and their statuses.',
     input: {
       type: 'object',
       properties: {

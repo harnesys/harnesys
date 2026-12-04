@@ -46,6 +46,58 @@ const PATCH_NULLABLE_STRING_FIELDS = [
   'executionProfileId',
   'defaultModeId',
 ] as const;
+const SUPPORTED_INPUT_KEYS = new Set([
+  'agentId',
+  ...PATCH_STRING_FIELDS,
+  'budget',
+  'model',
+  'budgetUsdDaily',
+  ...PATCH_NULLABLE_STRING_FIELDS,
+  ...PATCH_PASSTHROUGH_FIELDS,
+  'permissions',
+  'tools',
+]);
+const OWNER_ONLY_INPUT_KEYS: Record<string, string> = {
+  packs: 'packs',
+  packsJson: 'packs',
+  capabilities: 'packs',
+  capabilitiesJson: 'packs',
+  capabilitiesExplicit: 'packs',
+  graph: 'graph',
+  graphJson: 'graph',
+  modes: 'modes',
+  modesJson: 'modes',
+};
+const JSON_FIELD_ALIASES: Record<string, string> = {
+  toolsJson: 'tools',
+  permissionsJson: 'permissions',
+};
+
+function unsupportedInputKeyError(key: string): string | null {
+  const ownerField = OWNER_ONLY_INPUT_KEYS[key];
+  if (ownerField !== undefined) {
+    return `"${key}" is an owner-only config escape; use the project UI`;
+  }
+  const alias = JSON_FIELD_ALIASES[key];
+  if (alias !== undefined) {
+    return `"${key}" is not a patch field; pass ${alias} directly`;
+  }
+  if (!SUPPORTED_INPUT_KEYS.has(key)) {
+    const supported = [...SUPPORTED_INPUT_KEYS].filter((name) => name !== 'agentId').join(', ');
+    return `unknown field "${key}"; supported fields: ${supported}`;
+  }
+  return null;
+}
+
+function assertSupportedInputKeys(input: AgentsUpdateInput): string | null {
+  for (const key of Object.keys(input)) {
+    const error = unsupportedInputKeyError(key);
+    if (error !== null) {
+      return error;
+    }
+  }
+  return null;
+}
 
 function isBudgetPolicy(value: unknown): value is BudgetPolicy {
   return value === 'ask' || value === 'error';
@@ -185,6 +237,10 @@ function collectBudgetField(
 export function collectPatch(
   input: AgentsUpdateInput,
 ): { patch: AgentCatalogPatch } | { error: string } {
+  const unsupported = assertSupportedInputKeys(input);
+  if (unsupported !== null) {
+    return { error: unsupported };
+  }
   const patch: AgentCatalogPatch = {};
   const strings = collectStringFields(input, patch);
   if (strings !== null) {

@@ -22,7 +22,7 @@ export function resolveAgentTarget(query: string, roster: AgentRosterEntry[]): A
     }
     if (prefixed.length > 1) {
       return {
-        error: `ambiguous spawn target "${query}": matches ${formatAgentTargets(prefixed)}. Available agents: ${formatAgentTargets(roster)}`,
+        error: `ambiguous agent target "${query}": matches ${formatAgentTargets(prefixed)}. Available agents: ${formatAgentTargets(roster)}`,
       };
     }
   }
@@ -32,7 +32,7 @@ export function resolveAgentTarget(query: string, roster: AgentRosterEntry[]): A
   }
   if (named.length > 1) {
     return {
-      error: `ambiguous spawn target "${query}": matches ${formatAgentTargets(named)}. Available agents: ${formatAgentTargets(roster)}`,
+      error: `ambiguous agent target "${query}": matches ${formatAgentTargets(named)}. Available agents: ${formatAgentTargets(roster)}`,
     };
   }
   const folded = roster.filter((e) => e.name.toLowerCase() === query.toLowerCase());
@@ -41,9 +41,9 @@ export function resolveAgentTarget(query: string, roster: AgentRosterEntry[]): A
   }
   if (folded.length > 1) {
     return {
-      error: `ambiguous spawn target "${query}": matches ${formatAgentTargets(folded)}. Available agents: ${formatAgentTargets(roster)}`,
+      error: `ambiguous agent target "${query}": matches ${formatAgentTargets(folded)}. Available agents: ${formatAgentTargets(roster)}`,
     };
   }
   const available = roster.length > 0 ? formatAgentTargets(roster) : '(none)';
-  return { error: `unknown spawn target "${query}". Available agents: ${available}` };
+  return { error: `unknown agent target "${query}". Available agents: ${available}` };
 }

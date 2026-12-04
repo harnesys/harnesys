@@ -1,13 +1,14 @@
 import type { Logger } from '@harnesys/brix';
 import { BACKGROUND_AGENT_ORIGIN, threadEventText } from '@harnesys/studio-shared';
-import type {
-  BackgroundSpawnHandle,
-  BackgroundToolStatus,
-  RunEngine,
-  RunEventStore,
-  RunToolControl,
-  SessionEvent,
-  SpawnEffectsJournal,
+import {
+  type BackgroundSpawnHandle,
+  type BackgroundToolStatus,
+  knownBackgroundAgentsText,
+  type RunEngine,
+  type RunEventStore,
+  type RunToolControl,
+  type SessionEvent,
+  type SpawnEffectsJournal,
 } from 'harnesys';
 import type { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
@@ -184,7 +185,7 @@ export function createOrgRunControl(
     },
     send: async (threadId, spawnId, text) => {
       if (runningHandleOf(engine, threadId, spawnId) === null) {
-        return { ok: false, error: NO_RUNNING_AGENT };
+        return { ok: false, error: noRunningAgentError(engine, threadId, spawnId) };
       }
       const result = await enqueueThreadMessage(transactions, persistence, orgId, {
         threadId,
@@ -198,12 +199,20 @@ export function createOrgRunControl(
     },
     stop: (threadId, spawnId) => {
       if (runningHandleOf(engine, threadId, spawnId) === null) {
-        return Promise.resolve({ ok: false as const, error: NO_RUNNING_AGENT });
+        const error = noRunningAgentError(engine, threadId, spawnId);
+        return Promise.resolve({ ok: false as const, error });
       }
       engine.abort(spawnId);
       return Promise.resolve({ ok: true as const });
     },
   };
+}
+
+function noRunningAgentError(engine: RunEngine, threadId: string, spawnId: string): string {
+  const known = knownBackgroundAgentsText(engine.backgroundListByThread(threadId));
+  return known === ''
+    ? `${NO_RUNNING_AGENT}: "${spawnId}" (no background agents in this thread)`
+    : `${NO_RUNNING_AGENT}: "${spawnId}"; known: ${known}`;
 }
 
 function runningHandleOf(

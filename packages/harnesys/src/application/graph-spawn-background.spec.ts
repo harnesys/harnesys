@@ -203,6 +203,35 @@ function failingChildRunner(): AsyncIterable<Event> {
   };
 }
 
+function failedChildRunnerWithReason(): ChildRunner {
+  return (opts) => ({
+    [Symbol.asyncIterator]() {
+      let yielded = false;
+      return {
+        next: async (): Promise<IteratorResult<Event>> => {
+          if (!yielded) {
+            yielded = true;
+            return {
+              done: false,
+              value: {
+                eventId: 'ev-fail-1',
+                type: 'run.failed',
+                timestamp: Date.now(),
+                sessionId: opts.state.sessionId,
+                runId: opts.runId ?? '',
+                agentId: 'child',
+                sequence: 1,
+                metadata: { code: 'model_error', message: 'provider returned 500 after 3 retries' },
+              },
+            };
+          }
+          return { done: true, value: undefined };
+        },
+      };
+    },
+  });
+}
+
 function needsInputChildRunner(): ChildRunner {
   return (opts) => ({
     [Symbol.asyncIterator]() {
@@ -316,6 +345,25 @@ describe('background spawn calls', () => {
     expect(registry.listByThread('session-bg-fail')[0]?.status).toBe('failed');
     expect(registry.listByThread('session-bg-fail')[0]?.error?.message).toContain('child exploded');
     expect(reports[0]?.error?.message).toContain('child exploded');
+  });
+
+  test('a child ending failed carries the run.failed reason into the settle error', async () => {
+    pingCount = 0;
+    gate = null;
+    releaseChild = null;
+    const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
+    const reports: BackgroundReportInput[] = [];
+    const state = new InMemoryRuntimeState('session-bg-reason');
+    await run(state, parentOf('spawn-bg-reason'), {
+      backgroundSpawns: registry,
+      backgroundReport: (input) => reports.push(input),
+      childRunner: failedChildRunnerWithReason(),
+    });
+    await waitUntil(() => reports.length > 0);
+    expect(registry.listByThread('session-bg-reason')[0]?.status).toBe('failed');
+    expect(registry.listByThread('session-bg-reason')[0]?.error?.code).toBe('model_error');
+    expect(reports[0]?.error?.code).toBe('model_error');
+    expect(reports[0]?.error?.message).toContain('provider returned 500 after 3 retries');
   });
 
   test('a child parked in needs_input journals a terminal run.failed matching the settle error', async () => {

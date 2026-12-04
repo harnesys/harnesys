@@ -503,6 +503,7 @@ export {
 } from './src/domain/tool-output.ts';
 export type { AgentsCapabilityPorts } from './src/packs/agents/index.ts';
 export { agentsCapability } from './src/packs/agents/index.ts';
+export { knownBackgroundAgentsText } from './src/packs/agents/run-control-tools.ts';
 export type { AutomationsCapabilityPorts } from './src/packs/automations/index.ts';
 export { automationsCapability } from './src/packs/automations/index.ts';
 export { filesCapability, shellCapability } from './src/packs/base.ts';

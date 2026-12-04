@@ -98,7 +98,7 @@ describe('agents_update tool', () => {
     const deps = depsWith([summary({ id: 'plugin:x', name: 'Plug', plugin: true })], calls);
     const out = await updateTool(deps).execute({ agentId: 'Plug', role: 'x' }, ctx);
     expect(out).toEqual({
-      error: 'unknown spawn target "Plug". Available agents: (none)',
+      error: 'unknown agent target "Plug". Available agents: (none)',
     });
     expect(calls).toEqual([]);
   });
@@ -201,22 +201,43 @@ describe('agents_update tools replacement', () => {
       parentId: 'caller-1',
     }),
   ];
-  test('rejects tools on org-wide hosts', async () => {
+  test('replaces tools for an own delegate on org-wide hosts', async () => {
     const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
     const update = updateTool(depsWith(delegateRows, calls));
-    const out = (await update.execute({ agentId: 'Helper', tools: ['read_file'] }, ctx)) as {
-      error: string;
-    };
-    expect(out.error).toContain('own delegates');
-    expect(calls).toHaveLength(0);
-  });
-  test('replaces tools for an own delegate when they belong to an enabled pack', async () => {
-    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
-    const update = updateTool(depsWith(delegateRows, calls, { ownDelegatesOnly: true }));
     expect(await update.execute({ agentId: 'Helper', tools: ['Read'] }, ctx)).toEqual({
       agentId: 'delegate-1',
     });
     expect(calls[0]?.patch.tools).toEqual(['read_file']);
+  });
+  test('rejects tools on a top-level target in org-wide hosts', async () => {
+    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
+    const rows: AgentCatalogSummary[] = [summary({ id: 'top-1', name: 'Planner', parentId: null })];
+    const update = updateTool(depsWith(rows, calls));
+    const out = (await update.execute({ agentId: 'Planner', tools: ['read_file'] }, ctx)) as {
+      error: string;
+    };
+    expect(out.error).toContain('only on delegates created by you');
+    expect(calls).toHaveLength(0);
+  });
+  test('rejects owner-only and unknown input keys instead of a silent no-op', async () => {
+    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
+    const update = updateTool(depsWith([summary({})], calls));
+    const packs = (await update.execute(
+      { agentId: 'LeadIntake', packs: { files: true } },
+      ctx,
+    )) as {
+      error: string;
+    };
+    expect(packs.error).toContain('owner-only config escape');
+    const graph = (await update.execute({ agentId: 'LeadIntake', graph: { nodes: {} } }, ctx)) as {
+      error: string;
+    };
+    expect(graph.error).toContain('owner-only config escape');
+    const typo = (await update.execute({ agentId: 'LeadIntake', tols: ['read_file'] }, ctx)) as {
+      error: string;
+    };
+    expect(typo.error).toContain('unknown field "tols"');
+    expect(calls).toHaveLength(0);
   });
   test('rejects tools outside the target existing packs and cannot clear with null', async () => {
     const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];

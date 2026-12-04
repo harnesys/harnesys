@@ -191,6 +191,20 @@ export async function uniqueAgentName(
   return `${base} ${n}`;
 }
 
+export async function assertUniqueAgentName(
+  agents: AgentRegistryPort,
+  orgId: string,
+  name: string,
+  excludeId?: string,
+): Promise<void> {
+  const taken = (await agents.list(orgId)).find(
+    (row) => row.id !== excludeId && row.name.toLowerCase() === name.toLowerCase(),
+  );
+  if (taken !== undefined) {
+    throw new Error(`agent name taken in org: ${name} (existing: ${taken.name})`);
+  }
+}
+
 export function assertNonEmptyName(name: string | undefined): string {
   const trimmed = name?.trim();
   if (!trimmed) {

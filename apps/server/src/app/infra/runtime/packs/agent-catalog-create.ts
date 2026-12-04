@@ -6,6 +6,7 @@ import {
   type PermissionMap,
   packsShapeError,
 } from 'harnesys';
+import { assertUniqueAgentName } from '../../../application/agents/agent.helpers.ts';
 import {
   graphNeedsModelSeed,
   withSeededGraphModels,
@@ -41,9 +42,7 @@ async function createAgentFromCatalog(
   if (!name) {
     throw new Error('agent name cannot be empty');
   }
-  if (await deps.agents.findByName(deps.orgId, name)) {
-    throw new Error(`agent name taken in org: ${name}`);
-  }
+  await assertUniqueAgentName(deps.agents, deps.orgId, name);
   const creator = await deps.agents.findById(deps.orgId, scope.agentId);
   const config = await buildCatalogConfig(deps, input);
   const now = new Date().toISOString();

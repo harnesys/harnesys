@@ -15,7 +15,10 @@ import type {
 } from 'harnesys';
 import { primaryModelRefOfGraph } from 'harnesys';
 import { syncAgentActor } from '../../../application/actors/agent-actor-sync.ts';
-import { validateExecutionProfileId } from '../../../application/agents/agent.helpers.ts';
+import {
+  assertUniqueAgentName,
+  validateExecutionProfileId,
+} from '../../../application/agents/agent.helpers.ts';
 import { agentGraphOfConfig } from '../../../application/agents/agent-graph.ts';
 import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
@@ -258,10 +261,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     if (!name) {
       throw new Error('agent name cannot be empty');
     }
-    const existing = await this.deps.agents.findByName(this.deps.orgId, name);
-    if (existing && existing.id !== agent.id) {
-      throw new Error('agent name taken in org');
-    }
+    await assertUniqueAgentName(this.deps.agents, this.deps.orgId, name, agent.id);
     next.name = name;
   }
 

@@ -861,6 +861,7 @@ async function runOneChild(input: {
   };
   let blocked: DeniedToolEntry[] = [];
   let remoteOutput: { output: unknown } | undefined;
+  let childFailure: { code: string; message: string } | undefined;
   const readBlocked = async (): Promise<void> => {
     try {
       const snap = await childState.load();
@@ -933,6 +934,15 @@ async function runOneChild(input: {
       if (ev.type === WORK_RESULT_EVENT) {
         const meta = ev.metadata as Record<string, unknown> | undefined;
         remoteOutput = { output: meta?.output ?? null };
+      }
+      if (ev.type === EVENT_TYPES.RUN_FAILED) {
+        const meta = ev.metadata as Record<string, unknown> | undefined;
+        const message =
+          typeof meta?.message === 'string' && meta.message ? meta.message : undefined;
+        const code = typeof meta?.code === 'string' && meta.code ? meta.code : undefined;
+        if (message !== undefined || code !== undefined) {
+          childFailure = { code: code ?? 'failed', message: message ?? 'run failed' };
+        }
       }
       effects.add(ev);
       parent.childJournal?.(target.spawnId, ev);
@@ -1084,10 +1094,13 @@ async function runOneChild(input: {
     spawnId: target.spawnId,
     ...quotaProp(target),
     output: null,
-    error: {
-      code: status,
-      message: `spawn child ended with status ${status}`,
-    },
+    error:
+      childFailure === undefined
+        ? {
+            code: status,
+            message: `spawn child ended with status ${status} (no failure detail was recorded)`,
+          }
+        : childFailure,
     ...blockedProp(),
     ...effectsProp(),
     ...capsProp(),
