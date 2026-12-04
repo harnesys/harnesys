@@ -79,7 +79,7 @@ describe('toAgentDefinition memoryPolicy', () => {
     });
     expect(def.memoryPolicy).toEqual({
       read: true,
-      consolidate: true,
+      consolidate: false,
       reflect: false,
       enforce: true,
       promote: false,

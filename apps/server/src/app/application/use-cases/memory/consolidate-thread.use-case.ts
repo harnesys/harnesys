@@ -89,7 +89,7 @@ export class ConsolidateThreadUseCase {
       return;
     }
     const policy = parseMemoryPolicy(agent.config.memoryPolicyJson);
-    if (policy?.consolidate === false) {
+    if (policy?.consolidate !== true) {
       return;
     }
     const prepared = await this.pendingOf(orgId, agent, threadId);

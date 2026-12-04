@@ -110,7 +110,7 @@ export function MemoryConsolidationSection({ policy, patch }: PolicySectionProps
         id="agent-memory-consolidate"
         label="Consolidate facts after runs"
         description="Extracts and reconciles facts after each run. Off = keep memories as written."
-        checked={policyBool(policy, 'consolidate', true)}
+        checked={policyBool(policy, 'consolidate', DEFAULT_MEMORY_POLICY.consolidate)}
         onCheckedChange={(next) => patch({ consolidate: next })}
       />
       <Field>

@@ -28,7 +28,7 @@ export const DEFAULT_PROMOTE_CONFIDENCE = 0.5;
 
 export const DEFAULT_MEMORY_POLICY = {
   read: true,
-  consolidate: true,
+  consolidate: false,
   reflect: false,
   enforce: false,
   promote: false,

@@ -323,7 +323,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       if (!packsFromConfig(agent.config)['semantic-memory']) {
         return false;
       }
-      return parseMemoryPolicy(agent.config.memoryPolicyJson)?.consolidate !== false;
+      return parseMemoryPolicy(agent.config.memoryPolicyJson)?.consolidate === true;
     });
   }
 }
