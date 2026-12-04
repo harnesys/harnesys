@@ -1,5 +1,6 @@
 import type { ActorPublic, ActorRef, ActorUnitRef } from '@harnesys/contracts';
 import { MessageCircleIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
@@ -19,12 +20,14 @@ export function ActorCardSheet({
   open,
   onClose,
   onMessage,
+  extra,
 }: {
   actor: ActorPublic | null;
   actors: readonly ActorPublic[];
   open: boolean;
   onClose: () => void;
   onMessage?: (actor: ActorPublic) => void;
+  extra?: ReactNode;
 }) {
   return (
     <Sheet
@@ -40,7 +43,9 @@ export function ActorCardSheet({
         className="flex flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
         data-testid="actor-card-sheet"
       >
-        {actor ? <ActorCard actor={actor} actors={actors} onMessage={onMessage} /> : null}
+        {actor ? (
+          <ActorCard actor={actor} actors={actors} onMessage={onMessage} extra={extra} />
+        ) : null}
       </SheetContent>
     </Sheet>
   );
@@ -50,10 +55,12 @@ function ActorCard({
   actor,
   actors,
   onMessage,
+  extra,
 }: {
   actor: ActorPublic;
   actors: readonly ActorPublic[];
   onMessage?: (actor: ActorPublic) => void;
+  extra?: ReactNode;
 }) {
   const messageDisabledReason = actorMessageDisabledReason(actor);
   const ownedAgents =
@@ -93,6 +100,7 @@ function ActorCard({
         </div>
       </SheetHeader>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
+        {extra}
         <UnitsSection units={actor.units} primary={actorPrimaryUnit(actor)} />
         {actor.kind === 'agent' ? <OwnerSection owner={actor.owner} /> : null}
         <AssignmentsSection count={actor.openAssignments} />

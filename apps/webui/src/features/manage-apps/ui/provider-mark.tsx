@@ -1,7 +1,7 @@
 import { cn } from '@/shared/lib/utils';
 
-const MARK_BOX = { sm: 'size-8 p-1', md: 'size-10 p-1.5', lg: 'size-12 p-2' } as const;
-const MARK_ICON = { sm: 'size-4.5', md: 'size-5.5', lg: 'size-7' } as const;
+const MARK_BOX = { sm: 'size-8 p-1', md: 'size-9 p-1.5', lg: 'size-12 p-2' } as const;
+const MARK_ICON = { sm: 'size-4.5', md: 'size-5', lg: 'size-7' } as const;
 
 export function ProviderMark({
   label,

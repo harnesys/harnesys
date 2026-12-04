@@ -2,7 +2,6 @@ import type { ExecutionProfileIsolation, ExecutionProfileListItem } from '@harne
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
-  deleteExecutionProfile,
   executionProfilesQueryKey,
   fleetNodesQuery,
   setDefaultExecutionProfile,
@@ -10,14 +9,12 @@ import {
   updateExecutionProfile,
 } from '@/shared/api';
 import { cn } from '@/shared/lib/utils';
-import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import {
-  DangerZone,
   SettingsEmpty,
   SettingsField,
   SettingsSave,
@@ -30,11 +27,9 @@ import { PlacementQueueSection } from './placement-queue-section';
 export function ProfileDetail({
   orgId,
   profile,
-  onDeleted,
 }: {
   orgId: string;
   profile: ExecutionProfileListItem;
-  onDeleted: () => void;
 }) {
   const queryClient = useQueryClient();
   const { data: nodes = [] } = useQuery(fleetNodesQuery);
@@ -100,31 +95,6 @@ export function ProfileDetail({
     } finally {
       setBusy(false);
     }
-  };
-
-  const onDelete = () => {
-    void alert
-      .confirm({
-        title: `Delete ${profile.name}?`,
-        description: 'Runs that target this profile will fall back to the default.',
-        confirmText: 'Delete',
-        variant: 'destructive',
-      })
-      .then(async (ok) => {
-        if (!ok) {
-          return;
-        }
-        setBusy(true);
-        try {
-          await deleteExecutionProfile(orgId, profile.id);
-          await refresh();
-          onDeleted();
-        } catch (err) {
-          toast.add({ title: err instanceof Error ? err.message : 'Could not delete profile' });
-        } finally {
-          setBusy(false);
-        }
-      });
   };
 
   return (
@@ -262,15 +232,15 @@ export function ProfileDetail({
 
       <PlacementQueueSection orgId={orgId} profileId={profile.id} profileName={profile.name} />
 
-      <DangerZone
-        title={profile.isDefault ? 'Default profile' : 'Delete profile'}
-        description={
-          profile.isDefault
-            ? 'This is the default profile; runs without an explicit profile use it.'
-            : 'Runs that target this profile will fall back to the default.'
-        }
-        testId={`profile-danger-${profile.id}`}
-      >
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-sm">Default profile</p>
+          <p className="text-muted-foreground text-xs">
+            {profile.isDefault
+              ? 'Runs without an explicit profile use this one.'
+              : 'Runs without an explicit profile use the current default.'}
+          </p>
+        </div>
         {!profile.isDefault ? (
           <Button
             type="button"
@@ -283,19 +253,7 @@ export function ProfileDetail({
             Set default
           </Button>
         ) : null}
-        {!profile.system ? (
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={busy}
-            onClick={onDelete}
-            data-testid={`fleet-profile-delete-${profile.id}`}
-          >
-            Delete
-          </Button>
-        ) : null}
-      </DangerZone>
+      </section>
     </div>
   );
 }

@@ -45,6 +45,11 @@ const OrgStructurePane = lazy(() =>
     default: module.OrgStructurePane,
   })),
 );
+const EscalationPoliciesPage = lazy(() =>
+  import('@/features/manage-structure').then((module) => ({
+    default: module.EscalationPoliciesPage,
+  })),
+);
 const OrgPeoplePane = lazy(() =>
   import('@/features/manage-members').then((module) => ({ default: module.OrgPeoplePane })),
 );
@@ -174,16 +179,16 @@ export function SettingsPage() {
       </aside>
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-6 md:px-8">
-          <h1 className="truncate font-medium text-sm">{meta?.label ?? active}</h1>
+          <h1 className="shrink-0 font-medium text-sm">{meta?.label ?? active}</h1>
           {meta?.description ? (
-            <p className="hidden truncate text-muted-foreground text-xs md:block">
+            <p className="hidden min-w-0 truncate text-muted-foreground text-xs md:block">
               {meta.description}
             </p>
           ) : null}
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div
-            className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-6 py-8"
+            className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-8"
             data-testid={`settings-pane-${active}`}
           >
             <Suspense fallback={<Spinner className="mx-auto my-12 size-5" />}>
@@ -212,6 +217,8 @@ function SettingsPane({ category, orgId }: { category: WindowSettingsCategory; o
       return <OrgGeneralPane key={orgId} orgId={orgId} />;
     case 'structure':
       return <OrgStructurePane key={orgId} orgId={orgId} />;
+    case 'escalations':
+      return <EscalationPoliciesPage key={orgId} orgId={orgId} />;
     case 'members':
       return <OrgPeoplePane key={orgId} orgId={orgId} />;
     case 'hosts':

@@ -1,15 +1,13 @@
 import type { DiscoveredModelView, ProviderExportBundle } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react';
+import { PlusIcon, UploadIcon } from 'lucide-react';
 import type { ChangeEvent } from 'react';
-import { useEffect, useRef, useState } from 'react';
-import { initialsFromLabel } from '@/features/manage-agent';
+import { useRef, useState } from 'react';
 import { catalogQuery } from '@/shared/api';
 import { alert, dialog } from '@/shared/services/overlay';
-import { Avatar, AvatarFallback } from '@/shared/ui/avatar';
 import { Button } from '@/shared/ui/button';
-import { DangerZone, SettingsEmpty } from '@/shared/ui/settings-kit';
-import { Switch } from '@/shared/ui/switch';
+import { EntityAddCard, EntityCardGrid } from '@/shared/ui/entity-card';
+import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { toast } from '@/shared/ui/toast';
 import {
   useAttachProviderModel,
@@ -23,14 +21,19 @@ import {
   useUpdateProvider,
   useUpdateProviderModel,
 } from '../model/use-providers';
+import { ProviderCard } from './provider-card';
+import { ProviderDetailSheet } from './provider-detail-sheet';
+import { driverDefaultUrl, providerMatchesQuery } from './provider-display';
 import { ProviderForm } from './provider-form';
-import { ProviderModelsSection } from './provider-models-section';
-import { ProviderSettingsFields } from './provider-settings-fields';
+import { type ProviderFilter, ProvidersToolbar } from './providers-toolbar';
+
 export function ModelsPane({ orgId }: { orgId: string }) {
   const catalog = useQuery(catalogQuery).data;
   const providersQuery = useProviders(orgId);
   const providers = providersQuery.data ?? [];
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<ProviderFilter>('all');
   const [foundByProvider, setFoundByProvider] = useState<Record<string, DiscoveredModelView[]>>({});
   const create = useCreateProvider(orgId);
   const update = useUpdateProvider(orgId);
@@ -42,17 +45,46 @@ export function ModelsPane({ orgId }: { orgId: string }) {
   const exportProviders = useExportProviders(orgId);
   const importProviders = useImportProviders(orgId);
   const importFileRef = useRef<HTMLInputElement>(null);
-  const selected = providers.find((item) => item.id === selectedProviderId) ?? null;
-  const found = selected ? (foundByProvider[selected.id] ?? null) : null;
-  useEffect(() => {
-    if (!orgId || providers.length === 0) {
-      return;
+  const selected = selectedProviderId
+    ? (providers.find((item) => item.id === selectedProviderId) ?? null)
+    : null;
+  const enabledCount = providers.filter((item) => item.enabled).length;
+  const counts: Record<ProviderFilter, number> = {
+    all: providers.length,
+    enabled: enabledCount,
+    disabled: providers.length - enabledCount,
+  };
+  const needle = search.trim().toLowerCase();
+  const visible = providers.filter((item) => {
+    if (filter === 'enabled' && !item.enabled) {
+      return false;
     }
-    if (selectedProviderId && providers.some((item) => item.id === selectedProviderId)) {
-      return;
+    if (filter === 'disabled' && item.enabled) {
+      return false;
     }
-    setSelectedProviderId(providers[0].id);
-  }, [orgId, selectedProviderId, providers]);
+    if (!needle) {
+      return true;
+    }
+    return providerMatchesQuery(item, needle, driverDefaultUrl(item.driver, catalog));
+  });
+
+  function openCreateProvider() {
+    void dialog
+      .open(ProviderForm, {
+        title: 'Add provider',
+        description: 'Pick the driver and the API, Coding Plan, or region host.',
+        className: 'sm:max-w-sm',
+      })
+      .then((draft) => {
+        if (!draft) {
+          return;
+        }
+        void create.mutateAsync(draft).then((provider) => {
+          setSelectedProviderId(provider.id);
+        });
+      });
+  }
+
   async function handleExport() {
     try {
       const bundle = await exportProviders.mutateAsync();
@@ -74,6 +106,7 @@ export function ModelsPane({ orgId }: { orgId: string }) {
       });
     }
   }
+
   async function handleImportFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -94,6 +127,7 @@ export function ModelsPane({ orgId }: { orgId: string }) {
       });
     }
   }
+
   function handleDeleteProvider(id: string, name: string) {
     void alert
       .confirm({
@@ -112,185 +146,129 @@ export function ModelsPane({ orgId }: { orgId: string }) {
             delete next[id];
             return next;
           });
-          setSelectedProviderId(providers.find((item) => item.id !== id)?.id ?? null);
+          setSelectedProviderId((current) => (current === id ? null : current));
         });
       });
   }
+
   return (
-    <div
-      className="grid min-w-0 gap-6 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-x-10"
-      data-testid="models-pane"
-    >
-      <div className="flex h-8 items-center gap-1 px-1 md:col-start-1 md:row-start-1">
-        <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-[0.08em]">
-          Providers
-        </p>
-        <div className="ml-auto flex items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="text-muted-foreground"
-            aria-label="Export providers"
-            data-testid="providers-export"
-            disabled={exportProviders.isPending || providers.length === 0}
-            onClick={() => void handleExport()}
-          >
-            <DownloadIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="text-muted-foreground"
-            aria-label="Import providers"
-            data-testid="providers-import"
-            disabled={importProviders.isPending}
-            onClick={() => importFileRef.current?.click()}
-          >
-            <UploadIcon />
-          </Button>
-          <input
-            ref={importFileRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            data-testid="providers-import-file"
-            onChange={(event) => void handleImportFile(event)}
-          />
-        </div>
-      </div>
-
-      <aside className="w-full min-w-0 md:col-start-1 md:row-start-2">
-        <div className="flex flex-col gap-0.5">
-          {providers.map((item) => {
-            const active = item.id === selected?.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                data-testid={`provider-${item.name}`}
-                className={
-                  active
-                    ? 'flex h-11 items-center gap-2 rounded-md bg-muted px-2 text-left'
-                    : 'flex h-11 items-center gap-2 rounded-md px-2 text-left hover:bg-muted/60'
-                }
-                onClick={() => setSelectedProviderId(item.id)}
-              >
-                <Avatar size="sm" className="-mt-1.5 shrink-0 after:hidden">
-                  <AvatarFallback className="bg-[color-mix(in_oklab,var(--live)_12%,transparent)] text-[9px]">
-                    {initialsFromLabel(item.name)}
-                  </AvatarFallback>
-                </Avatar>
-                <span className="flex min-w-0 flex-col">
-                  <span
-                    className={
-                      item.enabled ? 'truncate text-sm' : 'truncate text-muted-foreground text-sm'
-                    }
-                  >
-                    {item.name}
-                  </span>
-                  <span className="truncate font-mono text-[10px] text-muted-foreground">
-                    {item.enabled ? `${item.models.length} models` : 'off'}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <Button
-          variant="ghost"
-          className="mt-2 w-full justify-start rounded-lg border border-dashed text-muted-foreground"
-          onClick={() => {
-            void dialog
-              .open(ProviderForm, {
-                title: 'Add provider',
-                description: 'Pick the driver and the API, Coding Plan, or region host.',
-                className: 'sm:max-w-sm',
-              })
-              .then((draft) => {
-                if (!draft) {
-                  return;
-                }
-                void create.mutateAsync(draft).then((provider) => {
-                  setSelectedProviderId(provider.id);
-                });
-              });
-          }}
-        >
-          <PlusIcon />
-          Add provider
-        </Button>
-      </aside>
-
-      {selected ? (
-        <>
-          <div className="flex h-8 min-w-0 items-center gap-3 md:col-start-2 md:row-start-1">
-            <h2 className="truncate font-medium text-sm">{selected.name}</h2>
-            <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-wide">
-              {selected.driver}
-            </span>
-            <span className="ml-auto inline-flex items-center gap-2 text-sm">
-              <Switch
+    <div className="flex w-full flex-col gap-6" data-testid="models-pane">
+      <div className="flex flex-col gap-6">
+        <ProvidersToolbar
+          search={search}
+          onSearchChange={setSearch}
+          filter={filter}
+          onFilterChange={setFilter}
+          counts={counts}
+          exporting={exportProviders.isPending}
+          exportDisabled={providers.length === 0}
+          onExport={() => void handleExport()}
+          actions={
+            <>
+              <Button
+                variant="outline"
                 size="sm"
-                checked={selected.enabled}
-                onCheckedChange={(enabled) =>
-                  update.mutate({ id: selected.id, enabled: Boolean(enabled) })
+                data-testid="providers-import"
+                disabled={importProviders.isPending}
+                onClick={() => importFileRef.current?.click()}
+              >
+                <UploadIcon />
+                Import
+              </Button>
+              <input
+                ref={importFileRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                data-testid="providers-import-file"
+                onChange={(event) => void handleImportFile(event)}
+              />
+              <Button size="sm" onClick={openCreateProvider}>
+                <PlusIcon />
+                Add provider
+              </Button>
+            </>
+          }
+        />
+
+        {providersQuery.isError ? (
+          <SettingsErrorBanner
+            message={
+              providersQuery.error instanceof Error
+                ? providersQuery.error.message
+                : 'Could not load providers'
+            }
+            onRetry={() => void providersQuery.refetch()}
+            testId="providers-error"
+          />
+        ) : null}
+        {providersQuery.isPending ? <RowListSkeleton rows={3} testId="providers-loading" /> : null}
+
+        {providersQuery.isSuccess ? (
+          <>
+            {providers.length > 0 && visible.length === 0 ? (
+              <SettingsEmpty
+                title="No providers match"
+                description="Try a different name, driver, URL, or status filter."
+                action={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearch('');
+                      setFilter('all');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
                 }
               />
-              Enabled
-            </span>
-          </div>
+            ) : null}
+            <EntityCardGrid>
+              {visible.map((provider) => (
+                <ProviderCard
+                  key={provider.id}
+                  provider={provider}
+                  defaultUrl={driverDefaultUrl(provider.driver, catalog)}
+                  onOpen={() => setSelectedProviderId(provider.id)}
+                />
+              ))}
+              <EntityAddCard
+                title="Add provider"
+                description="Connect an LLM or embedding endpoint"
+                onClick={openCreateProvider}
+              />
+            </EntityCardGrid>
+          </>
+        ) : null}
+      </div>
 
-          <div className="min-w-0 md:col-start-2 md:row-start-2">
-            <ProviderSettingsFields
-              selected={selected}
-              catalog={catalog}
-              onUpdate={(patch) => update.mutate(patch)}
-            />
-            <ProviderModelsSection
-              orgId={orgId}
-              selected={selected}
-              found={found}
-              discovering={discover.isPending}
-              onDiscover={() => {
-                void discover.mutateAsync(selected.id).then((result) => {
-                  setFoundByProvider((current) => ({
-                    ...current,
-                    [selected.id]: result.found,
-                  }));
-                });
-              }}
-              onAttach={(input) => attach.mutate(input)}
-              onPatchModel={(input) => patchModel.mutate(input)}
-              onDetach={(input) => detach.mutate(input)}
-            />
-            <section className="mt-8 flex flex-col gap-2" data-testid="provider-danger">
-              <h2 className="font-medium text-destructive text-sm">Danger</h2>
-              <DangerZone
-                title="Delete provider"
-                description="Stored models on this provider leave the list."
-              >
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={remove.isPending}
-                  onClick={() => handleDeleteProvider(selected.id, selected.name)}
-                  data-testid="provider-delete"
-                >
-                  Delete
-                </Button>
-              </DangerZone>
-            </section>
-          </div>
-        </>
-      ) : (
-        providers.length === 0 && (
-          <SettingsEmpty
-            title="No providers"
-            description="Add a provider to list the models this organization can run."
-            className="md:col-start-2 md:row-start-2"
-          />
-        )
-      )}
+      <ProviderDetailSheet
+        provider={selected}
+        orgId={orgId}
+        catalog={catalog}
+        found={selected ? (foundByProvider[selected.id] ?? null) : null}
+        discovering={discover.isPending}
+        deleting={remove.isPending}
+        onClose={() => setSelectedProviderId(null)}
+        onUpdate={(patch) => update.mutate(patch)}
+        onDiscover={() => {
+          if (!selected) {
+            return;
+          }
+          void discover.mutateAsync(selected.id).then((result) => {
+            setFoundByProvider((current) => ({ ...current, [selected.id]: result.found }));
+          });
+        }}
+        onAttach={(input) => attach.mutate(input)}
+        onPatchModel={(input) => patchModel.mutate(input)}
+        onDetach={(input) => detach.mutate(input)}
+        onDelete={() => {
+          if (selected) {
+            handleDeleteProvider(selected.id, selected.name);
+          }
+        }}
+      />
     </div>
   );
 }

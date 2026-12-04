@@ -1,94 +1,78 @@
 import type { VaultEntry, VaultEntryKind } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2Icon } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { PlusIcon } from 'lucide-react';
+import { useState } from 'react';
 import { deleteVaultEntry, putVaultEntry, vaultQuery, vaultQueryKeyFor } from '@/shared/api/vault';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import { Row, RowList } from '@/shared/ui/capability-rows';
-import { Input } from '@/shared/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/shared/ui/select';
-import {
-  RowListSkeleton,
-  SettingsEmpty,
-  SettingsField,
-  SettingsSave,
-  SettingsSection,
-} from '@/shared/ui/settings-kit';
-import { Textarea } from '@/shared/ui/textarea';
+import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import { SettingsPanel, SettingsSearch, SettingsToolbar } from '@/shared/ui/settings-page';
 import { toast } from '@/shared/ui/toast';
+import { VaultEntryFormSheet } from './vault-entry-form-sheet';
+import {
+  type VaultEntryInput,
+  vaultEntryKey,
+  vaultKindLabel,
+  vaultReference,
+} from './vault-entry-model';
+import { VaultEntrySheet } from './vault-entry-sheet';
+import { VaultEmptyRow, VaultList } from './vault-list';
 
-const KIND_ITEMS = [
-  { value: 'secret', label: 'Secret' },
-  { value: 'variable', label: 'Variable' },
-] as const;
+interface VaultValueUpdate {
+  entry: VaultEntry;
+  value: string;
+}
 
 export function VaultPane({ orgId }: { orgId: string }) {
   const queryClient = useQueryClient();
   const vault = useQuery(vaultQuery(orgId));
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<VaultEntryKind>('secret');
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [formKind, setFormKind] = useState<VaultEntryKind>('secret');
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const secrets = useMemo(
-    () => (vault.data?.items ?? []).filter((item) => item.kind === 'secret'),
-    [vault.data?.items],
-  );
-  const variables = useMemo(
-    () => (vault.data?.items ?? []).filter((item) => item.kind === 'variable'),
-    [vault.data?.items],
-  );
+  const items = vault.data?.items ?? [];
+  const normalizedSearch = search.trim().toLowerCase();
+  const searching = normalizedSearch.length > 0;
+  const secrets = items.filter((entry) => entry.kind === 'secret');
+  const variables = items.filter((entry) => entry.kind === 'variable');
+  const visibleSecrets = secrets.filter((entry) => matchesQuery(entry, normalizedSearch));
+  const visibleVariables = variables.filter((entry) => matchesQuery(entry, normalizedSearch));
+  const noMatches =
+    searching && items.length > 0 && visibleSecrets.length === 0 && visibleVariables.length === 0;
+  const showSecrets = items.length === 0 || visibleSecrets.length > 0 || !searching;
+  const showVariables = items.length === 0 || visibleVariables.length > 0 || !searching;
+  const selectedEntry = selectedKey
+    ? (items.find((entry) => vaultEntryKey(entry) === selectedKey) ?? null)
+    : null;
 
-  const toggle = (entry: VaultEntry) => {
-    const id = `${entry.kind}:${entry.name}`;
-    setExpandedId((current) => (current === id ? null : id));
-  };
-
-  const saveMutation = useMutation({
-    mutationFn: () =>
-      putVaultEntry(orgId, name.trim(), {
-        kind,
-        value,
-      }),
-    onSuccess: async () => {
-      setName('');
-      setValue('');
-      setError(null);
+  const createMutation = useMutation({
+    mutationFn: (input: VaultEntryInput) =>
+      putVaultEntry(orgId, input.name, { kind: input.kind, value: input.value }),
+    onSuccess: async (_result, input) => {
       await queryClient.invalidateQueries({ queryKey: vaultQueryKeyFor(orgId) });
+      setFormError(null);
+      setFormOpen(false);
+      setSearch('');
       toast.add({
-        title: `${kind === 'secret' ? 'Secret' : 'Variable'} saved`,
-        description: name.trim(),
+        title: `${vaultKindLabel(input.kind)} saved`,
+        description: input.name,
       });
     },
     onError: (err: Error) => {
-      setError(err.message || 'Failed to save vault entry');
+      setFormError(err.message || 'Failed to save vault entry');
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (entryName: string) => deleteVaultEntry(orgId, entryName),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: vaultQueryKeyFor(orgId) });
-    },
-  });
-
-  const update = useMutation({
-    mutationFn: (input: { entry: VaultEntry; value: string }) =>
+  const updateMutation = useMutation({
+    mutationFn: (input: VaultValueUpdate) =>
       putVaultEntry(orgId, input.entry.name, { kind: input.entry.kind, value: input.value }),
     onSuccess: async (_result, input) => {
       await queryClient.invalidateQueries({ queryKey: vaultQueryKeyFor(orgId) });
-      setExpandedId(null);
+      setSelectedKey(null);
       toast.add({
-        title: `${input.entry.kind === 'secret' ? 'Secret' : 'Variable'} updated`,
+        title: `${vaultKindLabel(input.entry.kind)} updated`,
         description: input.entry.name,
       });
     },
@@ -97,7 +81,30 @@ export function VaultPane({ orgId }: { orgId: string }) {
     },
   });
 
-  function onDelete(entry: VaultEntry) {
+  const deleteMutation = useMutation({
+    mutationFn: (entryName: string) => deleteVaultEntry(orgId, entryName),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: vaultQueryKeyFor(orgId) });
+      setSelectedKey(null);
+    },
+    onError: (err: Error) => {
+      toast.add({ title: err.message || 'Failed to delete vault entry' });
+    },
+  });
+
+  const openNewEntry = (kind: VaultEntryKind) => {
+    setSelectedKey(null);
+    setFormError(null);
+    setFormKind(kind);
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    setFormError(null);
+  };
+
+  const onDelete = (entry: VaultEntry) => {
     void alert
       .confirm({
         title: `Delete ${entry.kind} “${entry.name}”?`,
@@ -113,247 +120,137 @@ export function VaultPane({ orgId }: { orgId: string }) {
           deleteMutation.mutate(entry.name);
         }
       });
-  }
-
-  const canSave = name.trim().length > 0 && value.length > 0;
+  };
 
   return (
-    <div className="flex w-full flex-col gap-8" data-testid="vault-pane">
-      <SettingsSection
-        label="Add entry"
-        description={
-          <>
-            Secrets stay encrypted and are never shown after save. Variables are encrypted at rest
-            and shown in this list. Reference them as <code className="font-mono">secret:NAME</code>{' '}
-            or <code className="font-mono">var:NAME</code> from MCP and integrations.
-          </>
-        }
-        actions={
-          <SettingsSave
-            dirty={canSave}
-            pending={saveMutation.isPending}
-            saveLabel="Save entry"
-            onSave={() => {
-              setError(null);
-              saveMutation.mutate();
-            }}
-            onDiscard={() => {
-              setName('');
-              setValue('');
-              setError(null);
-            }}
-            testId="vault-save"
-          />
-        }
-        testId="vault-add"
-      >
-        <SettingsField label="Name" htmlFor="vault-name">
-          <Input
-            id="vault-name"
-            value={name}
-            placeholder="OPENAI_API_KEY"
-            autoComplete="off"
-            className="font-mono"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </SettingsField>
-        <SettingsField label="Kind" htmlFor="vault-kind">
-          <Select
-            items={[...KIND_ITEMS]}
-            value={kind}
-            onValueChange={(next) => {
-              if (next === 'secret' || next === 'variable') {
-                setKind(next);
-              }
-            }}
-          >
-            <SelectTrigger id="vault-kind" className="w-full" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {KIND_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </SettingsField>
-        <SettingsField label="Value" htmlFor="vault-value" error={error}>
-          <Textarea
-            id="vault-value"
-            value={value}
-            autoComplete="off"
-            spellCheck={false}
-            className="max-h-40 min-h-20 font-mono"
-            placeholder={kind === 'secret' ? 'Paste the secret value' : 'https://example.com'}
-            onChange={(event) => setValue(event.target.value)}
-          />
-        </SettingsField>
-      </SettingsSection>
-
-      <VaultSection
-        title="Secrets"
-        items={secrets}
-        loading={vault.isPending}
-        expandedId={expandedId}
-        onToggle={toggle}
-        onUpdate={(entry, value) => update.mutate({ entry, value })}
-        updateBusy={update.isPending}
+    <div className="flex w-full flex-col gap-6" data-testid="vault-pane">
+      <SettingsToolbar>
+        <SettingsSearch
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search name or reference"
+          ariaLabel="Search secrets"
+          className="sm:w-72"
+        />
+      </SettingsToolbar>
+      {vault.isError ? (
+        <SettingsErrorBanner
+          message={
+            vault.error instanceof Error
+              ? vault.error.message
+              : 'Could not load secrets and variables'
+          }
+          onRetry={() => void vault.refetch()}
+          testId="vault-error"
+        />
+      ) : null}
+      {vault.isPending ? <RowListSkeleton rows={4} testId="vault-loading" /> : null}
+      {noMatches ? (
+        <SettingsEmpty
+          title="No entries match"
+          description="Try a different name or reference."
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={() => setSearch('')}>
+              Clear search
+            </Button>
+          }
+          testId="vault-no-matches"
+        />
+      ) : null}
+      {!vault.isPending && !vault.isError && !noMatches && showSecrets ? (
+        <SettingsPanel
+          title="Secrets"
+          count={searching ? visibleSecrets.length : secrets.length}
+          description={
+            <>
+              Referenced as <code className="font-mono text-foreground/80">secret:NAME</code> from
+              providers and integrations.
+            </>
+          }
+          actions={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => openNewEntry('secret')}
+              data-testid="vault-add"
+            >
+              <PlusIcon />
+              Add secret
+            </Button>
+          }
+          testId="vault-section-secrets"
+        >
+          {visibleSecrets.length > 0 ? (
+            <VaultList
+              entries={visibleSecrets}
+              onOpen={(entry) => setSelectedKey(vaultEntryKey(entry))}
+            />
+          ) : (
+            <VaultEmptyRow kind="secret" />
+          )}
+        </SettingsPanel>
+      ) : null}
+      {!vault.isPending && !vault.isError && !noMatches && showVariables ? (
+        <SettingsPanel
+          title="Variables"
+          count={searching ? visibleVariables.length : variables.length}
+          description={
+            <>
+              Non-secret values, referenced as{' '}
+              <code className="font-mono text-foreground/80">var:NAME</code>.
+            </>
+          }
+          actions={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => openNewEntry('variable')}
+              data-testid="vault-add-variable"
+            >
+              <PlusIcon />
+              Add variable
+            </Button>
+          }
+          testId="vault-section-variables"
+        >
+          {visibleVariables.length > 0 ? (
+            <VaultList
+              entries={visibleVariables}
+              onOpen={(entry) => setSelectedKey(vaultEntryKey(entry))}
+            />
+          ) : (
+            <VaultEmptyRow kind="variable" />
+          )}
+        </SettingsPanel>
+      ) : null}
+      <VaultEntrySheet
+        entry={selectedEntry}
+        busy={updateMutation.isPending}
+        deleting={deleteMutation.isPending}
+        onClose={() => setSelectedKey(null)}
+        onSave={(entry, value) => updateMutation.mutate({ entry, value })}
         onDelete={onDelete}
-        busy={deleteMutation.isPending}
       />
-      <VaultSection
-        title="Variables"
-        items={variables}
-        loading={vault.isPending}
-        expandedId={expandedId}
-        onToggle={toggle}
-        onUpdate={(entry, value) => update.mutate({ entry, value })}
-        updateBusy={update.isPending}
-        onDelete={onDelete}
-        busy={deleteMutation.isPending}
-        showValue
+      <VaultEntryFormSheet
+        open={formOpen}
+        initialKind={formKind}
+        pending={createMutation.isPending}
+        error={formError}
+        onClose={closeForm}
+        onSubmit={(input) => {
+          setFormError(null);
+          createMutation.mutate(input);
+        }}
       />
     </div>
   );
 }
 
-function VaultSection({
-  title,
-  items,
-  loading,
-  expandedId,
-  onToggle,
-  onUpdate,
-  updateBusy,
-  onDelete,
-  busy,
-  showValue = false,
-}: {
-  title: string;
-  items: VaultEntry[];
-  loading: boolean;
-  expandedId: string | null;
-  onToggle: (entry: VaultEntry) => void;
-  onUpdate: (entry: VaultEntry, value: string) => void;
-  updateBusy: boolean;
-  onDelete: (entry: VaultEntry) => void;
-  busy: boolean;
-  showValue?: boolean;
-}) {
-  let body: ReactNode;
-  if (loading) {
-    body = <RowListSkeleton testId={`vault-loading-${title.toLowerCase()}`} />;
-  } else if (items.length === 0) {
-    body = (
-      <SettingsEmpty
-        title={`No ${title.toLowerCase()} yet`}
-        description="Add one above."
-        testId={`vault-empty-${title.toLowerCase()}`}
-      />
-    );
-  } else {
-    body = (
-      <RowList>
-        {items.map((entry) => (
-          <VaultRow
-            key={`${entry.kind}:${entry.name}`}
-            entry={entry}
-            expanded={expandedId === `${entry.kind}:${entry.name}`}
-            showValue={showValue}
-            updateBusy={updateBusy}
-            onToggle={() => onToggle(entry)}
-            onUpdate={(value) => onUpdate(entry, value)}
-            onDelete={() => onDelete(entry)}
-            busy={busy}
-          />
-        ))}
-      </RowList>
-    );
+function matchesQuery(entry: VaultEntry, query: string): boolean {
+  if (query.length === 0) {
+    return true;
   }
-  return (
-    <SettingsSection
-      label={title}
-      count={loading ? undefined : items.length}
-      testId={`vault-section-${title.toLowerCase()}`}
-    >
-      {body}
-    </SettingsSection>
-  );
-}
-
-function VaultRow({
-  entry,
-  expanded,
-  showValue,
-  updateBusy,
-  onToggle,
-  onUpdate,
-  onDelete,
-  busy,
-}: {
-  entry: VaultEntry;
-  expanded: boolean;
-  showValue: boolean;
-  updateBusy: boolean;
-  onToggle: () => void;
-  onUpdate: (value: string) => void;
-  onDelete: () => void;
-  busy: boolean;
-}) {
-  const secret = entry.kind === 'secret';
-  const [draft, setDraft] = useState(secret ? '' : (entry.value ?? ''));
-  return (
-    <Row
-      testId={`vault-row-${entry.name}`}
-      title={entry.name}
-      summary={
-        showValue && entry.value != null ? (
-          <span className="font-mono">{entry.value}</span>
-        ) : (
-          '••••••••'
-        )
-      }
-      expanded={expanded}
-      onToggle={onToggle}
-      actions={
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="text-muted-foreground"
-          disabled={busy}
-          aria-label={`Delete ${entry.name}`}
-          data-testid={`vault-delete-${entry.name}`}
-          onClick={onDelete}
-        >
-          <Trash2Icon />
-        </Button>
-      }
-    >
-      <div className="flex items-start gap-2 px-1 pt-1">
-        <Textarea
-          value={draft}
-          placeholder={secret ? 'New value' : 'Value'}
-          autoComplete="off"
-          spellCheck={false}
-          className="max-h-32 min-h-16 font-mono text-xs"
-          onChange={(event) => setDraft(event.target.value)}
-          data-testid={`vault-value-${entry.name}`}
-        />
-        <Button
-          type="button"
-          size="sm"
-          disabled={draft.length === 0 || updateBusy}
-          onClick={() => onUpdate(draft)}
-          data-testid={`vault-save-${entry.name}`}
-        >
-          {updateBusy ? 'Saving...' : 'Save'}
-        </Button>
-      </div>
-    </Row>
-  );
+  return vaultReference(entry.name, entry.kind).toLowerCase().includes(query);
 }

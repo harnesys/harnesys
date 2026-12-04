@@ -1,27 +1,25 @@
 import type { ActorPublic } from '@harnesys/contracts';
-import { useQuery } from '@tanstack/react-query';
-import { SearchIcon, XIcon } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
-import {
-  ActorAvatar,
-  ActorCardSheet,
-  ActorKindBadge,
-  ActorStatusBadge,
-  actorPrimaryUnit,
-  actorUnitRoleLabel,
-} from '@/entities/actor';
+import { ActorCardSheet } from '@/entities/actor';
 import { useMessageActor } from '@/features/message-actor';
 import { myActorQuery } from '@/shared/api';
-import { Button } from '@/shared/ui/button';
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from '@/shared/ui/input-group';
+  type MemberCapability,
+  type MemberView,
+  membersQueryKey,
+  removeMember,
+  updateMember,
+} from '@/shared/api/members';
+import { currentUserQueryKey } from '@/shared/api/sessions';
+import { alert } from '@/shared/services/overlay';
+import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import { SettingsFilterCount, SettingsSearch, SettingsToolbar } from '@/shared/ui/settings-page';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { toast } from '@/shared/ui/toast';
 import {
   ALL_OWNERS,
   ALL_UNITS,
@@ -37,6 +35,10 @@ import {
   peopleUnitOptions,
   unitFilterValue,
 } from '../model/people-filters';
+import { openResetMemberPasswordDialog } from '../reset-member-password-dialog';
+import { MemberAccessSheet } from './member-access-sheet';
+import { MemberManagementSection } from './member-management-section';
+import { PeopleTableHead, PersonRow } from './people-row';
 
 const KIND_FILTERS: readonly { value: PeopleKindFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -62,48 +64,145 @@ const initialFilters: PeopleFilters = {
 export function PeopleDirectory({
   orgId,
   actors,
+  members,
+  membersLoading,
+  accessReadable,
+  accessError,
+  currentUserId,
+  canManage,
   loading,
   error,
   onRetry,
+  action,
 }: {
   orgId: string;
   actors: readonly ActorPublic[];
+  members: readonly MemberView[];
+  membersLoading: boolean;
+  accessReadable: boolean;
+  accessError: string | null;
+  currentUserId: string | undefined;
+  canManage: boolean;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  action?: ReactNode;
 }) {
+  const queryClient = useQueryClient();
   const me = useQuery(myActorQuery(orgId));
   const messageActor = useMessageActor();
   const [filters, setFilters] = useState<PeopleFilters>(initialFilters);
-  const [cardActor, setCardActor] = useState<ActorPublic | null>(null);
-  const myActorId = me.data?.id ?? null;
-  const visible = filterPeople(actors, filters, myActorId);
+  const [openActorId, setOpenActorId] = useState<string | null>(null);
+  const [accessMember, setAccessMember] = useState<MemberView | null>(null);
+  const visible = filterPeople(actors, filters, me.data?.id ?? null);
+  const openActor = actors.find((actor) => actor.id === openActorId) ?? null;
+  const memberByLogin = new Map(members.map((member) => [member.login.toLowerCase(), member]));
+  const memberByName = new Map<string, MemberView | null>();
+  for (const member of members) {
+    const name = member.name.trim().toLowerCase();
+    memberByName.set(name, memberByName.has(name) ? null : member);
+  }
+  const memberForActor = (actor: ActorPublic | null): MemberView | null => {
+    if (actor?.kind !== 'user') {
+      return null;
+    }
+    const byHandle = actor.handle ? (memberByLogin.get(actor.handle.toLowerCase()) ?? null) : null;
+    if (byHandle) {
+      return byHandle;
+    }
+    return memberByName.get(actor.displayName.trim().toLowerCase()) ?? null;
+  };
+  const openActorMember = memberForActor(openActor);
   const unitOptions = peopleUnitOptions(actors);
   const ownerOptions = peopleOwnerOptions(actors);
-  const unitItems = {
-    [ALL_UNITS]: 'Any unit',
-    [NO_UNIT]: 'No unit',
-    ...Object.fromEntries(unitOptions.map((unit) => [unitFilterValue(unit.id), unit.name])),
+  const kindCounts = {
+    all: actors.length,
+    user: actors.filter((actor) => actor.kind === 'user').length,
+    agent: actors.filter((actor) => actor.kind === 'agent').length,
   };
-  const ownerItems = {
-    [ALL_OWNERS]: 'Any owner',
-    ...(me.data ? { [MY_AGENTS]: 'My agents' } : {}),
-    [NO_OWNER]: 'No owner',
-    ...Object.fromEntries(
-      ownerOptions.map((owner) => [ownerFilterValue(owner.id), owner.displayName]),
-    ),
+
+  const invalidate = async () => {
+    await queryClient.invalidateQueries({ queryKey: membersQueryKey(orgId) });
+    await queryClient.invalidateQueries({ queryKey: currentUserQueryKey() });
   };
-  const patch = (next: Partial<PeopleFilters>) => {
-    setFilters((current) => ({ ...current, ...next }));
+  const update = useMutation({
+    mutationFn: (input: { member: MemberView; capabilities: MemberCapability[] }) =>
+      updateMember(orgId, input.member.userId, input.capabilities),
+    onSuccess: async (_result, input) => {
+      setAccessMember(null);
+      await invalidate();
+      toast.add({ title: 'Access updated', description: input.member.login });
+    },
+    onError: (err: Error) => {
+      toast.add({ title: 'Access update failed', description: err.message });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (member: MemberView) => removeMember(orgId, member.userId),
+    onSuccess: async (_result, member) => {
+      if (accessMember?.userId === member.userId) {
+        setAccessMember(null);
+      }
+      if (openActorMember?.userId === member.userId) {
+        setOpenActorId(null);
+      }
+      await invalidate();
+      toast.add({ title: 'Member removed', description: member.login });
+    },
+    onError: (err: Error) => {
+      toast.add({ title: 'Removal failed', description: err.message });
+    },
+  });
+
+  const onResetPassword = (member: MemberView) => {
+    void openResetMemberPasswordDialog(orgId, {
+      userId: member.userId,
+      name: member.name,
+      login: member.login,
+    }).then((result) => {
+      if (result) {
+        toast.add({ title: 'Password reset', description: member.login });
+      }
+    });
   };
+  const onRemove = (member: MemberView) => {
+    void alert
+      .confirm({
+        title: `Remove ${member.name}?`,
+        description:
+          'They lose access to this organization and their sessions are revoked immediately. The account itself stays.',
+        confirmText: 'Remove',
+        variant: 'destructive',
+      })
+      .then((ok) => {
+        if (ok) {
+          remove.mutate(member);
+        }
+      });
+  };
+  const openAccess = (member: MemberView) => {
+    setOpenActorId(null);
+    setAccessMember(member);
+  };
+
   return (
-    <div className="flex flex-col gap-3" data-testid="people-directory">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-6" data-testid="people-directory">
+      <SettingsToolbar>
+        <SettingsSearch
+          value={filters.query}
+          onValueChange={(query) => setFilters((current) => ({ ...current, query }))}
+          placeholder="Search name, handle, or unit"
+          ariaLabel="Search members"
+        />
         <Tabs
           value={filters.kind}
           onValueChange={(next) => {
             if (next === 'all' || next === 'user' || next === 'agent') {
-              patch(next === 'user' ? { kind: next, owner: ALL_OWNERS } : { kind: next });
+              setFilters((current) => ({
+                ...current,
+                kind: next,
+                owner: next === 'user' ? ALL_OWNERS : current.owner,
+              }));
             }
           }}
         >
@@ -111,16 +210,24 @@ export function PeopleDirectory({
             {KIND_FILTERS.map((filter) => (
               <TabsTrigger key={filter.value} value={filter.value}>
                 {filter.label}
+                <SettingsFilterCount value={kindCounts[filter.value]} />
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
+        <span className="ml-auto" />
         <Select
           value={filters.unit}
-          items={unitItems}
-          onValueChange={(next) => patch({ unit: next ?? ALL_UNITS })}
+          items={{
+            [ALL_UNITS]: 'Any unit',
+            [NO_UNIT]: 'No unit',
+            ...Object.fromEntries(unitOptions.map((unit) => [unitFilterValue(unit.id), unit.name])),
+          }}
+          onValueChange={(next) =>
+            setFilters((current) => ({ ...current, unit: next ?? ALL_UNITS }))
+          }
         >
-          <SelectTrigger size="sm" className="w-40">
+          <SelectTrigger size="sm" className="w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -138,11 +245,11 @@ export function PeopleDirectory({
           items={Object.fromEntries(STATUS_FILTERS.map((item) => [item.value, item.label]))}
           onValueChange={(next) => {
             if (next === 'all' || next === 'active' || next === 'inactive' || next === 'departed') {
-              patch({ status: next });
+              setFilters((current) => ({ ...current, status: next }));
             }
           }}
         >
-          <SelectTrigger size="sm" className="w-36">
+          <SelectTrigger size="sm" className="w-32">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -155,13 +262,24 @@ export function PeopleDirectory({
         </Select>
         <Select
           value={filters.owner}
-          items={ownerItems}
+          items={{
+            [ALL_OWNERS]: 'Any owner',
+            ...(me.data ? { [MY_AGENTS]: 'My agents' } : {}),
+            [NO_OWNER]: 'No owner',
+            ...Object.fromEntries(
+              ownerOptions.map((owner) => [ownerFilterValue(owner.id), owner.displayName]),
+            ),
+          }}
           onValueChange={(next) => {
             const owner = next ?? ALL_OWNERS;
-            patch(owner === ALL_OWNERS ? { owner } : { owner, kind: 'agent' });
+            setFilters((current) => ({
+              ...current,
+              owner,
+              kind: owner === ALL_OWNERS ? current.kind : 'agent',
+            }));
           }}
         >
-          <SelectTrigger size="sm" className="w-40">
+          <SelectTrigger size="sm" className="w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -175,45 +293,27 @@ export function PeopleDirectory({
             ))}
           </SelectContent>
         </Select>
-        <InputGroup className="w-full sm:w-56">
-          <InputGroupAddon>
-            <SearchIcon />
-          </InputGroupAddon>
-          <InputGroupInput
-            value={filters.query}
-            placeholder="Search people and agents"
-            aria-label="Search people and agents"
-            onChange={(event) => patch({ query: event.target.value })}
-          />
-          {filters.query.length > 0 ? (
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton
-                size="icon-xs"
-                aria-label="Clear search"
-                onClick={() => patch({ query: '' })}
-              >
-                <XIcon />
-              </InputGroupButton>
-            </InputGroupAddon>
-          ) : null}
-        </InputGroup>
-      </div>
+        {action}
+      </SettingsToolbar>
 
       {loading ? <RowListSkeleton rows={4} testId="people-loading" /> : null}
       {error ? (
         <SettingsErrorBanner message={error} onRetry={onRetry} testId="people-error" />
       ) : null}
+      {accessError ? (
+        <SettingsErrorBanner message={accessError} testId="people-access-error" />
+      ) : null}
       {!loading && !error && actors.length === 0 ? (
         <SettingsEmpty
-          title="No actors yet"
+          title="No members yet"
           description="People appear after they join; agents appear after they are created."
           testId="people-empty"
         />
       ) : null}
       {!loading && !error && actors.length > 0 && visible.length === 0 ? (
         <SettingsEmpty
-          title="No matches"
-          description="No people or agents match the current filters."
+          title="No matching members"
+          description="Try a different name, unit, or kind."
           action={
             <Button
               type="button"
@@ -228,58 +328,81 @@ export function PeopleDirectory({
         />
       ) : null}
       {visible.length > 0 ? (
-        <div className="flex flex-col divide-y divide-border/30 rounded-lg border">
-          {visible.map((actor) => (
-            <ActorRow key={actor.id} actor={actor} onOpen={() => setCardActor(actor)} />
-          ))}
+        <div className="overflow-hidden rounded-lg border" data-testid="people-table">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[42rem] text-sm">
+              <PeopleTableHead />
+              <tbody>
+                {visible.map((actor) => {
+                  const member = memberForActor(actor);
+                  return (
+                    <PersonRow
+                      key={actor.id}
+                      actor={actor}
+                      member={member}
+                      accessReadable={accessReadable}
+                      currentUserId={currentUserId ?? null}
+                      canManage={canManage && !membersLoading}
+                      onOpen={() => setOpenActorId(actor.id)}
+                      onManageAccess={() => {
+                        if (member) {
+                          openAccess(member);
+                        }
+                      }}
+                      onResetPassword={() => {
+                        if (member) {
+                          onResetPassword(member);
+                        }
+                      }}
+                      onRemove={() => {
+                        if (member) {
+                          onRemove(member);
+                        }
+                      }}
+                    />
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-muted-foreground text-xs">
+            <span>
+              Showing <span className="font-mono tabular-nums">{visible.length}</span> of{' '}
+              <span className="font-mono tabular-nums">{actors.length}</span> members
+            </span>
+          </div>
         </div>
       ) : null}
 
       <ActorCardSheet
-        actor={cardActor}
+        actor={openActor}
         actors={actors}
-        open={cardActor !== null}
-        onClose={() => setCardActor(null)}
+        open={openActor !== null}
+        onClose={() => setOpenActorId(null)}
         onMessage={messageActor}
+        extra={
+          openActorMember ? (
+            <MemberManagementSection
+              member={openActorMember}
+              canManage={canManage}
+              onManageAccess={() => openAccess(openActorMember)}
+              onResetPassword={() => onResetPassword(openActorMember)}
+              onRemove={() => onRemove(openActorMember)}
+            />
+          ) : null
+        }
+      />
+      <MemberAccessSheet
+        open={accessMember !== null}
+        member={accessMember}
+        busy={update.isPending}
+        onClose={() => setAccessMember(null)}
+        onSave={(capabilities) => {
+          if (accessMember) {
+            update.mutate({ member: accessMember, capabilities });
+          }
+        }}
       />
     </div>
-  );
-}
-
-function ActorRow({ actor, onOpen }: { actor: ActorPublic; onOpen: () => void }) {
-  const primary = actorPrimaryUnit(actor);
-  const secondary = [
-    primary ? `${primary.name} · ${actorUnitRoleLabel(primary)}` : 'No primary unit',
-    actor.kind === 'agent' && actor.owner ? `owner: ${actor.owner.displayName}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  return (
-    <button
-      type="button"
-      className="flex min-w-0 items-center gap-2.5 px-3 py-2 text-left transition-colors hover:bg-muted/30"
-      data-testid={`people-actor-${actor.id}`}
-      onClick={onOpen}
-    >
-      <ActorAvatar actor={actor} size="md" />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-medium text-sm">{actor.displayName}</span>
-          <ActorKindBadge kind={actor.kind} />
-          {actor.units.length > 1 ? (
-            <span className="shrink-0 text-[10px] text-muted-foreground">
-              {actor.units.length} units
-            </span>
-          ) : null}
-        </span>
-        <span className="truncate text-[11px] text-muted-foreground">{secondary}</span>
-      </span>
-      {actor.openAssignments !== null ? (
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-          {actor.openAssignments} open
-        </span>
-      ) : null}
-      <ActorStatusBadge status={actor.status} />
-    </button>
   );
 }

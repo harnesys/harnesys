@@ -126,7 +126,7 @@ interface RowProps {
   summary?: ReactNode;
   onToggle?: () => void;
   expanded?: boolean;
-  chevron?: 'expand' | 'open';
+  chevron?: 'expand' | 'open' | 'none';
   actions?: ReactNode;
   alwaysShowActions?: boolean;
   testId?: string;
@@ -151,13 +151,15 @@ export function Row({
 }: RowProps) {
   const head = (
     <div className="flex min-w-0 flex-1 items-start gap-2">
-      <ChevronRightIcon
-        className={cn(
-          'mt-[3px] size-3.5 shrink-0 text-muted-foreground transition-transform duration-150',
-          !onToggle && 'opacity-0',
-          onToggle && chevron === 'expand' && expanded && 'rotate-90',
-        )}
-      />
+      {chevron === 'none' ? null : (
+        <ChevronRightIcon
+          className={cn(
+            'mt-[3px] size-3.5 shrink-0 text-muted-foreground transition-transform duration-150',
+            !onToggle && 'opacity-0',
+            onToggle && chevron === 'expand' && expanded && 'rotate-90',
+          )}
+        />
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           {status ? (
