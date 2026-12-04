@@ -109,15 +109,37 @@ export const ListEscalationPoliciesResponseSchema = z.object({
 });
 export type ListEscalationPoliciesResponse = z.infer<typeof ListEscalationPoliciesResponseSchema>;
 
+export const EscalationPolicyPreviewStepStatusSchema = z.enum([
+  'resolved',
+  'unresolved',
+  'subject-required',
+]);
+export type EscalationPolicyPreviewStepStatus = z.infer<
+  typeof EscalationPolicyPreviewStepStatusSchema
+>;
+
+export const EscalationPolicyPreviewSubjectSchema = z.object({
+  kind: EscalationSubjectKindSchema,
+  id: z.string().min(1),
+});
+export type EscalationPolicyPreviewSubject = z.infer<typeof EscalationPolicyPreviewSubjectSchema>;
+
+export const EscalationPolicyPreviewQuerySchema = z.object({
+  issueId: z.string().uuid().optional(),
+});
+export type EscalationPolicyPreviewQuery = z.infer<typeof EscalationPolicyPreviewQuerySchema>;
+
 export const EscalationPolicyPreviewStepSchema = z.object({
   step: EscalationStepPublicSchema,
   targets: z.array(ActorRefSchema),
+  status: EscalationPolicyPreviewStepStatusSchema,
   reason: z.string().nullable(),
 });
 export type EscalationPolicyPreviewStep = z.infer<typeof EscalationPolicyPreviewStepSchema>;
 
 export const EscalationPolicyPreviewResponseSchema = z.object({
   policy: EscalationPolicyPublicSchema,
+  subject: EscalationPolicyPreviewSubjectSchema.nullable(),
   steps: z.array(EscalationPolicyPreviewStepSchema),
 });
 export type EscalationPolicyPreviewResponse = z.infer<typeof EscalationPolicyPreviewResponseSchema>;
@@ -160,9 +182,18 @@ export type ListEscalationEventsResponse = z.infer<typeof ListEscalationEventsRe
 
 export const EscalateIssueBodySchema = z.object({
   confirm: z.boolean().optional().default(false),
+  advance: z.boolean().optional(),
   event: EscalationEventKindSchema.optional(),
 });
 export type EscalateIssueBody = z.infer<typeof EscalateIssueBodySchema>;
+
+export const EscalationAdvancePreviewSchema = z.object({
+  step: EscalationStepPublicSchema,
+  targets: z.array(ActorRefSchema),
+  skippedStepPositions: z.array(z.number().int().nonnegative()),
+  reason: z.string().nullable(),
+});
+export type EscalationAdvancePreview = z.infer<typeof EscalationAdvancePreviewSchema>;
 
 export const EscalationIssuePreviewSchema = z.object({
   issueId: z.string().uuid(),
@@ -173,11 +204,13 @@ export const EscalationIssuePreviewSchema = z.object({
   targets: z.array(ActorRefSchema),
   reason: z.string().nullable(),
   options: z.array(z.string()),
+  advance: EscalationAdvancePreviewSchema.nullable(),
 });
 export type EscalationIssuePreview = z.infer<typeof EscalationIssuePreviewSchema>;
 
 export const EscalateIssueResponseSchema = z.object({
   preview: EscalationIssuePreviewSchema,
   event: EscalationEventPublicSchema.nullable(),
+  skipped: z.array(EscalationEventPublicSchema),
 });
 export type EscalateIssueResponse = z.infer<typeof EscalateIssueResponseSchema>;

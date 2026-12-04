@@ -10,12 +10,16 @@ import {
   type MemoryActorStore,
   NullActorLogger,
 } from '../actors/actor-directory.fixture.ts';
+import { AgentDeletionService } from '../agents/agent-deletion.service.ts';
 import { CreateAgentUseCase } from '../agents/create-agent.use-case.ts';
 import { DepartmentLeadRepair } from '../departments/department-lead-repair.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import { CreateIssueBoardUseCase } from '../issues/create-issue-board.use-case.ts';
 import { SaveBoardRuleUseCase } from '../issues/save-board-rule.use-case.ts';
 import { NotificationService } from '../notifications/notification.service.ts';
+import { MemoryThreadMembers, MemoryThreads } from '../threads/thread.fakes.ts';
+import { ThreadAudienceResolver } from '../threads/thread-audience.resolver.ts';
+import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 import {
   agentDetail,
   CODER_BODY,
@@ -126,6 +130,7 @@ export function buildHarness(options?: {
     new UnusedNotifications(),
     new NullNotificationEvents(),
     new NullActorLogger(),
+    transactions,
   );
   const membershipService = new DepartmentMembershipService(
     departments,
@@ -139,6 +144,14 @@ export function buildHarness(options?: {
       transactions,
       unusedNotifications,
     ),
+  );
+  const threadMembers = new MemoryThreadMembers();
+  const threads = new MemoryThreads();
+  const threadDepartures = new ThreadDepartureService(
+    threads,
+    threadMembers,
+    memory.actors,
+    new ThreadAudienceResolver(threads, threadMembers, new NullActorLogger()),
   );
   const useCase = new CreateTeamFromPresetUseCase(
     catalog,
@@ -169,6 +182,25 @@ export function buildHarness(options?: {
       profiles,
       new FakeEvents(),
     ),
+    new AgentDeletionService(
+      agents,
+      memory.actors,
+      threadMembers,
+      threads,
+      membershipService,
+      transactions,
+      { departActor: async () => ({ actorId: 'unused', issueIds: [] }) } as never,
+      threadDepartures,
+      {
+        lifecycle: async () => ({
+          activeByThread: async () => null,
+          listActiveByAgent: async () => [],
+          listActiveByThreads: async () => [],
+          childrenByParent: async () => [],
+        }),
+      } as never,
+    ),
+    new NullActorLogger(),
   );
   return { useCase, agents, boards, catalog, actors: memory.actors };
 }

@@ -54,7 +54,7 @@ All ids come from `org_directory`, `org_unit_get`, `org_member_list`, `issue_boa
 | `org_escalation_policy_create` | `name`, `event`, `steps` (1–10); optional `departmentId` (`null` = org), `enabled` | Creates one policy for one event in one scope. A second policy for the same event and scope is refused; edit the existing one. `effectiveFrom` is set to now. |
 | `org_escalation_policy_update` | `policyId`; optional `name`, `enabled`, `steps` | Edits the policy; `departmentId` and `event` are immutable. A step edit or `enabled: true` resets `effectiveFrom` to now, so old subjects are never backfilled. `enabled: false` pauses without deleting. |
 | `org_escalation_policy_delete` | `policyId`, `confirm=true` | Deletes the policy and its steps; prior escalation events are retained with policy/step snapshots, so only future subjects lose the policy. A deleted default is not recreated; the org loses that fallback until a new policy is created. Prefer `enabled: false` when the owner wants an org fallback later. |
-| `org_escalation_policy_preview` | `policyId` | Read-only. Resolves every step's target against the current org: `{step, targets, reason}`. Use before enabling a policy; unresolved targets are reported, not hidden. |
+| `org_escalation_policy_preview` | `policyId`; optional `issueId` | Read-only. Resolves every step's target against the current org and returns `{step, targets, status, reason}` plus `subject`. `status` is `resolved`, `unresolved` or `subject-required`: `assignee`, `assignee-department-lead`, `subject-lead` and unit-less `lead-chain` need a real issue. Omit `issueId` to see static targets and which steps need a subject; pass it to resolve those steps against that issue's board, assignee and owning unit. `approval.pending` policies reject `issueId`. Use before enabling a policy; unresolved targets are reported, not hidden. |
 | `org_escalation_events` | `subjectKind` (`issue`/`approval`), `subjectId`; optional `limit` (1–200, default 100) | Read-only history, newest first: policy, step, anchor, state (`claimed`/`done`/`skipped`/`failed`), target actor, detail and error. This is the audit trail for what actually fired. |
 
 Errors are actionable and name the fix: unknown unit, departed/inactive actor, second policy in a scope, cycle or depth, last owner, unresolved target. Do not retry an unchanged call; correct the input or report the gap.
@@ -82,7 +82,7 @@ A step is `{ afterMinutes, target, action }`:
 - Policy selection walks the subject's owning unit and its ancestors: the nearest **enabled** unit policy wins; otherwise the **enabled** org policy applies. A disabled unit policy does not shadow the org fallback and does not suppress it for its subtree. There is no stacking.
 - `effectiveFrom` prevents edits from backfilling: a step edit or re-enable applies only to anchors at or after the new timestamp. No historical backfill.
 - Defaults are seeded once per org by `escalation_seed_state`: 3 org policies with 8 steps in total (`issue.unassigned` 2 h/24 h/72 h, `issue.stalled` 24 h/72 h/7 d, `approval.pending` 1 h/8 h). The first policy read or sweep claims the marker. Deleting a default after the marker does not recreate it. An org with its own policy for an event receives only the missing defaults.
-- Manual escalation belongs to the `issues` pack: `issue_escalate` previews and fires the first pending step for one issue. This pack edits policy definitions and never fires an escalation. Use `issue_escalate` when the owner wants one subject escalated now; use `org_escalation_policy_*` when the owner wants future subjects handled differently.
+- Manual escalation belongs to the `issues` pack: `issue_escalate` previews and fires the first pending step for one issue. When that step has no reachable target, the preview offers `advance`; `advance=true` is opt-in, skips the unresolved earlier steps for this anchor and records them as `manual-skip` in the audit trail. This pack edits policy definitions and never fires an escalation. Use `issue_escalate` when the owner wants one subject escalated now; use `org_escalation_policy_*` when the owner wants future subjects handled differently.
 
 ## Board owning units and rule targets
 
@@ -126,7 +126,7 @@ Board rules keep the `assign {target}` and `notify {targets[], text}` vocabulary
 1. `org_escalation_policy_list`; note the existing org policy for the event and any unit policies.
 2. `org_unit_get` the target unit.
 3. `org_escalation_policy_create` with `name`, `event`, `departmentId`, and 1–10 steps. Use a target that resolves in that unit; `lead-chain` covers every accountable lead.
-4. `org_escalation_policy_preview` and report each step's resolved targets and reasons.
+4. `org_escalation_policy_preview` and report each step's `resolved`/`unresolved`/`subject-required` status, targets and reasons; pass `issueId` to resolve assignee-dependent steps against a real issue.
 5. Confirm `effectiveFrom`; state that only future anchors are evaluated. Do not create a second policy for the same event and unit; update the existing one.
 
 ### Disable a policy without losing org fallback
@@ -184,7 +184,7 @@ Run each check after a change and report `PASS`, `FAIL` or `BLOCKED` (with the r
 | Primary unit | exactly one `isPrimary` membership for the actor; directory/team card shows the new unit | two primaries, stale primary, or membership role changed unexpectedly |
 | Agent owner | agent read-back shows the intended active person owner, or `null` | departed/agent actor accepted as owner |
 | Board unit | board read-back shows the intended `departmentId`; `null` clears | board unchanged or rule targets rewritten |
-| Policy create | `org_escalation_policy_preview` resolves every step; `effectiveFrom` is now | second policy for the same event/scope created, unresolved target hidden |
+| Policy create | `org_escalation_policy_preview` resolves every step or marks it `subject-required`; `effectiveFrom` is now | second policy for the same event/scope created, unresolved or subject-required target hidden |
 | Policy disable | fresh subject uses the enabled org policy; unit policy has no new event | unit policy still wins, or no org fallback exists |
 | Policy delete | policy absent from list; prior escalation events remain readable; org fallback still resolves if one exists | prior events disappear with the policy, or a deleted default is recreated |
 | Event audit | `org_escalation_events` shows the expected step, target and state | duplicate event per anchor, missing target, false success |

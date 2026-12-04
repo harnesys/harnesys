@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { ActorRef, AgentPublic, UpdateAgentBody } from '@harnesys/contracts';
+import { canonicalToolNames } from 'harnesys';
 import { toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
@@ -30,6 +31,7 @@ import {
 } from './agent.helpers.ts';
 import { validateAgentHooks } from './agent-hooks.validation.ts';
 import { type AgentWorkspaceRefDeps, validateAgentWorkspaceRef } from './agent-workspace-ref.ts';
+import { withPackExplicitness } from './create-agent.use-case.ts';
 
 export interface UpdateAgentRequest {
   orgId: string;
@@ -71,7 +73,7 @@ export class UpdateAgentUseCase {
       },
       request,
     );
-    await assignHooksPatch(this.agents, request, agent.mcpServers, patch);
+    await assignHooksPatch(this.agents, request, agent, patch);
     const updated = await this.transactions.runInTransaction(request.orgId, async () => {
       const row = await this.agents.update(request.orgId, request.agentId, patch);
       const current = (await this.agents.findById(request.orgId, request.agentId)) ?? row;
@@ -102,15 +104,15 @@ export class UpdateAgentUseCase {
 async function assignHooksPatch(
   agents: AgentRegistryPort,
   request: UpdateAgentRequest,
-  mcpServers: string[],
+  agent: AgentRecord,
   patch: AgentPatch,
 ): Promise<void> {
   const body = request.body;
   if (body.hooks !== undefined) {
     const result = validateAgentHooks(body.hooks, {
       agentId: request.agentId,
-      mcpServers,
-      agentIds: (await agents.list(request.orgId)).map((agent) => agent.id),
+      mcpServers: agent.mcpServers,
+      agentIds: (await agents.list(request.orgId)).map((row) => row.id),
     });
     if (!result.ok) {
       throw new AgentValidationException('invalid agent hooks', { issues: result.issues });
@@ -118,7 +120,20 @@ async function assignHooksPatch(
     patch.hooks = result.hooks;
   }
   if (body.config !== undefined) {
-    patch.config = stripHookConfig(body.config);
+    patch.config = withPackExplicitness(stripHookConfig(body.config), agent.config);
+  }
+  if (body.tools !== undefined) {
+    const config = { ...(patch.config ?? agent.config) };
+    delete config.tools;
+    delete config.toolsJson;
+    if (body.tools !== null) {
+      const parsed = canonicalToolNames(body.tools);
+      if ('error' in parsed) {
+        throw new AgentValidationException(`tools ${parsed.error}`);
+      }
+      config.toolsJson = parsed.tools;
+    }
+    patch.config = config;
   }
 }
 

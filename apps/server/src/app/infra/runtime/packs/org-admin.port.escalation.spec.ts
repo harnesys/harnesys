@@ -13,7 +13,7 @@ describe('OrgAdminPackPort escalation', () => {
   test('delegates list/create/update/preview/events with typed bodies', async () => {
     const calls: unknown[] = [];
     const policy = { id: 'policy-1' } as EscalationPolicyPublic;
-    const preview = { policy, steps: [] } as EscalationPolicyPreviewResponse;
+    const preview = { policy, subject: null, steps: [] } as EscalationPolicyPreviewResponse;
     const body = {
       name: 'Unassigned',
       event: 'issue.unassigned',
@@ -66,6 +66,7 @@ describe('OrgAdminPackPort escalation', () => {
     expect(await port.escalationPolicyCreate(SCOPE, body)).toBe(policy);
     expect(await port.escalationPolicyUpdate(SCOPE, 'policy-1', update)).toBe(policy);
     expect(await port.escalationPolicyPreview(SCOPE, 'policy-1')).toBe(preview);
+    expect(await port.escalationPolicyPreview(SCOPE, 'policy-1', 'issue-1')).toBe(preview);
     expect(await port.escalationEvents(SCOPE, query)).toEqual([
       { id: 'event-1' } as EscalationEventPublic,
     ]);
@@ -74,6 +75,7 @@ describe('OrgAdminPackPort escalation', () => {
       { orgId: ORG, body },
       { orgId: ORG, policyId: 'policy-1', body: update },
       { orgId: ORG, policyId: 'policy-1' },
+      { orgId: ORG, policyId: 'policy-1', issueId: 'issue-1' },
       { orgId: ORG, query },
     ]);
   });

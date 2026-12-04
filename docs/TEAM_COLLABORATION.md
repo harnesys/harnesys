@@ -89,9 +89,30 @@ reconcile will repair it` and never roll back the source write.
 | Membership removal | `RemoveMembershipUseCase` -> `afterUserRemoval`, then assignment and unit departure handlers |
 | Profile update | `UpdateProfileUseCase` -> `afterUserProfileChange` for every membership |
 | Login, refresh, SSE subscribe | `afterSessionCreated`; creates a missing user actor and repairs a departed/inactive one when membership exists |
-| Agent create/update/archive | `afterAgentWrite` |
-| Agent delete | `DeleteAgentUseCase` -> assignment departure, thread cleanup, `afterAgentRemoval` |
+| Agent create/update/archive | `CreateAgentUseCase` / `UpdateAgentUseCase` -> `syncAgentActor` after the source commit |
+| Agent delete | `DeleteAgentUseCase` -> `AgentDeletionService`; pack `agents_delete` -> `OrgAgentsCatalogPort.remove` -> the same service with `activeRuns: 'refuse'` |
 | Boot | `ReconcileActorsUseCase` in `apps/server/src/main.ts` before `app.serve`, then `RepairDeparturesUseCase` |
+
+`AgentDeletionService` owns every agent-deletion side effect; HTTP and the agents pack keep only authorization
+and delegate-ownership checks. One delete runs four phases:
+
+1. Active-run guard. An HTTP delete passes `activeRuns: 'cancel'`: it cancels each top-level run owned by
+   the agent and proceeds only after `ThreadRepositoryPort.listActiveRuns` and `RunLifecycleStore.get`
+   no longer report it. The agents pack passes `activeRuns: 'refuse'`: an active run throws
+   `AgentHasActiveRunException` (409) before any mutation.
+2. Assignment departure through `AssignmentService.departActor` (open cards unassign with reason
+   `departure`).
+3. Thread cleanup through `ThreadDepartureService.departActor`, then a `group` thread whose
+   `autoReplyAgentId` is the deleted agent is repointed to the next agent member, and non-group threads
+   that belong to the agent (chat/issue/schedule/webhook memberships) are deleted.
+4. One `OrgTransactionPort.runInTransaction` removes unit memberships
+   (`DepartmentMembershipService.removeActor`), deletes the `agents` row and departs the actor through
+   `departAgentActor`.
+
+The service is idempotent: when the agent row is already gone but its actor is not departed, a retry
+replays phases 2-4; when the row is gone and the actor is departed it is a no-op. A failure between
+phases leaves committed prior phases behind, so the caller retries the delete; boot repair does not
+replay the cascade.
 
 `ReconcileActorsUseCase` iterates `OrgMachineStore.list()`, calls
 `ActorDirectory.reconcileOrg(orgId)` per org in a try/catch, logs `actor.sync` with counts
@@ -378,11 +399,13 @@ Targets are resolved at fire time and never stored resolved.
 ### 4.5 Manual escalation
 
 `POST /orgs/:orgId/issues/:issueId/escalate` first returns a preview (`confirm=false`) and fires only
-with `confirm=true`. It fires the first step of the winning policy that has no event for the current
-anchor through the same claim path. With nothing pending it returns 409 `ESCALATION_NO_PENDING_STEP`
-with the reason and the options `reassign` / `edit-policy` (or `retry` when another worker claimed
-the step). The agent tool `issue_escalate` exposes the same preview/fire split and requires
-`confirm=true` to fire.
+with `confirm=true`. It fires the first step of the winning policy that has no terminal event for
+the current anchor through the same claim path. With nothing pending it returns 409
+`ESCALATION_NO_PENDING_STEP` with the reason and the options `reassign` / `edit-policy`. If the
+scheduled sweep already claimed the planned step, or a step that `advance` would skip, it returns
+409 `ESCALATION_STEP_IN_FLIGHT` with `retry` / `reassign`; `advance` never skips a claimed/in-flight
+step. The agent tool `issue_escalate` exposes the same preview/fire split and requires `confirm=true`
+to fire.
 
 ### 4.6 Due-date semantics
 
@@ -680,7 +703,9 @@ The pack is not on by default. An existing or new agent gets it only with
   resolved assignee and dispatch state, and requires explicit `stopActiveRun` to replace an active
   run.
 - `issue_escalate` (issues pack): previews the applicable policy and next step; `fire` requires
-  `confirm=true`; a no-pending-step result includes the reason and reassignment option.
+  `confirm=true`; a no-pending-step result includes the reason and reassignment option; a
+  scheduler-claimed (in-flight) step returns a retryable `ESCALATION_STEP_IN_FLIGHT` conflict and
+  `advance` never skips it.
 - `my_inbox` (core pack): `list` returns personal notifications and marks them delivered;
   `acknowledge` marks ids read; org notices are never acknowledged by the tool. Limits 1-50, default
   20.
@@ -740,6 +765,28 @@ Changes are immediate: there is no staging or undo. A destructive call requires 
 must reflect the owner's exact request. Membership changes are written to the identity audit ledger;
 escalation events record what fired, skipped or failed. A pack holder still cannot act as a person
 approver, create a session or bypass `OrgAccessGuard`; those remain human surfaces.
+
+### 7.5 Agents pack: host writes, placed reads
+
+`agents_list`, `agents_create`, `agents_create_subagent`, `agents_update`, `agents_delete` and
+`packs_tools` are host tools. Write access is explicit in `OrgAgentsCatalogDeps.writes`:
+
+- `{ kind: 'local', createAgent, deleteAgent, actors, transactions }` on the host. `orgPackInputs`
+  builds it through `hostAgentWrites`: `deleteAgent` calls `AgentDeletionService` with
+  `activeRuns: 'refuse'`, and the service instance arrives through
+  `AgentDeletionToolsModule`/`AgentDeletionToolsProvider`. The module loads from `ApiModule` before
+  `RuntimeModule`; a missing service makes runtime open fail with an explicit error instead of
+  silently disabling writes.
+- `{ kind: 'unavailable', reason }` on placed/fleet runs (`placedWireDeps`), because the placed
+  runtime owns only a read-only snapshot. `list`, `get`, `listDefinitions` and `packs_tools` still
+  work; `agents_create`, `agents_update` and `agents_delete` return the reason as an actionable
+  error. There is no silent fallback and no local agent write path on the fleet side.
+
+`OrgAgentsCatalogPort.remove` keeps the delegate check (`agent.parentId === scope.agentId`) and then
+calls `deleteAgent`; it never deletes the agent row itself. An active-run conflict from the service is
+mapped to `{ error }` so the pack tool reports it without failing the run. `agents_update` and
+`agents_create` are likewise host-runtime only; the placed/fleet error tells the agent to use the
+host runtime or the project UI.
 
 ## 8. Permissions and errors
 
@@ -803,6 +850,7 @@ while the envelope code stays `CONFLICT`.
 | Nudge/redispatch on a person card | 409 | `CONFLICT`, `details.code='IssueAssignedToHuman'` |
 | Escalation step invalid | 422 | `ESCALATION_INVALID_STEP` |
 | Escalation has no pending step | 409 | `ESCALATION_NO_PENDING_STEP` |
+| Escalation step already claimed/in-flight | 409 | `ESCALATION_STEP_IN_FLIGHT` |
 | Escalation target unresolved (preview) | 422 | `ESCALATION_TARGET_UNRESOLVED` |
 | Thread forbidden | 403 | `THREAD_FORBIDDEN` |
 | Thread kind immutable | 409 | `THREAD_KIND_IMMUTABLE` |
@@ -880,9 +928,12 @@ the per-phase backup, rollback and restore drill.
 2. Ensure per-org schema and run the ledger migration when an org is first opened.
 3. Reconcile the org registry and seed presets.
 4. Ensure the owner from env when configured.
-5. Reconcile actors for every org (`actor.sync`); failures are isolated per org.
+5. Reconcile actors for every org (`actor.sync`); failures are isolated per org. An agent actor whose
+   `agents` row is gone is departed here.
 6. Replay departure repairs for departed user actors (units, open assignments, chat/group threads);
-   a clean boot reports zero.
+   a clean boot reports zero. Agent-deletion cascades are not replayed at boot: an interrupted delete
+   is retried through `DELETE /agents/:agentId` or `agents_delete`, whose `AgentDeletionService` is
+   idempotent.
 7. Serve HTTP/WebSocket.
 
 A migration failure for one org does not stop the process or other orgs. Opening that org returns a

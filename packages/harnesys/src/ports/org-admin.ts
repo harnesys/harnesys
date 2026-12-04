@@ -11,6 +11,8 @@ import type {
   EscalationPolicyPublic,
   IssueBoardPublic,
   ListEscalationEventsQuery,
+  TeamBootstrapBody,
+  TeamBootstrapResult,
   UpdateDepartmentBody,
   UpdateDepartmentMemberBody,
   UpdateEscalationPolicyBody,
@@ -144,9 +146,11 @@ export interface OrgAdminPort {
   escalationPolicyPreview(
     scope: CapabilityScope,
     policyId: string,
+    issueId?: string,
   ): Promise<EscalationPolicyPreviewResponse>;
   escalationEvents(
     scope: CapabilityScope,
     query: ListEscalationEventsQuery,
   ): Promise<EscalationEventPublic[]>;
+  teamBootstrap(scope: CapabilityScope, body: TeamBootstrapBody): Promise<TeamBootstrapResult>;
 }

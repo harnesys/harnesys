@@ -172,6 +172,8 @@ class FakeThreads extends ThreadRepositoryPort {
   async threadHasRuns(): Promise<boolean> {
     return false;
   }
+
+  async lockForDeletion(): Promise<void> {}
 }
 
 const USER: Principal = {

@@ -4,9 +4,12 @@ import type { Attachment } from '../domain/attachment.ts';
 import type { Event } from '../domain/snapshot.ts';
 import type { Logger } from '../ports/logger.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
-import { resolveAgentIdentity } from './agent-identity.ts';
-import { createCapabilityNoteProvider } from './capability-digest.ts';
-import type { ExplainEntry } from './capability-explain.ts';
+import {
+  bindCapabilitySetTools,
+  capabilityNoteProviders,
+  resolveAgentIdentity,
+} from './agent-identity.ts';
+import type { CapabilitySet } from './capability-set.ts';
 import { compileOrThrow } from './compile.ts';
 import type { GraphOpts } from './graph.ts';
 import { abandonForeignSnapshot, decisionTextOf } from './graph-snap.ts';
@@ -20,8 +23,6 @@ import type { HookEmitCtx } from './hooks/emit-hook.ts';
 import { createHookRuntimeCtx } from './hooks/runtime-ctx.ts';
 import type { PackRunMap } from './packs/pack-run.ts';
 import type { RunEngineDeps, RunTargetOpts } from './run-engine-types.ts';
-import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
-import { LOAD_TOOLS_NAME } from './tools/exposure.ts';
 
 interface HitlAnswer {
   interruptId: string;
@@ -141,18 +142,14 @@ export async function prepareExecuteGraphOpts(
   const startNodeId = answer === null ? undefined : snap?.cursor.interrupt?.nodeId;
   let runRegistry: Map<string, ToolDefinition>;
   let packOutputs: PackRunMap;
-  let capabilityExplain: ExplainEntry[];
+  let capabilitySet: CapabilitySet;
   if (opts.capabilitySet !== undefined) {
     runRegistry = new Map();
     for (const [name, entry] of opts.capabilitySet.registry) {
       runRegistry.set(name, { ...entry.def, exposure: entry.exposure });
     }
     packOutputs = opts.capabilitySet.packOutputs;
-    capabilityExplain = opts.capabilitySet.explain;
-    const discover = opts.universe?.discoverTool;
-    if (discover !== undefined) {
-      runRegistry.set(LOAD_TOOLS_NAME, createLoadToolsTool(runRegistry, { discover }));
-    }
+    capabilitySet = opts.capabilitySet;
   } else {
     const identity = resolveAgentIdentity(agent, {
       baseRegistry: deps.toolRegistry,
@@ -163,8 +160,9 @@ export async function prepareExecuteGraphOpts(
     });
     runRegistry = identity.toolRegistry;
     packOutputs = identity.packOutputs;
-    capabilityExplain = identity.explain;
+    capabilitySet = identity.capabilitySet;
   }
+  bindCapabilitySetTools(agent, capabilitySet, runRegistry, opts.skills ?? deps.skills);
   const cwd = opts.paths?.cwd ?? '';
   const runEnv = composeRunEnv(opts.binDirs);
   const record = await deps.lifecycle.get(runId);
@@ -183,17 +181,16 @@ export async function prepareExecuteGraphOpts(
     mergeState: deps.mergeState,
     signal,
     startNodeId,
-    notes: [
-      ...(opts.notes ?? []),
-      createCapabilityNoteProvider(capabilityExplain, new Set(runRegistry.keys())),
-    ],
+    notes: opts.notes,
+    capabilitySet,
+    capabilityNotes: capabilityNoteProviders(capabilitySet),
     skills: opts.skills ?? deps.skills,
     packOutputs,
     universe: opts.universe,
     env: runEnv,
     process: opts.process,
     fileAccess: opts.fileAccess,
-    fileAccessFor: opts.fileAccessFor,
+    delegatedAccessFor: opts.delegatedAccessFor,
     runtime: opts.runtime,
     ...(opts.steerMessages ? { steerMessages: opts.steerMessages } : {}),
     ...(opts.ackSteerMessages ? { ackSteerMessages: opts.ackSteerMessages } : {}),

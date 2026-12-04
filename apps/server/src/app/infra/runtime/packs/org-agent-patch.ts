@@ -6,7 +6,20 @@ import {
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
 
-const PERMISSIONS_CONFIG_KEYS = ['permissionsJson', 'permissions'] as const;
+const OWNER_CONFIG_KEYS: Record<string, string> = {
+  permissionsJson: 'permissions',
+  permissions: 'permissions',
+  capabilitiesJson: 'packs',
+  capabilities: 'packs',
+  capabilitiesExplicit: 'packs',
+  packs: 'packs',
+  graphJson: 'graph',
+  graph: 'graph',
+  modesJson: 'modes',
+  modes: 'modes',
+  toolsJson: 'tools',
+  tools: 'tools',
+};
 
 export function buildConfigPatch(
   agent: AgentRecord,
@@ -28,11 +41,14 @@ export function buildConfigPatch(
     config = { ...(config ?? agent.config), permissionsJson: patch.permissions };
   }
   if (patch.config !== undefined) {
-    assertNoPermissionsInConfig(patch.config);
+    assertNoOwnerConfigKeys(patch.config);
     config = {
       ...(config ?? agent.config),
       ...stripHookConfig(patch.config),
     };
+  }
+  if (patch.tools !== undefined) {
+    config = { ...(config ?? agent.config), toolsJson: patch.tools };
   }
   return config;
 }
@@ -76,9 +92,16 @@ export async function assignRegistryValidated(
   }
 }
 
-function assertNoPermissionsInConfig(config: Record<string, unknown>): void {
-  const offender = PERMISSIONS_CONFIG_KEYS.find((key) => config[key] !== undefined);
-  if (offender !== undefined) {
+function assertNoOwnerConfigKeys(config: Record<string, unknown>): void {
+  const offender = Object.keys(OWNER_CONFIG_KEYS).find((key) => config[key] !== undefined);
+  if (offender === undefined) {
+    return;
+  }
+  const field = OWNER_CONFIG_KEYS[offender];
+  if (field === 'permissions') {
     throw new Error(`permissions must be set via the permissions field, not config.${offender}`);
   }
+  throw new Error(
+    `${field} is owner-only and cannot be set via config.${offender}; use the ${field} field (agents_update) or the project UI`,
+  );
 }

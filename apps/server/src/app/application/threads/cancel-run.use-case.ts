@@ -65,6 +65,7 @@ export class CancelRunUseCase {
       },
       request.runId,
       now,
+      { kind: 'cancelled' },
     );
     if (hadPending) {
       this.fleetEvents.emit(request.orgId);

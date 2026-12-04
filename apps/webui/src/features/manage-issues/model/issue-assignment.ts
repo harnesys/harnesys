@@ -99,11 +99,31 @@ function errorCodeOf(error: unknown): string | null {
   return typeof body.errorCode === 'string' ? body.errorCode : null;
 }
 
+export function issueWaitingForFreeRun(issue: IssueRecord): boolean {
+  const dispatch = issue.dispatch;
+  if (dispatch?.kind === 'agent') {
+    if (dispatch.runId !== null) {
+      return false;
+    }
+    if (dispatch.state === 'waiting') {
+      return true;
+    }
+  }
+  const last = issue.fireTrail?.at(-1);
+  return (
+    last?.outcome === 'thread-busy' &&
+    issue.retryAt !== null &&
+    issue.retryAt !== undefined &&
+    Date.parse(issue.retryAt) > Date.now()
+  );
+}
+
 export type DispatchTone = 'none' | 'human' | 'agent' | 'blocked';
 
 export interface DispatchLine {
   text: string;
   tone: DispatchTone;
+  retryAt?: string | null;
 }
 
 export function dispatchLine(issue: IssueRecord): DispatchLine {
@@ -121,6 +141,13 @@ export function dispatchLine(issue: IssueRecord): DispatchLine {
     return { text: 'Agent archived', tone: 'blocked' };
   }
   const name = issue.assignee?.displayName ?? 'Agent';
+  if (issueWaitingForFreeRun(issue)) {
+    return {
+      text: `Waiting for a free run: ${name}`,
+      tone: 'agent',
+      retryAt: issue.retryAt ?? null,
+    };
+  }
   return {
     text: agentStateText(dispatch, name, issue.blockedReason ?? null),
     tone: agentTone(dispatch),

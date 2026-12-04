@@ -235,12 +235,13 @@ export function membershipHarness(): MembershipHarness {
   const departments = new FakeDepartments();
   const memberships = new FakeMemberships();
   const notifications = new FakeNotifications();
+  const transactions = new ImmediateTransactions();
   const notificationService = new NotificationService(
     notifications,
     new NullNotificationEvents(),
     new NullActorLogger(),
+    transactions,
   );
-  const transactions = new ImmediateTransactions();
   const leadRepair = new DepartmentLeadRepair(
     departments,
     memberships,

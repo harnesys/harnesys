@@ -18,6 +18,7 @@ import {
   FakeInstanceSupervisor,
   FakeOrgAddonRepository,
 } from '../addons/families/testing/repo-fakes.ts';
+import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
 import { NotificationChannelCatalogAdapter } from './notification-channel-catalog.adapter.ts';
 import { NotificationDispatchAdapter } from './notification-dispatch.adapter.ts';
 
@@ -110,7 +111,12 @@ function build() {
   const bindings = new FakeBindingRepository();
   const supervisor = new FakeInstanceSupervisor();
   const calls = new FakeAddonCallPort();
-  const notifications = new NotificationService(store, events, new FakeLogger());
+  const notifications = new NotificationService(
+    store,
+    events,
+    new FakeLogger(),
+    directTransactions(),
+  );
   const adapter = new NotificationDispatchAdapter(
     notifications,
     registry,

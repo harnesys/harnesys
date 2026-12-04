@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@harnesys/brix';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@harnesys/brix';
 import type {
   CreateEscalationPolicyBody,
+  EscalationPolicyPreviewQuery,
   EscalationPolicyPreviewResponse,
   EscalationPolicyPublic,
   ListEscalationPoliciesResponse,
@@ -8,6 +9,7 @@ import type {
 } from '@harnesys/contracts';
 import {
   CreateEscalationPolicyBodySchema,
+  EscalationPolicyPreviewQuerySchema,
   UpdateEscalationPolicyBodySchema,
 } from '@harnesys/contracts';
 import { CreateEscalationPolicyUseCase } from '../../application/escalation/create-escalation-policy.use-case.ts';
@@ -41,8 +43,14 @@ export class EscalationPoliciesController {
     @Param('orgId') orgId: string,
     @Param('policyId') policyId: string,
     @SessionPrincipal() principal: Principal,
+    @Query(EscalationPolicyPreviewQuerySchema) query: EscalationPolicyPreviewQuery,
   ): Promise<EscalationPolicyPreviewResponse> {
-    return this.previewPolicy.execute({ principal, orgId, policyId });
+    return this.previewPolicy.execute({
+      principal,
+      orgId,
+      policyId,
+      ...(query.issueId === undefined ? {} : { issueId: query.issueId }),
+    });
   }
 
   @Post()

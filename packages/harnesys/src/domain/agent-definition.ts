@@ -5,7 +5,7 @@ import type { PermissionMap } from '../ports/permissions.ts';
 import { ValidationError } from './errors.ts';
 import type { Expr } from './expr.ts';
 import type { JsonSchema } from './json-schema.ts';
-import type { AgentPacks, PackConfig } from './pack.ts';
+import type { AgentPacks, PackAssignment, PackConfig, PackConfigIssue } from './pack.ts';
 export type InterruptReason =
   | 'human_review'
   | 'policy'
@@ -108,6 +108,7 @@ export interface AgentDefinition {
   fallback?: AgentModelRef[];
   generation?: AgentGenerationSettings;
   skills?: string[];
+  tools?: string[];
   disallowedTools?: string[];
   mcpServers?: string[];
   toolOutput?: ToolOutputSettings;
@@ -122,6 +123,8 @@ export interface AgentDefinition {
   graph: AgentGraph;
   budget?: AgentBudget;
   packs?: AgentPacks;
+  packDeclarations?: Record<string, PackAssignment | null>;
+  packConfigIssues?: PackConfigIssue[];
   permissions?: PermissionMap;
   capabilities?: Record<string, PackConfig | null>;
   hooks?: AgentHook[];

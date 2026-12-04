@@ -11,6 +11,8 @@ import {
 } from '../../domain/notifications/notification.ts';
 import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { currentTransactionScope } from '../../domain/persistence/transaction-context.ts';
 
 export interface NotificationWriteInput {
   orgId: string;
@@ -45,6 +47,7 @@ export class NotificationService {
     private readonly store: NotificationStorePort,
     private readonly events: NotificationEventsPort,
     @Inject(Logger) logger: Logger,
+    private readonly transactions: OrgTransactionPort,
   ) {
     this.logger = logger.child('notifications');
   }
@@ -165,13 +168,23 @@ export class NotificationService {
   }
 
   private emit(orgId: string, notification: NotificationRecord): void {
-    try {
-      this.events.emit(orgId, { type: 'created', notification });
-    } catch (error) {
-      this.logger.warn(
-        { orgId, notificationId: notification.id, error: String(error) },
-        'notification.event.emit.failed',
-      );
+    this.afterCommit(orgId, () => {
+      try {
+        this.events.emit(orgId, { type: 'created', notification });
+      } catch (error) {
+        this.logger.warn(
+          { orgId, notificationId: notification.id, error: String(error) },
+          'notification.event.emit.failed',
+        );
+      }
+    });
+  }
+
+  private afterCommit(orgId: string, work: () => void): void {
+    if (currentTransactionScope()?.orgId === orgId) {
+      this.transactions.afterCommit(orgId, work);
+      return;
     }
+    work();
   }
 }

@@ -1,3 +1,4 @@
+import { ConflictException } from '@harnesys/brix';
 import type {
   AgentCatalogCreated,
   AgentCatalogCreateInput,
@@ -12,7 +13,7 @@ import type {
   PackRegistration,
   ToolDefinition,
 } from 'harnesys';
-import { departAgentActor, syncAgentActor } from '../../../application/actors/agent-actor-sync.ts';
+import { syncAgentActor } from '../../../application/actors/agent-actor-sync.ts';
 import { validateExecutionProfileId } from '../../../application/agents/agent.helpers.ts';
 import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
@@ -26,16 +27,27 @@ import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-prov
 import { toAgentDefinition } from '../agent-definition.mapper.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import { assignRegistryValidated, buildConfigPatch } from './org-agent-patch.ts';
+import { ownerFieldsOf } from './org-agents-owner.ts';
 import { packInventoryOf } from './pack-inventory.ts';
+
+export interface OrgAgentsCatalogLocalWrites {
+  kind: 'local';
+  createAgent: (input: AgentCatalogCreateInput, scope: CapabilityScope) => Promise<AgentRecord>;
+  deleteAgent: (orgId: string, agentId: string) => Promise<void>;
+  actors: ActorDirectoryPort;
+  transactions: OrgTransactionPort;
+}
+
+export type OrgAgentsCatalogWrites =
+  | OrgAgentsCatalogLocalWrites
+  | { kind: 'unavailable'; reason: string };
 
 export interface OrgAgentsCatalogDeps {
   orgId: string;
   agents: AgentRegistryPort;
   providers: LlmProviderPort;
   models: LlmModelPort;
-  createAgent: (input: AgentCatalogCreateInput, scope: CapabilityScope) => Promise<AgentRecord>;
-  actors?: ActorDirectoryPort;
-  transactions?: OrgTransactionPort;
+  writes: OrgAgentsCatalogWrites;
   plugins?: OrgPluginRuntimeSource;
   modes?: ModePresetRegistryPort;
   profiles?: ExecutionProfilePort;
@@ -106,9 +118,10 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     scope: CapabilityScope,
     input: AgentCatalogCreateInput,
   ): Promise<AgentCatalogCreated> {
-    const created = await this.writeWithActorSync(scope.orgId, async () => {
-      const row = await this.deps.createAgent(input, scope);
-      await this.syncActor(row);
+    const writes = this.requireWrites();
+    const created = await this.writeWithActorSync(writes, scope.orgId, async () => {
+      const row = await writes.createAgent(input, scope);
+      await this.syncActor(writes, row);
       return row;
     });
     const def = await definitionOf(this.deps, created);
@@ -123,11 +136,13 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       role: created.role,
       instructions: created.instructions,
       parentId: created.parentId,
+      ...(def.tools !== undefined ? { tools: def.tools } : {}),
       packs: Object.keys(def.packs ?? {}).filter((name) => def.packs?.[name]),
       ...(Object.keys(packsConfig).length > 0 ? { packsConfig } : {}),
       ...(def.model ? { model: def.model } : {}),
       ...(def.budget ? { budget: def.budget } : {}),
       ...(def.permissions ? { permissions: def.permissions } : {}),
+      ...(await ownerFieldsOf(writes.actors, scope.orgId, created)),
     };
   }
 
@@ -142,6 +157,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
   }
 
   async patch(scope: CapabilityScope, id: string, patch: AgentCatalogPatch): Promise<void> {
+    const writes = this.requireWrites();
     const agent = await this.deps.agents.findById(scope.orgId, id);
     if (!agent) {
       throw new Error(`agent "${id}" not found`);
@@ -158,10 +174,10 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       );
     }
     const next = await this.buildPatch(agent, patch, executionProfileId);
-    await this.writeWithActorSync(scope.orgId, async () => {
+    await this.writeWithActorSync(writes, scope.orgId, async () => {
       const row = await this.deps.agents.update(scope.orgId, id, next);
       const updated = (await this.deps.agents.findById(scope.orgId, id)) ?? row;
-      await this.syncActor(updated);
+      await this.syncActor(writes, updated);
     });
   }
 
@@ -255,32 +271,38 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     if (agent.parentId !== scope.agentId) {
       return { error: 'not your delegate' };
     }
-    await this.writeWithActorSync(scope.orgId, async () => {
-      await this.deps.agents.delete(scope.orgId, id);
-      await this.departActor(scope.orgId, id);
-    });
+    const writes = this.deps.writes;
+    if (writes.kind === 'unavailable') {
+      return { error: writes.reason };
+    }
+    try {
+      await writes.deleteAgent(scope.orgId, id);
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        return { error: error.message };
+      }
+      throw error;
+    }
     return { ok: true };
   }
-
-  private async syncActor(agent: AgentRecord): Promise<void> {
-    if (this.deps.actors === undefined) {
-      return;
+  private requireWrites(): OrgAgentsCatalogLocalWrites {
+    const writes = this.deps.writes;
+    if (writes.kind === 'unavailable') {
+      throw new Error(writes.reason);
     }
-    await syncAgentActor(this.deps.actors, agent.orgId, agent);
+    return writes;
   }
 
-  private async departActor(orgId: string, agentId: string): Promise<void> {
-    if (this.deps.actors === undefined) {
-      return;
-    }
-    await departAgentActor(this.deps.actors, orgId, agentId);
+  private async syncActor(writes: OrgAgentsCatalogLocalWrites, agent: AgentRecord): Promise<void> {
+    await syncAgentActor(writes.actors, agent.orgId, agent);
   }
 
-  private async writeWithActorSync<T>(orgId: string, work: () => Promise<T>): Promise<T> {
-    if (this.deps.actors === undefined || this.deps.transactions === undefined) {
-      return await work();
-    }
-    return await this.deps.transactions.runInTransaction(orgId, work);
+  private async writeWithActorSync<T>(
+    writes: OrgAgentsCatalogLocalWrites,
+    orgId: string,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    return await writes.transactions.runInTransaction(orgId, work);
   }
 
   private async enabledPluginAgents(scope: CapabilityScope): Promise<PluginAgentEntry[]> {

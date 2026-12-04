@@ -1,45 +1,47 @@
 import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type {
-  ActorRef,
   EscalateIssueBody,
   EscalateIssueResponse,
-  EscalationEventPublic,
-  EscalationIssuePreview,
+  EscalationEventPublic as EventPublic,
+  EscalationIssuePreview as IssuePreview,
 } from '@harnesys/contracts';
 import {
-  EscalationNoPendingStep,
-  EscalationTargetUnresolved,
-} from '../../domain/escalation/escalation.error.ts';
-import { EscalationEventRepositoryPort } from '../../domain/escalation/escalation.port.ts';
+  type EscalationClaimOutcomeKind,
+  EscalationEventRepositoryPort as EventsPort,
+} from '../../domain/escalation/escalation.port.ts';
 import type {
   EscalationEventRecord,
-  EscalationPolicyRecord,
-  EscalationStepRecord,
-  EscalationSubjectCandidate,
+  EscalationPolicyRecord as PolicyRecord,
+  EscalationStepRecord as StepRecord,
+  EscalationSubjectCandidate as SubjectCandidate,
 } from '../../domain/escalation/escalation.ts';
 import {
-  manualEscalationSelection,
+  escalationInFlightReason,
+  type ManualEscalationPlan as Plan,
+  type ManualEscalationPlanInput as PlanInput,
   pendingStepsAtAnchor,
+  planManualEscalation,
 } from '../../domain/escalation/escalation-policy.ts';
-import type { EscalationDirectorySnapshot } from '../../domain/escalation/escalation-target-resolver.ts';
+import type {
+  EscalationDirectorySnapshot as DirectorySnapshot,
+  EscalationTargetResolution as TargetResolution,
+} from '../../domain/escalation/escalation-target-resolver.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { nonFirePlanResponse } from './escalate-issue-plan-response.ts';
+import { precheckEscalationRequest } from './escalate-issue-precheck.ts';
 import {
-  type EscalationActionResult,
-  EscalationActionService,
+  type EscalationActionResult as ActionResult,
+  EscalationActionService as ActionService,
 } from './escalation-action.service.ts';
 import {
-  EscalationIssueContextService,
+  EscalationIssueContextService as IssueContextService,
   type IssueEventContext,
 } from './escalation-issue-context.service.ts';
-import {
-  emptyEscalationIssuePreview,
-  toEscalationEventPublic,
-  toEscalationPolicySummary,
-  toEscalationStepPublic,
-} from './escalation-mappers.ts';
-import { EscalationPolicyService } from './escalation-policy.service.ts';
-import { EscalationTargetsService } from './escalation-targets.service.ts';
+import { toEscalationEventPublic as eventPublic } from './escalation-mappers.ts';
+import { EscalationPolicyService as PolicyService } from './escalation-policy.service.ts';
+import { EscalationTargetsService as TargetsService } from './escalation-targets.service.ts';
+import { toIssueEscalationPreview as issuePreview } from './preview-escalation-policy.use-case.ts';
 
 export interface EscalateIssueRequest {
   principal?: Principal;
@@ -49,14 +51,26 @@ export interface EscalateIssueRequest {
   actorAgentId?: string | null;
 }
 
+interface PlannedInput {
+  orgId: string;
+  issueId: string;
+  context: IssueEventContext;
+  policy: PolicyRecord;
+  candidate: SubjectCandidate;
+  snapshot: DirectorySnapshot;
+  resolutions: Map<string, TargetResolution>;
+}
+
+type ClaimLoss = 'in-flight' | 'terminal';
+
 @Injectable()
 export class EscalateIssueUseCase {
   constructor(
-    private readonly policies: EscalationPolicyService,
-    private readonly events: EscalationEventRepositoryPort,
-    private readonly targets: EscalationTargetsService,
-    private readonly actions: EscalationActionService,
-    private readonly issueContext: EscalationIssueContextService,
+    private readonly policies: PolicyService,
+    private readonly events: EventsPort,
+    private readonly targets: TargetsService,
+    private readonly actions: ActionService,
+    private readonly issueContext: IssueContextService,
   ) {}
 
   async execute(request: EscalateIssueRequest): Promise<EscalateIssueResponse> {
@@ -81,225 +95,222 @@ export class EscalateIssueUseCase {
       departments,
       ...(request.body.event === undefined ? {} : { requestedEvent: request.body.event }),
     });
-    const prechecked = this.precheck(request, resolved.context);
+    const prechecked = precheckEscalationRequest({
+      body: request.body,
+      issueId: request.issueId,
+      context: resolved.context,
+    });
     if ('preview' in prechecked) {
-      return { preview: prechecked.preview, event: null };
+      return { preview: prechecked.preview, event: null, skipped: [] };
     }
-    const context = prechecked.context;
-    const policy = prechecked.policy;
+    const { context, policy } = prechecked;
     const history = await this.events.listBySubject(request.orgId, 'issue', resolved.issue.id, 200);
-    const pending = pendingStepsAtAnchor(policy.steps, history, context.candidate.anchorAt);
-    const selection = manualEscalationSelection({
-      policy,
-      events: history,
-      anchorAt: context.candidate.anchorAt,
-    });
-    const step = selection.step;
-    if (step === null) {
-      const reason =
-        selection.reason === 'effective-from'
-          ? 'The policy changed after this subject entered the state; it re-arms at the next activity or reassignment'
-          : 'Every step for the current anchor has already fired; reassign the card or wait for new activity';
-      const preview: EscalationIssuePreview = {
-        ...emptyEscalationIssuePreview({
-          issueId: request.issueId,
-          event: context.event,
-          reason,
-          policy,
-        }),
-        anchorAt: context.candidate.anchorAt,
-      };
-      this.failNoPending(request.body.confirm, {
-        event: context.event,
-        policyId: policy.id,
-        reason,
-        options: ['reassign', 'edit-policy'],
-        preview,
-      });
-      return { preview, event: null };
-    }
-    const snapshot = await this.targets.snapshot(request.orgId);
-    const resolution = this.targets.resolveWithSnapshot({
-      snapshot,
-      target: step.target,
-      action: step.action,
-      subject: context.candidate,
-    });
-    const preview = this.previewOf(request.issueId, context, step, resolution);
-    if (!request.body.confirm) {
-      return { preview, event: null };
-    }
-    if (step.action.kind !== 'set_status' && resolution.actors.length === 0) {
-      throw new EscalationTargetUnresolved(
-        resolution.reason ?? 'The selected escalation step has no reachable target',
-        { issueId: resolved.issue.id, policyId: policy.id, stepId: step.id },
-      );
-    }
-    const fired = await this.firePending({
+    const planned: PlannedInput = {
       orgId: request.orgId,
       issueId: resolved.issue.id,
+      context,
       policy,
-      steps: pending,
       candidate: context.candidate,
-      snapshot,
-    });
-    if (fired === null) {
-      throw new EscalationNoPendingStep(
-        'No escalation step could be claimed for the current anchor',
-        {
-          issueId: resolved.issue.id,
-          policyId: policy.id,
-          event: context.event,
-          reason:
-            'Another worker claimed the pending step, or the anchor changed; reassign the card or retry',
-          options: ['reassign', 'retry'],
-          preview,
-        },
+      snapshot: await this.targets.snapshot(request.orgId),
+      resolutions: new Map(),
+    };
+    const advance = request.body.advance === true;
+    const plannedPlan = await this.planFor(planned, history, advance);
+    if (plannedPlan.plan.kind !== 'fire') {
+      return this.planResponse(request, planned, plannedPlan.plan, plannedPlan.planInput);
+    }
+    const preview = this.previewFor(planned, plannedPlan.plan.step);
+    if (!request.body.confirm) {
+      return { preview, event: null, skipped: [] };
+    }
+    return await this.fireWithRetry(
+      request,
+      planned,
+      plannedPlan.plan,
+      plannedPlan.planInput,
+      advance,
+    );
+  }
+
+  private async planFor(
+    planned: PlannedInput,
+    history: readonly EscalationEventRecord[],
+    advance: boolean,
+  ): Promise<{ plan: Plan; planInput: Omit<PlanInput, 'advance'> }> {
+    const pending = pendingStepsAtAnchor(planned.policy.steps, history, planned.candidate.anchorAt);
+    const resolutions = new Map<string, TargetResolution>();
+    for (const step of pending) {
+      resolutions.set(
+        step.id,
+        this.targets.resolveWithSnapshot({
+          snapshot: planned.snapshot,
+          target: step.target,
+          action: step.action,
+          subject: planned.candidate,
+        }),
       );
     }
-    return { preview, event: toEscalationEventPublic(fired) };
+    planned.resolutions = resolutions;
+    const planInput: Omit<PlanInput, 'advance'> = {
+      policy: planned.policy,
+      events: history,
+      anchorAt: planned.candidate.anchorAt,
+      resolvability: pending.map((step) => {
+        const resolution = resolutions.get(step.id);
+        return {
+          stepId: step.id,
+          resolvable: step.action.kind === 'set_status' || (resolution?.actors.length ?? 0) > 0,
+          reason: resolution?.reason ?? null,
+        };
+      }),
+    };
+    return { plan: planManualEscalation({ ...planInput, advance }), planInput };
   }
 
-  private precheck(
+  private previewFor(planned: PlannedInput, step: StepRecord): IssuePreview {
+    const resolution = planned.resolutions.get(step.id) ?? { actors: [], reason: null };
+    return issuePreview(planned, step, resolution, null, this.targets);
+  }
+
+  private async fireWithRetry(
     request: EscalateIssueRequest,
-    context: IssueEventContext | null,
-  ):
-    | { context: IssueEventContext; policy: EscalationPolicyRecord }
-    | { preview: EscalationIssuePreview } {
-    if (context === null) {
-      const reason =
-        request.body.event === undefined
-          ? 'The issue is not unassigned, stalled or overdue in a started column'
-          : `The requested ${request.body.event} event does not apply to this issue`;
-      const preview = emptyEscalationIssuePreview({
-        issueId: request.issueId,
-        event: null,
-        reason,
-      });
-      this.failNoPending(request.body.confirm, { reason, preview });
-      return { preview };
+    planned: PlannedInput,
+    plannedPlan: Extract<Plan, { kind: 'fire' }>,
+    plannedPlanInput: Omit<PlanInput, 'advance'>,
+    advance: boolean,
+  ): Promise<EscalateIssueResponse> {
+    let plan = plannedPlan;
+    let planInput = plannedPlanInput;
+    let stepPreview = this.previewFor(planned, plan.step);
+    const skipped: EventPublic[] = [];
+    for (let attempt = 0; attempt <= planned.policy.steps.length; attempt += 1) {
+      const fired = await this.firePlanned(planned, plan.step, plan.skippedSteps);
+      skipped.push(...fired.skipped);
+      if (fired.kind === 'fired') {
+        return { preview: stepPreview, event: fired.event, skipped };
+      }
+      if (fired.loss === 'in-flight') {
+        return this.planResponse(
+          request,
+          planned,
+          { kind: 'in-flight', step: fired.step, reason: escalationInFlightReason(fired.step) },
+          planInput,
+        );
+      }
+      const history = await this.events.listBySubject(planned.orgId, 'issue', planned.issueId, 200);
+      const next = await this.planFor(planned, history, advance);
+      if (next.plan.kind !== 'fire') {
+        return this.planResponse(request, planned, next.plan, next.planInput);
+      }
+      plan = next.plan;
+      planInput = next.planInput;
+      stepPreview = this.previewFor(planned, plan.step);
     }
-    if (context.policy === null) {
-      const reason = context.reason ?? 'No escalation policy covers this issue';
-      const preview = emptyEscalationIssuePreview({
-        issueId: request.issueId,
-        event: context.event,
-        reason,
-      });
-      this.failNoPending(request.body.confirm, {
-        event: context.event,
-        reason,
-        preview,
-      });
-      return { preview };
-    }
-    return { context, policy: context.policy };
+    return this.planResponse(request, planned, { kind: 'none', reason: 'no-step' }, planInput);
   }
 
-  private async firePending(input: {
-    orgId: string;
-    issueId: string;
-    policy: EscalationPolicyRecord;
-    steps: readonly EscalationStepRecord[];
-    candidate: EscalationSubjectCandidate;
-    snapshot: EscalationDirectorySnapshot;
-  }): Promise<EscalationEventPublic | null> {
-    for (const step of input.steps) {
-      const claimed = await this.events.claim({
-        orgId: input.orgId,
-        policy: input.policy,
-        step,
+  private planResponse(
+    request: EscalateIssueRequest,
+    planned: PlannedInput,
+    plan: Exclude<Plan, { kind: 'fire' }>,
+    planInput: Omit<PlanInput, 'advance'>,
+  ): EscalateIssueResponse {
+    return nonFirePlanResponse({
+      confirm: request.body.confirm === true,
+      source: planned,
+      resolutions: planned.resolutions,
+      plan,
+      planInput,
+      targets: this.targets,
+    });
+  }
+
+  private async firePlanned(
+    planned: PlannedInput,
+    step: StepRecord,
+    skippedSteps: readonly StepRecord[],
+  ): Promise<
+    | { kind: 'fired'; event: EventPublic; skipped: EventPublic[] }
+    | { kind: 'claim-lost'; loss: ClaimLoss; step: StepRecord; skipped: EventPublic[] }
+  > {
+    const now = new Date().toISOString();
+    const claimInput = { anchorAt: planned.candidate.anchorAt, now };
+    const skipped: EventPublic[] = [];
+    for (const skippedStep of skippedSteps) {
+      const skippedClaim = await this.events.claim({
+        orgId: planned.orgId,
+        policy: planned.policy,
+        step: skippedStep,
         subjectKind: 'issue',
-        subjectId: input.issueId,
-        anchorAt: input.candidate.anchorAt,
-        now: new Date().toISOString(),
+        subjectId: planned.issueId,
+        ...claimInput,
       });
-      if (claimed.event === null) {
-        continue;
+      if (skippedClaim.event === null) {
+        return {
+          kind: 'claim-lost',
+          loss: lostClaimLoss(skippedClaim.outcome),
+          step: skippedStep,
+          skipped,
+        };
       }
-      const result = await this.runAction({
-        orgId: input.orgId,
-        policy: input.policy,
+      const finished = await this.events.finish({
+        orgId: planned.orgId,
+        eventId: skippedClaim.event.id,
+        claimedAt: skippedClaim.event.claimedAt,
+        state: 'skipped',
+        targetActorId: null,
+        detail: `manual-skip:${planned.resolutions.get(skippedStep.id)?.reason ?? 'no-target'}`,
+        lastError: null,
+        now,
+      });
+      if (finished === null) {
+        return { kind: 'claim-lost', loss: 'in-flight', step: skippedStep, skipped };
+      }
+      skipped.push(eventPublic(finished));
+    }
+    const claimed = await this.events.claim({
+      orgId: planned.orgId,
+      policy: planned.policy,
+      step,
+      subjectKind: 'issue',
+      subjectId: planned.issueId,
+      ...claimInput,
+    });
+    if (claimed.event === null) {
+      return { kind: 'claim-lost', loss: lostClaimLoss(claimed.outcome), step, skipped };
+    }
+    let result: ActionResult;
+    try {
+      result = await this.actions.execute({
+        orgId: planned.orgId,
+        policy: planned.policy,
         step,
         event: claimed.event,
-        candidate: input.candidate,
-        snapshot: input.snapshot,
-      });
-      const finished = await this.events.finish({
-        orgId: input.orgId,
-        eventId: claimed.event.id,
-        claimedAt: claimed.event.claimedAt,
-        state: result.state,
-        targetActorId: result.targetActorId,
-        detail: result.detail,
-        lastError: result.lastError,
-        now: new Date().toISOString(),
-      });
-      return toEscalationEventPublic(finished ?? claimed.event);
-    }
-    return null;
-  }
-
-  private async runAction(input: {
-    orgId: string;
-    policy: EscalationPolicyRecord;
-    step: EscalationStepRecord;
-    event: EscalationEventRecord;
-    candidate: EscalationSubjectCandidate;
-    snapshot: EscalationDirectorySnapshot;
-  }): Promise<EscalationActionResult> {
-    try {
-      return await this.actions.execute({
-        orgId: input.orgId,
-        policy: input.policy,
-        step: input.step,
-        event: input.event,
-        subject: input.candidate,
-        snapshot: input.snapshot,
+        subject: planned.candidate,
+        snapshot: planned.snapshot,
       });
     } catch (error) {
-      return {
+      result = {
         state: 'failed',
         targetActorId: null,
         detail: 'action-failed',
         lastError: error instanceof Error ? error.message : String(error),
       };
     }
+    const finished = await this.events.finish({
+      orgId: planned.orgId,
+      eventId: claimed.event.id,
+      claimedAt: claimed.event.claimedAt,
+      state: result.state,
+      targetActorId: result.targetActorId,
+      detail: result.detail,
+      lastError: result.lastError,
+      now,
+    });
+    return { kind: 'fired', event: eventPublic(finished ?? claimed.event), skipped };
   }
+}
 
-  private previewOf(
-    issueId: string,
-    context: IssueEventContext,
-    step: EscalationStepRecord,
-    resolution: { actors: ActorRef[]; reason: string | null },
-  ): EscalationIssuePreview {
-    return {
-      issueId,
-      event: context.event,
-      policy: context.policy === null ? null : toEscalationPolicySummary(context.policy),
-      anchorAt: context.candidate.anchorAt,
-      step: toEscalationStepPublic(step),
-      targets: resolution.actors.map((actor) => ({
-        id: actor.id,
-        kind: actor.kind,
-        displayName: actor.displayName,
-        handle: actor.handle,
-        avatar: actor.avatar,
-        color: actor.color,
-        status: actor.status,
-      })),
-      reason: resolution.reason,
-      options: [],
-    };
-  }
-
-  private failNoPending(
-    confirm: boolean,
-    details: Record<string, unknown> & { preview: EscalationIssuePreview },
-  ): void {
-    if (!confirm) {
-      return;
-    }
-    throw new EscalationNoPendingStep('No escalation step is pending for this issue', details);
-  }
+function lostClaimLoss(outcome: EscalationClaimOutcomeKind): ClaimLoss {
+  return outcome === 'already-claimed' ? 'in-flight' : 'terminal';
 }

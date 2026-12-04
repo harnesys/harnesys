@@ -78,6 +78,7 @@ import { NotificationsInfraModule } from '../infra/notifications/notifications.m
 import { PersistenceModule } from '../infra/persistence/persistence.module.ts';
 import { PresetsModule } from '../infra/presets/presets.module.ts';
 import { ReleaseModule } from '../infra/release/release.module.ts';
+import { AgentDeletionToolsModule } from '../infra/runtime/packs/agent-deletion-tools.module.ts';
 import { RuntimeModule } from '../infra/runtime/runtime.module.ts';
 import { SkillsModule } from '../infra/skills/skills.module.ts';
 import { CloudSyncBackModule } from '../infra/source/drivers/cloud/cloud-sync-back.module.ts';
@@ -138,6 +139,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     VaultUseCaseModule,
     BrowserLoginUseCaseModule,
     AgentUseCaseModule,
+    AgentDeletionToolsModule,
     ActorUseCaseModule,
     DepartureRepairUseCaseModule,
     DepartmentUseCaseModule,

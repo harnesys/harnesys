@@ -2,6 +2,7 @@ import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   IssueDependencyType,
   IssueTrackerPort,
+  IssueTransitionResult,
   IssueType,
   IssueUpdateInput,
 } from '../../ports/issue-tracker.ts';
@@ -33,6 +34,7 @@ interface IssueCreateInput {
 }
 interface IssueCreateToolInput extends Partial<IssueCreateInput> {
   issues?: IssueCreateInput[];
+  compact?: boolean;
 }
 interface IssueUpdateEntry {
   issueId: string;
@@ -58,6 +60,14 @@ function clearable(value: string | undefined): string | null | undefined {
     return undefined;
   }
   return value === 'clear' ? null : value;
+}
+function compactIssue(issue: IssueTransitionResult) {
+  return {
+    id: issue.id,
+    title: issue.title,
+    statusKey: issue.statusKey,
+    ...(issue.fireSuppressed === undefined ? {} : { fireSuppressed: issue.fireSuppressed }),
+  };
 }
 function issueUpdatePatch(input: IssueUpdateToolInput): IssueUpdateInput {
   return {
@@ -200,14 +210,41 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
       branch: entry.branch,
       worktreeOnStatus: entry.worktreeOnStatus,
     });
+  const createBatch = async (scope: CapabilityScope, input: IssueCreateToolInput) => {
+    if (input.title !== undefined) {
+      throw new Error('Provide either title or issues, not both');
+    }
+    const outcome = await runBatch(
+      input.issues ?? [],
+      'issues',
+      (entry) => {
+        const boardId = entry.boardId ?? input.boardId;
+        if (boardId === undefined) {
+          throw new Error('entry needs boardId, or pass a top-level boardId as the batch default');
+        }
+        return createEntry(scope, { ...entry, boardId });
+      },
+      (entry, error) => ({ title: entry.title, error }),
+    );
+    return {
+      created: outcome.done,
+      issues: input.compact === true ? outcome.items.map(compactIssue) : outcome.items,
+      failed: outcome.failed,
+    };
+  };
   return [
     tool('issue_create', {
       group: 'issues',
-      description: `Create an issue on a board (boardId from issue_board_list). Assign with assigneeActorId (canonical; org_directory lists people and agents); assigneeAgentId is accepted as a deprecated agent alias. Creating in a work column with an agent assignee fires that agent; a person assignee never starts a run; open blockers suppress the agent firing (the issue is still created and assigned, the result carries fireSuppressed naming the blockers). dependencies adds blockers at creation. The issue location belongs to the issue, not to the agent: every run on it, by any agent it is handed to, uses the same source. Pass sourceId (source_list) and optional branch; without sourceId the issue runs in the organization Workspace (the isWorkspace entry in source_list). With a branch, a worktree for that branch is used when it exists, otherwise a checkout on that branch, otherwise the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch; in a batch a top-level boardId is the default for entries without their own; a batch reports { created, issues, failed }. ${BATCH_CALL_HINT}`,
+      description: `Create an issue on a board (boardId from issue_board_list). Assign with assigneeActorId (canonical; org_directory lists people and agents); assigneeAgentId is accepted as a deprecated agent alias. Creating in a work column with an agent assignee fires that agent; a person assignee never starts a run; open blockers suppress the agent firing (the issue is still created and assigned, the result carries fireSuppressed naming the blockers). dependencies adds blockers at creation. The issue location belongs to the issue, not to the agent: every run on it, by any agent it is handed to, uses the same source. Pass sourceId (source_list) and optional branch; without sourceId the issue runs in the organization Workspace (the isWorkspace entry in source_list). With a branch, a worktree for that branch is used when it exists, otherwise a checkout on that branch, otherwise the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch; in a batch a top-level boardId is the default for entries without their own; a batch reports { created, issues, failed }. Set compact (top level) when only the created ids matter: a single create returns { id, title, statusKey, fireSuppressed? } instead of the full issue, and batch issues carry the same compact summaries. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
           ...issueCreateProperties,
+          compact: {
+            type: 'boolean',
+            description:
+              'Return compact summaries { id, title, statusKey, fireSuppressed? } instead of full issues (single and batch items)',
+          },
           issues: {
             type: 'array',
             items: {
@@ -223,33 +260,17 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
           const scope = deps.resolveScope();
           const input = raw as IssueCreateToolInput;
           if (input.issues !== undefined) {
-            if (input.title !== undefined) {
-              throw new Error('Provide either title or issues, not both');
-            }
-            const outcome = await runBatch(
-              input.issues,
-              'issues',
-              (entry) => {
-                const boardId = entry.boardId ?? input.boardId;
-                if (boardId === undefined) {
-                  throw new Error(
-                    'entry needs boardId, or pass a top-level boardId as the batch default',
-                  );
-                }
-                return createEntry(scope, { ...entry, boardId });
-              },
-              (entry, error) => ({ title: entry.title, error }),
-            );
-            return { created: outcome.done, issues: outcome.items, failed: outcome.failed };
+            return await createBatch(scope, input);
           }
           if (input.boardId === undefined || input.title === undefined) {
             throw new Error('Provide boardId and title, or an issues array');
           }
-          return await createEntry(scope, {
+          const created = await createEntry(scope, {
             ...input,
             boardId: input.boardId,
             title: input.title,
           });
+          return input.compact === true ? compactIssue(created) : created;
         }),
     }),
     tool('issue_update', {

@@ -10,8 +10,8 @@ import type {
 import {
   escalationUnitFilterForPolicy,
   isEscalationStepDue,
-  manualEscalationSelection,
   pendingStepsAtAnchor,
+  planManualEscalation,
   subtreeDepartmentIds,
   validateEscalationSteps,
   winningEscalationPolicy,
@@ -222,25 +222,129 @@ describe('escalation policy resolution', () => {
     ).toEqual([]);
   });
 
-  test('manual escalation reports no pending step after the anchor is exhausted', () => {
-    const record = policy('policy-1', 'issue.unassigned', null, [step('step-1')]);
-    const empty = manualEscalationSelection({
+  test('claimed steps stay pending while terminal events are consumed', () => {
+    const first = step('step-1');
+    const second = { ...step('step-2'), position: 1 };
+    const claimed = { ...eventRecord('step-1', NOW), state: 'claimed' as const, finishedAt: null };
+    expect(pendingStepsAtAnchor([first, second], [claimed], NOW).map((row) => row.id)).toEqual([
+      'step-1',
+      'step-2',
+    ]);
+  });
+
+  test('manual planning blocks on an in-flight step instead of advancing past it', () => {
+    const first = step('step-1');
+    const second = { ...step('step-2'), position: 1 };
+    const third = { ...step('step-3'), position: 2 };
+    const record = policy('policy-1', 'issue.unassigned', null, [first, second, third]);
+    const resolvability = [
+      { stepId: first.id, resolvable: false, reason: 'No lead for the unit' },
+      { stepId: second.id, resolvable: true, reason: null },
+      { stepId: third.id, resolvable: true, reason: null },
+    ];
+    const claimedSecond: EscalationEventRecord = {
+      ...eventRecord('step-2', NOW),
+      state: 'claimed',
+      finishedAt: null,
+    };
+    expect(
+      planManualEscalation({
+        policy: record,
+        events: [claimedSecond],
+        anchorAt: NOW,
+        advance: true,
+        resolvability,
+      }),
+    ).toMatchObject({ kind: 'in-flight', step: second });
+  });
+
+  test('manual planning fires, blocks, advances and reports all-unresolved', () => {
+    const first = step('step-1');
+    const second = { ...step('step-2'), position: 1 };
+    const third = { ...step('step-3'), position: 2 };
+    const record = policy('policy-1', 'issue.unassigned', null, [first, second, third]);
+    const resolvability = [
+      { stepId: first.id, resolvable: true, reason: null },
+      { stepId: second.id, resolvable: true, reason: null },
+      { stepId: third.id, resolvable: true, reason: null },
+    ];
+    expect(
+      planManualEscalation({
+        policy: record,
+        events: [],
+        anchorAt: NOW,
+        advance: false,
+        resolvability,
+      }),
+    ).toEqual({ kind: 'fire', step: first, skippedSteps: [] });
+    const blockedPlan = planManualEscalation({
       policy: record,
       events: [],
       anchorAt: NOW,
+      advance: false,
+      resolvability: [
+        { stepId: first.id, resolvable: false, reason: 'No lead for the unit' },
+        ...resolvability.slice(1),
+      ],
     });
-    expect(empty.step?.id).toBe('step-1');
-    const exhausted = manualEscalationSelection({
+    expect(blockedPlan).toEqual({
+      kind: 'blocked',
+      step: first,
+      reason: 'No lead for the unit',
+    });
+    const advancePlan = planManualEscalation({
       policy: record,
-      events: [eventRecord('step-1', NOW)],
+      events: [],
       anchorAt: NOW,
+      advance: true,
+      resolvability: [
+        { stepId: first.id, resolvable: false, reason: 'No lead for the unit' },
+        { stepId: second.id, resolvable: false, reason: 'Lead is departed' },
+        ...resolvability.slice(2),
+      ],
     });
-    expect(exhausted).toEqual({ step: null, reason: 'no-step' });
-    const blocked = manualEscalationSelection({
-      policy: { ...record, effectiveFrom: '2026-12-03T13:00:00.000Z' },
-      events: [eventRecord('step-1', NOW)],
+    expect(advancePlan).toEqual({
+      kind: 'fire',
+      step: third,
+      skippedSteps: [first, second],
+    });
+    const allUnresolved = planManualEscalation({
+      policy: record,
+      events: [],
       anchorAt: NOW,
+      advance: true,
+      resolvability: resolvability.map((row) => ({
+        ...row,
+        resolvable: false,
+        reason: 'Nobody resolves',
+      })),
     });
-    expect(blocked).toEqual({ step: null, reason: 'effective-from' });
+    expect(allUnresolved).toMatchObject({
+      kind: 'all-unresolved',
+      step: first,
+      steps: [first, second, third],
+    });
+    expect(
+      planManualEscalation({
+        policy: { ...record, effectiveFrom: '2026-12-03T13:00:00.000Z' },
+        events: [],
+        anchorAt: NOW,
+        advance: true,
+        resolvability,
+      }),
+    ).toEqual({ kind: 'none', reason: 'effective-from' });
+    expect(
+      planManualEscalation({
+        policy: record,
+        events: [
+          eventRecord('step-1', NOW),
+          eventRecord('step-2', NOW),
+          eventRecord('step-3', NOW),
+        ],
+        anchorAt: NOW,
+        advance: true,
+        resolvability,
+      }),
+    ).toEqual({ kind: 'none', reason: 'no-step' });
   });
 });

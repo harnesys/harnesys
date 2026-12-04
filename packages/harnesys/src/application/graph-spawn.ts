@@ -1,3 +1,5 @@
+import { isAbsolute } from 'node:path';
+import { type WorkspaceRef, WorkspaceRefSchema } from '@harnesys/contracts';
 import { EVENT_TYPES, RUN_TERMINAL_EVENT_TYPES, SPAWN_ITEM_LIMIT } from '../constants.ts';
 import type { AgentBudget, AgentDefinition, NodePlacement } from '../domain/agent-definition.ts';
 import { codedRunError } from '../domain/errors.ts';
@@ -5,6 +7,7 @@ import type { Expr } from '../domain/expr.ts';
 import type { HookEffect } from '../domain/hook.ts';
 import type { CursorInterrupt, Event, Snapshot } from '../domain/snapshot.ts';
 import type { AgentRosterEntry, AgentsResolve } from '../ports/create-runtime.ts';
+import type { DelegatedAccess, DelegatedSourceLevel } from '../ports/delegated-access.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { RuntimeState } from '../ports/runtime-state.ts';
 import {
@@ -15,9 +18,13 @@ import {
   type SpawnToolUse,
   type ToolDefinition,
 } from '../ports/tools.ts';
+import {
+  bindCapabilitySetTools,
+  capabilityNoteProviders,
+  makeLoadSkillServiceTools,
+} from './agent-identity.ts';
 import { formatAgentTargets, resolveAgentTarget } from './agent-target-resolve.ts';
-import { capabilityDigest, createCapabilityLinesProvider } from './capability-digest.ts';
-import { deniedOpReason, INTERACTIVE_HIDDEN_REASON } from './capability-explain.ts';
+import { capabilityDigest } from './capability-digest.ts';
 import type { CapabilitySet, CapabilityUniverse } from './capability-set.ts';
 import {
   CORE_SERVICE_TOOLS,
@@ -34,15 +41,11 @@ import {
   hookStopEffect,
   withHookContextPrefix,
 } from './hooks/emit-hook.ts';
-import { effectiveSkillRegistry } from './packs/pack-run.ts';
 import { childPermissions } from './permissions.ts';
 import { finalProviderMessage, isProviderError, providerErrorCode } from './provider-error.ts';
-import { createLoadSkillTool } from './skills/create-load-skill-tool.ts';
 import { type DeniedToolEntry, deniedToolsList } from './tool-approve-checkpoint.ts';
-import { subtractDeniedTools } from './tool-registry.ts';
 import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
 import { LOAD_TOOLS_NAME } from './tools/exposure.ts';
-import { aliasTool } from './tools/tool-alias.ts';
 export interface SpawnCall {
   agentId: string;
   spawnId?: string;
@@ -50,6 +53,9 @@ export interface SpawnCall {
   budget?: AgentBudget;
   permissions?: PermissionMap;
   placement?: NodePlacement;
+  workspace?: WorkspaceRef;
+  sourceIds?: string[];
+  sourceLevels?: Record<string, DelegatedSourceLevel>;
 }
 export const WORK_RESULT_EVENT = 'work.completed';
 export interface SpawnBudgetHit {
@@ -256,6 +262,104 @@ function parsePlacement(raw: unknown, label: string): NodePlacement | undefined 
   }
   return placement;
 }
+export function parseSpawnWorkspace(raw: unknown, label: string): WorkspaceRef | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const parsed = WorkspaceRefSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const at = issue === undefined ? '' : `${issue.path.join('.')}: ${issue.message}`;
+    throw codedRunError(
+      'spawn_workspace_invalid',
+      `${label}.workspace is invalid${at === '' ? '' : ` (${at})`} (spawn_workspace_invalid)`,
+    );
+  }
+  if (parsed.data.kind === 'folder' && !isAbsolute(parsed.data.path)) {
+    throw codedRunError(
+      'spawn_workspace_invalid',
+      `${label}.workspace folder must be absolute: ${parsed.data.path} (spawn_workspace_invalid)`,
+    );
+  }
+  return parsed.data;
+}
+export function parseSpawnSourceIds(raw: unknown, label: string): string[] | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(raw)) {
+    throw codedRunError(
+      'spawn_sources_invalid',
+      `${label}.sourceIds must be an array (spawn_sources_invalid)`,
+    );
+  }
+  const out: string[] = [];
+  for (const id of raw) {
+    if (typeof id !== 'string' || !id) {
+      throw codedRunError(
+        'spawn_sources_invalid',
+        `${label}.sourceIds must contain strings (spawn_sources_invalid)`,
+      );
+    }
+    if (!out.includes(id)) {
+      out.push(id);
+    }
+  }
+  return out;
+}
+export function parseSpawnSourceLevels(
+  raw: unknown,
+  sourceIds: string[] | undefined,
+  label: string,
+): Record<string, DelegatedSourceLevel> | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw codedRunError(
+      'spawn_source_levels_invalid',
+      `${label}.sourceLevels must be an object (spawn_source_levels_invalid)`,
+    );
+  }
+  const out: Record<string, DelegatedSourceLevel> = {};
+  for (const [id, level] of Object.entries(raw as Record<string, unknown>)) {
+    if (!id || (level !== 'read' && level !== 'edit')) {
+      throw codedRunError(
+        'spawn_source_levels_invalid',
+        `${label}.sourceLevels.${id || '<empty>'} must be read|edit (spawn_source_levels_invalid)`,
+      );
+    }
+    if (sourceIds !== undefined && !sourceIds.includes(id)) {
+      throw codedRunError(
+        'spawn_source_levels_invalid',
+        `${label}.sourceLevels.${id} is not listed in sourceIds (spawn_source_levels_invalid)`,
+      );
+    }
+    out[id] = level;
+  }
+  return out;
+}
+export function spawnSourcesDeniedError(
+  rawIds: unknown,
+  rawLevels: unknown,
+  sharedSourceIds: readonly string[],
+  label: string,
+): string | null {
+  const sourceIds = parseSpawnSourceIds(rawIds, label);
+  const sourceLevels = parseSpawnSourceLevels(rawLevels, sourceIds, label);
+  const allowed = new Set(sharedSourceIds);
+  for (const id of sourceIds ?? []) {
+    if (!allowed.has(id)) {
+      return `${label}.sourceIds "${id}" is not shared with this run (spawn_sources_denied)`;
+    }
+  }
+  for (const id of Object.keys(sourceLevels ?? {})) {
+    if (!allowed.has(id)) {
+      return `${label}.sourceLevels.${id} is not shared with this run (spawn_source_level_denied)`;
+    }
+  }
+  return null;
+}
 function parseCalls(raw: unknown): SpawnCall[] {
   if (!Array.isArray(raw)) {
     throw codedRunError('spawn_calls_shape', 'calls must be array');
@@ -286,6 +390,9 @@ function parseCalls(raw: unknown): SpawnCall[] {
       throw codedRunError('spawn_calls_shape', `calls[${idx}].${parsedPermissions.error}`);
     }
     const placement = parsePlacement(rec.placement, `calls[${idx}].placement`);
+    const workspace = parseSpawnWorkspace(rec.workspace, `calls[${idx}]`);
+    const sourceIds = parseSpawnSourceIds(rec.sourceIds, `calls[${idx}]`);
+    const sourceLevels = parseSpawnSourceLevels(rec.sourceLevels, sourceIds, `calls[${idx}]`);
     return {
       agentId: rec.agentId,
       ...(typeof rec.spawnId === 'string' && rec.spawnId ? { spawnId: rec.spawnId } : {}),
@@ -295,6 +402,9 @@ function parseCalls(raw: unknown): SpawnCall[] {
         ? { permissions: parsedPermissions.permissions }
         : {}),
       ...(placement !== undefined ? { placement } : {}),
+      ...(workspace !== undefined ? { workspace } : {}),
+      ...(sourceIds !== undefined ? { sourceIds } : {}),
+      ...(sourceLevels !== undefined ? { sourceLevels } : {}),
     };
   });
 }
@@ -518,7 +628,7 @@ function delegatedAskError(
   const advice =
     file === undefined
       ? 'grant permissions upfront via the spawn call'
-      : "the path is outside the child's allowed roots — share that source or folder with the child, or add a file access rule; fs.read alone does not grant it";
+      : "the path is outside the child's allowed roots — children inherit your shared sources by default; narrow them with sourceIds/sourceLevels or change the run root with workspace, or add a file access rule; fs.read alone does not grant it, and a child can never exceed your own file access";
   return {
     agentId: target.call.agentId,
     spawnId: target.spawnId,
@@ -535,35 +645,87 @@ function delegatedAskError(
       : {}),
   };
 }
-function spawnInheritedUniverse(
+export interface InheritedUniverseOptions {
+  sandbox?: boolean;
+  permissions?: PermissionMap;
+  hostTools?: 'mcp' | 'all';
+}
+export function inheritedCapabilityUniverse(
   parent: GraphOpts,
   childDef: AgentDefinition,
-  permissions: PermissionMap,
+  opts: InheritedUniverseOptions = {},
 ): CapabilityUniverse {
-  const registrations = [...(parent.packOutputs?.values() ?? [])].map((entry) => entry.reg);
-  const mcpTools = new Map(
-    [...parent.toolRegistry].filter(([, def]) => def.operations?.includes('mcp') === true),
-  );
+  const outputs = [...(parent.packOutputs?.values() ?? [])];
+  const registrations = outputs.map((entry) => entry.reg);
+  const packToolNames = new Set<string>();
+  for (const output of outputs) {
+    for (const tool of output.tools) {
+      packToolNames.add(tool.name);
+    }
+    for (const meta of output.reg.pack.meta.tools) {
+      packToolNames.add(meta.name);
+    }
+  }
+  const hostTools = (): Map<string, ToolDefinition> => {
+    if (opts.hostTools === 'all') {
+      return new Map([...parent.toolRegistry].filter(([name]) => !packToolNames.has(name)));
+    }
+    if (outputs.length === 0) {
+      return new Map(parent.toolRegistry);
+    }
+    return new Map(
+      [...parent.toolRegistry].filter(([, def]) => def.operations?.includes('mcp') === true),
+    );
+  };
+  const baseRegistry = hostTools();
   const fsSkills = parent.skills;
-  const parentDef = parent.agent;
   return {
     registrations,
-    baseRegistry: mcpTools,
+    baseRegistry,
     roster: parent.agents.list?.(childDef) ?? [],
     ...(fsSkills !== undefined ? { fsSkills } : {}),
     makeLoadTools: (registry) => createLoadToolsTool(projectToolRegistry(registry)),
-    makeLoadSkill: (packOutputs) => {
-      const loadSkill = createLoadSkillTool(
-        effectiveSkillRegistry(parentDef, fsSkills, packOutputs),
-        {
-          ...(fsSkills === undefined ? {} : { installed: fsSkills }),
-        },
-      );
-      return [loadSkill, aliasTool(loadSkill, 'Skill')];
-    },
-    sandbox: true,
-    permissions,
+    makeLoadSkill: (packOutputs) => makeLoadSkillServiceTools(childDef, fsSkills, packOutputs),
+    ...(opts.sandbox === true ? { sandbox: true } : {}),
+    ...(opts.permissions !== undefined ? { permissions: opts.permissions } : {}),
   };
+}
+function spawnAccessOverrideRequested(target: SpawnTarget): boolean {
+  const call = target.call;
+  return (
+    (call.workspace !== undefined && call.workspace.kind !== 'inherit') ||
+    call.sourceIds !== undefined ||
+    call.sourceLevels !== undefined
+  );
+}
+async function resolveSpawnAccess(
+  parent: GraphOpts,
+  target: SpawnTarget,
+): Promise<{ access?: DelegatedAccess; error?: SpawnCallError }> {
+  const resolver = parent.delegatedAccessFor;
+  if (resolver === undefined) {
+    if (!spawnAccessOverrideRequested(target)) {
+      return {};
+    }
+    return {
+      error: {
+        code: 'spawn_access_unsupported',
+        message:
+          'this run cannot resolve a delegated workspace/source override: the host does not provide delegated access resolution for spawned children',
+      },
+    };
+  }
+  try {
+    const access = await resolver({
+      agent: target.def,
+      ...(target.call.workspace !== undefined ? { workspace: target.call.workspace } : {}),
+      ...(target.call.sourceIds !== undefined ? { sourceIds: target.call.sourceIds } : {}),
+      ...(target.call.sourceLevels !== undefined ? { sourceLevels: target.call.sourceLevels } : {}),
+    });
+    return { access };
+  } catch (err) {
+    return { error: { code: errorCodeOf(err), message: errorMessageOf(err) } };
+  }
 }
 async function runOneChild(input: {
   parent: GraphOpts;
@@ -572,6 +734,20 @@ async function runOneChild(input: {
   signal: AbortSignal;
 }): Promise<SpawnResultItem> {
   const { parent, target, runChild, signal } = input;
+  const accessResolution = await resolveSpawnAccess(parent, target);
+  if (accessResolution.error !== undefined) {
+    return {
+      agentId: target.call.agentId,
+      spawnId: target.spawnId,
+      ...quotaProp(target),
+      output: null,
+      error: accessResolution.error,
+    };
+  }
+  const access = accessResolution.access;
+  for (const warning of access?.warnings ?? []) {
+    parent.logger?.warn(`[delegated-access] ${warning}`);
+  }
   const startOutcome = await emitHook(parent.hooks, 'SubagentStart', {
     agent_type: target.call.agentId,
   });
@@ -606,70 +782,50 @@ async function runOneChild(input: {
       },
     };
   }
-  let childPackOutputs = parent.packOutputs;
   const childPerms = childPermissions({
     grant: target.call.permissions,
     childDef: target.def.permissions,
     parent: parent.permissions,
   });
   const childCaps: string[] = [];
-  let runRegistry: Map<string, ToolDefinition>;
-  const explicitPacks = Object.keys(childDef.packs ?? {}).length > 0;
-  let childSet: CapabilitySet | undefined;
-  if (parent.universe !== undefined) {
-    childSet = resolveCapabilitySet(childDef, sandboxUniverse(parent.universe, childPerms));
-  } else if (parent.packOutputs !== undefined && explicitPacks) {
-    childSet = resolveCapabilitySet(childDef, spawnInheritedUniverse(parent, childDef, childPerms));
+  const childSet: CapabilitySet = resolveCapabilitySet(
+    childDef,
+    parent.universe !== undefined
+      ? sandboxUniverse(parent.universe, childPerms)
+      : inheritedCapabilityUniverse(parent, childDef, { sandbox: true, permissions: childPerms }),
+  );
+  if (childSet.fatal.length > 0) {
+    parent.logger?.warn(
+      `[capabilities] spawn ${target.call.agentId}: ${childSet.fatal.join('; ')}`,
+    );
   }
-  if (childSet !== undefined) {
-    if (childSet.fatal.length > 0) {
-      parent.logger?.warn(
-        `[capabilities] spawn ${target.call.agentId}: ${childSet.fatal.join('; ')}`,
-      );
-    }
-    runRegistry = projectToolRegistry(childSet.registry);
-    childCaps.push(...capabilityDigest(childSet.explain, new Set(childSet.registry.keys())));
-    childPackOutputs = childSet.packOutputs;
-    if (parent.universe === undefined && !runRegistry.has(LOAD_TOOLS_NAME)) {
-      runRegistry.set(LOAD_TOOLS_NAME, createLoadToolsTool(runRegistry));
-    }
-  } else {
-    runRegistry = subtractDeniedTools(parent.toolRegistry, childDef);
-    for (const [name, def] of runRegistry) {
-      if (def.group === 'agents') {
-        runRegistry.delete(name);
-        continue;
-      }
-      if (def.interactive === true) {
-        runRegistry.delete(name);
-        childCaps.push(`${name} — ${INTERACTIVE_HIDDEN_REASON}`);
-        continue;
-      }
-      const deniedOp = (def.operations ?? []).find((op) => childPerms[op] === 'deny');
-      if (deniedOp !== undefined) {
-        runRegistry.delete(name);
-        childCaps.push(`${name} — ${deniedOpReason(deniedOp)}`);
-      }
-    }
+  const runRegistry = projectToolRegistry(childSet.registry);
+  if (parent.universe === undefined && !runRegistry.has(LOAD_TOOLS_NAME)) {
     runRegistry.set(LOAD_TOOLS_NAME, createLoadToolsTool(runRegistry));
   }
+  bindCapabilitySetTools(childDef, childSet, runRegistry, parent.skills);
+  const childPackOutputs = childSet.packOutputs;
+  childCaps.push(...capabilityDigest(childSet.explain, new Set(childSet.registry.keys())));
   const childOpts: GraphOpts = {
     agent: childDef,
     input: childInput,
     state: childState,
     runId: target.spawnId,
     permissions: childPerms,
-    paths: parent.paths,
-    process: parent.process,
+    paths: access?.paths ?? parent.paths,
+    process: access?.process ?? parent.process,
     ...(parent.permissionGrants !== undefined ? { permissionGrants: parent.permissionGrants } : {}),
     models: parent.models,
-    fileAccess: (await parent.fileAccessFor?.(childDef)) ?? parent.fileAccess,
+    fileAccess: access?.fileAccess ?? parent.fileAccess,
+    ...(access?.runtime !== undefined ? { runtime: access.runtime } : {}),
     toolRegistry: runRegistry,
     plan,
     toolMessages: parent.toolMessages,
     mergeState: parent.mergeState,
     signal,
-    notes: [...(parent.notes ?? []), createCapabilityLinesProvider(childCaps)],
+    notes: parent.notes,
+    capabilitySet: childSet,
+    capabilityNotes: capabilityNoteProviders(childSet),
     packOutputs: childPackOutputs,
     universe: parent.universe,
     skills: parent.skills,

@@ -178,6 +178,14 @@ class StubLifecycle implements RunLifecycleStore {
     throw new Error('not used');
   }
 
+  async listActiveByAgent(): Promise<never> {
+    throw new Error('not used');
+  }
+
+  async listActiveByThreads(): Promise<never> {
+    throw new Error('not used');
+  }
+
   async childrenByParent(): Promise<never> {
     throw new Error('not used');
   }

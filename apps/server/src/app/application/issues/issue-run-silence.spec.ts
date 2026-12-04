@@ -1,0 +1,124 @@
+import { describe, expect, test } from 'bun:test';
+import type { SessionEvent } from 'harnesys';
+import { hasIssueHandoff } from './issue-run-silence.ts';
+
+const ISSUE = 'issue-1';
+const STARTED_AT = '2026-01-01T00:00:00.000Z';
+const AT = '2026-01-01T00:10:00.000Z';
+
+function tool(name: string, input: unknown, output: unknown): SessionEvent {
+  return { type: 'tool', phase: 'completed', toolCallId: `${name}-1`, name, input, output };
+}
+
+function run(events: SessionEvent[]): SessionEvent[] {
+  return [
+    { type: 'run.started', attempt: 1, runId: 'run-1', seq: 1 },
+    ...events,
+    { type: 'run.completed', runId: 'run-1', seq: 99 },
+  ];
+}
+
+describe('hasIssueHandoff', () => {
+  test('a move preview is not a handoff, a real move is', () => {
+    const preview = run([
+      tool('issue_move', { issueId: ISSUE, to: 'done', preview: true }, { dispatch: 'fire' }),
+    ]);
+    const move = run([tool('issue_move', { issueId: ISSUE, to: 'done' }, { id: ISSUE })]);
+    expect(hasIssueHandoff(preview, ISSUE, STARTED_AT)).toBe(false);
+    expect(hasIssueHandoff(move, ISSUE, STARTED_AT)).toBe(true);
+  });
+
+  test('only a fired nudge counts as a handoff', () => {
+    const fired = run([
+      tool(
+        'issue_nudge',
+        { issueId: ISSUE },
+        { issue: { id: ISSUE }, outcome: 'fired', retryAt: null, message: null },
+      ),
+    ]);
+    const waiting = run([
+      tool(
+        'issue_nudge',
+        { issueId: ISSUE },
+        { issue: { id: ISSUE }, outcome: 'waiting', retryAt: null, message: 'active' },
+      ),
+    ]);
+    expect(hasIssueHandoff(fired, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(waiting, ISSUE, STARTED_AT)).toBe(false);
+  });
+
+  test('only a redispatch that fired during this run counts as a handoff', () => {
+    const fired = run([
+      tool(
+        'issue_redispatch',
+        { issueId: ISSUE },
+        {
+          id: ISSUE,
+          fireTrail: [
+            {
+              agentId: 'agent-1',
+              statusKey: 'doing',
+              reason: 'override',
+              outcome: 'fired',
+              at: AT,
+            },
+          ],
+        },
+      ),
+    ]);
+    const stale = run([
+      tool(
+        'issue_redispatch',
+        { issueId: ISSUE },
+        {
+          id: ISSUE,
+          fireTrail: [
+            {
+              agentId: 'agent-1',
+              statusKey: 'doing',
+              reason: 'override',
+              outcome: 'fired',
+              at: '2025-12-31T00:00:00.000Z',
+            },
+          ],
+        },
+      ),
+    ]);
+    expect(hasIssueHandoff(fired, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(stale, ISSUE, STARTED_AT)).toBe(false);
+  });
+
+  test('only a confirmed and fired escalation counts as a handoff', () => {
+    const fired = run([
+      tool(
+        'issue_escalate',
+        { issueId: ISSUE, fire: true, confirm: true },
+        { fired: true, preview: { issueId: ISSUE }, event: { id: 'event-1' } },
+      ),
+    ]);
+    const refused = run([
+      tool(
+        'issue_escalate',
+        { issueId: ISSUE, confirm: true },
+        { fired: false, preview: { issueId: ISSUE }, noPendingStep: { reason: 'none' } },
+      ),
+    ]);
+    const preview = run([
+      tool('issue_escalate', { issueId: ISSUE }, { fired: false, preview: { issueId: ISSUE } }),
+    ]);
+    expect(hasIssueHandoff(fired, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(refused, ISSUE, STARTED_AT)).toBe(false);
+    expect(hasIssueHandoff(preview, ISSUE, STARTED_AT)).toBe(false);
+  });
+
+  test('handoffs that target another issue do not suppress the notice', () => {
+    const events = run([
+      tool(
+        'issue_nudge',
+        { issueId: 'issue-2' },
+        { issue: { id: 'issue-2' }, outcome: 'fired', retryAt: null, message: null },
+      ),
+    ]);
+    expect(hasIssueHandoff(events, ISSUE, STARTED_AT)).toBe(false);
+  });
+});

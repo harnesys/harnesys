@@ -301,4 +301,37 @@ describe('background spawn children on SQLite', () => {
       dispose(harness);
     }
   });
+
+  test('an active child run is listed by agent after its parent completed', async () => {
+    const harness = setup();
+    try {
+      await harness.lifecycle.create({
+        runId: PARENT_RUN,
+        threadId: THREAD_ID,
+        agentId: 'parent',
+        agentName: 'parent',
+      });
+      await harness.lifecycle.transition(PARENT_RUN, 0, { from: 'queued', to: 'running' });
+      await harness.lifecycle.transition(PARENT_RUN, 1, { from: 'running', to: 'completed' });
+      await harness.lifecycle.create({
+        runId: 'run-child',
+        threadId: THREAD_ID,
+        agentId: 'child',
+        agentName: 'child',
+        parentRunId: PARENT_RUN,
+      });
+
+      expect(await harness.lifecycle.activeByThread(THREAD_ID)).toBeNull();
+      expect((await harness.lifecycle.listActiveByAgent('child')).map((run) => run.runId)).toEqual([
+        'run-child',
+      ]);
+      expect(
+        (await harness.lifecycle.listActiveByThreads([THREAD_ID])).map((run) => run.runId),
+      ).toEqual(['run-child']);
+      expect(await harness.lifecycle.listActiveByAgent('parent')).toEqual([]);
+      await harness.events.close();
+    } finally {
+      dispose(harness);
+    }
+  });
 });

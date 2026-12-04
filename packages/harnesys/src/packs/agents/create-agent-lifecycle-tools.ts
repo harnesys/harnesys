@@ -108,6 +108,8 @@ export function createAgentLifecycleTools(deps: CreateAgentsToolsParams): ToolDe
         sideEffect: 'write',
         description:
           'Remove your own delegate that is not running anywhere; project UI manages top-level agents. ' +
+          'Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
+          'Refuses an agent with an active run (stop it in its thread first). ' +
           'agentId accepts an exact id, a unique id prefix (8+ chars), or a name — unknown/ambiguous targets and agents you do not own fail here with an error. ' +
           'Returns { removed, name }.',
         input: {

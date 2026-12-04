@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@harnesys/brix';
+import { ForbiddenException, Injectable, Logger } from '@harnesys/brix';
 import type {
   AgentPresetBody,
   AgentPublic,
@@ -13,6 +13,7 @@ import type {
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { rolePresetContract } from '../../domain/agent/role-preset-contract.ts';
+import { PackRegistryPort } from '../../domain/capabilities/pack-registry.port.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
@@ -22,11 +23,17 @@ import { PresetCatalogPort } from '../../domain/presets/preset-catalog.port.ts';
 import { LlmModelPort } from '../../domain/provider/llm-provider.port.ts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import { uniqueAgentName } from '../agents/agent.helpers.ts';
+import { AgentDeletionService } from '../agents/agent-deletion.service.ts';
 import { CreateAgentUseCase } from '../agents/create-agent.use-case.ts';
 import { DEFAULT_REACT_BUDGET } from '../agents/react-preset.ts';
 import { CreateIssueBoardUseCase } from '../issues/create-issue-board.use-case.ts';
 import { SaveBoardRuleUseCase } from '../issues/save-board-rule.use-case.ts';
-import { composeTeamPlan, type TeamPlan, type TeamPlanAgent } from './compose-team-plan.ts';
+import {
+  composeTeamPlan,
+  type TeamPlan,
+  type TeamPlanAgent,
+  toolsWithExtraPacks,
+} from './compose-team-plan.ts';
 
 const STUB_MODEL_ID = 'stub';
 
@@ -48,6 +55,9 @@ export class CreateTeamFromPresetUseCase {
     private readonly createAgent: CreateAgentUseCase,
     private readonly createBoard: CreateIssueBoardUseCase,
     private readonly saveBoardRule: SaveBoardRuleUseCase,
+    private readonly deletion: AgentDeletionService,
+    private readonly logger: Logger,
+    private readonly packs?: PackRegistryPort,
   ) {}
 
   async execute(request: CreateTeamFromPresetRequest): Promise<CreateTeamResponse> {
@@ -194,6 +204,8 @@ export class CreateTeamFromPresetUseCase {
     planAgent: TeamPlanAgent,
     preset: AgentPresetBody,
   ): Promise<CreateAgentBody> {
+    const tools = this.roleTools(preset, planAgent.capabilitiesExtra);
+    const capabilities = withCapabilitiesExtra(preset.capabilities, planAgent.capabilitiesExtra);
     return {
       name: await uniqueAgentName(this.agents, orgId, planAgent.body.name),
       role: preset.role,
@@ -202,15 +214,40 @@ export class CreateTeamFromPresetUseCase {
       budgetUsdDaily: planAgent.body.budgetUsdDaily,
       level: 'top',
       skills: preset.skills ?? [],
+      ...(tools !== undefined ? { tools } : {}),
       mcpServers: preset.mcpServers ?? [],
       config: {
         ...(preset.graph !== undefined ? { graphJson: preset.graph } : {}),
         budgetJson: preset.budget ?? DEFAULT_REACT_BUDGET,
-        capabilitiesJson: withCapabilitiesExtra(preset.capabilities, planAgent.capabilitiesExtra),
+        ...(capabilities !== undefined
+          ? { capabilitiesJson: capabilities, capabilitiesExplicit: true }
+          : {}),
         ...(preset.permissions !== undefined ? { permissionsJson: preset.permissions } : {}),
         ...(preset.color !== undefined ? { color: preset.color } : {}),
       },
     };
+  }
+
+  private roleTools(preset: AgentPresetBody, extras: string[]): string[] | undefined {
+    if (this.packs === undefined) {
+      if (preset.tools !== undefined && extras.length > 0) {
+        throw new TeamValidationException(
+          'pack registry is not available; cannot resolve capabilitiesExtra tools',
+        );
+      }
+      return preset.tools;
+    }
+    const packToolsOf = (pack: string): string[] | undefined =>
+      this.packs?.find(pack)?.pack.meta.tools.map((tool) => tool.name);
+    if (preset.tools === undefined) {
+      for (const extra of extras) {
+        if (packToolsOf(extra) === undefined) {
+          throw new TeamValidationException(`unknown capabilitiesExtra pack: ${extra}`);
+        }
+      }
+      return undefined;
+    }
+    return toolsWithExtraPacks(preset.tools, extras, packToolsOf);
   }
 
   private ruleInputs(plan: TeamPlan, actorIdByRoleKey: Map<string, string>): BoardRuleInput[] {
@@ -257,18 +294,41 @@ export class CreateTeamFromPresetUseCase {
     createdAgents: AgentPublic[],
   ): Promise<void> {
     if (boardId !== null) {
-      await this.boards.delete(orgId, boardId);
+      try {
+        await this.boards.delete(orgId, boardId);
+      } catch (error) {
+        this.logCleanupFailure(orgId, 'board', boardId, error);
+      }
     }
     for (const agent of createdAgents) {
-      await this.agents.delete(orgId, agent.id);
+      try {
+        await this.deletion.delete({ orgId, agentId: agent.id, activeRuns: 'cancel' });
+      } catch (error) {
+        this.logCleanupFailure(orgId, 'agent', agent.id, error);
+      }
     }
+  }
+
+  private logCleanupFailure(orgId: string, kind: string, id: string, error: unknown): void {
+    this.logger.warn(
+      {
+        orgId,
+        kind,
+        id,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      'team rollback cleanup failed',
+    );
   }
 }
 
 function withCapabilitiesExtra(
   capabilities: Record<string, Record<string, unknown> | null> | undefined,
   extras: string[],
-): Record<string, Record<string, unknown> | null> {
+): Record<string, Record<string, unknown> | null> | undefined {
+  if (capabilities === undefined && extras.length === 0) {
+    return undefined;
+  }
   const merged: Record<string, Record<string, unknown> | null> = { ...capabilities };
   for (const extra of extras) {
     merged[extra] = {};

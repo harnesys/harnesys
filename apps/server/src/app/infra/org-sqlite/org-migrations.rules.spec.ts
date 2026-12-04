@@ -196,7 +196,7 @@ describe('0047_rule_targets migration', () => {
       runOrgMigrations(sqlite, 'org-1');
       expect(
         rowsOf<{ count: number }>(sqlite, 'SELECT COUNT(*) AS count FROM org_schema_migrations'),
-      ).toEqual([{ count: 9 }]);
+      ).toEqual([{ count: 10 }]);
     } finally {
       sqlite.close();
     }

@@ -42,6 +42,7 @@ export function IssueEscalationDialog({
   const escalate = useEscalateIssue(orgId, issueId, onEscalated);
   const [error, setError] = useState<string | null>(null);
   const data = preview.data ?? null;
+  const advance = data?.advance ?? null;
   const targetBlocked =
     data !== null &&
     data.step !== null &&
@@ -58,6 +59,21 @@ export function IssueEscalationDialog({
         setError(err instanceof Error ? err.message : 'Could not fire the escalation step');
       },
     });
+  };
+  const advanceFire = () => {
+    if (!data || advance === null) {
+      return;
+    }
+    setError(null);
+    escalate.mutate(
+      { advance: true },
+      {
+        onSuccess: () => onOpenChange(false),
+        onError: (err: unknown) => {
+          setError(err instanceof Error ? err.message : 'Could not advance the escalation step');
+        },
+      },
+    );
   };
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -96,6 +112,17 @@ export function IssueEscalationDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
+          {advance ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={escalate.isPending || preview.isFetching || preview.isError}
+              data-testid="issue-escalation-advance"
+              onClick={advanceFire}
+            >
+              {escalate.isPending ? 'Advancing...' : `Advance to step ${advance.step.position + 1}`}
+            </Button>
+          ) : null}
           <Button
             type="button"
             disabled={
@@ -202,8 +229,28 @@ function DialogStepCard({ data }: { data: EscalationIssuePreview }) {
       ) : null}
       {targetBlocked ? (
         <p className="text-destructive text-xs">
-          This step resolves to nobody. Edit the policy or reassign the issue instead.
+          This step resolves to nobody. {data.advance ? 'Advance past it, or edit' : 'Edit'} the
+          policy or reassign the issue instead.
         </p>
+      ) : null}
+      {data.advance ? (
+        <div className="flex flex-col gap-1 rounded-md border border-status-warn/40 bg-status-warn/5 px-2 py-1.5">
+          <p className="text-status-warn text-xs leading-snug">
+            Step {data.advance.step.position + 1} can fire now by skipping{' '}
+            {data.advance.skippedStepPositions.map((position) => `step ${position + 1}`).join(', ')}
+            . Skipped steps are recorded in the audit trail and never fire for this anchor.
+          </p>
+          {data.advance.targets.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {data.advance.targets.map((actor) => (
+                <span key={actor.id} className="flex items-center gap-1.5">
+                  <ActorAvatar actor={actor} size="xs" />
+                  <span className="text-xs">{actor.displayName}</span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

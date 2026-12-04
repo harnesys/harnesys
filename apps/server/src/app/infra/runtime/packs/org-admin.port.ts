@@ -9,6 +9,8 @@ import type {
   EscalationPolicyPublic,
   IssueBoardPublic,
   ListEscalationEventsQuery,
+  TeamBootstrapBody,
+  TeamBootstrapResult,
   UpdateEscalationPolicyBody,
 } from '@harnesys/contracts';
 import {
@@ -270,9 +272,14 @@ export class OrgAdminPackPort implements OrgAdminPort {
   async escalationPolicyPreview(
     scope: CapabilityScope,
     policyId: string,
+    issueId?: string,
   ): Promise<EscalationPolicyPreviewResponse> {
     await this.assertActingAgent(scope);
-    return await this.useCases.escalations.preview.execute({ orgId: scope.orgId, policyId });
+    return await this.useCases.escalations.preview.execute({
+      orgId: scope.orgId,
+      policyId,
+      ...(issueId === undefined ? {} : { issueId }),
+    });
   }
 
   async escalationEvents(
@@ -281,6 +288,18 @@ export class OrgAdminPackPort implements OrgAdminPort {
   ): Promise<EscalationEventPublic[]> {
     await this.assertActingAgent(scope);
     return (await this.useCases.escalations.events.execute({ orgId: scope.orgId, query })).items;
+  }
+
+  async teamBootstrap(
+    scope: CapabilityScope,
+    body: TeamBootstrapBody,
+  ): Promise<TeamBootstrapResult> {
+    await this.assertActingAgent(scope);
+    return await this.useCases.teams.bootstrap.execute({
+      orgId: scope.orgId,
+      body,
+      actorAgentId: scope.agentId,
+    });
   }
 
   private async assertActingAgent(scope: CapabilityScope): Promise<void> {

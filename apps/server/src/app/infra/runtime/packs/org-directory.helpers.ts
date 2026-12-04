@@ -1,11 +1,12 @@
 import type {
   DirectoryActorRef,
   DirectoryActorRow,
+  DirectoryOwnerHealth,
   DirectoryTeamMember,
   DirectoryTeamUnit,
   DirectoryUnitRow,
 } from 'harnesys';
-import type { ActorRecord } from '../../../domain/actor/actor.ts';
+import type { ActorRecord, AgentOwnerLink } from '../../../domain/actor/actor.ts';
 import { toActorRef } from '../../../domain/actor/actor.ts';
 import type {
   DepartmentMemberRecord,
@@ -16,6 +17,8 @@ export const ACTOR_LIMIT = 100;
 export const UNIT_LIMIT = 200;
 const TEAMMATE_LIMIT = 12;
 const CHAIN_LIMIT = 20;
+
+export type DirectoryOwnerMap = Map<string, AgentOwnerLink>;
 
 export interface DirectoryIndex {
   orgId: string;
@@ -29,7 +32,7 @@ export interface DirectoryIndex {
 export function actorRowOf(
   index: DirectoryIndex,
   actor: ActorRecord,
-  owner: ActorRecord | null,
+  link: AgentOwnerLink | undefined,
   openAssignments: number | null,
 ): DirectoryActorRow {
   const units = (index.membershipsByActor.get(actor.id) ?? []).flatMap((member) => {
@@ -52,7 +55,11 @@ export function actorRowOf(
   return {
     ...toDirectoryActorRef(actor),
     units,
-    owner: actor.kind === 'agent' && owner !== null ? toDirectoryActorRef(owner) : null,
+    owner:
+      actor.kind === 'agent' && link?.owner !== null && link?.owner !== undefined
+        ? toDirectoryActorRef(link.owner)
+        : null,
+    ownerActorId: actor.kind === 'agent' ? (link?.ownerActorId ?? null) : null,
     openAssignments,
   };
 }
@@ -218,7 +225,110 @@ export function leadWarning(unit: DepartmentRecord, lead: ActorRecord | null): s
 }
 
 export function toDirectoryActorRef(actor: ActorRecord): DirectoryActorRef {
-  return toActorRef(actor);
+  return {
+    ...toActorRef(actor),
+    agentId: actor.kind === 'agent' ? actor.refId : null,
+  };
+}
+
+function ownerHealthOf(index: DirectoryIndex, owners: DirectoryOwnerMap): DirectoryOwnerHealth {
+  let activePeople = 0;
+  let agentsWithoutOwner = 0;
+  let agentsWithUnresolvedOwner = 0;
+  for (const actor of index.actors.values()) {
+    if (actor.kind === 'user') {
+      if (actor.status === 'active') {
+        activePeople += 1;
+      }
+      continue;
+    }
+    if (actor.status !== 'active' || !actor.listed) {
+      continue;
+    }
+    const link = owners.get(actor.refId);
+    if (link === undefined || link.ownerActorId === null) {
+      agentsWithoutOwner += 1;
+    } else if (!isResolvedOwner(link.owner)) {
+      agentsWithUnresolvedOwner += 1;
+    }
+  }
+  return { activePeople, agentsWithoutOwner, agentsWithUnresolvedOwner };
+}
+
+function ownerWarningsOf(
+  index: DirectoryIndex,
+  owners: DirectoryOwnerMap,
+  health: DirectoryOwnerHealth,
+): string[] {
+  const warnings: string[] = [];
+  if (health.agentsWithoutOwner > 0) {
+    const example = firstOwnerlessAgentId(index, owners);
+    const subject =
+      health.agentsWithoutOwner === 1
+        ? '1 active agent has'
+        : `${health.agentsWithoutOwner} active agents have`;
+    if (health.activePeople > 1) {
+      warnings.push(
+        `${subject} no owner; multi-person org, so the single-person owner backfill was skipped; set one with org_agent_owner_set using agentId (e.g. ${example}).`,
+      );
+    } else if (health.activePeople === 1) {
+      warnings.push(
+        `${subject} no explicit owner; the single-person owner backfill left them unassigned because it needs exactly one active person who also holds org.delete; set one with org_agent_owner_set using agentId (e.g. ${example}).`,
+      );
+    }
+  }
+  if (health.agentsWithUnresolvedOwner > 0) {
+    const example = firstUnresolvedOwnerAgentId(index, owners);
+    const subject =
+      health.agentsWithUnresolvedOwner === 1
+        ? '1 active agent has'
+        : `${health.agentsWithUnresolvedOwner} active agents have`;
+    warnings.push(
+      `${subject} a configured owner that is missing, inactive, departed or not a person; run org_agent_owner_set using agentId (e.g. ${example}) with an active person ownerActorId.`,
+    );
+  }
+  return warnings;
+}
+
+export function ownerReportOf(
+  index: DirectoryIndex,
+  owners: DirectoryOwnerMap,
+): { ownerHealth: DirectoryOwnerHealth; warnings: string[] } {
+  const ownerHealth = ownerHealthOf(index, owners);
+  return { ownerHealth, warnings: ownerWarningsOf(index, owners, ownerHealth) };
+}
+
+function isResolvedOwner(owner: ActorRecord | null): boolean {
+  return owner !== null && owner.kind === 'user' && owner.status === 'active';
+}
+
+function firstOwnerlessAgentId(index: DirectoryIndex, owners: DirectoryOwnerMap): string {
+  for (const actor of index.actors.values()) {
+    if (
+      actor.kind === 'agent' &&
+      actor.status === 'active' &&
+      actor.listed &&
+      (owners.get(actor.refId)?.ownerActorId ?? null) === null
+    ) {
+      return actor.refId;
+    }
+  }
+  return 'agentId';
+}
+
+function firstUnresolvedOwnerAgentId(index: DirectoryIndex, owners: DirectoryOwnerMap): string {
+  for (const actor of index.actors.values()) {
+    if (
+      actor.kind === 'agent' &&
+      actor.status === 'active' &&
+      actor.listed &&
+      (owners.get(actor.refId)?.ownerActorId ?? null) !== null &&
+      !isResolvedOwner(owners.get(actor.refId)?.owner ?? null)
+    ) {
+      return actor.refId;
+    }
+  }
+  return 'agentId';
 }
 
 export function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string): Map<string, T[]> {

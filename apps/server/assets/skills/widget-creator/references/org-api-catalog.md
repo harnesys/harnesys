@@ -40,6 +40,7 @@ Query: none
 | `items[].sourceLevels` | object |
 | `items[].secretNames` | array of string |
 | `items[].skills` | array of string |
+| `items[].tools` | array of string |
 | `items[].mcpServers` | array of string |
 | `items[].enabledPlugins` | object |
 | `items[].defaultModeId` | string \| null |
@@ -225,6 +226,30 @@ Query: none
 | `preview.targets[].status` | "active" \| "inactive" \| "departed" |
 | `preview.reason` | string \| null |
 | `preview.options` | array of string |
+| `preview.advance` | object \| null |
+| `preview.advance.step` | object |
+| `preview.advance.step.afterMinutes` | integer |
+| `preview.advance.step.target` | object |
+| `preview.advance.step.target.kind` | string |
+| `preview.advance.step.target.departmentId` | string |
+| `preview.advance.step.target.role` | "owner" \| "admin" |
+| `preview.advance.step.target.actorId` | string |
+| `preview.advance.step.action` | object |
+| `preview.advance.step.action.kind` | string |
+| `preview.advance.step.action.statusKey` | string |
+| `preview.advance.step.id` | string |
+| `preview.advance.step.policyId` | string |
+| `preview.advance.step.position` | integer |
+| `preview.advance.targets` | array of object |
+| `preview.advance.targets[].id` | string |
+| `preview.advance.targets[].kind` | "user" \| "agent" |
+| `preview.advance.targets[].displayName` | string |
+| `preview.advance.targets[].handle` | string \| null |
+| `preview.advance.targets[].avatar` | string \| null |
+| `preview.advance.targets[].color` | string \| null |
+| `preview.advance.targets[].status` | "active" \| "inactive" \| "departed" |
+| `preview.advance.skippedStepPositions` | array of integer |
+| `preview.advance.reason` | string \| null |
 | `event` | object \| null |
 | `event.id` | string |
 | `event.orgId` | string |
@@ -243,6 +268,24 @@ Query: none
 | `event.lastError` | string \| null |
 | `event.claimedAt` | string |
 | `event.finishedAt` | string \| null |
+| `skipped` | array of object |
+| `skipped[].id` | string |
+| `skipped[].orgId` | string |
+| `skipped[].policyId` | string |
+| `skipped[].policyName` | string |
+| `skipped[].stepId` | string |
+| `skipped[].stepPosition` | integer |
+| `skipped[].subjectKind` | "issue" \| "approval" |
+| `skipped[].subjectId` | string |
+| `skipped[].anchorAt` | string |
+| `skipped[].state` | "claimed" \| "done" \| "skipped" \| "failed" |
+| `skipped[].attempts` | integer |
+| `skipped[].actionKind` | "notify" \| "assign" \| "set_status" |
+| `skipped[].targetActorId` | string \| null |
+| `skipped[].detail` | string \| null |
+| `skipped[].lastError` | string \| null |
+| `skipped[].claimedAt` | string |
+| `skipped[].finishedAt` | string \| null |
 
 ## issues — Issues
 

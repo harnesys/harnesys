@@ -17,6 +17,7 @@ import { sourceRootsOf } from '../persistence/source-roots.query.ts';
 import { projectLegacyRunDirectory } from './legacy-workspace-ref.ts';
 import { ACTIVE_RUN_STATUSES, toActiveRun } from './thread-active-run.mapping.ts';
 import { mapThreadConstraintError } from './thread-constraint-error.ts';
+import { lockThreadRowsForDeletion } from './thread-deletion-lock.query.ts';
 import { findLatestChatWithAgentRow, findThreadByDmKeyRow } from './thread-lookup.queries.ts';
 import { threadPatchUpdates } from './thread-patch-updates.ts';
 import { toThread } from './thread-row-mapping.ts';
@@ -302,6 +303,10 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
   async threadHasRuns(orgId: string, threadId: string): Promise<boolean> {
     const session = await this.provider.openOrg(orgId);
     return threadHasRunsRow(this.readExecutor(orgId, session), orgId, threadId);
+  }
+
+  async lockForDeletion(orgId: string, agentId: string, ids: readonly string[]): Promise<void> {
+    await lockThreadRowsForDeletion(this.provider, orgId, agentId, ids);
   }
 
   async listActiveRuns(orgId: string): Promise<ThreadActiveRun[]> {

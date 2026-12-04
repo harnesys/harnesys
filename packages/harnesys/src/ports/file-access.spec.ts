@@ -128,6 +128,45 @@ test('deny rules win inside the primary directory', () => {
   expect(resolveInThread(`${threadDir}/sandbox/work.md`, 'edit')).toEqual({ decision: 'allow' });
 });
 
+test('edit rules grant read but read deny and outside asks remain', () => {
+  const editAllow: FileRuleInput = {
+    agentId: AGENT_A,
+    hostId: null,
+    pathPattern: '/v/**',
+    action: 'edit',
+    effect: 'allow',
+  };
+  const readAt = (rules: FileRuleInput[], path: string) =>
+    resolveFileAccess({
+      canonicalPath: path,
+      action: 'read',
+      primaryDirectory: '/Users/mike/project',
+      hostId: HOST_A,
+      agentId: AGENT_A,
+      rules,
+    });
+  expect(readAt([editAllow], '/v/file.txt')).toEqual({ decision: 'allow' });
+  expect(
+    resolveFileAccess({
+      canonicalPath: '/v/file.txt',
+      action: 'edit',
+      primaryDirectory: '/Users/mike/project',
+      hostId: HOST_A,
+      agentId: AGENT_A,
+      rules: [editAllow],
+    }),
+  ).toEqual({ decision: 'allow' });
+  expect(
+    readAt([editAllow, orgRule('/v/secret/**', { effect: 'deny' })], '/v/secret/a.txt'),
+  ).toMatchObject({
+    decision: 'deny',
+  });
+  expect(readAt([editAllow], '/w/file.txt')).toEqual({
+    decision: 'ask',
+    subject: { file: { path: '/w/file.txt', action: 'read' } },
+  });
+});
+
 test('asks without rules and read rules do not grant edit', () => {
   expect(resolve([], '/v/file.txt')).toEqual({
     decision: 'ask',

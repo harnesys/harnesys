@@ -146,8 +146,12 @@ export class StubIssueFire extends IssueFirePort {
 
 export class RecordingEvents extends IssueEventsPort {
   readonly notifications: string[] = [];
+  readonly issueChanges: IssueRecord[] = [];
 
   emit(_orgId: string, event: IssueDomainEvent): void {
+    if (event.type === 'issue') {
+      this.issueChanges.push(event.issue);
+    }
     if (event.type === 'rule-notification') {
       this.notifications.push(event.text);
     }

@@ -30,8 +30,11 @@ export interface Agent {
   compaction: PortRef;
   skills: string[];
   mcpServers: string[];
+  tools?: string[];
   graph: AgentGraph;
   capabilities: Record<string, PackAssignment | null>;
+  capabilitiesExplicit?: boolean;
+  capabilitiesDefaulted?: boolean;
   permissions: PermissionMap | null;
   sharedSourceIds: string[];
   sourceLevels: Record<string, AgentSourceLevel>;
@@ -65,6 +68,7 @@ export interface AgentDraft {
   memoryPolicy?: Record<string, unknown> | null;
   compaction?: PortRef;
   capabilities?: Record<string, PackAssignment | null>;
+  tools?: string[] | null;
   graph?: AgentGraph;
   permissions?: PermissionMap | null;
   sharedSourceIds?: string[];
@@ -111,6 +115,7 @@ export interface AgentCapabilitiesPatch {
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
   capabilities?: Record<string, PackAssignment | null>;
+  capabilitiesTouched?: boolean;
   compaction?: unknown;
 }
 export function initialsFromName(name: string): string {

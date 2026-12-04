@@ -38,10 +38,12 @@ import { composeRunSkills } from '../runtime/compose-run-skills.ts';
 import { createDirectoryTeamCardNote } from '../runtime/directory-team-card.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { type OrgPluginRuntimeSource, type OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
-import { agentCatalogCreate } from '../runtime/packs/agent-catalog-create.ts';
 import type { OrgKnowledgeDeps } from '../runtime/packs/org-knowledge.port.ts';
 import { packToolsDeps } from '../runtime/packs/pack-tools-deps.ts';
-import type { WireOrgPacksDeps } from '../runtime/packs/wire-org-packs.ts';
+import {
+  PLACED_AGENT_WRITES_UNAVAILABLE_REASON,
+  type WireOrgPacksDeps,
+} from '../runtime/packs/wire-org-packs.ts';
 import type { prepareWorkerTarget } from './work-executor.util.ts';
 
 export type CreatePlacedRuntime = (
@@ -118,12 +120,7 @@ export function placedWireDeps(
     persistence: deps.persistence,
     ...packToolsDeps(),
     ...(dashboards === undefined ? {} : { dashboards }),
-    createAgent: agentCatalogCreate({
-      orgId,
-      agents: deps.agents,
-      providers: deps.providers,
-      models: deps.models,
-    }),
+    writes: { kind: 'unavailable', reason: PLACED_AGENT_WRITES_UNAVAILABLE_REASON },
     ...(deps.threads ? { threads: deps.threads } : {}),
     ...(deps.orgSettings ? { orgSettings: deps.orgSettings } : {}),
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),

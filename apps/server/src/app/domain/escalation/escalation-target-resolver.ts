@@ -102,7 +102,7 @@ function resolveAssignee(input: {
   }
   return {
     actors: [],
-    reason: `Assignee ${assignee.displayName} is an agent without an active owner; set an owner or target the unit lead`,
+    reason: `Assignee ${assignee.displayName} is an agent without an active owner; run org_agent_owner_set (agentId: ${agent?.id ?? assignee.refId}) with an active person ownerActorId, or target the unit lead`,
   };
 }
 

@@ -203,6 +203,176 @@ function packOfTools(name: string, tools: ToolDefinition[]): PackRegistration {
   );
 }
 
+describe('tools allowlist', () => {
+  test('keeps listed tools and exemptions while stronger filters still win', () => {
+    const deferredDelta = registerPack(
+      definePack<Record<string, unknown>, Record<string, unknown>>({
+        name: 'delta',
+        version: '1.0.0',
+        description: 'delta pack',
+        meta: {
+          tools: [{ name: 'delta_deferred', description: 'delta' }],
+          skills: [],
+          hasSettings: false,
+        },
+        create: () => ({ tools: [{ ...toolOf('delta_deferred'), exposure: 'deferred' }] }),
+      }),
+    );
+    const set = resolveCapabilitySet(
+      {
+        ...defWith({
+          alpha: { disabledTools: ['alpha_a'] },
+          beta: true,
+          gamma: true,
+          delta: true,
+          core: true,
+        }),
+        disallowedTools: ['beta_a'],
+        tools: [
+          'alpha_a',
+          'beta_a',
+          'gamma_shell',
+          'delta_deferred',
+          'hidden',
+          'wait',
+          'load_tools',
+          'load_skill',
+        ],
+      },
+      {
+        registrations: [
+          packOf('alpha', ['alpha_a', 'alpha_b']),
+          packOf('beta', ['beta_a']),
+          packOfTools('gamma', [opTool('gamma_shell', ['process'])]),
+          packOf('core', ['core_tool']),
+          deferredDelta,
+        ],
+        baseRegistry: new Map<string, ToolDefinition>([
+          ['hidden', toolOf('hidden')],
+          ['wait', { ...toolOf('wait'), group: 'control', interactive: true }],
+          ['threads_history', toolOf('threads_history')],
+        ]),
+        roster: [],
+        makeLoadTools: () => toolOf('load_tools'),
+        makeLoadSkill: () => [toolOf('load_skill')],
+        mode: { id: 'scoped', disabledTools: ['hidden'] },
+        permissions: { process: 'deny' },
+        sandbox: true,
+      },
+    );
+    expect(set.registry.has('alpha_a')).toBe(false);
+    expect(set.registry.has('alpha_b')).toBe(false);
+    expect(set.registry.has('beta_a')).toBe(false);
+    expect(set.registry.has('gamma_shell')).toBe(false);
+    expect(set.registry.has('hidden')).toBe(false);
+    expect(set.registry.has('wait')).toBe(false);
+    expect(set.registry.get('delta_deferred')?.exposure).toBe('deferred');
+    expect(set.registry.has('load_tools')).toBe(true);
+    expect(set.registry.has('load_skill')).toBe(true);
+    expect(set.registry.has('core_tool')).toBe(true);
+    expect(set.registry.has('threads_history')).toBe(true);
+    expect(
+      set.explain.some(
+        (entry) => entry.kind === 'tool' && entry.item === 'alpha_b' && entry.status !== 'granted',
+      ),
+    ).toBe(false);
+  });
+
+  test('allowlisted agents do not gain a pack tool added later', () => {
+    const universe: CapabilityUniverse = {
+      registrations: [packOf('alpha', ['alpha_a', 'alpha_new'])],
+      baseRegistry: new Map(),
+      roster: [],
+      makeLoadTools: () => toolOf('load_tools'),
+    };
+    const pinned = resolveCapabilitySet(
+      { ...defWith({ alpha: true }), tools: ['alpha_a'] },
+      universe,
+    );
+    const open = resolveCapabilitySet(defWith({ alpha: true }), universe);
+    expect(pinned.registry.has('alpha_new')).toBe(false);
+    expect(open.registry.has('alpha_new')).toBe(true);
+  });
+});
+
+describe('capability boundaries', () => {
+  test('separates owner-disabled, not-granted, and runtime-unavailable packs', () => {
+    const set = resolveCapabilitySet(
+      {
+        ...defWith({ beta: true }),
+        packDeclarations: { alpha: null, beta: true, ghost: true },
+      },
+      {
+        registrations: [
+          packOf('alpha', ['alpha_a']),
+          packOf('beta', ['beta_a']),
+          packOf('charlie', ['charlie_a']),
+        ],
+        baseRegistry: new Map(),
+        roster: [],
+        makeLoadTools: () => toolOf('load_tools'),
+      },
+    );
+    expect(set.boundaries.packs.get('alpha')).toBe('owner-disabled');
+    expect(set.boundaries.packs.get('beta')).toBe('enabled');
+    expect(set.boundaries.packs.get('ghost')).toBe('runtime-unavailable');
+    expect(set.boundaries.packs.get('charlie')).toBe('not-granted');
+    expect(set.boundaries.tools.get('alpha_a')).toBe('owner-disabled');
+    expect(set.boundaries.tools.get('charlie_a')).toBe('not-granted');
+    const packExplain = set.explain
+      .filter((entry) => entry.kind === 'pack')
+      .map((entry) => entry.item)
+      .sort();
+    expect(packExplain).toEqual(['alpha', 'ghost']);
+  });
+
+  test('filtered discover cannot re-add tools withheld by any gate', () => {
+    const discoverable = new Map<string, ToolDefinition>([
+      ['allowed', toolOf('allowed')],
+      ['blocked', toolOf('blocked')],
+      ['sandboxed', { ...toolOf('sandboxed'), interactive: true }],
+      ['denied', opTool('denied', ['process'])],
+      ['mcp_off', { ...toolOf('mcp_off'), operations: ['mcp'], group: 'remote' }],
+      ['mode_blocked', toolOf('mode_blocked')],
+      ['not_listed', toolOf('not_listed')],
+      ['alpha_off', toolOf('alpha_off')],
+    ]);
+    const set = resolveCapabilitySet(
+      {
+        ...defWith({ core: true }),
+        disallowedTools: ['blocked'],
+        tools: [
+          'allowed',
+          'blocked',
+          'sandboxed',
+          'denied',
+          'mcp_off',
+          'mode_blocked',
+          'alpha_off',
+        ],
+      },
+      {
+        registrations: [packOf('alpha', ['alpha_off'])],
+        baseRegistry: new Map(),
+        roster: [],
+        makeLoadTools: () => toolOf('load_tools'),
+        discoverTool: (name) => discoverable.get(name),
+        mode: { id: 'scoped', disabledTools: ['mode_blocked'] },
+        permissions: { process: 'deny' },
+        sandbox: true,
+      },
+    );
+    expect(set.discoverTool?.('allowed')?.name).toBe('allowed');
+    expect(set.discoverTool?.('blocked')).toBeUndefined();
+    expect(set.discoverTool?.('sandboxed')).toBeUndefined();
+    expect(set.discoverTool?.('denied')).toBeUndefined();
+    expect(set.discoverTool?.('mcp_off')).toBeUndefined();
+    expect(set.discoverTool?.('mode_blocked')).toBeUndefined();
+    expect(set.discoverTool?.('not_listed')).toBeUndefined();
+    expect(set.discoverTool?.('alpha_off')).toBeUndefined();
+  });
+});
+
 describe('resolveCapabilitySet context rules', () => {
   function contextUniverse(opts: {
     sandbox?: boolean;

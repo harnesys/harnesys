@@ -233,6 +233,12 @@ function NextStepCard({ data, timeZone }: { data: EscalationIssuePreview; timeZo
       {data.reason && data.targets.length > 0 ? (
         <p className="text-[11px] text-muted-foreground leading-snug">{data.reason}</p>
       ) : null}
+      {data.advance ? (
+        <p className="text-[11px] text-status-warn leading-snug">
+          Advance available: step {data.advance.step.position + 1} can fire by skipping{' '}
+          {data.advance.skippedStepPositions.map((position) => `step ${position + 1}`).join(', ')}.
+        </p>
+      ) : null}
     </div>
   );
 }

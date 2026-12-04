@@ -2,10 +2,15 @@ import { describe, expect, test } from 'bun:test';
 import { validateToolInput } from '../../application/tool-registry.ts';
 import type { AgentDefinition } from '../../domain/agent-definition.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type { AgentCatalogPatch, AgentCatalogSummary } from '../../ports/agents-catalog.ts';
+import type {
+  AgentCatalogCreateInput,
+  AgentCatalogPatch,
+  AgentCatalogSummary,
+  PackInventoryGroup,
+} from '../../ports/agents-catalog.ts';
 import type { ToolContext } from '../../ports/tools.ts';
 import { createAgentLifecycleTools } from './create-agent-lifecycle-tools.ts';
-import { createAgentsTools } from './create-agents-tools.ts';
+import { type CreateAgentsToolsParams, createAgentsTools } from './create-agents-tools.ts';
 
 const ctx = {} as ToolContext;
 
@@ -36,6 +41,8 @@ function listingDeps(
     model: { provider: 'openai', model: 'gpt-5', effort: 'high', generation: { temperature: 0.2 } },
     budget: BUDGET,
     packs: { files: true },
+    packDeclarations: { files: true, shell: false },
+    tools: ['read_file'],
   };
   return {
     agents: {
@@ -73,7 +80,6 @@ function toolOf<T extends { name: string }>(tools: T[], name: string): T {
 function listEntries(out: unknown): Array<Record<string, unknown>> {
   return out as Array<Record<string, unknown>>;
 }
-
 describe('agents_list', () => {
   test('omits instructions by default and keeps compact fields', async () => {
     const tool = toolOf(createAgentsTools(listingDeps([])), 'agents_list');
@@ -82,6 +88,8 @@ describe('agents_list', () => {
     const worker = out.find((row) => row.name === 'Worker');
     expect(worker?.instructions).toBeUndefined();
     expect(worker?.packs).toEqual(['files']);
+    expect(worker?.packsDisabled).toEqual(['shell']);
+    expect(worker?.tools).toEqual(['read_file']);
     expect(worker?.budget).toEqual(BUDGET);
     expect(worker?.level).toBe('top');
     const json = JSON.stringify(out);
@@ -120,7 +128,6 @@ describe('agents_list', () => {
     expect(out.map((row) => row.instructions)).toEqual([INSTRUCTIONS, 'lead instructions text']);
   });
 });
-
 describe('agents_list → agents_update wire roundtrip', () => {
   test('listed model and budget objects pass the update schema and persist', async () => {
     const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
@@ -136,5 +143,207 @@ describe('agents_list → agents_update wire roundtrip', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.patch.model).toEqual({ provider: 'openai', model: 'gpt-5', effort: 'high' });
     expect(calls[0]?.patch.budget).toEqual(BUDGET);
+  });
+});
+
+const CREATE_INVENTORY: PackInventoryGroup[] = [
+  {
+    source: 'pack:files',
+    availability: 'enabled',
+    tools: [
+      { name: 'read_file', description: 'read' },
+      { name: 'write_file', description: 'write' },
+    ],
+  },
+  {
+    source: 'pack:shell',
+    availability: 'enabled',
+    tools: [{ name: 'shell', description: 'shell' }],
+  },
+  {
+    source: 'pack:core',
+    availability: 'enabled',
+    tools: [{ name: 'ask_user', description: 'ask' }],
+  },
+  {
+    source: 'pack:agents',
+    availability: 'enabled',
+    tools: [{ name: 'agents_list', description: 'list' }],
+  },
+  {
+    source: 'host',
+    availability: 'enabled',
+    tools: [{ name: 'threads_history', description: 'h' }],
+  },
+  {
+    source: 'mcp:remote',
+    availability: 'enabled',
+    tools: [{ name: 'mcp_search', description: 'search' }],
+  },
+];
+
+function createDeps(
+  calls: AgentCatalogCreateInput[],
+  options?: { ownDelegatesOnly?: boolean; rows?: AgentCatalogSummary[] },
+): CreateAgentsToolsParams {
+  const rows = options?.rows ?? [];
+  return {
+    agents: {
+      list: async () => rows,
+      get: async () => null,
+      create: async (_scope, input) => {
+        calls.push(input);
+        return {
+          id: 'created-1',
+          name: input.name,
+          role: input.role,
+          instructions: input.instructions,
+          tools: input.tools,
+          packs: Object.keys(input.packs ?? {}),
+          ownerActorId: null,
+          owner: null,
+          ownerWarning: 'No owner is assigned',
+        };
+      },
+      patch: async () => {},
+      packInventory: async () => CREATE_INVENTORY,
+    },
+    resolveScope: (): CapabilityScope => ({
+      orgId: 'org-1',
+      agentId: 'caller-1',
+      sourceIds: [],
+      threadId: 'thread-1',
+    }),
+    ...(options?.ownDelegatesOnly !== undefined
+      ? { ownDelegatesOnly: options.ownDelegatesOnly }
+      : {}),
+  };
+}
+
+const CREATE_BASE = { name: 'Worker', role: 'dev', instructions: 'work' };
+describe('agents_create tools', () => {
+  test('tools is required', async () => {
+    const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
+    const out = (await tool.execute({ ...CREATE_BASE }, ctx)) as { error: string };
+    expect(out.error).toContain('tools is required');
+  });
+
+  test('infers packs from tools, adds core for top-level, and echoes unverified tools', async () => {
+    const calls: AgentCatalogCreateInput[] = [];
+    const tool = toolOf(createAgentsTools(createDeps(calls)), 'agents_create');
+    const out = (await tool.execute(
+      { ...CREATE_BASE, tools: ['Read', 'threads_history'] },
+      ctx,
+    )) as { tools?: string[]; unverifiedTools?: string[] };
+    expect(calls[0]?.packs).toEqual({ files: true, core: true });
+    expect(calls[0]?.tools).toEqual(['read_file', 'threads_history']);
+    expect(out.tools).toEqual(['read_file', 'threads_history']);
+    expect(out.unverifiedTools).toEqual(['threads_history']);
+  });
+
+  test('explicit packs reject a tool from a disabled pack', async () => {
+    const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
+    const out = (await tool.execute(
+      { ...CREATE_BASE, tools: ['read_file'], packs: { files: null } },
+      ctx,
+    )) as { error: string };
+    expect(out.error).toContain('not enabled in packs');
+  });
+
+  test('disabledTools wins over an explicitly requested tool', async () => {
+    const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
+    const out = (await tool.execute(
+      {
+        ...CREATE_BASE,
+        tools: ['write_file'],
+        packs: { files: { disabledTools: ['write_file'] } },
+      },
+      ctx,
+    )) as { error: string };
+    expect(out.error).toContain('disabledTools');
+  });
+
+  test('unknown tools fail with nearest matches', async () => {
+    const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
+    const out = (await tool.execute({ ...CREATE_BASE, tools: ['read_fil'] }, ctx)) as {
+      error: string;
+    };
+    expect(out.error).toContain('unknown tool "read_fil"');
+    expect(out.error).toContain('read_file');
+  });
+
+  test('empty tools means no pack/host tools but still enables core for top-level', async () => {
+    const calls: AgentCatalogCreateInput[] = [];
+    const tool = toolOf(createAgentsTools(createDeps(calls)), 'agents_create');
+    await tool.execute({ ...CREATE_BASE, tools: [] }, ctx);
+    expect(calls[0]?.packs).toEqual({ core: true });
+  });
+});
+describe('agents_create_subagent tools', () => {
+  test('does not auto-add core and infers only the tool packs', async () => {
+    const calls: AgentCatalogCreateInput[] = [];
+    const tool = toolOf(createAgentsTools(createDeps(calls)), 'agents_create_subagent');
+    await tool.execute({ ...CREATE_BASE, tools: ['read_file'] }, ctx);
+    expect(calls[0]?.packs).toEqual({ files: true });
+    expect(calls[0]?.tools).toEqual(['read_file']);
+  });
+
+  test('rejects tools that belong to the agents pack', async () => {
+    const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create_subagent');
+    const out = (await tool.execute({ ...CREATE_BASE, tools: ['agents_list'] }, ctx)) as {
+      error: string;
+    };
+    expect(out.error).toContain('forbidden for subagents');
+  });
+});
+describe('agents_update tools', () => {
+  const delegateRows: AgentCatalogSummary[] = [
+    {
+      id: 'delegate-1',
+      name: 'Helper',
+      role: 'dev',
+      instructions: 'help',
+      parentId: 'caller-1',
+    },
+  ];
+
+  test('rejects tools on org-wide hosts', async () => {
+    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
+    const deps = createDeps([], { rows: delegateRows });
+    deps.agents.patch = async (_scope, id, patch) => {
+      calls.push({ id, patch });
+    };
+    const update = toolOf(createAgentLifecycleTools(deps), 'agents_update');
+    const out = (await update.execute({ agentId: 'Helper', tools: ['read_file'] }, ctx)) as {
+      error: string;
+    };
+    expect(out.error).toContain('own delegates');
+    expect(calls).toHaveLength(0);
+  });
+
+  test('replaces tools for an own delegate when they belong to an enabled pack', async () => {
+    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
+    const deps = createDeps([], { rows: delegateRows, ownDelegatesOnly: true });
+    deps.agents.patch = async (_scope, id, patch) => {
+      calls.push({ id, patch });
+    };
+    const update = toolOf(createAgentLifecycleTools(deps), 'agents_update');
+    expect(await update.execute({ agentId: 'Helper', tools: ['Read'] }, ctx)).toEqual({
+      agentId: 'delegate-1',
+    });
+    expect(calls[0]?.patch.tools).toEqual(['read_file']);
+  });
+
+  test('rejects tools outside the target existing packs and cannot clear with null', async () => {
+    const deps = createDeps([], { rows: delegateRows, ownDelegatesOnly: true });
+    const update = toolOf(createAgentLifecycleTools(deps), 'agents_update');
+    const outside = (await update.execute({ agentId: 'Helper', tools: ['mcp_search'] }, ctx)) as {
+      error: string;
+    };
+    expect(outside.error).toContain('not provided by the target agent');
+    const clear = (await update.execute({ agentId: 'Helper', tools: null }, ctx)) as {
+      error: string;
+    };
+    expect(clear.error).toContain('tools must be an array');
   });
 });

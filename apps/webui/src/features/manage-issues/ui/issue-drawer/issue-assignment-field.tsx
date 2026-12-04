@@ -5,7 +5,7 @@ import { HistoryIcon, UserRoundIcon } from 'lucide-react';
 import { ActorAvatar, ActorKindBadge } from '@/entities/actor';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { issueAssignmentsQuery } from '@/shared/api';
-import { formatFullDate } from '@/shared/lib/format-clock';
+import { formatDateTime, formatFullDate } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Label } from '@/shared/ui/label';
@@ -72,6 +72,11 @@ export function IssueAssignmentField({
               >
                 {dispatch.text}
               </span>
+              {dispatch.retryAt ? (
+                <span className="truncate text-[10px] text-muted-foreground/70">
+                  retry {formatDateTime(dispatch.retryAt, timeZone)}
+                </span>
+              ) : null}
             </span>
           </>
         ) : (

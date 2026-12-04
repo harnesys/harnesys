@@ -6,6 +6,7 @@ import {
 } from '@/entities/agent';
 import { createAgentInOrg, fetchOrgAgents } from '@/shared/api';
 import { mergeAgentConfigFromDraft } from './agent-config-payload';
+import { createAgentToolsPayload } from './agent-tools-payload';
 
 export interface CreateAgentResult {
   agent: Agent;
@@ -36,6 +37,7 @@ export async function createAgent(
     defaultWorkspaceRef: draft.defaultWorkspaceRef ?? null,
     sharedSourceIds: draft.sharedSourceIds ?? [],
     sourceLevels: draft.sourceLevels ?? {},
+    ...createAgentToolsPayload(draft.tools),
     ...(Object.keys(config).length > 0 ? { config } : {}),
   });
   const agent = toClientAgentFromPublic(record);

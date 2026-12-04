@@ -1,4 +1,10 @@
-import type { EscalationIssuePreview, Source, WorkerOrgOperation } from '@harnesys/contracts';
+import type {
+  BoardRulePreview,
+  EscalationIssuePreview,
+  IssueNudgeResponse,
+  Source,
+  WorkerOrgOperation,
+} from '@harnesys/contracts';
 import {
   type BoardRuleInput,
   type CapabilityScope,
@@ -17,6 +23,7 @@ import {
   type IssueFireSuppression,
   type IssueLabelRecord,
   type IssueListFilter,
+  type IssueMoveInput,
   type IssueRecord,
   type IssueSourceAttachmentInput,
   type IssueSourceSummary,
@@ -128,12 +135,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
   async move(
     scope: CapabilityScope,
     issueId: string,
-    input: {
-      to: string;
-      assigneeActorId?: string | null;
-      assigneeAgentId?: string | null;
-      comment?: string;
-    },
+    input: IssueMoveInput,
   ): Promise<IssueTransitionResult> {
     const moved = (await this.post({
       kind: 'issue.status',
@@ -148,6 +150,22 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
       await this.comment(scope, issueId, input.comment);
     }
     return moved;
+  }
+
+  previewMove(
+    _scope: CapabilityScope,
+    issueId: string,
+    input: IssueMoveInput,
+  ): Promise<BoardRulePreview> {
+    return this.post({
+      kind: 'issue.previewMove',
+      issueId,
+      body: {
+        statusKey: input.to,
+        ...(input.assigneeActorId !== undefined ? { assigneeActorId: input.assigneeActorId } : {}),
+        ...(input.assigneeAgentId !== undefined ? { assigneeAgentId: input.assigneeAgentId } : {}),
+      },
+    }) as Promise<BoardRulePreview>;
   }
 
   async assign(
@@ -183,8 +201,8 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     return this.escalation.fire(scope, issueId, input);
   }
 
-  nudge(_scope: CapabilityScope, issueId: string): Promise<IssueRecord> {
-    return this.post({ kind: 'issue.nudge', issueId }) as Promise<IssueRecord>;
+  nudge(_scope: CapabilityScope, issueId: string): Promise<IssueNudgeResponse> {
+    return this.post({ kind: 'issue.nudge', issueId }) as Promise<IssueNudgeResponse>;
   }
 
   redispatch(_scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {

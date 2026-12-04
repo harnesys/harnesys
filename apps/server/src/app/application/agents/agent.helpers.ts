@@ -1,13 +1,14 @@
 import { ForbiddenException } from '@harnesys/brix';
 import type { ActorRef, AgentPublic } from '@harnesys/contracts';
 import { DEFAULT_MODE_ID } from '@harnesys/contracts';
-import { toActorRef } from '../../domain/actor/actor.ts';
+import { type ActorRecord, toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
   AgentNotFoundException,
   AgentValidationException,
 } from '../../domain/agent/agent.error.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
+import { toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
@@ -29,7 +30,32 @@ export function assertAgentWriteAccess(
   }
 }
 
+export async function requireActiveUserActor(
+  actors: ActorDirectoryPort,
+  orgId: string,
+  actorId: string,
+): Promise<ActorRecord> {
+  const actor = await actors.findById(orgId, actorId);
+  if (actor === null) {
+    throw new AgentValidationException(
+      `agent owner actor not found: ${actorId}; pick an active person actorId from org_directory`,
+    );
+  }
+  if (actor.kind !== 'user') {
+    throw new AgentValidationException(
+      `agent owner must be a person, but actor ${actorId} is an ${actor.kind}; use the agent's owner actorId instead`,
+    );
+  }
+  if (actor.status !== 'active') {
+    throw new AgentValidationException(
+      `agent owner ${actor.displayName} (${actorId}) is ${actor.status}; pick an active person actorId from org_directory`,
+    );
+  }
+  return actor;
+}
+
 export function toAgentPublic(record: AgentRecord, owner: ActorRef | null = null): AgentPublic {
+  const tools = toolsFromConfig(record.config);
   const publicRecord: AgentPublic = {
     id: record.id,
     orgId: record.orgId,
@@ -47,6 +73,7 @@ export function toAgentPublic(record: AgentRecord, owner: ActorRef | null = null
     sharedSourceIds: record.sharedSourceIds,
     secretNames: record.secretNames,
     skills: record.skills,
+    ...(tools !== undefined ? { tools } : {}),
     mcpServers: record.mcpServers,
     enabledPlugins: record.enabledPlugins,
     defaultModeId: record.defaultModeId,

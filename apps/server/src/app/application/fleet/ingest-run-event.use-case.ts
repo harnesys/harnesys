@@ -9,7 +9,8 @@ import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ApprovalRequestService } from '../approvals/approval-request.service.ts';
-import { budgetDeathOf, releaseIssueExecution } from '../issues/release-issue-execution.ts';
+import { issueRunOutcomeOf } from '../issues/issue-run-outcome.ts';
+import { releaseIssueExecution } from '../issues/release-issue-execution.ts';
 export interface IngestRunEventInput {
   orgId: string;
   nodeId: string;
@@ -93,14 +94,8 @@ export class IngestRunEventUseCase {
       fresh.agentId,
       stored,
     );
-    const terminal = incoming.some(
-      (event) =>
-        event.type === 'run.completed' ||
-        event.type === 'run.failed' ||
-        event.type === 'run.cancelled' ||
-        event.type === 'done',
-    );
-    if (terminal) {
+    const outcome = issueRunOutcomeOf(incoming);
+    if (outcome !== null) {
       const released = await this.claims.markDone(input.orgId, input.runId, input.nodeId, now);
       if (released) {
         this.fleetEvents.emit(input.orgId);
@@ -114,7 +109,7 @@ export class IngestRunEventUseCase {
         },
         input.runId,
         now,
-        budgetDeathOf(incoming),
+        outcome,
       );
       const after = await lifecycle.get(input.runId);
       if (after && after.status === 'running') {

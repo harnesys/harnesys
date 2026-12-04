@@ -7,7 +7,9 @@ import type {
   InboxToolSummary,
   LlmNoteProvider,
 } from 'harnesys';
+import { isOn, overrideOf } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
+import { agentPackDeclarations } from '../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 
 const TEAM_CARD_MISSING =
@@ -41,6 +43,7 @@ export function formatTeamCard(
   }
   return [
     `You are ${card.actor.displayName}, an agent in unit ${card.unit.name}${unitLeadSuffix(card.unit)}.`,
+    unitOwnerLine(card),
     teammateLine(card),
     ...(card.parent === null ? [] : [`Parent: ${parentText(card.parent)}.`]),
     ...(inbox === null ? [] : [inboxLine(inbox)]),
@@ -48,19 +51,11 @@ export function formatTeamCard(
 }
 
 export function myInboxAvailable(agent: AgentRecord): boolean {
-  const raw = agent.config.capabilitiesJson ?? agent.config.packs;
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+  const core = agentPackDeclarations(agent.config).declarations.core;
+  if (!isOn(core)) {
     return false;
   }
-  const core = (raw as Record<string, unknown>).core;
-  if (core === undefined || core === null || core === false) {
-    return false;
-  }
-  if (core === true || typeof core !== 'object' || Array.isArray(core)) {
-    return true;
-  }
-  const disabled = (core as Record<string, unknown>).disabledTools;
-  return !(Array.isArray(disabled) && disabled.includes('my_inbox'));
+  return !(overrideOf(core).disabledTools ?? []).includes('my_inbox');
 }
 
 async function inboxSummary(
@@ -105,6 +100,22 @@ function independentLine(card: DirectoryTeamCard): string {
     return `You are ${card.actor.displayName}, an independent agent; owner ${owner.displayName} is inactive; ask an org owner to assign work.`;
   }
   return `You are ${card.actor.displayName}, an independent agent; owner: ${owner.displayName} (${kindLabel(owner.kind)}).`;
+}
+
+function unitOwnerLine(card: DirectoryTeamCard): string {
+  const owner = card.owner;
+  if (owner === null) {
+    return card.ownerConfigured
+      ? 'Owner: configured owner record is missing; ask an org owner to repair it.'
+      : 'Owner: no owner configured; ask an org owner to set one.';
+  }
+  if (owner.status === 'departed') {
+    return `Owner: ${owner.displayName} has departed; ask the unit lead or an org owner to assign work.`;
+  }
+  if (owner.status === 'inactive') {
+    return `Owner: ${owner.displayName} is inactive; ask an org owner to assign work.`;
+  }
+  return `Owner: ${owner.displayName} (${kindLabel(owner.kind)}).`;
 }
 
 function teammateLine(card: DirectoryTeamCard): string {

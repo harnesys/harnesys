@@ -52,12 +52,6 @@ async function createFromPreset(
     ...result.fields,
     instructions,
   });
-  await updateAgentCapabilities(orgId, created.agent.id, {
-    ...result.capabilities,
-    capabilities:
-      Object.keys(result.capabilities.capabilities ?? {}).length > 0
-        ? result.capabilities.capabilities
-        : created.agent.capabilities,
-  });
+  await updateAgentCapabilities(orgId, created.agent.id, result.capabilities);
   return created;
 }

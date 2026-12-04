@@ -85,6 +85,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     orgId: deps.orgId,
     executions: deps.issueExecutions,
     lifecycle: runLifecycle,
+    ...(deps.issueEvents === undefined ? {} : { events: deps.issueEvents }),
   });
   if (deps.worktrees && deps.sourceDriver) {
     await recoverStaleWorktrees({

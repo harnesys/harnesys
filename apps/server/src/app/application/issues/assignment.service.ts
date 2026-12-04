@@ -19,6 +19,8 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { currentTransactionScope } from '../../domain/persistence/transaction-context.ts';
 import { AssignmentNotifier } from './assignment-notifier.ts';
 
 export interface AssignIssueInput {
@@ -67,6 +69,7 @@ export class AssignmentService {
     private readonly memberships: DepartmentMembershipPort,
     private readonly events: IssueEventsPort,
     private readonly notifier: AssignmentNotifier,
+    private readonly transactions: OrgTransactionPort,
   ) {}
 
   async assign(input: AssignIssueInput): Promise<AssignmentResult> {
@@ -307,6 +310,11 @@ export class AssignmentService {
   }
 
   private emitChanged(orgId: string, issue: IssueRecord): void {
-    this.events.emit(orgId, { type: 'issue', issue, change: 'assignment' });
+    const event = () => this.events.emit(orgId, { type: 'issue', issue, change: 'assignment' });
+    if (currentTransactionScope()?.orgId === orgId) {
+      this.transactions.afterCommit(orgId, event);
+      return;
+    }
+    event();
   }
 }

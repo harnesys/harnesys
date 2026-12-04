@@ -1,5 +1,9 @@
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type { DirectoryListQuery, DirectoryPort } from '../../ports/org-directory.ts';
+import type {
+  DirectoryChartQuery,
+  DirectoryListQuery,
+  DirectoryPort,
+} from '../../ports/org-directory.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 
 export interface CreateDirectoryToolsParams {
@@ -8,6 +12,8 @@ export interface CreateDirectoryToolsParams {
 }
 
 type DirectoryToolInput = DirectoryListQuery;
+
+type OrgChartToolInput = DirectoryChartQuery;
 
 interface UnitGetToolInput {
   departmentId: string;
@@ -31,7 +37,7 @@ export function createDirectoryTools(deps: CreateDirectoryToolsParams): ToolDefi
     tool('org_directory', {
       group: 'directory',
       description:
-        'Read the organization directory: people, agents and units. query filters actors by display name, handle or unit name; kind limits actors; departmentId limits actors to that unit subtree and units to the subtree; includeDelegates adds helper agents created by other agents (hidden by default). Returns at most 100 actors and 200 units; narrow with query or departmentId when truncated is true. Actor rows carry units with role and primary flag, status, owner (agents only) and openAssignments (live open issue count for people and agents; 0 when none, null only when assignment counting is unavailable).',
+        'Read the organization directory: people, agents and units. query filters actors by display name, handle or unit name; kind limits actors; departmentId limits actors to that unit subtree and units to the subtree; includeDelegates adds helper agents created by other agents (hidden by default). Returns at most 100 actors and 200 units; narrow with query or departmentId when truncated is true. Actor rows carry units with role and primary flag, status, owner (agents only), ownerActorId (configured owner id even when the owner record is missing), agentId for agents and openAssignments (live open issue count for people and agents; 0 when none, null only when assignment counting is unavailable). ownerHealth and warnings summarize missing or broken agent owners across the whole organization, not just the returned page.',
       operations: ['read'],
       sideEffect: 'read',
       input: {
@@ -84,6 +90,34 @@ export function createDirectoryTools(deps: CreateDirectoryToolsParams): ToolDefi
         runGuard(async () => {
           const input = raw as UnitGetToolInput;
           return await deps.directory.getUnit(deps.resolveScope(), input.departmentId);
+        }),
+    }),
+    tool('org_chart', {
+      group: 'directory',
+      description:
+        'Read the organization chart as a unit tree. Without departmentId the roots are units with no parent; departmentId returns that unit and its subtree as the root. Nodes are sorted by name and carry the unit lead (agentId for agents), memberCount, agentCount (active listed agents; delegates excluded unless includeDelegates) and agentsWithoutOwner (active listed agents with no configured owner; delegates never counted). At most 200 units and depth 20; truncated=true when units are omitted. totalUnits is the number of units in scope.',
+      operations: ['read'],
+      sideEffect: 'read',
+      input: {
+        type: 'object',
+        properties: {
+          departmentId: {
+            type: 'string',
+            description:
+              'Unit id from org_directory; returns that unit as the chart root with its subtree.',
+          },
+          includeDelegates: {
+            type: 'boolean',
+            description:
+              'Include helper agents created by other agents (listed=false) in agentCount. Default false.',
+          },
+        },
+        required: [],
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          const input = (raw ?? {}) as OrgChartToolInput;
+          return await deps.directory.chart(deps.resolveScope(), input);
         }),
     }),
   ];

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
+  DirectoryChart,
+  DirectoryChartQuery,
   DirectoryListing,
   DirectoryListQuery,
   DirectoryPort,
@@ -16,7 +18,15 @@ const SCOPE: CapabilityScope = {
   threadId: 'thread-1',
 };
 
-const EMPTY: DirectoryListing = { actors: [], units: [], truncated: false };
+const EMPTY: DirectoryListing = {
+  actors: [],
+  units: [],
+  ownerHealth: { activePeople: 0, agentsWithoutOwner: 0, agentsWithUnresolvedOwner: 0 },
+  warnings: [],
+  truncated: false,
+};
+
+const EMPTY_CHART: DirectoryChart = { roots: [], totalUnits: 0, truncated: false };
 
 const CONTEXT = {} as ToolContext;
 
@@ -34,10 +44,11 @@ function toolOf(directory: DirectoryPort, name: string) {
 }
 
 describe('directory pack tools', () => {
-  test('declares both read-only tools in the catalog meta', () => {
+  test('declares all read-only tools in the catalog meta', () => {
     expect(directoryCapability.meta.tools.map((entry) => entry.name)).toEqual([
       'org_directory',
       'org_unit_get',
+      'org_chart',
     ]);
   });
 
@@ -52,6 +63,7 @@ describe('directory pack tools', () => {
         throw new Error('unused');
       },
       teamCard: async () => null,
+      chart: async () => EMPTY_CHART,
     };
     const tool = toolOf(directory, 'org_directory');
     expect(tool.sideEffect).toBe('read');
@@ -80,6 +92,7 @@ describe('directory pack tools', () => {
         );
       },
       teamCard: async () => null,
+      chart: async () => EMPTY_CHART,
     };
     const tool = toolOf(directory, 'org_unit_get');
     const result = (await tool.execute({ departmentId: 'missing' }, CONTEXT)) as {
@@ -87,5 +100,28 @@ describe('directory pack tools', () => {
     };
     expect(result.error).toContain('org_directory');
     expect(result.error).toContain('departmentId');
+  });
+
+  test('org_chart forwards departmentId and includeDelegates', async () => {
+    let received: DirectoryChartQuery | undefined;
+    const directory = {
+      list: async () => EMPTY,
+      getUnit: async (): Promise<DirectoryUnitDetail> => {
+        throw new Error('unused');
+      },
+      teamCard: async () => null,
+      chart: async (_scope: CapabilityScope, query: DirectoryChartQuery) => {
+        received = query;
+        return EMPTY_CHART;
+      },
+    };
+    const tool = toolOf(directory, 'org_chart');
+    expect(tool.sideEffect).toBe('read');
+    const result = await tool.execute(
+      { departmentId: 'u-platform', includeDelegates: true },
+      CONTEXT,
+    );
+    expect(result).toEqual(EMPTY_CHART);
+    expect(received).toEqual({ departmentId: 'u-platform', includeDelegates: true });
   });
 });

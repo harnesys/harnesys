@@ -42,6 +42,12 @@ class FakeLifecycle implements RunLifecycleStore {
   async activeByThread(): Promise<RunRecord | null> {
     return null;
   }
+  async listActiveByAgent(): Promise<RunRecord[]> {
+    return [];
+  }
+  async listActiveByThreads(): Promise<RunRecord[]> {
+    return [];
+  }
   async childrenByParent(parentRunId: string): Promise<RunRecord[]> {
     return this.children.filter((child) => child.parentRunId === parentRunId);
   }

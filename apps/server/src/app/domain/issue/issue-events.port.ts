@@ -15,6 +15,15 @@ export const IssueChangeKindSchema = z.enum([
 
 export type IssueChangeKind = z.infer<typeof IssueChangeKindSchema>;
 
+export const IssueRunOutcomeKindSchema = z.enum([
+  'completed',
+  'failed',
+  'cancelled',
+  'budget-exhausted',
+]);
+
+export type IssueRunOutcomeKind = z.infer<typeof IssueRunOutcomeKindSchema>;
+
 export interface IssueCommentEvent {
   id: string;
   text: string;
@@ -34,6 +43,11 @@ export type IssueDomainEvent =
       issueId: string;
       runId: string;
       agentId: string;
+      outcome: IssueRunOutcomeKind;
+      message?: string;
+      code?: string;
+      startedAt: string;
+      settledAt: string;
       budgetExhaustion?: IssueBudgetExhaustion;
     };
 

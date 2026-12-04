@@ -65,6 +65,11 @@ export class IssueEventsBridge implements ModuleInitHook, ModuleDestroyHook {
           issueId: event.issueId,
           runId: event.runId,
           agentId: event.agentId,
+          outcome: event.outcome,
+          message: event.message ?? null,
+          code: event.code ?? null,
+          startedAt: event.startedAt,
+          settledAt: event.settledAt,
           budgetExhaustion: event.budgetExhaustion ?? null,
         });
         return;

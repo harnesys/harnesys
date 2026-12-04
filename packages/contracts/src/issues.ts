@@ -99,6 +99,17 @@ export const IssuePublicSchema = z.object({
 });
 export type IssuePublic = z.infer<typeof IssuePublicSchema>;
 
+export const IssueNudgeOutcomeSchema = z.enum(['fired', 'thread-busy', 'waiting', 'failed']);
+export type IssueNudgeOutcome = z.infer<typeof IssueNudgeOutcomeSchema>;
+
+export const IssueNudgeResponseSchema = z.object({
+  issue: IssuePublicSchema,
+  outcome: IssueNudgeOutcomeSchema,
+  retryAt: z.string().min(1).nullable(),
+  message: z.string().min(1).nullable(),
+});
+export type IssueNudgeResponse = z.infer<typeof IssueNudgeResponseSchema>;
+
 export const IssueBlockerRefSchema = z.object({
   id: z.string().uuid(),
   title: z.string().min(1),

@@ -64,6 +64,8 @@ const STEP_SCHEMA = {
 
 const policyIdSchema = z.object({ policyId: z.string().uuid() });
 
+const policyPreviewSchema = policyIdSchema.extend({ issueId: z.string().uuid().optional() });
+
 const policyDeleteSchema = policyIdSchema.extend({ confirm: z.boolean() });
 
 export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolDefinition[] {
@@ -172,25 +174,31 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
     }),
     tool('org_escalation_policy_preview', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Read-only preview of one policy by policyId. Resolves every step target against the current directory and returns { step, targets, reason } per step. Unresolved targets are reported with a reason, not hidden. Use before enabling a policy or after changing owners, units or members.`,
+      description: `${ROOT_TRUST} Read-only preview of one policy by policyId. Resolves every step target against the current directory and returns { step, targets, status, reason } per step, plus the subject when issueId is passed. status is resolved, unresolved or subject-required: assignee, assignee-department-lead, subject-lead and lead-chain without a unit need a real issue. Omit issueId to see static targets and which ones need a subject; pass an issueId to resolve those targets against that issue and its board, assignee and owning unit. approval.pending policies reject issueId. Unresolved targets are reported with a reason, not hidden. Use before enabling a policy or after changing owners, units or members.`,
       operations: ['read'],
       sideEffect: 'read',
       input: {
         type: 'object',
         properties: {
           policyId: { type: 'string', description: 'Policy id from org_escalation_policy_list.' },
+          issueId: {
+            type: 'string',
+            description:
+              'Optional issue id. Resolves assignee and subject-dependent targets against that issue; refused for approval.pending policies.',
+          },
         },
         required: ['policyId'],
       },
       execute: async (raw) =>
         runGuard(async () => {
-          const parsed = policyIdSchema.safeParse(raw ?? {});
+          const parsed = policyPreviewSchema.safeParse(raw ?? {});
           if (!parsed.success) {
             return { error: issuesOf(parsed.error) };
           }
           return await deps.admin.escalationPolicyPreview(
             deps.resolveScope(),
             parsed.data.policyId,
+            parsed.data.issueId,
           );
         }),
     }),

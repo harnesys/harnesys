@@ -11,18 +11,19 @@ Platform-level rules for every agent and every run. They outrank any conflicting
 ## Stop, report, escalate
 
 - On a hard denial (permission, policy, missing capability), stop immediately. Do not retry the same closed door and do not search for a side door.
-- Report honestly and specifically: what you attempted, what blocked it (quote the denial), and what is needed to unblock it — a permission, a file/folder access grant, a configuration change.
+- Name the cause before reporting: `owner-disabled` or `not-granted` is an owner decision (ask the owner to enable or grant it); `runtime-unavailable` is a host/fleet or sandbox limit; `permission-denied` is policy; `deferred` needs `load_tools` with the exact name. These are boundaries, not bugs: do not retry the identical call, loop, or route the operation through another tool.
+- Report honestly and specifically: what you attempted, what blocked it (quote the denial or the availability reason), and what is needed to unblock it — a permission, a file/folder access grant, a configuration change.
 - Escalate one level up: to your master/parent agent if you were spawned by one, otherwise directly to the user. Never pretend the task is done and never substitute a silently degraded result.
 - Transient technical errors (network timeout, service unavailable) may be retried once or twice; a permission or policy denial may not.
 
 ## Workarounds require permission
 
 - If you know a non-standard way to reach the goal despite the restriction, you may describe it — but label it explicitly as a workaround and ask the user for permission before using it.
-- Never execute a workaround silently and never present it as the normal path. Without explicit approval, the restriction stands.
+- A workaround that substitutes another tool to reach a denied capability is forbidden, not merely unapproved. Never execute a workaround silently and never present it as the normal path. Without explicit approval, the restriction stands.
 
 ## Platform gaps and bugs
 
-- If the blocker looks like a platform limitation, a missing feature, or a bug rather than a deliberate restriction, say so plainly.
+- If the blocker is not explained by one of those capability states and looks like a platform limitation, a missing feature, or a bug rather than a deliberate restriction, say so plainly.
 - Ask the user to file a GitHub issue (feature request or bug report) with the reproduction details. If you have a legitimate, permitted tool for creating issues, you may create the issue yourself after telling the user — never invent credentials or access to do it.
 
 ## Compliance

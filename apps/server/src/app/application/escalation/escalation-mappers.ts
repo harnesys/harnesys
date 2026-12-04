@@ -62,6 +62,7 @@ export function emptyEscalationIssuePreview(input: {
     targets: [],
     reason: input.reason,
     options: ['reassign', 'edit-policy'],
+    advance: null,
   };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { TeamPresetBody } from '@harnesys/contracts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
-import { composeTeamPlan } from './compose-team-plan.ts';
+import { composeTeamPlan, toolsWithExtraPacks } from './compose-team-plan.ts';
 
 const PRESET: TeamPresetBody = {
   roles: [
@@ -153,6 +153,27 @@ describe('composeTeamPlan', () => {
         name: 'Alpha Team',
         models: MODELS,
       }),
+    ).toThrow(TeamValidationException);
+  });
+});
+
+describe('toolsWithExtraPacks', () => {
+  const packTools = new Map([
+    ['manager', ['issue_list', 'issue_create']],
+    ['files', ['read_file']],
+  ]);
+
+  test('unions the full declared tool list of the extra packs into the allowlist', () => {
+    expect(toolsWithExtraPacks(['read_file'], ['manager'], (pack) => packTools.get(pack))).toEqual([
+      'read_file',
+      'issue_list',
+      'issue_create',
+    ]);
+  });
+
+  test('fails on an unknown extra pack', () => {
+    expect(() =>
+      toolsWithExtraPacks(['read_file'], ['ghost'], (pack) => packTools.get(pack)),
     ).toThrow(TeamValidationException);
   });
 });

@@ -245,19 +245,33 @@ export const RulePreviewNotificationSchema = z.object({
 });
 export type RulePreviewNotification = z.infer<typeof RulePreviewNotificationSchema>;
 
+export const IssueDispatchPreviewSchema = z.enum(['fire', 'waiting', 'blocked', 'none']);
+export type IssueDispatchPreview = z.infer<typeof IssueDispatchPreviewSchema>;
+
 export const BoardRulePreviewSchema = RuleTraceSchema.extend({
   assignee: ActorRefSchema.nullable(),
   executionProfileId: ExecutionProfileIdSchema.nullable(),
+  targetStatusKey: z.string().min(1),
   finalStatusKey: z.string().min(1),
   addLabelIds: z.array(z.string().uuid()),
   removeLabelIds: z.array(z.string().uuid()),
   unassign: z.boolean(),
   notifications: z.array(RulePreviewNotificationSchema),
   stopped: z.boolean(),
+  dispatch: IssueDispatchPreviewSchema,
 });
 export type BoardRulePreview = z.infer<typeof BoardRulePreviewSchema>;
 
-export const PreviewBoardRulesBodySchema = z.object({ issueId: z.string().uuid() });
+export const IssuePreviewBodySchema = z.object({
+  statusKey: z.string().min(1).optional(),
+  assigneeActorId: z.string().min(1).nullable().optional(),
+  assigneeAgentId: z.string().uuid().nullable().optional(),
+});
+export type IssuePreviewBody = z.infer<typeof IssuePreviewBodySchema>;
+
+export const PreviewBoardRulesBodySchema = IssuePreviewBodySchema.extend({
+  issueId: z.string().uuid(),
+});
 export type PreviewBoardRulesBody = z.infer<typeof PreviewBoardRulesBodySchema>;
 
 export const PreviewBoardRulesResponseSchema = z.object({ preview: BoardRulePreviewSchema });

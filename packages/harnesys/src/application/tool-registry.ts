@@ -1,8 +1,16 @@
 import type { ErrorObject } from 'ajv';
 import Ajv from 'ajv';
 import Ajv2020 from 'ajv/dist/2020';
+import type { AgentPacks } from '../domain/pack.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
+import { isOn } from './capability-explain.ts';
 import { resolveToolAlias } from './tool-aliases.ts';
+import {
+  isCorePackToolName,
+  isToolAllowed,
+  isToolAllowlistExempt,
+  toolAllowlistOf,
+} from './tool-availability.ts';
 
 const ajv2020 = new Ajv2020({ strict: false, allErrors: true });
 const ajvDraft07 = new Ajv({ strict: false, allErrors: true });
@@ -36,15 +44,21 @@ export function mergeTools(
   }
   return merged;
 }
+export interface DeniedToolFilter {
+  mcpServers?: string[];
+  disallowedTools?: string[];
+  tools?: string[];
+  packs?: AgentPacks;
+}
 export function subtractDeniedTools(
   registry: Map<string, ToolDefinition>,
-  agent: {
-    mcpServers?: string[];
-    disallowedTools?: string[];
-  },
+  agent: DeniedToolFilter,
 ): Map<string, ToolDefinition> {
   const blocked = new Set((agent.disallowedTools ?? []).map(resolveToolAlias));
   const allowedServers = new Set(agent.mcpServers ?? []);
+  const listed = agent.tools;
+  const allowed = listed === undefined ? undefined : toolAllowlistOf(listed);
+  const coreOn = isOn(agent.packs?.core);
   const out = new Map<string, ToolDefinition>();
   for (const [name, def] of registry) {
     const isMcp = def.operations?.includes('mcp') ?? false;
@@ -52,6 +66,14 @@ export function subtractDeniedTools(
       continue;
     }
     if (blocked.has(name)) {
+      continue;
+    }
+    if (
+      allowed !== undefined &&
+      !isToolAllowed(allowed, name) &&
+      !isToolAllowlistExempt(name, undefined, coreOn) &&
+      !(coreOn && isCorePackToolName(name))
+    ) {
       continue;
     }
     out.set(name, def);

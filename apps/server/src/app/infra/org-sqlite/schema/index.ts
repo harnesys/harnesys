@@ -25,8 +25,14 @@ export {
 } from './agent-memory.ts';
 export {
   type AgentInsert,
+  type AgentOwnerBackfillStateInsert,
+  type AgentOwnerBackfillStateRow,
   type AgentRow,
+  agentOwnerBackfillStateTable,
   agentsTable,
+  type TeamBootstrapRunInsert,
+  type TeamBootstrapRunRow,
+  teamBootstrapRunsTable,
 } from './agents.ts';
 export {
   type AppAccountInsertRow,

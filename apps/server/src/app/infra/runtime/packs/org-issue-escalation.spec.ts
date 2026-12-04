@@ -36,6 +36,7 @@ const preview: EscalationIssuePreview = {
   targets: [],
   reason: null,
   options: [],
+  advance: null,
 };
 
 const firedEvent: EscalationEventPublic = {
@@ -64,7 +65,7 @@ describe('OrgIssueEscalation', () => {
     const escalation = new OrgIssueEscalation({
       execute: async (request: EscalateIssueRequest) => {
         calls.push(request);
-        return { preview, event: null };
+        return { preview, event: null, skipped: [] };
       },
     } as never);
     const result = await escalation.preview(scope, 'issue-1', { event: 'issue.overdue' });
@@ -79,12 +80,12 @@ describe('OrgIssueEscalation', () => {
     const escalation = new OrgIssueEscalation({
       execute: async (request: EscalateIssueRequest) => {
         calls.push(request);
-        return { preview, event: firedEvent };
+        return { preview, event: firedEvent, skipped: [] };
       },
     } as never);
     const result = await escalation.fire(scope, 'issue-1', { confirm: true });
     expect(calls[0]?.body).toEqual({ confirm: true });
-    expect(result).toEqual({ fired: true, preview, event: firedEvent });
+    expect(result).toEqual({ fired: true, preview, event: firedEvent, skipped: [] });
   });
 
   test('a no-pending-step error becomes a typed result with the reason and reassignment option', async () => {

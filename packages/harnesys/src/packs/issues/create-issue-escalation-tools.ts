@@ -19,11 +19,13 @@ interface IssueEscalateToolInput {
   fire?: boolean;
   confirm?: boolean;
   event?: string;
+  advance?: boolean;
 }
 
 interface ParsedIssueEscalate {
   issueId: string;
   confirm: boolean;
+  advance: boolean;
   event?: EscalationEventKind;
 }
 
@@ -52,9 +54,15 @@ function parseIssueEscalateInput(raw: unknown): ParsedIssueEscalate {
       'issue_escalate fire=false conflicts with confirm=true; omit fire to preview or set fire=true to fire',
     );
   }
+  if (input.advance === true && input.confirm !== true) {
+    throw new Error(
+      'issue_escalate advance requires confirm=true; omit advance to preview the next step and its advance option',
+    );
+  }
   return {
     issueId: input.issueId,
     confirm: input.confirm === true,
+    advance: input.advance === true,
     ...(rawEvent === undefined ? {} : { event: rawEvent }),
   };
 }
@@ -66,7 +74,7 @@ export function createIssueEscalationTools(
     tool('issue_escalate', {
       group: 'issues',
       description:
-        'Preview the escalation policy and next step that apply to an issue; nothing fires by default. The preview names the event, policy, anchor, step, resolved targets and an actionable reason when no step is pending (reassign with issue_assign or wait for new activity). To fire the first pending step, pass fire=true together with confirm=true (confirm=true alone also fires); fire without confirm is refused. Fire uses the same claim path as the scheduled escalation sweep, so a step fires once per anchor. event overrides the detected event and accepts issue.unassigned, issue.stalled or issue.overdue; an event that does not apply to the issue is rejected. A no-pending-step result carries { reason, options } and never reports a fired event.',
+        'Preview the escalation policy and next step that apply to an issue; nothing fires by default. The preview names the event, policy, anchor, step, resolved targets, an actionable reason when no step is pending (reassign with issue_assign or wait for new activity), and an advance option when an earlier pending step has no reachable target. To fire the first pending step, pass fire=true together with confirm=true (confirm=true alone also fires); fire without confirm is refused. Fire uses the same claim path as the scheduled escalation sweep, so a step fires once per anchor; if the sweep already claimed the planned step, or a step that advance would skip, the call returns a retryable conflict ESCALATION_STEP_IN_FLIGHT with retry/reassign options and nothing fires. advance=true is opt-in: it skips the first unresolved pending step or steps and fires the next resolvable step for this anchor; it never skips a step that is claimed/in-flight, and skipped steps are recorded in the escalation audit trail with detail manual-skip and never fire for that anchor again. Without advance a blocked step stays blocked. event overrides the detected event and accepts issue.unassigned, issue.stalled or issue.overdue; an event that does not apply to the issue is rejected. A no-pending-step result carries { reason, options } and never reports a fired event; a fired result carries event and skipped.',
       input: {
         type: 'object',
         properties: {
@@ -79,6 +87,11 @@ export function createIssueEscalationTools(
           confirm: {
             type: 'boolean',
             description: 'Explicit confirmation to fire; without it the call only previews.',
+          },
+          advance: {
+            type: 'boolean',
+            description:
+              'Opt-in: skip unresolved earlier pending steps and fire the next resolvable step. Requires confirm=true; permanent for this anchor and audited as manual-skip.',
           },
           event: {
             type: 'string',
@@ -96,6 +109,7 @@ export function createIssueEscalationTools(
           if (input.confirm) {
             return await deps.issues.fireEscalation(scope, input.issueId, {
               confirm: true,
+              ...(input.advance ? { advance: true } : {}),
               ...(input.event === undefined ? {} : { event: input.event }),
             });
           }

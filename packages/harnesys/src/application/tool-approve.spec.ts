@@ -133,4 +133,31 @@ describe('unknown tool name', () => {
     expect(done.result.isError).toBe(true);
     expect(String(done.result.result)).toBe('tool not found echos; did you mean: echo?');
   });
+
+  test('explains an owner-disabled tool without suggesting substitutes', async () => {
+    const echo: ToolDefinition = {
+      name: 'echo',
+      description: 'echo',
+      input: { type: 'object', properties: {} },
+      execute: () => 'done',
+    };
+    const done = await runSingleToolCall(
+      { id: 'call-1', name: 'echos', args: {} },
+      ctx({
+        hooks: undefined,
+        toolRegistry: new Map([['echo', echo]]),
+        boundaries: {
+          packs: new Map(),
+          tools: new Map([['echos', 'owner-disabled']]),
+          skills: new Map(),
+        },
+      }),
+      0,
+    );
+    expect(done.result.isError).toBe(true);
+    const text = String(done.result.result);
+    expect(text).toContain('intentional owner decision');
+    expect(text).toContain('Do not report a bug, retry, or work around it');
+    expect(text).not.toContain('did you mean');
+  });
 });

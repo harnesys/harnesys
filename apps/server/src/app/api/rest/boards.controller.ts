@@ -181,7 +181,14 @@ export class BoardsController {
     @Param('boardId') boardId: string,
     @Body(PreviewBoardRulesBodySchema) body: PreviewBoardRulesBody,
   ): Promise<PreviewBoardRulesResponse> {
-    return this.previewBoardRules.execute({ orgId, boardId, issueId: body.issueId });
+    return this.previewBoardRules.execute({
+      orgId,
+      boardId,
+      issueId: body.issueId,
+      ...(body.statusKey !== undefined ? { statusKey: body.statusKey } : {}),
+      ...(body.assigneeActorId !== undefined ? { assigneeActorId: body.assigneeActorId } : {}),
+      ...(body.assigneeAgentId !== undefined ? { assigneeAgentId: body.assigneeAgentId } : {}),
+    });
   }
 
   @UseGuards(DeskWriteGuard)

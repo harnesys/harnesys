@@ -66,6 +66,7 @@ export const AgentPublicSchema = z.object({
   sourceLevels: z.record(z.string(), AgentSourceLevelSchema).optional(),
   secretNames: z.array(z.string()).default([]),
   skills: z.array(z.string()),
+  tools: z.array(z.string()).optional(),
   mcpServers: z.array(z.string()),
   enabledPlugins: z.record(z.string(), z.boolean()),
   defaultModeId: z.string().nullable(),
@@ -98,6 +99,7 @@ export const CreateAgentBodySchema = z.object({
   sourceLevels: z.record(z.string(), AgentSourceLevelSchema).optional(),
   secretNames: z.array(z.string()).optional(),
   skills: z.array(z.string()).optional(),
+  tools: z.array(z.string().trim().min(1)).optional(),
   mcpServers: z.array(z.string()).optional(),
   enabledPlugins: z.record(z.string(), z.boolean()).optional(),
   defaultModeId: z.string().nullable().optional(),
@@ -111,6 +113,7 @@ export type CreateAgentBody = z.infer<typeof CreateAgentBodySchema>;
 export const UpdateAgentBodySchema = CreateAgentBodySchema.partial().extend({
   role: z.string().trim().min(1).optional(),
   instructions: z.string().optional(),
+  tools: z.array(z.string().trim().min(1)).nullable().optional(),
 });
 export type UpdateAgentBody = z.infer<typeof UpdateAgentBodySchema>;
 

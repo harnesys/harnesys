@@ -1,5 +1,4 @@
 import type {
-  AgentCatalogCreateInput,
   AutomationAdminPort,
   CapabilityScope,
   DirectoryPort,
@@ -18,7 +17,6 @@ import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboar
 import { dashboardsToolsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
-import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import { DeskEventsPort } from '../../../domain/desk/desk-events.port.ts';
@@ -49,6 +47,14 @@ import { ModelCatalog } from '../model-catalog.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import type { BrowserLoginRuntimeDeps, OrgRuntimeDeps } from '../org-runtime.types.ts';
 import { agentCatalogCreate } from './agent-catalog-create.ts';
+import {
+  AgentDeletionUnavailableError,
+  agentDeletionService,
+} from './agent-deletion-tools.holder.ts';
+import type {
+  OrgAgentsCatalogLocalWrites,
+  OrgAgentsCatalogWrites,
+} from './org-agents-catalog.port.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 import type { OrgIssueDeps } from './org-issue.port.ts';
 import type { OrgKnowledgeDeps } from './org-knowledge.port.ts';
@@ -101,7 +107,7 @@ export interface WireOrgPacksDeps {
   mcpManage?: McpManagePort;
   modes?: ModePresetRegistryPort;
   sourcesPack?: OrgSourcesDeps;
-  createAgent?: (input: AgentCatalogCreateInput, scope: CapabilityScope) => Promise<AgentRecord>;
+  writes: OrgAgentsCatalogWrites;
   plugins?: OrgPluginRuntimeSource;
   baseRegistry?: () => Map<string, ToolDefinition>;
   engineSnapshot?: HostEngineEntry[];
@@ -140,6 +146,30 @@ export interface WiredOrgPacks {
   jobs: ProcessJobRegistry;
 }
 
+export const PLACED_AGENT_WRITES_UNAVAILABLE_REASON =
+  'agent writes are unavailable on a placed/fleet runtime (read-only snapshot); run this on the host runtime or use the project UI';
+
+export function hostAgentWrites(deps: OrgRuntimeDeps): OrgAgentsCatalogLocalWrites {
+  return {
+    kind: 'local',
+    createAgent: agentCatalogCreate({
+      orgId: deps.orgId,
+      agents: deps.agents,
+      providers: deps.providers,
+      models: deps.models,
+    }),
+    deleteAgent: async (orgId, agentId) => {
+      const deletion = agentDeletionService();
+      if (deletion === undefined) {
+        throw new AgentDeletionUnavailableError();
+      }
+      await deletion.delete({ orgId, agentId, activeRuns: 'refuse' });
+    },
+    actors: deps.actors,
+    transactions: deps.transactions,
+  };
+}
+
 export function orgPackInputs(
   deps: OrgRuntimeDeps,
   engineSnapshot?: HostEngineEntry[],
@@ -167,12 +197,7 @@ export function orgPackInputs(
     machineConfig: deps.machineConfig,
     planEvents: deps.planEvents,
     ...optionalInputs(deps),
-    createAgent: agentCatalogCreate({
-      orgId: deps.orgId,
-      agents: deps.agents,
-      providers: deps.providers,
-      models: deps.models,
-    }),
+    writes: hostAgentWrites(deps),
     plugins: deps.plugins,
     orgSettings: deps.orgSettings,
     mcpManage: deps.mcpManage,
@@ -224,21 +249,12 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
   });
   const liveScope = (): CapabilityScope => requireHostToolScope();
 
-  const createAgent =
-    deps.createAgent ??
-    ((input: AgentCatalogCreateInput, scope: CapabilityScope) =>
-      Promise.reject(
-        new Error(`agents_create unavailable for ${input.name} in org ${scope.orgId}`),
-      ));
-
   const agentsPort = new OrgAgentsCatalogPort({
     orgId: deps.orgId,
     agents: deps.agents,
     providers: deps.providers,
     models: deps.models,
-    createAgent,
-    ...(deps.actors !== undefined ? { actors: deps.actors } : {}),
-    ...(deps.transactions !== undefined ? { transactions: deps.transactions } : {}),
+    writes: deps.writes,
     ...(deps.plugins !== undefined ? { plugins: deps.plugins } : {}),
     ...(deps.modes !== undefined ? { modes: deps.modes } : {}),
     ...(deps.profiles !== undefined ? { profiles: deps.profiles } : {}),

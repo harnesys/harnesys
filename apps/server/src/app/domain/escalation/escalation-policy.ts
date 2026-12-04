@@ -1,5 +1,6 @@
 import type {
   EscalationEventKind,
+  EscalationEventState,
   EscalationStepInput,
   EscalationTargetKind,
 } from '@harnesys/contracts';
@@ -183,29 +184,115 @@ export function escalationUnitFilterForPolicy(input: {
   return { kind: 'exclude', departmentIds: [...covered] };
 }
 
+const TERMINAL_EVENT_STATES: ReadonlySet<EscalationEventState> = new Set([
+  'done',
+  'skipped',
+  'failed',
+]);
+
+function isTerminalEscalationEvent(event: EscalationEventRecord): boolean {
+  return TERMINAL_EVENT_STATES.has(event.state);
+}
+
 export function pendingStepsAtAnchor(
   steps: readonly EscalationStepRecord[],
   events: readonly EscalationEventRecord[],
   anchorAt: string,
 ): EscalationStepRecord[] {
-  const claimed = new Set(
-    events.filter((event) => event.anchorAt === anchorAt).map((event) => event.stepId),
+  const consumed = new Set(
+    events
+      .filter((event) => event.anchorAt === anchorAt && isTerminalEscalationEvent(event))
+      .map((event) => event.stepId),
   );
-  return steps.filter((step) => !claimed.has(step.id));
+  return steps.filter((step) => !consumed.has(step.id));
 }
 
-export type ManualEscalationSelection =
-  | { step: EscalationStepRecord; reason: null }
-  | { step: null; reason: 'effective-from' | 'no-step' };
+export interface EscalationStepResolvability {
+  stepId: string;
+  resolvable: boolean;
+  reason: string | null;
+}
 
-export function manualEscalationSelection(input: {
+export interface ManualEscalationPlanInput {
   policy: EscalationPolicyRecord;
   events: readonly EscalationEventRecord[];
   anchorAt: string;
-}): ManualEscalationSelection {
+  advance: boolean;
+  resolvability: readonly EscalationStepResolvability[];
+}
+
+export type ManualEscalationPlan =
+  | { kind: 'fire'; step: EscalationStepRecord; skippedSteps: EscalationStepRecord[] }
+  | { kind: 'blocked'; step: EscalationStepRecord; reason: string }
+  | {
+      kind: 'all-unresolved';
+      step: EscalationStepRecord;
+      steps: EscalationStepRecord[];
+      reason: string;
+    }
+  | { kind: 'in-flight'; step: EscalationStepRecord; reason: string }
+  | { kind: 'none'; reason: 'effective-from' | 'no-step' };
+
+export function planManualEscalation(input: ManualEscalationPlanInput): ManualEscalationPlan {
   if (input.anchorAt < input.policy.effectiveFrom) {
-    return { step: null, reason: 'effective-from' };
+    return { kind: 'none', reason: 'effective-from' };
   }
-  const step = pendingStepsAtAnchor(input.policy.steps, input.events, input.anchorAt)[0];
-  return step === undefined ? { step: null, reason: 'no-step' } : { step, reason: null };
+  const pending = pendingStepsAtAnchor(input.policy.steps, input.events, input.anchorAt);
+  const first = pending[0];
+  if (first === undefined) {
+    return { kind: 'none', reason: 'no-step' };
+  }
+  const claimed = new Set(
+    input.events
+      .filter((event) => event.anchorAt === input.anchorAt && event.state === 'claimed')
+      .map((event) => event.stepId),
+  );
+  if (claimed.has(first.id)) {
+    return { kind: 'in-flight', step: first, reason: escalationInFlightReason(first) };
+  }
+  const byId = new Map(input.resolvability.map((entry) => [entry.stepId, entry]));
+  const resolvable = (step: EscalationStepRecord): boolean =>
+    byId.get(step.id)?.resolvable === true;
+  const reasonOf = (step: EscalationStepRecord): string | null => byId.get(step.id)?.reason ?? null;
+  if (resolvable(first)) {
+    return { kind: 'fire', step: first, skippedSteps: [] };
+  }
+  const laterPending = pending.slice(1);
+  const advanceTargetIndex = laterPending.findIndex(
+    (step) => !claimed.has(step.id) && resolvable(step),
+  );
+  if (!input.advance) {
+    const hasAdvanceTarget =
+      advanceTargetIndex >= 0 &&
+      laterPending.slice(0, advanceTargetIndex).every((step) => !claimed.has(step.id));
+    return {
+      kind: 'blocked',
+      step: first,
+      reason:
+        reasonOf(first) ??
+        (hasAdvanceTarget
+          ? 'The first pending step has no reachable target; pass advance=true to skip it, edit the policy or reassign the issue'
+          : 'The first pending step has no reachable target; edit the policy or reassign the issue'),
+    };
+  }
+  const skipped: EscalationStepRecord[] = [first];
+  for (const step of laterPending) {
+    if (claimed.has(step.id)) {
+      return { kind: 'in-flight', step, reason: escalationInFlightReason(step) };
+    }
+    if (resolvable(step)) {
+      return { kind: 'fire', step, skippedSteps: skipped };
+    }
+    skipped.push(step);
+  }
+  return {
+    kind: 'all-unresolved',
+    step: first,
+    steps: pending,
+    reason: `No pending step for this anchor resolves; ${reasonOf(first) ?? 'edit the policy, add a reachable target or reassign the issue'}`,
+  };
+}
+
+export function escalationInFlightReason(step: EscalationStepRecord): string {
+  return `Escalation step ${step.position + 1} is already in progress; wait for the scheduled sweep to finish it or reassign the issue, then retry`;
 }

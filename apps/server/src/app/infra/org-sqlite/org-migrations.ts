@@ -3,6 +3,10 @@ import type { UserActorSeed } from '../identity-sqlite/identity-user-actor-seed.
 import { insertUserActorSeeds } from './org-actor-seed.ts';
 import { orgMigrationApplied, runOrgMigration } from './org-migration-runner.ts';
 import {
+  AGENT_OWNERSHIP_MIGRATION_VERSION,
+  applyAgentOwnershipMigration,
+} from './org-migrations.agent-ownership.ts';
+import {
   ASSIGNMENTS_MIGRATION_VERSION,
   applyAssignmentsMigration,
   prepareAssignmentsMigration,
@@ -113,6 +117,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
       if (columns.length > 0 && !columns.some((column) => column.name === 'mentioned_actor_ids')) {
         sqlite.exec('ALTER TABLE thread_message_queue ADD COLUMN mentioned_actor_ids TEXT');
       }
+    },
+  },
+  {
+    version: AGENT_OWNERSHIP_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyAgentOwnershipMigration(sqlite);
     },
   },
 ];

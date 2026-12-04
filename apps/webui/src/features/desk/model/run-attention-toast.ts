@@ -142,6 +142,7 @@ const NOTIFICATION_TOAST_COPY: Partial<Record<NotificationKind, NotificationToas
   assignment: { title: 'Assigned to you', type: 'info' },
   mention: { title: 'You were mentioned', type: 'info' },
   escalation: { title: 'Escalation alert', type: 'warning' },
+  agent: { title: 'Agent run needs attention', type: 'warning' },
 };
 
 export function toastNotification(notification: NotificationRecord, nav: RunToastNav): void {

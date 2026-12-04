@@ -3,11 +3,13 @@ import {
   type AgentDefinition,
   type AgentsResolve,
   type CapabilityScope,
+  type CapabilitySet,
   CONSOLE_LOGGER,
   createRunClaimer,
   createRunEngine,
   createRuntime,
   createToolRegistry,
+  type DelegatedAccessResolver,
   type FileAccessPolicy,
   type InMemoryRunEventStore,
   type InMemoryRunLifecycleStore,
@@ -22,14 +24,15 @@ import {
   type RunEngine,
   type RunEventFeed,
   type RuntimeHandle,
+  resolveAgentIdentity,
   type SkillRegistry,
+  type ToolDefinition,
 } from 'harnesys';
+import type { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
+import { createDelegatedAccessResolver } from '../runtime/delegated-run-access.ts';
 import { runInHostToolScope } from '../runtime/host-tool-scope.ts';
 import type { OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
-import {
-  runTargetFileAccess,
-  runTargetFileAccessForAgent,
-} from '../runtime/org-runtime-file-access.ts';
+import { runTargetFileAccess } from '../runtime/org-runtime-file-access.ts';
 import { placedRunNotes, type WorkExecutorDeps } from './work-executor.compose.ts';
 import type { prepareWorkerTarget } from './work-executor.util.ts';
 
@@ -46,8 +49,9 @@ interface PlacedClaimerInput {
   skills?: SkillRegistry;
   plugin?: OrgPluginWiring;
   scope: CapabilityScope;
+  capabilitySet: CapabilitySet;
   fileAccess?: FileAccessPolicy;
-  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy | Promise<FileAccessPolicy>;
+  delegatedAccessFor?: DelegatedAccessResolver;
   notes?: LlmNoteProvider[];
   process?: ProcessJobTarget;
 }
@@ -85,46 +89,7 @@ interface PlacedRunStackInput {
 export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<PlacedRunStack> {
   const { deps, prepared, plugin, skills } = input;
   const state = input.state ?? new InMemoryRuntimeState(input.threadId);
-  const { fileRules } = deps;
-  const targetRef = {
-    agent: {
-      id: input.agentId,
-      sharedSourceIds: input.agentSources.sharedSourceIds,
-      sourceLevels: input.agentSources.sourceLevels,
-    },
-    paths: { threadDir: prepared.paths.threadDir },
-    runtime: {
-      hostId: deps.machineConfig.get().id,
-      primaryDirectory: prepared.paths.cwd,
-    },
-  };
-  const faDeps =
-    fileRules === undefined
-      ? undefined
-      : {
-          orgId: input.orgId,
-          fileRules,
-          sources: deps.sources,
-          sourceLocation: deps.sourceLocation,
-        };
-  const agentRecords = new Map(
-    (await deps.agents.list(input.orgId)).map((agent) => [agent.id, agent] as const),
-  );
-  const fileAccess =
-    faDeps === undefined ? undefined : await runTargetFileAccess(faDeps, targetRef);
-  const fileAccessFor =
-    faDeps === undefined
-      ? undefined
-      : (agent: AgentDefinition): Promise<FileAccessPolicy> =>
-          runTargetFileAccessForAgent(
-            {
-              ...faDeps,
-              agents: deps.agents,
-              agentRecordOf: (id) => agentRecords.get(id),
-            },
-            targetRef,
-            agent.id,
-          );
+  const { fileAccess, delegatedAccessFor } = await placedAccessOf(deps, input, prepared);
   const engine = createRunEngine({
     lifecycle: input.lifecycle,
     events: input.events,
@@ -145,6 +110,9 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     threadId: input.threadId,
     ...(input.agentName !== undefined ? { agentName: input.agentName } : {}),
   };
+  const capabilitySet = runInHostToolScope(scope, () =>
+    placedCapabilitySet(input, prepared.permissions),
+  );
   const notes = placedRunNotes(deps, input.orgId);
   const claimer = createPlacedClaimer({
     lifecycle: input.lifecycle,
@@ -159,8 +127,9 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     ...(skills !== undefined ? { skills } : {}),
     ...(plugin !== undefined ? { plugin } : {}),
     scope,
+    capabilitySet,
     ...(fileAccess !== undefined ? { fileAccess } : {}),
-    ...(fileAccessFor !== undefined ? { fileAccessFor } : {}),
+    ...(delegatedAccessFor !== undefined ? { delegatedAccessFor } : {}),
     ...(notes.length > 0 ? { notes } : {}),
     ...(input.process !== undefined ? { process: input.process } : {}),
   });
@@ -178,6 +147,20 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     logger: CONSOLE_LOGGER,
   });
   return { claimer, engine, runtime, state };
+}
+
+function placedCapabilitySet(
+  input: PlacedRunStackInput,
+  permissions: PermissionMap,
+): CapabilitySet {
+  const identity = resolveAgentIdentity(input.agentDef, {
+    baseRegistry: input.plugin?.makeRegistry() ?? new Map<string, ToolDefinition>(),
+    registrations: input.packRegistrations,
+    ...(input.skills !== undefined ? { fsSkills: input.skills } : {}),
+    permissions,
+    logger: CONSOLE_LOGGER,
+  });
+  return identity.capabilitySet;
 }
 
 function createPlacedClaimer(input: PlacedClaimerInput): RunClaimer {
@@ -202,11 +185,95 @@ function createPlacedClaimer(input: PlacedClaimerInput): RunClaimer {
             }
           : {}),
         scope: input.scope,
+        capabilitySet: input.capabilitySet,
         ...(input.fileAccess ? { fileAccess: input.fileAccess } : {}),
-        ...(input.fileAccessFor ? { fileAccessFor: input.fileAccessFor } : {}),
+        ...(input.delegatedAccessFor ? { delegatedAccessFor: input.delegatedAccessFor } : {}),
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
         ...(input.process ? { process: input.process } : {}),
       }),
     },
   });
+}
+
+interface PlacedAccessTargetRef {
+  agent: {
+    id: string;
+    sharedSourceIds: string[];
+    sourceLevels: Record<string, AgentSourceLevel>;
+  };
+  paths: { cwd: string; threadDir: string };
+  runtime: { hostId: string; primaryDirectory: string };
+}
+
+async function placedAccessOf(
+  deps: WorkExecutorDeps,
+  input: PlacedRunStackInput,
+  prepared: Awaited<ReturnType<typeof prepareWorkerTarget>>,
+): Promise<{
+  fileAccess?: FileAccessPolicy;
+  delegatedAccessFor?: DelegatedAccessResolver;
+}> {
+  const { fileRules } = deps;
+  const targetRef: PlacedAccessTargetRef = {
+    agent: {
+      id: input.agentId,
+      sharedSourceIds: input.agentSources.sharedSourceIds,
+      sourceLevels: input.agentSources.sourceLevels,
+    },
+    paths: { cwd: prepared.paths.cwd, threadDir: prepared.paths.threadDir },
+    runtime: {
+      hostId: deps.machineConfig.get().id,
+      primaryDirectory: prepared.paths.cwd,
+    },
+  };
+  if (fileRules === undefined) {
+    return {};
+  }
+  const fileAccess = await runTargetFileAccess(
+    {
+      orgId: input.orgId,
+      fileRules,
+      sources: deps.sources,
+      sourceLocation: deps.sourceLocation,
+    },
+    targetRef,
+  );
+  return {
+    fileAccess,
+    delegatedAccessFor: delegatedAccessForOf(deps, input.orgId, {
+      fileRules,
+      targetRef,
+      fileAccess,
+      process: input.process,
+    }),
+  };
+}
+
+function delegatedAccessForOf(
+  deps: WorkExecutorDeps,
+  orgId: string,
+  access: {
+    fileRules: FileAccessRulePort;
+    targetRef: PlacedAccessTargetRef;
+    fileAccess: FileAccessPolicy;
+    process: ProcessJobTarget | undefined;
+  },
+): DelegatedAccessResolver {
+  return createDelegatedAccessResolver(
+    {
+      orgId,
+      agents: deps.agents,
+      sources: deps.sources,
+      sourceLocation: deps.sourceLocation,
+      fileRules: access.fileRules,
+      layout: deps.layout,
+      machineConfig: deps.machineConfig,
+    },
+    {
+      agent: access.targetRef.agent,
+      paths: access.targetRef.paths,
+      fileAccess: access.fileAccess,
+      ...(access.process !== undefined ? { process: access.process } : {}),
+    },
+  );
 }

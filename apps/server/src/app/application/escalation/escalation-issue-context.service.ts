@@ -41,6 +41,26 @@ export class EscalationIssueContextService {
     private readonly memberships: DepartmentMembershipPort,
   ) {}
 
+  async previewCandidate(input: {
+    orgId: string;
+    issueId: string;
+  }): Promise<EscalationSubjectCandidate> {
+    const issue = await this.requireIssue(input.orgId, input.issueId);
+    const board = await this.requireBoard(input.orgId, issue.boardId);
+    return {
+      subjectKind: 'issue',
+      subjectId: issue.id,
+      anchorAt: new Date().toISOString(),
+      owningDepartmentId: await this.owningDepartmentId({
+        orgId: input.orgId,
+        issue,
+        board,
+      }),
+      assigneeActorId: issue.assigneeActorId,
+      responsibleAgentId: null,
+    };
+  }
+
   async resolve(input: {
     orgId: string;
     issueId: string;

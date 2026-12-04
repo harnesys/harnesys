@@ -38,6 +38,7 @@ describe('CreateTeamFromPresetUseCase', () => {
     }
     expect(lead.role).toBe('manager');
     expect(lead.config?.capabilitiesJson).toMatchObject({ manager: {} });
+    expect(lead.config?.capabilitiesExplicit).toBe(true);
     expect(lead.budgetUsdDaily).toBe(5);
     expect(coder.modelId).toBe('model-b');
     expect(coder.budgetUsdDaily).toBe(10);
@@ -110,6 +111,9 @@ describe('CreateTeamFromPresetUseCase', () => {
     expect(h.agents.items.size).toBe(0);
     expect(h.boards.items.size).toBe(0);
     expect(h.boards.rules.size).toBe(0);
+    const agentActors = (await h.actors.listAll(ORG_ID)).filter((actor) => actor.kind === 'agent');
+    expect(agentActors).toHaveLength(3);
+    expect(agentActors.every((actor) => actor.status === 'departed')).toBe(true);
   });
 
   test('re-creating the same preset does not conflict on names', async () => {

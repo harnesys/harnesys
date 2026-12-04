@@ -13,7 +13,20 @@ Reference for issue boards and board automation rules. All tools below belong to
 `assigneeActorId` is the canonical assignee. People and agents share one actor id space; `assigneeKind`
 is `user`, `agent` or `none`. `assigneeAgentId` is kept only as a transitional derived field for agent
 assignees and as a deprecated input alias; it is `null` for a person. Read `assignee`/`assigneeKind`
-from outputs and send `assigneeActorId`; do not invent agent ids for people.
+from outputs and send `assigneeActorId`; do not invent agent ids for people. `org_directory` agent rows
+carry both ids: use `id` (actor id) for assignment and escalation, and `agentId` for `agents_spawn`,
+`agents_update` and `org_agent_owner_set`.
+
+## Executor handoff
+
+A dispatched run must end on the board. Before the final message, do one of:
+
+- comment the result and move the card to its next status;
+- comment the blocker and leave the card where it is.
+
+A follow-up issue is not a handoff by itself: name it in a comment on the current card. A thread-only
+message is not board-visible; the host posts a `completed without a hand-off` notice when the run
+changed nothing.
 
 ## Dispatch cycle
 
@@ -36,7 +49,36 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 | Blocker release | Removing the last open blocker makes the reconciler dispatch the assigned agent on its own — no move and no `issue_nudge` needed; a manual `issue_redispatch` right after then answers `Issue already has an active execution` |
 | Override | Explicit `assigneeActorId` on the move (or the deprecated `assigneeAgentId` agent alias) overrides rules for who is assigned; a person never starts a run, and an agent still does not fire while open blockers remain; the result carries `fireSuppressed` with the blocker ids/titles |
 | No match | Unassigned + no matching rule = no run |
-| Budget death | When a dispatched run ends on budget exhaustion, the host adds a `Host notice: budget exhaustion.` agent comment to the issue if it still sits in a started column; the card is not moved or re-fired automatically — raise the budget and `issue_nudge`, or move it |
+| Settled without handoff | When a dispatched run ends on budget exhaustion, failure, cancellation, or silent completion, the host posts a `Host notice: Run <runId> ...` agent comment if the issue still sits in a started column; the card is not moved or re-fired automatically — read the notice and act (comment/move, or fix the cause and `issue_nudge`) |
+
+The `dev` template (the starter board) marks `todo` as `started`, so a rule on Todo starts an agent on entry. `simple` and `blank` use different keys; read `issue_board_list` before wiring rules.
+
+## Nudge outcomes
+
+`issue_nudge` never throws for a busy card; it returns `{ issue, outcome, retryAt, message }`:
+
+| Outcome | Meaning | Action |
+|---|---|---|
+| `fired` | A fresh run started; the issue dispatch is active | none |
+| `thread-busy` | The issue thread already runs a turn; the nudge retries automatically at `retryAt` | do not nudge again before `retryAt` |
+| `waiting` | An execution is already active, so nothing was assigned or dispatched | wait for the active run to settle |
+| `failed` | Nothing started; `message` names the guard, worktree, handoff or launch failure | fix the cause, then `issue_redispatch` or move |
+
+A batch returns `{ fired, deferred, failed, results, errors }`; `thread-busy` and `waiting` count as
+`deferred` and never as `fired`. `errors` lists calls that threw, while outcome `failed` entries stay
+in `results` and count toward `failed`. Deferred outcomes are already retried or in progress: do not
+loop on `issue_nudge` or `issue_redispatch` while one applies.
+
+## Move preview
+
+`issue_move` with `preview=true` requires one `issueId` and `to` (no `moves`) and writes nothing: no
+move, no comment, no execution, no worktree and no notification. It runs the same status rule
+engine and dispatch preflight as a real move and returns the board rule preview: `targetStatusKey`,
+`finalStatusKey`, resolved `assignee`/`executionProfileId`, label changes, notifications, `ruleTrace`
+and `dispatch`. `dispatch` is `fire` (an agent run would start), `waiting` (an execution is already
+active or the same dispatch is in progress), `blocked` (open blockers, a guard, a worktree/handoff
+block or no runnable worktree) or `none` (no agent is assigned in the landed status). Use it before
+a risky move to see who would be assigned and whether a run would start.
 
 ## Escalation
 
@@ -49,10 +91,12 @@ once per anchor; new activity or reassignment re-arms the subject.
 anchor, next step, resolved targets and an actionable `reason`. To fire the first pending step,
 pass `fire=true` together with `confirm=true` (or `confirm=true` alone); `fire` without `confirm`
 is refused. Firing uses the same claim path as the scheduled sweep, so it is safe under
-concurrency. When no step is pending, the result is `{ reason, options }` with `fired: false`:
-reassign with `issue_assign` or wait for new activity instead of retrying blindly. `event` is a
-manual override (`issue.unassigned` / `issue.stalled` / `issue.overdue`) and must apply to the
-issue; an inapplicable override is rejected.
+concurrency. If the sweep already holds the planned step, or a step you asked `advance` to skip,
+the call returns a retryable `ESCALATION_STEP_IN_FLIGHT` conflict (`retry`/`reassign`) and nothing
+fires; `advance` never skips in-flight steps. When no step is pending, the result is
+`{ reason, options }` with `fired: false`: reassign with `issue_assign` or wait for new activity
+instead of retrying blindly. `event` is a manual override (`issue.unassigned` / `issue.stalled` /
+`issue.overdue`) and must apply to the issue; an inapplicable override is rejected.
 
 ## Worktree binding
 
@@ -70,13 +114,13 @@ issue; an inapplicable override is rejected.
 | `board_rule_save` | Create or update a column automation rule |
 | `board_rule_delete` | Delete a rule (irreversible, pass `confirm=true`) |
 | `issue_board_list` | List boards with columns, owning unit (`departmentId`) and rules |
-| `issue_create` | Create an issue with labels/assignee; `assigneeActorId` is canonical, `assigneeAgentId` is a deprecated agent alias |
-| `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons); optional `assigneeActorId` or deprecated `assigneeAgentId` override |
+| `issue_create` | Create an issue with labels/assignee; `assigneeActorId` is canonical, `assigneeAgentId` is a deprecated agent alias; `compact=true` returns `{ id, title, statusKey, fireSuppressed? }` (batch items shrink too) |
+| `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons); optional `assigneeActorId` or deprecated `assigneeAgentId` override; `preview=true` (single issue only) returns the rule/dispatch preview and writes nothing |
 | `issue_update` | Edit title/description/labels/assignee (`assigneeActorId`; `assigneeAgentId` alias) |
 | `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit when replacing an active run |
-| `issue_escalate` | Preview the applicable policy and next step; fires only with `confirm=true` (`fire=true` requires it); a no-pending-step result names the reason and offers reassignment |
+| `issue_escalate` | Preview the applicable policy and next step; fires only with `confirm=true` (`fire=true` requires it); a claimed/in-flight step returns a retryable `ESCALATION_STEP_IN_FLIGHT` conflict and `advance` never skips it; a no-pending-step result names the reason and offers reassignment |
 | `issue_archive` | Hide finished issues from the board without deleting them; `archived=false` restores |
-| `issue_nudge` | Nudge the assignee; refuses a guard-blocked card (use `issue_redispatch` to force) |
+| `issue_nudge` | Re-fire the assignee and report `outcome` (`fired`/`thread-busy`/`waiting`/`failed`); a guard-blocked card returns `failed` with the reason (use `issue_redispatch` only to force a retryable block) |
 | `issue_redispatch` | Retry dispatch on a started-status card without moving it |
 | `issue_get` | Read one issue; `assignee` is `{id, kind, displayName}` and `dispatch` is explicit (`agent`/`human`/`none`) |
 | `issue_list` | List or filter issues by `assigneeActorId`/`assigneeKind`; `assigneeAgentId` is a deprecated alias; archived issues need `includeArchived=true` |
@@ -100,7 +144,7 @@ number of single calls (fewer turns, one result to read):
 | `issue_archive` | `issueIds` | `{ updated, failed }` |
 | `issue_comment` | `comments` | `{ commented, failed }` |
 | `issue_dependency` | `links` | `{ linked, failed }` |
-| `issue_nudge` | `issueIds` | `{ nudged, failed }` |
+| `issue_nudge` | `issueIds` | `{ fired, deferred, failed, results, errors }` |
 | `issue_attachment_add` | `attachments` | `{ attached, failed }` |
 | `label_create` | `labels` | `{ created, labels, failed }` |
 | `label_delete` | `labelIds` | `{ deleted, failed }` |
@@ -181,3 +225,5 @@ the finishing agent calls `signal_fire({ key })`.
 | Re-entering the same status to refire | Engine blocks repeats within one cascade |
 | Editing rules with `board_update` | It edits board fields only; rules go through `board_rule_save` |
 | One call per issue for a round of moves/comments/updates | Use the batch field (`moves`, `comments`, `updates`, …): one call, per-entry `failed` still reported |
+| Nudging again after `thread-busy` | The nudge already retries automatically at `retryAt`; another nudge adds nothing |
+| Expecting `issue_move preview=true` to move the card | Preview writes nothing; drop `preview` to apply the move |

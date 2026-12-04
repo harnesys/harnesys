@@ -133,12 +133,16 @@ export function AgentConfigCategoryPanes({
           agentId={activeAgent?.id ?? null}
           isDelegate={isDelegate}
           capabilities={capabilities.capabilities ?? {}}
+          tools={capabilities.tools}
           enabledPlugins={capabilities.enabledPlugins ?? {}}
           mcpServers={capabilities.mcpServers ?? []}
           skills={capabilities.skills ?? []}
           processGate={permissions?.process ?? 'ask'}
           onCapabilitiesChange={(nextCapabilities) => {
             onCapabilitiesPatch({ capabilities: nextCapabilities });
+          }}
+          onToolsChange={(tools) => {
+            onCapabilitiesPatch({ tools });
           }}
           onPluginsChange={(enabledPlugins) => {
             onCapabilitiesPatch({ enabledPlugins });

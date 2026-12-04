@@ -150,8 +150,17 @@ export function issueEscalationPreviewQuery(orgId: string, issueId: string) {
   });
 }
 
-export function escalateIssue(orgId: string, issueId: string, event?: EscalationEventKind) {
-  const body: EscalateIssueBody = { confirm: true, ...(event === undefined ? {} : { event }) };
+export function escalateIssue(
+  orgId: string,
+  issueId: string,
+  event?: EscalationEventKind,
+  advance = false,
+) {
+  const body: EscalateIssueBody = {
+    confirm: true,
+    advance,
+    ...(event === undefined ? {} : { event }),
+  };
   return apiJson<EscalateIssueResponse>(
     `${issuesBase(orgId)}/${encodeURIComponent(issueId)}/escalate`,
     { method: 'POST', body: JSON.stringify(body) },

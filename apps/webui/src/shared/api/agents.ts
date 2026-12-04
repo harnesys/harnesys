@@ -149,6 +149,7 @@ export interface AgentPresetRecord {
   instructions: string;
   color?: string | null;
   skills?: string[];
+  tools?: string[];
   mcpServers?: string[];
   budget?: AgentBudget | null;
   capabilities?: AgentPresetCapabilities;
@@ -168,9 +169,12 @@ export function toLegacyPresetRecord(detail: AgentPresetDetail): AgentPresetReco
     instructions: body.instructions,
     color: body.color ?? null,
     skills: body.skills,
+    tools: body.tools,
     mcpServers: body.mcpServers,
     budget: body.budget ?? null,
-    capabilities: (body.capabilities ?? {}) as AgentPresetCapabilities,
+    ...(body.capabilities !== undefined
+      ? { capabilities: body.capabilities as AgentPresetCapabilities }
+      : {}),
     permissions: (body.permissions ?? null) as AgentPresetPermissions,
     graph: body.graph as AgentGraph | undefined,
   };

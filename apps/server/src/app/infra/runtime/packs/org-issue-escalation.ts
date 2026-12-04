@@ -44,6 +44,7 @@ export class OrgIssueEscalation {
         actorAgentId: scope.agentId,
         body: {
           confirm: true,
+          ...(input.advance === true ? { advance: true } : {}),
           ...(input.event === undefined ? {} : { event: input.event }),
         },
       });
@@ -57,7 +58,12 @@ export class OrgIssueEscalation {
           ),
         };
       }
-      return { fired: true, preview: result.preview, event: result.event };
+      return {
+        fired: true,
+        preview: result.preview,
+        event: result.event,
+        skipped: result.skipped,
+      };
     } catch (error) {
       if (!(error instanceof EscalationNoPendingStep)) {
         throw error;
@@ -109,6 +115,7 @@ function escalationPreviewOf(
     targets: [],
     reason: typeof details.reason === 'string' ? details.reason : 'No escalation step is pending',
     options: ['reassign'],
+    advance: null,
   };
 }
 

@@ -146,6 +146,7 @@ export class MemoryThreads extends ThreadRepositoryPort {
   async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
     return (await this.threadIdsWithRuns()).has(threadId);
   }
+  async lockForDeletion(): Promise<void> {}
   async listByIssue(orgId: string, issueId: string): Promise<ThreadRecord[]> {
     return this.rows.filter((row) => row.orgId === orgId && row.issueId === issueId);
   }

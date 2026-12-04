@@ -20,6 +20,7 @@ const NAMES = [
   'org_member_list',
   'org_member_remove',
   'org_member_update',
+  'org_team_bootstrap',
   'org_unit_chain',
   'org_unit_create',
   'org_unit_delete',
@@ -65,6 +66,7 @@ function fakeAdmin(overrides: Partial<OrgAdminPort>): OrgAdminPort {
     escalationPolicyDelete: unexpected('escalationPolicyDelete'),
     escalationPolicyPreview: unexpected('escalationPolicyPreview'),
     escalationEvents: unexpected('escalationEvents'),
+    teamBootstrap: unexpected('teamBootstrap'),
     ...overrides,
   };
 }
@@ -92,7 +94,7 @@ function agentWith(packs: Record<string, boolean>): AgentDefinition {
 }
 
 describe('org-admin pack', () => {
-  test('exposes all 19 administration tools and matching metadata', () => {
+  test('exposes all 20 administration tools and matching metadata', () => {
     const tools = createTools(fakeAdmin({}));
     expect(tools.map((entry) => entry.name).sort()).toEqual(NAMES);
     expect(orgAdminCapability.meta.tools.map((entry) => entry.name).sort()).toEqual(NAMES);
@@ -208,6 +210,30 @@ describe('org-admin pack', () => {
     }
     await events.execute({ subjectKind: 'issue', subjectId: 'issue-1' }, CTX);
     expect(queries).toEqual([{ subjectKind: 'issue', subjectId: 'issue-1', limit: 100 }]);
+  });
+
+  test('escalation preview passes an optional issueId through to the port', async () => {
+    const calls: Array<{ scopes: CapabilityScope; policyId: string; issueId?: string }> = [];
+    const tools = createTools(
+      fakeAdmin({
+        escalationPolicyPreview: async (scope, policyId, issueId) => {
+          calls.push({ scopes: scope, policyId, ...(issueId === undefined ? {} : { issueId }) });
+          return { policy: {} as never, subject: null, steps: [] };
+        },
+      }),
+    );
+    const preview = tools.find((entry) => entry.name === 'org_escalation_policy_preview');
+    if (preview === undefined) {
+      throw new Error('org_escalation_policy_preview missing');
+    }
+    const policyId = '6f1e3a0e-1c1e-4d1e-9a4e-1e0f0a0b0c0d';
+    const issueId = '7a2f4b1f-2d2f-4e2f-8b5f-2f1a1b1c1d1e';
+    await preview.execute({ policyId }, CTX);
+    await preview.execute({ policyId, issueId }, CTX);
+    expect(calls).toEqual([
+      { scopes: SCOPE, policyId },
+      { scopes: SCOPE, policyId, issueId },
+    ]);
   });
 
   test('grants org-admin tools only when the pack is assigned', () => {

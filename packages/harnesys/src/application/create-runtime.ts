@@ -12,6 +12,11 @@ import { CONSOLE_LOGGER } from '../ports/logger.ts';
 import type { CursorMcpJson, McpRegistry } from '../ports/mcp.ts';
 import type { PathsConfig } from '../ports/paths.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
+import {
+  bindCapabilitySetTools,
+  capabilityNoteProviders,
+  makeLoadSkillServiceTools,
+} from './agent-identity.ts';
 import type { CapabilityUniverse, RunRegistry } from './capability-set.ts';
 import { resolveCapabilitySet } from './capability-set.ts';
 import { check } from './check.ts';
@@ -20,15 +25,13 @@ import { startGraph } from './graph.ts';
 import { runGraph } from './graph-run.ts';
 import { createHookBus } from './hooks/bus.ts';
 import { emitHook, type HookEmitCtx } from './hooks/emit-hook.ts';
-import { effectiveSkillRegistry, fallbackScope } from './packs/pack-run.ts';
+import { fallbackScope } from './packs/pack-run.ts';
 import { packCatalog } from './packs/tool-names.ts';
 import { createProcessJobRegistry } from './process-jobs/process-job-registry.ts';
 import { createRunEventFeed } from './run-event-feed.ts';
 import { createSession, type RuntimeContext } from './session.ts';
-import { createLoadSkillTool } from './skills/create-load-skill-tool.ts';
 import { createToolRegistry } from './tool-registry.ts';
 import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
-import { aliasTool } from './tools/tool-alias.ts';
 
 function isMcpRegistry(value: unknown): boolean {
   return (
@@ -117,12 +120,7 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Runt
       makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(flatRegistry(registry)),
     };
     const fsSkills = options.skills;
-    universe.makeLoadSkill = (packOutputs) => {
-      const loadSkill = createLoadSkillTool(effectiveSkillRegistry(def, fsSkills, packOutputs), {
-        ...(fsSkills === undefined ? {} : { installed: fsSkills }),
-      });
-      return [loadSkill, aliasTool(loadSkill, 'Skill')];
-    };
+    universe.makeLoadSkill = (packOutputs) => makeLoadSkillServiceTools(def, fsSkills, packOutputs);
     return universe;
   };
   const assembleOneshot = (def: AgentDefinition) => {
@@ -131,10 +129,12 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Runt
     if (capabilitySet.fatal.length > 0) {
       logger.warn(`[capabilities] ${capabilitySet.fatal.join('; ')}`);
     }
+    const registry = flatRegistry(capabilitySet.registry);
+    bindCapabilitySetTools(def, capabilitySet, registry, options.skills);
     return {
       universe,
       capabilitySet,
-      registry: flatRegistry(capabilitySet.registry),
+      registry,
       packOutputs: capabilitySet.packOutputs,
     };
   };
@@ -227,7 +227,7 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Runt
     start: (agent, opts) => {
       const def = resolveAgent(agent);
       const plan = compileOrThrow(def, logger);
-      const { universe, registry: runRegistry, packOutputs } = assembleOneshot(def);
+      const { universe, capabilitySet, registry: runRegistry, packOutputs } = assembleOneshot(def);
       const hooks = assembleRunHooks(options, opts.paths ?? options.paths);
       if (hooks) {
         liveHooks.add(hooks);
@@ -240,6 +240,8 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Runt
           permissions: opts.permissions ?? options.permissions,
           paths: opts.paths ?? options.paths,
           notes: options.notes,
+          capabilitySet,
+          capabilityNotes: capabilityNoteProviders(capabilitySet),
           skills: options.skills,
           packOutputs,
           universe,

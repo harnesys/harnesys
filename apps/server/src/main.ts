@@ -5,6 +5,7 @@ import { Brix, isClientAbortError, Logger, parseConfigYaml } from '@harnesys/bri
 import { AppModule } from './app/app.module';
 import { ReconcileActorsUseCase } from './app/application/actors/reconcile-actors.use-case.ts';
 import { RepairDeparturesUseCase } from './app/application/actors/repair-departures.use-case.ts';
+import { BackfillLegacyAgentOwnersUseCase } from './app/application/agents/backfill-legacy-agent-owners.use-case.ts';
 import { InitOwnerUseCase } from './app/application/identity/init-owner.use-case.ts';
 import { RefreshAllSourceVcsUseCase } from './app/application/source/refresh-all-source-vcs.use-case.ts';
 import { OwnerAlreadyInitializedException } from './app/domain/identity/identity.error.ts';
@@ -151,6 +152,15 @@ try {
   actorReconcileLogger.info({ ...repaired }, 'departure repair complete');
 } catch (error) {
   actorReconcileLogger.warn({ error }, 'departure repair failed');
+}
+
+try {
+  const summary = await app.container
+    .resolve<BackfillLegacyAgentOwnersUseCase>(BackfillLegacyAgentOwnersUseCase)
+    .execute();
+  actorReconcileLogger.info({ ...summary }, 'legacy agent owner backfill complete');
+} catch (error) {
+  actorReconcileLogger.warn({ error }, 'legacy agent owner backfill failed');
 }
 
 await app.serve({ idleTimeout: 120, websocket: fleetWorkerWebsocket as object });

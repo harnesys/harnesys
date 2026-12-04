@@ -9,7 +9,12 @@ import type {
   ModePresetRecord,
 } from '../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
-import { assertAgentWriteAccess, validateDefaultModeId } from './agent.helpers.ts';
+import { MemoryActorStore } from '../actors/actor-directory.fixture.ts';
+import {
+  assertAgentWriteAccess,
+  requireActiveUserActor,
+  validateDefaultModeId,
+} from './agent.helpers.ts';
 
 class FakeModePresets extends ModePresetRegistryPort {
   constructor(private readonly ids: string[]) {
@@ -67,6 +72,59 @@ describe('validateDefaultModeId', () => {
   test('rejects unknown preset id', async () => {
     await expect(validateDefaultModeId(presets, orgId, 'nope')).rejects.toThrow(
       AgentValidationException,
+    );
+  });
+});
+
+describe('requireActiveUserActor', () => {
+  const orgId = crypto.randomUUID();
+
+  async function storeWith(kind: 'user' | 'agent', status: 'active' | 'inactive' | 'departed') {
+    const actors = new MemoryActorStore();
+    const actor = await actors.create({
+      orgId,
+      kind,
+      refId: `${kind}-1`,
+      displayName: kind === 'user' ? 'Anna Petrova' : 'Coder',
+      handle: null,
+      avatar: null,
+      color: null,
+      status,
+      listed: true,
+    });
+    return { actors, actor };
+  }
+
+  test('returns an active person actor', async () => {
+    const { actors, actor } = await storeWith('user', 'active');
+    await expect(requireActiveUserActor(actors, orgId, actor.id)).resolves.toMatchObject({
+      id: actor.id,
+      kind: 'user',
+    });
+  });
+
+  test('rejects a missing actor with an actionable hint', async () => {
+    const { actors } = await storeWith('user', 'active');
+    await expect(requireActiveUserActor(actors, orgId, 'actor-missing')).rejects.toThrow(
+      'pick an active person actorId from org_directory',
+    );
+  });
+
+  test('rejects an agent actor instead of accepting it as an owner', async () => {
+    const { actors, actor } = await storeWith('agent', 'active');
+    await expect(requireActiveUserActor(actors, orgId, actor.id)).rejects.toThrow(
+      "use the agent's owner actorId instead",
+    );
+  });
+
+  test('rejects inactive and departed owners', async () => {
+    const inactive = await storeWith('user', 'inactive');
+    await expect(requireActiveUserActor(inactive.actors, orgId, inactive.actor.id)).rejects.toThrow(
+      'is inactive',
+    );
+    const departed = await storeWith('user', 'departed');
+    await expect(requireActiveUserActor(departed.actors, orgId, departed.actor.id)).rejects.toThrow(
+      'is departed',
     );
   });
 });

@@ -2,17 +2,20 @@ import { useQuery } from '@tanstack/react-query';
 import type { PermissionGate } from 'harnesys';
 import { useState } from 'react';
 import { projectMcpConfigQuery } from '@/shared/api';
-import { orgCapabilitiesQuery } from '@/shared/api/org-capabilities';
+import { orgAgentCapabilitiesQuery, orgCapabilitiesQuery } from '@/shared/api/org-capabilities';
 import { orgPluginsQuery } from '@/shared/api/org-plugins';
 import { orgSkillsQuery } from '@/shared/api/org-skills';
 import { Pane } from '@/shared/ui/capability-rows';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { buildToolAllowlist } from '../model/agent-tool-allowlist';
+import type { AgentToolsDraft } from '../model/agent-tools-payload';
 import { isChecked } from '../model/capability-allowlist';
-import { CORE_SOURCE, isSourceGranted, type PackAssignmentMap } from '../model/draft-overrides';
+import { isSourceGranted, type PackAssignmentMap } from '../model/draft-overrides';
+import { AgentToolAllowlistPane } from './agent-tool-allowlist-pane';
 import { DraftPacksGrants, DraftPluginsGrants } from './draft-capabilities';
 import { DraftGrantedMcpServers, DraftGrantedSkills } from './draft-loose-resources';
 
-type CapabilitiesTab = 'packs' | 'plugins' | 'mcp' | 'skills';
+type CapabilitiesTab = 'packs' | 'tools' | 'plugins' | 'mcp' | 'skills';
 
 interface TabCount {
   total: number;
@@ -21,6 +24,7 @@ interface TabCount {
 
 const TAB_ITEMS: { value: CapabilitiesTab; label: string }[] = [
   { value: 'packs', label: 'Packs' },
+  { value: 'tools', label: 'Tools' },
   { value: 'plugins', label: 'Plugins' },
   { value: 'mcp', label: 'MCP' },
   { value: 'skills', label: 'Skills' },
@@ -31,11 +35,13 @@ export function AgentCapabilitiesPane({
   agentId,
   isDelegate,
   capabilities,
+  tools,
   enabledPlugins,
   mcpServers,
   skills,
   processGate,
   onCapabilitiesChange,
+  onToolsChange,
   onPluginsChange,
   onMcpChange,
   onSkillsChange,
@@ -44,11 +50,13 @@ export function AgentCapabilitiesPane({
   agentId: string | null;
   isDelegate: boolean;
   capabilities: PackAssignmentMap;
+  tools: AgentToolsDraft;
   enabledPlugins: Record<string, boolean>;
   mcpServers: string[];
   skills: string[];
   processGate: PermissionGate;
   onCapabilitiesChange: (next: PackAssignmentMap) => void;
+  onToolsChange: (next: string[] | null) => void;
   onPluginsChange: (next: Record<string, boolean>) => void;
   onMcpChange: (next: string[]) => void;
   onSkillsChange: (next: string[]) => void;
@@ -56,8 +64,10 @@ export function AgentCapabilitiesPane({
   const [tab, setTab] = useState<CapabilitiesTab>('packs');
   const counts = useCapabilityCounts({
     orgId,
+    agentId,
     isDelegate,
     capabilities,
+    tools,
     enabledPlugins,
     mcpServers,
     skills,
@@ -86,8 +96,21 @@ export function AgentCapabilitiesPane({
             agentId={agentId}
             isDelegate={isDelegate}
             capabilities={capabilities}
+            allowlistMode={Array.isArray(tools)}
             processGate={processGate}
             onCapabilitiesChange={onCapabilitiesChange}
+          />
+        ) : null}
+        {tab === 'tools' ? (
+          <AgentToolAllowlistPane
+            key={`tools-${agentId ?? 'new'}`}
+            orgId={orgId}
+            agentId={agentId}
+            isDelegate={isDelegate}
+            capabilities={capabilities}
+            tools={tools}
+            onCapabilitiesChange={onCapabilitiesChange}
+            onChange={onToolsChange}
           />
         ) : null}
         {tab === 'plugins' ? (
@@ -123,8 +146,10 @@ export function AgentCapabilitiesPane({
 
 function useCapabilityCounts(input: {
   orgId: string;
+  agentId: string | null;
   isDelegate: boolean;
   capabilities: PackAssignmentMap;
+  tools: AgentToolsDraft;
   enabledPlugins: Record<string, boolean>;
   mcpServers: string[];
   skills: string[];
@@ -133,6 +158,7 @@ function useCapabilityCounts(input: {
     ...orgCapabilitiesQuery(input.orgId),
     enabled: Boolean(input.orgId),
   });
+  const explainQuery = useQuery(orgAgentCapabilitiesQuery(input.orgId, input.agentId));
   const pluginsQuery = useQuery({
     ...orgPluginsQuery(input.orgId),
     enabled: Boolean(input.orgId),
@@ -153,16 +179,35 @@ function useCapabilityCounts(input: {
   const catalog = skillsQuery.data?.skills ?? [];
   const pending =
     packsQuery.isPending || pluginsQuery.isPending || mcpQuery.isPending || skillsQuery.isPending;
+  const explainPending = Boolean(input.agentId) && explainQuery.isPending;
   const empty: TabCount = { total: 0, on: 0 };
-  if (pending) {
-    return { packs: empty, plugins: empty, mcp: empty, skills: empty };
+  if (pending || explainPending) {
+    return { packs: empty, tools: empty, plugins: empty, mcp: empty, skills: empty };
   }
+  const toolGroups = buildToolAllowlist({
+    catalog: packs,
+    capabilities: input.capabilities,
+    tools: input.tools,
+    view: explainQuery.data,
+  });
+  const issues = explainQuery.data?.issues ?? [];
+  const globalPackIssue = issues.some((issue) => issue.pack === null);
+  const invalidPacks = new Set(
+    issues.flatMap((issue) => (issue.pack === null ? [] : [issue.pack])),
+  );
   return {
     packs: {
       total: packs.length,
       on: packs.filter(
-        (pack) => pack.name === CORE_SOURCE || isSourceGranted(input.capabilities[pack.name]),
+        (pack) =>
+          !globalPackIssue &&
+          !invalidPacks.has(pack.name) &&
+          isSourceGranted(input.capabilities[pack.name]),
       ).length,
+    },
+    tools: {
+      total: toolGroups.reduce((sum, group) => sum + group.total, 0),
+      on: toolGroups.reduce((sum, group) => sum + group.allowed, 0),
     },
     plugins: {
       total: plugins.length,

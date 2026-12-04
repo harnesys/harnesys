@@ -76,6 +76,11 @@ export class ReapExpiredRunClaimsUseCase {
       },
       record.runId,
       now,
+      {
+        kind: 'failed',
+        message: WORKER_LEASE_EXPIRED_MESSAGE,
+        code: 'worker_lease_expired',
+      },
     );
     return true;
   }

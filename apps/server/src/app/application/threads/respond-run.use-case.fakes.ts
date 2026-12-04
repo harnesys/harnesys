@@ -78,6 +78,12 @@ class StubLifecycle implements RunLifecycleStore {
   activeByThread(): Promise<RunRecord | null> {
     return Promise.resolve(null);
   }
+  listActiveByAgent(): Promise<RunRecord[]> {
+    return Promise.resolve([]);
+  }
+  listActiveByThreads(): Promise<RunRecord[]> {
+    return Promise.resolve([]);
+  }
   childrenByParent(): Promise<RunRecord[]> {
     return Promise.resolve([]);
   }
@@ -169,8 +175,9 @@ class StubThreads extends ThreadRepositoryPort {
   async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
     return (await this.threadIdsWithRuns()).has(threadId);
   }
-}
 
+  async lockForDeletion(): Promise<void> {}
+}
 export class StubExecutor extends LocalExecutorPort {
   readonly sessionCalls: { threadId: string; agentId: string }[] = [];
   async lifecycle(): Promise<RunLifecycleStore> {

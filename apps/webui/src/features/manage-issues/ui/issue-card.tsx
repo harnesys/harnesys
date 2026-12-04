@@ -5,6 +5,7 @@ import {
   ArchiveRestoreIcon,
   CalendarIcon,
   CircleSlashIcon,
+  ClockIcon,
   FlagIcon,
   FolderIcon,
   MessageSquareIcon,
@@ -16,12 +17,13 @@ import { ActorAvatar } from '@/entities/actor';
 import { useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { formatShortDate } from '@/shared/lib/format-clock';
+import { formatDateTime, formatShortDate } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { issueCode, statusOf } from '../model/board-columns';
+import { issueWaitingForFreeRun } from '../model/issue-assignment';
 import { useIssueDrawerStore } from '../model/issue-drawer.store';
 import {
   ISSUE_PRIORITY_OPTIONS,
@@ -54,6 +56,7 @@ export function IssueCard({
   const sessionRunning = useSessionStore((s) => Boolean(thread && s.activeRuns[thread.id]));
   const running =
     issue.dispatch?.kind === 'agent' && (issue.dispatch.state === 'running' || sessionRunning);
+  const waiting = issueWaitingForFreeRun(issue);
   const openIssueThread = useOpenIssueThread();
   const openDrawer = useIssueDrawerStore((state) => state.openIssue);
   const priority = priorityMeta(issue.priority);
@@ -119,6 +122,16 @@ export function IssueCard({
         <span className="wrap-break-word mt-1.5 block font-medium text-foreground text-sm leading-snug">
           {issue.title}
         </span>
+        {waiting ? (
+          <span
+            className="mt-1.5 flex w-fit items-center gap-1 rounded bg-status-warn/10 px-1.5 py-0.5 text-[10px] text-status-warn"
+            data-testid={`issue-waiting-${issue.id}`}
+          >
+            <ClockIcon className="size-3 shrink-0" />
+            Waiting for a free run
+            {issue.retryAt ? ` — retry ${formatDateTime(issue.retryAt, timeZone)}` : null}
+          </span>
+        ) : null}
         {cardLabels.length > 0 ? (
           <span className="mt-1.5 flex flex-wrap gap-1">
             {cardLabels.map((label) => (

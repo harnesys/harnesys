@@ -42,6 +42,7 @@ export class RelayIssueEscalation {
       issueId,
       body: {
         confirm: true,
+        advance: input.advance === true,
         ...(input.event === undefined ? {} : { event: input.event }),
       },
     })) as EscalateIssueResponse;
@@ -58,6 +59,11 @@ export class RelayIssueEscalation {
         },
       };
     }
-    return { fired: true, preview: res.preview, event: res.event };
+    return {
+      fired: true,
+      preview: res.preview,
+      event: res.event,
+      skipped: res.skipped ?? [],
+    };
   }
 }

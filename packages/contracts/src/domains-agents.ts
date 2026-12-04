@@ -89,6 +89,8 @@ export {
 export {
   type AgentCapabilitiesView,
   AgentCapabilitiesViewSchema,
+  type AgentCapabilityIssue,
+  AgentCapabilityIssueSchema,
   type AgentCapabilityRegistryEntry,
   AgentCapabilityRegistryEntrySchema,
   type AgentRosterEntry,

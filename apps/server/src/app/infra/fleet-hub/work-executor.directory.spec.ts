@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
   type CapabilityScope,
+  type DirectoryChart,
+  type DirectoryListing,
   type DirectoryPort,
   type DirectoryTeamCard,
   type LlmNoteContext,
@@ -40,7 +42,22 @@ function actorRef(id: string, displayName: string) {
     displayName,
     handle: null,
     status: 'active' as const,
+    agentId: null,
   };
+}
+
+function listing(): DirectoryListing {
+  return {
+    actors: [],
+    units: [],
+    ownerHealth: { activePeople: 0, agentsWithoutOwner: 0, agentsWithUnresolvedOwner: 0 },
+    warnings: [],
+    truncated: false,
+  };
+}
+
+function chart(): DirectoryChart {
+  return { roots: [], totalUnits: 0, truncated: false };
 }
 
 function card(): DirectoryTeamCard {
@@ -51,6 +68,7 @@ function card(): DirectoryTeamCard {
       displayName: 'Reviewer',
       handle: null,
       status: 'active',
+      agentId: 'agent-reviewer',
     },
     unit: { id: 'u-platform', name: 'Platform', lead: actorRef('actor-anna', 'Anna Petrova') },
     teammates: [{ actor: actorRef('actor-ivan', 'Ivan Petrov'), role: 'member' }],
@@ -62,11 +80,12 @@ function card(): DirectoryTeamCard {
 
 function directoryPort(): DirectoryPort {
   return {
-    list: async () => ({ actors: [], units: [], truncated: false }),
+    list: async () => listing(),
     getUnit: async (_scope: CapabilityScope, departmentId: string) => {
       throw new Error(`unexpected unit ${departmentId}`);
     },
     teamCard: async () => card(),
+    chart: async () => chart(),
   };
 }
 

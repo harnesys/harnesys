@@ -6,7 +6,7 @@ import type {
   CreateAgentBody,
   WorkspaceRef,
 } from '@harnesys/contracts';
-import type { AgentBudget } from 'harnesys';
+import { type AgentBudget, canonicalToolNames } from 'harnesys';
 import { toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
@@ -30,6 +30,7 @@ import { DepartmentMembershipService } from '../departments/department-membershi
 import {
   assertAgentWriteAccess,
   assertNonEmptyName,
+  requireActiveUserActor,
   stripHookConfig,
   toAgentPublic,
   validateDefaultModeId,
@@ -117,6 +118,10 @@ export class CreateAgentUseCase {
 
   private async resolveOwnerActorId(request: CreateAgentRequest): Promise<string | null> {
     if (request.ownerActorId !== undefined) {
+      if (request.ownerActorId === null) {
+        return null;
+      }
+      await requireActiveUserActor(this.actorPort, request.orgId, request.ownerActorId);
       return request.ownerActorId;
     }
     if (request.principal?.kind !== 'user') {
@@ -192,6 +197,10 @@ interface BuildCreateRecordInput {
 function buildCreateRecord(input: BuildCreateRecordInput): AgentRecord {
   const now = new Date().toISOString();
   const { body } = input;
+  const config = withToolsConfig(
+    withPackExplicitness(stripHookConfig(body.config ?? {})),
+    body.tools,
+  );
   return {
     id: input.id,
     orgId: input.orgId,
@@ -215,14 +224,77 @@ function buildCreateRecord(input: BuildCreateRecordInput): AgentRecord {
     defaultModeId: input.defaultModeId,
     defaultRunDirectory: input.defaultRunDirectory,
     defaultWorkspaceRef: input.defaultWorkspaceRef,
-    config: withDefaultReactConfig(
-      stripHookConfig(body.config ?? {}),
-      (body.level ?? 'top') === 'delegate',
-    ),
+    config: withDefaultReactConfig(config, (body.level ?? 'top') === 'delegate'),
     hooks: input.hooks,
     createdAt: now,
     updatedAt: now,
   };
+}
+
+const PACK_CONFIG_KEYS = ['capabilitiesJson', 'packs', 'capabilities'] as const;
+
+function packConfigValue(config: Record<string, unknown>): unknown {
+  for (const key of PACK_CONFIG_KEYS) {
+    const value = config[key];
+    if (value !== undefined && value !== null) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+function samePackConfig(left: unknown, right: unknown): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) {
+    return false;
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
+      return false;
+    }
+    return left.every((item, index) => samePackConfig(item, right[index]));
+  }
+  const leftEntries = Object.entries(left);
+  const rightEntries = Object.entries(right);
+  if (leftEntries.length !== rightEntries.length) {
+    return false;
+  }
+  return leftEntries.every(([key, value]) =>
+    samePackConfig(value, (right as Record<string, unknown>)[key]),
+  );
+}
+
+export function withPackExplicitness(
+  config: Record<string, unknown>,
+  existingConfig?: Record<string, unknown>,
+): Record<string, unknown> {
+  const packs = packConfigValue(config);
+  const preserve = existingConfig?.capabilitiesExplicit === true;
+  if (packs === undefined) {
+    return preserve ? { ...config, capabilitiesExplicit: true } : config;
+  }
+  const unchanged =
+    existingConfig !== undefined && samePackConfig(packs, packConfigValue(existingConfig));
+  if (unchanged) {
+    return preserve ? { ...config, capabilitiesExplicit: true } : config;
+  }
+  return { ...config, capabilitiesExplicit: true };
+}
+
+function withToolsConfig(
+  config: Record<string, unknown>,
+  tools: string[] | undefined,
+): Record<string, unknown> {
+  if (tools === undefined) {
+    return config;
+  }
+  const parsed = canonicalToolNames(tools);
+  if ('error' in parsed) {
+    throw new AgentValidationException(`tools ${parsed.error}`);
+  }
+  return { ...config, toolsJson: parsed.tools };
 }
 
 function withDefaultReactConfig(

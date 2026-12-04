@@ -89,16 +89,18 @@ export function presetGraphSummary(body: AgentPresetBody): string {
 
 export function agentPresetBodyFromAgent(agent: Agent): AgentPresetBody {
   const color = ENTITY_COLOR_NAMES.find((name) => name === agent.color);
+  const capabilities = agent.capabilities ?? {};
   return {
     name: agent.name,
     role: agent.role || 'agent',
     instructions: agent.instructions,
     ...(color ? { color } : {}),
     ...(agent.skills.length > 0 ? { skills: agent.skills } : {}),
+    ...(agent.tools !== undefined ? { tools: agent.tools } : {}),
     ...(agent.mcpServers.length > 0 ? { mcpServers: agent.mcpServers } : {}),
     ...(agent.budget ? { budget: agent.budget } : {}),
-    ...(Object.keys(agent.capabilities ?? {}).length > 0
-      ? { capabilities: agent.capabilities as Record<string, Record<string, unknown> | null> }
+    ...(agent.capabilitiesExplicit === true || Object.keys(capabilities).length > 0
+      ? { capabilities: capabilities as Record<string, Record<string, unknown> | null> }
       : {}),
     ...(agent.permissions
       ? { permissions: agent.permissions as Record<string, 'allow' | 'ask' | 'deny'> }

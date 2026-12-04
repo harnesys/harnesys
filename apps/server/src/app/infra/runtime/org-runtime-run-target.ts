@@ -19,6 +19,7 @@ import { DEFAULT_WORKSPACE_IMAGE, type RunIsolation } from '../../domain/fleet/p
 import { type AwaitGuard, createSelfAwaitGuard } from './await-signal-resolvers.ts';
 import { groupHistoryCoverageOf } from './branch-state-seed.ts';
 import { composeRunSkills } from './compose-run-skills.ts';
+import { createDelegatedAccessResolver } from './delegated-run-access.ts';
 import { createDirectoryTeamCardNote } from './directory-team-card.ts';
 import { groupMembersOf } from './group-members.ts';
 import { describeRunContainer } from './host-facts.ts';
@@ -27,7 +28,7 @@ import type { OrgPluginWiring } from './org-plugin-wiring.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import { createAgentsResolve } from './org-runtime-agents.ts';
 import type { CompactionChannel } from './org-runtime-compaction-channel.ts';
-import { runTargetFileAccess, runTargetFileAccessForAgent } from './org-runtime-file-access.ts';
+import { runTargetFileAccess } from './org-runtime-file-access.ts';
 import { resolveTargetHooks, targetHookReport } from './org-runtime-hooks.ts';
 import {
   applyShellRulePatterns,
@@ -86,14 +87,6 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       return null;
     }
     const agentDef = await agentDefFor(ctx, threadId, prepared.agentDef);
-    const discoverServers = new Set(
-      (await deps.agents.findById(deps.orgId, agentDef.id))?.mcpServers ??
-        agentDef.mcpServers ??
-        [],
-    );
-    const agentRecords = new Map(
-      (await deps.agents.list(deps.orgId)).map((agent) => [agent.id, agent] as const),
-    );
     const skills = await composeRunSkills({
       orgSkills: plugin.skills,
       discovery: deps.sourceSkills,
@@ -120,7 +113,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
             ]),
           ),
         ),
-      discoverTool: makeDiscoverTool(ctx, discoverServers),
+      discoverTool: makeDiscoverTool(ctx),
     };
     const capabilitySet = runInHostToolScope(prepared.scope, () =>
       resolveCapabilitySet(agentDef, universe),
@@ -133,6 +126,14 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       isolation,
     );
     const container = await containerPromptOf(deps, process, isolation);
+    const fileAccess = await runTargetFileAccess(deps, prepared);
+    const runtime = await runRuntimePromptInfo(deps, prepared, environment, container);
+    const delegatedAccessFor = delegatedAccessForOf(deps, prepared, {
+      fileAccess,
+      runtime,
+      process,
+      environment,
+    });
     const target = {
       state,
       agent: agentDef,
@@ -148,17 +149,12 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       ...targetHookReport({ deps, events: ctx.events }),
       binDirs: plugin.view.binDirsFor(agentDef),
       scope: prepared.scope,
-      fileAccess: await runTargetFileAccess(deps, prepared),
-      fileAccessFor: (agent: AgentDefinition) =>
-        runTargetFileAccessForAgent(
-          { ...deps, agentRecordOf: (id) => agentRecords.get(id) },
-          prepared,
-          agent.id,
-        ),
+      fileAccess,
+      delegatedAccessFor,
       ...(deps.permissionRules !== undefined
         ? { permissionGrants: runTargetPermissionGrants(deps.permissionRules, deps.orgId) }
         : {}),
-      runtime: await runRuntimePromptInfo(deps, prepared, environment, container),
+      runtime,
       steerMessages: () => ctx.steering.steer(threadId),
       steerFor: (spawnId: string) => ctx.steering.steerRun(threadId, spawnId),
       ackSteerMessages: (itemIds: string[]) => ctx.steering.ack(itemIds),
@@ -290,16 +286,41 @@ async function agentDefFor(
     : applyShellRulePatterns(withSkills, shellPatterns);
 }
 
-function makeDiscoverTool(ctx: RunTargetResolverContext, discoverServers: ReadonlySet<string>) {
-  return (name: string): ToolDefinition | undefined => {
-    const def = ctx.plugin.makeRegistry().get(name);
-    if (def === undefined) {
-      return undefined;
-    }
-    const server = def.operations?.includes('mcp') === true ? def.group : undefined;
-    if (server === undefined) {
-      return def;
-    }
-    return discoverServers.has(server) ? def : undefined;
-  };
+function makeDiscoverTool(ctx: RunTargetResolverContext) {
+  return (name: string): ToolDefinition | undefined => ctx.plugin.makeRegistry().get(name);
+}
+
+function delegatedAccessForOf(
+  deps: OrgRuntimeDeps,
+  prepared: NonNullable<Awaited<ReturnType<typeof prepareTarget>>>,
+  access: {
+    fileAccess: Awaited<ReturnType<typeof runTargetFileAccess>>;
+    runtime: Awaited<ReturnType<typeof runRuntimePromptInfo>>;
+    process: ProcessJobTarget | undefined;
+    environment: RunEnvironment | undefined;
+  },
+) {
+  return createDelegatedAccessResolver(
+    {
+      orgId: deps.orgId,
+      agents: deps.agents,
+      sources: deps.sources,
+      sourceLocation: deps.sourceLocation,
+      fileRules: deps.fileRules,
+      layout: deps.layout,
+      machineConfig: deps.machineConfig,
+      ...(deps.worktrees !== undefined ? { worktrees: deps.worktrees } : {}),
+      runtimePrompt: deps,
+    },
+    {
+      agent: prepared.agent,
+      paths: prepared.paths,
+      fileAccess: access.fileAccess,
+      runtimeContext: prepared.runtime,
+      runtime: access.runtime,
+      thread: prepared.thread,
+      ...(access.process !== undefined ? { process: access.process } : {}),
+      ...(access.environment !== undefined ? { environment: access.environment } : {}),
+    },
+  );
 }

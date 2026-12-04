@@ -1,6 +1,7 @@
 import {
   type AgentCatalogCreateInput,
   type CapabilityScope,
+  canonicalToolNames,
   type PermissionMap,
   packsShapeError,
 } from 'harnesys';
@@ -79,9 +80,17 @@ function buildCatalogConfig(input: AgentCatalogCreateInput): Record<string, unkn
     graphJson: input.graph ?? buildReactGraph(),
     budgetJson: resolveReactBudget(input.parentId !== undefined, input.budget),
   };
+  if (input.tools !== undefined) {
+    const parsed = canonicalToolNames(input.tools);
+    if ('error' in parsed) {
+      throw new Error(`tools ${parsed.error}`);
+    }
+    config.toolsJson = parsed.tools;
+  }
   if (input.packs !== undefined) {
     assertPacksShape(input.packs);
     config.capabilitiesJson = input.packs;
+    config.capabilitiesExplicit = true;
   }
   if (input.permissions !== undefined) {
     config.permissionsJson = input.permissions as PermissionMap;

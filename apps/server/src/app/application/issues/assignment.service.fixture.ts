@@ -15,6 +15,7 @@ import type {
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { MemoryActorStore } from '../actors/actor-directory.fixture.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { MemoryIssues } from './create-issue.use-case.fakes.ts';
@@ -180,6 +181,16 @@ class UnusedExecutions extends IssueExecutionPort {
   }
 }
 
+export class ImmediateTransactions extends OrgTransactionPort {
+  async runInTransaction<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
+    return await work();
+  }
+
+  afterCommit(_orgId: string, work: () => void | Promise<void>): void {
+    void work();
+  }
+}
+
 function actorRef(id: string, kind: 'user' | 'agent'): ActorRef {
   return {
     id,
@@ -222,6 +233,7 @@ export async function assignmentHarness(parts: {
   executions?: IssueExecutionPort;
   runControl?: StubRunControl;
   notifications?: { calls: unknown[] };
+  transactions?: OrgTransactionPort;
 }) {
   const issues = new MemoryIssues();
   issues.rows.set('issue-1', issue());
@@ -270,6 +282,8 @@ export async function assignmentHarness(parts: {
       notifications.calls.push(args);
     },
   };
+  const events = new RecordingEvents();
+  const transactions = parts.transactions ?? new ImmediateTransactions();
   const service = new AssignmentService(
     issues,
     assignments,
@@ -283,8 +297,9 @@ export async function assignmentHarness(parts: {
     } as never,
     departments,
     memberships,
-    new RecordingEvents(),
+    events,
     notifications as never,
+    transactions,
   );
-  return { service, issues, assignments, actors, notifications };
+  return { service, issues, assignments, actors, notifications, events };
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AssigneeKindSchema } from './actor.ts';
-import { BoardRuleInputSchema } from './boards.ts';
+import { BoardRuleInputSchema, IssuePreviewBodySchema } from './boards.ts';
 import { EscalateIssueBodySchema } from './escalation.ts';
 import { AssignIssueBodySchema } from './issue-assignment.ts';
 import {
@@ -27,6 +27,11 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
     includeArchived: z.boolean().optional(),
   }),
   z.object({ kind: z.literal('issue.get'), issueId: z.string().uuid() }),
+  z.object({
+    kind: z.literal('issue.previewMove'),
+    issueId: z.string().uuid(),
+    body: IssuePreviewBodySchema,
+  }),
   z.object({ kind: z.literal('issue.create'), body: CreateIssueBodySchema }),
   z.object({
     kind: z.literal('issue.update'),

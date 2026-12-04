@@ -6,6 +6,7 @@ import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { HookBinding } from '../domain/hook.ts';
 import type { PackRegistration } from '../domain/pack.ts';
 import type { AgentsResolve } from './create-runtime.ts';
+import type { DelegatedAccessResolver } from './delegated-access.ts';
 import type { FileAccessPolicy } from './file-access.ts';
 import type { ContextFileRunEntry } from './llm-plan.ts';
 import type { PathsConfig } from './paths.ts';
@@ -34,7 +35,7 @@ export interface RunTarget {
   contextNote?: string;
   contextEntries?: ContextFileRunEntry[];
   fileAccess?: FileAccessPolicy;
-  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy | Promise<FileAccessPolicy>;
+  delegatedAccessFor?: DelegatedAccessResolver;
   runtime?: RuntimePromptInfo;
 }
 export interface RunTargets {

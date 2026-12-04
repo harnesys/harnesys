@@ -2,11 +2,15 @@ import type { AgentDefinition } from '../domain/agent-definition.ts';
 import { codedRunError } from '../domain/errors.ts';
 import type { Expr } from '../domain/expr.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
+import { bindCapabilitySetTools, capabilityNoteProviders } from './agent-identity.ts';
+import type { CapabilitySet } from './capability-set.ts';
 import { resolveCapabilitySet } from './capability-set.ts';
 import { compileOrThrow, type Plan } from './compile.ts';
 import { evalExpr } from './expr-eval.ts';
 import type { GraphOpts } from './graph.ts';
-import { subtractDeniedTools } from './tool-registry.ts';
+import { inheritedCapabilityUniverse } from './graph-spawn.ts';
+import type { LlmNoteProvider } from './llm-notes.ts';
+import type { PackRunMap } from './packs/pack-run.ts';
 import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
 import { LOAD_TOOLS_NAME } from './tools/exposure.ts';
 export interface HandoffNodeSpec {
@@ -32,6 +36,9 @@ export interface HandoffPrepareResult {
   plan: Plan;
   input: unknown;
   toolRegistry: Map<string, ToolDefinition>;
+  packOutputs: PackRunMap;
+  capabilitySet: CapabilitySet;
+  capabilityNotes: LlmNoteProvider[];
   startNodeId: string;
   emission: HandoffEmission;
 }
@@ -95,27 +102,34 @@ export function prepareHandoff(
   if (!startNodeId) {
     throw codedRunError('start_count', `handoff target "${agentId}" missing start`);
   }
-  let toolRegistry: Map<string, ToolDefinition>;
-  if (parent.universe !== undefined) {
-    const targetSet = resolveCapabilitySet(def, parent.universe);
-    if (targetSet.fatal.length > 0) {
-      parent.logger?.warn(`[capabilities] handoff ${agentId}: ${targetSet.fatal.join('; ')}`);
-    }
-    toolRegistry = new Map(
-      [...targetSet.registry].map(([name, entry]) => [
-        name,
-        { ...entry.def, exposure: entry.exposure },
-      ]),
-    );
-  } else {
-    toolRegistry = subtractDeniedTools(parent.toolRegistry, def);
+  const universe =
+    parent.universe ??
+    inheritedCapabilityUniverse(parent, def, {
+      hostTools: 'all',
+      ...(parent.permissions !== undefined ? { permissions: parent.permissions } : {}),
+    });
+  const capabilitySet = resolveCapabilitySet(def, universe);
+  if (capabilitySet.fatal.length > 0) {
+    parent.logger?.warn(`[capabilities] handoff ${agentId}: ${capabilitySet.fatal.join('; ')}`);
+  }
+  const toolRegistry: Map<string, ToolDefinition> = new Map(
+    [...capabilitySet.registry].map(([name, entry]) => [
+      name,
+      { ...entry.def, exposure: entry.exposure },
+    ]),
+  );
+  if (parent.universe === undefined && !toolRegistry.has(LOAD_TOOLS_NAME)) {
     toolRegistry.set(LOAD_TOOLS_NAME, createLoadToolsTool(toolRegistry));
   }
+  bindCapabilitySetTools(def, capabilitySet, toolRegistry, parent.skills);
   return {
     agent: def,
     plan,
     input: evalHandoffInput(node.input, slots),
     toolRegistry,
+    packOutputs: capabilitySet.packOutputs,
+    capabilitySet,
+    capabilityNotes: capabilityNoteProviders(capabilitySet),
     startNodeId,
     emission: {
       type: 'agent.handoff',

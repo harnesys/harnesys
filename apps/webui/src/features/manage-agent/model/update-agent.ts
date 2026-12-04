@@ -6,8 +6,9 @@ import {
 } from '@/entities/agent';
 import { useThreadStore } from '@/entities/thread';
 import { getOrgAgent, listProviders, updateAgentInOrg } from '@/shared/api';
-import { mergeAgentConfigFromDraft } from './agent-config-payload';
+import { mergeAgentConfigFromDraft, writeCapabilities } from './agent-config-payload';
 import { sanitizeForModel } from './agent-model-info';
+import { updateAgentToolsPayload } from './agent-tools-payload';
 import { refreshOrgAgents } from './create-agent';
 
 export async function updateAgent(orgId: string, agentId: string, draft: AgentDraft) {
@@ -47,6 +48,7 @@ export async function updateAgent(orgId: string, agentId: string, draft: AgentDr
     executionProfileId: draft.executionProfileId ?? null,
     enabledPlugins: draft.enabledPlugins,
     departmentId: draft.departmentId ?? null,
+    ...updateAgentToolsPayload(draft.tools),
     ...(draft.budgetUsdDaily !== undefined ? { budgetUsdDaily: draft.budgetUsdDaily } : {}),
     ...(draft.sharedSourceIds !== undefined ? { sharedSourceIds: draft.sharedSourceIds } : {}),
     ...(draft.sourceLevels !== undefined ? { sourceLevels: draft.sourceLevels } : {}),
@@ -78,7 +80,7 @@ export async function updateAgentCapabilities(
   const existing = await getOrgAgent(orgId, agentId);
   const config = { ...(existing.config ?? {}) };
   if (patch.capabilities !== undefined) {
-    config.capabilitiesJson = patch.capabilities;
+    writeCapabilities(config, existing.config, patch.capabilities, patch.capabilitiesTouched);
   }
   if (patch.compaction !== undefined) {
     config.compactionJson = patch.compaction;

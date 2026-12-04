@@ -1,0 +1,185 @@
+import type { PackAvailability } from '../domain/pack.ts';
+import type { ToolDefinition } from '../ports/tools.ts';
+import { PACK_PREFIX } from './capability-explain.ts';
+import { resolveToolAlias } from './tool-aliases.ts';
+import { nearestToolNames } from './tool-name-suggest.ts';
+
+export const CORE_SERVICE_TOOLS: readonly string[] = ['load_tools', 'load_skill', 'Skill'];
+const HOST_RUN_CONTEXT_TOOLS: readonly string[] = ['threads_history'];
+const CORE_PACK_TOOL_NAMES: readonly string[] = ['ask_user', 'map', 'wait', 'my_inbox'];
+
+export type ToolAvailability =
+  | 'available'
+  | 'deferred'
+  | 'owner-disabled'
+  | 'not-granted'
+  | 'runtime-unavailable'
+  | 'permission-denied'
+  | 'misconfigured';
+export type SkillAvailability =
+  | 'available'
+  | 'installed-not-granted'
+  | 'owner-disabled'
+  | 'not-granted'
+  | 'runtime-unavailable'
+  | 'misconfigured';
+export interface CapabilityBoundaries {
+  packs: ReadonlyMap<string, PackAvailability>;
+  tools: ReadonlyMap<string, ToolAvailability>;
+  skills: ReadonlyMap<string, SkillAvailability>;
+}
+
+function isCorePackSource(source: string | undefined): boolean {
+  return source === `${PACK_PREFIX}core`;
+}
+
+export function isCorePackToolName(name: string): boolean {
+  return CORE_PACK_TOOL_NAMES.includes(name);
+}
+
+export function isToolAllowlistExempt(
+  name: string,
+  source: string | undefined,
+  corePackOn: boolean,
+): boolean {
+  if (CORE_SERVICE_TOOLS.includes(name)) {
+    return true;
+  }
+  if (HOST_RUN_CONTEXT_TOOLS.includes(name)) {
+    return source === undefined || source === 'host';
+  }
+  return corePackOn && isCorePackSource(source);
+}
+
+export function toolAllowlistOf(tools: readonly string[]): ReadonlySet<string> {
+  const allowed = new Set<string>();
+  for (const name of tools) {
+    allowed.add(name);
+    allowed.add(resolveToolAlias(name));
+  }
+  return allowed;
+}
+
+export function isToolAllowed(allowed: ReadonlySet<string>, name: string): boolean {
+  return allowed.has(name) || allowed.has(resolveToolAlias(name));
+}
+
+export function toolAvailabilityOf(
+  boundaries: CapabilityBoundaries | undefined,
+  name: string,
+): ToolAvailability | undefined {
+  if (boundaries === undefined) {
+    return undefined;
+  }
+  return boundaries.tools.get(name) ?? boundaries.tools.get(resolveToolAlias(name));
+}
+
+export function packAvailabilityReason(pack: string, availability: PackAvailability): string {
+  switch (availability) {
+    case 'enabled':
+      return `pack "${pack}" is enabled`;
+    case 'owner-disabled':
+      return `pack "${pack}" is owner-disabled by an intentional owner decision; ask the owner to enable it`;
+    case 'not-granted':
+      return `pack "${pack}" is not granted to this agent; ask the owner to grant it (it is not disabled)`;
+    case 'runtime-unavailable':
+      return `pack "${pack}" is granted but unavailable at runtime: the host/fleet does not provide it; move the agent or remove the pack`;
+    case 'misconfigured':
+      return `pack "${pack}" has an invalid configuration value; fix the pack value in the project UI`;
+  }
+}
+
+export function toolAvailabilityReason(availability: ToolAvailability): string {
+  switch (availability) {
+    case 'available':
+      return 'available';
+    case 'deferred':
+      return 'deferred: call load_tools with the exact name before calling it';
+    case 'owner-disabled':
+      return 'owner-disabled by an intentional owner decision; ask the owner to enable it';
+    case 'not-granted':
+      return 'not granted to this agent; ask the owner to grant it (it is not disabled)';
+    case 'runtime-unavailable':
+      return 'unavailable at runtime: the host/fleet does not provide the pack that carries it; move the agent or remove the pack';
+    case 'permission-denied':
+      return 'denied by the permission policy for this run; do not retry or work around it';
+    case 'misconfigured':
+      return 'the pack configuration value is invalid; fix it in the project UI before retrying';
+  }
+}
+
+export function unavailableToolText(
+  name: string,
+  boundaries: CapabilityBoundaries | undefined,
+  registry: ReadonlyMap<string, ToolDefinition>,
+): string {
+  const availability = toolAvailabilityOf(boundaries, name);
+  if (availability !== undefined && availability !== 'available') {
+    return unavailableToolMessage(name, availability);
+  }
+  const suggest = nearestToolNames(name, registry.keys());
+  return suggest.length === 0
+    ? `tool not found ${name}`
+    : `tool not found ${name}; did you mean: ${suggest.join(', ')}?`;
+}
+
+function unavailableToolMessage(name: string, availability: ToolAvailability): string {
+  switch (availability) {
+    case 'owner-disabled':
+      return `tool not found ${name}: it is owner-disabled, an intentional owner decision. Ask the owner to enable it. Do not report a bug, retry, or work around it.`;
+    case 'not-granted':
+      return `tool not found ${name}: it is not granted to this agent. Ask the owner to grant it; it is not disabled. Do not report a bug, retry, or work around it.`;
+    case 'runtime-unavailable':
+      return `tool not found ${name}: it is unavailable at runtime because the host/fleet does not provide the pack that carries it. Move the agent to a host with the pack, or remove the pack from the agent. Do not report a bug, retry, or work around it.`;
+    case 'permission-denied':
+      return `tool not found ${name}: the permission policy denies it for this run. Do not retry or work around it; the owner or user must change the policy.`;
+    case 'deferred':
+      return `tool not found ${name}: it is deferred, not missing. Call load_tools with the exact name first, then call it.`;
+    case 'misconfigured':
+      return `tool not found ${name}: its pack configuration value is invalid. Ask the owner to correct the pack value in the project UI; do not retry or work around it.`;
+    case 'available':
+      return `tool not found ${name}`;
+  }
+}
+
+export interface UnavailableSkill {
+  code: string;
+  message: string;
+}
+
+export function unavailableSkill(
+  name: string,
+  boundaries: CapabilityBoundaries | undefined,
+): UnavailableSkill | null {
+  const availability = boundaries?.skills.get(name);
+  switch (availability) {
+    case undefined:
+    case 'available':
+      return null;
+    case 'installed-not-granted':
+      return {
+        code: 'SKILL_NOT_ENABLED',
+        message: `skill "${name}" is installed but not enabled for this agent; add it to the agent skills list`,
+      };
+    case 'owner-disabled':
+      return {
+        code: 'SKILL_OWNER_DISABLED',
+        message: `skill "${name}" belongs to a pack the agent owner disabled; this is an intentional owner decision. Ask the owner to enable the pack. Do not report a bug, retry, or work around it.`,
+      };
+    case 'not-granted':
+      return {
+        code: 'SKILL_NOT_GRANTED',
+        message: `skill "${name}" belongs to a pack that is not granted to this agent; ask the owner to grant it. It is not disabled.`,
+      };
+    case 'runtime-unavailable':
+      return {
+        code: 'SKILL_RUNTIME_UNAVAILABLE',
+        message: `skill "${name}" belongs to a pack the host/fleet does not provide; move the agent to a host with the pack or remove the pack from the agent. Do not report a bug, retry, or work around it.`,
+      };
+    case 'misconfigured':
+      return {
+        code: 'SKILL_MISCONFIGURED',
+        message: `skill "${name}" belongs to a pack with an invalid configuration value; ask the owner to correct it in the project UI. Do not report a bug, retry, or work around it.`,
+      };
+  }
+}

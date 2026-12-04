@@ -157,6 +157,75 @@ describe('agents_spawn tool', () => {
     expect(String((out as { error?: string }).error ?? '')).toContain('placed on a fleet worker');
   });
 
+  test('accepts workspace and source narrowing and echoes them', async () => {
+    const tool = spawnAgentTool({
+      ...deps,
+      resolveScope: () => ({
+        orgId: 'org-1',
+        agentId: 'agent-1',
+        sourceIds: ['src-a'],
+        threadId: 'thread-1',
+      }),
+    });
+    const raw = {
+      calls: [
+        {
+          agentId: 'child',
+          input: 'do it',
+          budget: { maxSteps: 10 },
+          workspace: { kind: 'folder', path: '/tmp/child-workspace' },
+          sourceIds: ['src-a'],
+          sourceLevels: { 'src-a': 'read' },
+        },
+      ],
+    };
+    const out = await tool.execute(raw, ctx);
+    expect(out).toEqual({ calls: raw.calls });
+  });
+
+  test('rejects a source id outside this run shared sources', async () => {
+    const tool = spawnAgentTool({
+      ...deps,
+      resolveScope: () => ({
+        orgId: 'org-1',
+        agentId: 'agent-1',
+        sourceIds: ['src-a'],
+        threadId: 'thread-1',
+      }),
+    });
+    const raw = {
+      calls: [call('child')],
+    };
+    const callRow = raw.calls[0] as Record<string, unknown>;
+    callRow.sourceIds = ['src-b'];
+    const out = await tool.execute(raw, ctx);
+    expect((out as { error?: string }).error).toContain('spawn_sources_denied');
+  });
+
+  test('rejects malformed workspace and source fields with coded errors', async () => {
+    const tool = spawnAgentTool({
+      ...deps,
+      resolveScope: () => ({
+        orgId: 'org-1',
+        agentId: 'agent-1',
+        sourceIds: ['src-a'],
+        threadId: 'thread-1',
+      }),
+    });
+    const badWorkspace = {
+      calls: [{ ...call('child'), workspace: { kind: 'folder' } }],
+    };
+    expect(((await tool.execute(badWorkspace, ctx)) as { error?: string }).error).toContain(
+      'spawn_workspace_invalid',
+    );
+    const badLevel = {
+      calls: [{ ...call('child'), sourceLevels: { 'src-a': 'write' } }],
+    };
+    expect(((await tool.execute(badLevel, ctx)) as { error?: string }).error).toContain(
+      'spawn_source_levels_invalid',
+    );
+  });
+
   test('the spawn schema has no background flag and the description has no agents_wait', () => {
     const tool = spawnAgentTool(deps);
     const schema = tool.input as {

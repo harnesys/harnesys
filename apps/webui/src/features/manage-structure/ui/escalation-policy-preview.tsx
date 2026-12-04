@@ -62,7 +62,12 @@ export function EscalationPolicyPreview({ orgId, policyId }: { orgId: string; po
                 <span className="font-medium text-xs">{escalationStepActionLabel(row.step)}</span>
                 <RowChip tone="neutral">{formatEscalationOffset(row.step.afterMinutes)}</RowChip>
               </div>
-              {row.targets.length > 0 ? (
+              {row.status === 'subject-required' ? (
+                <p className="text-muted-foreground text-xs leading-snug">
+                  Needs an issue subject{row.reason ? `: ${row.reason}` : '.'}
+                </p>
+              ) : null}
+              {row.status !== 'subject-required' && row.targets.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-2">
                   {row.targets.map((actor) => (
                     <span key={actor.id} className="flex min-w-0 items-center gap-1.5">
@@ -74,12 +79,18 @@ export function EscalationPolicyPreview({ orgId, policyId }: { orgId: string; po
                     </span>
                   ))}
                 </div>
-              ) : (
+              ) : null}
+              {row.status === 'unresolved' ? (
                 <p className="text-status-warn text-xs leading-snug">
                   No target resolves now{row.reason ? `: ${row.reason}` : '.'} Later steps still
                   run.
                 </p>
-              )}
+              ) : null}
+              {row.status === 'resolved' && row.targets.length === 0 ? (
+                <p className="text-muted-foreground text-xs leading-snug">
+                  This step changes status only; no recipient is needed.
+                </p>
+              ) : null}
             </li>
           ))}
         </ol>

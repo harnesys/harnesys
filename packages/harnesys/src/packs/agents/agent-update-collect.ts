@@ -2,6 +2,7 @@ import { parseSpawnBudget } from '../../application/graph-spawn.ts';
 import type { AgentBudget, BudgetPolicy } from '../../domain/agent-definition.ts';
 import type { AgentCatalogModel, AgentCatalogPatch } from '../../ports/agents-catalog.ts';
 import type { PermissionMap } from '../../ports/permissions.ts';
+import { canonicalToolNames } from './agent-create-input.ts';
 import { BUDGET_LIMIT_FIELDS, validateBudgetTuning } from './budget-json-schema.ts';
 
 export interface AgentsUpdateInput {
@@ -25,6 +26,7 @@ export interface AgentsUpdateInput {
   hooks?: unknown;
   config?: unknown;
   permissions?: unknown;
+  tools?: unknown;
 }
 
 const PATCH_STRING_FIELDS = ['name', 'role', 'instructions'] as const;
@@ -198,6 +200,13 @@ export function collectPatch(
   }
   if (model.ref !== undefined) {
     patch.model = model.ref;
+  }
+  if (input.tools !== undefined) {
+    const parsed = canonicalToolNames(input.tools);
+    if ('error' in parsed) {
+      return { error: `tools ${parsed.error}` };
+    }
+    patch.tools = parsed.tools;
   }
   const permissions = collectPermissions(input, patch);
   if (permissions !== null) {

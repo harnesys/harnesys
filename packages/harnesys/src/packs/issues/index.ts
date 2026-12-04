@@ -71,7 +71,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_escalate',
         description:
-          'Preview the applicable escalation policy, anchor, next step and resolved targets; fires only with confirm=true (fire=true without confirm is refused). A no-pending-step result names the reason and offers reassignment.',
+          'Preview the applicable escalation policy, anchor, next step, resolved targets and an advance option for a blocked step; fires only with confirm=true (fire=true without confirm is refused). advance=true with confirm skips unresolved earlier steps, audits them as manual-skip and fires the next resolvable step; it never skips a claimed/in-flight step. A step already claimed by the scheduled sweep returns a retryable ESCALATION_STEP_IN_FLIGHT conflict (retry/reassign). A no-pending-step result names the reason and offers reassignment.',
       },
       {
         name: 'issue_archive',
@@ -138,7 +138,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
         text:
           'When planning work for issue boards, dispatching agents through issues, or setting up board automation, load_skill("issue-ops") for the dispatch cycle and workflow recipes (available when the skill is enabled for this agent). ' +
           'Wire columns with board_rule_save so issues fire the right agent on entry; verify rules with issue_board_list. ' +
-          'Escalation is level-triggered: issue_escalate previews the policy and next step, and only fires with confirm=true; when no step is pending it names the reason and suggests reassignment instead of firing. ' +
+          'Escalation is level-triggered: issue_escalate previews the policy and next step, and only fires with confirm=true; advance=true skips a blocked step on explicit request and is audited as manual-skip but never skips a claimed/in-flight step; a scheduler-claimed step returns a retryable ESCALATION_STEP_IN_FLIGHT conflict; when no step is pending it names the reason and suggests reassignment instead of firing. ' +
           'For bulk board edits use batch inputs instead of repeated single calls: issue_move moves, issue_comment comments, issue_update updates, issue_create issues, issue_dependency links, issue_nudge issueIds, issue_attachment_add attachments, label_create labels, label_delete labelIds; batch results report per-entry failures. ' +
           "To park this run until a dispatched issue settles, call wait with signal: 'issue:<issueId>' (optional timeoutMs bounds the wait, default 30 min); the run resumes when the issue's latest execution is no longer active, otherwise it continues until timeoutMs expires.",
       },

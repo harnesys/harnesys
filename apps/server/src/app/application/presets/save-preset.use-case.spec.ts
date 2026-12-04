@@ -88,6 +88,28 @@ describe('SavePresetUseCase', () => {
     ).rejects.toThrow(/PRESET_VALIDATION|reserved for system presets/);
   });
 
+  test('round-trips the tools allowlist in the preset body', async () => {
+    const store = new FakePresetStore();
+    const useCase = new SavePresetUseCase(store);
+    const saved = await useCase.execute({
+      body: {
+        kind: 'agent',
+        id: 'local/coder',
+        name: 'Coder',
+        body: { ...agentBody, tools: ['read_file', 'shell'] },
+      },
+    });
+    if (saved.kind !== 'agent') {
+      throw new Error('expected an agent preset');
+    }
+    expect(saved.body.tools).toEqual(['read_file', 'shell']);
+    const loaded = await store.get('agent', 'local/coder');
+    if (loaded?.kind !== 'agent') {
+      throw new Error('expected a loaded agent preset');
+    }
+    expect(loaded.body.tools).toEqual(['read_file', 'shell']);
+  });
+
   test('bumps the version on every save', async () => {
     const store = new FakePresetStore();
     const useCase = new SavePresetUseCase(store);

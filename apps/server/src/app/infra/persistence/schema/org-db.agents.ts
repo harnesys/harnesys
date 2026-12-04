@@ -30,6 +30,25 @@ export interface DepartmentsTable {
   updated_at: string;
 }
 
+export interface AgentOwnerBackfillStateTable {
+  org_id: string;
+  status: string;
+  reason: string | null;
+  active_people: number;
+  owner_candidates: number;
+  updated_agents: number;
+  decided_at: string;
+}
+
+export interface TeamBootstrapRunsTable {
+  id: string;
+  org_id: string;
+  status: string;
+  detail: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
 export interface DepartmentMembersTable {
   org_id: string;
   department_id: string;

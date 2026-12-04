@@ -60,6 +60,7 @@ export function toClientAgent(record: AgentRecord): Agent {
 
 export function toClientAgentFromPublic(record: AgentPublic): Agent {
   const config = record.config ?? {};
+  const capabilities = capabilityStateOf(config);
   return {
     id: record.id,
     orgId: record.orgId,
@@ -79,8 +80,11 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     compaction: parseCompaction(config.compactionJson),
     skills: record.skills ?? [],
     mcpServers: record.mcpServers ?? [],
+    ...(record.tools !== undefined ? { tools: record.tools } : {}),
     graph: parseGraph(config.graphJson),
-    capabilities: parseCapabilities(config.capabilitiesJson),
+    capabilities: capabilities.value,
+    capabilitiesExplicit: capabilities.explicit,
+    capabilitiesDefaulted: capabilities.defaulted,
     permissions: parsePermissions(config.permissionsJson),
     sharedSourceIds: record.sharedSourceIds ?? [],
     sourceLevels: sanitizeLevels(record.sourceLevels),
@@ -143,6 +147,40 @@ function parseCapabilities(value: unknown): Record<string, PackAssignment | null
     return {};
   }
   return parsed as Record<string, PackAssignment | null>;
+}
+
+interface CapabilityState {
+  value: Record<string, PackAssignment | null>;
+  explicit: boolean;
+  defaulted: boolean;
+}
+
+function capabilityStateOf(config: Record<string, unknown>): CapabilityState {
+  const raw = rawPackValue(config);
+  const explicit = config.capabilitiesExplicit === true;
+  const value = parseCapabilities(raw);
+  const defaulted = !explicit && defaultsToLegacyPacks(raw);
+  return { value, explicit, defaulted };
+}
+
+function rawPackValue(config: Record<string, unknown>): unknown {
+  for (const key of ['capabilitiesJson', 'packs', 'capabilities']) {
+    const value = config[key];
+    if (value !== undefined && value !== null) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+function defaultsToLegacyPacks(raw: unknown): boolean {
+  if (raw === undefined) {
+    return true;
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return false;
+  }
+  return Object.values(raw).every((value) => value === null || value === false);
 }
 
 function parsePermissions(value: unknown): PermissionMap | null {

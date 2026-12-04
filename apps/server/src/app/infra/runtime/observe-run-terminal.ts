@@ -1,13 +1,9 @@
 import type { Logger, SessionEvent } from 'harnesys';
-import {
-  budgetDeathOf,
-  releaseIssueExecution,
-} from '../../application/issues/release-issue-execution.ts';
+import { issueRunOutcomeOf } from '../../application/issues/issue-run-outcome.ts';
+import { releaseIssueExecution } from '../../application/issues/release-issue-execution.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
-
-const TERMINAL_EVENT_TYPES = new Set(['run.completed', 'run.failed', 'run.cancelled', 'done']);
 
 export interface ObserveRunTerminalDeps {
   orgId: string;
@@ -25,12 +21,13 @@ export async function observeRunTerminal(
   if (!deps.issueExecutions && !deps.worktrees) {
     return;
   }
-  if (!events.some((event) => TERMINAL_EVENT_TYPES.has(event.type))) {
+  const outcome = issueRunOutcomeOf(events);
+  if (outcome === null) {
     return;
   }
   const at = new Date().toISOString();
   try {
-    await releaseIssueExecution(deps, runId, at, budgetDeathOf(events));
+    await releaseIssueExecution(deps, runId, at, outcome);
   } catch (error) {
     deps.logger?.warn('terminal release of issue execution failed', {
       orgId: deps.orgId,

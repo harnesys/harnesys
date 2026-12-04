@@ -53,6 +53,7 @@ export class IssueRunControlService extends IssueRunControlPort {
       },
       active.runId,
       at,
+      { kind: 'cancelled' },
     );
     return true;
   }

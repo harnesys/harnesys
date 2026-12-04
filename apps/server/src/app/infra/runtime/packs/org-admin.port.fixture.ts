@@ -27,6 +27,7 @@ interface UseCaseFakes {
   people: Record<string, { execute: (input: unknown) => Promise<unknown> }>;
   boards: Record<string, { execute: (input: unknown) => Promise<unknown> }>;
   escalations: Record<string, { execute: (input: unknown) => Promise<unknown> }>;
+  teams: Record<string, { execute: (input: unknown) => Promise<unknown> }>;
 }
 
 function unexpected(method: string): (input: unknown) => Promise<never> {
@@ -41,8 +42,9 @@ export function useCases(overrides: Partial<Record<string, unknown>> = {}): OrgA
     people: {},
     boards: {},
     escalations: {},
+    teams: {},
   };
-  for (const group of ['departments', 'people', 'boards', 'escalations'] as const) {
+  for (const group of ['departments', 'people', 'boards', 'escalations', 'teams'] as const) {
     for (const method of [
       'create',
       'update',
@@ -55,6 +57,7 @@ export function useCases(overrides: Partial<Record<string, unknown>> = {}): OrgA
       'remove',
       'preview',
       'events',
+      'bootstrap',
     ]) {
       fake[group][method] = { execute: unexpected(`${group}.${method}`) };
     }

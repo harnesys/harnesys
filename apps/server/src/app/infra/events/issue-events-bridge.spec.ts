@@ -225,6 +225,9 @@ describe('IssueEventsBridge', () => {
       issueId: 'i1',
       runId: 'r1',
       agentId: 'a1',
+      outcome: 'completed',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      settledAt: '2026-01-01T00:01:00.000Z',
     });
     const plain = bus.last();
     expect(plain.name).toBe('platform:issues:execution-settled');
@@ -233,6 +236,11 @@ describe('IssueEventsBridge', () => {
       issueId: 'i1',
       runId: 'r1',
       agentId: 'a1',
+      outcome: 'completed',
+      message: null,
+      code: null,
+      startedAt: '2026-01-01T00:00:00.000Z',
+      settledAt: '2026-01-01T00:01:00.000Z',
       budgetExhaustion: null,
     });
     assertMatchesCatalog('platform:issues:execution-settled', plain.payload);
@@ -241,11 +249,19 @@ describe('IssueEventsBridge', () => {
       issueId: 'i1',
       runId: 'r2',
       agentId: 'a1',
+      outcome: 'budget-exhausted',
+      message: 'daily budget reached',
+      code: 'budget_exceeded',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      settledAt: '2026-01-01T00:01:00.000Z',
       budgetExhaustion: { message: 'daily budget reached' },
     });
     const withBudget = bus.last();
-    expect((withBudget.payload as { budgetExhaustion: unknown }).budgetExhaustion).toEqual({
+    expect(withBudget.payload).toMatchObject({
+      outcome: 'budget-exhausted',
       message: 'daily budget reached',
+      code: 'budget_exceeded',
+      budgetExhaustion: { message: 'daily budget reached' },
     });
     assertMatchesCatalog('platform:issues:execution-settled', withBudget.payload);
   });

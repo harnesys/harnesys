@@ -4,18 +4,25 @@ import type {
   AgentCapabilityRegistryEntry,
   AgentHook,
   ExplainEntry,
-  PackCatalogEntry,
 } from '@harnesys/contracts';
 import type { ExplainStatus, HookGateStatus, PermissionMap } from 'harnesys';
 import { hookGateStatus } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
+import { agentPackDeclarations, toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { PackRegistryPort } from '../../domain/capabilities/pack-registry.port.ts';
 import type { LoadedOrgPlugin } from '../../domain/plugin/plugin-runtime.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
+import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { requireAgent } from '../agents/agent.helpers.ts';
 import { pluginHookBindings } from '../plugins/plugin-grant-gate.ts';
+import { pushHostToolEntries } from './host-tool-catalog.ts';
 import { listOrgPackCatalog } from './org-pack-catalog.ts';
+import {
+  pushPackEntries,
+  pushPackIssues,
+  pushUnregisteredPack,
+} from './pack-capability-entries.ts';
 
 export interface ListAgentCapabilitiesRequest {
   orgId: string;
@@ -28,19 +35,37 @@ export class ListAgentCapabilitiesUseCase {
     private readonly agents: AgentRegistryPort,
     private readonly packs: PackRegistryPort,
     private readonly pluginRuntime: PluginRuntimePort,
+    private readonly executor: LocalExecutorPort,
   ) {}
 
   async execute(request: ListAgentCapabilitiesRequest): Promise<AgentCapabilitiesView> {
     const agent = await requireAgent(this.agents, request.orgId, request.agentId);
-    const packs = packMapOf(agent.config);
+    const declarations = agentPackDeclarations(agent.config);
+    const requested = toolsFromConfig(agent.config);
+    const packed = new Set(this.packs.registrations().map((entry) => entry.pack.name));
     const explain: ExplainEntry[] = [];
     const registry: AgentCapabilityRegistryEntry[] = [];
+    const packIssues = pushPackIssues(explain, declarations);
 
     for (const pack of listOrgPackCatalog(this.packs)) {
-      pushPackEntries(explain, registry, pack, packs);
+      pushPackEntries({ explain, registry, pack, declarations, requested, packIssues });
+    }
+    for (const [name, declaration] of Object.entries(declarations.declarations)) {
+      if (!packed.has(name)) {
+        pushUnregisteredPack(explain, name, declaration, packIssues.get(name));
+      }
     }
 
     const bundle = await this.pluginRuntime.bundle(request.orgId);
+    const mcpServers = agent.mcpServers ?? [];
+    const liveServers =
+      mcpServers.length === 0 ? [] : await this.executor.listMcpServers(request.orgId);
+    pushHostToolEntries(explain, registry, {
+      requested,
+      attachedServers: mcpServers,
+      liveServers,
+      mcpJson: bundle.mcpJson,
+    });
     for (const entry of bundle.entries) {
       pushPluginEntries(explain, agent.enabledPlugins ?? {}, entry);
     }
@@ -70,7 +95,27 @@ export class ListAgentCapabilitiesUseCase {
         parentId: row.parentId,
       }));
 
-    return { explain, registry, subagents };
+    const granted = registry.map((entry) => entry.name);
+    const grantedSet = new Set(granted);
+    const runtimeUnavailable = new Set(
+      explain
+        .filter((entry) => entry.kind === 'tool' && entry.status === 'runtime-unavailable')
+        .map((entry) => entry.item),
+    );
+    const requestedTools = requested ?? [];
+    return {
+      explain,
+      registry,
+      subagents,
+      ...(declarations.issues.length > 0 ? { issues: declarations.issues } : {}),
+      tools: {
+        requested: requestedTools,
+        granted,
+        missing: requestedTools.filter(
+          (name) => !grantedSet.has(name) && !runtimeUnavailable.has(name),
+        ),
+      },
+    };
   }
 }
 
@@ -132,80 +177,6 @@ function pushPluginEntries(
       reason,
     });
   }
-}
-
-function pushPackEntries(
-  explain: ExplainEntry[],
-  registry: AgentCapabilityRegistryEntry[],
-  pack: PackCatalogEntry,
-  packs: Record<string, unknown>,
-): void {
-  const granted = pack.name === 'core' || isGranted(packs[pack.name]);
-  const source = `pack:${pack.name}`;
-  const override = overrideOf(packs[pack.name]);
-  for (const tool of pack.tools) {
-    if (!granted) {
-      explain.push({
-        item: tool.name,
-        kind: 'tool',
-        source,
-        status: 'denied-by-universe',
-        reason: 'pack not granted',
-      });
-      continue;
-    }
-    const disabled = override.disabledTools?.includes(tool.name) ?? false;
-    explain.push({
-      item: tool.name,
-      kind: 'tool',
-      source,
-      status: disabled ? 'disabled' : 'granted',
-      reason: disabled ? 'disabled in pack override' : 'agent pack grant',
-    });
-    registry.push({
-      name: tool.name,
-      exposure: override.exposure?.[tool.name] ?? 'direct',
-      source,
-    });
-  }
-}
-
-function packMapOf(config: Record<string, unknown>): Record<string, unknown> {
-  const raw = config.capabilitiesJson ?? config.packs;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return {};
-  }
-  return raw as Record<string, unknown>;
-}
-
-function isGranted(value: unknown): boolean {
-  return value !== undefined && value !== null && value !== false;
-}
-
-function overrideOf(value: unknown): {
-  disabledTools?: string[];
-  exposure?: Record<string, 'direct' | 'deferred'>;
-} {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {};
-  }
-  const obj = value as Record<string, unknown>;
-  const disabledTools = Array.isArray(obj.disabledTools)
-    ? obj.disabledTools.filter((item): item is string => typeof item === 'string')
-    : undefined;
-  const exposureRaw = obj.exposure;
-  const exposure: Record<string, 'direct' | 'deferred'> = {};
-  if (exposureRaw && typeof exposureRaw === 'object' && !Array.isArray(exposureRaw)) {
-    for (const [key, entry] of Object.entries(exposureRaw)) {
-      if (entry === 'direct' || entry === 'deferred') {
-        exposure[key] = entry;
-      }
-    }
-  }
-  return {
-    ...(disabledTools !== undefined ? { disabledTools } : {}),
-    ...(Object.keys(exposure).length > 0 ? { exposure } : {}),
-  };
 }
 
 function permissionsOf(config: Record<string, unknown>): PermissionMap | undefined {

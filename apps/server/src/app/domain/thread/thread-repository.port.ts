@@ -38,4 +38,9 @@ export abstract class ThreadRepositoryPort {
   ): Promise<ThreadRecord | undefined>;
   abstract threadIdsWithRuns(orgId: string): Promise<Set<string>>;
   abstract threadHasRuns(orgId: string, threadId: string): Promise<boolean>;
+  abstract lockForDeletion(
+    orgId: string,
+    agentId: string,
+    threadIds: readonly string[],
+  ): Promise<void>;
 }

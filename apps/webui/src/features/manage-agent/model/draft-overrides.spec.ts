@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { AgentCapabilitiesView, PackOverride } from '@harnesys/studio-shared';
 import type { ExplainEntry } from 'harnesys';
-import { sourceToolRows } from './draft-overrides';
+import {
+  isSourceGranted,
+  packConfigIssue,
+  packGrantsForDraft,
+  setSourceGrant,
+  sourceToolRows,
+} from './draft-overrides';
 
 const SOURCE = 'pack:agents';
 
@@ -72,5 +78,87 @@ describe('sourceToolRows ownership', () => {
   test('foreign disabled reason is still draft-driven in the owning pane', () => {
     const out = row([entry({ status: 'disabled', reason: 'disabled in pack override' })], {}, true);
     expect(out.disabled).toBe(false);
+  });
+
+  test('allowlist-disabled rows stay frozen in the owning pane', () => {
+    const out = row(
+      [entry({ status: 'disabled', reason: 'not in agent tools allowlist' })],
+      {},
+      true,
+    );
+    expect(out.disabled).toBe(true);
+  });
+
+  test('misconfigured rows stay locked in the owning pane', () => {
+    const out = row(
+      [entry({ status: 'misconfigured', reason: 'invalid pack configuration: bad spec' })],
+      {},
+      true,
+    );
+    expect(out.disabled).toBe(true);
+    expect(out.status).toBe('misconfigured');
+    expect(out.reason).toContain('invalid pack configuration');
+  });
+});
+
+describe('pack config issues', () => {
+  test('per-pack and global issues expose their reasons', () => {
+    const viewWithIssues: AgentCapabilitiesView = {
+      explain: [
+        entry({
+          kind: 'pack',
+          item: 'files',
+          source: 'pack:files',
+          status: 'misconfigured',
+          reason: 'invalid pack configuration: spec must be an object',
+        }),
+      ],
+      registry: [],
+      subagents: [],
+      issues: [
+        { pack: 'files', reason: 'spec must be an object' },
+        { pack: null, reason: 'packs must be an object' },
+      ],
+    };
+    expect(packConfigIssue(viewWithIssues, 'files')).toBe('spec must be an object');
+    expect(packConfigIssue(viewWithIssues, 'shell')).toBeUndefined();
+  });
+});
+
+describe('pack grants for drafts', () => {
+  test('legacy implicit defaults materialize core, files and shell', () => {
+    const grants = packGrantsForDraft({ capabilities: {}, defaulted: true });
+    expect(grants).toEqual({ core: {}, files: {}, shell: {} });
+    expect(isSourceGranted(grants.core)).toBe(true);
+    expect(isSourceGranted(grants.files)).toBe(true);
+    expect(isSourceGranted(grants.shell)).toBe(true);
+  });
+
+  test('toggling one legacy default off keeps the other implicit defaults', () => {
+    const grants = setSourceGrant(
+      packGrantsForDraft({ capabilities: {}, defaulted: true }),
+      'files',
+      false,
+    );
+    expect(isSourceGranted(grants.core)).toBe(true);
+    expect(isSourceGranted(grants.files)).toBe(false);
+    expect(isSourceGranted(grants.shell)).toBe(true);
+  });
+
+  test('a legacy all-off map materializes full defaults before the first toggle', () => {
+    const grants = packGrantsForDraft({ capabilities: { files: null }, defaulted: true });
+    expect(isSourceGranted(grants.core)).toBe(true);
+    expect(isSourceGranted(grants.files)).toBe(true);
+    expect(isSourceGranted(grants.shell)).toBe(true);
+    const toggled = setSourceGrant(grants, 'files', true);
+    expect(isSourceGranted(toggled.core)).toBe(true);
+    expect(isSourceGranted(toggled.files)).toBe(true);
+    expect(isSourceGranted(toggled.shell)).toBe(true);
+  });
+
+  test('an explicit empty map stays empty, including core', () => {
+    const grants = packGrantsForDraft({ capabilities: {}, defaulted: false });
+    expect(grants).toEqual({});
+    expect(isSourceGranted(grants.core)).toBe(false);
   });
 });

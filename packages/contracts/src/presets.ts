@@ -31,6 +31,7 @@ export const AgentPresetBodySchema = z.object({
   instructions: z.string().trim().min(1),
   color: EntityColorSchema.optional(),
   skills: z.array(z.string()).optional(),
+  tools: z.array(z.string().trim().min(1)).optional(),
   mcpServers: z.array(z.string()).optional(),
   budget: AgentPresetBudgetSchema.optional(),
   capabilities: z.record(z.string(), z.record(z.string(), z.unknown()).nullable()).optional(),

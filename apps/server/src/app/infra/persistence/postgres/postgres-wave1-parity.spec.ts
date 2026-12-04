@@ -24,6 +24,10 @@ import {
   CREATE_ISSUE_COMMENTS_SQL,
   CREATE_ISSUES_SQL,
 } from '../../org-sqlite/org-sql-issues.ts';
+import {
+  CREATE_AGENT_OWNER_BACKFILL_STATE_SQL,
+  CREATE_TEAM_BOOTSTRAP_RUNS_SQL,
+} from '../../org-sqlite/org-sql-owners.ts';
 import { CREATE_THREAD_MESSAGE_QUEUE_SQL } from '../../org-sqlite/org-sql-thread-message-queue.ts';
 import { ORG_SCHEMA_MIGRATIONS } from './postgres-migrations.ts';
 
@@ -37,6 +41,7 @@ const WAVE1_VERSIONS = [
   '0048_threads',
   '0049_escalation_seed_state',
   '0050_queue_mentions',
+  '0051_agent_ownership',
 ] as const;
 
 const SQLITE_DDL = [
@@ -59,6 +64,8 @@ const SQLITE_DDL = [
   CREATE_NOTIFICATIONS_SQL,
   CREATE_THREADS_SQL,
   CREATE_THREAD_MESSAGE_QUEUE_SQL,
+  CREATE_AGENT_OWNER_BACKFILL_STATE_SQL,
+  CREATE_TEAM_BOOTSTRAP_RUNS_SQL,
 ].join('\n');
 
 const POSTGRES_DDL = ORG_SCHEMA_MIGRATIONS.flatMap((migration) => migration.statements).join('\n');
@@ -134,6 +141,16 @@ const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
     'finished_at',
   ],
   escalation_seed_state: ['org_id', 'seeded_at'],
+  agent_owner_backfill_state: [
+    'org_id',
+    'status',
+    'reason',
+    'active_people',
+    'owner_candidates',
+    'updated_agents',
+    'decided_at',
+  ],
+  team_bootstrap_runs: ['id', 'org_id', 'status', 'detail', 'created_at', 'finished_at'],
   thread_members: ['org_id', 'thread_id', 'actor_id', 'role', 'joined_at'],
   thread_read_states: ['org_id', 'thread_id', 'actor_id', 'last_seen_at', 'muted_at'],
 };
@@ -236,7 +253,7 @@ const SQLITE_TABLES = tableColumns(SQLITE_DDL);
 const POSTGRES_TABLES = tableColumns(POSTGRES_DDL);
 
 describe('Wave 1 SQLite/Postgres schema parity', () => {
-  test('SQLite and Postgres declare the same 0042-0050 version namespace', () => {
+  test('SQLite and Postgres declare the same 0042-0051 version namespace', () => {
     expect([...ORG_SQLITE_MIGRATION_VERSIONS]).toEqual([...WAVE1_VERSIONS]);
 
     const postgresVersions = ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version);

@@ -1,3 +1,4 @@
+import type { IssueNudgeResponse } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   AssigneeKind,
@@ -35,43 +36,11 @@ interface IssueMoveEntry {
 }
 interface IssueMoveToolInput extends Partial<IssueMoveEntry> {
   moves?: IssueMoveEntry[];
-}
-interface IssueGetInput {
-  issueId: string;
-}
-interface IssueNudgeToolInput {
-  issueId?: string;
-  issueIds?: string[];
-}
-interface IssueRedispatchToolInput {
-  issueId: string;
-  agentId?: string;
-}
-interface IssueListToolInput {
-  boardId?: string;
-  statusKey?: string;
-  assigneeActorId?: string;
-  assigneeKind?: AssigneeKind;
-  assigneeAgentId?: string;
-  labelId?: string;
-  priority?: number;
-  type?: IssueType;
-  includeArchived?: boolean;
-  limit?: number;
-}
-interface IssueArchiveToolInput {
-  issueId?: string;
-  issueIds?: string[];
-  archived?: boolean;
+  preview?: boolean;
 }
 interface IssueCommentEntry {
   issueId: string;
   body: string;
-}
-interface IssueCommentToolInput {
-  issueId?: string;
-  body?: string;
-  comments?: IssueCommentEntry[];
 }
 function suppressedMoves(items: IssueTransitionResult[]) {
   return items.flatMap((moved) =>
@@ -79,6 +48,20 @@ function suppressedMoves(items: IssueTransitionResult[]) {
       ? []
       : [{ issueId: moved.id, fireSuppressed: moved.fireSuppressed }],
   );
+}
+function nudgeBatchSummary(
+  results: IssueNudgeResponse[],
+  errors: Array<{ issueId: string; error: string }>,
+) {
+  return {
+    fired: results.filter((result) => result.outcome === 'fired').length,
+    deferred: results.filter(
+      (result) => result.outcome === 'thread-busy' || result.outcome === 'waiting',
+    ).length,
+    failed: errors.length + results.filter((result) => result.outcome === 'failed').length,
+    results,
+    errors,
+  };
 }
 const issueMoveProperties = {
   issueId: { type: 'string' },
@@ -98,23 +81,39 @@ const issueCommentProperties = {
   body: { type: 'string' },
 };
 export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[] {
+  const moveInput = (
+    entry: Pick<IssueMoveEntry, 'to' | 'assigneeActorId' | 'assigneeAgentId'>,
+  ) => ({
+    to: entry.to,
+    ...(entry.assigneeActorId !== undefined ? { assigneeActorId: entry.assigneeActorId } : {}),
+    ...(entry.assigneeAgentId !== undefined ? { assigneeAgentId: entry.assigneeAgentId } : {}),
+  });
   const moveEntry = (scope: CapabilityScope, entry: IssueMoveEntry) =>
-    deps.issues.move(scope, entry.issueId, {
-      to: entry.to,
-      ...(entry.assigneeActorId !== undefined ? { assigneeActorId: entry.assigneeActorId } : {}),
-      ...(entry.assigneeAgentId !== undefined ? { assigneeAgentId: entry.assigneeAgentId } : {}),
-      comment: entry.comment,
-    });
+    deps.issues.move(scope, entry.issueId, { ...moveInput(entry), comment: entry.comment });
+  const previewEntry = (scope: CapabilityScope, input: IssueMoveToolInput) => {
+    if (input.moves !== undefined) {
+      throw new Error('preview supports one issueId/to, not moves');
+    }
+    if (input.issueId === undefined || input.to === undefined) {
+      throw new Error('preview requires issueId and to');
+    }
+    return deps.issues.previewMove(scope, input.issueId, moveInput({ ...input, to: input.to }));
+  };
   return [
     ...createIssueAssignTools(deps),
     ...createIssueEscalationTools(deps),
     tool('issue_move', {
       group: 'issues',
-      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assigneeActorId override per entry (canonical; people and agents) or the deprecated assigneeAgentId agent alias; an agent fires in a started column, a person never starts a run, omit to keep the current assignee. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. The result carries ruleTrace: ruleId is the rule that assigned this move (null when an explicit assignee decided it), matchedRuleIds lists every rule whose trigger and conditions matched, and skippedRules explains suppressed rules — disabled, dead-ref (the rule points at a missing label, agent or status), assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied), unresolved-target, departed-target, or unsupported-target (the rule target cannot take the assignment or notification). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed, moves }: moves carries each successful entry's full result including its ruleTrace and fireSuppressed, suppressed lists entries that fired no agent. ${BATCH_CALL_HINT}`,
+      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assigneeActorId override per entry (canonical; people and agents) or the deprecated assigneeAgentId agent alias; an agent fires in a started column, a person never starts a run, omit to keep the current assignee. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. The result carries ruleTrace: ruleId is the rule that assigned this move (null when an explicit assignee decided it), matchedRuleIds lists every rule whose trigger and conditions matched, and skippedRules explains suppressed rules — disabled, dead-ref (the rule points at a missing label, agent or status), assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied), unresolved-target, departed-target, or unsupported-target (the rule target cannot take the assignment or notification). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed, moves }: moves carries each successful entry's full result including its ruleTrace and fireSuppressed, suppressed lists entries that fired no agent. Set preview (single issueId/to only) to run the same status/rule/guard/worktree preflight without writing anything: the result is the board rule preview with targetStatusKey, finalStatusKey, resolved assignee/labels/notifications and dispatch (fire, waiting, blocked or none); no move and no comment are written. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
           ...issueMoveProperties,
+          preview: {
+            type: 'boolean',
+            description:
+              'Preview only: requires a single issueId and to, rejects moves; returns the rule/worktree/dispatch preview without moving or commenting',
+          },
           moves: {
             type: 'array',
             items: {
@@ -129,6 +128,9 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
         runGuard(async () => {
           const scope = deps.resolveScope();
           const input = raw as IssueMoveToolInput;
+          if (input.preview === true) {
+            return await previewEntry(scope, input);
+          }
           if (input.moves !== undefined) {
             if (input.issueId !== undefined || input.to !== undefined) {
               throw new Error('Provide either issueId/to or moves, not both');
@@ -155,7 +157,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     }),
     tool('issue_nudge', {
       group: 'issues',
-      description: `Re-fire the assigned agent on issues in a started status (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Refuses a card blocked by a rule guard — satisfy the guard or use issue_redispatch to force a run. Resets the last-fired guard. A batch applies one by one and reports { nudged, failed }. ${BATCH_CALL_HINT}`,
+      description: `Re-fire the assigned agent on issues in a started status (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Returns { issue, outcome, retryAt, message }: fired means a fresh run started; thread-busy means the issue thread already runs a turn and retries automatically at retryAt (do not nudge again); waiting means an execution is already active, so nothing new was assigned or dispatched; failed means nothing started — read message. A guard-blocked card returns failed with the guard reason; use issue_redispatch only to force through a retryable block. A batch applies one by one and reports { fired, deferred, failed, results, errors }: thread-busy and waiting count as deferred and never as fired; errors lists calls that threw. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -166,7 +168,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
       execute: async (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          const input = raw as IssueNudgeToolInput;
+          const input = raw as { issueId?: string; issueIds?: string[] };
           if (input.issueIds !== undefined) {
             if (input.issueId !== undefined) {
               throw new Error('Provide either issueId or issueIds, not both');
@@ -177,7 +179,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
               (issueId) => deps.issues.nudge(scope, issueId),
               (issueId, error) => ({ issueId, error }),
             );
-            return { nudged: outcome.done, failed: outcome.failed };
+            return nudgeBatchSummary(outcome.items, outcome.failed);
           }
           if (input.issueId === undefined) {
             throw new Error('Provide issueId or an issueIds array');
@@ -200,7 +202,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
       execute: async (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          const input = raw as IssueRedispatchToolInput;
+          const input = raw as { issueId: string; agentId?: string };
           return await deps.issues.redispatch(scope, input.issueId, input.agentId);
         }),
     }),
@@ -221,7 +223,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
       execute: async (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          const input = raw as IssueArchiveToolInput;
+          const input = raw as { issueId?: string; issueIds?: string[]; archived?: boolean };
           const archived = input.archived ?? true;
           if (input.issueIds !== undefined) {
             if (input.issueId !== undefined) {
@@ -253,7 +255,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
       execute: async (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          return await deps.issues.get(scope, (raw as IssueGetInput).issueId);
+          return await deps.issues.get(scope, (raw as { issueId: string }).issueId);
         }),
     }),
     tool('issue_list', {
@@ -284,20 +286,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
       execute: async (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          const input = raw as IssueListToolInput;
-          const filter: IssueListFilter = {
-            boardId: input.boardId,
-            statusKey: input.statusKey,
-            assigneeActorId: input.assigneeActorId,
-            assigneeKind: input.assigneeKind,
-            assigneeAgentId: input.assigneeAgentId,
-            labelId: input.labelId,
-            priority: input.priority,
-            type: input.type,
-            includeArchived: input.includeArchived,
-            limit: input.limit,
-          };
-          return { items: await deps.issues.list(scope, filter) };
+          return { items: await deps.issues.list(scope, raw as IssueListFilter) };
         }),
     }),
     tool('issue_comment', {
@@ -320,7 +309,11 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
       execute: async (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          const input = raw as IssueCommentToolInput;
+          const input = raw as {
+            issueId?: string;
+            body?: string;
+            comments?: IssueCommentEntry[];
+          };
           if (input.comments !== undefined) {
             if (input.issueId !== undefined || input.body !== undefined) {
               throw new Error('Provide either issueId/body or comments, not both');

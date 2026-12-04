@@ -37,6 +37,7 @@ const preview: EscalationIssuePreview = {
   targets: [],
   reason: null,
   options: [],
+  advance: null,
 };
 
 interface Captured {
@@ -100,6 +101,7 @@ function fakeIssues(captured: Captured, noPending = false): IssueTrackerPort {
           claimedAt: '2026-12-03T00:00:00.000Z',
           finishedAt: '2026-12-03T00:00:01.000Z',
         },
+        skipped: [],
       };
     },
   } as never;
@@ -172,6 +174,28 @@ describe('issue_escalate tool', () => {
     expect(captured.fires).toHaveLength(1);
     expect(captured.fires[0]?.input).toEqual({ confirm: true });
     expect(result.fired).toBe(true);
+  });
+
+  test('advance is opt-in, requires confirm and reaches fireEscalation', async () => {
+    const captured: Captured = { previews: [], fires: [] };
+    const refused = (await build(captured).execute(
+      { issueId: 'issue-1', fire: true, advance: true },
+      {} as never,
+    )) as { error: string };
+    expect(refused.error).toContain('confirm=true');
+    expect(captured.fires).toHaveLength(0);
+    const result = (await build(captured).execute(
+      { issueId: 'issue-1', confirm: true, advance: true },
+      {} as never,
+    )) as { fired: boolean; skipped: unknown[] };
+    expect(captured.fires).toEqual([
+      {
+        issueId: 'issue-1',
+        input: { confirm: true, advance: true },
+      },
+    ]);
+    expect(result.fired).toBe(true);
+    expect(result.skipped).toEqual([]);
   });
 
   test('a no-pending-step result carries the reason and reassignment option', async () => {

@@ -23,3 +23,9 @@ export class EscalationTargetUnresolved extends DomainException {
     super('ESCALATION_TARGET_UNRESOLVED', message, details, 422);
   }
 }
+
+export class EscalationStepInFlight extends DomainException {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super('ESCALATION_STEP_IN_FLIGHT', message, details, 409);
+  }
+}

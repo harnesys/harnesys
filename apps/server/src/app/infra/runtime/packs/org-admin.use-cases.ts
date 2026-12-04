@@ -16,6 +16,7 @@ import { ListMembersUseCase } from '../../../application/identity/list-members.u
 import { RemoveMembershipUseCase } from '../../../application/identity/remove-membership.use-case.ts';
 import { UpdateMembershipUseCase } from '../../../application/identity/update-membership.use-case.ts';
 import { UpdateIssueBoardUseCase } from '../../../application/issues/update-issue-board.use-case.ts';
+import { BootstrapOrgTeamUseCase } from '../../../application/teams/bootstrap-org-team.use-case.ts';
 
 @Injectable()
 export class OrgAdminUseCases {
@@ -37,6 +38,7 @@ export class OrgAdminUseCases {
     private readonly listEscalationPolicies: ListEscalationPoliciesUseCase,
     private readonly previewEscalationPolicy: PreviewEscalationPolicyUseCase,
     private readonly listEscalationEvents: ListEscalationEventsUseCase,
+    private readonly bootstrapOrgTeam: BootstrapOrgTeamUseCase,
   ) {}
 
   get departments() {
@@ -72,5 +74,9 @@ export class OrgAdminUseCases {
       preview: this.previewEscalationPolicy,
       events: this.listEscalationEvents,
     };
+  }
+
+  get teams() {
+    return { bootstrap: this.bootstrapOrgTeam };
   }
 }

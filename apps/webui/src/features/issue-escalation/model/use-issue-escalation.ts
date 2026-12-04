@@ -22,7 +22,8 @@ export function useIssueEscalationEvents(orgId: string, issueId: string) {
 export function useEscalateIssue(orgId: string, issueId: string, onEscalated?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => escalateIssue(orgId, issueId),
+    mutationFn: (options?: { advance?: boolean }) =>
+      escalateIssue(orgId, issueId, undefined, options?.advance === true),
     onSuccess: (response) => {
       void queryClient.invalidateQueries({
         queryKey: escalationEventsQueryKey(orgId, 'issue', issueId),
@@ -30,10 +31,14 @@ export function useEscalateIssue(orgId: string, issueId: string, onEscalated?: (
       void queryClient.invalidateQueries({
         queryKey: issueEscalationPreviewQueryKey(orgId, issueId),
       });
+      const skipped = response.skipped
+        .map((event) => event.stepPosition + 1)
+        .map((position) => `step ${position}`)
+        .join(', ');
       toast.add({
         title: 'Escalation fired',
         description: response.preview.policy
-          ? `${response.preview.policy.name} · step ${(response.event?.stepPosition ?? 0) + 1}`
+          ? `${response.preview.policy.name} · step ${(response.event?.stepPosition ?? 0) + 1}${skipped.length > 0 ? ` · skipped ${skipped}` : ''}`
           : 'The next escalation step fired.',
         type: 'success',
       });

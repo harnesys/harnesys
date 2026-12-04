@@ -2,10 +2,14 @@ import type { SkillDocument } from '../../domain/skill.ts';
 import type { SkillRegistry } from '../../ports/skills.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import type { CapabilityBoundaries } from '../tool-availability.ts';
+import { unavailableSkill } from '../tool-availability.ts';
 
 export interface LoadSkillToolOptions {
   /** Full installed registry, used to explain a skill that exists but is not enabled for the agent. */
   installed?: SkillRegistry;
+  /** Why a skill that is not in this run's registry is missing. */
+  boundaries?: CapabilityBoundaries;
 }
 
 export function createLoadSkillTool(
@@ -39,6 +43,10 @@ export function createLoadSkillTool(
             code: 'SKILL_NOT_ENABLED',
             message: `skill "${name}" is installed but not enabled for this agent; add it to the agent skills list`,
           };
+        }
+        const unavailable = unavailableSkill(name, options?.boundaries);
+        if (unavailable !== null) {
+          return { error: true, code: unavailable.code, message: unavailable.message };
         }
         return {
           error: true,

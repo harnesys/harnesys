@@ -7,6 +7,7 @@ export interface DirectoryActorRef {
   displayName: string;
   handle: string | null;
   status: ActorStatus;
+  agentId: string | null;
 }
 
 export interface DirectoryUnitMembership {
@@ -19,6 +20,7 @@ export interface DirectoryUnitMembership {
 export interface DirectoryActorRow extends DirectoryActorRef {
   units: DirectoryUnitMembership[];
   owner: DirectoryActorRef | null;
+  ownerActorId: string | null;
   openAssignments: number | null;
 }
 
@@ -38,10 +40,49 @@ export interface DirectoryListQuery {
   includeDelegates?: boolean;
 }
 
+export interface DirectoryOwnerHealth {
+  activePeople: number;
+  agentsWithoutOwner: number;
+  agentsWithUnresolvedOwner: number;
+}
+
 export interface DirectoryListing {
   actors: DirectoryActorRow[];
   units: DirectoryUnitRow[];
+  ownerHealth: DirectoryOwnerHealth;
+  warnings: string[];
   truncated: boolean;
+}
+
+export interface DirectoryChartActor {
+  id: string;
+  kind: ActorKind;
+  displayName: string;
+  status: ActorStatus;
+  agentId: string | null;
+}
+
+export interface DirectoryChartNode {
+  id: string;
+  name: string;
+  kind: DepartmentKind;
+  parentId: string | null;
+  lead: DirectoryChartActor | null;
+  memberCount: number;
+  agentCount: number;
+  agentsWithoutOwner: number;
+  children: DirectoryChartNode[];
+}
+
+export interface DirectoryChart {
+  roots: DirectoryChartNode[];
+  totalUnits: number;
+  truncated: boolean;
+}
+
+export interface DirectoryChartQuery {
+  departmentId?: string;
+  includeDelegates?: boolean;
 }
 
 export interface DirectoryUnitMember {
@@ -88,4 +129,5 @@ export interface DirectoryPort {
   list(scope: CapabilityScope, query: DirectoryListQuery): Promise<DirectoryListing>;
   getUnit(scope: CapabilityScope, departmentId: string): Promise<DirectoryUnitDetail>;
   teamCard(orgId: string, agentId: string): Promise<DirectoryTeamCard | null>;
+  chart(scope: CapabilityScope, query: DirectoryChartQuery): Promise<DirectoryChart>;
 }

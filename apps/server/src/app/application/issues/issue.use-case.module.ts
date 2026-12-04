@@ -1,6 +1,7 @@
 import { Module } from '@harnesys/brix';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { ActorUseCaseModule } from '../actors/actor.use-case.module.ts';
+import { NotificationsUseCaseModule } from '../notifications/notifications-use-case.module.ts';
 import { SourceUseCaseModule } from '../source/source.use-case.module.ts';
 import { ThreadUseCaseModule } from '../threads/thread.use-case.module.ts';
 import { AddBoardStatusUseCase } from './add-board-status.use-case.ts';
@@ -8,7 +9,6 @@ import { AddIssueCommentUseCase } from './add-issue-comment.use-case.ts';
 import { AddIssueDependencyUseCase } from './add-issue-dependency.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from './add-issue-source-attachment.use-case.ts';
 import { AssignIssueUseCase } from './assign-issue.use-case.ts';
-import { BudgetDeathNoticeUseCase } from './budget-death-notice.use-case.ts';
 import { CreateIssueUseCase } from './create-issue.use-case.ts';
 import { CreateIssueBoardUseCase } from './create-issue-board.use-case.ts';
 import { CreateIssueLabelUseCase } from './create-issue-label.use-case.ts';
@@ -23,7 +23,9 @@ import { GetIssueUseCase } from './get-issue.use-case.ts';
 import { GetIssueAttachmentUseCase } from './get-issue-attachment.use-case.ts';
 import { GetIssueBoardUseCase } from './get-issue-board.use-case.ts';
 import { IssueAssignmentUseCaseModule } from './issue-assignment.use-case.module.ts';
+import { IssueExecutionSettledCoordinator } from './issue-execution-settled.coordinator.ts';
 import { IssueFireBinding } from './issue-fire.binding.ts';
+import { IssueRunNoticeUseCase } from './issue-run-notice.use-case.ts';
 import { ListIssueAssignmentsUseCase } from './list-issue-assignments.use-case.ts';
 import { ListIssueBoardsUseCase } from './list-issue-boards.use-case.ts';
 import { ListIssueCommentsUseCase } from './list-issue-comments.use-case.ts';
@@ -87,7 +89,8 @@ const useCases = [
   NudgeIssueUseCase,
   CreateIssueWorktreeUseCase,
   RunSettledRulesUseCase,
-  BudgetDeathNoticeUseCase,
+  IssueRunNoticeUseCase,
+  IssueExecutionSettledCoordinator,
   ReconcileIssueUseCase,
   RedispatchIssueUseCase,
   AssignIssueUseCase,
@@ -99,6 +102,7 @@ const useCases = [
   imports: [
     ActorUseCaseModule,
     IssueAssignmentUseCaseModule,
+    NotificationsUseCaseModule,
     SourceUseCaseModule,
     ThreadUseCaseModule,
   ],

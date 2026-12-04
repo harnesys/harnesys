@@ -34,6 +34,7 @@ const READ_OPERATIONS: ReadonlySet<string> = new Set([
   'issue.listSources',
   'issue.list',
   'issue.get',
+  'issue.previewMove',
   'issue.listLabels',
 ]);
 
@@ -163,13 +164,14 @@ export class ExecuteWorkerOrgOperationUseCase {
       throw new HttpException(503, 'ISSUE_TOOLS_UNAVAILABLE', 'issue tools are not wired');
     }
     if (READ_OPERATIONS.has(operation.kind)) {
-      return await this.dispatchIssueRead(orgId, operation, issues);
+      return await this.dispatchIssueRead(orgId, context, operation, issues);
     }
     return await this.dispatchIssueWrite(orgId, context, operation, issues);
   }
 
   private async dispatchIssueRead(
     orgId: string,
+    context: WorkerOperationRunContext,
     operation: WorkerOrgOperation,
     issues: OrgIssueDeps,
   ): Promise<unknown> {
@@ -193,6 +195,23 @@ export class ExecuteWorkerOrgOperationUseCase {
       }
       case 'issue.get':
         return issues.getIssue.execute({ orgId, issueId: operation.issueId });
+      case 'issue.previewMove': {
+        const preview = await issues.previewBoardRules.execute({
+          orgId,
+          issueId: operation.issueId,
+          actorAgentId: context.actorAgentId,
+          ...(operation.body.statusKey !== undefined
+            ? { statusKey: operation.body.statusKey }
+            : {}),
+          ...(operation.body.assigneeActorId !== undefined
+            ? { assigneeActorId: operation.body.assigneeActorId }
+            : {}),
+          ...(operation.body.assigneeAgentId !== undefined
+            ? { assigneeAgentId: operation.body.assigneeAgentId }
+            : {}),
+        });
+        return preview.preview;
+      }
       case 'issue.listLabels':
         return issues.listLabels.execute(orgId);
       default:

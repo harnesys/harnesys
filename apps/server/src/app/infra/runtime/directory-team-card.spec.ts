@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import type { DirectoryPort, DirectoryTeamCard, InboxToolSummary } from 'harnesys';
+import type {
+  DirectoryChart,
+  DirectoryListing,
+  DirectoryPort,
+  DirectoryTeamCard,
+  InboxToolSummary,
+} from 'harnesys';
 import { InboxToolPort } from 'harnesys';
 import { MemoryAgentRegistry } from '../../application/actors/actor-directory.fixture.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
@@ -15,7 +21,28 @@ function ref(
   displayName: string,
   status: 'active' | 'inactive' | 'departed' = 'active',
 ) {
-  return { id, kind, displayName, handle: null, status } as const;
+  return {
+    id,
+    kind,
+    displayName,
+    handle: null,
+    status,
+    agentId: kind === 'agent' ? id : null,
+  } as const;
+}
+
+function listing(): DirectoryListing {
+  return {
+    actors: [],
+    units: [],
+    ownerHealth: { activePeople: 0, agentsWithoutOwner: 0, agentsWithUnresolvedOwner: 0 },
+    warnings: [],
+    truncated: false,
+  };
+}
+
+function chart(): DirectoryChart {
+  return { roots: [], totalUnits: 0, truncated: false };
 }
 
 function card(overrides: Partial<DirectoryTeamCard>): DirectoryTeamCard {
@@ -46,6 +73,7 @@ describe('formatTeamCard', () => {
     expect(text).toBe(
       [
         'You are Reviewer, an agent in unit Platform (lead: Anna Petrova, person).',
+        'Owner: no owner configured; ask an org owner to set one.',
         'Teammates: Ivan Petrov (person), Coder (agent), Anna Petrova (person, lead).',
         'Parent: Engineering (lead: Sergey Volkov, person).',
       ].join('\n'),
@@ -75,6 +103,22 @@ describe('formatTeamCard', () => {
     );
   });
 
+  test('renders unit owner variants', () => {
+    const unit = { id: 'u1', name: 'Platform', lead: ref('u-ann', 'user', 'Anna Petrova') };
+    expect(formatTeamCard(card({ unit, owner: ref('u-1', 'user', 'Anna') }))).toContain(
+      'Owner: Anna (person).',
+    );
+    expect(formatTeamCard(card({ unit, owner: ref('u-1', 'user', 'Anna', 'departed') }))).toContain(
+      'Owner: Anna has departed;',
+    );
+    expect(formatTeamCard(card({ unit, owner: ref('u-1', 'user', 'Anna', 'inactive') }))).toContain(
+      'Owner: Anna is inactive;',
+    );
+    expect(formatTeamCard(card({ unit, ownerConfigured: true }))).toContain(
+      'Owner: configured owner record is missing;',
+    );
+  });
+
   test('names a departed unit lead instead of hiding the problem', () => {
     const text = formatTeamCard(
       card({
@@ -92,11 +136,12 @@ describe('formatTeamCard', () => {
 describe('createDirectoryTeamCardNote', () => {
   test('emits one team note from the directory and handles a missing actor', async () => {
     const directory: DirectoryPort = {
-      list: async () => ({ actors: [], units: [], truncated: false }),
+      list: async () => listing(),
       getUnit: async () => {
         throw new Error('unused');
       },
       teamCard: async () => null,
+      chart: async () => chart(),
     };
     const provider = createDirectoryTeamCardNote({ orgId: 'org-1', directory });
     const notes = await provider({
@@ -114,7 +159,7 @@ describe('createDirectoryTeamCardNote', () => {
 
   test('includes the inbox line only when the agent can run my_inbox', async () => {
     const directory: DirectoryPort = {
-      list: async () => ({ actors: [], units: [], truncated: false }),
+      list: async () => listing(),
       getUnit: async () => {
         throw new Error('unused');
       },
@@ -122,6 +167,7 @@ describe('createDirectoryTeamCardNote', () => {
         card({
           unit: { id: 'u1', name: 'Platform', lead: ref('u-ann', 'user', 'Anna Petrova') },
         }),
+      chart: async () => chart(),
     };
     const agents = new MemoryAgentRegistry();
     const agent = agentRecord({ packs: { core: {} } });
@@ -147,7 +193,7 @@ describe('createDirectoryTeamCardNote', () => {
     const withoutCore = createDirectoryTeamCardNote({
       orgId: 'org-1',
       directory,
-      agents: agentsWith(agentRecord({})),
+      agents: agentsWith(agentRecord({ packs: { core: false } })),
       inbox,
     });
     const omitted = await withoutCore({
@@ -159,7 +205,8 @@ describe('createDirectoryTeamCardNote', () => {
       state: {},
     });
     expect(omitted[0]?.text).not.toContain('Open inbox');
-    expect(myInboxAvailable(agentRecord({}))).toBe(false);
+    expect(myInboxAvailable(agentRecord({}))).toBe(true);
+    expect(myInboxAvailable(agentRecord({ packs: { core: false } }))).toBe(false);
   });
 });
 

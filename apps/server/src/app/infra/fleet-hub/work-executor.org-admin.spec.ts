@@ -38,6 +38,7 @@ const TOOLS = [
   'org_member_list',
   'org_member_remove',
   'org_member_update',
+  'org_team_bootstrap',
   'org_unit_chain',
   'org_unit_create',
   'org_unit_delete',
@@ -72,6 +73,7 @@ function orgAdminPort(): OrgAdminPort {
     escalationPolicyDelete: unexpected,
     escalationPolicyPreview: unexpected,
     escalationEvents: unexpected,
+    teamBootstrap: unexpected,
   };
 }
 
@@ -178,7 +180,7 @@ describe('placed runtime org-admin safety', () => {
     expect(resolution.fatal).toContain('pack "org-admin" is not registered by the host');
   });
 
-  test('the host runtime registers org-admin and grants all 19 tools', () => {
+  test('the host runtime registers org-admin and grants all 20 tools', () => {
     const host = hostDeps(depsOf());
     expect(registrationsOf(host).map((entry) => entry.pack.name)).toContain('org-admin');
     const resolution = resolutionFor(host, { core: true, 'org-admin': true });

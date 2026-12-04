@@ -1,4 +1,7 @@
+import type { PackAssignment } from '@harnesys/studio-shared';
 import type { AgentDraft } from '@/entities/agent';
+
+const CAPABILITIES_CONFIG_KEYS = ['capabilitiesJson', 'packs', 'capabilities'] as const;
 
 export function mergeAgentConfigFromDraft(
   existing: Record<string, unknown> | undefined,
@@ -27,7 +30,7 @@ export function mergeAgentConfigFromDraft(
     config.graphJson = draft.graph;
   }
   if (draft.capabilities !== undefined) {
-    config.capabilitiesJson = draft.capabilities;
+    writeCapabilities(config, existing, draft.capabilities);
   }
   if (draft.permissions !== undefined) {
     config.permissionsJson = draft.permissions ?? undefined;
@@ -39,6 +42,54 @@ export function mergeAgentConfigFromDraft(
     config.modesJson = draft.modes;
   }
   return stripUndefined(config);
+}
+
+export function writeCapabilities(
+  config: Record<string, unknown>,
+  existing: Record<string, unknown> | undefined,
+  capabilities: Record<string, PackAssignment | null>,
+  touched?: boolean,
+): void {
+  if (touched === false) {
+    return;
+  }
+  if (touched !== true && !isAuthoritativeCapabilities(existing, capabilities)) {
+    return;
+  }
+  config.capabilitiesJson = capabilities;
+  config.capabilitiesExplicit = true;
+}
+
+function isAuthoritativeCapabilities(
+  existing: Record<string, unknown> | undefined,
+  capabilities: Record<string, PackAssignment | null>,
+): boolean {
+  if (Object.keys(capabilities).length > 0) {
+    return true;
+  }
+  if (existing?.capabilitiesExplicit === true) {
+    return true;
+  }
+  const declared = declaredPackMap(existing);
+  return declared !== undefined && Object.keys(declared).length > 0;
+}
+
+function declaredPackMap(
+  config: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (config === undefined) {
+    return undefined;
+  }
+  for (const key of CAPABILITIES_CONFIG_KEYS) {
+    const value = config[key];
+    if (value === undefined || value === null) {
+      continue;
+    }
+    return typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  }
+  return undefined;
 }
 
 function stripUndefined(config: Record<string, unknown>): Record<string, unknown> {

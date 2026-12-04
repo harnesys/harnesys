@@ -162,6 +162,20 @@ describe('escalation target resolver', () => {
     ).toEqual(['human-parent', 'member', 'owner']);
   });
 
+  test('an agent assignee without an active owner names org_agent_owner_set instead of falling back', () => {
+    const resolution = resolveEscalationTargets({
+      snapshot: {
+        ...snapshot,
+        agents: [agent('agent-assignee', null), agent('agent-lead', null)],
+      },
+      target: { kind: 'assignee' },
+      subject: issueSubject,
+      mode: 'accountable',
+    });
+    expect(resolution.actors).toEqual([]);
+    expect(resolution.reason).toContain('org_agent_owner_set (agentId: agent-assignee)');
+  });
+
   test('a subject without an owning unit records a reason instead of a silent empty', () => {
     const resolution = resolveEscalationTargets({
       snapshot,

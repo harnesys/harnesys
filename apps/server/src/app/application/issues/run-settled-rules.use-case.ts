@@ -1,4 +1,4 @@
-import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
+import { Injectable } from '@harnesys/brix';
 import { SignalWakePort } from 'harnesys';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
@@ -23,10 +23,7 @@ import { RuleNotifier } from './rule-notifier.ts';
 type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
 
 @Injectable()
-export class RunSettledRulesUseCase implements ModuleInitHook, ModuleDestroyHook {
-  private readonly log: Logger;
-  private unsubscribe: (() => void) | null = null;
-
+export class RunSettledRulesUseCase {
   constructor(
     private readonly issues: IssueRepositoryPort,
     private readonly boards: IssueBoardRepositoryPort,
@@ -37,28 +34,9 @@ export class RunSettledRulesUseCase implements ModuleInitHook, ModuleDestroyHook
     private readonly assignments: AssignmentService,
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly ruleNotifier: RuleNotifier,
-    logger: Logger,
-  ) {
-    this.log = logger.child('run-settled-rules');
-  }
+  ) {}
 
-  onModuleInit(): void {
-    this.unsubscribe = this.events.subscribe((orgId, event) => {
-      if (event.type !== 'issue-execution-settled') {
-        return;
-      }
-      void this.handle(orgId, event).catch((error) => {
-        this.log.warn({ error, orgId, issueId: event.issueId }, 'run_settled rules failed');
-      });
-    });
-  }
-
-  onModuleDestroy(): void {
-    this.unsubscribe?.();
-    this.unsubscribe = null;
-  }
-
-  private async handle(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
+  async handle(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
     const issue = await this.issues.findById(orgId, event.issueId);
     if (!issue) {
       return;

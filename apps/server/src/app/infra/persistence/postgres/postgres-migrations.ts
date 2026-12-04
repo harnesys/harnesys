@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely';
 import type { OrgDB } from '../schema/org-db.ts';
 import { ORG_ACTOR_MIGRATIONS } from './postgres-actors-migrations.ts';
 import { ORG_ADDONS_MIGRATIONS } from './postgres-addons-migrations.ts';
+import { ORG_AGENT_OWNERSHIP_MIGRATIONS } from './postgres-agent-ownership-migrations.ts';
 import { ORG_ASSIGNMENTS_MIGRATIONS } from './postgres-assignments-migrations.ts';
 import { ORG_CORE_MIGRATIONS } from './postgres-core-migrations.ts';
 import { ORG_ESCALATION_SEED_MIGRATIONS } from './postgres-escalation-seed-migrations.ts';
@@ -31,6 +32,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ...ORG_RULE_TARGETS_MIGRATIONS,
   ...ORG_THREADS_MIGRATIONS,
   ...ORG_ESCALATION_SEED_MIGRATIONS,
+  ...ORG_AGENT_OWNERSHIP_MIGRATIONS,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

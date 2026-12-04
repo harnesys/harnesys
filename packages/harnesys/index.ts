@@ -33,6 +33,7 @@ export {
   resolveAgentIdentity,
 } from './src/application/agent-identity.ts';
 export { attachmentToolResultOf } from './src/application/attachment-result.ts';
+export { overrideOf } from './src/application/capability-explain.ts';
 export type {
   CapabilitySet,
   CapabilitySource,
@@ -207,11 +208,18 @@ export { composeSkillRegistries } from './src/application/skills/compose-skill-r
 export { createLoadSkillTool } from './src/application/skills/create-load-skill-tool.ts';
 export { parseSkillFile } from './src/application/skills/parse-skill-file.ts';
 export { filterSkills, formatSkillsCatalog } from './src/application/skills/skills-catalog.ts';
+export type {
+  CapabilityBoundaries,
+  SkillAvailability,
+  ToolAvailability,
+} from './src/application/tool-availability.ts';
 export {
-  CC_TOOL_ALIASES,
-  PLANNED_CC_TOOLS,
-  resolveToolAlias,
-} from './src/application/tool-aliases.ts';
+  isToolAllowed,
+  isToolAllowlistExempt,
+  packAvailabilityReason,
+  toolAllowlistOf,
+  unavailableToolText,
+} from './src/application/tool-availability.ts';
 export type {
   ToolMessage,
   UnansweredToolCall,
@@ -402,7 +410,9 @@ export type {
   CapabilityScope,
   Pack,
   PackAssignment,
+  PackAvailability,
   PackConfig,
+  PackConfigIssue,
   PackCtx,
   PackMeta,
   PackOverride,
@@ -469,6 +479,13 @@ export { parseSignalKey, type SignalKey } from './src/domain/signal-key.ts';
 export type { SkillDocument, SkillSummary } from './src/domain/skill.ts';
 export type { CommitKind, Cursor, CursorPhase, Event, Snapshot } from './src/domain/snapshot.ts';
 export { RUNTIME_VERSION } from './src/domain/snapshot.ts';
+export {
+  CC_TOOL_ALIASES,
+  canonicalToolNames,
+  mcpToolPrefix,
+  PLANNED_CC_TOOLS,
+  resolveToolAlias,
+} from './src/domain/tool-name.ts';
 export type { ResolvedToolOutputSettings } from './src/domain/tool-output.ts';
 export {
   DEFAULT_TOOL_OUTPUT_HEAD_CHARS,
@@ -618,6 +635,7 @@ export type {
   AgentCatalogPatch,
   AgentCatalogSummary,
   AgentsCatalogPort,
+  PackDisabledToolInfo,
   PackInventoryGroup,
   PackToolInfo,
 } from './src/ports/agents-catalog.ts';
@@ -639,6 +657,12 @@ export type {
 } from './src/ports/create-runtime.ts';
 export type { DecisionEvaluationRequest } from './src/ports/decision-evaluation.ts';
 export { DecisionEvaluationPort } from './src/ports/decision-evaluation.ts';
+export type {
+  DelegatedAccess,
+  DelegatedAccessRequest,
+  DelegatedAccessResolver,
+  DelegatedSourceLevel,
+} from './src/ports/delegated-access.ts';
 export type { FileRuleInput } from './src/ports/file-access.ts';
 export {
   type FileAccessPolicy,
@@ -889,8 +913,13 @@ export type {
 export type {
   DirectoryActorRef,
   DirectoryActorRow,
+  DirectoryChart,
+  DirectoryChartActor,
+  DirectoryChartNode,
+  DirectoryChartQuery,
   DirectoryListing,
   DirectoryListQuery,
+  DirectoryOwnerHealth,
   DirectoryPort,
   DirectoryTeamCard,
   DirectoryTeamMember,
@@ -972,6 +1001,8 @@ export type {
   SourcesUiVisibility,
   SourcesUpdateInput,
 } from './src/ports/sources.ts';
+export type { TeamBootstrapRunClaim } from './src/ports/team-bootstrap-run.ts';
+export { TeamBootstrapRunPort } from './src/ports/team-bootstrap-run.ts';
 export type {
   ThreadAttachmentPutInput,
   ThreadAttachmentRecord,

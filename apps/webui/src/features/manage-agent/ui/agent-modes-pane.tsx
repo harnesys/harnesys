@@ -23,7 +23,11 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { blankModeFields, modeToFields } from '../model/agent-mode-fields';
-import { isSourceGranted, type PackAssignmentMap } from '../model/draft-overrides';
+import {
+  isSourceGranted,
+  type PackAssignmentMap,
+  packGrantsForDraft,
+} from '../model/draft-overrides';
 import { AgentModeEditor } from './agent-mode-editor';
 
 interface AgentModesPaneProps {
@@ -58,7 +62,12 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
   const installedIds = new Set(rows.map((row) => row.id));
   const availablePresets = presets.filter((preset) => !installedIds.has(preset.id));
   const skillNames = (skillsQuery.data?.skills ?? []).map((skill) => skill.name);
-  const agentPackNames = enabledPackNames(activeAgent?.capabilities ?? {});
+  const agentPackNames = enabledPackNames(
+    packGrantsForDraft({
+      capabilities: activeAgent?.capabilities,
+      defaulted: activeAgent === null || activeAgent.capabilitiesDefaulted === true,
+    }),
+  );
   const packNames = (packsQuery.data?.capabilities ?? [])
     .filter((pack) => !pack.name.endsWith('-memory'))
     .map((pack) => pack.name)

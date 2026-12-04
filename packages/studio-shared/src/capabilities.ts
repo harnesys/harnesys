@@ -4,8 +4,19 @@ export interface AgentCapabilityRegistryEntry {
   exposure: ToolExposure;
   source: string;
 }
+export interface AgentToolsSummary {
+  requested: string[];
+  granted: string[];
+  missing: string[];
+}
+export interface AgentCapabilityIssue {
+  pack: string | null;
+  reason: string;
+}
 export interface AgentCapabilitiesView {
   explain: ExplainEntry[];
   registry: AgentCapabilityRegistryEntry[];
   subagents: AgentRosterEntry[];
+  issues?: AgentCapabilityIssue[];
+  tools?: AgentToolsSummary;
 }

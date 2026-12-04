@@ -2,6 +2,7 @@ import type {
   ActorRef,
   AssignmentTarget,
   BoardRuleInput,
+  BoardRulePreview,
   BoardRule as BoardRuleRecord,
   BoardStatus,
   EscalationEventKind,
@@ -11,6 +12,7 @@ import type {
   EscalationStepPublic,
   IssueDispatchState,
   IssueFireSuppression,
+  IssueNudgeResponse,
   RuleAction,
   RuleCondition,
   RuleSkipReason,
@@ -24,6 +26,7 @@ export type {
   ActorRef,
   AssignmentTarget,
   BoardRuleInput,
+  BoardRulePreview,
   BoardRuleRecord,
   BoardStatus,
   EscalationEventKind,
@@ -33,6 +36,7 @@ export type {
   EscalationStepPublic,
   IssueDispatchState,
   IssueFireSuppression,
+  IssueNudgeResponse,
   RuleAction,
   RuleCondition,
   RuleSkipReason,
@@ -198,7 +202,9 @@ export interface IssueEscalationPreviewInput {
 export interface IssueEscalationFireInput {
   event?: EscalationEventKind;
   confirm: true;
+  advance?: boolean;
 }
+
 export interface IssueEscalationNoPendingStep {
   reason: string;
   options: string[];
@@ -211,6 +217,7 @@ export type IssueEscalationFireResult =
       fired: true;
       preview: EscalationIssuePreview;
       event: EscalationEventPublic;
+      skipped?: EscalationEventPublic[];
     }
   | {
       fired: false;
@@ -222,6 +229,7 @@ export interface IssueTransitionResult extends IssueRecord {
   fireSuppressed?: IssueFireSuppression;
   ruleTrace?: RuleTrace;
 }
+
 export interface IssueListFilter {
   boardId?: string;
   statusKey?: string;
@@ -270,6 +278,11 @@ export interface IssueTrackerPort {
     issueId: string,
     input: IssueMoveInput,
   ): Promise<IssueTransitionResult>;
+  previewMove(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueMoveInput,
+  ): Promise<BoardRulePreview>;
   assign(
     scope: CapabilityScope,
     issueId: string,
@@ -285,7 +298,7 @@ export interface IssueTrackerPort {
     issueId: string,
     input: IssueEscalationFireInput,
   ): Promise<IssueEscalationFireResult>;
-  nudge(scope: CapabilityScope, issueId: string): Promise<IssueRecord>;
+  nudge(scope: CapabilityScope, issueId: string): Promise<IssueNudgeResponse>;
   redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord>;
   comment(scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord>;
   addDependency(

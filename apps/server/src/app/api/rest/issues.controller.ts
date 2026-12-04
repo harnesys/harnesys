@@ -21,6 +21,7 @@ import type {
   CreateIssueWorktreeBody,
   GetIssueResponse,
   IssueAttachmentPublic,
+  IssueNudgeResponse,
   IssuePublic,
   ListIssueCommentsResponse,
   ListIssuesQuery,
@@ -174,8 +175,8 @@ export class IssuesController {
     @Param('orgId') orgId: string,
     @Param('issueId') issueId: string,
     @SessionPrincipal() principal: Principal,
-  ): Promise<{ issue: IssuePublic }> {
-    return { issue: await this.nudgeIssue.execute({ orgId, issueId, principal }) };
+  ): Promise<IssueNudgeResponse> {
+    return this.nudgeIssue.execute({ orgId, issueId, principal });
   }
 
   @UseGuards(DeskWriteGuard)

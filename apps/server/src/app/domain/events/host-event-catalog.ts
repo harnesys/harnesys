@@ -5,7 +5,7 @@ import {
 } from '@harnesys/contracts';
 import type { EventDedup } from '@harnesys/sdk';
 import { z } from 'zod';
-import { IssueChangeKindSchema } from '../issue/issue-events.port.ts';
+import { IssueChangeKindSchema, IssueRunOutcomeKindSchema } from '../issue/issue-events.port.ts';
 
 export interface HostEventDefinition {
   name: string;
@@ -158,6 +158,11 @@ const issueExecutionSettledPayload = z.object({
   issueId: z.string(),
   runId: z.string(),
   agentId: z.string(),
+  outcome: IssueRunOutcomeKindSchema.nullable().optional(),
+  message: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  startedAt: z.string().nullable().optional(),
+  settledAt: z.string().nullable().optional(),
   budgetExhaustion: z.object({ message: z.string() }).nullable(),
 });
 

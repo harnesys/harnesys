@@ -3,6 +3,7 @@ import type { OrgAdminPort } from '../../ports/org-admin.ts';
 import { createOrgAgentTools } from './create-org-agent-tools.ts';
 import { createOrgEscalationTools } from './create-org-escalation-tools.ts';
 import { createOrgMemberTools } from './create-org-member-tools.ts';
+import { createOrgTeamTools } from './create-org-team-tools.ts';
 import { createOrgUnitTools } from './create-org-unit-tools.ts';
 
 export interface OrgAdminCapabilityPorts {
@@ -27,8 +28,15 @@ const TOOLS = [
   ['org_escalation_policy_create', 'Create one escalation policy for an event and scope.'],
   ['org_escalation_policy_update', 'Edit a policy name, enabled flag or steps.'],
   ['org_escalation_policy_delete', 'Delete a policy; requires confirm=true.'],
-  ['org_escalation_policy_preview', 'Resolve a policy step targets with reasons.'],
+  [
+    'org_escalation_policy_preview',
+    'Resolve policy step targets with status and reasons; optional issueId resolves subject-dependent steps.',
+  ],
   ['org_escalation_events', 'Read the escalation audit trail for one subject.'],
+  [
+    'org_team_bootstrap',
+    'Bootstrap units, agents, one board and unit-scoped escalation policies in one idempotent transaction.',
+  ],
 ] as const;
 
 export const orgAdminCapability = definePack<OrgAdminCapabilityPorts, Record<string, unknown>>({
@@ -48,6 +56,7 @@ export const orgAdminCapability = definePack<OrgAdminCapabilityPorts, Record<str
       ...createOrgMemberTools({ admin: ctx.ports.admin, resolveScope: () => ctx.scope }),
       ...createOrgAgentTools({ admin: ctx.ports.admin, resolveScope: () => ctx.scope }),
       ...createOrgEscalationTools({ admin: ctx.ports.admin, resolveScope: () => ctx.scope }),
+      ...createOrgTeamTools({ admin: ctx.ports.admin, resolveScope: () => ctx.scope }),
     ],
   }),
 });

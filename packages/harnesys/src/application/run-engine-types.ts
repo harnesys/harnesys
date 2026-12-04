@@ -4,6 +4,7 @@ import type { HookBinding } from '../domain/hook.ts';
 import type { PackRegistration } from '../domain/pack.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { AgentsResolve } from '../ports/create-runtime.ts';
+import type { DelegatedAccessResolver } from '../ports/delegated-access.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
 import type { ContextFileRunEntry } from '../ports/llm-plan.ts';
 import type { Logger } from '../ports/logger.ts';
@@ -74,7 +75,7 @@ export interface RunTargetOpts {
   contextEntries?: ContextFileRunEntry[];
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
-  fileAccessFor?: (agent: AgentDefinition) => FileAccessPolicy | Promise<FileAccessPolicy>;
+  delegatedAccessFor?: DelegatedAccessResolver;
   permissionGrants?: PermissionGrantsPort;
   runtime?: RuntimePromptInfo;
   steerMessages?: () => Promise<SteerMessage[]>;

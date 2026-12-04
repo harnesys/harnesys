@@ -131,6 +131,8 @@ function threadStub(threadId: string, _agentId: string): ThreadRepositoryPort {
     async threadHasRuns(_orgId: string, threadId: string): Promise<boolean> {
       return (await this.threadIdsWithRuns()).has(threadId);
     }
+
+    async lockForDeletion(): Promise<void> {}
   }
   return new Stub({
     id: threadId,

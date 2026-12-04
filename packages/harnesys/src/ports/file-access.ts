@@ -34,7 +34,7 @@ export function resolveFileAccess(input: {
   if (isInsidePrimary(input.canonicalPath, input.primaryDirectory)) {
     return { decision: 'allow' };
   }
-  if (matching.length > 0) {
+  if (matching.length > 0 || readableByEditRule(input)) {
     return { decision: 'allow' };
   }
   if (
@@ -47,6 +47,24 @@ export function resolveFileAccess(input: {
     decision: 'ask',
     subject: { file: { path: input.canonicalPath, action: input.action } },
   };
+}
+
+function readableByEditRule(input: {
+  canonicalPath: string;
+  action: FileAction;
+  hostId: string;
+  rules: FileRuleInput[];
+}): boolean {
+  if (input.action !== 'read') {
+    return false;
+  }
+  return input.rules.some(
+    (rule) =>
+      rule.action === 'edit' &&
+      rule.effect === 'allow' &&
+      (rule.hostId === null || rule.hostId === input.hostId) &&
+      matchFilePattern(input.canonicalPath, rule.pathPattern),
+  );
 }
 
 function outsideRootsReason(canonicalPath: string, action: FileAction): string {

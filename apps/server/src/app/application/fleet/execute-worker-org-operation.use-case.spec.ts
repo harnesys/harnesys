@@ -12,6 +12,7 @@ const FUTURE = '2030-01-01T00:00:00.000Z';
 interface Captured {
   createBodies: unknown[];
   assignBodies: unknown[];
+  escalateBodies: unknown[];
 }
 
 function build(captured: Captured): ExecuteWorkerOrgOperationUseCase {
@@ -41,6 +42,16 @@ function build(captured: Captured): ExecuteWorkerOrgOperationUseCase {
             assigneeKind: 'user',
             assigneeAgentId: null,
           },
+        };
+      },
+    },
+    escalateIssue: {
+      execute: async (request: { body: unknown }) => {
+        captured.escalateBodies.push(request.body);
+        return {
+          preview: { issueId: 'issue-1', targets: [], options: [] },
+          event: { id: 'event-1', state: 'done' },
+          skipped: [{ id: 'event-0', state: 'skipped' }],
         };
       },
     },
@@ -110,7 +121,7 @@ afterEach(() => {
 
 describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
   test('translates an old-shape issue.create assigneeAgentId to an actor target', async () => {
-    const captured: Captured = { createBodies: [], assignBodies: [] };
+    const captured: Captured = { createBodies: [], assignBodies: [], escalateBodies: [] };
     await build(captured).execute(
       operation({
         kind: 'issue.create',
@@ -129,7 +140,7 @@ describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
   });
 
   test('keeps the canonical actor shape and dispatches issue.assign', async () => {
-    const captured: Captured = { createBodies: [], assignBodies: [] };
+    const captured: Captured = { createBodies: [], assignBodies: [], escalateBodies: [] };
     const useCase = build(captured);
     const created = await useCase.execute(
       operation({
@@ -160,6 +171,23 @@ describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
     });
     expect(assigned.result).toMatchObject({
       issue: { assigneeActorId: 'actor-user-1' },
+    });
+  });
+
+  test('dispatches issue.escalate as a write and returns skipped events', async () => {
+    const captured: Captured = { createBodies: [], assignBodies: [], escalateBodies: [] };
+    const result = await build(captured).execute(
+      operation({
+        kind: 'issue.escalate',
+        issueId: '44444444-4444-4444-8444-444444444444',
+        body: { confirm: true, advance: true },
+      }),
+    );
+    expect(captured.escalateBodies).toEqual([{ confirm: true, advance: true }]);
+    expect(result.result).toEqual({
+      preview: { issueId: 'issue-1', targets: [], options: [] },
+      event: { id: 'event-1', state: 'done' },
+      skipped: [{ id: 'event-0', state: 'skipped' }],
     });
   });
 });

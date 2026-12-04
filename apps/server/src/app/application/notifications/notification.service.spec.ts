@@ -9,6 +9,12 @@ import type {
 import type { NotificationEvent } from '../../domain/notifications/notification-events.port.ts';
 import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import {
+  createTransactionScope,
+  runInTransactionScope,
+} from '../../domain/persistence/transaction-context.ts';
+import { directTransactions } from '../../infra/persistence/transaction/org-transaction.fixture.ts';
 import { NullActorLogger } from '../actors/actor-directory.fixture.ts';
 import { NotificationService } from './notification.service.ts';
 
@@ -113,10 +119,28 @@ class RecordingEvents extends NotificationEventsPort {
   }
 }
 
-function setup() {
+class DeferredTransactions extends OrgTransactionPort {
+  private pending: Array<() => void | Promise<void>> = [];
+
+  async runInTransaction<T>(_orgId: string, work: () => T | Promise<T>): Promise<T> {
+    return await work();
+  }
+
+  afterCommit(_orgId: string, work: () => void | Promise<void>): void {
+    this.pending.push(work);
+  }
+
+  flush(): void {
+    for (const work of this.pending.splice(0)) {
+      void work();
+    }
+  }
+}
+
+function setup(transactions: OrgTransactionPort = directTransactions()) {
   const store = new MemoryNotificationStore();
   const events = new RecordingEvents();
-  const service = new NotificationService(store, events, new NullActorLogger());
+  const service = new NotificationService(store, events, new NullActorLogger(), transactions);
   return { store, events, service };
 }
 
@@ -188,5 +212,28 @@ describe('NotificationService', () => {
     expect(result).toMatchObject({ delivered: 0, failed: 1 });
     const notice = await service.notify(fanOut([]));
     expect(notice).toMatchObject({ delivered: 0, failed: 1, orgNotice: true });
+  });
+
+  test('defers live notification events until after commit', async () => {
+    const transactions = new DeferredTransactions();
+    const { events, service } = setup(transactions);
+    const scope = createTransactionScope('org-1');
+    await runInTransactionScope(scope, () => service.notify(fanOut(['actor-a'])));
+    expect(events.emitted).toHaveLength(0);
+    transactions.flush();
+    expect(events.emitted).toHaveLength(1);
+  });
+
+  test('rollback drops live notification events', async () => {
+    const transactions = new DeferredTransactions();
+    const { events, service } = setup(transactions);
+    const scope = createTransactionScope('org-1');
+    await expect(
+      runInTransactionScope(scope, async () => {
+        await service.notify(fanOut(['actor-a']));
+        throw new Error('later failure');
+      }),
+    ).rejects.toThrow('later failure');
+    expect(events.emitted).toHaveLength(0);
   });
 });

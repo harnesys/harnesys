@@ -1,4 +1,4 @@
-import type { EscalationIssuePreview } from '@harnesys/contracts';
+import type { BoardRulePreview, EscalationIssuePreview } from '@harnesys/contracts';
 import {
   type BoardRuleInput,
   type CapabilityScope,
@@ -16,6 +16,7 @@ import {
   type IssueEscalationPreviewInput,
   type IssueLabelRecord,
   type IssueListFilter,
+  type IssueMoveInput,
   type IssueRecord,
   type IssueSourceAttachmentInput,
   type IssueSourceSummary,
@@ -39,6 +40,7 @@ import { ListIssueBoardsUseCase } from '../../../application/issues/list-issue-b
 import { ListIssueLabelsUseCase } from '../../../application/issues/list-issue-labels.use-case.ts';
 import { ListIssuesUseCase } from '../../../application/issues/list-issues.use-case.ts';
 import { NudgeIssueUseCase } from '../../../application/issues/nudge-issue.use-case.ts';
+import { PreviewBoardRulesUseCase } from '../../../application/issues/preview-board-rules.use-case.ts';
 import { RedispatchIssueUseCase } from '../../../application/issues/redispatch-issue.use-case.ts';
 import { RemoveBoardRuleUseCase } from '../../../application/issues/remove-board-rule.use-case.ts';
 import { RemoveIssueDependencyUseCase } from '../../../application/issues/remove-issue-dependency.use-case.ts';
@@ -66,6 +68,7 @@ export interface OrgIssueDeps {
   assignIssue: Pick<AssignIssueUseCase, 'execute'>;
   escalateIssue: Pick<EscalateIssueUseCase, 'execute'>;
   nudgeIssue: Pick<NudgeIssueUseCase, 'execute'>;
+  previewBoardRules: Pick<PreviewBoardRulesUseCase, 'execute'>;
   redispatchIssue: Pick<RedispatchIssueUseCase, 'execute'>;
   addComment: Pick<AddIssueCommentUseCase, 'execute'>;
   addDependency: Pick<AddIssueDependencyUseCase, 'execute'>;
@@ -113,7 +116,6 @@ export class OrgIssuePort implements IssueTrackerPort {
       subtasks: res.subtasks.map(toToolIssue),
     };
   }
-
   async create(scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
     const res = await this.deps.createIssue.execute({
       orgId: scope.orgId,
@@ -125,7 +127,6 @@ export class OrgIssuePort implements IssueTrackerPort {
       ...(res.fireSuppressed !== undefined ? { fireSuppressed: res.fireSuppressed } : {}),
     };
   }
-
   async update(
     scope: CapabilityScope,
     issueId: string,
@@ -140,25 +141,15 @@ export class OrgIssuePort implements IssueTrackerPort {
       })
       .then(toToolIssue);
   }
-
   async archive(scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
-    const res = await this.deps.setIssueArchive.execute({
-      orgId: scope.orgId,
-      issueId,
-      archived,
-    });
-    return toToolIssue(res.issue);
+    return toToolIssue(
+      (await this.deps.setIssueArchive.execute({ orgId: scope.orgId, issueId, archived })).issue,
+    );
   }
-
   async move(
     scope: CapabilityScope,
     issueId: string,
-    input: {
-      to: string;
-      assigneeActorId?: string | null;
-      assigneeAgentId?: string | null;
-      comment?: string;
-    },
+    input: IssueMoveInput,
   ): Promise<IssueTransitionResult> {
     const moved = await this.deps.updateStatus.execute({
       orgId: scope.orgId,
@@ -171,7 +162,19 @@ export class OrgIssuePort implements IssueTrackerPort {
     }
     return toToolTransition(moved);
   }
-
+  async previewMove(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueMoveInput,
+  ): Promise<BoardRulePreview> {
+    const res = await this.deps.previewBoardRules.execute({
+      orgId: scope.orgId,
+      issueId,
+      actorAgentId: scope.agentId,
+      ...issueMoveBody(input),
+    });
+    return res.preview;
+  }
   async assign(
     scope: CapabilityScope,
     issueId: string,
@@ -189,7 +192,6 @@ export class OrgIssuePort implements IssueTrackerPort {
     });
     return toToolIssue(res.issue);
   }
-
   previewEscalation(
     scope: CapabilityScope,
     issueId: string,
@@ -206,14 +208,12 @@ export class OrgIssuePort implements IssueTrackerPort {
     return this.escalation.fire(scope, issueId, input);
   }
 
-  nudge(scope: CapabilityScope, issueId: string): Promise<IssueRecord> {
-    return this.deps.nudgeIssue
-      .execute({
-        orgId: scope.orgId,
-        issueId,
-        actorAgentId: scope.agentId,
-      })
-      .then(toToolIssue);
+  nudge(scope: CapabilityScope, issueId: string) {
+    return this.deps.nudgeIssue.execute({
+      orgId: scope.orgId,
+      issueId,
+      actorAgentId: scope.agentId,
+    });
   }
 
   redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {
