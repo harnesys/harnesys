@@ -15,7 +15,8 @@ import {
   formatEscalationOffset,
 } from '@/entities/escalation';
 import { cn } from '@/shared/lib/utils';
-import { EntityCard, EntityCardAction, EntityIconTile } from '@/shared/ui/entity-card';
+import { EntityCard, EntityCardAction } from '@/shared/ui/entity-card';
+import { EntityMark } from '@/shared/ui/entity-tile';
 import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
 import type { InheritedPolicy } from '../model/escalation-scope';
 
@@ -47,9 +48,7 @@ export function PolicyCard({
     <EntityCard
       testId={`escalation-policy-card-${event}`}
       icon={
-        <EntityIconTile size="sm" tone={policy?.enabled ? 'accent' : 'neutral'}>
-          <BellRingIcon />
-        </EntityIconTile>
+        <EntityMark size="sm" color="#F59E0B" className="[&_svg]:size-4" icon={<BellRingIcon />} />
       }
       title={escalationEventLabel(event)}
       status={

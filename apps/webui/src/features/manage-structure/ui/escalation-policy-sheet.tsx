@@ -4,7 +4,7 @@ import type { Department } from '@/entities/department';
 import { escalationEventLabel } from '@/entities/escalation';
 import { RowChip } from '@/shared/ui/capability-rows';
 import { DetailSheetBody, DetailSheetContent, DetailSheetHeader } from '@/shared/ui/detail-sheet';
-import { EntityIconTile } from '@/shared/ui/entity-card';
+import { EntityMark } from '@/shared/ui/entity-tile';
 import { Sheet } from '@/shared/ui/sheet';
 import { PolicyFields, PolicyFormFooter } from './escalation-policy-editor';
 import { useEscalationPolicyForm } from './escalation-policy-form';
@@ -56,9 +56,12 @@ export function EscalationPolicySheet({
           <>
             <DetailSheetHeader
               icon={
-                <EntityIconTile size="lg" tone={policy?.enabled ? 'accent' : 'neutral'}>
-                  <BellRingIcon />
-                </EntityIconTile>
+                <EntityMark
+                  size="lg"
+                  color="#F59E0B"
+                  className="[&_svg]:size-6"
+                  icon={<BellRingIcon />}
+                />
               }
               title={escalationEventLabel(target.event)}
               badges={

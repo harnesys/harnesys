@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useOrgStore } from '@/features/switch-org/org-context';
@@ -10,6 +10,7 @@ import {
   type MachineOrgEntry,
   updateOrg,
 } from '@/shared/api/orgs';
+import { currentUserQuery } from '@/shared/api/sessions';
 import { studioPath } from '@/shared/config/routes';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
@@ -48,6 +49,9 @@ export function OrgGeneralPane({ orgId }: { orgId: string }) {
 function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
   const navigate = useNavigate();
   const { setOrgs, setActiveOrgId, upsertOrg } = useOrgStore();
+  const me = useQuery(currentUserQuery());
+  const canManageOrg = me.data?.capabilities.includes('org.update') ?? false;
+  const canDeleteOrg = me.data?.capabilities.includes('org.delete') ?? false;
   const [name, setName] = useState(entry.name);
   const [description, setDescription] = useState(entry.description ?? '');
   const [confirmName, setConfirmName] = useState('');
@@ -122,7 +126,8 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
   });
 
   const dangerBusy = leaveMutation.isPending || deleteMutation.isPending;
-  const canDelete = confirmName === entry.name && !dangerBusy;
+  const canDelete =
+    canDeleteOrg && confirmName === entry.name && !dangerBusy;
 
   const onLeave = () => {
     void alert
@@ -152,17 +157,19 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
         label="Profile"
         description="Name and description for this organization on this machine."
         actions={
-          <SettingsSave
-            dirty={dirty}
-            pending={saveMutation.isPending}
-            invalid={nameInvalid || descriptionInvalid}
-            onSave={() => {
-              setError(null);
-              saveMutation.mutate();
-            }}
-            onDiscard={discard}
-            testId="org-general-save"
-          />
+          canManageOrg ? (
+            <SettingsSave
+              dirty={dirty}
+              pending={saveMutation.isPending}
+              invalid={nameInvalid || descriptionInvalid}
+              onSave={() => {
+                setError(null);
+                saveMutation.mutate();
+              }}
+              onDiscard={discard}
+              testId="org-general-save"
+            />
+          ) : undefined
         }
         testId="org-general-profile"
       >
@@ -175,6 +182,7 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
             id="org-general-name"
             value={name}
             autoComplete="off"
+            readOnly={!canManageOrg}
             aria-invalid={nameInvalid || undefined}
             data-testid="org-general-name"
             onChange={(event) => setName(event.target.value)}
@@ -190,6 +198,7 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
             value={description}
             className="min-h-24"
             maxLength={DESCRIPTION_MAX}
+            readOnly={!canManageOrg}
             data-testid="org-general-description"
             onChange={(event) => setDescription(event.target.value)}
           />
@@ -201,11 +210,16 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
         ) : null}
       </SettingsSection>
 
-      <OrgTimezoneSection orgId={entry.orgId} />
+      {canManageOrg ? (
+        <>
+          <OrgTimezoneSection orgId={entry.orgId} />
+          <OrgDeliverySection orgId={entry.orgId} />
+        </>
+      ) : null}
 
-      <OrgDeliverySection orgId={entry.orgId} />
-
-      {isRelay ? <OrgBackupSection orgId={entry.orgId} orgName={entry.name} /> : null}
+      {isRelay && canManageOrg ? (
+        <OrgBackupSection orgId={entry.orgId} orgName={entry.name} />
+      ) : null}
 
       {isWorker ? (
         <SettingsSection label="Danger" testId="org-general-danger">

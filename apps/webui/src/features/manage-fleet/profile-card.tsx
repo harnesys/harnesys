@@ -1,7 +1,8 @@
 import type { ExecutionProfileListItem, FleetNode } from '@harnesys/contracts';
 import { LayersIcon } from 'lucide-react';
 import { RowChip } from '@/shared/ui/capability-rows';
-import { EntityCard, EntityCardAction, EntityIconTile } from '@/shared/ui/entity-card';
+import { EntityCard, EntityCardAction } from '@/shared/ui/entity-card';
+import { EntityMark } from '@/shared/ui/entity-tile';
 import { hostStatusChip, hostStatusLabel, resolveHostStatus } from './fleet-host-status';
 import { hostCountLabel, profileIsolationDescription, profileKindLabel } from './profile-copy';
 
@@ -24,11 +25,7 @@ export function ProfileCard({
   return (
     <EntityCard
       testId={`fleet-profile-${profile.id}`}
-      icon={
-        <EntityIconTile tone={profile.isDefault ? 'accent' : 'neutral'}>
-          <LayersIcon />
-        </EntityIconTile>
-      }
+      icon={<EntityMark color="#8B5CF6" className="[&_svg]:size-5" icon={<LayersIcon />} />}
       title={profile.name}
       subtitle={`${profileKindLabel(profile)} profile`}
       status={profile.isDefault ? <RowChip tone="accent">default</RowChip> : null}

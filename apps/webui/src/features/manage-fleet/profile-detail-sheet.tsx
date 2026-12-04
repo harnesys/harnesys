@@ -12,7 +12,7 @@ import {
   DetailSheetFooter,
   DetailSheetHeader,
 } from '@/shared/ui/detail-sheet';
-import { EntityIconTile } from '@/shared/ui/entity-card';
+import { EntityMark } from '@/shared/ui/entity-tile';
 import { Sheet } from '@/shared/ui/sheet';
 import { toast } from '@/shared/ui/toast';
 import { hostCountLabel, profileIsolationLabel, profileKindLabel } from './profile-copy';
@@ -73,9 +73,12 @@ export function ProfileDetailSheet({
           <>
             <DetailSheetHeader
               icon={
-                <EntityIconTile size="lg" tone={profile.isDefault ? 'accent' : 'neutral'}>
-                  <LayersIcon />
-                </EntityIconTile>
+                <EntityMark
+                  size="lg"
+                  color="#8B5CF6"
+                  className="[&_svg]:size-6"
+                  icon={<LayersIcon />}
+                />
               }
               title={profile.name}
               badges={

@@ -3,7 +3,7 @@ import type { MachineOrgEntry } from '@harnesys/studio-shared';
 import { LogOutIcon, MonitorIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
-import { EntityIconTile } from '@/shared/ui/entity-card';
+import { EntityMark } from '@/shared/ui/entity-tile';
 import { PromotePanel } from './promote-panel';
 
 interface ThisMachineCardProps {
@@ -40,9 +40,7 @@ export function ThisMachineCard({
       data-testid="hosts-this-machine"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <EntityIconTile tone="accent">
-          <MonitorIcon />
-        </EntityIconTile>
+        <EntityMark color="#60A5FA" className="[&_svg]:size-5" icon={<MonitorIcon />} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="truncate font-medium text-sm">{name}</span>
