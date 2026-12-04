@@ -5,15 +5,9 @@ import { Link } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
 import { Field, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/shared/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/shared/ui/select';
 import { DRIVER_ITEMS } from './driver-items';
+import { DriverLogo, DriverTriggerValue } from './driver-logos';
 import { hasUnresolvedEndpoint, ProviderEndpointFields } from './provider-endpoint';
 
 interface ProviderPatch {
@@ -89,12 +83,13 @@ export function ProviderSettingsFields({
           }}
         >
           <SelectTrigger id="provider-driver" className="w-full">
-            <SelectValue />
+            <DriverTriggerValue driver={selected.driver} />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
               {DRIVER_ITEMS.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
+                  <DriverLogo driver={item.value} />
                   {item.label}
                 </SelectItem>
               ))}

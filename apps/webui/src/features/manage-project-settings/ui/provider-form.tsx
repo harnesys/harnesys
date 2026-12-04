@@ -8,15 +8,9 @@ import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/shared/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/shared/ui/select';
 import { DRIVER_ITEMS } from './driver-items';
+import { DriverLogo, DriverTriggerValue } from './driver-logos';
 import {
   hasUnresolvedEndpoint,
   ProviderEndpointFields,
@@ -66,12 +60,13 @@ export function ProviderForm({
             }}
           >
             <SelectTrigger id="new-provider-driver" className="w-full">
-              <SelectValue />
+              <DriverTriggerValue driver={driver} />
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
                 {DRIVER_ITEMS.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
+                    <DriverLogo driver={item.value} />
                     {item.label}
                   </SelectItem>
                 ))}

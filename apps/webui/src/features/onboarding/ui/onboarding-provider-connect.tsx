@@ -1,18 +1,12 @@
 import type { Driver, StudioCatalog } from '@harnesys/studio-shared';
 import { isDriver } from '@harnesys/studio-shared';
 import { DRIVER_ITEMS } from '@/features/manage-project-settings/ui/driver-items';
+import { DriverLogo, DriverTriggerValue } from '@/features/manage-project-settings/ui/driver-logos';
 import { ProviderEndpointFields } from '@/features/manage-project-settings/ui/provider-endpoint';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Label } from '@/shared/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/shared/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/shared/ui/select';
 import {
   ONBOARDING_BACK,
   PROVIDER_CONNECT_SUBMIT,
@@ -95,12 +89,13 @@ export function OnboardingProviderConnect({
             }}
           >
             <SelectTrigger id="onboarding-provider-driver" className="w-full">
-              <SelectValue />
+              <DriverTriggerValue driver={draft.driver} />
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
                 {DRIVER_ITEMS.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
+                    <DriverLogo driver={item.value} />
                     {item.label}
                   </SelectItem>
                 ))}

@@ -3,6 +3,7 @@ import { GlobeIcon, KeyRoundIcon } from 'lucide-react';
 import { initialsFromLabel } from '@/features/manage-agent';
 import { EntityCard, EntityCardAction, EntityIconTile } from '@/shared/ui/entity-card';
 import { StatusDot } from '@/shared/ui/status-dot';
+import { DriverLogo, hasDriverLogo } from './driver-logos';
 import {
   providerDriverLabel,
   providerEndpointLabel,
@@ -36,7 +37,11 @@ export function ProviderCard({
           tone={provider.enabled ? 'accent' : 'neutral'}
           className="font-medium font-mono text-[10px]"
         >
-          {initialsFromLabel(provider.name)}
+          {hasDriverLogo(provider.driver) ? (
+            <DriverLogo driver={provider.driver} />
+          ) : (
+            initialsFromLabel(provider.name)
+          )}
         </EntityIconTile>
       }
       title={provider.name}
