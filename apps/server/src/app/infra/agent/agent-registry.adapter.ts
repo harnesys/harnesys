@@ -254,7 +254,6 @@ function toInsert(rec: AgentRecord, sourceRoots: SourceRoot[]) {
     name: rec.name,
     role: rec.role,
     instructions: rec.instructions,
-    model: rec.modelId,
     config: JSON.stringify(packConfig(rec, sourceRoots)),
     budget_usd_daily: rec.budgetUsdDaily,
     level: rec.level,

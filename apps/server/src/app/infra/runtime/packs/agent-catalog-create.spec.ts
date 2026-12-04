@@ -3,7 +3,6 @@ import type { AgentCatalogCreateInput, CapabilityScope } from 'harnesys';
 import { MemoryAgentRegistry } from '../../../application/actors/actor-directory.fixture.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { agentPackDeclarations } from '../../../domain/agent/agent-pack-config.ts';
-import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { agentCatalogCreate } from './agent-catalog-create.ts';
 
 const ORG = 'org-1';
@@ -16,7 +15,6 @@ function agentRecord(id: string, name: string): AgentRecord {
     name,
     role: 'coder',
     instructions: 'do the work',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,
@@ -49,8 +47,15 @@ async function create(input: AgentCatalogCreateInput): Promise<AgentRecord> {
   const createAgent = agentCatalogCreate({
     orgId: ORG,
     agents,
-    providers: {} as LlmProviderPort,
-    models: {} as LlmModelPort,
+    providers: {
+      findById: async () => ({ id: 'provider-1', name: 'provider-1', enabled: true }),
+    } as never,
+    models: {
+      findById: async () => ({ id: 'model-1', providerId: 'provider-1', name: 'model-1' }),
+    } as never,
+    settings: {
+      get: () => ({ defaultModelId: 'model-1' }),
+    } as never,
   });
   return await createAgent(input, scope());
 }

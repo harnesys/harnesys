@@ -2,7 +2,6 @@ import type { CreateTeamResponse, TeamPresetDetail } from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
-import { ModelSelect } from '@/features/manage-agent/ui/model-select';
 import { createTeam } from '@/shared/api';
 import { orgActorsQueryKey } from '@/shared/api/actors';
 import { orgDepartmentsQueryKey } from '@/shared/api/departments';
@@ -40,8 +39,6 @@ function TeamFromPresetDialog({
   const detail = data?.detail;
   const queryClient = useQueryClient();
   const [name, setName] = useState(detail?.name ?? '');
-  const [sharedModel, setSharedModel] = useState('');
-  const [roleModels, setRoleModels] = useState<Record<string, string>>({});
   const [digestCron, setDigestCron] = useState(detail?.body.digest.cronDefault ?? '');
   const [submitting, setSubmitting] = useState(false);
 
@@ -50,17 +47,7 @@ function TeamFromPresetDialog({
   }
 
   const roles = detail.body.roles;
-  const modelFor = (roleKey: string): string => roleModels[roleKey] ?? sharedModel;
-  const models = Object.fromEntries(
-    roles
-      .filter((role) => role.requiresModel)
-      .map((role) => [role.roleKey, modelFor(role.roleKey).trim()])
-      .filter(([, modelId]) => modelId !== ''),
-  );
-  const missingModel = roles.some(
-    (role) => role.requiresModel && modelFor(role.roleKey).trim() === '',
-  );
-  const canSubmit = name.trim().length > 0 && !missingModel && !submitting;
+  const canSubmit = name.trim().length > 0 && !submitting;
 
   const submit = async () => {
     if (!canSubmit) {
@@ -71,7 +58,6 @@ function TeamFromPresetDialog({
       const result = await createTeam(orgId, {
         presetId: detail.id,
         name: name.trim(),
-        models,
         ...(digestCron.trim() ? { digestCron: digestCron.trim() } : {}),
       });
       for (const record of result.agents) {
@@ -101,37 +87,6 @@ function TeamFromPresetDialog({
           />
         </Field>
         <Field>
-          <FieldLabel>
-            Model for all <span className="text-muted-foreground/60">(applies to every role)</span>
-          </FieldLabel>
-          <ModelSelect
-            value={sharedModel || null}
-            onChange={(value) => setSharedModel(value ?? '')}
-            triggerClassName="w-full"
-            size="sm"
-          />
-        </Field>
-        <Collapsible>
-          <CollapsibleTrigger className="text-muted-foreground text-xs">
-            Per-role models
-          </CollapsibleTrigger>
-          <CollapsibleContent className="flex flex-col gap-2 pt-2">
-            {roles.map((role) => (
-              <div key={role.roleKey} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-xs">{role.name}</span>
-                <ModelSelect
-                  value={modelFor(role.roleKey) || null}
-                  onChange={(value) => {
-                    setRoleModels((prev) => ({ ...prev, [role.roleKey]: value ?? '' }));
-                  }}
-                  triggerClassName="w-48"
-                  size="sm"
-                />
-              </div>
-            ))}
-          </CollapsibleContent>
-        </Collapsible>
-        <Field>
           <FieldLabel htmlFor="team-digest">
             Digest cron{' '}
             <span className="text-muted-foreground/60">(clear to skip the schedule)</span>
@@ -150,7 +105,7 @@ function TeamFromPresetDialog({
               <div key={role.roleKey} className="flex items-baseline justify-between gap-3">
                 <span className="truncate text-xs">{role.name}</span>
                 <span className="truncate font-mono text-[10px] text-muted-foreground">
-                  {role.agentRef} · {modelFor(role.roleKey) || 'no model'}
+                  {role.agentRef}
                 </span>
               </div>
             ))}

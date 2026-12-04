@@ -50,7 +50,6 @@ function agent(overrides: Partial<AgentRecord> = {}): AgentRecord {
     name: 'coder',
     role: 'coder',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

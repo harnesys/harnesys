@@ -11,7 +11,6 @@ export interface ComposerSubmitOptions {
   files: File[];
   threadId: string;
   quote?: MessageQuote;
-  effort: string | undefined;
   mode: ComposerMode;
   disabled: boolean;
   setSending(value: boolean): void;
@@ -31,7 +30,6 @@ export function submitComposer(options: ComposerSubmitOptions): void {
     threadId: options.threadId,
     content,
     ...(options.quote ? { quote: options.quote } : {}),
-    effort: options.effort,
     files,
     mode: options.mode,
     skills: options.payload.skills,

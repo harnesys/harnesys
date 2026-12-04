@@ -21,7 +21,6 @@ function agentRecord(overrides: Partial<AgentRecord> & Pick<AgentRecord, 'id'>):
     name: overrides.id,
     role: 'coder',
     instructions: 'do the work',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

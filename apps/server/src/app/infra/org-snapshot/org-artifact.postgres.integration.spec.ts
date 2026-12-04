@@ -237,7 +237,6 @@ describePostgres('logical org artifact on Postgres', () => {
           name: 'Agent Three',
           role: 'worker',
           instructions: 'third',
-          model: 'model-c',
           level: 'top',
           placement: '{"prefer":"any"}',
           status: 'active',

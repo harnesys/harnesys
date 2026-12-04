@@ -22,11 +22,11 @@ Bundled agent presets live in `apps/server/assets/presets/agents/<name>/{config.
 
 ## How presets become agents
 
-- The WebUI creates an agent from a preset through `POST /api/orgs/:orgId/agents/from-preset` (`CreateAgentFromPresetBody`: `presetId`, optional `name`, `modelId`, `parentId`). The Agents section `+` button opens the preset marketplace; the onboarding "Agents" step pre-selects `harnesys/genie`.
-- `modelId` is optional in the request; when omitted the agent is created against the literal `stub` model id, so always pass a real model.
+- The WebUI creates an agent from a preset through `POST /api/orgs/:orgId/agents/from-preset` (`CreateAgentFromPresetBody`: `presetId`, optional `name`, `parentId`). The Agents section `+` button opens the preset marketplace; the onboarding "Agents" step pre-selects `harnesys/genie`.
+- The request carries no model id. Missing `model` fields on preset graph nodes are seeded from the project default model (`Project Settings → Models`); creation fails with an actionable error when no default is configured.
 - `parentId` makes the result a delegate (`level: delegate`); without it the agent is top-level.
 - The `agents_create` tool does **not** accept a `presetId`. An agent that wants preset-shaped agents must either create them field by field or ask the owner to use the marketplace.
-- Team presets are created with `POST /api/orgs/:orgId/teams` (`presetId` + `models` map) and return the created agents plus a board. `apps/server/assets/presets/teams/` does not exist, so no team presets ship today; the compose-team dialog works from imported or user presets.
+- Team presets are created with `POST /api/orgs/:orgId/teams` (`presetId`, optional `name`) and return the created agents plus a board. Every model node is seeded from the project default model. `apps/server/assets/presets/teams/` does not exist, so no team presets ship today; the compose-team dialog works from imported or user presets.
 - Coder, reviewer and Genie are guarded by `role-preset-contract.spec.ts`: their packs, permissions and budget are asserted, so change them through the preset files rather than ad-hoc agent patches.
 
 ## Authoring notes (checked against code)

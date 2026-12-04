@@ -16,7 +16,6 @@ import {
 export interface SendThreadMessageInput {
   threadId: string;
   text?: string;
-  effort?: string;
   mode?: string;
   attachments?: Attachment[];
   quote?: MessageQuote;
@@ -53,7 +52,6 @@ export async function sendThreadMessage(
   const { runId } = await handle.send(
     {
       text: input.text,
-      effort: input.effort,
       ...(input.environment ? { environmentJson: JSON.stringify(input.environment) } : {}),
       ...(input.attachments?.length ? { attachments: input.attachments } : {}),
       ...(input.quote ? { quote: input.quote } : {}),

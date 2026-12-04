@@ -1,5 +1,6 @@
 import { DEFAULT_PROMOTE_TRIAGE_RUBRIC } from '@harnesys/contracts';
-import { CONSOLE_LOGGER, type ModelQuotaPort } from 'harnesys';
+import { CONSOLE_LOGGER, type ModelQuotaPort, primaryModelRefOfGraph } from 'harnesys';
+import { agentGraphOfConfig } from '../../application/agents/agent-graph.ts';
 import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/consolidate-thread.use-case.ts';
 import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-facts.use-case.ts';
 import { ReflectThreadUseCase } from '../../application/use-cases/memory/reflect-thread.use-case.ts';
@@ -65,7 +66,8 @@ export async function reflectUseCaseOf(
     logger: CONSOLE_LOGGER,
     ...(quota ? { quota } : {}),
     episodic: new OrgEpisodicPort(deps.persistence),
-    agentModelCoords: async (agent: AgentRecord) => catalog.coordsOf(agent.modelId),
+    agentModelCoords: async (agent: AgentRecord) =>
+      catalog.coordsOfRef(primaryModelRefOfGraph(agentGraphOfConfig(agent.config))),
     consolidateModelCoords: async (modelId: string) => catalog.coordsOf(modelId),
   });
 }
@@ -95,7 +97,8 @@ export async function consolidateUseCaseOf(
     agents: deps.agents,
     logger: CONSOLE_LOGGER,
     ...(wiring.quota ? { quota: wiring.quota } : {}),
-    agentModelCoords: async (agent: AgentRecord) => catalog.coordsOf(agent.modelId),
+    agentModelCoords: async (agent: AgentRecord) =>
+      catalog.coordsOfRef(primaryModelRefOfGraph(agentGraphOfConfig(agent.config))),
     consolidateModelCoords: async (modelId: string) => catalog.coordsOf(modelId),
     reflect: wiring.reflect,
     promote: wiring.promote,

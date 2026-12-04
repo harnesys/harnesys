@@ -3,6 +3,7 @@ import {
   stripHookConfig,
   validateDefaultModeId,
 } from '../../../application/agents/agent.helpers.ts';
+import { withPrimaryGraphModel } from '../../../application/agents/agent-graph.ts';
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
 
@@ -27,12 +28,7 @@ export function buildConfigPatch(
 ): Record<string, unknown> | undefined {
   let config: Record<string, unknown> | undefined;
   if (patch.model !== undefined) {
-    config = { ...agent.config };
-    if (patch.model.effort !== undefined) {
-      config.effort = patch.model.effort;
-    } else {
-      delete config.effort;
-    }
+    config = withPrimaryGraphModel(agent.config, patch.model);
   }
   if (patch.budget !== undefined) {
     config = { ...(config ?? agent.config), budgetJson: patch.budget };

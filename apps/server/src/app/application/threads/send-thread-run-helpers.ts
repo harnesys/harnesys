@@ -1,4 +1,5 @@
 import type { AcceptedRunResponse, SendThreadRunBody, ThreadKind } from '@harnesys/contracts';
+import { primaryModelRefOfGraph } from 'harnesys';
 import type { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -13,6 +14,7 @@ import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { allowsMentions, responderModeOf } from '../../domain/thread/thread-policy.ts';
 import { agentMembersOf, type ThreadRoster } from '../../domain/thread/thread-roster.ts';
+import { agentGraphOfConfig } from '../agents/agent-graph.ts';
 import type { GetEffectiveSkillsUseCase } from '../skills/get-effective-skills.use-case.ts';
 import { validateRequestedSkills } from '../skills/requested-skills.ts';
 import type { RunStartAttribution } from './run-attribution.ts';
@@ -111,8 +113,10 @@ export async function requireRunnableAgent(
   if (!agent) {
     throw new ThreadValidationException('agent not found for thread');
   }
-  if (!agent.modelId) {
-    throw new ThreadValidationException('agent has no model');
+  if (primaryModelRefOfGraph(agentGraphOfConfig(agent.config)) === undefined) {
+    throw new ThreadValidationException(
+      'agent has no default graph model; set a model on the graph default node',
+    );
   }
   return agent;
 }

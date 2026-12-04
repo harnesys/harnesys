@@ -34,7 +34,6 @@ export function agentRecordFromSnapshot(agent: AgentSnapshot): AgentRecord {
     name: agent.name,
     role: agent.role,
     instructions: agent.instructions,
-    modelId: agent.modelId,
     budgetUsdDaily: agent.budgetUsdDaily,
     level: agent.level,
     parentId: agent.parentId,
@@ -228,6 +227,7 @@ class SnapshotSourceLocation extends SourceLocationPort {
 export function createSnapshotOrgSettings(snapshot: OrgExecutionSnapshot): OrgSettingsPort {
   return {
     get: () => ({
+      defaultModelId: '',
       skillsSourceAutoLoad: snapshot.runtime.skillsSourceAutoLoad,
       timezone: snapshot.runtime.timezone,
       browser: snapshot.runtime.browser,

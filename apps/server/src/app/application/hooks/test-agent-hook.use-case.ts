@@ -8,7 +8,7 @@ import type {
   HookTestResponse,
 } from '@harnesys/contracts';
 import type { HookPayload, HookRuntimeCtx, PermissionMap } from 'harnesys';
-import { callModel, hookGateStatus, runHookHandler } from 'harnesys';
+import { callModel, hookGateStatus, primaryModelRefOfGraph, runHookHandler } from 'harnesys';
 import { AgentValidationException } from '../../domain/agent/agent.error.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -21,6 +21,7 @@ import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { requireAgent } from '../agents/agent.helpers.ts';
+import { agentGraphOfConfig } from '../agents/agent-graph.ts';
 import { validateAgentHooks } from '../agents/agent-hooks.validation.ts';
 
 export interface TestAgentHookRequest {
@@ -138,7 +139,7 @@ export class TestAgentHookUseCase {
       projectDir: cwd,
       envBase: { PATH: process.env.PATH ?? '' },
       promptModel: async (prompt: string, model?: string): Promise<string> => {
-        const coords = await this.resolveCoords(orgId, agent, model);
+        const coords = this.resolveCoords(agent, model);
         const binding = await models.get(coords.provider, coords.model);
         const stream = callModel({
           binding,
@@ -159,23 +160,20 @@ export class TestAgentHookUseCase {
     };
   }
 
-  private async resolveCoords(
-    orgId: string,
+  private resolveCoords(
     agent: AgentRecord,
     model: string | undefined,
-  ): Promise<{ provider: string; model: string }> {
+  ): { provider: string; model: string } {
     const trimmed = model?.trim() ?? '';
     if (trimmed.includes('/')) {
       const slash = trimmed.indexOf('/');
       return { provider: trimmed.slice(0, slash), model: trimmed.slice(slash + 1) };
     }
-    const record = await this.models.findById(orgId, agent.modelId);
-    const provider =
-      record === undefined ? undefined : await this.providers.findById(orgId, record.providerId);
-    if (record === undefined || provider === undefined) {
-      throw new AgentValidationException('agent model is not resolvable for dry run');
+    const ref = primaryModelRefOfGraph(agentGraphOfConfig(agent.config));
+    if (ref === undefined) {
+      throw new AgentValidationException('agent has no default graph model for dry run');
     }
-    return { provider: provider.name, model: trimmed === '' ? record.name : trimmed };
+    return { provider: ref.provider, model: trimmed === '' ? ref.model : trimmed };
   }
 }
 

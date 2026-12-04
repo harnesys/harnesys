@@ -95,10 +95,8 @@ export function orgScopedAgentsQuery(orgId: string) {
 export interface CreateAgentInput {
   name: string;
   parentId?: string | null;
-  modelId?: string | null;
   role?: string;
   instructions?: string;
-  effort?: string | null;
   generation?: AgentGenerationSettings | null;
   toolOutput?: ToolOutputSettings | null;
   budget?: AgentBudget | null;
@@ -118,10 +116,8 @@ export interface CreateAgentInput {
 }
 export interface UpdateAgentInput {
   name?: string;
-  modelId?: string | null;
   role?: string;
   instructions?: string;
-  effort?: string | null;
   generation?: AgentGenerationSettings | null;
   toolOutput?: ToolOutputSettings | null;
   budget?: AgentBudget | null;

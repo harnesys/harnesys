@@ -1,14 +1,17 @@
 import type { DiscoveredModelView, ProviderExportBundle } from '@harnesys/studio-shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DownloadIcon, KeyRoundIcon, PlusIcon, UploadIcon } from 'lucide-react';
 import type { ChangeEvent } from 'react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { ModelSelect } from '@/features/manage-agent/ui/model-select';
 import { catalogQuery } from '@/shared/api';
+import { orgSettingsQuery, orgSettingsQueryKey, patchOrgSettings } from '@/shared/api/org-skills';
 import { studioPath } from '@/shared/config/routes';
 import { alert, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { EntityAddCard, EntityCardGrid } from '@/shared/ui/entity-card';
+import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { toast } from '@/shared/ui/toast';
@@ -31,9 +34,12 @@ import { ProviderForm } from './provider-form';
 import { type ProviderFilter, ProvidersToolbar } from './providers-toolbar';
 
 export function ModelsPane({ orgId }: { orgId: string }) {
+  const queryClient = useQueryClient();
   const catalog = useQuery(catalogQuery).data;
   const providersQuery = useProviders(orgId);
   const providers = providersQuery.data ?? [];
+  const settingsQuery = useQuery(orgSettingsQuery(orgId));
+  const defaultModelId = settingsQuery.data?.defaultModelId ?? '';
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ProviderFilter>('all');
@@ -155,6 +161,18 @@ export function ModelsPane({ orgId }: { orgId: string }) {
       });
   }
 
+  async function saveDefaultModel(modelId: string | null): Promise<void> {
+    try {
+      const next = await patchOrgSettings(orgId, { defaultModelId: modelId ?? '' });
+      queryClient.setQueryData(orgSettingsQueryKey(orgId), next);
+    } catch (error) {
+      toast.add({
+        title: 'Default model',
+        description: error instanceof Error ? error.message : 'Could not save',
+      });
+    }
+  }
+
   return (
     <div className="flex w-full flex-col gap-6" data-testid="models-pane">
       <div className="flex flex-col gap-6">
@@ -204,6 +222,20 @@ export function ModelsPane({ orgId }: { orgId: string }) {
           onFilterChange={setFilter}
           counts={counts}
         />
+        <Field className="max-w-md rounded-lg border border-border/60 p-3">
+          <FieldLabel htmlFor="default-model">Default model for new agents</FieldLabel>
+          <ModelSelect
+            id="default-model"
+            orgId={orgId}
+            value={defaultModelId || null}
+            triggerClassName="w-full"
+            onChange={(value) => void saveDefaultModel(value)}
+          />
+          <FieldDescription>
+            Seeds missing model nodes when an agent is created. Existing agents keep the model
+            stored in their graph.
+          </FieldDescription>
+        </Field>
 
         {providersQuery.isError ? (
           <SettingsErrorBanner

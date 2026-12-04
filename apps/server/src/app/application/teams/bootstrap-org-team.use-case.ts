@@ -7,7 +7,6 @@ import { DepartmentRegistryPort } from '../../domain/department/department-regis
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { PresetNotFoundException } from '../../domain/presets/preset.error.ts';
 import { PresetCatalogPort } from '../../domain/presets/preset-catalog.port.ts';
-import { LlmModelPort } from '../../domain/provider/llm-provider.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import { TeamBootstrapRunPort } from '../../domain/teams/team-bootstrap-run.port.ts';
@@ -28,7 +27,6 @@ export class BootstrapOrgTeamUseCase {
     private readonly agents: AgentRegistryPort,
     private readonly departments: DepartmentRegistryPort,
     private readonly actors: ActorDirectoryPort,
-    private readonly models: LlmModelPort,
     private readonly sources: SourceRegistryPort,
     private readonly runs: TeamBootstrapRunPort,
     private readonly executor: TeamBootstrapExecutor,
@@ -84,7 +82,6 @@ export class BootstrapOrgTeamUseCase {
       this.agents.list(orgId),
     ]);
     const presets = await this.loadPresets(body);
-    const knownModelIds = await this.validateModels(orgId, body);
     const knownOwnerActorIds = await this.validateOwners(orgId, body);
     const knownSourceIds = await this.validateSources(orgId, body);
     return planBootstrapTeam({
@@ -92,7 +89,6 @@ export class BootstrapOrgTeamUseCase {
       existingUnits,
       existingAgentNames: new Set(existingAgents.map((agent) => agent.name)),
       presets,
-      knownModelIds,
       knownOwnerActorIds,
       knownSourceIds,
     });
@@ -111,19 +107,6 @@ export class BootstrapOrgTeamUseCase {
       presets.set(agent.key, detail.body);
     }
     return presets;
-  }
-
-  private async validateModels(orgId: string, body: TeamBootstrapBody): Promise<Set<string>> {
-    const known = new Set<string>();
-    for (const agent of body.agents) {
-      if (!(await this.models.findById(orgId, agent.modelId))) {
-        throw new TeamValidationException(
-          `agent "${agent.key}" references unknown model "${agent.modelId}"`,
-        );
-      }
-      known.add(agent.modelId);
-    }
-    return known;
   }
 
   private async validateOwners(orgId: string, body: TeamBootstrapBody): Promise<Set<string>> {

@@ -225,7 +225,6 @@ CREATE TABLE IF NOT EXISTS agents (
   name TEXT NOT NULL,
   role TEXT NOT NULL,
   instructions TEXT NOT NULL,
-  model TEXT NOT NULL,
   config TEXT NOT NULL DEFAULT '{}',
   budget_usd_daily REAL,
   level TEXT NOT NULL DEFAULT 'top',

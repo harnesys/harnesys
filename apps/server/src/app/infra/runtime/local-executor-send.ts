@@ -5,7 +5,6 @@ export function sendInputOf(input: SendLocalRunInput): OrgRuntimeSendInput {
   return {
     threadId: input.threadId,
     text: input.text,
-    effort: input.effort,
     ...(input.mode ? { mode: input.mode } : {}),
     ...(input.quote ? { quote: input.quote } : {}),
     ...(input.mentionedActorIds && input.mentionedActorIds.length > 0

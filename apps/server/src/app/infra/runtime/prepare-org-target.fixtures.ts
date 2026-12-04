@@ -9,9 +9,7 @@ import type { ModePresetRecord } from '../../domain/mode-presets/mode-preset.ts'
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import {
   MemoryAgents,
-  MemoryModels,
   MemoryModes,
-  MemoryProviders,
   MemoryThreads,
   notUsed,
   StubMachineConfig,
@@ -209,7 +207,6 @@ export function agentRecord(sharedSourceIds: string[] = []): AgentRecord {
     name: 'coder',
     role: 'coder',
     instructions: 'code',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,
@@ -288,8 +285,6 @@ export function build(
     modes,
     sources: new StubSources(),
     sourceLocation: new StubSourceLocation(baseDir),
-    providers: new MemoryProviders(),
-    models: new MemoryModels(),
   };
   return { deps, cache: new Map(), modes };
 }

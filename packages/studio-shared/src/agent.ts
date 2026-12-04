@@ -33,10 +33,8 @@ export interface AgentRecord {
   name: string;
   projectId: string;
   parentId?: string | null;
-  modelId?: string | null;
   role: string;
   instructions: string;
-  effort?: string | null;
   generation?: AgentGenerationSettings | null;
   toolOutput?: ToolOutputSettings | null;
   compaction?: PortRef;

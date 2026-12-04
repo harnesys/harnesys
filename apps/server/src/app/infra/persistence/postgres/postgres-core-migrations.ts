@@ -756,7 +756,6 @@ const ORG_AGENTS_DEPARTMENTS_MIGRATION: PostgresMigration = {
   name text NOT NULL,
   role text NOT NULL,
   instructions text NOT NULL,
-  model text NOT NULL,
   config text NOT NULL DEFAULT '{}',
   budget_usd_daily double precision,
   level text NOT NULL DEFAULT 'top',

@@ -4,6 +4,15 @@ export type {
   AgentGenerationSettings,
   GraphRoute,
 } from './src/domain/agent-definition.ts';
+export {
+  firstModelNodeId,
+  isModelBearingNode,
+  type ModelBearingNode,
+  modelRefOfNode,
+  modelRefsOfGraph,
+  primaryModelRefOfGraph,
+  seedGraphModelRefs,
+} from './src/domain/agent-graph-model.ts';
 export type {
   CompactionBudget,
   CompactionMessage,

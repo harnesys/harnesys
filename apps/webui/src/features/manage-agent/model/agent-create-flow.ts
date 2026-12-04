@@ -18,10 +18,6 @@ export async function createAgentFromPresetFlow(
   if (!result) {
     return null;
   }
-  if (!result.fields.modelId) {
-    toast.add({ title: 'Pick a model before saving' });
-    return null;
-  }
   try {
     return await createFromPreset(orgId, presetId, result);
   } catch (error) {
@@ -35,14 +31,10 @@ export async function createAgentFromPresetFlow(
 async function createFromPreset(
   orgId: string,
   presetId: string,
-  result: Awaited<ReturnType<typeof openAgentConfigDialog>>,
+  result: NonNullable<Awaited<ReturnType<typeof openAgentConfigDialog>>>,
 ) {
-  if (!result?.fields.modelId) {
-    return null;
-  }
   const created = await createAgentFromPreset(orgId, presetId, {
     name: result.fields.name,
-    modelId: result.fields.modelId,
   });
   if (!created) {
     return null;

@@ -201,14 +201,12 @@ describePostgres('agents and departments on Postgres', () => {
     await Promise.all([
       agents.update(org, 'agent-race', { role: 'reviewer' }),
       agents.update(org, 'agent-race', { instructions: 'second' }),
-      agents.update(org, 'agent-race', { modelId: 'model-2' }),
       agents.update(org, 'agent-race', { budgetUsdDaily: 9.5 }),
     ]);
 
     expect(await agents.findById(org, 'agent-race')).toMatchObject({
       role: 'reviewer',
       instructions: 'second',
-      modelId: 'model-2',
       budgetUsdDaily: 9.5,
     });
   });

@@ -88,7 +88,6 @@ import type { SignalToolsDeps } from './packs/signal-tools.holder.ts';
 export interface OrgRuntimeSendInput {
   threadId: string;
   text?: string;
-  effort?: string;
   mode?: string;
   attachments?: Attachment[];
   skills?: string[];

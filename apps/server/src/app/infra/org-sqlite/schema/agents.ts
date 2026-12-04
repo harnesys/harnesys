@@ -8,7 +8,6 @@ export const agentsTable = sqliteTable(
     name: text('name').notNull(),
     role: text('role').notNull(),
     instructions: text('instructions').notNull(),
-    model: text('model').notNull(),
     config: text('config').notNull().default('{}'),
     budgetUsdDaily: real('budget_usd_daily'),
     level: text('level').notNull().default('top'),

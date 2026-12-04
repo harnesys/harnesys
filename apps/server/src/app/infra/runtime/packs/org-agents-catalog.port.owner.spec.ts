@@ -18,7 +18,6 @@ function agentRecord(ownerActorId: string | null): AgentRecord {
     name: 'Lead Intake',
     role: 'intake',
     instructions: 'route work',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

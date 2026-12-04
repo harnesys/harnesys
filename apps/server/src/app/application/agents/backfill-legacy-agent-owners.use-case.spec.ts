@@ -74,7 +74,6 @@ function agentRecord(
     name: id,
     role: 'operator',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: parentId === null ? 'top' : 'delegate',
     parentId,

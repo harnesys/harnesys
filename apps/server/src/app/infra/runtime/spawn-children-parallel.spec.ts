@@ -113,7 +113,6 @@ function setup(options: { hostChild?: boolean } = {}): Harness {
         name: id,
         role: 'worker',
         instructions: 'x',
-        model: 'test',
         level: id === 'parent' ? 'top' : 'delegate',
         parentId: id === 'child' ? 'parent' : null,
         createdAt: now,

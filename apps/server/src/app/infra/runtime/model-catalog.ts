@@ -1,4 +1,4 @@
-import { isDriver } from 'harnesys';
+import { type AgentModelRef, isDriver } from 'harnesys';
 import type { LlmModel, LlmProvider } from '../../domain/provider/llm-provider.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 
@@ -106,6 +106,21 @@ export class ModelCatalog {
       model: lookup.model.name,
       modelId: lookup.model.id,
     };
+  }
+
+  coordsOfRef(ref: AgentModelRef | undefined): CatalogCoords | undefined {
+    if (ref === undefined) {
+      return undefined;
+    }
+    const provider = this.providersByName.get(ref.provider);
+    if (provider === undefined) {
+      return undefined;
+    }
+    const model = this.modelOf(provider.id, ref.model);
+    if (model === undefined) {
+      return undefined;
+    }
+    return { provider: provider.name, model: model.name, modelId: model.id };
   }
 
   decisionCoords(decisionModelId?: string): { provider: string; model: string } | undefined {

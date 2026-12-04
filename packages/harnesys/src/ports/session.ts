@@ -8,7 +8,6 @@ export type SendInput =
   | string
   | {
       text?: string;
-      effort?: string;
       images?: SendFile[];
       audio?: SendFile[];
       video?: SendFile[];

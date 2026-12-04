@@ -15,7 +15,6 @@ import {
   shellSpecBaseOf,
 } from '../../domain/mode-presets/preset-shell-merge.ts';
 import {
-  type AgentModelLookup,
   modeByIdOf,
   modesFromConfig,
   permissionsFromConfig,
@@ -43,10 +42,9 @@ export function presetLookup(deps: { orgId: string; modes: ModePresetRegistryPor
 export async function runAgentDef(
   agent: AgentRecord,
   modeId: string | undefined,
-  lookup: AgentModelLookup,
   presetOf: PresetLookup,
 ): Promise<AgentDefinition> {
-  const agentDef = toAgentDefinition(agent, lookup);
+  const agentDef = toAgentDefinition(agent);
   const preset = await presetOf(modeId);
   if (preset) {
     mergePresetShell(agentDef, agent.config, preset);

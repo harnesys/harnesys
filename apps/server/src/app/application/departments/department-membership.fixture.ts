@@ -40,7 +40,6 @@ export function agentRecord(id: string): AgentRecord {
     name: `agent-${id}`,
     role: 'dev',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

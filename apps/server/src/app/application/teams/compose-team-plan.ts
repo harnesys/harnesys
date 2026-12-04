@@ -7,8 +7,6 @@ import type {
 } from '@harnesys/contracts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 
-const FALLBACK_MODEL_ID = 'stub';
-
 export interface TeamPlanAgent {
   body: CreateAgentBody;
   roleKey: string;
@@ -32,7 +30,6 @@ export interface TeamPlan {
 export interface ComposeTeamPlanInput {
   preset: TeamPresetBody;
   name: string;
-  models: Record<string, string>;
 }
 
 export function toolsWithExtraPacks(
@@ -56,17 +53,13 @@ export function toolsWithExtraPacks(
 export function composeTeamPlan(input: ComposeTeamPlanInput): TeamPlan {
   const roleByKey = new Map(input.preset.roles.map((role) => [role.roleKey, role]));
   return {
-    agents: input.preset.roles.map((role) => toPlanAgent(role, input)),
+    agents: input.preset.roles.map((role) => toPlanAgent(role)),
     board: toPlanBoard(input),
     rules: input.preset.board.rules.map((rule) => toPlanRule(rule, roleByKey)),
   };
 }
 
-function toPlanAgent(role: TeamPresetRole, input: ComposeTeamPlanInput): TeamPlanAgent {
-  const modelId = input.models[role.roleKey]?.trim();
-  if (!modelId && role.requiresModel) {
-    throw new TeamValidationException(`model is required for role ${role.roleKey}`);
-  }
+function toPlanAgent(role: TeamPresetRole): TeamPlanAgent {
   return {
     roleKey: role.roleKey,
     capabilitiesExtra: role.capabilitiesExtra ?? [],
@@ -74,7 +67,6 @@ function toPlanAgent(role: TeamPresetRole, input: ComposeTeamPlanInput): TeamPla
       name: role.name,
       role: role.roleKey,
       instructions: '',
-      modelId: modelId || FALLBACK_MODEL_ID,
       budgetUsdDaily: role.budgetUsdDaily,
       level: 'top',
     },

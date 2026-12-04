@@ -7,7 +7,6 @@ function draft(overrides: Partial<AgentDraft> = {}): AgentDraft {
     name: 'Reviewer',
     role: 'Reviewer',
     instructions: 'Review the change.',
-    modelId: 'model-1',
     ...overrides,
   };
 }

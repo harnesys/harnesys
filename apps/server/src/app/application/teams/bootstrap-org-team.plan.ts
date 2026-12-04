@@ -77,7 +77,6 @@ export interface TeamBootstrapPlanInput {
   existingUnits: readonly DepartmentRecord[];
   existingAgentNames: ReadonlySet<string>;
   presets: ReadonlyMap<string, AgentPresetBody>;
-  knownModelIds: ReadonlySet<string>;
   knownOwnerActorIds: ReadonlySet<string>;
   knownSourceIds: ReadonlySet<string>;
 }

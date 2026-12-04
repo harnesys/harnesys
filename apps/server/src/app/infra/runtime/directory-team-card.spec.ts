@@ -244,7 +244,6 @@ function agentRecord(config: Record<string, unknown>): AgentRecord {
     name: 'Reviewer',
     role: 'reviewer',
     instructions: '',
-    modelId: 'stub',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

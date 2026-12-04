@@ -14,6 +14,7 @@ import { ExecutionProfilePort } from '../../domain/execution-profile/execution-p
 import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { primaryModelOfConfig } from './agent-graph.ts';
 
 export function assertAgentWriteAccess(
   principal: Principal | null | undefined,
@@ -62,7 +63,7 @@ export function toAgentPublic(record: AgentRecord, owner: ActorRef | null = null
     name: record.name,
     role: record.role,
     instructions: record.instructions,
-    modelId: record.modelId,
+    primaryModel: primaryModelOfConfig(record.config),
     budgetUsdDaily: record.budgetUsdDaily,
     level: record.level,
     parentId: record.parentId,

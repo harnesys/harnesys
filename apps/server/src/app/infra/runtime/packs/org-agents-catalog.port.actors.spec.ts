@@ -22,7 +22,6 @@ function agentRecord(parts: Partial<AgentRecord> = {}): AgentRecord {
     name: 'LeadIntake',
     role: 'intake',
     instructions: 'old instructions',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

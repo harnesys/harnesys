@@ -157,7 +157,6 @@ describe('memory promotions', () => {
         name: AGENT_NAME,
         role: 'worker',
         instructions: 'Base instructions.',
-        model: 'model-1',
         created_at: STAMP,
         updated_at: STAMP,
       })

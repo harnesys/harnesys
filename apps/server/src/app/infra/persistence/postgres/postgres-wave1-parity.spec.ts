@@ -42,6 +42,7 @@ const WAVE1_VERSIONS = [
   '0049_escalation_seed_state',
   '0050_queue_mentions',
   '0051_agent_ownership',
+  '0052_graph_models',
 ] as const;
 
 const SQLITE_DDL = [
@@ -253,7 +254,7 @@ const SQLITE_TABLES = tableColumns(SQLITE_DDL);
 const POSTGRES_TABLES = tableColumns(POSTGRES_DDL);
 
 describe('Wave 1 SQLite/Postgres schema parity', () => {
-  test('SQLite and Postgres declare the same 0042-0051 version namespace', () => {
+  test('SQLite and Postgres declare the same 0042-0052 version namespace', () => {
     expect([...ORG_SQLITE_MIGRATION_VERSIONS]).toEqual([...WAVE1_VERSIONS]);
 
     const postgresVersions = ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version);

@@ -20,5 +20,6 @@ export {
   writeAgentBullets,
 } from './model/agent-bullets';
 export { agentColorTintClass } from './model/agent-colors';
+export { primaryModelIdOf, primaryModelOfGraph } from './model/agent-primary';
 export { toClientAgent, toClientAgentFromPublic } from './model/agent-record';
 export { AgentAvatar, type AgentAvatarSize, AgentRecordAvatar } from './ui/agent-avatar';

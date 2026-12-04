@@ -6,7 +6,6 @@ export interface AgentsTable {
   name: string;
   role: string;
   instructions: string;
-  model: string;
   config: Generated<string>;
   budget_usd_daily: number | null;
   level: Generated<string>;

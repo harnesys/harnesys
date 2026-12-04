@@ -1,7 +1,11 @@
 import '@xyflow/react/dist/style.css';
+import { useQuery } from '@tanstack/react-query';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import type { Diagnostic, Edge, Node } from 'harnesys';
+import type { AgentModelRef, Diagnostic, Edge, Node } from 'harnesys';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { providersQuery } from '@/shared/api';
+import { getActiveOrgId } from '@/shared/api/active-org';
+import { orgSettingsQuery } from '@/shared/api/org-skills';
 import { nextNodeId, specByType } from '../model/agent-graph-catalog';
 import {
   type AgentGraphFlowEdge,
@@ -14,6 +18,7 @@ import {
   toFlow,
   withDefaultEdges,
 } from '../model/agent-graph-document';
+import { refOfModelId } from '../model/agent-graph-model-ref';
 import { AgentGraphCanvas } from './agent-graph-canvas';
 import { AgentGraphInspector, type AgentGraphSelection } from './agent-graph-inspector';
 import { AgentGraphPalette } from './agent-graph-palette';
@@ -22,7 +27,6 @@ export interface AgentGraphPaneProps {
   value?: StudioGraphDocument | null;
   onChange?: (doc: StudioGraphDocument) => void;
   diagnostics?: Diagnostic[];
-  agentModelId?: string | null;
   agentName?: string;
 }
 export function AgentGraphPane(props: AgentGraphPaneProps) {
@@ -36,9 +40,12 @@ function AgentGraphPaneInner({
   value,
   onChange,
   diagnostics = [],
-  agentModelId,
   agentName,
 }: AgentGraphPaneProps) {
+  const orgId = getActiveOrgId() ?? '';
+  const providers = useQuery(providersQuery(orgId)).data ?? [];
+  const settings = useQuery(orgSettingsQuery(orgId)).data;
+  const defaultModelRef = refOfModelId(settings?.defaultModelId ?? '', providers);
   const [initialDoc] = useState(() => ensurePositions(value ?? defaultReactGraph()));
   const [nodes, setNodes] = useState<AgentGraphFlowNode[]>(() => toFlow(initialDoc).nodes);
   const [edges, setEdges] = useState<AgentGraphFlowEdge[]>(() => toFlow(initialDoc).edges);
@@ -75,10 +82,14 @@ function AgentGraphPaneInner({
   );
   const replaceNodes = useCallback(
     (next: AgentGraphFlowNode[]) => {
+      const nextPrimary = primaryAfterNodes(next, primaryId);
+      if (nextPrimary !== primaryId) {
+        setPrimaryId(nextPrimary);
+      }
       setNodes(next);
-      emit(next, edges, rankdir);
+      emit(next, edges, rankdir, nextPrimary);
     },
-    [edges, emit, rankdir],
+    [edges, emit, primaryId, rankdir],
   );
   const replaceEdges = useCallback(
     (next: AgentGraphFlowEdge[]) => {
@@ -103,19 +114,28 @@ function AgentGraphPaneInner({
         type,
         nodes.map((node) => node.id),
       );
+      const spec = withDefaultModel(catalog.defaults(), defaultModelRef);
+      const nextPrimary = primaryId ?? (spec.type === 'llm:generate' ? id : undefined);
       const nextNode: AgentGraphFlowNode = {
         id,
         type: 'agent-graph-node',
         position: position ?? { x: 80 + nodes.length * 24, y: 80 + nodes.length * 16 },
-        data: { spec: catalog.defaults(), rankdir },
+        data: {
+          spec,
+          rankdir,
+          ...(nextPrimary === undefined ? {} : { primary: nextPrimary }),
+        },
       };
       const nextNodes = [...nodes, nextNode];
       const nextEdges = withDefaultEdges(nodes, edges, nextNode);
       setNodes(nextNodes);
       setEdges(nextEdges);
-      emit(nextNodes, nextEdges, rankdir);
+      if (nextPrimary !== primaryId) {
+        setPrimaryId(nextPrimary);
+      }
+      emit(nextNodes, nextEdges, rankdir, nextPrimary);
     },
-    [edges, emit, nodes, rankdir],
+    [defaultModelRef, edges, emit, nodes, primaryId, rankdir],
   );
   const onChangeNode = useCallback(
     (id: string, node: Node) => {
@@ -143,15 +163,19 @@ function AgentGraphPaneInner({
         source: edge.source === fromId ? trimmed : edge.source,
         target: edge.target === fromId ? trimmed : edge.target,
       }));
+      const nextPrimary = primaryId === fromId ? trimmed : primaryId;
+      if (nextPrimary !== primaryId) {
+        setPrimaryId(nextPrimary);
+      }
       setNodes(nextNodes);
       setEdges(nextEdges);
-      emit(nextNodes, nextEdges, rankdir);
+      emit(nextNodes, nextEdges, rankdir, nextPrimary);
       const renamed = nextNodes.find((node) => node.id === trimmed);
       if (renamed) {
         setSelection({ kind: 'node', id: trimmed, node: renamed.data.spec });
       }
     },
-    [edges, emit, nodes, rankdir],
+    [edges, emit, nodes, rankdir, primaryId],
   );
   const onChangeEdge = useCallback(
     (index: number, edge: Edge) => {
@@ -278,7 +302,6 @@ function AgentGraphPaneInner({
             onChangeNode={onChangeNode}
             onRenameNode={onRenameNode}
             onChangeEdge={onChangeEdge}
-            agentModelId={agentModelId}
             primaryNodeId={primaryId}
             onPrimaryChange={onPrimaryChange}
           />
@@ -286,4 +309,23 @@ function AgentGraphPaneInner({
       </div>
     </div>
   );
+}
+function primaryAfterNodes(
+  nodes: AgentGraphFlowNode[],
+  current: string | undefined,
+): string | undefined {
+  if (current !== undefined && nodes.some((node) => node.id === current)) {
+    return current;
+  }
+  return nodes.find((node) => node.data.spec.type === 'llm:generate')?.id;
+}
+
+function withDefaultModel(node: Node, ref: AgentModelRef | undefined): Node {
+  if (ref === undefined) {
+    return node;
+  }
+  if (node.type !== 'llm:generate' && node.type !== 'control:route') {
+    return node;
+  }
+  return { ...node, model: ref };
 }

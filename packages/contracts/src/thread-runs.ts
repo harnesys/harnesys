@@ -50,7 +50,6 @@ export const SendThreadRunBodySchema = z
   .object({
     text: z.string().optional(),
     quote: MessageQuoteSchema.optional(),
-    effort: z.string().optional(),
     mode: z.string().optional(),
     skills: z
       .array(z.string().regex(/^[A-Za-z0-9:_-]{1,120}$/))

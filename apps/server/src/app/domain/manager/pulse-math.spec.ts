@@ -13,7 +13,6 @@ function agentOf(id: string, overrides: Partial<AgentRecord> = {}): AgentRecord 
     name: id,
     role: 'coder',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

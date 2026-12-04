@@ -37,8 +37,22 @@ function listingDeps(
   const definition: AgentDefinition = {
     id: 'a1',
     prompts: { main: { instructions: INSTRUCTIONS } },
-    graph: { nodes: {}, edges: [] },
-    model: { provider: 'openai', model: 'gpt-5', effort: 'high', generation: { temperature: 0.2 } },
+    graph: {
+      nodes: {
+        think: {
+          type: 'llm:generate',
+          prompt: 'main',
+          model: {
+            provider: 'openai',
+            model: 'gpt-5',
+            effort: 'high',
+            generation: { temperature: 0.2 },
+          },
+        },
+      },
+      edges: [],
+      primary: 'think',
+    },
     budget: BUDGET,
     packs: { files: true },
     packDeclarations: { files: true, shell: false },
@@ -96,7 +110,6 @@ describe('agents_list', () => {
     expect(json).not.toContain(INSTRUCTIONS);
     expect(json).not.toContain('lead instructions');
   });
-
   test('returns model as a wire object with effort and no extra fields', async () => {
     const tool = toolOf(createAgentsTools(listingDeps([])), 'agents_list');
     const out = listEntries(await tool.execute({ name: 'Worker' }, ctx));
@@ -104,14 +117,12 @@ describe('agents_list', () => {
     expect(out[0]?.model).toEqual({ provider: 'openai', model: 'gpt-5', effort: 'high' });
     expect(JSON.stringify(out[0]?.model)).not.toContain('temperature');
   });
-
   test('a name filter isolating one agent includes full instructions', async () => {
     const tool = toolOf(createAgentsTools(listingDeps([])), 'agents_list');
     const out = listEntries(await tool.execute({ name: 'Worker' }, ctx));
     expect(out).toHaveLength(1);
     expect(out[0]?.instructions).toBe(INSTRUCTIONS);
   });
-
   test('a role filter matching several agents stays compact', async () => {
     const tool = toolOf(createAgentsTools(listingDeps([])), 'agents_list');
     const out = listEntries(await tool.execute({ role: 'dev' }, ctx));
@@ -120,7 +131,6 @@ describe('agents_list', () => {
       expect(row.instructions).toBeUndefined();
     }
   });
-
   test('verbose:true includes instructions without a filter', async () => {
     const tool = toolOf(createAgentsTools(listingDeps([])), 'agents_list');
     const out = listEntries(await tool.execute({ verbose: true }, ctx));
@@ -227,7 +237,6 @@ describe('agents_create tools', () => {
     const out = (await tool.execute({ ...CREATE_BASE }, ctx)) as { error: string };
     expect(out.error).toContain('tools is required');
   });
-
   test('infers packs from tools, adds core for top-level, and echoes unverified tools', async () => {
     const calls: AgentCatalogCreateInput[] = [];
     const tool = toolOf(createAgentsTools(createDeps(calls)), 'agents_create');
@@ -240,7 +249,6 @@ describe('agents_create tools', () => {
     expect(out.tools).toEqual(['read_file', 'threads_history']);
     expect(out.unverifiedTools).toEqual(['threads_history']);
   });
-
   test('explicit packs reject a tool from a disabled pack', async () => {
     const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
     const out = (await tool.execute(
@@ -249,7 +257,6 @@ describe('agents_create tools', () => {
     )) as { error: string };
     expect(out.error).toContain('not enabled in packs');
   });
-
   test('disabledTools wins over an explicitly requested tool', async () => {
     const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
     const out = (await tool.execute(
@@ -262,7 +269,6 @@ describe('agents_create tools', () => {
     )) as { error: string };
     expect(out.error).toContain('disabledTools');
   });
-
   test('unknown tools fail with nearest matches', async () => {
     const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
     const out = (await tool.execute({ ...CREATE_BASE, tools: ['read_fil'] }, ctx)) as {
@@ -271,7 +277,6 @@ describe('agents_create tools', () => {
     expect(out.error).toContain('unknown tool "read_fil"');
     expect(out.error).toContain('read_file');
   });
-
   test('empty tools means no pack/host tools but still enables core for top-level', async () => {
     const calls: AgentCatalogCreateInput[] = [];
     const tool = toolOf(createAgentsTools(createDeps(calls)), 'agents_create');
@@ -287,7 +292,6 @@ describe('agents_create_subagent tools', () => {
     expect(calls[0]?.packs).toEqual({ files: true });
     expect(calls[0]?.tools).toEqual(['read_file']);
   });
-
   test('rejects tools that belong to the agents pack', async () => {
     const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create_subagent');
     const out = (await tool.execute({ ...CREATE_BASE, tools: ['agents_list'] }, ctx)) as {
@@ -306,7 +310,6 @@ describe('agents_update tools', () => {
       parentId: 'caller-1',
     },
   ];
-
   test('rejects tools on org-wide hosts', async () => {
     const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
     const deps = createDeps([], { rows: delegateRows });
@@ -320,7 +323,6 @@ describe('agents_update tools', () => {
     expect(out.error).toContain('own delegates');
     expect(calls).toHaveLength(0);
   });
-
   test('replaces tools for an own delegate when they belong to an enabled pack', async () => {
     const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
     const deps = createDeps([], { rows: delegateRows, ownDelegatesOnly: true });
@@ -333,7 +335,6 @@ describe('agents_update tools', () => {
     });
     expect(calls[0]?.patch.tools).toEqual(['read_file']);
   });
-
   test('rejects tools outside the target existing packs and cannot clear with null', async () => {
     const deps = createDeps([], { rows: delegateRows, ownDelegatesOnly: true });
     const update = toolOf(createAgentLifecycleTools(deps), 'agents_update');

@@ -18,7 +18,6 @@ async function insertAgent(agents: MemoryAgents): Promise<void> {
     name: 'coder',
     role: 'coder',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: 10,
     level: 'top',
     parentId: null,

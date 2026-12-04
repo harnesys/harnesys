@@ -10,7 +10,7 @@ function publicAgent(tools: string[] | undefined): AgentPublic {
     name: 'Reviewer',
     role: 'Reviewer',
     instructions: '',
-    modelId: 'model-1',
+    primaryModel: null,
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

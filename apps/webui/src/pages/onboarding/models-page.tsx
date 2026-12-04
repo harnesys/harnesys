@@ -14,6 +14,7 @@ import { useOnboardingWizard } from '@/features/onboarding/model/use-onboarding-
 import { nextWizardRoute } from '@/features/onboarding/model/wizard-route';
 import { OnboardingShell } from '@/features/onboarding/ui/onboarding-shell';
 import { attachProviderModel, discoverProviderModels } from '@/shared/api';
+import { orgSettingsQuery, orgSettingsQueryKey, patchOrgSettings } from '@/shared/api/org-skills';
 import { providersQueryKeyFor } from '@/shared/api/providers';
 import { studioPath } from '@/shared/config/routes';
 import { Spinner } from '@/shared/ui/spinner';
@@ -63,6 +64,7 @@ export function OnboardingModelsPage() {
         metadata: mergeFields(item),
       });
       applyAttachedModel(orgId, providerId, model, queryClient);
+      await ensureDefaultModel(orgId, model, queryClient);
     } catch (err) {
       setError(toMessage(err));
     } finally {
@@ -84,6 +86,7 @@ export function OnboardingModelsPage() {
       const model = await attachProviderModel(orgId, providerId, { name: trimmed, kind: 'chat' });
       setManualName('');
       applyAttachedModel(orgId, providerId, model, queryClient);
+      await ensureDefaultModel(orgId, model, queryClient);
     } catch (err) {
       setError(toMessage(err));
     } finally {
@@ -157,6 +160,22 @@ function toMessage(err: unknown): string | null {
     return err.message;
   }
   return err ? String(err) : null;
+}
+
+async function ensureDefaultModel(
+  orgId: string,
+  model: ProviderModelPublic,
+  queryClient: QueryClient,
+): Promise<void> {
+  if (model.kind !== 'chat' && model.kind !== undefined) {
+    return;
+  }
+  const settings = await queryClient.fetchQuery(orgSettingsQuery(orgId));
+  if (settings.defaultModelId !== '') {
+    return;
+  }
+  const next = await patchOrgSettings(orgId, { defaultModelId: model.id });
+  queryClient.setQueryData(orgSettingsQueryKey(orgId), next);
 }
 
 function applyAttachedModel(

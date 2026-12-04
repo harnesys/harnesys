@@ -42,56 +42,12 @@ describe('generationDefaults', () => {
   });
 });
 
-describe('generation save pipeline', () => {
-  test('slider strings survive schema and reach the draft as numbers', () => {
-    const fields = agentFieldsFrom({
-      name: 'Coder',
-      role: 'Operator',
-      instructions: '',
-      modelId: MODEL_ID,
-      generation: {
-        temperature: 1,
-        topP: 1,
-        frequencyPenalty: 0,
-        presencePenalty: 0,
-      },
-    });
-    const parsed = agentFieldsSchema.parse(fields);
-    const draft = toAgentDraft(parsed);
-    expect(draft.generation).toEqual({
-      temperature: 1,
-      topP: 1,
-      frequencyPenalty: 0,
-      presencePenalty: 0,
-    });
-  });
-
-  test('seeded defaults survive schema and reach the draft', () => {
-    const defaults = generationDefaults(MODEL_ID, [provider]);
-    const fields = agentFieldsFrom({
-      name: 'Coder',
-      role: 'Operator',
-      instructions: '',
-      modelId: MODEL_ID,
-    });
-    const filled = { ...fields, ...defaults };
-    const draft = toAgentDraft(agentFieldsSchema.parse(filled));
-    expect(draft.generation).toEqual({
-      temperature: 1,
-      topP: 1,
-      frequencyPenalty: 0,
-      presencePenalty: 0,
-    });
-  });
-});
-
 describe('context and tool output knobs', () => {
   test('spawn limits and tool output settings round-trip through the draft', () => {
     const fields = agentFieldsFrom({
       name: 'Coder',
       role: 'Operator',
       instructions: '',
-      modelId: MODEL_ID,
       generation: {
         context: { spawnResultHeadChars: 6000, spawnResultTailChars: 2000 },
       },
@@ -119,7 +75,6 @@ describe('context and tool output knobs', () => {
       name: 'Coder',
       role: 'Operator',
       instructions: '',
-      modelId: MODEL_ID,
     });
     const draft = toAgentDraft(agentFieldsSchema.parse(fields));
     expect(draft.toolOutput).toBeNull();

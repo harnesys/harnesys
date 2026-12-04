@@ -1,0 +1,38 @@
+import type { AgentModelRef } from 'harnesys';
+import { AgentValidationException } from '../../domain/agent/agent.error.ts';
+import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
+
+export interface OrgDefaultModelDeps {
+  orgId: string;
+  settings: OrgSettingsPort;
+  models: LlmModelPort;
+  providers: LlmProviderPort;
+}
+
+export async function resolveOrgDefaultModelRef(deps: OrgDefaultModelDeps): Promise<AgentModelRef> {
+  const modelId = deps.settings.get(deps.orgId).defaultModelId.trim();
+  if (modelId === '') {
+    throw new AgentValidationException(
+      'Set a default model in Project Settings → Models before creating agents or graph nodes',
+    );
+  }
+  const model = await deps.models.findById(deps.orgId, modelId);
+  if (model === undefined) {
+    throw new AgentValidationException(
+      'The project default model no longer exists; pick another in Project Settings → Models',
+    );
+  }
+  const provider = await deps.providers.findById(deps.orgId, model.providerId);
+  if (provider === undefined) {
+    throw new AgentValidationException(
+      'The provider for the project default model no longer exists; pick another in Project Settings → Models',
+    );
+  }
+  if (!provider.enabled) {
+    throw new AgentValidationException(
+      `Provider ${provider.name} is disabled; enable it or pick another default model in Project Settings → Models`,
+    );
+  }
+  return { provider: provider.name, model: model.name };
+}

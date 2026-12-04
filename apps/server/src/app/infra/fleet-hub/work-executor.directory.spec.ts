@@ -96,7 +96,6 @@ function agentRecord(packs: Record<string, boolean>): AgentRecord {
     name: 'Reviewer',
     role: 'reviewer',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,
@@ -147,7 +146,7 @@ function toolsFor(deps: WorkExecutorDeps, packs: Record<string, boolean>): strin
       threadId: 'thread-1',
     },
     () => {
-      const set = resolveCapabilitySet(agentDefinitionOf(catalog, agentRecord(packs)), {
+      const set = resolveCapabilitySet(agentDefinitionOf(agentRecord(packs)), {
         registrations,
         baseRegistry: new Map(),
         roster: [],

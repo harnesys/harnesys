@@ -2053,9 +2053,8 @@ transfer and a logical whole-org Postgres export does not exist yet. Both call
 `assertSqliteStorage('Relay promotion')`, so Postgres returns the explicit 503 gate instead of
 stubbing a different payload.
 
-Runtime code that needs model names synchronously (agent definitions, embedding pins, decision
-auto-route) reads a per-runtime `ModelCatalog`; the catalog is refreshed at runtime open and before
-each run target. Async call sites use the ports directly. `StudioEmbeddings.available` and
+Runtime code that needs model names synchronously (graph node model refs, embedding pins) reads a
+per-runtime `ModelCatalog`; the catalog is refreshed at runtime open and before each run target. Async call sites use the ports directly. `StudioEmbeddings.available` and
 `resolvedModel` are async; knowledge stale detection uses the configured model ref
 synchronously.
 

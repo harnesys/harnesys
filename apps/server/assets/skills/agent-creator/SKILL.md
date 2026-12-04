@@ -25,7 +25,7 @@ Hard rules:
 - `agents_create` and `agents_create_subagent` require `tools`: exact tool names, normally 2-5. Call `packs_tools` first. `packs` is optional; omitted means the host infers packs from `tools` (see §3).
 - Delegates (children) can never enable the `agents` pack or call its tools: `packs.agents is forbidden for subagents (nesting ban)`. Children cannot spawn (a nested `agents_spawn` fails with `spawn is not allowed in a sandboxed run`).
 - `agents_handoff` only accepts top-level agents; handing off to a delegate is rejected.
-- `agents_update` is org-wide by default — any agent, top-level or delegate; only the caller's `agents` pack spec `ownDelegatesOnly` narrows it to delegates you created (the Coder preset runs narrowed, Genie does not). `agents_delete` is always own-delegates-only. Top-level agents are also managed in the project UI. `agents_update` patches name, role, instructions, model, budget, budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions, tools (graph and packs are owner-only); budget replaces the stored value, omitted fields drop out. A permissions change always asks the user for approval; pass rights via `permissions`, not via `config`.
+- `agents_update` is org-wide by default — any agent, top-level or delegate; only the caller's `agents` pack spec `ownDelegatesOnly` narrows it to delegates you created (the Coder preset runs narrowed, Genie does not). `agents_delete` is always own-delegates-only. Top-level agents are also managed in the project UI. `agents_update` patches name, role, instructions, model (rewrites the graph default node), budget, budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions, tools (graph and packs are owner-only); budget replaces the stored value, omitted fields drop out. A permissions change always asks the user for approval; pass rights via `permissions`, not via `config`.
 
 ## 2. Anatomy of a created agent
 
@@ -38,7 +38,7 @@ Hard rules:
 | `packs` | Optional sources and settings. Omitted: the host infers packs from `tools` and, for `agents_create`, enables `core`. Pass it to set specs, trims, exposure, or explicit offs. Every pack-provided tool must belong to an enabled pack; host/MCP/core names no pack owns are accepted and echoed in `unverifiedTools` (see §3). |
 | `skills` | Registry skill names to attach (`search_skills` to browse). A name that does not exist does not fail creation; it simply never loads. Before configuring: confirm the skill is installed (visible in the registry) **and** grant it here — installing alone never gives an agent access. |
 | `mcpServers` | MCP server ids; tools arrive only for listed servers and only when named in `tools`. |
-| `model` | `{ provider, model, effort?, generation? }`. Must match the provider catalog (`model not found: provider/model` otherwise). Omitted: the creator's model is inherited; if you have no model either, creation fails with `model is required: no model ref given and creator has no model`. |
+| `model` | `{ provider, model, effort?, generation? }`. Must match the provider catalog (`model not found: provider/model` otherwise). Seeds every `llm:generate`/`control:route` node that has no model; it does not override explicit node models. Omitted: the project default model seeds missing nodes. There is no creator-model inheritance. |
 | `budget` | See §4. Omitted: the host stores `{ maxSteps: 50, policy: "ask" }` for a top-level agent; for `agents_create_subagent` the policy is forced to `"error"` (a delegate has no user to answer an `ask`). |
 | `permissions` | Gate map; both create tools accept it, and a permissions change always requires user approval (see §6). |
 | `graph` | Optional custom graph (see §7). Omit for the default ReAct loop. |
@@ -80,7 +80,7 @@ Gotchas that bite most often:
 
 ## 4. Budget
 
-Fields: `maxSteps` (node executions; the start node counts and the last allowed step is reserved as the toolless closing call — below 3 a child never gets a tool turn, 3 buys exactly one), `maxTokens`, `deadlineMs`, `policy` (`ask` | `error`), plus tuning: `warnAtSteps` (default 3), `closeOnExhaustion`, `extendDefaultPct` (default 25). `agents_update` accepts this same budget shape, tuning fields included. Listings and create echoes return `model` as the object `{ provider, model, effort? }`, and `agents_update` accepts the same object — copying a `model` or `budget` value from `agents_list` straight into an update patch is valid.
+Fields: `maxSteps` (node executions; the start node counts and the last allowed step is reserved as the toolless closing call — below 3 a child never gets a tool turn, 3 buys exactly one), `maxTokens`, `deadlineMs`, `policy` (`ask` | `error`), plus tuning: `warnAtSteps` (default 3), `closeOnExhaustion`, `extendDefaultPct` (default 25). `agents_update` accepts this same budget shape, tuning fields included. Listings and create echoes return `model` derived from the graph default node as `{ provider, model, effort? }`, and `agents_update` accepts the same object — copying a `model` or `budget` value from `agents_list` straight into an update patch is valid.
 
 - Any cycle in the graph requires `maxSteps` or `deadlineMs` (`graph has cycle but no budget.maxSteps/deadlineMs`). The default ReAct loop is cyclic.
 - `policy: "ask"` means: when the budget runs out, the run pauses and asks the user to extend. Correct for top-level agents. A delegate has no user, so `ask` is unreachable for it; `agents_create_subagent` forces `policy: "error"` on an omitted or `ask` budget.
@@ -163,7 +163,7 @@ The default graph the host stores when `graph` is omitted (you rarely need to wr
 }
 ```
 
-Write a custom graph only for shapes the loop cannot express (forced pipelines, fixed tool calls, conditional exits). Node types: `core:start`, `core:end` (optional `output` expr), `llm:generate` (`prompt`, optional `messages` as `$state.*`, `model`, `tools`, `output` JSON schema), `tool:call` (fixed `name`+`args` XOR batch `calls`+`concurrency`, optional `approve`), `control:assign` (`patch`), `control:goto`, `control:spawn`, `control:map`, `control:handoff`, `control:wait`, `control:interrupt`, `control:yield`. A `control:map` body is text-only: it runs one model call per item with no tool registry, so keep the body to `llm:generate` (set `tools: []`) plus `control:yield`; a tool call fails that item.
+Write a custom graph only for shapes the loop cannot express (forced pipelines, fixed tool calls, conditional exits). Node types: `core:start`, `core:end` (optional `output` expr), `llm:generate` (`prompt`, optional `messages` as `$state.*`, required `model`, `tools`, `output` JSON schema), `control:route` (routes plus required `model`; no Auto mode), `tool:call` (fixed `name`+`args` XOR batch `calls`+`concurrency`, optional `approve`), `control:assign` (`patch`), `control:goto`, `control:spawn`, `control:map`, `control:handoff`, `control:wait`, `control:interrupt`, `control:yield`. A `control:map` body is text-only: it runs one model call per item with no tool registry, so keep the body to `llm:generate` (set `tools: []`) plus `control:yield`; a tool call fails that item.
 
 Validation you must satisfy (errors otherwise):
 
@@ -224,8 +224,9 @@ Reference examples live in `apps/server/assets/presets/agents/<name>/{config.jso
 | `input must be a string or { messages: [...] }` | Bad spawn input shape | Pass a string or the messages array |
 | `unknown spawn target "X"` | Wrong id/name | Resolve via `agents_list` (id, 8+ char prefix, or exact name) |
 | `agent name taken in org: X` | Duplicate `agents_create` | Reuse the existing agent or rename |
-| `model is required: no model ref given...` | Creator has no model | Pass `model: { provider, model }` explicitly |
+| `Set a default model in Project Settings → Models...` | No project default and no explicit node model | Set the project default or pass `model: { provider, model }` |
 | `model not found: p/m` | Model not in provider catalog | Use an existing provider/model pair |
+| `agent graph has no model-bearing node to patch` | `agents_update` model patch hit a graph with no `llm:generate`/`control:route` node | Add a model node in the project UI |
 | `graph has cycle but no budget...` | Cyclic custom graph | Set `budget.maxSteps` or `deadlineMs` |
 | `prompt "verify" not found` | Custom graph references another prompt | Only `"main"` exists via creation tools |
 | `sandbox_blocked` / `needs_input` | Child tried to ask | Complete the input, grant permissions, set `policy: "error"` |

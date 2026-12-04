@@ -240,7 +240,6 @@ describe('AgentRegistryAdapter', () => {
     const patches: AgentPatch[] = [
       { role: 'reviewer' },
       { instructions: 'from second update' },
-      { modelId: 'model-2' },
       { budgetUsdDaily: 12.5 },
     ];
     await Promise.all(patches.map((patch) => h.adapter.update(AGENT_ORG_1, 'agent-race', patch)));
@@ -249,7 +248,6 @@ describe('AgentRegistryAdapter', () => {
     expect(record).toMatchObject({
       role: 'reviewer',
       instructions: 'from second update',
-      modelId: 'model-2',
       budgetUsdDaily: 12.5,
     });
     expect(record?.updatedAt).not.toBe(AGENT_T0);

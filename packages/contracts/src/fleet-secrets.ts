@@ -60,7 +60,6 @@ export const TaskEnvelopeSchema = z.object({
   inputText: z.string().optional(),
   relayLastSeq: z.number().int().nonnegative().optional(),
   configRevision: z.number().int().nonnegative(),
-  effort: z.string().min(1).optional(),
   mode: z.string().min(1).optional(),
   modeShellSpec: z.record(z.string(), z.unknown()).optional(),
   attachments: z.array(TaskEnvelopeAttachmentSchema).default([]),

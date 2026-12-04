@@ -140,8 +140,6 @@ export function agentFieldsFrom(agent: {
   name: string;
   role: string;
   instructions: string;
-  modelId: string | null;
-  effort?: string | null;
   generation?: AgentGenerationSettings | null;
   toolOutput?: ToolOutputSettings | null;
   budget?: AgentBudget | null;
@@ -160,8 +158,8 @@ export function agentFieldsFrom(agent: {
     name: agent.name,
     role: agent.role,
     instructions: agent.instructions,
-    modelId: agent.modelId,
-    effort: agent.effort ?? null,
+    modelId: null,
+    effort: null,
     departmentId: agent.departmentId ?? null,
     defaultModeId: agent.defaultModeId ?? null,
     defaultRunDirectory: agent.defaultRunDirectory ?? null,
@@ -171,13 +169,13 @@ export function agentFieldsFrom(agent: {
     permissions: agent.permissions ?? null,
     color: agent.color ?? null,
     memoryPolicy: agent.memoryPolicy ?? null,
-    temperature: stringify(agent.generation?.temperature),
-    topP: stringify(agent.generation?.topP),
-    frequencyPenalty: stringify(agent.generation?.frequencyPenalty),
-    presencePenalty: stringify(agent.generation?.presencePenalty),
-    seed: stringify(agent.generation?.seed),
-    maxTokens: stringify(agent.generation?.maxTokens),
-    contextWindowTokens: stringify(agent.generation?.contextWindowTokens),
+    temperature: '',
+    topP: '',
+    frequencyPenalty: '',
+    presencePenalty: '',
+    seed: '',
+    maxTokens: '',
+    contextWindowTokens: '',
     streamIdleTimeoutMs: stringify(agent.generation?.streamIdleTimeoutMs),
     providerRetryAttempts: stringify(agent.generation?.providerRetryAttempts),
     modelLimitRpm: stringify(agent.generation?.modelLimits?.rpm),
@@ -209,8 +207,6 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   name: string;
   role: string;
   instructions: string;
-  modelId: string | null;
-  effort: string | null;
   generation: AgentGenerationSettings | null;
   toolOutput: ToolOutputSettings | null;
   budget: AgentBudget | null;
@@ -255,8 +251,6 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     name: values.name,
     role: values.role,
     instructions: values.instructions,
-    modelId: values.modelId,
-    effort: values.effort,
     defaultModeId: values.defaultModeId,
     defaultRunDirectory: values.defaultRunDirectory,
     defaultWorkspaceRef: values.defaultWorkspaceRef,

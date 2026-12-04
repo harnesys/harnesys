@@ -50,7 +50,6 @@ export function memoryAgent(
     name: overrides.id,
     role: 'agent',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'delegate',
     parentId: null,

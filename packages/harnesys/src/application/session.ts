@@ -64,7 +64,6 @@ function normalizeSendInput(input: SendInput): {
   text: string;
   attachments?: Attachment[];
   origin?: string;
-  effort?: string;
   quote?: MessageQuote;
   mentionedActorIds?: string[];
 } {
@@ -100,12 +99,10 @@ function normalizeSendInput(input: SendInput): {
   pushFiles(input.audio, 'audio');
   pushFiles(input.video, 'video');
   pushFiles(input.files, 'file');
-  const effort = input.effort?.trim();
   return {
     text: input.text ?? '',
     attachments: attachments.length > 0 ? attachments : undefined,
     origin: input.origin,
-    effort: effort || undefined,
     quote: input.quote,
     mentionedActorIds: input.mentionedActorIds,
   };
@@ -182,7 +179,6 @@ export function createSession(
         text: normalized.text,
         attachments: normalized.attachments,
         origin: normalized.origin,
-        effort: normalized.effort,
         quote: normalized.quote,
         ...(normalized.mentionedActorIds && normalized.mentionedActorIds.length > 0
           ? { mentionedActorIds: normalized.mentionedActorIds }

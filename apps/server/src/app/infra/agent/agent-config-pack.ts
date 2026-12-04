@@ -82,7 +82,6 @@ export function toRecord(
     name: row.name,
     role: row.role,
     instructions: row.instructions,
-    modelId: row.model,
     budgetUsdDaily: row.budget_usd_daily ?? null,
     level: row.level as AgentLevel,
     parentId: row.parent_id,

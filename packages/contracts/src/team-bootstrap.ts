@@ -55,7 +55,6 @@ export const TeamBootstrapAgentInputSchema = z
     name: z.string().trim().min(1).optional(),
     role: z.string().trim().min(1).optional(),
     instructions: z.string().trim().min(1).optional(),
-    modelId: z.string().trim().min(1),
     ownerActorId: z.string().uuid().nullable().optional(),
     unit: TeamBootstrapUnitRefSchema.optional(),
     unitRole: DepartmentMemberRoleSchema.default('member'),

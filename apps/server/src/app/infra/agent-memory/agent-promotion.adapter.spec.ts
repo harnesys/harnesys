@@ -60,7 +60,7 @@ function traceOf(id: string, factId: string, verdict: MemoryTriageVerdict): Memo
     verdict,
     probability: null,
     threshold: 0.5,
-    model: 'test / decision',
+    model: null,
     reason: null,
     instructions: 'rubric snapshot',
     createdAt: STAMP,
@@ -192,7 +192,6 @@ describe('AgentPromotionAdapter', () => {
         name: AGENT_NAME,
         role: 'worker',
         instructions: 'Base instructions.',
-        model: 'model-1',
         created_at: STAMP,
         updated_at: STAMP,
       })

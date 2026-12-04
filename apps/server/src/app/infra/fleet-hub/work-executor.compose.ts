@@ -158,7 +158,7 @@ export async function placedAgentsResolve(
     },
     resolve: (id: string) => {
       const row = rowsById.get(id);
-      return row ? agentDefinitionOf(catalog, row) : undefined;
+      return row ? agentDefinitionOf(row) : undefined;
     },
     list: () =>
       rows.map((row) => ({
@@ -169,9 +169,8 @@ export async function placedAgentsResolve(
   };
 }
 
-export function agentDefinitionOf(catalog: ModelCatalog, row: AgentRecord) {
-  const lookup = catalog.lookup(row.modelId);
-  return toAgentDefinition(row, lookup ?? { model: undefined, provider: undefined });
+export function agentDefinitionOf(row: AgentRecord) {
+  return toAgentDefinition(row);
 }
 
 export function applyEnvelopeShellSpec(

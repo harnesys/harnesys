@@ -36,7 +36,6 @@ export async function insertRun(
       name: 'agent-1',
       role: 'coder',
       instructions: '',
-      model: 'test-model',
       created_at: at,
       updated_at: at,
     })

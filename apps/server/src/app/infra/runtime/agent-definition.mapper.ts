@@ -17,7 +17,6 @@ import type {
   AgentDefinition,
   AgentGenerationSettings,
   AgentGraph,
-  AgentModelRef,
   AgentObservability,
   PermissionMap,
   PortRef,
@@ -27,14 +26,8 @@ import type {
 } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { agentPackDeclarations, toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
-import type { LlmModel, LlmProvider } from '../../domain/provider/llm-provider.port.ts';
 
 export { packsFromConfig } from '../../domain/agent/agent-pack-config.ts';
-
-export interface AgentModelLookup {
-  model: LlmModel | undefined;
-  provider: LlmProvider | undefined;
-}
 
 const FALLBACK_BUDGET = { maxSteps: 50, policy: 'ask' as const };
 
@@ -60,11 +53,11 @@ const FALLBACK_GRAPH: AgentGraph = {
     { from: 'think', to: 'end' },
     { from: 'act', to: 'think' },
   ],
+  primary: 'think',
 };
 
 export function toAgentDefinition(
   agent: AgentRecord,
-  lookup: AgentModelLookup,
   onWarning?: (reason: string) => void,
 ): AgentDefinition {
   const graph = graphFromConfig(agent.config);
@@ -81,7 +74,6 @@ export function toAgentDefinition(
     name: agent.name,
     prompts: { main: { instructions: agent.instructions } },
     level: agent.level,
-    model: resolveModelRef(lookup, agent.config),
     ...(generation ? { generation } : {}),
     skills: agent.skills,
     ...(tools !== undefined ? { tools } : {}),
@@ -114,21 +106,6 @@ function observabilityFromConfig(config: Record<string, unknown>): AgentObservab
     return undefined;
   }
   return { rawRequests: mode as RawRequestMode };
-}
-
-function resolveModelRef(
-  lookup: AgentModelLookup,
-  config: Record<string, unknown>,
-): AgentModelRef | undefined {
-  if (!lookup.model || !lookup.provider) {
-    return undefined;
-  }
-  const effort = typeof config.effort === 'string' ? config.effort : undefined;
-  return {
-    provider: lookup.provider.name,
-    model: lookup.model.name,
-    ...(effort ? { effort } : {}),
-  };
 }
 
 function graphFromConfig(config: Record<string, unknown>): AgentGraph {

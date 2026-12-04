@@ -1,17 +1,13 @@
-import type { Effort, ProviderPublic } from '@harnesys/studio-shared';
+import type { ProviderPublic } from '@harnesys/studio-shared';
 import { ArrowUpIcon, SquareIcon, TriangleAlertIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { Agent } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
-import { ModelSelect } from '@/features/manage-agent';
 import type { PendingHitl } from '@/features/send-message';
 import { cancelRun } from '@/shared/api';
 import { findModelLabel } from '@/shared/lib/model-label';
 import { Button } from '@/shared/ui/button';
 import type { ComposerUsage } from '../model/composer-context';
-import { switchComposerModel } from '../model/switch-composer-model';
 import { ContextRing } from './context-ring';
-import { EffortSelect } from './effort-select';
 import { UnverifiedModelCard } from './unverified-model-card';
 
 export interface ComposerTrailingControlsProps {
@@ -20,16 +16,7 @@ export interface ComposerTrailingControlsProps {
   agentReady: boolean;
   modelId: string | null;
   disabled: boolean;
-  orgId: string | null | undefined;
-  agent: Agent | null | undefined;
-  hasEvents: boolean;
   providers: ProviderPublic[];
-  modelControls: boolean;
-  currentEffort: Effort | undefined;
-  levels: Effort[];
-  onEffortChange: (value: Effort) => void;
-  verified: boolean;
-  showModelWarning: boolean;
   modelIncomplete: boolean;
   streaming: boolean;
   canSend: boolean;
@@ -46,14 +33,7 @@ export function ComposerTrailingControls({
   agentReady,
   modelId,
   disabled,
-  orgId,
-  agent,
-  hasEvents,
   providers,
-  modelControls,
-  currentEffort,
-  levels,
-  onEffortChange,
   modelIncomplete,
   streaming,
   canSend,
@@ -74,52 +54,17 @@ export function ComposerTrailingControls({
         window={contextWindow}
         disabled={!agentReady}
       />
-      {modelControls ? (
-        <ModelSelect
-          value={modelId}
-          disabled={disabled || !agent || !orgId}
-          size="sm"
-          triggerClassName="h-7 max-w-44 border-0 bg-transparent px-1.5 font-mono text-[11px] shadow-none"
-          onChange={(next) => {
-            if (!agent || !orgId || !next) {
-              return;
-            }
-            switchComposerModel({
-              agent,
-              orgId,
-              nextModelId: next,
-              hasEvents,
-              providers,
-            });
-          }}
-        />
-      ) : null}
-      {modelControls && currentEffort ? (
-        <EffortSelect
-          levels={levels}
-          value={currentEffort}
-          disabled={disabled}
-          onChange={onEffortChange}
-        />
-      ) : null}
-      {/*{modelControls && !verified && showModelWarning ? (*/}
-      {/*  <UnverifiedModelCard modelName={findModelLabel(modelId, providers)}>*/}
-      {/*    <button*/}
-      {/*      type="button"*/}
-      {/*      className="inline-flex size-7 items-center justify-center text-status-warn transition-colors hover:text-status-warn/75 focus-visible:outline-none"*/}
-      {/*      data-testid="model-unverified"*/}
-      {/*    >*/}
-      {/*      <TriangleAlertIcon className="size-3.5" />*/}
-      {/*    </button>*/}
-      {/*  </UnverifiedModelCard>*/}
-      {/*) : null}*/}
       {modelIncomplete ? (
         <UnverifiedModelCard
           modelName={findModelLabel(modelId, providers)}
-          title="No context window"
-          description="This model has no context window set. Set it in project settings before running — the run will be rejected without it."
+          title={modelId ? 'No context window' : 'No default model'}
+          description={
+            modelId
+              ? 'This model has no context window set. Set it in project settings before running — the run will be rejected without it.'
+              : 'Set a model on the graph default node before sending.'
+          }
           limitations={['The agent cannot track context usage or compact safely']}
-          footer="Sending is disabled for this model"
+          footer={modelId ? 'Sending is disabled for this model' : 'Sending is disabled'}
         >
           <button
             type="button"

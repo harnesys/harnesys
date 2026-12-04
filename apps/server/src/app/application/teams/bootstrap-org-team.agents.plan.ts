@@ -27,7 +27,6 @@ function planAgent(
     );
   }
   assertName(names, name);
-  assertModel(input.knownModelIds, agent);
   const ownerActorId = resolveOwner(input, agent);
   assertSources(input.knownSourceIds, agent);
   return {
@@ -60,14 +59,6 @@ function assertName(names: Set<string>, name: string): void {
     throw new TeamValidationException(`agent name "${name}" already exists or repeats`);
   }
   names.add(name);
-}
-
-function assertModel(knownModelIds: ReadonlySet<string>, agent: TeamBootstrapAgentInput): void {
-  if (!knownModelIds.has(agent.modelId)) {
-    throw new TeamValidationException(
-      `agent "${agent.key}" references unknown model "${agent.modelId}"`,
-    );
-  }
 }
 
 function resolveOwner(
@@ -109,7 +100,6 @@ function buildAgentBody(
     name,
     role,
     instructions,
-    modelId: agent.modelId,
     level: 'top',
     ...(agent.budgetUsdDaily !== undefined ? { budgetUsdDaily: agent.budgetUsdDaily } : {}),
     sharedSourceIds: agent.sharedSourceIds ?? [],

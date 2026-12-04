@@ -7,7 +7,7 @@ import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
-import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
+
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import {
@@ -33,7 +33,7 @@ import {
   runModeCapability,
   runPermissions,
 } from './prepare-org-target.presets.ts';
-import { isDirectory, resolveAgentAndModel } from './prepare-org-target-parts.ts';
+import { isDirectory, requireAgent } from './prepare-org-target-parts.ts';
 import { type TargetCache, targetCacheKey } from './target-cache.ts';
 
 export interface PrepareOrgTargetDeps {
@@ -45,8 +45,6 @@ export interface PrepareOrgTargetDeps {
   modes: ModePresetRegistryPort;
   sources: SourceRegistryPort;
   sourceLocation: SourceLocationPort;
-  providers: LlmProviderPort;
-  models: LlmModelPort;
 }
 
 export type { TargetCache } from './target-cache.ts';
@@ -94,7 +92,7 @@ export async function prepareTarget(
   if (!thread) {
     return null;
   }
-  const { agent, model, provider } = await resolveAgentAndModel(deps, agentId);
+  const agent = await requireAgent(deps, agentId);
 
   const hostId = deps.machineConfig.get().id;
   const primary = await resolveRuntimePrimary(
@@ -159,7 +157,7 @@ export async function prepareTarget(
   const presetOf = presetLookup(deps);
   return {
     agent,
-    agentDef: await runAgentDef(agent, modeId, { model, provider }, presetOf),
+    agentDef: await runAgentDef(agent, modeId, presetOf),
     mode: await runModeCapability(agent, modeId, presetOf),
     permissions: await runPermissions(agent, modeId, presetOf),
     paths,

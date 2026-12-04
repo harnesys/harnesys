@@ -2,6 +2,7 @@ import { defaultAgentCompaction } from '@harnesys/studio-shared';
 import { create } from 'zustand';
 import { randomUUID } from '@/shared/lib/random-uuid';
 import { type Agent, type AgentDraft, type AgentPatch, initialsFromName } from './agent';
+import { primaryModelOfGraph } from './agent-primary';
 
 interface AgentStore {
   items: Agent[];
@@ -19,7 +20,7 @@ function patchedAgent(agent: Agent, patch: AgentPatch, name?: string): Agent {
     name: name ?? agent.name,
     role: patch.role !== undefined ? patch.role.trim() || agent.role : agent.role,
     instructions: patch.instructions !== undefined ? patch.instructions.trim() : agent.instructions,
-    modelId: patch.modelId !== undefined ? patch.modelId : agent.modelId,
+    primaryModel: patch.graph !== undefined ? primaryModelOfGraph(patch.graph) : agent.primaryModel,
     budget: patch.budget !== undefined ? patch.budget : agent.budget,
     budgetUsdDaily:
       patch.budgetUsdDaily !== undefined ? patch.budgetUsdDaily : agent.budgetUsdDaily,
@@ -50,6 +51,8 @@ function removeAgent(items: Agent[], agentId: string): Agent[] {
 }
 function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
   const now = new Date().toISOString();
+  const graph = draft.graph ?? { nodes: {}, edges: [] };
+  const primaryModel = primaryModelOfGraph(graph);
   return {
     id: randomUUID(),
     orgId,
@@ -57,10 +60,9 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
     departmentId: null,
     owner: null,
     name,
-    modelId: draft.modelId,
+    primaryModel,
     role: draft.role.trim() || 'Operator',
     instructions: draft.instructions.trim(),
-    effort: draft.effort ?? null,
     generation: draft.generation ?? null,
     toolOutput: draft.toolOutput ?? null,
     budget: draft.budget ?? null,
@@ -69,7 +71,7 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
     compaction: draft.compaction === undefined ? defaultAgentCompaction() : draft.compaction,
     skills: [],
     mcpServers: [],
-    graph: draft.graph ?? { nodes: {}, edges: [] },
+    graph,
     capabilities: draft.capabilities ?? {},
     permissions: draft.permissions ?? null,
     sharedSourceIds: draft.sharedSourceIds ?? [],
@@ -87,7 +89,7 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
     status: 'idle',
     initials: initialsFromName(name),
     lastActiveAt: now,
-    currentTask: draft.modelId ? 'Ready.' : 'Pick a model to chat.',
+    currentTask: primaryModel ? 'Ready.' : 'Set a graph model to chat.',
   };
 }
 function upsertAgent(items: Agent[], agent: Agent): Agent[] {

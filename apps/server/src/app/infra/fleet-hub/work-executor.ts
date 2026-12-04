@@ -135,7 +135,7 @@ async function runPlaced(
     throw new Error(`agent ${envelope.agentId} not found on worker`);
   }
   const catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
-  const agentDef = agentDefinitionOf(catalog, agent);
+  const agentDef = agentDefinitionOf(agent);
   applyEnvelopeShellSpec(agentDef, agent, envelope);
   const { resolved, secretValues, modelsPort } = await resolvePlacedSecrets({
     deps,
@@ -263,7 +263,7 @@ export async function resolvePlacedSecrets(args: {
   const names = uniqueNames([
     ...envelope.secretNames,
     ...envelope.varNames,
-    ...(await providerApiKeySecretNames(orgId, agent, deps.providers, deps.models)),
+    ...(await providerApiKeySecretNames(orgId, agent, deps.providers)),
   ]);
   const resolved = await fleetResolver.resolve(names, {
     runId: envelope.runId,

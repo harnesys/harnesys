@@ -39,6 +39,7 @@ describe('org migration ledger', () => {
         { version: '0049_escalation_seed_state' },
         { version: '0050_queue_mentions' },
         { version: '0051_agent_ownership' },
+        { version: '0052_graph_models' },
       ]);
     } finally {
       sqlite.close();

@@ -118,7 +118,7 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
           name,
           role: 'coder',
           instructions: '',
-          model: 'test-model',
+
           createdAt: T0,
           updatedAt: T0,
         })

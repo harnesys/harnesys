@@ -1,5 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { type Agent, findModelLabel, formatContextWindow } from '@/entities/agent';
+import {
+  type Agent,
+  findModelLabel,
+  formatContextWindow,
+  primaryModelIdOf,
+} from '@/entities/agent';
 import { providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { formatPricePer1M } from '@/shared/lib/format-price';
@@ -8,12 +13,13 @@ import { Section } from './section';
 
 export function ModelSection({ agent }: { agent: Agent }) {
   const providers = useQuery(providersQuery(getActiveOrgId() ?? '')).data ?? [];
-  const modelLabel = findModelLabel(agent.modelId, providers);
+  const modelId = primaryModelIdOf(agent.primaryModel, providers);
+  const modelLabel = findModelLabel(modelId, providers);
   const model = providers
     .flatMap((provider) =>
       provider.models.map((entry) => ({ ...entry, providerName: provider.name })),
     )
-    .find((entry) => entry.id === agent.modelId);
+    .find((entry) => entry.id === modelId);
   return (
     <Section label="Model">
       {model ? (
@@ -58,10 +64,10 @@ export function ModelSection({ agent }: { agent: Agent }) {
       ) : (
         <div className="flex flex-col gap-0.5 px-1.5">
           <p className="truncate font-mono text-[11px] text-muted-foreground">
-            {modelLabel || agent.modelId || 'No model assigned'}
+            {modelLabel || 'No model assigned'}
           </p>
           <p className="text-[11px] text-muted-foreground leading-snug">
-            Assign a model in the agent settings to chat.
+            Set a model on the graph default node to chat.
           </p>
         </div>
       )}

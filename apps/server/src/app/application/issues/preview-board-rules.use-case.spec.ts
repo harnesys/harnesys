@@ -115,7 +115,6 @@ const snapshot: RuleDirectorySnapshot = {
       name: 'Coder',
       role: 'coder',
       instructions: '',
-      modelId: 'model',
       budgetUsdDaily: null,
       level: 'top',
       parentId: null,

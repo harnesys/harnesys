@@ -13,7 +13,7 @@ export interface AgentsSnapshot extends AgentsResolve {
 }
 
 export type AgentsResolveDeps = Pick<OrgRuntimeDeps, 'orgId' | 'agents' | 'permissionRules'> & {
-  catalog: Pick<ModelCatalog, 'refresh' | 'lookup'>;
+  catalog: Pick<ModelCatalog, 'refresh'>;
 };
 
 export interface AgentsResolvePlugin {
@@ -40,7 +40,7 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
   ) => {
     const agent = byId.get(id);
     if (agent) {
-      return withDurableShellRules(patterns, definitionOf(deps, agent));
+      return withDurableShellRules(patterns, definitionOf(agent));
     }
     return plugin.view.resolvePluginAgent(id, parent);
   };
@@ -97,9 +97,8 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
   };
 }
 
-function definitionOf(deps: AgentsResolveDeps, agent: AgentRecord): AgentDefinition {
-  const lookup = deps.catalog.lookup(agent.modelId);
-  return toAgentDefinition(agent, lookup ?? { model: undefined, provider: undefined });
+function definitionOf(agent: AgentRecord): AgentDefinition {
+  return toAgentDefinition(agent);
 }
 
 function withDurableShellRules(

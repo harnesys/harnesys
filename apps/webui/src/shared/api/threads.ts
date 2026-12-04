@@ -112,7 +112,6 @@ export interface SendThreadRunOptions {
   id: string;
   text: string;
   quote?: MessageQuote;
-  effort?: string;
   attachmentIds?: string[];
   mode?: string;
   skills?: string[];
@@ -127,7 +126,6 @@ export function sendThreadRun(options: SendThreadRunOptions): Promise<ContractAc
     id,
     text,
     quote,
-    effort,
     mode,
     skills,
     clientEventId,
@@ -140,7 +138,6 @@ export function sendThreadRun(options: SendThreadRunOptions): Promise<ContractAc
     body: JSON.stringify({
       text,
       ...(quote ? { quote } : {}),
-      effort,
       mode,
       clientEventId,
       ...(skills?.length ? { skills } : {}),

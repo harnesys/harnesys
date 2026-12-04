@@ -55,35 +55,27 @@ const PRESET: TeamPresetBody = {
   digest: { cronDefault: '0 9 * * *', roleKey: 'lead', detail: 'Daily digest.' },
 };
 
-const MODELS: Record<string, string> = {
-  lead: 'model-a',
-  coder: 'model-b',
-  reviewer: 'model-a',
-};
-
 function compose() {
   return composeTeamPlan({
     preset: PRESET,
     name: 'Alpha Team',
-    models: MODELS,
   });
 }
 
 describe('composeTeamPlan', () => {
-  test('composes one agent per role with model and top level', () => {
+  test('composes one agent per role with top level', () => {
     const plan = compose();
     expect(plan.agents).toHaveLength(3);
     expect(plan.agents.map((agent) => agent.roleKey)).toEqual(['lead', 'coder', 'reviewer']);
     const lead = plan.agents.find((agent) => agent.roleKey === 'lead');
     expect(lead?.body).toMatchObject({
       name: 'Lead',
-      modelId: 'model-a',
       level: 'top',
     });
     expect(lead?.capabilitiesExtra).toEqual(['manager']);
     expect(plan.agents.map((agent) => agent.body.budgetUsdDaily)).toEqual([5, 10, 5]);
     const coder = plan.agents.find((agent) => agent.roleKey === 'coder');
-    expect(coder?.body).toMatchObject({ name: 'Coder', modelId: 'model-b' });
+    expect(coder?.body).toMatchObject({ name: 'Coder' });
   });
 
   test('plan carries no top-level source id', () => {
@@ -103,32 +95,6 @@ describe('composeTeamPlan', () => {
     const plan = compose();
     expect(plan.rules).toHaveLength(2);
     expect(plan.rules[0]?.actions).toEqual([{ type: 'assign_agent', roleKey: 'coder' }]);
-  });
-
-  test('rejects missing model for a role', () => {
-    expect(() =>
-      composeTeamPlan({
-        preset: PRESET,
-        name: 'Alpha Team',
-        models: { lead: 'model-a', coder: 'model-b' },
-      }),
-    ).toThrow(TeamValidationException);
-  });
-
-  test('optional-model role without a pick falls back to stub model', () => {
-    const optionalReviewer: TeamPresetBody = {
-      ...PRESET,
-      roles: PRESET.roles.map((role) =>
-        role.roleKey === 'reviewer' ? { ...role, requiresModel: false } : role,
-      ),
-    };
-    const plan = composeTeamPlan({
-      preset: optionalReviewer,
-      name: 'Alpha Team',
-      models: { lead: 'model-a', coder: 'model-b' },
-    });
-    const reviewer = plan.agents.find((agent) => agent.roleKey === 'reviewer');
-    expect(reviewer?.body.modelId).toBe('stub');
   });
 
   test('rejects rule referencing unknown role', () => {
@@ -151,7 +117,6 @@ describe('composeTeamPlan', () => {
       composeTeamPlan({
         preset: broken,
         name: 'Alpha Team',
-        models: MODELS,
       }),
     ).toThrow(TeamValidationException);
   });

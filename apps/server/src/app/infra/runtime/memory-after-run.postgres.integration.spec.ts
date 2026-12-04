@@ -94,7 +94,6 @@ describePostgres('memory after-run pass on Postgres', () => {
         name: 'agent-1',
         role: 'worker',
         instructions: '',
-        model: 'model-1',
         config: JSON.stringify({
           packs: { 'semantic-memory': true },
           memoryPolicyJson: { consolidate: true },

@@ -1,17 +1,12 @@
-import type { AgentBudget } from 'harnesys';
+import type { AgentBudget, AgentGraph, Edge, Node } from 'harnesys';
 
-export interface ReactGraph {
-  nodes: Record<string, unknown>;
-  edges: Array<Record<string, unknown>>;
-}
-
-const THINK_NODE = {
+const THINK_NODE: Node = {
   type: 'llm:generate',
   prompt: 'main',
   messages: '$state.messages',
 };
 
-const REACT_NODES: Record<string, unknown> = {
+const REACT_NODES: Record<string, Node> = {
   start: { type: 'core:start' },
   think: THINK_NODE,
   act: {
@@ -31,7 +26,7 @@ const REACT_NODES: Record<string, unknown> = {
   end: { type: 'core:end' },
 };
 
-const REACT_EDGES: Array<Record<string, unknown>> = [
+const REACT_EDGES: Edge[] = [
   { from: 'start', to: 'think' },
   { from: 'think', to: 'act', when: '$output.finishReason = "tool-calls"' },
   { from: 'think', to: 'end', when: '$output.finishReason = "stop"' },
@@ -51,9 +46,10 @@ export function resolveReactBudget(isDelegate: boolean, budget?: AgentBudget): A
   return isDelegate && effective.policy === 'ask' ? { ...effective, policy: 'error' } : effective;
 }
 
-export function buildReactGraph(): ReactGraph {
+export function buildReactGraph(): AgentGraph {
   return {
     nodes: { ...REACT_NODES },
     edges: [...REACT_EDGES],
+    primary: 'think',
   };
 }

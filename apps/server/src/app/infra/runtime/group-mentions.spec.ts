@@ -84,10 +84,10 @@ describe('handleAgentMentions', () => {
       })
       .execute();
     const insertAgent = session.sqlite.query(
-      'INSERT INTO agents (id, org_id, name, role, instructions, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO agents (id, org_id, name, role, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
-    insertAgent.run('sender', orgId, 'Sender', 'operator', '', 'model', now, now);
-    insertAgent.run('coder', orgId, 'Coder', 'operator', '', 'model', now, now);
+    insertAgent.run('sender', orgId, 'Sender', 'operator', '', now, now);
+    insertAgent.run('coder', orgId, 'Coder', 'operator', '', now, now);
     await session.kysely
       .insertInto('runs')
       .values({

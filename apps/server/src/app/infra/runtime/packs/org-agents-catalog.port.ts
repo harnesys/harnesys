@@ -13,8 +13,10 @@ import type {
   PackRegistration,
   ToolDefinition,
 } from 'harnesys';
+import { primaryModelRefOfGraph } from 'harnesys';
 import { syncAgentActor } from '../../../application/actors/agent-actor-sync.ts';
 import { validateExecutionProfileId } from '../../../application/agents/agent.helpers.ts';
+import { agentGraphOfConfig } from '../../../application/agents/agent-graph.ts';
 import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
@@ -89,7 +91,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
   async get(scope: CapabilityScope, id: string): Promise<AgentDefinition | null> {
     const agent = await this.deps.agents.findById(scope.orgId, id);
     if (agent !== undefined) {
-      return await definitionOf(this.deps, agent);
+      return await definitionOf(agent);
     }
     if (!id.includes(':')) {
       return null;
@@ -107,7 +109,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       ...(await Promise.all(
         visible.map(async (row) => ({
           id: row.id,
-          definition: await definitionOf(this.deps, row),
+          definition: await definitionOf(row),
         })),
       )),
       ...plugin.map((entry) => ({ id: entry.id, definition: entry.definition })),
@@ -124,7 +126,8 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       await this.syncActor(writes, row);
       return row;
     });
-    const def = await definitionOf(this.deps, created);
+    const def = await definitionOf(created);
+    const primaryModel = primaryModelRefOfGraph(agentGraphOfConfig(created.config));
     const packsConfig = Object.fromEntries(
       Object.entries(def.packs ?? {}).filter(
         (entry): entry is [string, PackOverride] => entry[1] !== false && entry[1] !== null,
@@ -139,7 +142,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       ...(def.tools !== undefined ? { tools: def.tools } : {}),
       packs: Object.keys(def.packs ?? {}).filter((name) => def.packs?.[name]),
       ...(Object.keys(packsConfig).length > 0 ? { packsConfig } : {}),
-      ...(def.model ? { model: def.model } : {}),
+      ...(primaryModel === undefined ? {} : { model: primaryModel }),
       ...(def.budget ? { budget: def.budget } : {}),
       ...(def.permissions ? { permissions: def.permissions } : {}),
       ...(await ownerFieldsOf(writes.actors, scope.orgId, created)),
@@ -152,7 +155,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       scope?.agentId !== undefined
         ? await this.deps.agents.findById(orgId, scope.agentId)
         : undefined;
-    const def = agent === undefined ? undefined : await definitionOf(this.deps, agent);
+    const def = agent === undefined ? undefined : await definitionOf(agent);
     return packInventoryOf(this.deps, def);
   }
 
@@ -195,7 +198,7 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       next.instructions = patch.instructions.trim();
     }
     if (patch.model !== undefined) {
-      next.modelId = await this.resolveModelId(patch.model);
+      await this.assertModel(patch.model);
     }
     if (patch.parentId !== undefined) {
       next.parentId = patch.parentId;
@@ -228,6 +231,21 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     });
   }
 
+  private async assertModel(model: { provider: string; model: string }): Promise<void> {
+    const provider = await this.deps.providers.findByName(this.deps.orgId, model.provider);
+    if (!provider) {
+      throw new Error(`model provider not found: ${model.provider}`);
+    }
+    const found = await this.deps.models.findByProviderAndName(
+      this.deps.orgId,
+      provider.id,
+      model.model,
+    );
+    if (!found) {
+      throw new Error(`model not found: ${model.provider}/${model.model}`);
+    }
+  }
+
   private async assignName(
     agent: AgentRecord,
     patch: AgentCatalogPatch,
@@ -245,22 +263,6 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       throw new Error('agent name taken in org');
     }
     next.name = name;
-  }
-
-  private async resolveModelId(model: { provider: string; model: string }): Promise<string> {
-    const provider = await this.deps.providers.findByName(this.deps.orgId, model.provider);
-    if (!provider) {
-      throw new Error(`model provider not found: ${model.provider}`);
-    }
-    const found = await this.deps.models.findByProviderAndName(
-      this.deps.orgId,
-      provider.id,
-      model.model,
-    );
-    if (!found) {
-      throw new Error(`model not found: ${model.provider}/${model.model}`);
-    }
-    return found.id;
   }
 
   async remove(scope: CapabilityScope, id: string): Promise<{ ok: true } | { error: string }> {
@@ -339,11 +341,6 @@ function toPluginSummary(entry: PluginAgentEntry): AgentCatalogSummary {
   };
 }
 
-async function definitionOf(
-  deps: OrgAgentsCatalogDeps,
-  agent: AgentRecord,
-): Promise<AgentDefinition> {
-  const model = agent.modelId ? await deps.models.findById(deps.orgId, agent.modelId) : undefined;
-  const provider = model ? await deps.providers.findById(deps.orgId, model.providerId) : undefined;
-  return toAgentDefinition(agent, { model, provider });
+async function definitionOf(agent: AgentRecord): Promise<AgentDefinition> {
+  return toAgentDefinition(agent);
 }

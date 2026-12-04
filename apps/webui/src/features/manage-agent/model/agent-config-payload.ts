@@ -8,9 +8,6 @@ export function mergeAgentConfigFromDraft(
   draft: AgentDraft,
 ): Record<string, unknown> {
   const config: Record<string, unknown> = { ...(existing ?? {}) };
-  if (draft.effort !== undefined) {
-    config.effort = draft.effort ?? undefined;
-  }
   if (draft.generation !== undefined) {
     config.generation = draft.generation;
   }

@@ -49,7 +49,6 @@ function agent(): AgentRecord {
     name: 'Coder',
     role: 'dev',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

@@ -198,7 +198,7 @@ describe('BootstrapOrgTeamUseCase', () => {
     await expectInvalid(unknownRuleAgent);
   });
 
-  test('rejects an unknown owner, source or model before any write', async () => {
+  test('rejects an unknown owner or source before any write', async () => {
     const unknownOwner = bodyClone();
     unknownOwner.defaultOwnerActorId = '33333333-3333-4333-8333-333333333333';
     const ownerHarness = buildBootstrapHarness();
@@ -210,10 +210,6 @@ describe('BootstrapOrgTeamUseCase', () => {
     const unknownSource = bodyClone();
     agentAt(unknownSource, 1).sharedSourceIds = ['ghost'];
     await expectInvalid(unknownSource);
-
-    const unknownModel = bodyClone();
-    agentAt(unknownModel, 0).modelId = 'missing';
-    await expectInvalid(unknownModel);
   });
 });
 

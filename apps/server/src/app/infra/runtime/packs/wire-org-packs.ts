@@ -157,6 +157,7 @@ export function hostAgentWrites(deps: OrgRuntimeDeps): OrgAgentsCatalogLocalWrit
       agents: deps.agents,
       providers: deps.providers,
       models: deps.models,
+      settings: deps.orgSettings,
     }),
     deleteAgent: async (orgId, agentId) => {
       const deletion = agentDeletionService();

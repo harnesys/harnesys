@@ -1,6 +1,7 @@
-import type { SecretResolver, SecretResolveScope } from 'harnesys';
+import { modelRefsOfGraph, type SecretResolver, type SecretResolveScope } from 'harnesys';
+import { agentGraphOfConfig } from '../../application/agents/agent-graph.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
-import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
+import { LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import {
   LEGACY_PROVIDER_SECRET_PREFIX,
@@ -14,16 +15,12 @@ export function createSecretResolver(deps: {
   agent: AgentRecord;
   secrets: SecretStorePort;
   providers: LlmProviderPort;
-  models: LlmModelPort;
 }): SecretResolver {
   let allowedNames: Promise<Set<string>> | undefined;
   const allowedOf = (): Promise<Set<string>> => {
-    allowedNames ??= providerApiKeySecretNames(
-      deps.orgId,
-      deps.agent,
-      deps.providers,
-      deps.models,
-    ).then((names) => new Set([...deps.agent.secretNames, ...names]));
+    allowedNames ??= providerApiKeySecretNames(deps.orgId, deps.agent, deps.providers).then(
+      (names) => new Set([...deps.agent.secretNames, ...names]),
+    );
     return allowedNames;
   };
 
@@ -52,22 +49,21 @@ export async function providerApiKeySecretNames(
   orgId: string,
   agent: AgentRecord,
   providers: LlmProviderPort,
-  models: LlmModelPort,
 ): Promise<string[]> {
-  const model = await models.findById(orgId, agent.modelId);
-  if (!model) {
-    return [];
+  const names = new Set<string>();
+  for (const ref of modelRefsOfGraph(agentGraphOfConfig(agent.config))) {
+    const provider = await providers.findByName(orgId, ref.provider);
+    if (provider === undefined) {
+      continue;
+    }
+    const secret = parseVaultRef(provider.apiKey ?? '');
+    if (secret?.kind === 'secret') {
+      names.add(secret.name);
+    } else if (provider.apiKey?.startsWith(LEGACY_PROVIDER_SECRET_PREFIX)) {
+      names.add(provider.apiKey);
+    } else {
+      names.add(legacyProviderSecretKey(provider.id));
+    }
   }
-  const provider = await providers.findById(orgId, model.providerId);
-  if (!provider) {
-    return [];
-  }
-  const ref = parseVaultRef(provider.apiKey ?? '');
-  if (ref?.kind === 'secret') {
-    return [ref.name];
-  }
-  if (provider.apiKey?.startsWith(LEGACY_PROVIDER_SECRET_PREFIX)) {
-    return [provider.apiKey];
-  }
-  return [legacyProviderSecretKey(provider.id)];
+  return [...names];
 }

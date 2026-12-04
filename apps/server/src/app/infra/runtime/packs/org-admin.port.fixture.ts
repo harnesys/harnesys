@@ -90,7 +90,6 @@ export function agentRecord(overrides: Partial<AgentRecord> = {}): AgentRecord {
     name: 'Target',
     role: 'worker',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

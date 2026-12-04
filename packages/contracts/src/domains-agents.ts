@@ -1,6 +1,8 @@
 export {
   type AgentLevel,
   AgentLevelSchema,
+  type AgentPrimaryModel,
+  AgentPrimaryModelSchema,
   type AgentPublic,
   AgentPublicSchema,
   type AgentSourceLevel,

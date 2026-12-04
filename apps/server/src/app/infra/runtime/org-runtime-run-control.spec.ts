@@ -196,7 +196,6 @@ describe('createBackgroundReportFn report identity', () => {
         name: 'parent',
         role: 'worker',
         instructions: 'x',
-        model: 'test',
         level: 'top',
         parentId: null,
         createdAt: now,

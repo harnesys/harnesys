@@ -58,7 +58,6 @@ export async function seedChat(provider: PersistenceProvider, input: SeedChatInp
       name: input.agentName ?? 'Coder',
       role: 'coder',
       instructions: 'You are a test agent.',
-      model: input.modelId,
       config: JSON.stringify({
         packs: { core: true },
         graphJson: {

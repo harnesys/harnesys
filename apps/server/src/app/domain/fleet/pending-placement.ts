@@ -12,7 +12,6 @@ export interface PendingPlacementPayload {
   agentId: string;
   text: string;
   attribution?: RunAttribution;
-  effort?: string;
   mode?: string;
   skills?: string[];
   attachmentMetas?: Array<{

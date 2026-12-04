@@ -19,7 +19,6 @@ export type SessionEvent = SessionEventScope &
         text: string;
         attachments?: Attachment[];
         origin?: string;
-        effort?: string;
         quote?: MessageQuote;
         clientEventId?: string;
         correlationId?: string;

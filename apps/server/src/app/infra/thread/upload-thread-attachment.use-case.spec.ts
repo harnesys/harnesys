@@ -178,7 +178,7 @@ describe('UploadThreadAttachmentUseCase', () => {
           name: 'spec-agent',
           role: 'spec',
           instructions: '',
-          model: 'spec-model',
+
           createdAt: now,
           updatedAt: now,
         })

@@ -10,8 +10,8 @@ Routes come from `apps/webui/src/app/routes.tsx` and `apps/webui/src/shared/conf
 | `/onboarding/choose` | First run: create an organization or join an existing relay. |
 | `/onboarding/create` | Organization name and optional working folder. |
 | `/onboarding/provider/:orgId` | Connect a model provider (name, driver, API URL, key) and discover models. |
-| `/onboarding/models/:orgId` | Attach models the org may use; manual model name fallback; can skip. |
-| `/onboarding/presets/:orgId` | Add agents from presets; Genie is pre-selected; “Model for all”; then enter the desk. |
+| `/onboarding/models/:orgId` | Attach models the org may use; the first attached chat model becomes the project default; manual model name fallback; can skip. |
+| `/onboarding/presets/:orgId` | Add agents from presets; Genie is pre-selected; preset model nodes are seeded from the project default; then enter the desk. |
 | `/onboarding/join` | Join a relay as a worker (relay URL, org id, invite code). |
 | `/o/<orgId>/` | Desk. |
 | `/o/<orgId>/inbox` | Inbox page (approvals). |
@@ -87,7 +87,7 @@ updates arrive over SSE. The sidebar Inbox section and the bell show the persona
 ## Agents
 
 - Agents section `+` opens the preset marketplace (`features/preset-marketplace`): filter by origin, inspect a preset, create from it, import/export presets, compose a team preset.
-- Gear on an agent opens **Configure agent** with categories: Identity, Model, Capabilities (packs), Access (sources, MCP, secrets), Execution (host/profile), Limits (budget, spend), Context (compaction), Memory, Graph, Subagents, Hooks, Modes.
+- Gear on an agent opens **Configure agent** with categories: Identity, Capabilities (packs), Access (sources, MCP, secrets), Execution (host/profile), Limits (budget, spend), Context (compaction), Memory, Graph, Subagents, Hooks, Modes. Model, effort and generation knobs live only in the Graph node inspector; the composer shows the default node's model read-only.
 - Threads are opened from the agent row; the thread view carries the journal (run events, tool calls, approvals). The right inspector has four tabs: Inspector (agent details and this thread’s plan), Files, Memory (pins and semantic facts), Requests (raw model requests).
 
 ## Assistant panel
@@ -124,7 +124,7 @@ updates arrive over SSE. The sidebar Inbox section and the bell show the persona
 | Infrastructure | `hosts` | Machines this org can reach: add and trust SSH hosts (password, Vault key, key file), open terminals, attach and edit SSH sources, run the doctor, and turn a host into a fleet node with the provisioning wizard (update, restart, logs, uninstall). |
 | Infrastructure | `profiles` | Execution profiles: pools of hosts where agents may run. |
 | Integrations | `apps` | Provider applications and connected accounts shared by add-ons. |
-| Integrations | `providers` | LLM and embedding providers, model discovery/attach, import/export. |
+| Integrations | `providers` | LLM and embedding providers, model discovery/attach, project default model for new agents, import/export. |
 | Integrations | `secrets` | Org secrets and variables for MCP, integrations and SSH host credentials; secret values keep newlines, so pasted private keys stay valid. |
 | Organization | `general` | Org name/description, leave, delete. |
 | Organization | `structure` | Unit tree, kind, lead, members, primary unit, reporting lines and escalation policies. |

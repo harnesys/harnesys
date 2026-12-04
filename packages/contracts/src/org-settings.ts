@@ -102,6 +102,8 @@ export type OnboardingSettings = z.infer<typeof OnboardingSettingsSchema>;
 export const DEFAULT_ONBOARDING_SETTINGS: OnboardingSettings = OnboardingSettingsSchema.parse({});
 
 export const OrgSettingsSchema = z.object({
+  /** Model id used only to seed graph nodes when creating agents; never read at runtime. */
+  defaultModelId: z.string().default(''),
   skillsSourceAutoLoad: z.boolean().default(true),
   timezone: z.string().refine(isIanaTimeZone, { message: 'unknown timezone' }).default('UTC'),
   browser: z

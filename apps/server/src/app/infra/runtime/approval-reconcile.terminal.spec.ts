@@ -37,7 +37,6 @@ async function seedCompletedRun(orgId: string, runId: string, threadId: string):
       name: agentId,
       role: 'worker',
       instructions: '',
-      model: 'test',
       created_at: now,
       updated_at: now,
     })

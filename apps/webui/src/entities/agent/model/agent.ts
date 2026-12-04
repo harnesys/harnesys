@@ -1,4 +1,10 @@
-import type { ActorRef, AgentHook, AgentSourceLevel, WorkspaceRef } from '@harnesys/contracts';
+import type {
+  ActorRef,
+  AgentHook,
+  AgentPrimaryModel,
+  AgentSourceLevel,
+  WorkspaceRef,
+} from '@harnesys/contracts';
 import type {
   AgentBudget,
   AgentGenerationSettings,
@@ -18,10 +24,9 @@ export interface Agent {
   departmentId: string | null;
   owner: ActorRef | null;
   name: string;
-  modelId: string | null;
+  primaryModel: AgentPrimaryModel | null;
   role: string;
   instructions: string;
-  effort: string | null;
   generation: AgentGenerationSettings | null;
   toolOutput: ToolOutputSettings | null;
   budget: AgentBudget | null;
@@ -57,9 +62,7 @@ export interface AgentDraft {
   name: string;
   role: string;
   instructions: string;
-  modelId: string | null;
   parentId?: string | null;
-  effort?: string | null;
   generation?: AgentGenerationSettings | null;
   toolOutput?: ToolOutputSettings | null;
   budget?: AgentBudget | null;
@@ -88,8 +91,6 @@ export type AgentPatch = Partial<
     | 'name'
     | 'role'
     | 'instructions'
-    | 'modelId'
-    | 'effort'
     | 'departmentId'
     | 'generation'
     | 'toolOutput'

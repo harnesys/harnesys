@@ -158,7 +158,7 @@ The select owns `state.status` through its `stateKey` and refetches on change; t
 
 ## Agent roster
 
-`GET /orgs/:orgId/agents` answers `{ items }` with `name`, `role`, `modelId`, `status`. Opening an agent from a row is not expressible yet: the app has no agent detail route, and table rows have no scoped buttons.
+`GET /orgs/:orgId/agents` answers `{ items }` with `name`, `role`, `primaryModel`, `status`. Opening an agent from a row is not expressible yet: the app has no agent detail route, and table rows have no scoped buttons.
 
 ```json widget
 {
@@ -179,7 +179,6 @@ The select owns `state.status` through its `stateKey` and refetches on change; t
         "columns": [
           { "key": "name", "label": "Agent" },
           { "key": "role", "label": "Role" },
-          { "key": "modelId", "label": "Model" },
           { "key": "status", "label": "Status" }
         ],
         "maxRows": 50

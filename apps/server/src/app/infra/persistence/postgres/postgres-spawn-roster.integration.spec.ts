@@ -168,7 +168,6 @@ describePostgres('spawn roster new-run snapshots on Postgres', () => {
         name: 'smoke-tester',
         role: 'worker',
         instructions: 'x',
-        modelId: 'model-roster',
         budgetUsdDaily: null,
         level: 'delegate',
         parentId,

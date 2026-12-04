@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { agentColorTintClass } from '@/entities/agent';
 import { createAgentFromPreset } from '@/features/manage-agent';
-import { ModelSelect } from '@/features/manage-agent/ui/model-select';
 import { presetCapabilityNames } from '@/features/preset-marketplace';
 import { listPresetDetails } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
@@ -16,8 +15,6 @@ import {
   PRESETS_CREATE,
   PRESETS_DEFAULT_BADGE,
   PRESETS_DEFAULT_PRESET_ID,
-  PRESETS_MODEL_HINT,
-  PRESETS_MODEL_LABEL,
   PRESETS_SKIP,
   PRESETS_STEP_BODY,
   PRESETS_STEP_TITLE,
@@ -33,7 +30,6 @@ export function OnboardingPresetsStep({
   onDone: () => void;
 }) {
   const [pickedIds, setPickedIds] = useState<string[]>([]);
-  const [modelId, setModelId] = useState('');
   const [busy, setBusy] = useState(false);
 
   const detailsQuery = useQuery({
@@ -78,15 +74,12 @@ export function OnboardingPresetsStep({
 
   const create = async () => {
     setBusy(true);
-    const trimmedModelId = modelId.trim();
     for (const item of details) {
       if (!isPicked(item.id)) {
         continue;
       }
       try {
-        await createAgentFromPreset(orgId, item.id, {
-          ...(trimmedModelId ? { modelId: trimmedModelId } : {}),
-        });
+        await createAgentFromPreset(orgId, item.id);
       } catch (error) {
         toast.add({
           title: error instanceof Error ? error.message : `Could not create ${item.name}`,
@@ -111,17 +104,6 @@ export function OnboardingPresetsStep({
         {PRESETS_STEP_TITLE}
       </h1>
       <p className="mt-3 text-muted-foreground text-sm leading-relaxed">{PRESETS_STEP_BODY}</p>
-
-      <div className="mt-5 flex flex-col gap-2">
-        <span className="text-muted-foreground text-xs">{PRESETS_MODEL_LABEL}</span>
-        <ModelSelect
-          value={modelId || null}
-          onChange={(value) => setModelId(value ?? '')}
-          orgId={orgId}
-          triggerClassName="w-full"
-        />
-        <span className="text-muted-foreground/70 text-xs">{PRESETS_MODEL_HINT}</span>
-      </div>
 
       <div
         className="mt-6 flex max-h-[396px] flex-col gap-2 overflow-y-auto p-1.5"

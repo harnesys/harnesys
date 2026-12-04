@@ -1,5 +1,10 @@
 import type { StreamChunk } from '../../adapters/ai-llm-adapter.ts';
-import type { AgentDefinition, AgentModelRef, PortRef } from '../../domain/agent-definition.ts';
+import type {
+  AgentDefinition,
+  AgentGenerationSettings,
+  AgentModelRef,
+  PortRef,
+} from '../../domain/agent-definition.ts';
 import {
   type CompactionBudget,
   type CompactionMessage,
@@ -37,6 +42,7 @@ export interface CompactionPassContext {
   state: Record<string, unknown>;
   sessionId: string;
   binding: ModelBinding;
+  modelGeneration?: AgentGenerationSettings;
   models: ProviderConfig[] | ModelsPort;
   toolRegistry: Map<string, ToolDefinition>;
   paths?: PathsConfig;
@@ -161,7 +167,7 @@ function positiveInt(value: unknown): number | undefined {
 
 function effectiveContextWindow(ctx: CompactionPassContext): number | undefined {
   const modelWindow = contextWindowOf(ctx.binding);
-  const override = positiveInt(ctx.agent.generation?.contextWindowTokens);
+  const override = positiveInt(ctx.modelGeneration?.contextWindowTokens);
   if (override && modelWindow) {
     return Math.min(override, modelWindow);
   }
@@ -193,7 +199,7 @@ function effectiveOutputReserve(
   spec: ParsedCompactionSpec,
   contextLength: number,
 ): number {
-  const reserve = positiveInt(ctx.agent.generation?.maxTokens) ?? maxOutputOf(ctx.binding) ?? 0;
+  const reserve = positiveInt(ctx.modelGeneration?.maxTokens) ?? maxOutputOf(ctx.binding) ?? 0;
   const cap = Math.floor(contextLength * spec.outputReserveRatio);
   return Math.min(reserve, contextLength, cap);
 }

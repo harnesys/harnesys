@@ -17,7 +17,7 @@ import { CreateAgentUseCase } from './create-agent.use-case.ts';
 const ORG = 'org-1';
 
 function body(): CreateAgentBody {
-  return { name: 'Reviewer', role: 'reviewer', instructions: 'review', modelId: 'model-1' };
+  return { name: 'Reviewer', role: 'reviewer', instructions: 'review' };
 }
 
 async function actor(
@@ -53,6 +53,19 @@ function useCase(actors: MemoryActorStore, agents: MemoryAgentRegistry): CreateA
     actors,
     {} as DepartmentMembershipService,
     directTransactions(),
+    {
+      get: () => ({ defaultModelId: 'model-1' }),
+    } as never,
+    {
+      findById: async () => ({
+        id: 'model-1',
+        providerId: 'provider-1',
+        name: 'gpt-4o',
+      }),
+    } as never,
+    {
+      findById: async () => ({ id: 'provider-1', name: 'openai', enabled: true }),
+    } as never,
   );
 }
 

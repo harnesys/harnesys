@@ -102,7 +102,6 @@ export class Wave1RoundTripHarness {
         name: 'Wave 1 Agent',
         role: 'coder',
         instructions: '',
-        model: 'test-model',
         created_at: WAVE1_ROUNDTRIP_NOW,
         updated_at: WAVE1_ROUNDTRIP_NOW,
       })

@@ -4,6 +4,7 @@ import { type Kysely, sql } from 'kysely';
 export interface PostgresMigration {
   readonly version: string;
   readonly statements: readonly string[];
+  readonly run?: (database: Kysely<Record<string, unknown>>) => Promise<void>;
 }
 
 export async function runPostgresMigrations<DB>(
@@ -44,6 +45,9 @@ export async function runPostgresMigrations<DB>(
     for (const migration of migrations) {
       if (appliedVersions.has(migration.version)) {
         continue;
+      }
+      if (migration.run !== undefined) {
+        await migration.run(transaction as never);
       }
       for (const statement of migration.statements) {
         await sql.raw(statement).execute(transaction);

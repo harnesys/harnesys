@@ -93,6 +93,12 @@ export function buildBootstrapHarness(): BootstrapHarness {
     transactions,
     new DepartmentLeadRepair(departments, memberships, memory.actors, transactions, notifications),
   );
+  const settings = {
+    get: () => ({ defaultModelId: 'model-1' }),
+  } as never;
+  const providers = {
+    findById: async () => ({ id: 'provider-1', name: 'provider-1', enabled: true }),
+  } as never;
   const createAgent = new CreateAgentUseCase(
     agents,
     departments,
@@ -105,6 +111,9 @@ export function buildBootstrapHarness(): BootstrapHarness {
     memory.actors,
     membershipService,
     transactions,
+    settings,
+    models,
+    providers,
   );
   const createDepartment = new CreateDepartmentUseCase(
     departments,
@@ -144,7 +153,6 @@ export function buildBootstrapHarness(): BootstrapHarness {
     agents,
     departments,
     memory.actors,
-    models,
     stubSources(),
     runs,
     executor,

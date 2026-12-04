@@ -16,7 +16,6 @@ function agentRecord(parts: Partial<AgentRecord> = {}): AgentRecord {
     name: 'LeadIntake',
     role: 'intake',
     instructions: 'old instructions',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,
@@ -32,7 +31,15 @@ function agentRecord(parts: Partial<AgentRecord> = {}): AgentRecord {
     enabledPlugins: {},
     defaultModeId: null,
     defaultRunDirectory: null,
-    config: { graphJson: { nodes: [] } },
+    config: {
+      graphJson: {
+        nodes: {
+          think: { type: 'llm:generate', prompt: 'main', model: { provider: 'old', model: 'old' } },
+        },
+        edges: [],
+        primary: 'think',
+      },
+    },
     hooks: [],
     createdAt: NOW,
     updatedAt: NOW,
@@ -111,8 +118,12 @@ describe('OrgAgentsCatalogPort.patch', () => {
     await port.patch(scope(), 'agent-top', patch);
     expect(updated).toHaveLength(1);
     expect(updated[0]?.instructions).toBe('step 3: pass sourceId');
-    expect(updated[0]?.modelId).toBe('model-9');
-    expect(updated[0]?.config.graphJson).toEqual({ nodes: [] });
+    expect(updated[0]?.config.graphJson).toMatchObject({
+      primary: 'think',
+      nodes: {
+        think: { model: { provider: 'openai', model: 'gpt-5' } },
+      },
+    });
     expect(updated[0]?.config.budgetJson).toEqual({ maxSteps: 42 });
     expect(updated[0]?.config.color).toBe('#ff0000');
   });

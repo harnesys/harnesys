@@ -48,7 +48,6 @@ export interface IssueRemoteRunInput {
   placement?: PlacementResult;
   text?: string;
   quote?: MessageQuote;
-  effort?: string;
   mode?: string;
   attachments?: Attachment[];
   attachmentMetas?: TaskEnvelopeAttachment[];
@@ -242,7 +241,6 @@ function deferredWaitingInput(
       },
     ),
     text: input.text,
-    effort: input.effort,
     mode: input.mode,
     ...(input.skills ? { skills: input.skills } : {}),
     ...(input.attachments ? { attachments: input.attachments } : {}),
@@ -282,7 +280,6 @@ function remoteUserEvents(
       clientEventId,
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.correlationId ? { correlationId: input.correlationId } : {}),
-      ...(input.effort ? { effort: input.effort } : {}),
       ...(input.quote ? { quote: input.quote } : {}),
       ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
         ? { mentionedActorIds: input.mentionedActorIds }
@@ -329,7 +326,6 @@ export function buildRemoteEnvelope(args: {
     configRevision: args.configRevision,
     attachments: args.attachmentMetas,
     attribution: input.attribution,
-    ...(input.effort ? { effort: input.effort } : {}),
     ...(input.mode ? { mode: input.mode } : {}),
     ...(args.modeShellSpec ? { modeShellSpec: args.modeShellSpec } : {}),
     ...(input.environment ? { environment: input.environment } : {}),

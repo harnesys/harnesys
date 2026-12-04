@@ -1,9 +1,11 @@
 import { DEFAULT_PROMOTE_TRIAGE_RUBRIC } from '@harnesys/contracts';
 import type { RunEventStore, RunLifecycleStore, RunRecord, SessionEvent } from 'harnesys';
-import { CONSOLE_LOGGER } from 'harnesys';
+import { CONSOLE_LOGGER, primaryModelRefOfGraph } from 'harnesys';
+import { agentGraphOfConfig } from '../../application/agents/agent-graph.ts';
 import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/consolidate-thread.use-case.ts';
 import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-facts.use-case.ts';
 import { ReflectThreadUseCase } from '../../application/use-cases/memory/reflect-thread.use-case.ts';
+import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { observeCancelledRun } from '../../domain/approval/cancelled-run-approvals.ts';
 import type { ParkFileRuntime } from '../../domain/approval/park-observer.ts';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
@@ -276,11 +278,10 @@ export function createOrgRunStores(
     shouldReap: reconcile.shouldReap,
   };
 }
-
 function modelCoordsOf(deps: OrgRunStoreDeps) {
-  return async (agent: { modelId: string }) => deps.catalog.coordsOf(agent.modelId);
+  return async (agent: AgentRecord) =>
+    deps.catalog.coordsOfRef(primaryModelRefOfGraph(agentGraphOfConfig(agent.config)));
 }
-
 async function buildConsolidationUseCase(
   deps: OrgRunStoreDeps,
   modelsPort: ReturnType<typeof createOrgModelsPort>,
@@ -331,7 +332,6 @@ async function buildConsolidationUseCase(
     }),
   });
 }
-
 function enqueueConsolidation(
   queues: Map<string, Promise<void>>,
   threadId: string,

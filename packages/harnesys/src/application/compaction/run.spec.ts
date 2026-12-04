@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { THRESHOLD_SUMMARY_NAME } from '../../constants.ts';
-import type { AgentDefinition } from '../../domain/agent-definition.ts';
+import type { AgentDefinition, AgentGenerationSettings } from '../../domain/agent-definition.ts';
 import type { ModelBinding, ProviderConfig } from '../../ports/models.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { MICROCOMPACT_CLEARED_MARKER } from './microcompact.ts';
@@ -45,12 +45,14 @@ function ctxOf(opts: {
   binding?: ModelBinding;
   models?: ProviderConfig[];
   messages?: unknown[];
+  modelGeneration?: AgentGenerationSettings;
 }): CompactionPassContext {
   return {
     agent: opts.agent,
     state: { messages: opts.messages ?? [] },
     sessionId: 'thread-1',
     binding: opts.binding ?? bindingOf(1000),
+    ...(opts.modelGeneration === undefined ? {} : { modelGeneration: opts.modelGeneration }),
     models: opts.models ?? [],
     toolRegistry: TOOL_REGISTRY,
     signal: new AbortController().signal,
@@ -146,11 +148,11 @@ describe('runSummaryPassIfDue threshold evaluation', () => {
 
   test('spec context window overrides a missing model window', async () => {
     const agent = agentOf({ thresholdRatio: 0.8 });
-    agent.generation = { contextWindowTokens: 1000 };
     const ctx = ctxOf({
       agent,
       binding: bindingOf(),
       messages: [user(120)],
+      modelGeneration: { contextWindowTokens: 1000 },
     });
     const events = await collect(runSummaryPassIfDue(ctx));
     expect(events).toEqual([]);
@@ -158,11 +160,11 @@ describe('runSummaryPassIfDue threshold evaluation', () => {
 
   test('agent context window override never exceeds the model window', async () => {
     const agent = agentOf({ thresholdRatio: 0.8 });
-    agent.generation = { contextWindowTokens: 100000 };
     const ctx = ctxOf({
       agent,
       binding: bindingOf(1000),
       messages: [user(3000)],
+      modelGeneration: { contextWindowTokens: 100000 },
     });
     const events = await collect(runSummaryPassIfDue(ctx));
     expect(events).toEqual([{ type: 'skipped', reason: 'near-threshold' }]);
@@ -191,11 +193,11 @@ describe('runSummaryPassIfDue threshold evaluation', () => {
         }),
     );
     const reserved = agentOf({ maxContextTokens: 1000, protectTokens: 100, preCompactNote: false });
-    reserved.generation = { maxTokens: 400 };
     const aboveThreshold = ctxOf({
       agent: reserved,
       binding: bindingOf(1000),
       messages: [user(120), user(3600), user(120)],
+      modelGeneration: { maxTokens: 400 },
     });
     expect((await collect(runSummaryPassIfDue(aboveThreshold))).at(-1)?.type).toBe('failed');
     const plain = agentOf({ maxContextTokens: 1000, protectTokens: 100, preCompactNote: false });
@@ -227,11 +229,11 @@ describe('runSummaryPassIfDue threshold evaluation', () => {
 
   test('output reserve cap keeps the reserve below the window', async () => {
     const agent = agentOf({ thresholdRatio: 0.8 });
-    agent.generation = { maxTokens: 1000 };
     const ctx = ctxOf({
       agent,
       binding: bindingOf(1000),
       messages: [user(120)],
+      modelGeneration: { maxTokens: 1000 },
     });
     const events = await collect(runSummaryPassIfDue(ctx));
     expect(events).toEqual([]);

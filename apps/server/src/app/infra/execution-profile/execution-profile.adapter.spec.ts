@@ -128,15 +128,15 @@ describe('ExecutionProfileAdapter on SQLite', () => {
     session.sqlite
       .query(
         `INSERT INTO agents (
-          id, org_id, name, role, instructions, model, execution_profile_id, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, '', 'm', ?, ?, ?)`,
+          id, org_id, name, role, instructions, execution_profile_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, '', ?, ?, ?)`,
       )
       .run('agent-1', ORG, 'agent', 'operator', profile.id, NOW, NOW);
     session.sqlite
       .query(
         `INSERT INTO agents (
-          id, org_id, name, role, instructions, model, execution_profile_id, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, '', 'm', NULL, ?, ?)`,
+          id, org_id, name, role, instructions, execution_profile_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, '', NULL, ?, ?)`,
       )
       .run('agent-2', ORG, 'agent-2', 'operator', NOW, NOW);
     session.sqlite

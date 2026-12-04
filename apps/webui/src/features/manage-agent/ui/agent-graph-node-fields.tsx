@@ -13,7 +13,6 @@ export interface AgentGraphNodeFieldsProps {
   node: Node;
   onChangeId: (nextId: string) => void;
   onChange: (node: Node) => void;
-  agentModelId?: string | null;
   primaryNodeId?: string;
   onPrimaryChange?: (id: string | undefined) => void;
 }
@@ -22,7 +21,6 @@ export function AgentGraphNodeFields({
   node,
   onChangeId,
   onChange,
-  agentModelId,
   primaryNodeId,
   onPrimaryChange,
 }: AgentGraphNodeFieldsProps) {
@@ -43,7 +41,6 @@ export function AgentGraphNodeFields({
         id={id}
         node={node}
         onChange={onChange}
-        agentModelId={agentModelId}
         primaryNodeId={primaryNodeId}
         onPrimaryChange={onPrimaryChange}
       />
@@ -54,14 +51,12 @@ function NodeTypeFields({
   id,
   node,
   onChange,
-  agentModelId,
   primaryNodeId,
   onPrimaryChange,
 }: {
   id: string;
   node: Node;
   onChange: (node: Node) => void;
-  agentModelId?: string | null;
   primaryNodeId?: string;
   onPrimaryChange?: (id: string | undefined) => void;
 }) {
@@ -145,7 +140,6 @@ function NodeTypeFields({
             nodeId={id}
             node={node}
             onChange={onChange}
-            agentModelId={agentModelId}
             primaryNodeId={primaryNodeId}
             onPrimaryChange={onPrimaryChange}
           />
@@ -155,12 +149,7 @@ function NodeTypeFields({
       return (
         <>
           <RouteNodeFields node={node} onChange={onChange} />
-          <NodeModelFields
-            nodeId={id}
-            node={node}
-            onChange={onChange}
-            agentModelId={agentModelId}
-          />
+          <NodeModelFields nodeId={id} node={node} onChange={onChange} />
         </>
       );
     case 'tool:call': {

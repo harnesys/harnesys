@@ -48,13 +48,21 @@ export type AgentStatus = z.infer<typeof AgentStatusSchema>;
 export const AgentSourceLevelSchema = z.enum(['read', 'edit']);
 export type AgentSourceLevel = z.infer<typeof AgentSourceLevelSchema>;
 
+export const AgentPrimaryModelSchema = z.object({
+  provider: z.string().min(1),
+  model: z.string().min(1),
+  effort: z.string().min(1).optional(),
+});
+export type AgentPrimaryModel = z.infer<typeof AgentPrimaryModelSchema>;
+
 export const AgentPublicSchema = z.object({
   id: z.string().uuid(),
   orgId: OrgIdSchema,
   name: z.string().min(1),
   role: z.string().min(1),
   instructions: z.string(),
-  modelId: z.string().min(1),
+  /** Derived from the graph primary node; read-only projection, never persisted on the agent. */
+  primaryModel: AgentPrimaryModelSchema.nullable(),
   budgetUsdDaily: z.number().nullable(),
   level: AgentLevelSchema,
   parentId: z.string().uuid().nullable(),
@@ -83,7 +91,6 @@ export const CreateAgentBodySchema = z.object({
   name: z.string().trim().min(1),
   role: z.string().trim().min(1).default('Operator'),
   instructions: z.string().default(''),
-  modelId: z.string().trim().min(1),
   budgetUsdDaily: z.number().nullable().optional(),
   level: AgentLevelSchema.optional(),
   parentId: z.string().uuid().nullable().optional(),
@@ -134,7 +141,6 @@ export type ListAgentsResponse = z.infer<typeof ListAgentsResponseSchema>;
 export const CreateAgentFromPresetBodySchema = z.object({
   presetId: PresetIdSchema,
   name: z.string().trim().min(1).optional(),
-  modelId: z.string().trim().min(1).optional(),
   parentId: z.string().uuid().nullable().optional(),
 });
 export type CreateAgentFromPresetBody = z.infer<typeof CreateAgentFromPresetBodySchema>;

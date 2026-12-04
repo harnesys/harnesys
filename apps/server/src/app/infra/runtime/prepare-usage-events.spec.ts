@@ -56,7 +56,6 @@ async function seedThread(db: OrgExecutor, agentId: string): Promise<string> {
       name: 'coder',
       role: 'coder',
       instructions: '',
-      model: 'openai/gpt-4o',
       created_at: NOW,
       updated_at: NOW,
     })

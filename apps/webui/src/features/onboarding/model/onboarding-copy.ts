@@ -87,8 +87,6 @@ export const PRESETS_STEP_BODY =
   'Genie is created by default and always selected. Pick more presets from the library; you can change anything later.';
 export const PRESETS_DEFAULT_BADGE = 'Default';
 export const PRESETS_DEFAULT_PRESET_ID = 'harnesys/genie';
-export const PRESETS_MODEL_LABEL = 'Model for all';
-export const PRESETS_MODEL_HINT = 'Used for every agent you create below.';
 export const PRESETS_SKIP = 'Skip for now';
 export const PRESETS_CREATE = 'Create';
 export const ONBOARDING_BACK = 'Back';

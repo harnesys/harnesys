@@ -12,7 +12,6 @@ export interface AgentRecord {
   name: string;
   role: string;
   instructions: string;
-  modelId: string;
   budgetUsdDaily: number | null;
   level: AgentLevel;
   parentId: string | null;
@@ -39,7 +38,6 @@ export type AgentPatch = Partial<{
   name: string;
   role: string;
   instructions: string;
-  modelId: string;
   budgetUsdDaily: number | null;
   level: AgentLevel;
   parentId: string | null;

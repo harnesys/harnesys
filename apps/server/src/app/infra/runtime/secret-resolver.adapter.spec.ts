@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SecretResolveScope } from 'harnesys';
-import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
+import { LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { agentRecord } from './prepare-org-target.fixtures.ts';
 import { createSecretResolver } from './secret-resolver.adapter.ts';
@@ -52,39 +52,12 @@ class FakeProviders extends LlmProviderPort {
   }
 }
 
-class FakeModels extends LlmModelPort {
-  async listByProvider(): Promise<[]> {
-    return [];
-  }
-
-  async findById(): Promise<undefined> {
-    return undefined;
-  }
-
-  async findByProviderAndName(): Promise<undefined> {
-    return undefined;
-  }
-
-  async insert(): Promise<never> {
-    throw new Error('not used');
-  }
-
-  async update(): Promise<never> {
-    throw new Error('not used');
-  }
-
-  async delete(): Promise<void> {
-    throw new Error('not used');
-  }
-}
-
 function resolverWithSecretNames(secretNames: string[]) {
   return createSecretResolver({
     orgId: ORG,
     agent: { ...agentRecord(), secretNames },
     secrets: new FakeSecrets(),
     providers: new FakeProviders(),
-    models: new FakeModels(),
   });
 }
 

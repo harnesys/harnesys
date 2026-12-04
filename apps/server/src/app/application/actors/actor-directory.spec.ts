@@ -12,7 +12,6 @@ function agentRecord(
     orgId: 'org-1',
     role: 'Operator',
     instructions: '',
-    modelId: 'stub',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

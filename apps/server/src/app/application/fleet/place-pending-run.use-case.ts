@@ -212,7 +212,6 @@ export class PlacePendingRunUseCase {
       configRevision,
       attachments,
       attribution: input.pending.payload.attribution,
-      ...(input.pending.payload.effort ? { effort: input.pending.payload.effort } : {}),
       ...(input.pending.payload.mode ? { mode: input.pending.payload.mode } : {}),
       ...(modeShellSpec ? { modeShellSpec } : {}),
       ...(environment ? { environment } : {}),

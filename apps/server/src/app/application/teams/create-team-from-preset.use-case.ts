@@ -20,7 +20,6 @@ import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.po
 import { validateStatuses } from '../../domain/issue/board-validation.ts';
 import { PresetNotFoundException } from '../../domain/presets/preset.error.ts';
 import { PresetCatalogPort } from '../../domain/presets/preset-catalog.port.ts';
-import { LlmModelPort } from '../../domain/provider/llm-provider.port.ts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import { uniqueAgentName } from '../agents/agent.helpers.ts';
 import { AgentDeletionService } from '../agents/agent-deletion.service.ts';
@@ -35,8 +34,6 @@ import {
   toolsWithExtraPacks,
 } from './compose-team-plan.ts';
 
-const STUB_MODEL_ID = 'stub';
-
 export interface CreateTeamFromPresetRequest {
   orgId: string;
   actorUserId?: string | null;
@@ -50,7 +47,6 @@ export class CreateTeamFromPresetUseCase {
     private readonly catalog: PresetCatalogPort,
     private readonly agents: AgentRegistryPort,
     private readonly actors: ActorDirectoryPort,
-    private readonly models: LlmModelPort,
     private readonly boards: IssueBoardRepositoryPort,
     private readonly createAgent: CreateAgentUseCase,
     private readonly createBoard: CreateIssueBoardUseCase,
@@ -76,11 +72,9 @@ export class CreateTeamFromPresetUseCase {
     const preset = detail.body;
     this.assertBoard(preset);
     const agentBodies = await this.loadAgentBodies(preset);
-    await this.assertModels(request.orgId, preset, request.body.models);
     const plan = composeTeamPlan({
       preset,
       name: request.body.name?.trim() || detail.name,
-      models: request.body.models,
     });
     return await this.createTeam(request, plan, agentBodies);
   }
@@ -175,30 +169,6 @@ export class CreateTeamFromPresetUseCase {
     return byRoleKey;
   }
 
-  private async assertModels(
-    orgId: string,
-    preset: TeamPresetBody,
-    models: Record<string, string>,
-  ): Promise<void> {
-    for (const role of preset.roles) {
-      const modelId = models[role.roleKey]?.trim();
-      if (!modelId) {
-        if (!role.requiresModel) {
-          continue;
-        }
-        throw new TeamValidationException(`model is required for role ${role.roleKey}`);
-      }
-      if (modelId === STUB_MODEL_ID) {
-        throw new TeamValidationException(
-          `role ${role.roleKey} requires a real model, got "${STUB_MODEL_ID}"`,
-        );
-      }
-      if (!(await this.models.findById(orgId, modelId))) {
-        throw new TeamValidationException(`unknown model for role ${role.roleKey}: ${modelId}`);
-      }
-    }
-  }
-
   private async buildBody(
     orgId: string,
     planAgent: TeamPlanAgent,
@@ -210,7 +180,6 @@ export class CreateTeamFromPresetUseCase {
       name: await uniqueAgentName(this.agents, orgId, planAgent.body.name),
       role: preset.role,
       instructions: preset.instructions,
-      modelId: planAgent.body.modelId,
       budgetUsdDaily: planAgent.body.budgetUsdDaily,
       level: 'top',
       skills: preset.skills ?? [],

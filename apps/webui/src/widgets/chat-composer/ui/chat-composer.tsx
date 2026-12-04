@@ -2,7 +2,7 @@ import { DEFAULT_MODE_ID } from '@harnesys/studio-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { Agent } from '@/entities/agent';
-import { useAgentStore } from '@/entities/agent';
+import { primaryModelIdOf, useAgentStore } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadWorktreeStore } from '@/entities/thread';
@@ -17,12 +17,6 @@ import { InputGroup, InputGroupAddon } from '@/shared/ui/input-group';
 import { toast } from '@/shared/ui/toast';
 import { RetryBanner, useRetrySignal } from '@/widgets/thread-run-status';
 import { addComposerFiles } from '../model/add-composer-files';
-import {
-  agentDefaultEffort,
-  agentEfforts,
-  agentModelVerified,
-  selectedEffort,
-} from '../model/agent-effort';
 import { composerUsage } from '../model/composer-context';
 import type { ComposerPayload } from '../model/composer-doc';
 import { readComposerDraft } from '../model/composer-drafts';
@@ -71,8 +65,7 @@ export function ChatComposer({
   const { orgId } = useStudioLocation();
   const events = useThreadEvents(thread?.id ?? null);
   const providers = useQuery(providersQuery(getActiveOrgId() ?? '')).data ?? [];
-  const modelId = agent?.modelId;
-  const levels = agentEfforts(modelId, providers);
+  const modelId = primaryModelIdOf(agent?.primaryModel, providers);
   const phase = useRunPhase(thread?.id ?? null);
   const streaming = phase === 'live' || phase === 'queued';
   const streamLabel = streamStatusLabel(phase);
@@ -90,14 +83,6 @@ export function ChatComposer({
   const [dropPrompt, setDropPrompt] = useState<ComposerDropPrompt | null>(null);
   const [mode, setMode] = useState<ComposerMode>(DEFAULT_MODE_ID);
   const editorRef = useRef<ComposerEditorHandle>(null);
-  const [effort, setEffort] = useState<string | undefined>(undefined);
-  const modelDefaultEffort = agentDefaultEffort(modelId, providers);
-  const currentEffort = selectedEffort(
-    levels,
-    effort ?? agent?.effort ?? undefined,
-    modelDefaultEffort,
-  );
-  const verified = agentModelVerified(modelId, providers);
   const disabled = sending || Boolean(hitl) || phase === 'parked';
   const contextWindow = modelContextWindow(modelId, providers);
   const modelIncomplete = isModelIncomplete(agent, contextWindow);
@@ -108,7 +93,6 @@ export function ChatComposer({
   const fileOptions = useComposerFileOptions(thread?.id ?? null, agent, pendingNames);
   const canSend = hasText || pendingTokens.length > 0;
   const isGroupThread = thread?.kind === 'group';
-  const modelControls = showModelControls(agent, Boolean(isGroupThread));
   const agents = useAgentStore((state) => state.items);
   const mentionOptions = threadMentionOptions(thread, agents);
   const { options: replyOptions } = useReplyQuote(thread);
@@ -123,12 +107,6 @@ export function ChatComposer({
     thread ? state.byThread[thread.id] : undefined,
   );
   const unbindWorktree = useThreadWorktreeStore((state) => state.unbind);
-  useEffect(() => {
-    const next = selectedEffort(levels, effort ?? agent?.effort ?? undefined, modelDefaultEffort);
-    if (next !== effort) {
-      setEffort(next);
-    }
-  }, [levels, effort, agent?.effort, modelDefaultEffort]);
   const agentModes = agent?.modes ?? [];
   useEffect(() => {
     setMode(
@@ -203,18 +181,9 @@ export function ChatComposer({
               usage={usage}
               contextWindow={contextWindow}
               agentReady={Boolean(agent && thread)}
-              modelId={agent?.modelId ?? null}
+              modelId={modelId}
               disabled={disabled}
-              orgId={orgId}
-              agent={agent}
-              hasEvents={events.length > 0}
               providers={providers}
-              modelControls={modelControls}
-              currentEffort={currentEffort}
-              levels={levels}
-              onEffortChange={setEffort}
-              verified={verified}
-              showModelWarning={!assistant}
               modelIncomplete={modelIncomplete}
               streaming={streaming}
               canSend={canSend}
@@ -306,8 +275,6 @@ export function ChatComposer({
     submitEditorComposer({
       editor: editorRef.current,
       threadId: thread.id,
-      isGroupThread: Boolean(isGroupThread),
-      currentEffort,
       mode,
       disabled,
       setSending,
@@ -320,9 +287,6 @@ export function ChatComposer({
     }
     runEditorSlashCommand({ command, threadId: thread.id, disabled, setSending });
   }
-}
-function showModelControls(agent: Agent | null, isGroup: boolean): boolean {
-  return agent !== null && !isGroup;
 }
 function activeRunIdOf(selected: string | null, thread: Thread): string | null {
   return selected ?? thread.activeRun?.runId ?? null;

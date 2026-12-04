@@ -12,7 +12,6 @@ export interface SendMessageOptions {
   threadId: string;
   content: string;
   quote?: MessageQuote;
-  effort?: string;
   attachments?: ThreadAttachment[];
   mode?: string;
   skills?: string[];
@@ -25,17 +24,8 @@ interface RunConflictBody {
   pendingAskId?: string;
 }
 export async function sendMessage(options: SendMessageOptions) {
-  const {
-    threadId,
-    content,
-    quote,
-    effort,
-    attachments,
-    mode,
-    skills,
-    mentionedActorIds,
-    onFailure,
-  } = options;
+  const { threadId, content, quote, attachments, mode, skills, mentionedActorIds, onFailure } =
+    options;
   const trimmed = content.trim();
   if (!trimmed && !attachments?.length) {
     return;
@@ -62,7 +52,6 @@ export async function sendMessage(options: SendMessageOptions) {
       id: threadId,
       text: trimmed,
       ...(quote ? { quote } : {}),
-      effort,
       attachmentIds: attachments?.map((item) => item.id),
       mode,
       skills,

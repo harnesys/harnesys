@@ -72,7 +72,6 @@ export const VIEWER = principalFor('viewer');
 export const BODY = {
   presetId: 'harnesys/dev-team',
   name: 'Alpha Team',
-  models: { lead: 'model-a', coder: 'model-b', reviewer: 'model-a' },
 };
 
 export interface Harness {
@@ -100,6 +99,12 @@ export function buildHarness(options?: {
   const agents = new FakeAgents();
   const profiles = new FakeProfiles();
   const models = new FakeModels(options?.models ?? ['model-a', 'model-b']);
+  const settings = {
+    get: () => ({ defaultModelId: 'model-a' }),
+  } as never;
+  const providers = {
+    findById: async () => ({ id: 'provider-1', name: 'provider-1', enabled: true }),
+  } as never;
   const boards = new FakeBoards();
   boards.failInsert = options?.failBoardInsert ?? false;
   const catalog = options?.catalog ?? defaultCatalog();
@@ -157,7 +162,6 @@ export function buildHarness(options?: {
     catalog,
     agents,
     memory.actors,
-    models,
     boards,
     new CreateAgentUseCase(
       agents,
@@ -171,6 +175,9 @@ export function buildHarness(options?: {
       memory.actors,
       membershipService,
       transactions,
+      settings,
+      models,
+      providers,
     ),
     new CreateIssueBoardUseCase(boards, departments, new FakeEvents(), transactions),
     new SaveBoardRuleUseCase(

@@ -199,13 +199,6 @@ async function assignIdentityPatch(input: {
   if (body.instructions !== undefined) {
     patch.instructions = body.instructions;
   }
-  if (body.modelId !== undefined) {
-    const modelId = body.modelId.trim();
-    if (!modelId) {
-      throw new AgentValidationException('modelId cannot be empty');
-    }
-    patch.modelId = modelId;
-  }
 }
 
 function assignPolicyPatch(body: UpdateAgentBody, patch: AgentPatch): void {

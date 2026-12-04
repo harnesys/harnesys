@@ -33,7 +33,6 @@ export const agentRosterTemplate = defineWidgetTemplate({
           columns: [
             { key: 'name', label: 'Agent', format: 'text' },
             { key: 'role', label: 'Role', format: 'text' },
-            { key: 'modelId', label: 'Model', format: 'text' },
             { key: 'status', label: 'Status', format: 'badge' },
           ],
           sortable: true,

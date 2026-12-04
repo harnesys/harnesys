@@ -40,7 +40,7 @@ describe('CreateTeamFromPresetUseCase', () => {
     expect(lead.config?.capabilitiesJson).toMatchObject({ manager: {} });
     expect(lead.config?.capabilitiesExplicit).toBe(true);
     expect(lead.budgetUsdDaily).toBe(5);
-    expect(coder.modelId).toBe('model-b');
+    expect(coder.primaryModel).toMatchObject({ provider: 'provider-1', model: 'model-a' });
     expect(coder.budgetUsdDaily).toBe(10);
     expect(reviewer.budgetUsdDaily).toBe(5);
     const board = (await h.boards.listByOrg(ORG_ID))[0];
@@ -63,44 +63,6 @@ describe('CreateTeamFromPresetUseCase', () => {
       actions: [{ type: 'assign', target: { kind: 'actor', actorId: reviewerActor?.id } }],
       position: 1,
     });
-  });
-
-  test('rejects unknown model without creating anything', async () => {
-    const h = buildHarness();
-    const body = { ...BODY, models: { ...BODY.models, coder: 'missing-model' } };
-    await expect(h.useCase.execute({ orgId: ORG_ID, principal: OPERATOR, body })).rejects.toThrow(
-      TeamValidationException,
-    );
-    expect(h.agents.items.size).toBe(0);
-    expect(h.boards.items.size).toBe(0);
-  });
-
-  test('rejects stub model', async () => {
-    const h = buildHarness();
-    const body = { ...BODY, models: { ...BODY.models, reviewer: 'stub' } };
-    await expect(h.useCase.execute({ orgId: ORG_ID, principal: OPERATOR, body })).rejects.toThrow(
-      TeamValidationException,
-    );
-    expect(h.agents.items.size).toBe(0);
-  });
-
-  test('creates model-less agent for role with requiresModel false', async () => {
-    const catalog = defaultCatalog();
-    withTeamBody(catalog, {
-      ...TEAM_BODY,
-      roles: TEAM_BODY.roles.map((role) =>
-        role.roleKey === 'reviewer' ? { ...role, requiresModel: false } : role,
-      ),
-    });
-    const h = buildHarness({ catalog });
-    const response = await h.useCase.execute({
-      orgId: ORG_ID,
-      principal: OPERATOR,
-      body: { ...BODY, models: { lead: 'model-a', coder: 'model-b' } },
-    });
-    const reviewer = response.agents.find((agent) => agent.name === 'Reviewer');
-    expect(reviewer?.modelId).toBe('stub');
-    expect(h.agents.items.size).toBe(3);
   });
 
   test('rolls back created agents and board when board creation fails', async () => {

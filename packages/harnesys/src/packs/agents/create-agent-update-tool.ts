@@ -144,7 +144,7 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
         ? 'Patch delegates created by you (this host limits agents_update to them; top-level agents are managed in the project UI): '
         : 'Patch any agent in the org (top-level and delegates; full parity with the project UI config): ') +
       'Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
-      'name/role/instructions, model {provider, model, effort?} (replaces the stored ref), ' +
+      'name/role/instructions, the graph default-node model {provider, model, effort?}, ' +
       'runtime budget (replaces stored; omitted fields drop out), ' +
       'budgetUsdDaily, status active|archived, parentId (null promotes to top level), skills, mcpServers, ' +
       'sharedSourceIds, sourceLevels {sourceId: read|edit}, secretNames, enabledPlugins, executionProfileId, ' +
@@ -168,7 +168,7 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
         model: {
           type: 'object',
           description:
-            'Model ref {provider, model, effort?} (replaces the stored ref; generation is a create-only field)',
+            'Model ref {provider, model, effort?} (rewrites the graph default node; generation is a create-only field)',
           properties: {
             provider: { type: 'string' },
             model: { type: 'string' },

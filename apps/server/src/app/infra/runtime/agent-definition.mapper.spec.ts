@@ -9,7 +9,6 @@ function recordOf(config: Record<string, unknown>) {
     name: 'Agent',
     role: 'worker',
     instructions: 'work',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'delegate' as const,
     parentId: null,
@@ -74,10 +73,7 @@ describe('modeByIdOf', () => {
 
 describe('toAgentDefinition memoryPolicy', () => {
   test('valid memoryPolicyJson is parsed with defaults merged in', () => {
-    const def = toAgentDefinition(recordOf({ memoryPolicyJson: { enforce: true, minSteps: 7 } }), {
-      model: undefined,
-      provider: undefined,
-    });
+    const def = toAgentDefinition(recordOf({ memoryPolicyJson: { enforce: true, minSteps: 7 } }));
     expect(def.memoryPolicy).toEqual({
       read: true,
       consolidate: false,
@@ -100,19 +96,15 @@ describe('toAgentDefinition memoryPolicy', () => {
   });
 
   test('garbage or absent memoryPolicyJson leaves memoryPolicy undefined', () => {
-    const def = toAgentDefinition(recordOf({ memoryPolicyJson: 'garbage' }), {
-      model: undefined,
-      provider: undefined,
-    });
+    const def = toAgentDefinition(recordOf({ memoryPolicyJson: 'garbage' }));
     expect(def.memoryPolicy).toBeUndefined();
-    const bare = toAgentDefinition(recordOf({}), { model: undefined, provider: undefined });
+    const bare = toAgentDefinition(recordOf({}));
     expect(bare.memoryPolicy).toBeUndefined();
   });
 
   test('consolidateModelId survives the parse round-trip', () => {
     const def = toAgentDefinition(
       recordOf({ memoryPolicyJson: { consolidateModelId: 'model-uuid-1' } }),
-      { model: undefined, provider: undefined },
     );
     expect(def.memoryPolicy?.consolidateModelId).toBe('model-uuid-1');
   });
@@ -125,39 +117,32 @@ describe('toAgentDefinition generation', () => {
       streamIdleTimeoutMs: 90_000,
       context: { lengthCutContinuations: 1 },
     };
-    const def = toAgentDefinition(recordOf({ generation }), {
-      model: undefined,
-      provider: undefined,
-    });
+    const def = toAgentDefinition(recordOf({ generation }));
     expect(def.generation).toEqual(generation);
   });
 
   test('absent generation leaves the handle undefined so server defaults apply', () => {
-    const def = toAgentDefinition(recordOf({}), { model: undefined, provider: undefined });
+    const def = toAgentDefinition(recordOf({}));
     expect(def.generation).toBeUndefined();
   });
 });
 
 describe('toAgentDefinition tools and pack declarations', () => {
   test('absent config keeps legacy defaults and leaves tools undefined', () => {
-    const def = toAgentDefinition(recordOf({}), { model: undefined, provider: undefined });
+    const def = toAgentDefinition(recordOf({}));
     expect(def.packs).toEqual({ core: {}, files: {}, shell: {} });
     expect(def.packDeclarations).toEqual({ core: true, files: true, shell: true });
     expect(def.tools).toBeUndefined();
   });
 
   test('explicit toolsJson is canonicalized and echoed as the allowlist', () => {
-    const def = toAgentDefinition(recordOf({ toolsJson: ['Bash', 'shell'] }), {
-      model: undefined,
-      provider: undefined,
-    });
+    const def = toAgentDefinition(recordOf({ toolsJson: ['Bash', 'shell'] }));
     expect(def.tools).toEqual(['shell']);
   });
 
   test('owner-disabled packs survive as packDeclarations while packs stays enabled-only', () => {
     const def = toAgentDefinition(
       recordOf({ capabilitiesJson: { files: false, shell: true }, toolsJson: [] }),
-      { model: undefined, provider: undefined },
     );
     expect(def.packs).toEqual({ shell: {} });
     expect(def.packDeclarations).toEqual({ files: false, shell: {} });
@@ -165,11 +150,7 @@ describe('toAgentDefinition tools and pack declarations', () => {
 
   test('malformed tools config warns and fails closed to an empty allowlist', () => {
     const warnings: string[] = [];
-    const def = toAgentDefinition(
-      recordOf({ toolsJson: [42] }),
-      { model: undefined, provider: undefined },
-      (reason) => warnings.push(reason),
-    );
+    const def = toAgentDefinition(recordOf({ toolsJson: [42] }), (reason) => warnings.push(reason));
     expect(def.tools).toEqual([]);
     expect(warnings.some((reason) => reason.includes('tools config ignored'))).toBe(true);
   });
@@ -178,7 +159,6 @@ describe('toAgentDefinition tools and pack declarations', () => {
     const warnings: string[] = [];
     const def = toAgentDefinition(
       recordOf({ capabilitiesJson: { files: { disabledTools: 'write_file' } } }),
-      { model: undefined, provider: undefined },
       (reason) => warnings.push(reason),
     );
     expect(def.packs).toEqual({});
@@ -192,15 +172,12 @@ describe('toAgentDefinition tools and pack declarations', () => {
 
 describe('toAgentDefinition compaction', () => {
   test('absent key falls back to the spec default so presets get compaction', () => {
-    const def = toAgentDefinition(recordOf({}), { model: undefined, provider: undefined });
+    const def = toAgentDefinition(recordOf({}));
     expect(def.compaction).toEqual(defaultAgentCompaction());
   });
 
   test('explicit null is a native always-on mechanism: falls back to the default', () => {
-    const def = toAgentDefinition(recordOf({ compactionJson: null }), {
-      model: undefined,
-      provider: undefined,
-    });
+    const def = toAgentDefinition(recordOf({ compactionJson: null }));
     expect(def.compaction).toEqual(defaultAgentCompaction());
   });
 
@@ -209,18 +186,12 @@ describe('toAgentDefinition compaction', () => {
       name: 'threshold-summary',
       spec: { thresholdRatio: 0.6, auto: true, summaryModel: { provider: 'p', model: 'm' } },
     };
-    const def = toAgentDefinition(recordOf({ compactionJson: ref }), {
-      model: undefined,
-      provider: undefined,
-    });
+    const def = toAgentDefinition(recordOf({ compactionJson: ref }));
     expect(def.compaction).toEqual(ref);
   });
 
   test('malformed value falls back to the default', () => {
-    const def = toAgentDefinition(recordOf({ compactionJson: 'yes' }), {
-      model: undefined,
-      provider: undefined,
-    });
+    const def = toAgentDefinition(recordOf({ compactionJson: 'yes' }));
     expect(def.compaction).toEqual(defaultAgentCompaction());
   });
 
@@ -229,10 +200,7 @@ describe('toAgentDefinition compaction', () => {
       name: 'threshold-summary',
       spec: { maxContextTokens: 200_000, protectTokens: 24_000, auto: true },
     };
-    const def = toAgentDefinition(recordOf({ compactionJson: ref }), {
-      model: undefined,
-      provider: undefined,
-    });
+    const def = toAgentDefinition(recordOf({ compactionJson: ref }));
     expect(def.compaction).toEqual(ref);
   });
 
@@ -241,10 +209,7 @@ describe('toAgentDefinition compaction', () => {
       name: 'threshold-summary',
       spec: { maxContextTokens: 200_000, thresholdRatio: 0.6, protectRecentRatio: 0.1 },
     };
-    const def = toAgentDefinition(recordOf({ compactionJson: ref }), {
-      model: undefined,
-      provider: undefined,
-    });
+    const def = toAgentDefinition(recordOf({ compactionJson: ref }));
     expect(def.compaction).toEqual(ref);
   });
 
@@ -254,10 +219,8 @@ describe('toAgentDefinition compaction', () => {
       spec: { maxContextTokens: 100_000, protectTokens: 100_000 },
     };
     const warnings: string[] = [];
-    const def = toAgentDefinition(
-      recordOf({ compactionJson: ref }),
-      { model: undefined, provider: undefined },
-      (reason) => warnings.push(reason),
+    const def = toAgentDefinition(recordOf({ compactionJson: ref }), (reason) =>
+      warnings.push(reason),
     );
     expect(def.compaction).toEqual(ref);
     expect(warnings).toHaveLength(1);
@@ -269,10 +232,8 @@ describe('toAgentDefinition compaction', () => {
     for (const spec of [{ maxContextTokens: 0 }, { protectTokens: -1 }]) {
       const ref = { name: 'threshold-summary', spec };
       const warnings: string[] = [];
-      const def = toAgentDefinition(
-        recordOf({ compactionJson: ref }),
-        { model: undefined, provider: undefined },
-        (reason) => warnings.push(reason),
+      const def = toAgentDefinition(recordOf({ compactionJson: ref }), (reason) =>
+        warnings.push(reason),
       );
       expect(def.compaction).toEqual(ref);
       expect(warnings).toHaveLength(1);
@@ -290,10 +251,8 @@ describe('toAgentDefinition compaction', () => {
     for (const spec of normalized) {
       const ref = { name: 'threshold-summary', spec };
       const warnings: string[] = [];
-      const def = toAgentDefinition(
-        recordOf({ compactionJson: ref }),
-        { model: undefined, provider: undefined },
-        (reason) => warnings.push(reason),
+      const def = toAgentDefinition(recordOf({ compactionJson: ref }), (reason) =>
+        warnings.push(reason),
       );
       expect(def.compaction).toEqual(ref);
       expect(warnings).toHaveLength(1);
@@ -303,10 +262,8 @@ describe('toAgentDefinition compaction', () => {
   test('legacy out-of-range thresholdRatio assembles without throwing', () => {
     const ref = { name: 'threshold-summary', spec: { thresholdRatio: 1.5 } };
     const warnings: string[] = [];
-    const def = toAgentDefinition(
-      recordOf({ compactionJson: ref }),
-      { model: undefined, provider: undefined },
-      (reason) => warnings.push(reason),
+    const def = toAgentDefinition(recordOf({ compactionJson: ref }), (reason) =>
+      warnings.push(reason),
     );
     expect(def.compaction).toEqual(ref);
     expect(warnings[0]).toContain('thresholdRatio');
@@ -318,11 +275,7 @@ describe('toAgentDefinition compaction', () => {
       spec: { maxContextTokens: 200_000, protectTokens: 24_000, thresholdRatio: 0.6 },
     };
     const warnings: string[] = [];
-    toAgentDefinition(
-      recordOf({ compactionJson: ref }),
-      { model: undefined, provider: undefined },
-      (reason) => warnings.push(reason),
-    );
+    toAgentDefinition(recordOf({ compactionJson: ref }), (reason) => warnings.push(reason));
     expect(warnings).toHaveLength(0);
   });
 });

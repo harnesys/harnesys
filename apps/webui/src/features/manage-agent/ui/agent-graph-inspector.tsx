@@ -22,7 +22,6 @@ export interface AgentGraphInspectorProps {
   onChangeNode: (id: string, node: Node) => void;
   onRenameNode: (fromId: string, toId: string) => void;
   onChangeEdge: (index: number, edge: Edge) => void;
-  agentModelId?: string | null;
   primaryNodeId?: string;
   onPrimaryChange?: (id: string | undefined) => void;
 }
@@ -32,7 +31,6 @@ export function AgentGraphInspector({
   onChangeNode,
   onRenameNode,
   onChangeEdge,
-  agentModelId,
   primaryNodeId,
   onPrimaryChange,
 }: AgentGraphInspectorProps) {
@@ -49,7 +47,6 @@ export function AgentGraphInspector({
           onChangeNode={onChangeNode}
           onRenameNode={onRenameNode}
           onChangeEdge={onChangeEdge}
-          agentModelId={agentModelId}
           primaryNodeId={primaryNodeId}
           onPrimaryChange={onPrimaryChange}
         />
@@ -80,7 +77,6 @@ function InspectorBody({
   onChangeNode,
   onRenameNode,
   onChangeEdge,
-  agentModelId,
   primaryNodeId,
   onPrimaryChange,
 }: {
@@ -88,7 +84,6 @@ function InspectorBody({
   onChangeNode: (id: string, node: Node) => void;
   onRenameNode: (fromId: string, toId: string) => void;
   onChangeEdge: (index: number, edge: Edge) => void;
-  agentModelId?: string | null;
   primaryNodeId?: string;
   onPrimaryChange?: (id: string | undefined) => void;
 }) {
@@ -110,7 +105,6 @@ function InspectorBody({
       node={selection.node}
       onChangeNode={onChangeNode}
       onRenameNode={onRenameNode}
-      agentModelId={agentModelId}
       primaryNodeId={primaryNodeId}
       onPrimaryChange={onPrimaryChange}
     />
@@ -121,7 +115,6 @@ function NodeInspectorBody({
   node,
   onChangeNode,
   onRenameNode,
-  agentModelId,
   primaryNodeId,
   onPrimaryChange,
 }: {
@@ -129,7 +122,6 @@ function NodeInspectorBody({
   node: Node;
   onChangeNode: (id: string, node: Node) => void;
   onRenameNode: (fromId: string, toId: string) => void;
-  agentModelId?: string | null;
   primaryNodeId?: string;
   onPrimaryChange?: (id: string | undefined) => void;
 }) {
@@ -159,7 +151,6 @@ function NodeInspectorBody({
       node={node}
       onChangeId={(nextId) => onRenameNode(id, nextId)}
       onChange={(next) => onChangeNode(id, next)}
-      agentModelId={agentModelId}
       primaryNodeId={primaryNodeId}
       onPrimaryChange={onPrimaryChange}
     />

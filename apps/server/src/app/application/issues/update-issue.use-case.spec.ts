@@ -60,7 +60,6 @@ function agentRecord(): AgentRecord {
     name: 'Coder',
     role: 'coder',
     instructions: '',
-    modelId: 'model-a',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

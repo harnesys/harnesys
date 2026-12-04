@@ -77,7 +77,6 @@ describe('createApprovalReconcile', () => {
         name: agentId,
         role: 'worker',
         instructions: '',
-        model: 'test',
         created_at: now,
         updated_at: now,
       })

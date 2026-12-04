@@ -26,7 +26,6 @@ const agent: AgentRecord = {
   name: AGENT_NAME,
   role: 'worker',
   instructions: '',
-  modelId: 'model-1',
   budgetUsdDaily: null,
   level: 'top',
   parentId: null,

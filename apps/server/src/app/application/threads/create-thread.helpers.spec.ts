@@ -30,7 +30,6 @@ function agent(input: { status: 'active' | 'archived' }): AgentRecord {
     name: 'Coder',
     role: 'agent',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'delegate',
     parentId: null,

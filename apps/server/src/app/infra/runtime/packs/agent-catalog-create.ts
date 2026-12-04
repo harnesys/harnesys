@@ -1,21 +1,29 @@
 import {
   type AgentCatalogCreateInput,
+  type AgentModelRef,
   type CapabilityScope,
   canonicalToolNames,
   type PermissionMap,
   packsShapeError,
 } from 'harnesys';
+import {
+  graphNeedsModelSeed,
+  withSeededGraphModels,
+} from '../../../application/agents/agent-graph.ts';
 import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
+import { resolveOrgDefaultModelRef } from '../../../application/agents/org-default-model.ts';
 import { buildReactGraph, resolveReactBudget } from '../../../application/agents/react-preset.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
+import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 
 export interface AgentCatalogCreateDeps {
   orgId: string;
   agents: AgentRegistryPort;
   providers: LlmProviderPort;
   models: LlmModelPort;
+  settings: OrgSettingsPort;
 }
 
 export function agentCatalogCreate(
@@ -37,8 +45,7 @@ async function createAgentFromCatalog(
     throw new Error(`agent name taken in org: ${name}`);
   }
   const creator = await deps.agents.findById(deps.orgId, scope.agentId);
-  const modelId = await resolveModelId(deps, input, creator?.modelId);
-  const config = buildCatalogConfig(input);
+  const config = await buildCatalogConfig(deps, input);
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
   const hooks = assertAgentHooks(input.hooks ?? [], {
@@ -52,7 +59,6 @@ async function createAgentFromCatalog(
     name,
     role: input.role.trim() || 'Operator',
     instructions: input.instructions,
-    modelId,
     budgetUsdDaily: null,
     level: input.parentId ? 'delegate' : 'top',
     parentId: input.parentId ?? null,
@@ -75,8 +81,11 @@ async function createAgentFromCatalog(
   });
 }
 
-function buildCatalogConfig(input: AgentCatalogCreateInput): Record<string, unknown> {
-  const config: Record<string, unknown> = {
+async function buildCatalogConfig(
+  deps: AgentCatalogCreateDeps,
+  input: AgentCatalogCreateInput,
+): Promise<Record<string, unknown>> {
+  let config: Record<string, unknown> = {
     graphJson: input.graph ?? buildReactGraph(),
     budgetJson: resolveReactBudget(input.parentId !== undefined, input.budget),
   };
@@ -98,11 +107,17 @@ function buildCatalogConfig(input: AgentCatalogCreateInput): Record<string, unkn
   if (input.color !== undefined) {
     config.color = input.color;
   }
-  if (input.model?.effort !== undefined) {
-    config.effort = input.model.effort;
-  }
-  if (input.model?.generation !== undefined) {
-    config.generation = input.model.generation;
+  if (graphNeedsModelSeed(config)) {
+    const ref =
+      input.model === undefined
+        ? await resolveOrgDefaultModelRef({
+            orgId: deps.orgId,
+            settings: deps.settings,
+            models: deps.models,
+            providers: deps.providers,
+          })
+        : await resolveInputModelRef(deps, input.model);
+    config = withSeededGraphModels(config, ref);
   }
   return config;
 }
@@ -114,24 +129,17 @@ function assertPacksShape(packs: unknown): void {
   }
 }
 
-async function resolveModelId(
+async function resolveInputModelRef(
   deps: AgentCatalogCreateDeps,
-  input: AgentCatalogCreateInput,
-  inheritedModelId: string | undefined,
-): Promise<string> {
-  if (input.model === undefined) {
-    if (!inheritedModelId) {
-      throw new Error('model is required: no model ref given and creator has no model');
-    }
-    return inheritedModelId;
-  }
-  const provider = await deps.providers.findByName(deps.orgId, input.model.provider);
+  ref: AgentModelRef,
+): Promise<AgentModelRef> {
+  const provider = await deps.providers.findByName(deps.orgId, ref.provider);
   if (!provider) {
-    throw new Error(`model provider not found: ${input.model.provider}`);
+    throw new Error(`model provider not found: ${ref.provider}`);
   }
-  const model = await deps.models.findByProviderAndName(deps.orgId, provider.id, input.model.model);
+  const model = await deps.models.findByProviderAndName(deps.orgId, provider.id, ref.model);
   if (!model) {
-    throw new Error(`model not found: ${input.model.provider}/${input.model.model}`);
+    throw new Error(`model not found: ${ref.provider}/${ref.model}`);
   }
-  return model.id;
+  return ref;
 }

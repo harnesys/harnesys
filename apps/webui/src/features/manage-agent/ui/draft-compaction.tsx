@@ -1,8 +1,12 @@
 import type { PortRef, ProviderPublic } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { type CompactionSizingSource, resolveCompactionBudget } from 'harnesys/domain';
+import {
+  type CompactionSizingSource,
+  primaryModelRefOfGraph,
+  resolveCompactionBudget,
+} from 'harnesys/domain';
 import { useState } from 'react';
-import type { Agent } from '@/entities/agent';
+import { type Agent, primaryModelIdOf } from '@/entities/agent';
 import { providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { Pane } from '@/shared/ui/capability-rows';
@@ -232,8 +236,9 @@ function summarySelectValue(draft: CompactionDraft, items: ModelOption[]): strin
   return found?.value ?? SAME_AS_AGENT;
 }
 function modelBoundsOf(agent: Agent | null, providers: ProviderPublic[]): ModelBounds {
-  const model = agent?.modelId
-    ? providers.flatMap((provider) => provider.models).find((item) => item.id === agent.modelId)
+  const modelId = primaryModelIdOf(agent?.primaryModel, providers);
+  const model = modelId
+    ? providers.flatMap((provider) => provider.models).find((item) => item.id === modelId)
     : undefined;
   const contextWindow =
     model?.contextWindow ??
@@ -254,9 +259,11 @@ function positive(value: number | undefined): boolean {
 
 function effectiveContext(agent: Agent | null, providers: ProviderPublic[]): number | undefined {
   const bounds = modelBoundsOf(agent, providers);
-  const override = positive(agent?.generation?.contextWindowTokens)
-    ? agent?.generation?.contextWindowTokens
-    : undefined;
+  const rawOverride =
+    agent === null
+      ? undefined
+      : primaryModelRefOfGraph(agent.graph)?.generation?.contextWindowTokens;
+  const override = positive(rawOverride) ? rawOverride : undefined;
   if (override && bounds.contextWindow) {
     return Math.min(override, bounds.contextWindow);
   }
@@ -266,9 +273,9 @@ function effectiveContext(agent: Agent | null, providers: ProviderPublic[]): num
 function effectiveReserve(agent: Agent | null, providers: ProviderPublic[]): number {
   const bounds = modelBoundsOf(agent, providers);
   const context = effectiveContext(agent, providers);
-  const reserve = positive(agent?.generation?.maxTokens)
-    ? agent?.generation?.maxTokens
-    : (bounds.maxOutputTokens ?? 0);
+  const maxTokens =
+    agent === null ? undefined : primaryModelRefOfGraph(agent.graph)?.generation?.maxTokens;
+  const reserve = positive(maxTokens) ? maxTokens : (bounds.maxOutputTokens ?? 0);
   if (context === undefined) {
     return reserve ?? 0;
   }

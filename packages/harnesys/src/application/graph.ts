@@ -9,6 +9,8 @@ import {
 } from '../constants.ts';
 import type {
   AgentDefinition,
+  AgentGenerationSettings,
+  AgentModelRef,
   BudgetExtension,
   Node,
   NodePlacement,
@@ -569,7 +571,7 @@ interface RouteModelCoords {
   provider: string;
   model: string;
 }
-type RouteModelSource = 'node' | 'org-decision' | 'agent';
+type RouteModelSource = 'node' | 'agent';
 interface RouteModelTarget {
   coords: RouteModelCoords | null;
   source: RouteModelSource;
@@ -582,34 +584,12 @@ interface RouteUnresolvedContext {
   reason: RouteUnresolvedReason;
   minConfidence?: number;
 }
-async function autoRouteCoords(
-  models: ProviderConfig[] | ModelsPort,
-): Promise<RouteModelCoords | undefined> {
-  if (isPort(models)) {
-    return await models.decisionModel?.();
-  }
-  for (const provider of models) {
-    if (provider.enabled === false) {
-      continue;
-    }
-    const decision = provider.models.find((item) => item.kind === 'decision');
-    if (decision) {
-      return { provider: provider.name, model: decision.name };
-    }
-  }
-  return undefined;
-}
 async function routeModelTarget(
-  models: ProviderConfig[] | ModelsPort,
   ref: string | RouteModelCoords | undefined,
   agent: AgentDefinition,
 ): Promise<RouteModelTarget> {
   if (ref !== undefined) {
     return { coords: resolveModelForPort(ref, agent), source: 'node' };
-  }
-  const auto = await autoRouteCoords(models);
-  if (auto) {
-    return { coords: auto, source: 'org-decision' };
   }
   return { coords: resolveModelForPort(undefined, agent), source: 'agent' };
 }
@@ -701,11 +681,15 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   let lengthCuts = 0;
   const lengthCutLimit = lengthCutLimitOf(agent);
   const overflowCompactionEnabled = agent.compaction?.spec?.overflowCompaction !== false;
-  const compactionCtx = (binding: ModelBinding): CompactionPassContext => ({
+  const compactionCtx = (
+    binding: ModelBinding,
+    modelGeneration?: AgentGenerationSettings,
+  ): CompactionPassContext => ({
     agent,
     state: st,
     sessionId: opts.state.sessionId,
     binding,
+    ...(modelGeneration === undefined ? {} : { modelGeneration }),
     models: opts.models,
     toolRegistry,
     paths: opts.paths,
@@ -1264,14 +1248,10 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         prompt: string;
         messages?: string;
         tools?: string[];
-        model?:
-          | string
-          | {
-              provider: string;
-              model: string;
-            };
+        model?: string | AgentModelRef;
         output?: unknown;
       };
+      const nodeModelRef = resolveAgentModelRef(ln.model, agent);
       const runScopedSteer: (() => Promise<SteerMessage[]>) | undefined = opts.steerFor
         ? () => opts.steerFor?.(runId) ?? Promise.resolve([])
         : undefined;
@@ -1316,13 +1296,13 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       }
       if (
         effectiveModelWindow(binding) === undefined &&
-        positiveWindow(agent.generation?.contextWindowTokens) === undefined
+        positiveWindow(nodeModelRef?.generation?.contextWindowTokens) === undefined
       ) {
         const e = await commit('failed', 'run.failed');
         yield e;
         throw Object.assign(
           new Error(
-            `model ${binding.model.name} has no context window set; set it in project settings or agent generation override`,
+            `model ${binding.model.name} has no context window set; set it in project settings or on the node model generation`,
           ),
           { code: 'model_context_window_missing' },
         );
@@ -1404,9 +1384,12 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       if (manualRequest) {
         let outcome: CompactionOutcome = { compacted: false };
         try {
-          const pass = teeCompactionOutcome(compactForced(compactionCtx(binding)), (captured) => {
-            outcome = captured;
-          });
+          const pass = teeCompactionOutcome(
+            compactForced(compactionCtx(binding, nodeModelRef?.generation)),
+            (captured) => {
+              outcome = captured;
+            },
+          );
           for await (const ev of drainCompaction(pass)) {
             yield ev;
           }
@@ -1427,7 +1410,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           await opts.settleCompactionRequest?.(manualRequest.requestId, outcome);
         }
       } else if (!opts.compactOnly) {
-        for await (const ev of drainCompaction(runSummaryPassIfDue(compactionCtx(binding)))) {
+        for await (const ev of drainCompaction(
+          runSummaryPassIfDue(compactionCtx(binding, nodeModelRef?.generation)),
+        )) {
           yield ev;
         }
       }
@@ -1578,7 +1563,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             attempt = -1;
             let compacted = false;
             for await (const ev of drainCompaction(
-              runForcedCompaction(compactionCtx(currentBinding)),
+              runForcedCompaction(compactionCtx(currentBinding, nodeModelRef?.generation)),
             )) {
               if (ev.type === 'compaction.completed') {
                 compacted = true;
@@ -1903,7 +1888,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             };
         minConfidence?: number;
       };
-      const routeModel = await routeModelTarget(opts.models, rn.model, agent);
+      const routeModel = await routeModelTarget(rn.model, agent);
       const binding = routeModel.coords
         ? await loadRouteBinding(opts.models, routeModel.coords, agent)
         : null;

@@ -14,8 +14,6 @@ interface EditorSubmitSurface {
 export function submitEditorComposer({
   editor,
   threadId,
-  isGroupThread,
-  currentEffort,
   mode,
   disabled,
   setSending,
@@ -23,8 +21,6 @@ export function submitEditorComposer({
 }: {
   editor: EditorSubmitSurface | null;
   threadId: string;
-  isGroupThread: boolean;
-  currentEffort: string | undefined;
   mode: ComposerMode;
   disabled: boolean;
   setSending: (value: boolean) => void;
@@ -44,7 +40,6 @@ export function submitEditorComposer({
     payload,
     files,
     threadId,
-    effort: isGroupThread ? undefined : currentEffort,
     mode,
     disabled,
     setSending,

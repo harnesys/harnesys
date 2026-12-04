@@ -4,7 +4,6 @@ import {
   BrainIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  CpuIcon,
   FolderKeyIcon,
   FoldVerticalIcon,
   GaugeIcon,
@@ -20,7 +19,6 @@ import { cn } from '@/shared/lib/utils';
 import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
 export type AgentConfigCategory =
   | 'identity'
-  | 'model'
   | 'access'
   | 'modes'
   | 'capabilities'
@@ -38,7 +36,6 @@ export interface AgentConfigNavItem {
 }
 export const AGENT_CONFIG_CATEGORIES: AgentConfigNavItem[] = [
   { id: 'identity', label: 'Identity', icon: UserRoundIcon },
-  { id: 'model', label: 'Model', icon: CpuIcon },
   { id: 'capabilities', label: 'Capabilities', icon: LayersIcon },
   { id: 'access', label: 'Access', icon: FolderKeyIcon },
   { id: 'execution', label: 'Execution', icon: ServerIcon },

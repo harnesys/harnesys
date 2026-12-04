@@ -30,7 +30,6 @@ export interface IssueWaitingRunInput {
   placementEvent: ReturnType<typeof toPlacementEvent>;
   text?: string;
   quote?: MessageQuote;
-  effort?: string;
   mode?: string;
   skills?: string[];
   attachments?: Attachment[];
@@ -130,7 +129,6 @@ function waitingUserEvent(input: IssueWaitingRunInput, clientEventId: string) {
     clientEventId,
     ...(input.origin ? { origin: input.origin } : {}),
     ...(input.correlationId ? { correlationId: input.correlationId } : {}),
-    ...(input.effort ? { effort: input.effort } : {}),
     ...(input.quote ? { quote: input.quote } : {}),
     ...(input.mentionedActorIds && input.mentionedActorIds.length > 0
       ? { mentionedActorIds: input.mentionedActorIds }
@@ -151,7 +149,6 @@ function waitingPayload(
     agentId: input.agentId,
     text: input.text ?? '',
     attribution: input.attribution,
-    ...(input.effort ? { effort: input.effort } : {}),
     ...(input.quote ? { quote: input.quote } : {}),
     ...(input.mode ? { mode: input.mode } : {}),
     ...(input.skills?.length ? { skills: input.skills } : {}),

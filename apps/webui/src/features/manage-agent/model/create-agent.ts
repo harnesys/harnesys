@@ -20,15 +20,11 @@ export async function createAgent(
   if (!orgId || !name) {
     return null;
   }
-  if (!draft.modelId) {
-    return null;
-  }
   const config = mergeAgentConfigFromDraft(undefined, draft);
   const record = await createAgentInOrg(orgId, {
     name,
     role: draft.role || 'Operator',
     instructions: draft.instructions,
-    modelId: draft.modelId,
     parentId: draft.parentId ?? null,
     departmentId: draft.departmentId ?? null,
     enabledPlugins: draft.enabledPlugins,

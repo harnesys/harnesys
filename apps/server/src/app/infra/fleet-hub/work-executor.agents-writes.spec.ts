@@ -43,7 +43,6 @@ function agentRecord(): AgentRecord {
     name: 'Child',
     role: 'operator',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'delegate',
     parentId: 'caller-1',

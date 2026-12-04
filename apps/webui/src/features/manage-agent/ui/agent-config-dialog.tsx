@@ -1,13 +1,12 @@
 import type { AgentSourceLevel } from '@harnesys/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
 import { saveAgentAsPreset } from '@/features/preset-marketplace/model/save-agent-as-preset';
-import { providersQuery } from '@/shared/api';
-import { getActiveOrgId } from '@/shared/api/active-org';
+
 import { type DialogComponentProps, dialog, patchOverlayOptions } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
@@ -22,7 +21,7 @@ import {
   toAgentDraft,
 } from '../model/agent-fields';
 import { defaultReactGraph, type StudioGraphDocument } from '../model/agent-graph-document';
-import { sanitizeForModel } from '../model/agent-model-info';
+
 import { deleteAgent } from '../model/delete-agent';
 import { AgentConfigCategoryPanes } from './agent-config-category-panes';
 import {
@@ -82,7 +81,6 @@ export function AgentConfigDialog({
   const graphDocRef = useRef(graphDoc);
   graphDocRef.current = graphDoc;
   const graphTouchedRef = useRef(false);
-  const providers = useQuery(providersQuery(getActiveOrgId() ?? '')).data ?? [];
   const [capabilities, setCapabilities] = useState<AgentCapabilitiesDraft>(() =>
     initialCapabilities(rootAgent),
   );
@@ -103,7 +101,6 @@ export function AgentConfigDialog({
     defaultValues: rootAgent ? agentFieldsFrom(rootAgent) : emptyAgentFields(),
   });
   const nameValue = useWatch({ control: form.control, name: 'name' }) ?? '';
-  const modelIdValue = useWatch({ control: form.control, name: 'modelId' });
   const storeFocus = useAgentStore((state) =>
     focusAgentId ? (state.byId(focusAgentId) ?? null) : null,
   );
@@ -171,12 +168,10 @@ export function AgentConfigDialog({
   }
   function buildResult(values: AgentFieldsOutput): AgentConfigResult {
     const draft = toAgentDraft(values);
-    const sanitized = sanitizeForModel(draft.modelId, draft.effort, draft.generation, providers);
     const graph = graphTouchedRef.current || rootAgent?.id === '' ? graphDocRef.current : undefined;
     return {
       fields: {
         ...draft,
-        ...sanitized,
         sharedSourceIds: sharedSourceIdsRef.current,
         sourceLevels: sourceLevelsRef.current,
         tools: capabilitiesRef.current.tools,
@@ -358,8 +353,8 @@ export function AgentConfigDialog({
         </Button>
         <Button
           type="submit"
-          disabled={nameValue.trim().length === 0 || !modelIdValue}
-          title={!modelIdValue ? 'Pick a model before saving' : undefined}
+          disabled={nameValue.trim().length === 0}
+          title={nameValue.trim().length === 0 ? 'Name is required' : undefined}
         >
           Save
         </Button>

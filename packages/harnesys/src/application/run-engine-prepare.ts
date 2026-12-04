@@ -1,5 +1,5 @@
 import type { MessageQuote } from '@harnesys/contracts';
-import type { AgentDefinition } from '../domain/agent-definition.ts';
+
 import type { Attachment } from '../domain/attachment.ts';
 import type { Event } from '../domain/snapshot.ts';
 import type { Logger } from '../ports/logger.ts';
@@ -51,7 +51,6 @@ interface UserInput {
   text: string;
   attachments?: Attachment[];
   origin?: string;
-  effort?: string;
   quote?: MessageQuote;
 }
 async function findLastAnswer(deps: RunEngineDeps, runId: string): Promise<HitlAnswer | null> {
@@ -77,21 +76,11 @@ async function findFirstUser(deps: RunEngineDeps, runId: string): Promise<UserIn
         text: event.text,
         attachments: event.attachments,
         origin: event.origin,
-        effort: event.effort,
         quote: event.quote,
       };
     }
   }
   return null;
-}
-function withMessageEffort(agent: AgentDefinition, effort: string | undefined): AgentDefinition {
-  if (!effort || !agent.model) {
-    return agent;
-  }
-  return {
-    ...agent,
-    model: { ...agent.model, effort },
-  };
 }
 export interface PrepareExecuteGraphOptsArgs {
   deps: RunEngineDeps;
@@ -137,7 +126,7 @@ export async function prepareExecuteGraphOpts(
   const snap = await opts.state.load();
   const firstUser = await findFirstUser(deps, runId);
   const user = answer === null ? firstUser : null;
-  const agent = withMessageEffort(opts.agent, firstUser?.effort);
+  const agent = opts.agent;
   const plan = compileOrThrow(agent, runLogger);
   const startNodeId = answer === null ? undefined : snap?.cursor.interrupt?.nodeId;
   let runRegistry: Map<string, ToolDefinition>;

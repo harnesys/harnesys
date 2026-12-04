@@ -37,7 +37,6 @@ function agent(id: string, ownerActorId: string | null = null): AgentRecord {
     name: id,
     role: 'coder',
     instructions: '',
-    modelId: 'model',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,

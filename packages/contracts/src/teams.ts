@@ -5,7 +5,6 @@ import { PresetIdSchema } from './presets.ts';
 export const CreateTeamBodySchema = z.object({
   presetId: PresetIdSchema,
   name: z.string().trim().min(1).optional(),
-  models: z.record(z.string(), z.string().trim().min(1)),
 });
 export type CreateTeamBody = z.infer<typeof CreateTeamBodySchema>;
 

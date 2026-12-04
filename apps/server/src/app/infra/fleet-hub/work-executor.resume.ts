@@ -112,8 +112,8 @@ async function runResumed(
   if (!agent) {
     throw new Error(`agent ${envelope.agentId} not found on worker`);
   }
-  const catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
-  const agentDef = agentDefinitionOf(catalog, agent);
+  const _catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
+  const agentDef = agentDefinitionOf(agent);
   applyEnvelopeShellSpec(agentDef, agent, envelope);
   const { resolved, secretValues, modelsPort } = await resolvePlacedSecrets({
     deps,

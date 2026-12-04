@@ -15,8 +15,11 @@ import {
 } from '@harnesys/studio-shared';
 import type { Edge, Node, PermissionMap } from 'harnesys';
 import { type Agent, initialsFromName } from './agent';
+import { primaryModelOfGraph } from './agent-primary';
 
 export function toClientAgent(record: AgentRecord): Agent {
+  const graph = record.graph ?? { nodes: {}, edges: [] };
+  const primaryModel = primaryModelOfGraph(graph);
   return {
     id: record.id,
     orgId: record.projectId,
@@ -24,10 +27,9 @@ export function toClientAgent(record: AgentRecord): Agent {
     departmentId: null,
     owner: null,
     name: record.name,
-    modelId: record.modelId ?? null,
+    primaryModel,
     role: record.role,
     instructions: record.instructions,
-    effort: record.effort ?? null,
     generation: record.generation ?? null,
     toolOutput: record.toolOutput ?? null,
     budget: record.budget ?? null,
@@ -36,7 +38,7 @@ export function toClientAgent(record: AgentRecord): Agent {
     compaction: parseCompaction(record.compaction),
     skills: record.skills ?? [],
     mcpServers: record.mcpServers ?? [],
-    graph: record.graph ?? { nodes: {}, edges: [] },
+    graph,
     capabilities: record.capabilities ?? {},
     permissions: record.permissions ?? null,
     sharedSourceIds: [],
@@ -53,7 +55,7 @@ export function toClientAgent(record: AgentRecord): Agent {
     updatedAt: record.updatedAt,
     status: 'idle',
     initials: initialsFromName(record.name),
-    currentTask: record.modelId ? 'Ready.' : 'Pick a model to chat.',
+    currentTask: primaryModel ? 'Ready.' : 'Set a graph model to chat.',
     lastActiveAt: new Date().toISOString(),
   };
 }
@@ -68,10 +70,9 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     departmentId: record.departmentId ?? null,
     owner: record.owner,
     name: record.name,
-    modelId: record.modelId || null,
+    primaryModel: record.primaryModel,
     role: record.role,
     instructions: record.instructions,
-    effort: typeof config.effort === 'string' ? config.effort : null,
     generation: asObject(config.generation) as AgentGenerationSettings | null,
     toolOutput: asObject(config.toolOutput) as ToolOutputSettings | null,
     budget: asObject(config.budgetJson) as AgentBudget | null,
@@ -100,7 +101,7 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     updatedAt: record.updatedAt,
     status: 'idle',
     initials: initialsFromName(record.name),
-    currentTask: record.modelId ? 'Ready.' : 'Pick a model to chat.',
+    currentTask: record.primaryModel ? 'Ready.' : 'Set a graph model to chat.',
     lastActiveAt: new Date().toISOString(),
   };
 }

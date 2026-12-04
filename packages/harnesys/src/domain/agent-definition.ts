@@ -73,6 +73,8 @@ export type AgentEdges = Edge[];
 export interface AgentGraph {
   nodes: AgentNodes;
   edges: AgentEdges;
+  /** Node id of the default llm:generate node for chat and non-graph model consumers. */
+  primary?: string;
 }
 export type BudgetPolicy = 'ask' | 'error';
 export type BudgetLimitKind = 'steps' | 'tokens' | 'deadline';

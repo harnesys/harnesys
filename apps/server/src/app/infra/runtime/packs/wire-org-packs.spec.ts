@@ -170,7 +170,23 @@ describe('wireOrgPacks', () => {
 
     const scope = { orgId: 'org-1', agentId: parent.id, sourceIds: [], threadId: '_' };
     const created = await writes.createAgent(
-      { name: 'Child', role: 'operator', instructions: '', parentId: parent.id },
+      {
+        name: 'Child',
+        role: 'operator',
+        instructions: '',
+        parentId: parent.id,
+        graph: {
+          nodes: {
+            think: {
+              type: 'llm:generate',
+              prompt: 'main',
+              model: { provider: 'p', model: 'm' },
+            },
+          },
+          edges: [],
+          primary: 'think',
+        },
+      },
       scope,
     );
     expect(await agents.findById('org-1', created.id)).toBeDefined();

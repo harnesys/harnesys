@@ -278,6 +278,14 @@ export type {
   ToolOutputSettings,
 } from './src/domain/agent-definition.ts';
 export { defineAgent } from './src/domain/agent-definition.ts';
+export {
+  firstModelNodeId,
+  isModelBearingNode,
+  modelRefOfNode,
+  modelRefsOfGraph,
+  primaryModelRefOfGraph,
+  seedGraphModelRefs,
+} from './src/domain/agent-graph-model.ts';
 export type { Attachment, AttachmentKind, SendFile } from './src/domain/attachment.ts';
 export {
   ISSUE_WAKE_PREFIX,

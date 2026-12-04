@@ -1,5 +1,6 @@
 import { ENTITY_COLOR_NAMES } from '@harnesys/contracts';
 import type { AgentDefinition, AgentModelRef } from '../../domain/agent-definition.ts';
+import { primaryModelRefOfGraph } from '../../domain/agent-graph-model.ts';
 import { type CapabilityScope, type PackConfig } from '../../domain/pack.ts';
 import type {
   AgentCatalogCreateInput,
@@ -24,17 +25,6 @@ export interface CreateAgentsToolsParams {
   agents: AgentsCatalogPort;
   resolveScope: () => CapabilityScope;
   ownDelegatesOnly?: boolean;
-}
-async function withInheritedModel(
-  agents: AgentsCatalogPort,
-  scope: CapabilityScope,
-  input: AgentCatalogCreateInput,
-): Promise<AgentCatalogCreateInput> {
-  if (input.model !== undefined) {
-    return input;
-  }
-  const creator = await agents.get(scope, scope.agentId);
-  return creator?.model ? { ...input, model: creator.model } : input;
 }
 interface AgentsListInput {
   role?: string;
@@ -67,6 +57,8 @@ export interface AgentListEntryInput {
 }
 
 function agentCapabilityFields(def: AgentDefinition | null | undefined): Record<string, unknown> {
+  const primaryModel =
+    def === null || def === undefined ? undefined : primaryModelRefOfGraph(def.graph);
   const enabledPlugins = Object.keys(def?.enabledPlugins ?? {}).filter(
     (name) => def?.enabledPlugins?.[name],
   );
@@ -84,7 +76,7 @@ function agentCapabilityFields(def: AgentDefinition | null | undefined): Record<
     ...(enabledPlugins.length > 0 ? { enabledPlugins } : {}),
     ...(def?.budget !== undefined ? { budget: def.budget } : {}),
     ...(def?.permissions !== undefined ? { permissions: def.permissions } : {}),
-    ...(def?.model ? { model: catalogModel(def.model) } : {}),
+    ...(primaryModel ? { model: catalogModel(primaryModel) } : {}),
   };
 }
 
@@ -109,7 +101,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
     tool('agents_list', {
       group: 'agents',
       description:
-        "List agents in this project: id, name, role, packs, packsDisabled (owner false/null only), tools (the agent tool allowlist), skills, mcpServers, disallowedTools, enabledPlugins, budget, permissions, model {provider, model, effort?}, color, level top|delegate|plugin, parent?. instructions are omitted by default; they are returned in full when a role/name filter isolates a single agent or with verbose: true. Optional role/name filters (exact match); role is not unique. packs/skills/mcpServers list enabled sources per agent; tools is the exact allowlist that further narrows them — a spawned child can call exactly its own enabled packs (with their disabledTools/exposure trims applied) and, through its own mcpServers, parent-side MCP tools; it never inherits the spawner's pack tools. Core service tools (load_tools/load_skill/Skill) are added when the child's core pack is on. Spawns from a thread's main run additionally carry host run-context tools (e.g. threads_history) that no pack manages; placed/fleet-run spawns never inherit those, and there load_tools is always available, even without core. permissions are shown read-only here; patch them via agents_update (requires user approval) or the project UI. hooks are returned when present (patch via agents_update). Prefer reuse via agents_list before agents_create. Spawned children are one-shot with no interactive user: judge fit by packs/model before agents_spawn. Call packs_tools to see the concrete tools a pack would grant before assigning it.",
+        "List agents in this project: id, name, role, packs, packsDisabled (owner false/null only), tools (the agent tool allowlist), skills, mcpServers, disallowedTools, enabledPlugins, budget, permissions, model (default graph node) {provider, model, effort?}, color, level top|delegate|plugin, parent?. instructions are omitted by default; they are returned in full when a role/name filter isolates a single agent or with verbose: true. Optional role/name filters (exact match); role is not unique. packs/skills/mcpServers list enabled sources per agent; tools is the exact allowlist that further narrows them — a spawned child can call exactly its own enabled packs (with their disabledTools/exposure trims applied) and, through its own mcpServers, parent-side MCP tools; it never inherits the spawner's pack tools. Core service tools (load_tools/load_skill/Skill) are added when the child's core pack is on. Spawns from a thread's main run additionally carry host run-context tools (e.g. threads_history) that no pack manages; placed/fleet-run spawns never inherit those, and there load_tools is always available, even without core. permissions are shown read-only here; patch them via agents_update (requires user approval) or the project UI. hooks are returned when present (patch via agents_update). Prefer reuse via agents_list before agents_create. Spawned children are one-shot with no interactive user: judge fit by packs/model before agents_spawn. Call packs_tools to see the concrete tools a pack would grant before assigning it.",
       input: {
         type: 'object',
         properties: {
@@ -163,7 +155,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
       operations: ['agents'],
       description:
         'Create a standalone top-level agent in this project (visible to the user in the sidebar, own threads). For a delegate under you use agents_create_subagent. Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
-        'Returns the full row: { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, packs, packsConfig?, unverifiedTools?, model? {provider, model, effort?}, budget?, permissions? }. The new agent inherits the creating agent owner: ownerActorId is the stored accountable owner, owner is that active person or null, and ownerWarning explains a missing or unusable owner — check it and fix ownership with org_agent_owner_set. ' +
+        'Returns the full row: { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, packs, packsConfig?, unverifiedTools?, model? (default graph node) {provider, model, effort?}, budget?, permissions? }. The new agent inherits the creating agent owner: ownerActorId is the stored accountable owner, owner is that active person or null, and ownerWarning explains a missing or unusable owner — check it and fix ownership with org_agent_owner_set. ' +
         'tools is REQUIRED and takes exact tool names, not pack names: call packs_tools first, pass the tools the role actually needs, and prefer 2-5 — unused tools cost tokens every step and invite wrong calls. ' +
         'When packs is omitted the host infers packs from tools (a tool may map to one pack; ambiguity and unknown names fail with nearest matches) and enables core for this top-level agent. ' +
         'Passing packs explicitly uses exactly that map: every requested tool must belong to an enabled pack, and disabledTools wins. ' +
@@ -219,7 +211,8 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
           },
           model: {
             type: 'object',
-            description: 'Optional model ref (provider, model, effort, generation)',
+            description:
+              'Optional model ref (provider, model, effort, generation). Seeds missing llm/route nodes; omitted uses the project default; explicit node models win.',
           },
           permissions: {
             type: 'object',
@@ -245,10 +238,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
           if ('error' in prepared) {
             return prepared;
           }
-          const created = await deps.agents.create(
-            scope,
-            await withInheritedModel(deps.agents, scope, prepared.input),
-          );
+          const created = await deps.agents.create(scope, prepared.input);
           return prepared.unverifiedTools.length > 0
             ? { ...created, unverifiedTools: prepared.unverifiedTools }
             : created;
@@ -259,7 +249,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
       operations: ['agents'],
       description:
         'Create a subagent delegate under YOU (the calling agent). Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
-        'Returns the full row: { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, packs, packsConfig?, unverifiedTools?, model? {provider, model, effort?}, budget?, permissions? }; packsConfig echoes the normalized assignment per pack — an enabled pack without settings is {}; settings and trims appear as { spec?, disabledTools?, exposure? }. ' +
+        'Returns the full row: { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, packs, packsConfig?, unverifiedTools?, model? (default graph node) {provider, model, effort?}, budget?, permissions? }; packsConfig echoes the normalized assignment per pack — an enabled pack without settings is {}; settings and trims appear as { spec?, disabledTools?, exposure? }. ' +
         'The delegate inherits your owner: ownerActorId is the stored accountable owner, owner is that active person or null, and ownerWarning explains a missing or unusable owner — check it and fix ownership with org_agent_owner_set. ' +
         'tools is REQUIRED and takes exact tool names, not pack names: call packs_tools first, pass the tools the task actually needs, and prefer 2-5 — unused tools cost tokens every step and invite wrong calls. ' +
         'When packs is omitted the host infers packs from tools (a tool may map to one pack; ambiguity and unknown names fail with nearest matches); core is not auto-added for a delegate. ' +
@@ -336,10 +326,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
           if ('error' in prepared) {
             return prepared;
           }
-          const created = await deps.agents.create(
-            scope,
-            await withInheritedModel(deps.agents, scope, prepared.input),
-          );
+          const created = await deps.agents.create(scope, prepared.input);
           return prepared.unverifiedTools.length > 0
             ? { ...created, unverifiedTools: prepared.unverifiedTools }
             : created;

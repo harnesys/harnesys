@@ -57,7 +57,7 @@ export class CreateAgentFromPresetUseCase {
       orgId,
       parentId ? preset.name : request.name?.trim() || preset.name,
     );
-    return presetToCreateBody(preset, name, parentId, request.modelId);
+    return presetToCreateBody(preset, name, parentId);
   }
 }
 
@@ -65,14 +65,12 @@ export function presetToCreateBody(
   preset: AgentPresetBody,
   name: string,
   parentId: string | null,
-  modelId?: string,
 ): CreateAgentBody {
   const budget = preset.budget ?? DEFAULT_REACT_BUDGET;
   return {
     name,
     role: preset.role,
     instructions: preset.instructions,
-    modelId: modelId?.trim() || 'stub',
     level: parentId ? 'delegate' : 'top',
     parentId,
     skills: preset.skills ?? [],

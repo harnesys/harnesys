@@ -17,7 +17,6 @@ function record(id: string, name: string): AgentRecord {
     name,
     role: 'worker',
     instructions: 'x',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: id === 'parent' ? 'top' : 'delegate',
     parentId: id === 'parent' ? null : 'parent',

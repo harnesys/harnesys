@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Injectable } from '@harnesys/brix';
 import type {
-  AgentGraph,
   AgentModelRef,
   BindDiagnosticSink,
   CursorMcpJson,
@@ -25,7 +24,7 @@ import {
   substituteUserConfig,
 } from 'harnesys';
 import { FsSkillRegistry, loadPluginIrFromDirectory } from 'harnesys/adapters/node';
-import { buildReactGraph, type ReactGraph } from '../../application/agents/react-preset.ts';
+import { buildReactGraph } from '../../application/agents/react-preset.ts';
 import { resolveMcpVaultJson } from '../../application/mcp/resolve-mcp-vault-placeholders.ts';
 import { applyGrantGating } from '../../application/plugins/plugin-grant-gate.ts';
 import {
@@ -283,14 +282,12 @@ function composeAgents(
         id: agent.id,
         plugin: entry.record.name,
         name: pluginAgentNameOf(agent.id),
-        definition: { ...agent.definition, graph: buildReactGraph() as ReactAgentGraph },
+        definition: { ...agent.definition, graph: buildReactGraph() },
       });
     }
   }
   return out;
 }
-
-type ReactAgentGraph = ReactGraph & AgentGraph;
 
 function resolvePluginModel(ref: string, catalog: ModelCatalog): AgentModelRef | null {
   const separator = ref.indexOf('/');

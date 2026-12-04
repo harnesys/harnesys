@@ -20,6 +20,10 @@ import {
   ESCALATIONS_MIGRATION_VERSION,
 } from './org-migrations.escalations.ts';
 import {
+  applyGraphModelsMigration,
+  GRAPH_MODELS_MIGRATION_VERSION,
+} from './org-migrations.graph-models.ts';
+import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
@@ -123,6 +127,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: AGENT_OWNERSHIP_MIGRATION_VERSION,
     run: (sqlite) => {
       applyAgentOwnershipMigration(sqlite);
+    },
+  },
+  {
+    version: GRAPH_MODELS_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyGraphModelsMigration(sqlite);
     },
   },
 ];

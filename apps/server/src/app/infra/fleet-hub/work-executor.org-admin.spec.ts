@@ -84,7 +84,6 @@ function agentRecord(packs: Record<string, boolean>): AgentRecord {
     name: 'Master',
     role: 'admin',
     instructions: '',
-    modelId: 'model-1',
     budgetUsdDaily: null,
     level: 'top',
     parentId: null,
@@ -140,7 +139,7 @@ function resolutionFor(
   deps: WireOrgPacksDeps,
   packs: Record<string, boolean>,
 ): { tools: string[]; fatal: string[] } {
-  const catalog = new ModelCatalog(ORG, deps.providers, deps.models);
+  const _catalog = new ModelCatalog(ORG, deps.providers, deps.models);
   const registrations = registrationsOf(deps);
   return runInHostToolScope(
     {
@@ -150,7 +149,7 @@ function resolutionFor(
       threadId: 'thread-1',
     },
     () => {
-      const set = resolveCapabilitySet(agentDefinitionOf(catalog, agentRecord(packs)), {
+      const set = resolveCapabilitySet(agentDefinitionOf(agentRecord(packs)), {
         registrations,
         baseRegistry: new Map(),
         roster: [],

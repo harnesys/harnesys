@@ -22,6 +22,8 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { syncAgentActor } from '../actors/agent-actor-sync.ts';
@@ -37,8 +39,10 @@ import {
   validateDefaultRunDirectory,
   validateExecutionProfileId,
 } from './agent.helpers.ts';
+import { graphNeedsModelSeed, withSeededGraphModels } from './agent-graph.ts';
 import { validateAgentHooks } from './agent-hooks.validation.ts';
 import { validateAgentWorkspaceRef } from './agent-workspace-ref.ts';
+import { resolveOrgDefaultModelRef } from './org-default-model.ts';
 import { buildReactGraph, resolveReactBudget } from './react-preset.ts';
 
 export interface CreateAgentRequest {
@@ -62,6 +66,9 @@ export class CreateAgentUseCase {
     private readonly actorPort: ActorDirectoryPort,
     private readonly memberships: DepartmentMembershipService,
     private readonly transactions: OrgTransactionPort,
+    private readonly settings: OrgSettingsPort,
+    private readonly models: LlmModelPort,
+    private readonly providers: LlmProviderPort,
   ) {}
 
   async execute(request: CreateAgentRequest): Promise<AgentPublic> {
@@ -69,10 +76,6 @@ export class CreateAgentUseCase {
     const name = assertNonEmptyName(request.body.name);
     if (await this.agents.findByName(request.orgId, name)) {
       throw new AgentConflictException('agent name taken in org');
-    }
-    const modelId = request.body.modelId.trim();
-    if (!modelId) {
-      throw new AgentValidationException('modelId is required');
     }
     if (request.body.departmentId) {
       await requireDepartment(this.departments, request.orgId, request.body.departmentId);
@@ -86,12 +89,31 @@ export class CreateAgentUseCase {
     );
     const id = crypto.randomUUID();
     const hooks = await this.validateHooks(request, id);
+    const isDelegate = (request.body.level ?? 'top') === 'delegate';
+    const baseConfig = withDefaultReactConfig(
+      withToolsConfig(
+        withPackExplicitness(stripHookConfig(request.body.config ?? {})),
+        request.body.tools,
+      ),
+      isDelegate,
+    );
+    const config = graphNeedsModelSeed(baseConfig)
+      ? withSeededGraphModels(
+          baseConfig,
+          await resolveOrgDefaultModelRef({
+            orgId: request.orgId,
+            settings: this.settings,
+            models: this.models,
+            providers: this.providers,
+          }),
+        )
+      : baseConfig;
     const record = buildCreateRecord({
       orgId: request.orgId,
       body: request.body,
       id,
       name,
-      modelId,
+      config,
       defaultModeId,
       defaultRunDirectory: validateDefaultRunDirectory(request.body.defaultRunDirectory ?? null),
       defaultWorkspaceRef: await this.workspaceRefOf(request),
@@ -185,7 +207,7 @@ interface BuildCreateRecordInput {
   body: CreateAgentBody;
   id: string;
   name: string;
-  modelId: string;
+  config: Record<string, unknown>;
   defaultModeId: string | null;
   defaultRunDirectory: string | null;
   defaultWorkspaceRef: WorkspaceRef | null;
@@ -197,17 +219,12 @@ interface BuildCreateRecordInput {
 function buildCreateRecord(input: BuildCreateRecordInput): AgentRecord {
   const now = new Date().toISOString();
   const { body } = input;
-  const config = withToolsConfig(
-    withPackExplicitness(stripHookConfig(body.config ?? {})),
-    body.tools,
-  );
   return {
     id: input.id,
     orgId: input.orgId,
     name: input.name,
     role: body.role.trim() || 'Operator',
     instructions: body.instructions ?? '',
-    modelId: input.modelId,
     budgetUsdDaily: body.budgetUsdDaily ?? null,
     level: body.level ?? 'top',
     parentId: body.parentId ?? null,
@@ -224,7 +241,7 @@ function buildCreateRecord(input: BuildCreateRecordInput): AgentRecord {
     defaultModeId: input.defaultModeId,
     defaultRunDirectory: input.defaultRunDirectory,
     defaultWorkspaceRef: input.defaultWorkspaceRef,
-    config: withDefaultReactConfig(config, (body.level ?? 'top') === 'delegate'),
+    config: input.config,
     hooks: input.hooks,
     createdAt: now,
     updatedAt: now,

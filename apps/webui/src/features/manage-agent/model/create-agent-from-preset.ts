@@ -19,11 +19,10 @@ export function agentDraftFromPreset(preset: AgentPresetRecord): Agent {
     parentId: null,
     departmentId: null,
     owner: null,
-    modelId: null,
+    primaryModel: null,
     role: preset.role,
     instructions: preset.instructions,
     color: preset.color ?? null,
-    effort: null,
     generation: null,
     toolOutput: null,
     budget: preset.budget ?? null,
@@ -61,7 +60,6 @@ export async function createAgentFromPreset(
   options?: {
     parentId?: string | null;
     name?: string;
-    modelId?: string;
   },
 ): Promise<CreateAgentFromPresetResult | null> {
   if (!orgId || !presetId) {
@@ -71,7 +69,6 @@ export async function createAgentFromPreset(
     presetId,
     ...(options?.parentId !== undefined ? { parentId: options.parentId } : {}),
     ...(options?.name?.trim() ? { name: options.name.trim() } : {}),
-    ...(options?.modelId?.trim() ? { modelId: options.modelId.trim() } : {}),
   });
   const agent = toClientAgentFromPublic(record);
   useAgentStore.getState().upsert(agent);

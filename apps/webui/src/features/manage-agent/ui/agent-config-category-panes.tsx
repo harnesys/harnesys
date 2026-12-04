@@ -11,7 +11,7 @@ import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields'
 import type { StudioGraphDocument } from '../model/agent-graph-document';
 import { AgentCapabilitiesPane } from './agent-capabilities-pane';
 import type { AgentConfigCategory } from './agent-config-nav';
-import { AgentIdentityPane, AgentLimitsPane, AgentModelPane } from './agent-config-panes';
+import { AgentIdentityPane, AgentLimitsPane } from './agent-config-panes';
 import { AgentContextFields } from './agent-context-fields';
 import { AgentExecutionPane } from './agent-execution-pane';
 import { AgentGraphPane } from './agent-graph-pane';
@@ -63,7 +63,6 @@ export function AgentConfigCategoryPanes({
   onOpenSubagent,
 }: AgentConfigCategoryPanesProps) {
   const permissions = useWatch({ control: form.control, name: 'permissions' });
-  const agentModelId = useWatch({ control: form.control, name: 'modelId' });
   const memoryStatus = useQuery(memoryStatusQuery(orgId));
   return (
     <div
@@ -79,13 +78,6 @@ export function AgentConfigCategoryPanes({
         description="Name, role and system prompt of this agent."
       >
         <AgentIdentityPane form={form} orgId={orgId} agent={activeAgent} />
-      </Pane>
-      <Pane
-        className={cn(category !== 'model' && 'hidden')}
-        label="Model"
-        description="Model, effort and generation parameters."
-      >
-        <AgentModelPane form={form} orgId={orgId} graphDoc={graphDoc} />
       </Pane>
       <div className={cn('flex flex-col gap-6', category !== 'access' && 'hidden')}>
         <Pane
@@ -231,7 +223,6 @@ export function AgentConfigCategoryPanes({
         >
           <AgentGraphPane
             value={graphDoc}
-            agentModelId={agentModelId}
             agentName={activeAgent?.name}
             onChange={(next) => {
               graphTouchedRef.current = true;

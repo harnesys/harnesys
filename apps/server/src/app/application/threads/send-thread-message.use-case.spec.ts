@@ -121,8 +121,8 @@ function seedThread(layout: TempLayout, orgId: string, threadId: string): void {
        VALUES ('${threadId}', '${orgId}', 't', 'chat', '{}', datetime('now'), datetime('now'))`,
     );
     raw.exec(
-      `INSERT OR IGNORE INTO agents (id, org_id, name, role, instructions, model, created_at, updated_at)
-       VALUES ('agent-1', '${orgId}', 'agent-1', 'agent', '', 'model', datetime('now'), datetime('now'))`,
+      `INSERT OR IGNORE INTO agents (id, org_id, name, role, instructions, created_at, updated_at)
+       VALUES ('agent-1', '${orgId}', 'agent-1', 'agent', '', datetime('now'), datetime('now'))`,
     );
   } finally {
     raw.close();

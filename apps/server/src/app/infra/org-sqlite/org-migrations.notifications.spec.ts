@@ -181,6 +181,7 @@ describe('0044_notifications migration', () => {
         { version: '0049_escalation_seed_state' },
         { version: '0050_queue_mentions' },
         { version: '0051_agent_ownership' },
+        { version: '0052_graph_models' },
       ]);
 
       const snapshot = rowsOf<{ id: string; author_actor_id: string | null }>(
@@ -196,7 +197,7 @@ describe('0044_notifications migration', () => {
       ).toEqual(snapshot);
       expect(
         rowsOf<{ version: string }>(sqlite, 'SELECT version FROM org_schema_migrations'),
-      ).toHaveLength(10);
+      ).toHaveLength(11);
     } finally {
       sqlite.close();
     }

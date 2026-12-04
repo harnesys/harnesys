@@ -28,7 +28,6 @@ export interface SendLocalRunInput {
   orgId: string;
   threadId: string;
   text?: string;
-  effort?: string;
   mode?: string;
   attachments?: Attachment[];
   skills?: string[];
