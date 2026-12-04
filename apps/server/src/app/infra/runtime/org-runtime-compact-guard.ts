@@ -8,7 +8,6 @@ export interface OrgCompactGuard {
     signal?: AbortSignal,
     onRun?: (runId: string) => void,
   ): Promise<CompactThreadResult>;
-  cancelCompact(threadId: string): Promise<boolean>;
   undoThreadCompact(threadId: string): Promise<SessionEvent>;
 }
 
@@ -42,14 +41,6 @@ export function createOrgCompactGuard(deps: OrgCompactGuardDeps): OrgCompactGuar
           inflight.delete(threadId);
         }
       }
-    },
-    cancelCompact: async (threadId) => {
-      const existing = inflight.get(threadId);
-      if (!existing) {
-        return false;
-      }
-      existing.abort();
-      return true;
     },
     undoThreadCompact: (threadId) => {
       if (inflight.has(threadId)) {

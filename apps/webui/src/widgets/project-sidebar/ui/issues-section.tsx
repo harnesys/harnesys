@@ -22,14 +22,17 @@ import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { IssueThreadsSection } from './issue-threads-section';
 import { SidebarEmpty } from './sidebar-empty';
 
 export function IssuesSection({
   activeBoardId,
+  activeThreadId,
   onSelectDone,
   loading = false,
 }: {
   activeBoardId: string | null;
+  activeThreadId: string | null;
   onSelectDone: () => void;
   loading?: boolean;
 }) {
@@ -70,6 +73,12 @@ export function IssuesSection({
         />
       ))}
       {sorted.length === 0 ? <BoardsEmptyState loading={loading} onCreate={startCreation} /> : null}
+      <IssueThreadsSection
+        boards={sorted}
+        activeBoardId={activeBoardId}
+        activeThreadId={activeThreadId}
+        onSelectDone={onSelectDone}
+      />
       <span className="sr-only" data-issue-count={issueCount} />
     </div>
   );

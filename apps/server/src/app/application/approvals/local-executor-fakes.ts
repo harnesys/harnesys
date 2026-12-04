@@ -80,10 +80,6 @@ export class StubLocalExecutor extends LocalExecutorPort {
     throw new Error('not used');
   }
 
-  cancelCompact(): Promise<boolean> {
-    return Promise.resolve(false);
-  }
-
   undoThreadCompact(): Promise<SessionEvent> {
     return Promise.reject(new Error('not used'));
   }
@@ -180,10 +176,6 @@ export class RecordingExecutor extends LocalExecutorPort {
 
   compact(): never {
     throw new Error('not used');
-  }
-
-  cancelCompact(): Promise<boolean> {
-    return Promise.resolve(false);
   }
 
   undoThreadCompact(): Promise<SessionEvent> {

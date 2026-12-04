@@ -18,6 +18,7 @@ import { SettingsFilterCount, SettingsSearch, SettingsToolbar } from '@/shared/u
 import { StatusDot } from '@/shared/ui/status-dot';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
+import { openAgentSettings } from '../model/agent-settings';
 import {
   ALL_OWNERS,
   ALL_UNITS,
@@ -69,6 +70,7 @@ export function PeopleDirectory({
   accessError,
   currentUserId,
   canManage,
+  canManageAgents,
   loading,
   error,
   onRetry,
@@ -81,6 +83,7 @@ export function PeopleDirectory({
   accessError: string | null;
   currentUserId: string | undefined;
   canManage: boolean;
+  canManageAgents: boolean;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -330,7 +333,11 @@ export function PeopleDirectory({
                       accessReadable={accessReadable}
                       currentUserId={currentUserId ?? null}
                       canManage={canManage && !membersLoading}
+                      canConfigureAgent={canManageAgents}
                       onOpen={() => setOpenActorId(actor.id)}
+                      onConfigureAgent={() => {
+                        void openAgentSettings(orgId, actor, queryClient);
+                      }}
                       onManageAccess={() => {
                         if (member) {
                           openAccess(member);

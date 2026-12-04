@@ -117,7 +117,6 @@ export interface OrgRuntime {
     signal?: AbortSignal,
     onRun?: (runId: string) => void,
   ): Promise<CompactThreadResult>;
-  cancelCompact(threadId: string): Promise<boolean>;
   undoThreadCompact(threadId: string): Promise<SessionEvent>;
   drainMessageQueue(threadId: string): Promise<ThreadQueueDrainResult>;
   cancel(runId: string): Promise<void>;

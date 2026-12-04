@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlusIcon } from 'lucide-react';
+import { openMarketplace } from '@/features/preset-marketplace';
 import { orgActorsQuery } from '@/shared/api';
 import { memberInvitesQueryKey, membersQuery } from '@/shared/api/members';
 import { currentUserQuery } from '@/shared/api/sessions';
@@ -26,6 +27,7 @@ export function OrgPeoplePane({ orgId }: { orgId: string }) {
   });
   const canInvite = me.data?.capabilities.includes('member.invite') ?? false;
   const canManage = me.data?.capabilities.includes('member.manage') ?? false;
+  const canManageAgents = me.data?.capabilities.includes('agent.manage') ?? false;
   const canReadAccess = me.data?.capabilities.includes('member.read') ?? false;
   const actors = actorsQuery.data?.items ?? [];
   const members = membersResult.data ?? [];
@@ -52,11 +54,33 @@ export function OrgPeoplePane({ orgId }: { orgId: string }) {
         count={actorsQuery.isSuccess ? actors.length : undefined}
         description="People and agents share one directory. Units, roles, and ownership follow the organization structure, so there is no second access list to reconcile."
         actions={
-          canInvite ? (
-            <Button type="button" data-testid="people-invite" onClick={onInvite}>
-              <PlusIcon />
-              Invite member
-            </Button>
+          canManageAgents || canInvite ? (
+            <>
+              {canManageAgents ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="people-create-agent"
+                  onClick={() => {
+                    void openMarketplace({
+                      kind: 'agent',
+                      onCreated: () => {
+                        void actorsQuery.refetch();
+                      },
+                    });
+                  }}
+                >
+                  <PlusIcon />
+                  New agent
+                </Button>
+              ) : null}
+              {canInvite ? (
+                <Button type="button" data-testid="people-invite" onClick={onInvite}>
+                  <PlusIcon />
+                  Invite member
+                </Button>
+              ) : null}
+            </>
           ) : undefined
         }
       />
@@ -69,6 +93,7 @@ export function OrgPeoplePane({ orgId }: { orgId: string }) {
         accessError={accessError}
         currentUserId={me.data?.userId}
         canManage={canManage}
+        canManageAgents={canManageAgents}
         loading={actorsQuery.isPending}
         error={directoryError}
         onRetry={() => void actorsQuery.refetch()}

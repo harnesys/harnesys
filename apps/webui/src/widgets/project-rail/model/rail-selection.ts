@@ -1,5 +1,9 @@
 import { SIDEBAR_RAIL_SECTION_STORAGE_KEY } from '@/shared/config/constants';
-import { SECTION_META, type SidebarSectionId } from '@/widgets/project-sidebar';
+import {
+  migrateLegacySectionId,
+  SECTION_META,
+  type SidebarSectionId,
+} from '@/widgets/project-sidebar';
 
 export function isRailSectionId(value: string | null | undefined): value is SidebarSectionId {
   return value !== null && value !== undefined && Object.hasOwn(SECTION_META, value);
@@ -8,7 +12,8 @@ export function isRailSectionId(value: string | null | undefined): value is Side
 export function loadRailSection(): SidebarSectionId | null {
   try {
     const raw = localStorage.getItem(SIDEBAR_RAIL_SECTION_STORAGE_KEY);
-    return isRailSectionId(raw) ? raw : null;
+    const migrated = raw === null ? null : migrateLegacySectionId(raw);
+    return isRailSectionId(migrated) ? migrated : null;
   } catch {
     return null;
   }

@@ -12,9 +12,7 @@ export interface AccordionState {
 }
 const DEFAULT_SIZES: Record<string, number> = {
   inbox: 1,
-  direct: 1,
-  agents: 1,
-  channels: 1,
+  threads: 1,
   issues: 1,
   projects: 1,
   dashboards: 1,
@@ -24,9 +22,7 @@ const DEFAULT_SIZES: Record<string, number> = {
 };
 const DEFAULT_COLLAPSED: Record<string, boolean> = {
   inbox: false,
-  direct: false,
-  agents: false,
-  channels: false,
+  threads: false,
   issues: false,
   projects: false,
   dashboards: false,
@@ -35,9 +31,7 @@ const DEFAULT_COLLAPSED: Record<string, boolean> = {
   terminal: true,
 };
 const DEFAULT_ORDER: string[] = [
-  'direct',
-  'agents',
-  'channels',
+  'threads',
   'issues',
   'projects',
   'dashboards',
@@ -45,18 +39,44 @@ const DEFAULT_ORDER: string[] = [
   'git',
   'terminal',
 ];
+const LEGACY_SECTION_IDS: Record<string, string> = {
+  direct: 'threads',
+  channels: 'threads',
+  agents: 'threads',
+  conversations: 'threads',
+  directory: 'threads',
+  all: 'threads',
+};
+export function migrateLegacySectionId(id: string): string {
+  return Object.hasOwn(LEGACY_SECTION_IDS, id) ? (LEGACY_SECTION_IDS[id] ?? id) : id;
+}
+function migrateLegacyFlags(input: Record<string, boolean> | undefined): Record<string, boolean> {
+  const source = input ?? {};
+  const next: Record<string, boolean> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (!Object.hasOwn(LEGACY_SECTION_IDS, key)) {
+      next[key] = value;
+    }
+  }
+  return next;
+}
 const ALL_SECTION_IDS: string[] = ['inbox', ...DEFAULT_ORDER];
 function isValidSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
+function migrateLegacySizes(input: Record<string, number> | undefined): Record<string, number> {
+  const next: Record<string, number> = {};
+  for (const [key, value] of Object.entries(input ?? {})) {
+    next[migrateLegacySectionId(key)] = value;
+  }
+  return next;
+}
 function sanitizeSizes(input: Record<string, number> | undefined): Record<string, number> {
   const next = { ...DEFAULT_SIZES };
-  if (!input) {
-    return next;
-  }
+  const source = migrateLegacySizes(input);
   for (const key of Object.keys(next)) {
-    if (isValidSize(input[key])) {
-      next[key] = input[key];
+    if (isValidSize(source[key])) {
+      next[key] = source[key];
     }
   }
   return next;
@@ -79,15 +99,16 @@ export function normalizeShares(
 function sanitizeOrder(input: string[] | undefined): string[] {
   const next: string[] = [];
   const seen = new Set<string>();
-  for (const id of input ?? []) {
+  for (const raw of input ?? []) {
+    const id = migrateLegacySectionId(raw);
     if (DEFAULT_ORDER.includes(id) && !seen.has(id)) {
       next.push(id);
       seen.add(id);
     }
   }
-  if (!seen.has('direct')) {
-    next.unshift('direct');
-    seen.add('direct');
+  if (!seen.has('threads')) {
+    next.unshift('threads');
+    seen.add('threads');
   }
   for (const id of DEFAULT_ORDER) {
     if (!seen.has(id)) {
@@ -120,10 +141,10 @@ function load(): {
         hidden?: Record<string, boolean>;
       };
       return {
-        collapsed: { ...DEFAULT_COLLAPSED, ...parsed.collapsed },
+        collapsed: { ...DEFAULT_COLLAPSED, ...migrateLegacyFlags(parsed.collapsed) },
         sizes: sanitizeSizes(parsed.sizes),
         order: sanitizeOrder(parsed.order),
-        hidden: sanitizeHidden(parsed.hidden),
+        hidden: sanitizeHidden(migrateLegacyFlags(parsed.hidden)),
       };
     }
   } catch {}

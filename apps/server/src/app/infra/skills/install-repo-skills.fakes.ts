@@ -34,7 +34,6 @@ export class FakeExecutor extends LocalExecutorPort {
     throw new Error('not used');
   }
   compact = (): Promise<never> => Promise.reject(new Error('not used'));
-  cancelCompact = (): Promise<never> => Promise.reject(new Error('not used'));
   undoThreadCompact = (): Promise<never> => Promise.reject(new Error('not used'));
   drainMessageQueue = (): Promise<never> => Promise.reject(new Error('not used'));
   steerMessageQueue(): Promise<never> {

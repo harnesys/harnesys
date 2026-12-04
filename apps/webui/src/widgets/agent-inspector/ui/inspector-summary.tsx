@@ -1,8 +1,16 @@
+import { Settings2Icon } from 'lucide-react';
 import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
+import {
+  openAgentConfigDialog,
+  updateAgent,
+  updateAgentCapabilities,
+} from '@/features/manage-agent';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
+import { Button } from '@/shared/ui/button';
 import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
+import { toast } from '@/shared/ui/toast';
 
 interface InspectorSummaryProps {
   agent: Agent;
@@ -26,20 +34,49 @@ export function InspectorSummary({
 }: InspectorSummaryProps) {
   const timeZone = useOrgTimeZone();
   const status = threadStatus(streaming, waiting, Boolean(thread?.lastError));
+  const openSettings = () => {
+    void openAgentConfigDialog(agent, agent.orgId).then(async (result) => {
+      if (!result || result.deleted) {
+        return;
+      }
+      try {
+        await updateAgent(agent.orgId, agent.id, result.fields);
+        await updateAgentCapabilities(agent.orgId, agent.id, result.capabilities);
+      } catch (error) {
+        toast.add({
+          title: error instanceof Error ? error.message : 'Could not save agent',
+        });
+      }
+    });
+  };
   return (
     <div className="flex flex-col gap-2" data-testid="inspector-summary">
       <div className="flex items-center gap-2.5">
         <AgentRecordAvatar agent={agent} className="size-6 text-[10px]" />
         <div className="flex min-w-0 flex-1 flex-col">
-          <p className="truncate font-medium text-[13px] leading-tight">{agent.name}</p>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <p className="truncate font-medium text-[13px] leading-tight">{agent.name}</p>
+            <span className="flex shrink-0 items-center gap-1 rounded-full border px-1.5 text-[10px] text-muted-foreground leading-4">
+              <StatusDot tone={status.tone} label={status.label} />
+              {status.label}
+            </span>
+          </div>
           <p className="truncate text-[11px] text-muted-foreground leading-tight">
             {thread ? thread.title || 'Untitled thread' : agent.role}
           </p>
         </div>
-        <span className="flex shrink-0 items-center gap-1.5">
-          <StatusDot tone={status.tone} label={status.label} />
-          <span className="font-mono text-[10px] text-muted-foreground">{status.label}</span>
-        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="size-5"
+          title="Agent settings"
+          aria-label="Agent settings"
+          data-testid="inspector-agent-settings"
+          onClick={openSettings}
+        >
+          <Settings2Icon className="size-3.5 text-muted-foreground" />
+        </Button>
       </div>
       {thread ? (
         <div className="flex items-baseline justify-between gap-3 font-mono text-[10px] text-muted-foreground">

@@ -1,4 +1,4 @@
-export { useAccordionStore } from './model/accordion.store';
+export { migrateLegacySectionId, useAccordionStore } from './model/accordion.store';
 export {
   type SectionSignal,
   type SectionSignals,

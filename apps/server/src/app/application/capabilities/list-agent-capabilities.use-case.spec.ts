@@ -98,7 +98,6 @@ class FakeMcpExecutor extends LocalExecutorPort {
   override send = notUsed;
   override enqueueThreadMessage = notUsed;
   override compact = notUsed;
-  override cancelCompact = notUsed;
   override undoThreadCompact = notUsed;
   override drainMessageQueue = notUsed;
   override cancel = notUsed;

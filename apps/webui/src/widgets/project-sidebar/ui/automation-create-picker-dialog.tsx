@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRightIcon, PlusIcon } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
-import { CORE_AUTOMATION_INTEGRATION_ID } from '@/entities/automation';
 import { useActiveOrgStore } from '@/entities/org-machine';
 import { useAutomationConfig } from '@/features/manage-automations';
 import type { WebuiIntegrationDescriptor } from '@/integrations/registry';
@@ -33,9 +32,7 @@ function AutomationCreatePickerDialog({
   data,
 }: DialogComponentProps<PickerChoice | null, PickerData>) {
   const addons = useQuery(orgAddonsQuery(data?.orgId ?? ''));
-  const contributions = (data?.kinds ?? []).filter(
-    (kind) => kind.integrationId !== CORE_AUTOMATION_INTEGRATION_ID,
-  );
+  const contributions = data?.kinds ?? [];
   const addonTitle = (addonId: string) =>
     addons.data?.items.find((item) => item.addonId === addonId)?.title ?? addonId;
   return (

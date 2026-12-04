@@ -1,4 +1,4 @@
-import { isDateOnlyValue } from './time-zone';
+import { dayKeyInTimeZone, isDateOnlyValue } from './time-zone';
 
 const LOCALE = 'en-US';
 
@@ -77,6 +77,17 @@ export function formatDateTime(value: string | number, timeZone: string): string
     return String(value);
   }
   return joinDayAndTime(date, timeZone, { hour: 'numeric', minute: '2-digit' });
+}
+
+export function threadTime(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  if (dayKeyInTimeZone(timeZone, date) === dayKeyInTimeZone(timeZone, new Date())) {
+    return formatClock(iso, timeZone);
+  }
+  return formatShortDate(iso, timeZone);
 }
 
 export function formatDayKey(dayKey: string): string {

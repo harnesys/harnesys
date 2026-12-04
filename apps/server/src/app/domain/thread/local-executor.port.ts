@@ -115,7 +115,6 @@ export abstract class LocalExecutorPort {
     signal?: AbortSignal,
     onRun?: (runId: string) => void,
   ): Promise<CompactThreadResult>;
-  abstract cancelCompact(orgId: string, threadId: string): Promise<boolean>;
   abstract undoThreadCompact(orgId: string, threadId: string): Promise<SessionEvent>;
   abstract drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult>;
   listThreadQueue(

@@ -27,7 +27,6 @@ export class FakeLocalExecutor extends LocalExecutorPort {
   sessionFor = (): Promise<never> => Promise.reject(new Error(NOT_USED));
   send = (): Promise<never> => Promise.reject(new Error(NOT_USED));
   compact = (): Promise<never> => Promise.reject(new Error(NOT_USED));
-  cancelCompact = (): Promise<never> => Promise.reject(new Error(NOT_USED));
   undoThreadCompact = (): Promise<never> => Promise.reject(new Error(NOT_USED));
   drainMessageQueue = (): Promise<never> => Promise.reject(new Error(NOT_USED));
   cancel = (): Promise<never> => Promise.reject(new Error(NOT_USED));

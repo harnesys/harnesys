@@ -44,20 +44,24 @@ export function PersonRow({
   accessReadable,
   currentUserId,
   canManage,
+  canConfigureAgent,
   onOpen,
   onManageAccess,
   onResetPassword,
   onRemove,
+  onConfigureAgent,
 }: {
   actor: ActorPublic;
   member: MemberView | null;
   accessReadable: boolean;
   currentUserId: string | null;
   canManage: boolean;
+  canConfigureAgent: boolean;
   onOpen: () => void;
   onManageAccess: () => void;
   onResetPassword: () => void;
   onRemove: () => void;
+  onConfigureAgent: () => void;
 }) {
   const primary = actorPrimaryUnit(actor);
   const isSelf = member !== null && member.userId === currentUserId;
@@ -135,10 +139,12 @@ export function PersonRow({
           member={member}
           role={role}
           canManage={canManage}
+          canConfigureAgent={canConfigureAgent}
           onOpen={onOpen}
           onManageAccess={onManageAccess}
           onResetPassword={onResetPassword}
           onRemove={onRemove}
+          onConfigureAgent={onConfigureAgent}
         />
       </td>
     </tr>
@@ -157,21 +163,26 @@ function PersonActions({
   member,
   role,
   canManage,
+  canConfigureAgent,
   onOpen,
   onManageAccess,
   onResetPassword,
   onRemove,
+  onConfigureAgent,
 }: {
   actor: ActorPublic;
   member: MemberView | null;
   role: MemberRole | null;
   canManage: boolean;
+  canConfigureAgent: boolean;
   onOpen: () => void;
   onManageAccess: () => void;
   onResetPassword: () => void;
   onRemove: () => void;
+  onConfigureAgent: () => void;
 }) {
   const hasMemberActions = canManage && member !== null;
+  const hasAgentActions = canConfigureAgent && actor.kind === 'agent';
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -190,6 +201,9 @@ function PersonActions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuItem onClick={onOpen}>Open profile</DropdownMenuItem>
+        {hasAgentActions ? (
+          <DropdownMenuItem onClick={onConfigureAgent}>Configure agent</DropdownMenuItem>
+        ) : null}
         {hasMemberActions ? (
           <DropdownMenuItem onClick={onManageAccess}>Manage access</DropdownMenuItem>
         ) : null}

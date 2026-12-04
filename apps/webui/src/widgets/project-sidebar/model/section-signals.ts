@@ -1,5 +1,4 @@
 import { useShallow } from 'zustand/react/shallow';
-import { isCoreAutomation } from '@/entities/automation';
 import { useProjects } from '@/entities/project';
 import { useSessionStore } from '@/entities/session';
 import { type Thread, useThreadStore } from '@/entities/thread';
@@ -86,9 +85,6 @@ export function useSectionSignals(): SectionSignals {
   const automationThreadIds = new Set<string>();
   let failedAutomations = 0;
   for (const automation of automations) {
-    if (isCoreAutomation(automation)) {
-      continue;
-    }
     if (automation.status === 'failed') {
       failedAutomations += 1;
     }
@@ -109,9 +105,7 @@ export function useSectionSignals(): SectionSignals {
       attention: inboxThreadIds.size,
       critical: errored.length > 0,
     },
-    agents: summarize(threads.filter((thread) => thread.kind === 'chat')),
-    direct: summarize(threads.filter((thread) => thread.kind === 'direct')),
-    channels: summarize(threads.filter((thread) => thread.kind === 'group')),
+    threads: summarize(threads),
     issues: summarize(threads.filter((thread) => thread.issueId != null)),
     automations: {
       live: automationSignal.live,

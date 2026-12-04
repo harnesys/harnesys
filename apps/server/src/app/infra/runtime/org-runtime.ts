@@ -310,7 +310,6 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     send: (input) => sendThreadMessage(runControl, input),
     ...queueOps,
     compact: (threadId, signal, onRun) => compactGuard.compact(threadId, signal, onRun),
-    cancelCompact: (threadId) => compactGuard.cancelCompact(threadId),
     undoThreadCompact: (threadId) => compactGuard.undoThreadCompact(threadId),
     drainMessageQueue,
     cancel: (runId) =>

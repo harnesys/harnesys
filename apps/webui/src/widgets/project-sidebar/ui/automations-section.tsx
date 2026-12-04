@@ -1,7 +1,6 @@
 import { ZapIcon } from 'lucide-react';
 import { Fragment } from 'react';
 import type { Agent } from '@/entities/agent';
-import { isCoreAutomation } from '@/entities/automation';
 import { useAutomationsInProjects } from '@/features/desk';
 import { useAutomationConfig } from '@/features/manage-automations';
 import { findIntegrationUi } from '@/integrations/registry';
@@ -27,7 +26,7 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   const { openThread } = useStudioNavigation();
   const configure = useAutomationConfig();
   const createAutomation = useCreateAutomation(agents, onSelectDone);
-  const entries = automations.filter((item) => !isCoreAutomation(item));
+  const entries = automations;
   if (entries.length === 0) {
     return (
       <SidebarEmpty

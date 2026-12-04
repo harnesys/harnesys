@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatClock, formatShortDate } from '@/shared/lib/format-clock';
-import { dayKeyInTimeZone } from '@/shared/lib/time-zone';
+import type { Thread } from '@/entities/thread';
 import { cn } from '@/shared/lib/utils';
 
 export type RowRunStatus = 'running' | 'waiting' | null;
@@ -15,15 +14,42 @@ export function runStatus(running: boolean, waiting: boolean): RowRunStatus {
   return null;
 }
 
-export function threadTime(iso: string, timeZone: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
+export function threadStatusDot(
+  thread: Thread,
+  running: boolean,
+  waiting: boolean,
+): ReactNode | null {
+  if (running) {
+    return (
+      <span
+        title="running"
+        className="relative inline-flex size-2 shrink-0 animate-pulse rounded-full bg-live"
+      >
+        <span className="sr-only">running</span>
+      </span>
+    );
   }
-  if (dayKeyInTimeZone(timeZone, date) === dayKeyInTimeZone(timeZone, new Date())) {
-    return formatClock(iso, timeZone);
+  if (thread.lastError) {
+    return (
+      <span
+        title="error"
+        className="relative inline-flex size-2 shrink-0 rounded-full bg-destructive"
+      >
+        <span className="sr-only">error</span>
+      </span>
+    );
   }
-  return formatShortDate(iso, timeZone);
+  if (waiting) {
+    return (
+      <span
+        title="waiting"
+        className="relative inline-flex size-2 shrink-0 rounded-full bg-amber-400"
+      >
+        <span className="sr-only">waiting</span>
+      </span>
+    );
+  }
+  return null;
 }
 
 export function rowStatusDot(status: RowRunStatus, unread: boolean): ReactNode | null {
@@ -49,4 +75,65 @@ export function rowStatusDot(status: RowRunStatus, unread: boolean): ReactNode |
     );
   }
   return null;
+}
+
+export type RowActivity = 'running' | 'queued' | 'waiting' | 'error';
+
+const ACTIVITY_LABELS: Record<RowActivity, string> = {
+  running: 'Running',
+  queued: 'Queued',
+  waiting: 'Waiting',
+  error: 'Error',
+};
+
+const ACTIVITY_CLASSES: Record<RowActivity, string> = {
+  running: 'text-live',
+  queued: 'text-muted-foreground',
+  waiting: 'text-amber-400',
+  error: 'text-destructive',
+};
+
+export function threadActivity(
+  thread: Thread,
+  running: boolean,
+  waiting: boolean,
+): RowActivity | null {
+  if (running || thread.activeRun?.status === 'running') {
+    return 'running';
+  }
+  if (thread.lastError) {
+    return 'error';
+  }
+  if (
+    waiting ||
+    thread.activeRun?.status === 'waiting' ||
+    thread.activeRun?.status === 'needs_input'
+  ) {
+    return 'waiting';
+  }
+  if (thread.activeRun?.status === 'queued') {
+    return 'queued';
+  }
+  return null;
+}
+
+export function highestActivity(activities: readonly (RowActivity | null)[]): RowActivity | null {
+  const priority: readonly RowActivity[] = ['running', 'error', 'waiting', 'queued'];
+  for (const activity of priority) {
+    if (activities.includes(activity)) {
+      return activity;
+    }
+  }
+  return null;
+}
+
+export function RowActivityTrailing({ activity }: { activity: RowActivity | null }) {
+  if (!activity) {
+    return null;
+  }
+  return (
+    <span className={cn('text-[10px] leading-4', ACTIVITY_CLASSES[activity])}>
+      {ACTIVITY_LABELS[activity]}
+    </span>
+  );
 }

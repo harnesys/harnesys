@@ -176,10 +176,11 @@ function StepTargetWarning({
   step: EscalationStepPublic;
   actors: readonly ActorPublic[];
 }) {
-  if (step.target.kind !== 'actor') {
+  const target = step.target;
+  if (target.kind !== 'actor') {
     return null;
   }
-  const actor = actors.find((item) => item.id === step.target.actorId);
+  const actor = actors.find((item) => item.id === target.actorId);
   if (!actor || actor.status === 'active') {
     return null;
   }

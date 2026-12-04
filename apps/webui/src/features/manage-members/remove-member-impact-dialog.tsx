@@ -37,7 +37,7 @@ interface RemoveMemberData {
 export function openRemoveMemberDialog(
   orgId: string,
   member: RemoveMemberTarget,
-): Promise<boolean> {
+): Promise<boolean | null> {
   return dialog.open<boolean, RemoveMemberData>(RemoveMemberImpactDialog, {
     title: `Remove ${member.name} from the organization?`,
     description:
@@ -45,6 +45,10 @@ export function openRemoveMemberDialog(
     data: { orgId, member },
     className: 'sm:max-w-lg',
   });
+}
+
+function departureImpactQueryKey(orgId: string, userId: string) {
+  return ['orgs', orgId, 'members', userId, 'departure-impact'] as const;
 }
 
 function RemoveMemberImpactDialog({
@@ -57,7 +61,7 @@ function RemoveMemberImpactDialog({
   const [error, setError] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const impact = useQuery({
-    queryKey: ['orgs', orgId, 'members', member?.userId ?? '', 'departure-impact'],
+    queryKey: departureImpactQueryKey(orgId, member?.userId ?? ''),
     queryFn: () => getMemberDepartureImpact(orgId, member?.userId ?? ''),
     enabled: Boolean(orgId && member),
   });
@@ -67,7 +71,9 @@ function RemoveMemberImpactDialog({
     onError: async (err: Error) => {
       setError(err.message);
       setAcknowledged(false);
-      await queryClient.invalidateQueries({ queryKey: impact.queryKey });
+      await queryClient.invalidateQueries({
+        queryKey: departureImpactQueryKey(orgId, member?.userId ?? ''),
+      });
     },
   });
   if (!member) {

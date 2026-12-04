@@ -1,4 +1,5 @@
 import type { Thread } from '@/entities/thread';
+import { compareThreadOrder } from './thread-order';
 export interface ThreadTreeNode {
   thread: Thread;
   children: ThreadTreeNode[];
@@ -26,18 +27,7 @@ export function buildThreadTree(
       ),
     );
   }
-  roots.sort((a, b) => {
-    const activeDelta =
-      Number(isActive?.(b.thread) ?? false) - Number(isActive?.(a.thread) ?? false);
-    if (activeDelta !== 0) {
-      return activeDelta;
-    }
-    const pinDelta = Number(b.thread.pinned === true) - Number(a.thread.pinned === true);
-    if (pinDelta !== 0) {
-      return pinDelta;
-    }
-    return b.thread.updatedAt.localeCompare(a.thread.updatedAt);
-  });
+  roots.sort((a, b) => compareThreadOrder(a.thread, b.thread, isActive));
   return roots;
 }
 export function countSubtree(node: ThreadTreeNode): number {

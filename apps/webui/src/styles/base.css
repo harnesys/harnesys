@@ -11,6 +11,12 @@
 [data-scrolling] {
   scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
 }
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
 
 /* Monaco draws its sliders itself; we round them and hide the shadow to match the common style. */
 .monaco-editor .slider {

@@ -35,7 +35,7 @@ export function RailSectionPanel({
         horizontal={parts.horizontalScroll}
         data-testid={`rail-panel-content-${id}`}
       >
-        <div className="px-2 pt-1 pb-2">{parts.content}</div>
+        <div className="px-2 pb-2">{parts.content}</div>
       </ScrollArea>
     </section>
   );

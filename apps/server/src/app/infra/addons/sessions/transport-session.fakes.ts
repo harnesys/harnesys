@@ -139,9 +139,6 @@ export class FakeExecutor extends LocalExecutorPort {
   compact(): Promise<never> {
     return Promise.reject(new Error('not used'));
   }
-  cancelCompact(): Promise<never> {
-    return Promise.reject(new Error('not used'));
-  }
   undoThreadCompact(): Promise<never> {
     return Promise.reject(new Error('not used'));
   }

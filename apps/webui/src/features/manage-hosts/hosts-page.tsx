@@ -165,7 +165,7 @@ export function HostsPage({ orgId }: { orgId: string }) {
         />
       ) : null}
 
-      {isRelay ? <HostsInvites orgId={orgId} relayUrl={relayUrl} onIssue={onInvite} /> : null}
+      {isRelay ? <HostsInvites orgId={orgId} onIssue={onInvite} /> : null}
 
       <HostSheet
         orgId={orgId}

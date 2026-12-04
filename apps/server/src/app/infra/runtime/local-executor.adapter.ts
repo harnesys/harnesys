@@ -289,8 +289,6 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   ): Promise<CompactThreadResult> {
     return (await this.ensure(orgId)).compact(threadId, signal, onRun);
   }
-  cancelCompact = (orgId: string, threadId: string): Promise<boolean> =>
-    this.ensure(orgId).then((runtime) => runtime.cancelCompact(threadId));
   undoThreadCompact = (orgId: string, threadId: string): Promise<SessionEvent> =>
     this.ensure(orgId).then((runtime) => runtime.undoThreadCompact(threadId));
   async drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult> {

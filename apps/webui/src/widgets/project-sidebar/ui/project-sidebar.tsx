@@ -4,7 +4,6 @@ import { Link } from 'react-router';
 import { useShallow } from 'zustand/react/shallow';
 import { useIssueStore } from '@/entities/issue';
 import { useProjects } from '@/entities/project';
-import { useThreadStore } from '@/entities/thread';
 import { isDesktop, useAppUpdateStore } from '@/features/app-update';
 import { isNewerVersion, releasesQuery } from '@/features/app-update/model/server-update';
 import {
@@ -17,7 +16,7 @@ import { useIdeTabs } from '@/features/ide';
 import { OnboardingChecklist } from '@/features/onboarding';
 import { OrgHeader } from '@/features/switch-org';
 import { appMetaQuery } from '@/shared/api';
-import { studioFocusThreadId, useStudioLocation } from '@/shared/config/location';
+import { useStudioLocation } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { AppLogo } from '@/shared/ui/app-logo';
 import { Badge } from '@/shared/ui/badge.tsx';
@@ -117,7 +116,6 @@ export function ProjectSidebar({
           typeof latestRelease?.version === 'string' &&
           isNewerVersion(currentVersion, latestRelease.version),
       );
-  const threadId = studioFocusThreadId(focus);
   const projectQuery = useProjects();
   const projectIds = (projectQuery.data ?? []).map((project) => project.id);
   const agentScopeIds = orgId ? [...projectIds, orgId] : projectIds;
@@ -134,25 +132,12 @@ export function ProjectSidebar({
   const errorThreads = useErroredThreads(agentScopeIds).filter(
     (thread) => !thread.issueId || !archivedIssueIds.has(thread.issueId),
   );
-  const channels = useThreadStore(
-    useShallow((state) =>
-      orgId ? state.items.filter((item) => item.orgId === orgId && item.kind === 'group') : [],
-    ),
-  );
-  const directMessages = useThreadStore(
-    useShallow((state) =>
-      orgId ? state.items.filter((item) => item.orgId === orgId && item.kind === 'direct') : [],
-    ),
-  );
   const agents = useAgentsInProjects(agentScopeIds);
   const deskPending = !useDeskReady(orgId);
   const { setOpenMobile, state, isMobile } = useSidebar();
   const iconMode = isIconMode(state, isMobile);
   const ideTabs = useIdeTabs();
   const activeThreadId = ideTabs.tabs.find((tab) => tab.id === ideTabs.activeId)?.threadId ?? null;
-  const activeAgentId = useThreadStore((state) =>
-    threadId ? (state.byId(threadId)?.agentId ?? null) : null,
-  );
   const activeBoardId = focus.kind === 'board' ? focus.boardId : null;
   const activeTerminalSessionId = focus.kind === 'terminal' ? focus.sessionId : null;
   const collapsed = useAccordionStore((state) => state.collapsed);
@@ -212,10 +197,7 @@ export function ProjectSidebar({
     agents,
     inboxThreads,
     errorThreads,
-    channels,
-    directMessages,
     projectIds,
-    activeAgentId,
     activeThreadId,
     activeBoardId,
     activeTerminalSessionId,

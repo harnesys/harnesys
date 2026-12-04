@@ -3,12 +3,10 @@ import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
 import { Badge } from '@/shared/ui/badge';
-import { AgentsSection, AgentsSectionActions } from './agents-section';
+import { AllSection, AllSectionActions } from './all-section';
+import { AllConfigureMenu } from './all-sections-menu';
 import { AutomationsSection, AutomationsSectionActions } from './automations-section';
-import { ChannelsSection, ChannelsSectionActions } from './channels-section';
 import { DashboardsSection, DashboardsSectionActions } from './dashboards-section';
-import { DepartmentCreateButton } from './department-create-button';
-import { DirectMessagesSection, DirectMessagesSectionActions } from './direct-messages-section';
 import { GitSectionActions, GitTitle } from './git-menu';
 import { GitSection } from './git-section';
 import { InboxSection } from './inbox-section';
@@ -22,10 +20,7 @@ export interface SectionPartsContext {
   agents: Agent[];
   inboxThreads: Thread[];
   errorThreads: Thread[];
-  channels: Thread[];
-  directMessages: Thread[];
   projectIds: string[];
-  activeAgentId: string | null;
   activeThreadId: string | null;
   activeBoardId: string | null;
   activeTerminalSessionId: string | null;
@@ -50,48 +45,18 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
           />
         ),
       };
-    case 'direct':
+    case 'threads':
       return {
         icon: <Icon />,
-        title: 'Direct messages',
-        actions: <DirectMessagesSectionActions />,
-        content: (
-          <DirectMessagesSection
-            threads={ctx.directMessages}
-            activeThreadId={ctx.activeThreadId}
-            onSelectDone={onSelectDone}
-            loading={ctx.deskPending}
-          />
-        ),
-      };
-    case 'agents':
-      return {
-        icon: <Icon />,
-        title: 'Agents',
+        title: 'Threads',
         actions: (
           <>
-            <DepartmentCreateButton />
-            <AgentsSectionActions onCreated={onSelectDone} />
+            <AllSectionActions />
+            <AllConfigureMenu />
           </>
         ),
         content: (
-          <AgentsSection
-            agents={ctx.agents}
-            activeAgentId={ctx.activeAgentId}
-            activeThreadId={ctx.activeThreadId}
-            onSelectDone={onSelectDone}
-            loading={ctx.deskPending}
-          />
-        ),
-      };
-    case 'channels':
-      return {
-        icon: <Icon />,
-        title: 'Channels',
-        actions: <ChannelsSectionActions />,
-        content: (
-          <ChannelsSection
-            channels={ctx.channels}
+          <AllSection
             activeThreadId={ctx.activeThreadId}
             onSelectDone={onSelectDone}
             loading={ctx.deskPending}
@@ -121,6 +86,7 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         content: (
           <IssuesSection
             activeBoardId={ctx.activeBoardId}
+            activeThreadId={ctx.activeThreadId}
             onSelectDone={onSelectDone}
             loading={ctx.deskPending}
           />

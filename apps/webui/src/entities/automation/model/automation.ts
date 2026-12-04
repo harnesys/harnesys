@@ -7,8 +7,6 @@ import type {
 
 export type { AutomationConnection, AutomationSource, AutomationStatus };
 
-export const CORE_AUTOMATION_INTEGRATION_ID = 'core';
-
 export function automationStatusLabel(status: AutomationStatus): string {
   switch (status) {
     case 'active':
@@ -46,9 +44,6 @@ export interface ClientAutomation {
   meta: Record<string, string>;
   availableAt: string | null;
   updatedAt: string;
-}
-export function isCoreAutomation(automation: ClientAutomation): boolean {
-  return automation.integrationId === CORE_AUTOMATION_INTEGRATION_ID;
 }
 export function toClientAutomation(item: AutomationItem): ClientAutomation {
   return {

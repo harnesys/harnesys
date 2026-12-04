@@ -1,21 +1,17 @@
 import {
-  BotIcon,
   GitBranchIcon,
   HardDriveIcon,
-  HashIcon,
   InboxIcon,
   LayoutDashboardIcon,
   type LucideIcon,
-  MessageCircleIcon,
+  MessagesSquareIcon,
   SquareKanbanIcon,
   SquareTerminalIcon,
   ZapIcon,
 } from 'lucide-react';
 export type SidebarSectionId =
   | 'inbox'
-  | 'direct'
-  | 'agents'
-  | 'channels'
+  | 'threads'
   | 'issues'
   | 'projects'
   | 'dashboards'
@@ -30,9 +26,7 @@ export const SECTION_META: Record<
   }
 > = {
   inbox: { label: 'Inbox', icon: InboxIcon },
-  direct: { label: 'Direct messages', icon: MessageCircleIcon },
-  agents: { label: 'Agents', icon: BotIcon },
-  channels: { label: 'Channels', icon: HashIcon },
+  threads: { label: 'Threads', icon: MessagesSquareIcon },
   issues: { label: 'Issues', icon: SquareKanbanIcon },
   projects: { label: 'Sources', icon: HardDriveIcon },
   dashboards: { label: 'Dashboards', icon: LayoutDashboardIcon },
