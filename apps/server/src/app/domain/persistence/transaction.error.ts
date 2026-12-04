@@ -12,11 +12,11 @@ export class CrossOrgTransactionException extends DomainException {
 }
 
 export class ConcurrentOrgTransactionException extends DomainException {
-  constructor(orgId: string) {
+  constructor(orgId: string, holder?: string) {
     super(
       'ORG_TRANSACTION_IN_PROGRESS',
-      `Another unit of work holds org ${orgId}; retry when it finishes`,
-      { orgId },
+      `Another unit of work holds org ${orgId}${holder === undefined ? '' : ` (${holder})`}; retry when it finishes`,
+      { orgId, ...(holder === undefined ? {} : { holder }) },
       409,
     );
   }

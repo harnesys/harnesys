@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { AgentCatalogCreateInput, CapabilityScope } from 'harnesys';
+import type { AgentCatalogCreateInput, AgentGraph, CapabilityScope } from 'harnesys';
 import { MemoryAgentRegistry } from '../../../application/actors/actor-directory.fixture.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { agentPackDeclarations } from '../../../domain/agent/agent-pack-config.ts';
@@ -41,22 +41,43 @@ function scope(): CapabilityScope {
   return { orgId: ORG, agentId: 'creator', sourceIds: [], threadId: 'thread-1' };
 }
 
-async function create(input: AgentCatalogCreateInput): Promise<AgentRecord> {
+interface FixtureOptions {
+  defaultModelId?: string;
+  providerExists?: boolean;
+  modelExists?: boolean;
+}
+
+function fixture(options: FixtureOptions = {}): {
+  agents: MemoryAgentRegistry;
+  createAgent: (input: AgentCatalogCreateInput, scope: CapabilityScope) => Promise<AgentRecord>;
+} {
   const agents = new MemoryAgentRegistry();
-  await agents.insert(agentRecord('creator', 'Creator'));
+  const model = { id: 'model-1', providerId: 'provider-1', name: 'model-1' };
+  const provider = { id: 'provider-1', name: 'provider-1', enabled: true };
   const createAgent = agentCatalogCreate({
     orgId: ORG,
     agents,
     providers: {
-      findById: async () => ({ id: 'provider-1', name: 'provider-1', enabled: true }),
+      findById: async () => provider,
+      findByName: async () => (options.providerExists === false ? undefined : provider),
     } as never,
     models: {
-      findById: async () => ({ id: 'model-1', providerId: 'provider-1', name: 'model-1' }),
+      findById: async () => (options.modelExists === false ? undefined : model),
+      findByProviderAndName: async () => (options.modelExists === false ? undefined : model),
     } as never,
     settings: {
-      get: () => ({ defaultModelId: 'model-1' }),
+      get: () => ({ defaultModelId: options.defaultModelId ?? 'model-1' }),
     } as never,
   });
+  return { agents, createAgent };
+}
+
+async function create(
+  input: AgentCatalogCreateInput,
+  options: FixtureOptions = {},
+): Promise<AgentRecord> {
+  const { agents, createAgent } = fixture(options);
+  await agents.insert(agentRecord('creator', 'Creator'));
   return await createAgent(input, scope());
 }
 
@@ -84,5 +105,72 @@ describe('agentCatalogCreate pack declarations', () => {
     });
     expect(withoutTools.config.capabilitiesExplicit).toBe(true);
     expect(agentPackDeclarations(withoutTools.config).packs).toEqual({});
+  });
+});
+
+describe('agentCatalogCreate model validation before write', () => {
+  const base = { name: 'Orphan', role: 'worker', instructions: 'work', tools: [] };
+  const legacyGraph: AgentGraph = {
+    nodes: {
+      start: { type: 'core:start' },
+      think: {
+        type: 'llm:generate',
+        prompt: 'main',
+        messages: '$state.messages',
+        model: 'legacy-model',
+      },
+      end: { type: 'core:end' },
+    },
+    edges: [
+      { from: 'start', to: 'think' },
+      { from: 'think', to: 'end' },
+    ],
+    primary: 'think',
+  };
+
+  test('a missing default model fails before any agent row is written', async () => {
+    const { agents, createAgent } = fixture({ defaultModelId: '' });
+    await agents.insert(agentRecord('creator', 'Creator'));
+
+    await expect(createAgent(base, scope())).rejects.toThrow('Set a default model');
+    expect((await agents.list(ORG)).map((agent) => agent.name)).toEqual(['Creator']);
+  });
+
+  test('an unknown explicit provider fails before any agent row is written', async () => {
+    const { agents, createAgent } = fixture({ providerExists: false });
+    await agents.insert(agentRecord('creator', 'Creator'));
+
+    await expect(
+      createAgent({ ...base, model: { provider: 'missing', model: 'gpt-5' } }, scope()),
+    ).rejects.toThrow('model provider not found: missing');
+    expect((await agents.list(ORG)).map((agent) => agent.name)).toEqual(['Creator']);
+  });
+
+  test('an unknown explicit model fails before any agent row is written', async () => {
+    const { agents, createAgent } = fixture({ modelExists: false });
+    await agents.insert(agentRecord('creator', 'Creator'));
+
+    await expect(
+      createAgent({ ...base, model: { provider: 'provider-1', model: 'gpt-5' } }, scope()),
+    ).rejects.toThrow('model not found: provider-1/gpt-5');
+    expect((await agents.list(ORG)).map((agent) => agent.name)).toEqual(['Creator']);
+  });
+
+  test('an unresolvable graph node model is reseeded before the row is written', async () => {
+    const created = await create({ ...base, graph: legacyGraph });
+    const graph = created.config.graphJson as AgentGraph;
+    expect(graph.nodes.think).toMatchObject({
+      model: { provider: 'provider-1', model: 'model-1' },
+    });
+  });
+
+  test('an unresolvable graph node model with no default fails before write', async () => {
+    const { agents, createAgent } = fixture({ defaultModelId: '' });
+    await agents.insert(agentRecord('creator', 'Creator'));
+
+    await expect(createAgent({ ...base, graph: legacyGraph }, scope())).rejects.toThrow(
+      'Set a default model',
+    );
+    expect((await agents.list(ORG)).map((agent) => agent.name)).toEqual(['Creator']);
   });
 });

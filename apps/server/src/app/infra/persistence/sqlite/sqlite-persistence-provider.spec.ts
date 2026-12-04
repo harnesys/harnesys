@@ -70,6 +70,28 @@ describe('org executors during a held SQLite transaction', () => {
     expect(writeExecutorFor(ORG_ID, session)).toBe(session.kysely);
   });
 
+  test('the busy error names the label of the transaction holding the org', async () => {
+    const entered = deferred();
+    const release = deferred();
+    const holding = harness.store.runInTransaction(
+      ORG_ID,
+      async () => {
+        entered.resolve();
+        await release.promise;
+      },
+      'append run events for run run-1',
+    );
+    await entered.promise;
+
+    const session = await harness.provider.openOrg(ORG_ID);
+    const error = captureError(() => writeExecutorFor(ORG_ID, session));
+
+    expect(error).toBeInstanceOf(ConcurrentOrgTransactionException);
+    expect((error as Error).message).toContain('append run events for run run-1');
+    release.resolve();
+    await holding;
+  });
+
   test('a write inside the owning scope goes to the transaction', async () => {
     let inside: unknown;
     await harness.store.runInTransaction(ORG_ID, async () => {

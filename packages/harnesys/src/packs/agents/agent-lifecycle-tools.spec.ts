@@ -1,8 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type { AgentCatalogPatch, AgentCatalogSummary } from '../../ports/agents-catalog.ts';
+import type {
+  AgentCatalogPatch,
+  AgentCatalogSummary,
+  PackInventoryGroup,
+} from '../../ports/agents-catalog.ts';
 import type { ToolContext } from '../../ports/tools.ts';
 import { createAgentLifecycleTools } from './create-agent-lifecycle-tools.ts';
+
+const INVENTORY: PackInventoryGroup[] = [
+  {
+    source: 'pack:files',
+    availability: 'enabled',
+    tools: [{ name: 'read_file', description: 'read' }],
+  },
+];
 
 const ctx = {} as ToolContext;
 
@@ -32,6 +44,7 @@ function depsWith(
       patch: async (_scope, id, patch) => {
         calls.push({ id, patch });
       },
+      packInventory: async () => INVENTORY,
     },
     resolveScope: (): CapabilityScope => ({
       orgId: 'org-1',
@@ -175,5 +188,46 @@ describe('agents_update ownDelegatesOnly', () => {
     expect(scoped.description).not.toContain('Patch any agent in the org');
     expect(unscoped.description).toContain('Patch any agent in the org (top-level and delegates');
     expect(unscoped.description).not.toContain('limits agents_update');
+  });
+});
+
+describe('agents_update tools replacement', () => {
+  const delegateRows: AgentCatalogSummary[] = [
+    summary({
+      id: 'delegate-1',
+      name: 'Helper',
+      role: 'dev',
+      instructions: 'help',
+      parentId: 'caller-1',
+    }),
+  ];
+  test('rejects tools on org-wide hosts', async () => {
+    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
+    const update = updateTool(depsWith(delegateRows, calls));
+    const out = (await update.execute({ agentId: 'Helper', tools: ['read_file'] }, ctx)) as {
+      error: string;
+    };
+    expect(out.error).toContain('own delegates');
+    expect(calls).toHaveLength(0);
+  });
+  test('replaces tools for an own delegate when they belong to an enabled pack', async () => {
+    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
+    const update = updateTool(depsWith(delegateRows, calls, { ownDelegatesOnly: true }));
+    expect(await update.execute({ agentId: 'Helper', tools: ['Read'] }, ctx)).toEqual({
+      agentId: 'delegate-1',
+    });
+    expect(calls[0]?.patch.tools).toEqual(['read_file']);
+  });
+  test('rejects tools outside the target existing packs and cannot clear with null', async () => {
+    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
+    const update = updateTool(depsWith(delegateRows, calls, { ownDelegatesOnly: true }));
+    const outside = (await update.execute({ agentId: 'Helper', tools: ['mcp_search'] }, ctx)) as {
+      error: string;
+    };
+    expect(outside.error).toContain('not provided by the target agent');
+    const clear = (await update.execute({ agentId: 'Helper', tools: null }, ctx)) as {
+      error: string;
+    };
+    expect(clear.error).toContain('tools must be an array');
   });
 });

@@ -38,7 +38,11 @@ export class OrgTransactionStore extends OrgTransactionPort {
     this.logger = logger.child('org-transaction');
   }
 
-  override runInTransaction<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
+  override runInTransaction<T>(
+    orgId: string,
+    work: () => T | Promise<T>,
+    label?: string,
+  ): Promise<T> {
     if (currentTransactionScope() !== undefined) {
       try {
         requireTransactionScope(orgId);
@@ -47,7 +51,7 @@ export class OrgTransactionStore extends OrgTransactionPort {
       }
       return Promise.resolve(work());
     }
-    return this.runOwned(orgId, work);
+    return this.runOwned(orgId, work, label);
   }
 
   override afterCommit(orgId: string, work: AfterCommitCallback): void {
@@ -61,14 +65,14 @@ export class OrgTransactionStore extends OrgTransactionPort {
     this.afterCommitByScope.set(scope.scopeId, pending);
   }
 
-  private async runOwned<T>(orgId: string, work: () => T | Promise<T>): Promise<T> {
+  private async runOwned<T>(orgId: string, work: () => T | Promise<T>, label?: string): Promise<T> {
     if (this.provider.dialect === 'postgres') {
-      const outcome = await this.executeTransaction(orgId, work);
+      const outcome = await this.executeTransaction(orgId, work, label);
       this.dispatchAfterCommit(orgId, outcome.afterCommit);
       return outcome.result;
     }
     const release = await acquireOrgMutex(orgId);
-    const outcome = await this.executeTransaction(orgId, work).finally(release);
+    const outcome = await this.executeTransaction(orgId, work, label).finally(release);
     this.dispatchAfterCommit(orgId, outcome.afterCommit);
     return outcome.result;
   }
@@ -76,9 +80,10 @@ export class OrgTransactionStore extends OrgTransactionPort {
   private async executeTransaction<T>(
     orgId: string,
     work: () => T | Promise<T>,
+    label?: string,
   ): Promise<TransactionOutcome<T>> {
     const session = await this.provider.openOrg(orgId);
-    const scope = createTransactionScope(orgId);
+    const scope = createTransactionScope(orgId, label);
     let aliveAfterBody: boolean | undefined;
     try {
       const result = await session.kysely.transaction().execute(async (trx) => {

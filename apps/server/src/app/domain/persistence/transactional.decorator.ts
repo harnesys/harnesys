@@ -47,7 +47,11 @@ export function Transactional(options?: TransactionalOptions): MethodDecorator {
 
     const wrapper = function (this: unknown, ...args: unknown[]): unknown {
       const orgId = resolveOrgId(resolver, args, useCase);
-      const result = orgTransactions().runInTransaction(orgId, () => original.apply(this, args));
+      const result = orgTransactions().runInTransaction(
+        orgId,
+        () => original.apply(this, args),
+        useCase,
+      );
       if (mapError === undefined) {
         return result;
       }

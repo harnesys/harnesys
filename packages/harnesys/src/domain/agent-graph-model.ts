@@ -61,7 +61,7 @@ export function seedGraphModelRefs<T extends AgentGraph>(graph: T, ref: AgentMod
   const nodes: GraphNodes = { ...graph.nodes };
   let changed = false;
   for (const [id, node] of Object.entries(nodes)) {
-    if (!isModelBearingNode(node) || node.model !== undefined) {
+    if (!isModelBearingNode(node) || modelRefOfNode(node) !== undefined) {
       continue;
     }
     nodes[id] = { ...node, model: ref };

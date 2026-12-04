@@ -229,33 +229,41 @@ export class SqliteRunEventStore implements RunEventStore {
   }
 
   truncateThreadFrom(threadId: string, threadSeq: number): Promise<TruncateThreadResult> {
-    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
-      const result = await truncateThreadEvents(
-        this.executor(),
-        this.deps.orgId,
-        threadId,
-        threadSeq,
-      );
-      for (const id of result.removedRunIds) {
-        this.seqByRun.delete(id);
-      }
-      return result;
-    });
+    return this.deps.transactions.runInTransaction(
+      this.deps.orgId,
+      async () => {
+        const result = await truncateThreadEvents(
+          this.executor(),
+          this.deps.orgId,
+          threadId,
+          threadSeq,
+        );
+        for (const id of result.removedRunIds) {
+          this.seqByRun.delete(id);
+        }
+        return result;
+      },
+      `truncate thread ${threadId} events from ${threadSeq}`,
+    );
   }
 
   removeEvent(threadId: string, threadSeq: number): Promise<SessionEvent | null> {
-    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
-      const result = await removeThreadEventRow(
-        this.executor(),
-        this.deps.orgId,
-        threadId,
-        threadSeq,
-      );
-      if (result.runDeleted && result.removed?.runId) {
-        this.seqByRun.delete(result.removed.runId);
-      }
-      return result.removed;
-    });
+    return this.deps.transactions.runInTransaction(
+      this.deps.orgId,
+      async () => {
+        const result = await removeThreadEventRow(
+          this.executor(),
+          this.deps.orgId,
+          threadId,
+          threadSeq,
+        );
+        if (result.runDeleted && result.removed?.runId) {
+          this.seqByRun.delete(result.removed.runId);
+        }
+        return result.removed;
+      },
+      `remove thread ${threadId} event ${threadSeq}`,
+    );
   }
 
   removeEventRange(
@@ -263,18 +271,22 @@ export class SqliteRunEventStore implements RunEventStore {
     fromThreadSeq: number,
     toThreadSeq: number,
   ): Promise<SessionEvent | null> {
-    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
-      const result = await removeThreadEventRange(
-        this.executor(),
-        this.deps.orgId,
-        threadId,
-        fromThreadSeq,
-        toThreadSeq,
-      );
-      for (const runId of result.removedRunIds) {
-        this.seqByRun.delete(runId);
-      }
-      return result.removed;
-    });
+    return this.deps.transactions.runInTransaction(
+      this.deps.orgId,
+      async () => {
+        const result = await removeThreadEventRange(
+          this.executor(),
+          this.deps.orgId,
+          threadId,
+          fromThreadSeq,
+          toThreadSeq,
+        );
+        for (const runId of result.removedRunIds) {
+          this.seqByRun.delete(runId);
+        }
+        return result.removed;
+      },
+      `remove thread ${threadId} events ${fromThreadSeq}..${toThreadSeq}`,
+    );
   }
 }

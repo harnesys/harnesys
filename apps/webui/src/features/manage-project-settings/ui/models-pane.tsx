@@ -11,8 +11,12 @@ import { studioPath } from '@/shared/config/routes';
 import { alert, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { EntityAddCard, EntityCardGrid } from '@/shared/ui/entity-card';
-import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
-import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import {
+  RowListSkeleton,
+  SettingsEmpty,
+  SettingsErrorBanner,
+  SettingsField,
+} from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { toast } from '@/shared/ui/toast';
 import {
@@ -222,8 +226,11 @@ export function ModelsPane({ orgId }: { orgId: string }) {
           onFilterChange={setFilter}
           counts={counts}
         />
-        <Field className="max-w-md rounded-lg border border-border/60 p-3">
-          <FieldLabel htmlFor="default-model">Default model for new agents</FieldLabel>
+        <SettingsField
+          label="Default model for new agents"
+          description="Seeds missing model nodes when an agent is created. Existing agents keep the model stored in their graph."
+          htmlFor="default-model"
+        >
           <ModelSelect
             id="default-model"
             orgId={orgId}
@@ -231,11 +238,7 @@ export function ModelsPane({ orgId }: { orgId: string }) {
             triggerClassName="w-full"
             onChange={(value) => void saveDefaultModel(value)}
           />
-          <FieldDescription>
-            Seeds missing model nodes when an agent is created. Existing agents keep the model
-            stored in their graph.
-          </FieldDescription>
-        </Field>
+        </SettingsField>
 
         {providersQuery.isError ? (
           <SettingsErrorBanner

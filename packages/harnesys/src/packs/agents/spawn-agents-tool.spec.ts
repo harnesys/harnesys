@@ -56,6 +56,19 @@ describe('agents_spawn tool', () => {
     expect(out).toEqual({ calls: raw.calls });
   });
 
+  test('accepts a JSON-encoded calls string', async () => {
+    const tool = spawnAgentTool(deps);
+    const calls = [call('child'), call('child')];
+    const out = await tool.execute({ calls: JSON.stringify(calls) }, ctx);
+    expect(out).toEqual({ calls });
+  });
+
+  test('rejects a string that does not decode to an array', async () => {
+    const tool = spawnAgentTool(deps);
+    const out = await tool.execute({ calls: '{"agentId":"child"}' }, ctx);
+    expect(out).toEqual({ error: 'calls must be an array of call objects' });
+  });
+
   test('accepts the messages form of the child input', async () => {
     const tool = spawnAgentTool(deps);
     const raw = {

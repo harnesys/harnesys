@@ -16,12 +16,15 @@ import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import {
-  isThreadBusyError,
   type RunEventAppendWithinTx,
   type RunWriteSession,
   requireRunTransactionExecutor,
 } from './run-append-context.ts';
-import { clientEventIdOf } from './run-events-append.ts';
+import {
+  hasClientEventId,
+  mergeNullableValue,
+  retryableCreateError,
+} from './sqlite-run-lifecycle.helpers.ts';
 import {
   assertTransitionAllowed,
   createRunInTx,
@@ -85,20 +88,24 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
 
   private async createOnce(run: RunCreateInput, events: PendingSessionEvent[]): Promise<RunRecord> {
     const captured: SessionEvent[] = [];
-    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
-      const executor = requireRunTransactionExecutor(this.deps.orgId);
-      const record = await createRunInTx(
-        executor,
-        this.deps.orgId,
-        this.appendCaptured(captured),
-        run,
-        events,
-      );
-      this.deps.transactions.afterCommit(this.deps.orgId, () =>
-        this.emitAppended(record.threadId, record.runId, captured),
-      );
-      return record;
-    });
+    return this.deps.transactions.runInTransaction(
+      this.deps.orgId,
+      async () => {
+        const executor = requireRunTransactionExecutor(this.deps.orgId);
+        const record = await createRunInTx(
+          executor,
+          this.deps.orgId,
+          this.appendCaptured(captured),
+          run,
+          events,
+        );
+        this.deps.transactions.afterCommit(this.deps.orgId, () =>
+          this.emitAppended(record.threadId, record.runId, captured),
+        );
+        return record;
+      },
+      `create run ${run.runId}`,
+    );
   }
   async get(runId: string): Promise<RunRecord | null> {
     const row = await this.readExecutor()
@@ -195,47 +202,51 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
   ): Promise<RunRecord> {
     const captured: SessionEvent[] = [];
     const append = this.appendCaptured(captured);
-    return this.deps.transactions.runInTransaction(this.deps.orgId, async () => {
-      const executor = requireRunTransactionExecutor(this.deps.orgId);
-      const current = await selectRunRecord(executor, this.deps.orgId, runId);
-      if (current === undefined) {
-        throw codedRunError('unknown_run', `run ${runId} not found`);
-      }
-      const record = rowToRecord(current);
-      assertTransitionAllowed(record, expectedEpoch, patch);
-      await append(executor, runId, record.threadId, patch.events ?? [], {
-        park: patch.to === 'needs_input',
-      });
-      const waitFireAt = mergeNullableValue(record.waitFireAt ?? null, patch.waitFireAt);
-      const wakeKey = mergeNullableValue(record.wakeKey ?? null, patch.wakeKey);
-      const row = await executor
-        .updateTable('runs')
-        .set({
-          status: patch.to,
-          interrupt_id:
-            patch.interruptId === null ? null : (patch.interruptId ?? record.interruptId ?? null),
-          wait_fire_at: waitFireAt,
-          wake_key: wakeKey,
-          attempt: patch.advanceAttempt ? record.attempt + 1 : record.attempt,
-          lease_instance_id: null,
-          lease_expires_at: null,
-          lease_epoch: record.leaseEpoch + 1,
-          updated_at: new Date().toISOString(),
-        })
-        .where('org_id', '=', this.deps.orgId)
-        .where('run_id', '=', runId)
-        .where('lease_epoch', '=', expectedEpoch)
-        .returning(RUN_RECORD_COLUMNS)
-        .executeTakeFirst();
-      if (row === undefined) {
-        throw codedRunError('lease_stale', `run ${runId} epoch ${expectedEpoch} is stale`);
-      }
-      const updated = rowToRecord(row);
-      this.deps.transactions.afterCommit(this.deps.orgId, () =>
-        this.emitAppended(updated.threadId, runId, captured),
-      );
-      return updated;
-    });
+    return this.deps.transactions.runInTransaction(
+      this.deps.orgId,
+      async () => {
+        const executor = requireRunTransactionExecutor(this.deps.orgId);
+        const current = await selectRunRecord(executor, this.deps.orgId, runId);
+        if (current === undefined) {
+          throw codedRunError('unknown_run', `run ${runId} not found`);
+        }
+        const record = rowToRecord(current);
+        assertTransitionAllowed(record, expectedEpoch, patch);
+        await append(executor, runId, record.threadId, patch.events ?? [], {
+          park: patch.to === 'needs_input',
+        });
+        const waitFireAt = mergeNullableValue(record.waitFireAt ?? null, patch.waitFireAt);
+        const wakeKey = mergeNullableValue(record.wakeKey ?? null, patch.wakeKey);
+        const row = await executor
+          .updateTable('runs')
+          .set({
+            status: patch.to,
+            interrupt_id:
+              patch.interruptId === null ? null : (patch.interruptId ?? record.interruptId ?? null),
+            wait_fire_at: waitFireAt,
+            wake_key: wakeKey,
+            attempt: patch.advanceAttempt ? record.attempt + 1 : record.attempt,
+            lease_instance_id: null,
+            lease_expires_at: null,
+            lease_epoch: record.leaseEpoch + 1,
+            updated_at: new Date().toISOString(),
+          })
+          .where('org_id', '=', this.deps.orgId)
+          .where('run_id', '=', runId)
+          .where('lease_epoch', '=', expectedEpoch)
+          .returning(RUN_RECORD_COLUMNS)
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw codedRunError('lease_stale', `run ${runId} epoch ${expectedEpoch} is stale`);
+        }
+        const updated = rowToRecord(row);
+        this.deps.transactions.afterCommit(this.deps.orgId, () =>
+          this.emitAppended(updated.threadId, runId, captured),
+        );
+        return updated;
+      },
+      `transition run ${runId} to ${patch.to}`,
+    );
   }
 
   async renewLease(runId: string, instanceId: string, ttlMs: number): Promise<boolean> {
@@ -329,22 +340,4 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
       .execute();
     return rows.map(rowToRecord);
   }
-}
-
-function mergeNullableValue<T>(current: T | null, patchValue: T | null | undefined): T | null {
-  if (patchValue === null) {
-    return null;
-  }
-  if (patchValue === undefined) {
-    return current;
-  }
-  return patchValue;
-}
-
-function hasClientEventId(event: PendingSessionEvent): boolean {
-  return clientEventIdOf(event) !== undefined;
-}
-
-function retryableCreateError(error: unknown): boolean {
-  return isThreadBusyError(error) || isUniqueViolation(error);
 }

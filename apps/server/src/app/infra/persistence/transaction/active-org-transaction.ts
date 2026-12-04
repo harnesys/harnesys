@@ -12,6 +12,7 @@ import type { OrgDB } from '../schema/org-db.ts';
 
 export interface ActiveOrgTransaction {
   readonly orgId: string;
+  readonly label?: string;
   readonly sqlite?: Database;
   readonly trx: Transaction<OrgDB>;
 }
@@ -41,8 +42,9 @@ function requireActive(scope: TransactionScope, orgId: string): ActiveOrgTransac
 export function activeOrgTransaction(orgId: string): ActiveOrgTransaction | undefined {
   const scope = currentTransactionScope();
   if (scope === undefined) {
-    if (scopeIdByOrg.has(orgId)) {
-      throw new ConcurrentOrgTransactionException(orgId);
+    const holderScopeId = scopeIdByOrg.get(orgId);
+    if (holderScopeId !== undefined) {
+      throw new ConcurrentOrgTransactionException(orgId, activeByScope.get(holderScopeId)?.label);
     }
     return undefined;
   }
@@ -81,7 +83,12 @@ export function registerActiveTransaction(
   sqlite: Database | undefined,
   trx: Transaction<OrgDB>,
 ): void {
-  activeByScope.set(scope.scopeId, { orgId: scope.orgId, sqlite, trx });
+  activeByScope.set(scope.scopeId, {
+    orgId: scope.orgId,
+    ...(scope.label === undefined ? {} : { label: scope.label }),
+    sqlite,
+    trx,
+  });
   if (dialect === 'sqlite') {
     scopeIdByOrg.set(scope.orgId, scope.scopeId);
   }

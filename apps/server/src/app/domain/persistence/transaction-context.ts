@@ -8,13 +8,18 @@ import {
 export interface TransactionScope {
   readonly orgId: string;
   readonly scopeId: string;
+  readonly label?: string;
 }
 
 const storage = new AsyncLocalStorage<TransactionScope>();
 let boundPort: OrgTransactionPort | undefined;
 
-export function createTransactionScope(orgId: string): TransactionScope {
-  return { orgId, scopeId: crypto.randomUUID() };
+export function createTransactionScope(orgId: string, label?: string): TransactionScope {
+  return {
+    orgId,
+    scopeId: crypto.randomUUID(),
+    ...(label === undefined ? {} : { label }),
+  };
 }
 
 export function currentTransactionScope(): TransactionScope | undefined {

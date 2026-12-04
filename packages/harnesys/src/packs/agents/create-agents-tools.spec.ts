@@ -13,7 +13,6 @@ import { createAgentLifecycleTools } from './create-agent-lifecycle-tools.ts';
 import { type CreateAgentsToolsParams, createAgentsTools } from './create-agents-tools.ts';
 
 const ctx = {} as ToolContext;
-
 const INSTRUCTIONS = 'full worker system instructions text';
 const BUDGET = {
   maxSteps: 40,
@@ -285,12 +284,20 @@ describe('agents_create tools', () => {
   });
 });
 describe('agents_create_subagent tools', () => {
-  test('does not auto-add core and infers only the tool packs', async () => {
+  test('does not auto-add core, infers only the tool packs, and passes the model ref', async () => {
     const calls: AgentCatalogCreateInput[] = [];
     const tool = toolOf(createAgentsTools(createDeps(calls)), 'agents_create_subagent');
-    await tool.execute({ ...CREATE_BASE, tools: ['read_file'] }, ctx);
+    await tool.execute(
+      {
+        ...CREATE_BASE,
+        tools: ['read_file'],
+        model: { provider: 'openai', model: 'gpt-5', effort: 'high' },
+      },
+      ctx,
+    );
     expect(calls[0]?.packs).toEqual({ files: true });
     expect(calls[0]?.tools).toEqual(['read_file']);
+    expect(calls[0]?.model).toEqual({ provider: 'openai', model: 'gpt-5', effort: 'high' });
   });
   test('rejects tools that belong to the agents pack', async () => {
     const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create_subagent');
@@ -298,53 +305,5 @@ describe('agents_create_subagent tools', () => {
       error: string;
     };
     expect(out.error).toContain('forbidden for subagents');
-  });
-});
-describe('agents_update tools', () => {
-  const delegateRows: AgentCatalogSummary[] = [
-    {
-      id: 'delegate-1',
-      name: 'Helper',
-      role: 'dev',
-      instructions: 'help',
-      parentId: 'caller-1',
-    },
-  ];
-  test('rejects tools on org-wide hosts', async () => {
-    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
-    const deps = createDeps([], { rows: delegateRows });
-    deps.agents.patch = async (_scope, id, patch) => {
-      calls.push({ id, patch });
-    };
-    const update = toolOf(createAgentLifecycleTools(deps), 'agents_update');
-    const out = (await update.execute({ agentId: 'Helper', tools: ['read_file'] }, ctx)) as {
-      error: string;
-    };
-    expect(out.error).toContain('own delegates');
-    expect(calls).toHaveLength(0);
-  });
-  test('replaces tools for an own delegate when they belong to an enabled pack', async () => {
-    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
-    const deps = createDeps([], { rows: delegateRows, ownDelegatesOnly: true });
-    deps.agents.patch = async (_scope, id, patch) => {
-      calls.push({ id, patch });
-    };
-    const update = toolOf(createAgentLifecycleTools(deps), 'agents_update');
-    expect(await update.execute({ agentId: 'Helper', tools: ['Read'] }, ctx)).toEqual({
-      agentId: 'delegate-1',
-    });
-    expect(calls[0]?.patch.tools).toEqual(['read_file']);
-  });
-  test('rejects tools outside the target existing packs and cannot clear with null', async () => {
-    const deps = createDeps([], { rows: delegateRows, ownDelegatesOnly: true });
-    const update = toolOf(createAgentLifecycleTools(deps), 'agents_update');
-    const outside = (await update.execute({ agentId: 'Helper', tools: ['mcp_search'] }, ctx)) as {
-      error: string;
-    };
-    expect(outside.error).toContain('not provided by the target agent');
-    const clear = (await update.execute({ agentId: 'Helper', tools: null }, ctx)) as {
-      error: string;
-    };
-    expect(clear.error).toContain('tools must be an array');
   });
 });

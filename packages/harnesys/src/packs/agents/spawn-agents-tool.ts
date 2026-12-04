@@ -1,127 +1,19 @@
 import { resolveAgentTarget } from '../../application/agent-target-resolve.ts';
-import {
-  parseSpawnBudget,
-  parseSpawnPermissions,
-  parseSpawnSourceIds,
-  parseSpawnSourceLevels,
-  parseSpawnWorkspace,
-  spawnSourcesDeniedError,
-} from '../../application/graph-spawn.ts';
+import { spawnSourcesDeniedError } from '../../application/graph-spawn.ts';
 import { SPAWN_ITEM_LIMIT } from '../../constants.ts';
 import type { AgentRosterEntry } from '../../ports/create-runtime.ts';
 import { type ToolContext, type ToolDefinition, tool } from '../../ports/tools.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
+import {
+  parsedCalls,
+  spawnCallsCountError,
+  spawnCallsShapeError,
+} from './spawn-call-validation.ts';
 
-const INPUT_SHAPE_ERROR = 'input must be a string or { messages: [{ role, content }] }';
 const PLACED_SPAWN_DENIED =
   'agents_spawn is unavailable in this run: background delegation needs thread-run report wiring and this run is placed on a fleet worker. Do the work inline here, or ask the user to run this agent in a thread to delegate.';
-function messageShapeError(message: unknown, index: number): string | null {
-  if (!message || typeof message !== 'object' || Array.isArray(message)) {
-    return `input.messages[${index}] must be an object`;
-  }
-  const msg = message as { role?: unknown; content?: unknown };
-  if (typeof msg.role !== 'string' || !msg.role) {
-    return `input.messages[${index}].role must be a non-empty string`;
-  }
-  if (typeof msg.content !== 'string' || !msg.content.trim()) {
-    return `input.messages[${index}].content must be a non-empty string`;
-  }
-  return null;
-}
-function messagesShapeError(messages: unknown[]): string | null {
-  for (const [index, message] of messages.entries()) {
-    const error = messageShapeError(message, index);
-    if (error !== null) {
-      return error;
-    }
-  }
-  return null;
-}
-function childInputShapeError(value: unknown): string | null {
-  if (typeof value === 'string') {
-    return value.trim() === '' ? 'input must not be empty' : null;
-  }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return INPUT_SHAPE_ERROR;
-  }
-  const rec = value as {
-    messages?: unknown;
-    text?: unknown;
-  };
-  if (typeof rec.text === 'string') {
-    return rec.text.trim() === '' ? 'input.text must not be empty' : null;
-  }
-  if (!Array.isArray(rec.messages) || rec.messages.length === 0) {
-    return INPUT_SHAPE_ERROR;
-  }
-  return messagesShapeError(rec.messages);
-}
-interface SpawnCallRecord {
-  agentId?: unknown;
-  budget?: unknown;
-  input?: unknown;
-  permissions?: unknown;
-  workspace?: unknown;
-  sourceIds?: unknown;
-  sourceLevels?: unknown;
-}
-function errorOf(run: () => void): string | null {
-  try {
-    run();
-    return null;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-}
-function spawnCallShapeError(calls: unknown[], idx: number): string | null {
-  const item = calls[idx];
-  const rec = item && typeof item === 'object' ? (item as SpawnCallRecord) : null;
-  const agentId = rec?.agentId;
-  if (typeof agentId !== 'string' || !agentId) {
-    return `calls[${idx}].agentId must be a non-empty string`;
-  }
-  const inputError = childInputShapeError(rec?.input);
-  if (inputError !== null) {
-    return `calls[${idx}].${inputError}`;
-  }
-  const budgetError = spawnBudgetError(rec?.budget, idx);
-  if (budgetError !== null) {
-    return budgetError;
-  }
-  const parsedPermissions = parseSpawnPermissions(rec?.permissions);
-  if (parsedPermissions.error !== undefined) {
-    return `calls[${idx}].${parsedPermissions.error}`;
-  }
-  const workspaceError = errorOf(() => parseSpawnWorkspace(rec?.workspace, `calls[${idx}]`));
-  if (workspaceError !== null) {
-    return workspaceError;
-  }
-  return errorOf(() => {
-    const sourceIds = parseSpawnSourceIds(rec?.sourceIds, `calls[${idx}]`);
-    parseSpawnSourceLevels(rec?.sourceLevels, sourceIds, `calls[${idx}]`);
-  });
-}
-function spawnBudgetError(raw: unknown, idx: number): string | null {
-  const parsed = parseSpawnBudget(raw);
-  if (parsed.error !== undefined) {
-    return `calls[${idx}].${parsed.error}`;
-  }
-  if (parsed.budget !== undefined) {
-    return null;
-  }
-  return `calls[${idx}].budget is required (maxSteps/maxTokens/deadlineMs, at least one): children never inherit and never divide the parent's budget, so every child run must be capped explicitly — an uncapped child could outlive the delegation`;
-}
-function spawnCallsShapeError(calls: unknown[]): string | null {
-  for (let idx = 0; idx < calls.length; idx += 1) {
-    const error = spawnCallShapeError(calls, idx);
-    if (error !== null) {
-      return error;
-    }
-  }
-  return null;
-}
 function spawnCallsSourceError(
   calls: unknown[],
   sharedSourceIds: readonly string[],
@@ -157,15 +49,6 @@ function spawnCallsTargetError(calls: unknown[], roster: AgentRosterEntry[]): st
   }
   return null;
 }
-function spawnCallsCountError(count: number): string | null {
-  if (count === 0) {
-    return 'no spawn calls provided';
-  }
-  if (count > SPAWN_ITEM_LIMIT) {
-    return `calls exceed limit ${SPAWN_ITEM_LIMIT}`;
-  }
-  return null;
-}
 async function validatedSpawnCalls(
   deps: CreateAgentsToolsParams,
   execCtx: ToolContext,
@@ -177,31 +60,33 @@ async function validatedSpawnCalls(
   const rec = (raw ?? {}) as {
     calls?: unknown;
   };
-  if (!Array.isArray(rec.calls)) {
-    return { error: 'calls must be an array' };
+  const parsed = parsedCalls(rec.calls);
+  if ('error' in parsed) {
+    return parsed;
   }
-  const countError = spawnCallsCountError(rec.calls.length);
+  const { calls } = parsed;
+  const countError = spawnCallsCountError(calls.length);
   if (countError !== null) {
     return { error: countError };
   }
-  const shapeError = spawnCallsShapeError(rec.calls);
+  const shapeError = spawnCallsShapeError(calls);
   if (shapeError) {
     return { error: shapeError };
   }
   const scope = scopeFor(deps, execCtx);
-  const sourceError = spawnCallsSourceError(rec.calls, scope.sourceIds);
+  const sourceError = spawnCallsSourceError(calls, scope.sourceIds);
   if (sourceError !== null) {
     return { error: sourceError };
   }
   const rows = await deps.agents.list(scope);
   const targetError = spawnCallsTargetError(
-    rec.calls,
+    calls,
     rows.map((row) => ({ id: row.id, name: row.name })),
   );
   if (targetError) {
     return { error: targetError };
   }
-  return { calls: rec.calls };
+  return { calls };
 }
 export const SPAWN_TOOL_DESCRIPTION =
   'Queue one-shot subcontracts: the graph then runs control:spawn. calls is [{ agentId, input, budget, permissions?, workspace?, sourceIds?, sourceLevels? }] — budget {maxSteps?, maxTokens?, deadlineMs?} is required per call: the child gets exactly these caps, nothing is inherited from you and nothing is split between siblings. input is required: { messages: [{ role: "user", content: "<task>" }] } or a plain string (one user message). Children always run fire-and-forget in the background: this call returns once they are started, and each child\'s settle report enters this thread as a steering message — it joins your next model step while you keep working, or wakes a new run of yours after you finish. Never call wait or sleep for a child: wait cannot observe a subagent and a parked run holds the report until the timer or signal resolves. End your turn or continue independent work instead of polling. Use agents_status only for a current snapshot (the board is cheap) and drill into one child by its spawnId: agents_status with spawnId and output: true is the only full-output collection path. By default a delegate inherits your effective shared sources with your access levels; sourceIds may only narrow that set to a subset of yours and sourceLevels may only lower a level (read|edit) — an id outside your sources fails with spawn_sources_denied and a higher level with spawn_source_level_denied. A child record can clip its own inherited grants, never add to them. workspace changes the child\'s run root (not just its cwd): omit or inherit for your primary directory, thread for this thread\'s directory, source/worktree (+ optional subpath) for a resolved repository root, or folder for an absolute existing directory. The target must resolve to a real directory, sit inside a path you can read, and never grant more than you have; a folder target must also be outside protected roots; the parent\'s primary is not an implicit allow root when an override is used. Container-isolated parents only accept overrides inside their mounted primary/thread directory. The child can offer only what its own agent row grants: its packs map is the exact allowlist plus core service tools (load_tools/load_skill/Skill when its core pack is on; from a placed or fleet run load_tools is always there and load_skill/Skill only with core) and, through its own mcpServers, parent-side MCP tools — your extra pack tools are never inherited, and host run-context tools (e.g. threads_history) attach only to spawns from a main-thread run. Children never ask: `ask`-gated calls, approvals and `ask_user` are denied in child context, a child that hits an ask gate settles as failed with error.code delegated_ask naming the tool and operation, with blocked listing the call — pre-approve a delegate by passing permissions per call, e.g. {"fs.write":"allow"} (a grant may lift your own ask gate but never a gate you hold as deny; otherwise provide everything upfront). A file-path ask is not a permission gate: the path must be inside the allowed roots of the child; children inherit your shared sources by default, so narrow with sourceIds/sourceLevels, change the run root with workspace, share the source/folder with the child, or add a file access rule — fs.read alone does not grant it. On budget exhaustion a sandboxed child gets a final toolless closing step (that step is reserved from the budget, and steps count graph nodes — maxSteps below 3 leaves the child no tool turn): its result carries the closing report in output, budget { kind, limit, used, closingStep: true } (used may exceed limit by that closing report step) and error.code budget_exceeded; if the child died before composing a report, output is null and closingStep is false — read budget and output together instead of treating the child as broken. agentId accepts an exact id, a unique id prefix (8+ chars), or a name — unknown/ambiguous targets fail here with the agent list. Prefer agents_list (reuse) before agents_create. This is not the tool name control:spawn. Delegation is unavailable in placed/fleet runs: the spawn tool errors there.';
@@ -214,8 +99,8 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
       type: 'object',
       properties: {
         calls: {
-          type: 'array',
-          description: `Child runs to start fire-and-forget in the background; each settle report enters this thread as a steering message and wakes a new run — never wait or poll for it. Max ${SPAWN_ITEM_LIMIT} calls per spawn.`,
+          type: ['array', 'string'],
+          description: `Child runs to start fire-and-forget in the background; each settle report enters this thread as a steering message and wakes a new run — never wait or poll for it. Max ${SPAWN_ITEM_LIMIT} calls per spawn. Pass an array, or a JSON-encoded array string if the transport stringified it.`,
           maxItems: SPAWN_ITEM_LIMIT,
           items: {
             type: 'object',

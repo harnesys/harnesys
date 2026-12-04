@@ -15,6 +15,7 @@ import {
   subagentPacksFailure,
 } from './agent-create-input.ts';
 import { permissionsAskGate } from './agent-permissions.ts';
+import { AGENT_MODEL_INPUT } from './agents-model-input.ts';
 import { BUDGET_TUNING_TEXT, budgetJsonSchema } from './budget-json-schema.ts';
 import { HOOKS_CREATE_INPUT, HOOKS_SUBAGENT_CREATE_INPUT } from './hooks-json-schema.ts';
 import { createPacksToolsTool } from './packs-tools-tool.ts';
@@ -161,7 +162,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
         'Passing packs explicitly uses exactly that map: every requested tool must belong to an enabled pack, and disabledTools wins. ' +
         'Trim with packs: { files: { disabledTools: ["write_file", "edit_file"] } } for a read-only reviewer. tools: [] means no pack or host tools (core service tools stay exempt). ' +
         'packsConfig echoes the normalized assignment per pack — an enabled pack without settings is {}; settings and trims appear as { spec?, disabledTools?, exposure? }. unverifiedTools lists requested host/MCP/core tools that no pack provides. ' +
-        'Before creating, load_skill("agent-creator") for graphs, packs, budget, and HITL. Omit graph to let the host build a default ReAct graph; when budget is omitted the host stores { maxSteps: 50, policy: "ask" }. budget.policy is ask|error; budget also accepts the tuning fields warnAtSteps, closeOnExhaustion, extendDefaultPct and rejects anything else. ' +
+        'Before creating, load_skill("agent-creator") for graphs, packs, budget, and HITL. Omit graph to let the host build a default ReAct graph; when budget is omitted the host stores { maxSteps: 50, policy: "ask" }. Pass model {provider, model, effort?} to seed missing graph nodes; omit it to use the project default model. budget.policy is ask|error; budget also accepts the tuning fields warnAtSteps, closeOnExhaustion, extendDefaultPct and rejects anything else. ' +
         'skills/mcpServers/enabledPlugins: sources, not tool names; omitted or [] means none. Passing permissions requires user approval. Call agents_list first to reuse an existing agent when possible.',
       input: {
         type: 'object',
@@ -209,11 +210,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
             type: 'string',
             description: `Optional avatar color, one of: ${ENTITY_COLOR_NAMES.join(', ')} (same palette as the user interface swatches).`,
           },
-          model: {
-            type: 'object',
-            description:
-              'Optional model ref (provider, model, effort, generation). Seeds missing llm/route nodes; omitted uses the project default; explicit node models win.',
-          },
+          model: AGENT_MODEL_INPUT,
           permissions: {
             type: 'object',
             description:
@@ -254,6 +251,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
         'tools is REQUIRED and takes exact tool names, not pack names: call packs_tools first, pass the tools the task actually needs, and prefer 2-5 — unused tools cost tokens every step and invite wrong calls. ' +
         'When packs is omitted the host infers packs from tools (a tool may map to one pack; ambiguity and unknown names fail with nearest matches); core is not auto-added for a delegate. ' +
         'Passing packs explicitly uses exactly that map: every requested tool must belong to an enabled pack, and disabledTools wins. tools: [] means no pack or host tools (core service tools stay exempt). ' +
+        'Pass model {provider, model, effort?} to seed missing graph nodes; omit it to use the project default model. ' +
         'Trim with packs: { files: { disabledTools: ["delete_file"] } } — disabledTools wins over a requested tool. ' +
         'The "agents" pack and its tools are forbidden for delegates. Spawn them with agents_spawn: ' +
         'a spawned delegate runs in the background and its settle report enters this thread as a steering ' +
@@ -295,6 +293,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
             type: 'object',
             description: 'Optional custom graph; omit for host default ReAct',
           },
+          model: AGENT_MODEL_INPUT,
           color: {
             type: 'string',
             description: `Optional avatar color, one of: ${ENTITY_COLOR_NAMES.join(', ')} (same palette as the user interface swatches).`,
