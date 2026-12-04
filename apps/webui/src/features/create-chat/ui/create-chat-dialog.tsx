@@ -50,12 +50,12 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
   }
 
   async function createNewAgentChat(): Promise<void> {
-    if (direct?.kind !== 'agent' || !orgId) {
+    if (direct?.kind !== 'agent' || !direct.agentId || !orgId) {
       return;
     }
     setPending(true);
     try {
-      onResolve?.(await openNewThread(direct.id, orgId));
+      onResolve?.(await openNewThread(direct.agentId, orgId));
     } catch (error) {
       setPending(false);
       toast.add({
@@ -190,7 +190,7 @@ function ActorGroup({
             className={cn(
               'flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-2 text-sm transition-colors',
               selected.includes(actor.id)
-                ? 'bg-primary text-primary-foreground'
+                ? 'bg-live/15 text-foreground ring-1 ring-live/40'
                 : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
             )}
           >
