@@ -1,6 +1,7 @@
 import { useSessionStore } from '@/entities/session';
 import { syncRunStateFromThread } from '@/features/send-message/model/sync-run-state';
 import { getThreadHistory } from '@/shared/api';
+import { THREAD_RENDER_RUNS } from '@/shared/config/constants';
 import { trace } from '@/shared/lib/trace';
 
 const inflight = new Set<string>();
@@ -22,7 +23,10 @@ async function fetchBefore(
   expectVersion: number,
 ): Promise<boolean> {
   const requestedAt = performance.now();
-  const page = await getThreadHistory(threadId, { beforeThreadSeq });
+  const page = await getThreadHistory(threadId, {
+    beforeThreadSeq,
+    limitRuns: THREAD_RENDER_RUNS,
+  });
   const fetchedAt = performance.now();
   syncRunStateFromThread(page.summary.id, page.summary.activeRun ?? null);
   const applied = useSessionStore.getState().applyHistoryPage(threadId, page, { expectVersion });

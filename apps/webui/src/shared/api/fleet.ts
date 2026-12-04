@@ -238,7 +238,7 @@ export function executionProfilesQuery(orgId: string) {
       }
       return listExecutionProfiles(orgId);
     },
-    staleTime: 5000,
+    staleTime: 5 * 60_000,
     enabled: Boolean(orgId),
   });
 }

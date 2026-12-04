@@ -23,6 +23,7 @@ export const ACCENT_STORAGE_KEY = 'ui-accent';
 export const MOBILE_BREAKPOINT = 768;
 export const ACTIVITY_COLLAPSE_MIN = 2;
 export const MAX_MOUNTED_THREADS = 8;
+export const THREAD_RENDER_RUNS = 12;
 export const LIVE_TAIL_MAX_EVENTS = 200;
 export const LIVE_TAIL_ANCHORS = 4;
 export const FILE_PANE_DEFAULT_RATIO = 0.5;

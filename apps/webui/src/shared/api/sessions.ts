@@ -42,7 +42,7 @@ export function currentUserQuery() {
   return queryOptions({
     queryKey: currentUserQueryKey(),
     queryFn: () => apiJson<CurrentUserView>('/api/session/me'),
-    staleTime: 5 * 60_000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

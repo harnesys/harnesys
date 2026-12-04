@@ -14,9 +14,11 @@ export function planProgress(plan: ThreadPlanRecord): {
 }
 interface PlanStore {
   byThread: Record<string, ThreadPlanRecord>;
+  loaded: Record<string, boolean>;
   byThreadId: (threadId: string | null | undefined) => ThreadPlanRecord | null;
   bannerHidden: Record<string, boolean>;
   upsert: (plan: ThreadPlanRecord) => void;
+  markLoaded: (threadId: string) => void;
   removeForThread: (threadId: string) => void;
   setBannerHidden: (threadId: string, hidden: boolean) => void;
 }
@@ -40,10 +42,19 @@ function persistBannerHidden(hidden: Record<string, boolean>): void {
 }
 export const usePlanStore = create<PlanStore>((set, get) => ({
   byThread: {},
+  loaded: {},
   byThreadId: (threadId) => (threadId ? (get().byThread[threadId] ?? null) : null),
   bannerHidden: readBannerHidden(),
   upsert: (plan) => {
-    set((state) => ({ byThread: { ...state.byThread, [plan.threadId]: plan } }));
+    set((state) => ({
+      byThread: { ...state.byThread, [plan.threadId]: plan },
+      loaded: { ...state.loaded, [plan.threadId]: true },
+    }));
+  },
+  markLoaded: (threadId) => {
+    set((state) =>
+      state.loaded[threadId] ? state : { loaded: { ...state.loaded, [threadId]: true } },
+    );
   },
   removeForThread: (threadId) => {
     set((state) => {

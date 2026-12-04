@@ -9,10 +9,13 @@ export function useThreadQueue(threadId: string | null) {
   );
   const wasStreaming = useRef(streaming);
   useEffect(() => {
-    if (threadId) {
+    if (!threadId) {
+      return;
+    }
+    if (streaming || !useThreadQueueStore.getState().loaded[threadId]) {
       void useThreadQueueStore.getState().refresh(threadId);
     }
-  }, [threadId]);
+  }, [threadId, streaming]);
   useEffect(() => {
     const finished = wasStreaming.current && !streaming;
     wasStreaming.current = streaming;

@@ -4,6 +4,7 @@ import { listThreadQueue, queueThreadMessage, type ThreadQueueItem } from '@/sha
 
 interface ThreadQueueState {
   items: Record<string, ThreadQueueItem[]>;
+  loaded: Record<string, boolean>;
   apply: (threadId: string, items: ThreadQueueItem[]) => void;
   refresh: (threadId: string) => Promise<void>;
   add: (
@@ -16,18 +17,28 @@ interface ThreadQueueState {
 
 export const useThreadQueueStore = create<ThreadQueueState>((set) => ({
   items: {},
+  loaded: {},
   apply(threadId, items) {
-    set((state) => ({ items: { ...state.items, [threadId]: items } }));
+    set((state) => ({
+      items: { ...state.items, [threadId]: items },
+      loaded: { ...state.loaded, [threadId]: true },
+    }));
   },
   async refresh(threadId) {
     try {
       const items = await listThreadQueue(threadId);
-      set((state) => ({ items: { ...state.items, [threadId]: items } }));
+      set((state) => ({
+        items: { ...state.items, [threadId]: items },
+        loaded: { ...state.loaded, [threadId]: true },
+      }));
     } catch {}
   },
   async add(threadId, body) {
     const items = await queueThreadMessage(threadId, body);
-    set((state) => ({ items: { ...state.items, [threadId]: items } }));
+    set((state) => ({
+      items: { ...state.items, [threadId]: items },
+      loaded: { ...state.loaded, [threadId]: true },
+    }));
     return items;
   },
   discardDelivered(threadId, clientEventId) {
@@ -47,7 +58,8 @@ export const useThreadQueueStore = create<ThreadQueueState>((set) => ({
   clear(threadId) {
     set((state) => {
       const { [threadId]: _gone, ...rest } = state.items;
-      return { items: rest };
+      const { [threadId]: _loaded, ...loaded } = state.loaded;
+      return { items: rest, loaded };
     });
   },
 }));

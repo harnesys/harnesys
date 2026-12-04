@@ -114,7 +114,7 @@ export function membersQuery(orgId: string) {
     queryKey: membersQueryKey(orgId),
     queryFn: () => listMembers(orgId),
     enabled: Boolean(orgId),
-    staleTime: 5000,
+    staleTime: 5 * 60_000,
   });
 }
 

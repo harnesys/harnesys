@@ -60,6 +60,6 @@ export function myActorQuery(orgId: string) {
     queryKey: myActorQueryKey(orgId),
     queryFn: () => fetchMyActor(orgId),
     enabled: Boolean(orgId),
-    staleTime: 5000,
+    staleTime: 5 * 60_000,
   });
 }

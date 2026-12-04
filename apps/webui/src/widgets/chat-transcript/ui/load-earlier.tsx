@@ -2,11 +2,12 @@ import { ArrowUpIcon } from 'lucide-react';
 import { type MouseEvent, useEffect, useState } from 'react';
 import { type FeedRun, useSessionStore } from '@/entities/session';
 import { loadEarlier } from '@/features/desk';
+import { THREAD_RENDER_RUNS } from '@/shared/config/constants';
 import { Button } from '@/shared/ui/button';
 import { MessageScrollerItem } from '@/shared/ui/message-scroller';
 import { usePrependRestore } from '../model/use-prepend-restore';
 
-export const TAIL_RUNS = 12;
+export const TAIL_RUNS = THREAD_RENDER_RUNS;
 
 export interface RenderWindow {
   size: number;

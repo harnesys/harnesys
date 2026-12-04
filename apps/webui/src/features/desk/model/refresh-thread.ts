@@ -2,6 +2,7 @@ import { useSessionStore } from '@/entities/session';
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { syncRunStateFromThread } from '@/features/send-message/model/sync-run-state';
 import { getThreadHistory, getThreadSummary, syncThreadEvents } from '@/shared/api';
+import { THREAD_RENDER_RUNS } from '@/shared/config/constants';
 import { trace } from '@/shared/lib/trace';
 
 const inflight = new Map<string, Promise<boolean>>();
@@ -34,7 +35,7 @@ async function loadHistoryPage(threadId: string, aroundThreadSeq?: number): Prom
   const requestedAt = performance.now();
   const page = await getThreadHistory(
     threadId,
-    aroundThreadSeq === undefined ? undefined : { aroundThreadSeq },
+    aroundThreadSeq === undefined ? { limitRuns: THREAD_RENDER_RUNS } : { aroundThreadSeq },
   );
   const fetchedAt = performance.now();
   if (aroundThreadSeq !== undefined) {

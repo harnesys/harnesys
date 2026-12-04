@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 interface BlobUrlState {
@@ -5,50 +6,52 @@ interface BlobUrlState {
   error: string | null;
 }
 
+const BLOB_GC_MS = 5 * 60_000;
+
 export function useAuthedBlobUrl(
   load: ((signal: AbortSignal) => Promise<Blob>) | null,
   reloadKey: string | number = '',
 ): BlobUrlState {
-  const [state, setState] = useState<BlobUrlState>({ url: null, error: null });
   const loadRef = useRef(load);
   useEffect(() => {
     loadRef.current = load;
   });
-
+  const query = useQuery({
+    queryKey: ['authed-blob', reloadKey],
+    queryFn: ({ signal }) => {
+      const loader = loadRef.current;
+      if (!loader) {
+        throw new Error('no attachment loader');
+      }
+      return loader(signal);
+    },
+    enabled: load !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: BLOB_GC_MS,
+    retry: false,
+  });
+  const blob = query.data;
+  const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    const loader = loadRef.current;
-    if (!loader) {
-      setState({ url: null, error: null });
+    if (!blob) {
+      setUrl(null);
       return;
     }
-    const controller = new AbortController();
-    let disposed = false;
-    let objectUrl: string | null = null;
-    setState({ url: null, error: null });
-    void loader(controller.signal)
-      .then((blob) => {
-        if (disposed) {
-          return;
-        }
-        objectUrl = URL.createObjectURL(blob);
-        setState({ url: objectUrl, error: null });
-      })
-      .catch((err: unknown) => {
-        if (disposed || controller.signal.aborted) {
-          return;
-        }
-        setState({
-          url: null,
-          error: err instanceof Error ? err.message : 'failed to load attachment',
-        });
-      });
+    const objectUrl = URL.createObjectURL(blob);
+    setUrl(objectUrl);
     return () => {
-      disposed = true;
-      controller.abort();
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
+      URL.revokeObjectURL(objectUrl);
     };
-  }, [reloadKey]);
-  return state;
+  }, [blob]);
+  return {
+    url,
+    error: errorOf(query.error),
+  };
+}
+
+function errorOf(error: unknown): string | null {
+  if (!error) {
+    return null;
+  }
+  return error instanceof Error ? error.message : 'load failed';
 }

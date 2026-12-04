@@ -8,6 +8,7 @@ export function loadThreadPlan(threadId: string): Promise<void> {
         usePlanStore.getState().upsert(plan);
       } else {
         usePlanStore.getState().removeForThread(threadId);
+        usePlanStore.getState().markLoaded(threadId);
       }
     })
     .catch(() => {});

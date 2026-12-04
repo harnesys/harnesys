@@ -122,5 +122,6 @@ export function providersQuery(orgId: string) {
     queryKey: providersQueryKeyFor(orgId),
     queryFn: () => listProviders(orgId),
     enabled: Boolean(orgId),
+    staleTime: 5 * 60_000,
   });
 }

@@ -6,7 +6,7 @@ import { usePlanStore } from './plan.store';
 export function useThreadPlan(threadId: string | null | undefined): ThreadPlanRecord | null {
   const plan = usePlanStore((state) => (threadId ? (state.byThread[threadId] ?? null) : null));
   useEffect(() => {
-    if (threadId) {
+    if (threadId && !usePlanStore.getState().loaded[threadId]) {
       void loadThreadPlan(threadId);
     }
   }, [threadId]);

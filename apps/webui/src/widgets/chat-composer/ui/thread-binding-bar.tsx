@@ -18,7 +18,7 @@ import {
 } from '@/entities/thread/model/thread-binding';
 import { executionProfilesQuery, updateThreadBinding } from '@/shared/api';
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
-import { listSources, sourceHasGitVcs } from '@/shared/api/sources';
+import { listSourcesQuery, sourceHasGitVcs } from '@/shared/api/sources';
 import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
@@ -67,11 +67,7 @@ export function ThreadBindingBar({
     ...executionProfilesQuery(orgId ?? ''),
     enabled: Boolean(orgId),
   });
-  const sourcesQuery = useQuery({
-    queryKey: ['sources', orgId] as const,
-    queryFn: () => listSources(orgId ?? ''),
-    enabled: Boolean(orgId),
-  });
+  const sourcesQuery = useQuery(listSourcesQuery(orgId ?? ''));
   const sources = sourcesQuery.data?.sources ?? [];
   const locations = useQueries({
     queries: sources.map((source) => ({

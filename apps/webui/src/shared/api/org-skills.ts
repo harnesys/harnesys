@@ -59,6 +59,7 @@ export function orgSkillsQuery(orgId: string) {
     queryKey: orgSkillsQueryKey(orgId),
     queryFn: () => listOrgSkills(orgId),
     enabled: Boolean(orgId),
+    staleTime: 60_000,
   });
 }
 
@@ -73,6 +74,7 @@ export function effectiveSkillsQuery(orgId: string, agentId: string) {
     queryKey: effectiveSkillsQueryKey(orgId, agentId),
     queryFn: () => effectiveSkills(orgId, agentId),
     enabled: Boolean(orgId) && Boolean(agentId),
+    staleTime: 60_000,
   });
 }
 

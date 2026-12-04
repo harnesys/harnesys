@@ -110,6 +110,7 @@ export function listSourcesQuery(orgId: string) {
     queryKey: sourcesListQueryKey(orgId),
     queryFn: () => listSources(orgId),
     enabled: Boolean(orgId),
+    staleTime: 5 * 60_000,
   });
 }
 
