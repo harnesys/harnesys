@@ -17,9 +17,9 @@ export function ModelSection({ agent }: { agent: Agent }) {
   return (
     <Section label="Model">
       {model ? (
-        <div className="flex flex-col gap-2">
-          <div className="min-w-0">
-            <p className="truncate font-medium text-[13px] leading-tight">{model.name}</p>
+        <div className="flex flex-col gap-2.5">
+          <div className="min-w-0 px-1.5">
+            <p className="truncate font-medium text-[12px] leading-tight">{model.name}</p>
             <p className="truncate text-[11px] text-muted-foreground leading-tight">
               {model.providerName}
               {model.kind ? ` · ${model.kind}` : ''}
@@ -50,14 +50,14 @@ export function ModelSection({ agent }: { agent: Agent }) {
           </div>
 
           {model.supported_parameters && model.supported_parameters.length > 0 ? (
-            <p className="line-clamp-2 text-[10px] text-muted-foreground/80 leading-relaxed">
-              {model.supported_parameters.join(' · ')}
+            <p className="line-clamp-2 px-1.5 font-mono text-[10px] text-muted-foreground/70 leading-relaxed">
+              {model.supported_parameters.join(', ')}
             </p>
           ) : null}
         </div>
       ) : (
-        <div className="flex flex-col gap-0.5">
-          <p className="truncate font-mono text-[12px] text-muted-foreground">
+        <div className="flex flex-col gap-0.5 px-1.5">
+          <p className="truncate font-mono text-[11px] text-muted-foreground">
             {modelLabel || agent.modelId || 'No model assigned'}
           </p>
           <p className="text-[11px] text-muted-foreground leading-snug">

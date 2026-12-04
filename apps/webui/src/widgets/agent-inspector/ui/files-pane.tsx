@@ -8,8 +8,9 @@ import type { FileRef } from '@/features/open-file';
 import { getThreadArtifacts, listThreadAttachments } from '@/shared/api';
 import { type ContentEntry, type ContentTreeResponse, listContentTree } from '@/shared/api/content';
 import { FileCard, fileCardStat } from './file-card';
-import { EntryIcon, PaneHint, SectionLabel } from './pane-parts';
+import { EntryIcon, PaneHint } from './pane-parts';
 import { RowLeading } from './row-leading';
+import { Section } from './section';
 import { ThreadTreeSection } from './thread-file-tree';
 
 export function FilesPane() {
@@ -27,7 +28,7 @@ export function FilesPane() {
     return <PaneHint text="Select a thread to see its files and workspace." />;
   }
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col">
       <ThreadTreeSection
         orgId={thread.orgId}
         threadId={thread.id}
@@ -39,7 +40,7 @@ export function FilesPane() {
       <ThreadTreeSection
         orgId={thread.orgId}
         threadId={thread.id}
-        label="Tool Outputs"
+        label="Tool outputs"
         subPath="tool-outputs"
         emptyText="No tool outputs spilled yet."
       />
@@ -94,12 +95,11 @@ function ThreadAttachmentsSection({ threadId }: { threadId: string }) {
   });
   const files = mergeThreadFiles(uploadsQuery.data, artifactsQuery.data?.items);
   return (
-    <section className="flex flex-col gap-2">
-      <SectionLabel>Attachments</SectionLabel>
+    <Section label="Attachments" hint={files.length > 0 ? String(files.length) : undefined}>
       {files.length === 0 ? (
         <PaneHint text="No attachments in this thread yet." />
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-0.5">
           {files.map((file) => (
             <FileCard
               key={file.attachmentId}
@@ -127,7 +127,7 @@ function ThreadAttachmentsSection({ threadId }: { threadId: string }) {
           ))}
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -152,10 +152,16 @@ function WorkspaceSection({
     enabled: ready,
   });
   return (
-    <section className="flex flex-col gap-2">
-      <SectionLabel>Workspace</SectionLabel>
+    <Section
+      label="Workspace"
+      hint={
+        treeQuery.data && treeQuery.data.entries.length > 0
+          ? String(treeQuery.data.entries.length)
+          : undefined
+      }
+    >
       {workspaceBody(orgId, binding, treeQuery, onOpenFile)}
-    </section>
+    </Section>
   );
 }
 
@@ -176,7 +182,7 @@ function workspaceBody(
     return <PaneHint text="Could not list workspace files." />;
   }
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-0.5">
       {(query.data?.entries ?? []).map((entry) => (
         <WorkspaceEntry
           key={entry.path}

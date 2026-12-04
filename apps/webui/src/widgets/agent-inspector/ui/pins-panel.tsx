@@ -79,9 +79,9 @@ export function PinsPanel({ agent }: { agent: Agent }) {
   let content: ReactNode;
   if (query.isPending) {
     content = (
-      <div className="flex flex-col gap-1">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
+      <div className="flex flex-col gap-1 px-1.5">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
       </div>
     );
   } else if (pins.length === 0) {

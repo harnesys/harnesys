@@ -48,10 +48,10 @@ export function RawRequestsPane() {
     body = <RequestSkeleton />;
   } else if (query.isError) {
     body = (
-      <div className="flex flex-col items-start gap-1.5">
-        <p className="text-[12px] text-destructive leading-snug">Could not load model requests.</p>
+      <div className="flex flex-col items-start gap-1.5 px-1.5">
+        <p className="text-[11px] text-destructive leading-snug">Could not load model requests.</p>
         <Button
-          variant="outline"
+          variant="secondary"
           size="xs"
           disabled={query.isFetching}
           onClick={() => void query.refetch()}
@@ -64,7 +64,7 @@ export function RawRequestsPane() {
     body = <SectionEmpty>No model requests captured for this thread.</SectionEmpty>;
   } else {
     body = (
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-0.5">
         {items.map((item, index) => (
           <RequestCard
             key={item.name}
@@ -135,18 +135,14 @@ function RequestCard({
   });
   const usage = item.meta?.usage;
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={onOpenChange}
-      className="group/request rounded-md border border-border/60"
-    >
-      <div className="flex items-center gap-1 rounded-md transition-colors hover:bg-muted/40">
-        <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1.5 text-left">
-          <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-data-[open]/request:rotate-90" />
+    <Collapsible open={open} onOpenChange={onOpenChange} className="group/request">
+      <div className="flex items-center rounded-md transition-colors hover:bg-muted/50">
+        <CollapsibleTrigger className="flex min-h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-left focus-visible:bg-muted/50 focus-visible:outline-none">
+          <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/50 transition-transform group-data-[open]/request:rotate-90" />
           <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
             {stamp === null ? item.name : formatClockSeconds(stamp, timeZone)}
           </span>
-          <span className="shrink-0 font-mono text-[10px] text-muted-foreground/60 tabular-nums">
+          <span className="max-w-24 shrink-0 truncate font-mono text-[10px] text-muted-foreground/60">
             {item.meta?.model ?? `#${index + 1}`}
           </span>
           {typeof usage?.inputTokens === 'number' || typeof usage?.outputTokens === 'number' ? (
@@ -155,7 +151,7 @@ function RequestCard({
             </span>
           ) : null}
         </CollapsibleTrigger>
-        <div className="hidden shrink-0 items-center gap-0.5 group-data-[open]/request:flex">
+        <div className="hidden shrink-0 items-center gap-0.5 pr-1 group-data-[open]/request:flex">
           <CopyIconButton
             label="Copy JSON"
             disabled={!payload.data}
@@ -175,7 +171,7 @@ function RequestCard({
         </div>
       </div>
       <CollapsibleContent>
-        <div className="border-border/60 border-t px-2 py-2">
+        <div className="flex flex-col pt-1 pb-2 pl-7">
           {payload.data ? (
             <RequestPayload payload={payload.data} />
           ) : (
@@ -193,9 +189,7 @@ function RequestPayload({ payload }: { payload: RawRequestCallPayload }) {
     <div className="flex flex-col gap-3">
       {sections.length > 0 ? (
         <div className="flex flex-col">
-          <span className="font-mono text-[9px] text-muted-foreground/70 uppercase tracking-[0.12em]">
-            Context sections
-          </span>
+          <span className="font-mono text-[10px] text-muted-foreground/60">Context sections</span>
           {sections.map((section) => (
             <div key={section.id} className="flex items-center justify-between gap-2 py-0.5">
               <span className="min-w-0 truncate font-mono text-[10px]" title={section.id}>
@@ -206,7 +200,7 @@ function RequestPayload({ payload }: { payload: RawRequestCallPayload }) {
               </span>
             </div>
           ))}
-          <div className="mt-2 flex items-center justify-between gap-2 border-border/60 border-t pt-1">
+          <div className="mt-1.5 flex items-center justify-between gap-2 pt-1">
             <span className="font-medium font-mono text-[10px]">Total</span>
             <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
               ~{payload.plan?.totalEstTokens ?? 0} tok
@@ -251,10 +245,10 @@ function useExportRequests(threadId: string | null) {
 
 function RequestSkeleton() {
   return (
-    <div className="flex flex-col gap-1.5">
-      <Skeleton className="h-8 w-full" />
-      <Skeleton className="h-8 w-full" />
-      <Skeleton className="h-8 w-full" />
+    <div className="flex flex-col gap-1 px-1.5">
+      <Skeleton className="h-7 w-full" />
+      <Skeleton className="h-7 w-full" />
+      <Skeleton className="h-7 w-full" />
     </div>
   );
 }

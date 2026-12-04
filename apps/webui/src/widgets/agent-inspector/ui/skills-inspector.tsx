@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { orgSkillsQuery } from '@/shared/api/org-skills';
-import { Badge } from '@/shared/ui/badge';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Section, SectionEmpty } from './section';
 
@@ -20,10 +19,9 @@ export function SkillsInspector({ agent }: { agent: Agent }) {
   let content: ReactNode;
   if (query.isPending) {
     content = (
-      <div className="flex flex-wrap gap-1">
-        <Skeleton className="h-5 w-16 rounded-4xl" />
-        <Skeleton className="h-5 w-24 rounded-4xl" />
-        <Skeleton className="h-5 w-20 rounded-4xl" />
+      <div className="flex flex-col gap-1.5 px-1.5">
+        <Skeleton className="h-3 w-3/4" />
+        <Skeleton className="h-3 w-1/2" />
       </div>
     );
   } else if (names.length === 0) {
@@ -36,13 +34,9 @@ export function SkillsInspector({ agent }: { agent: Agent }) {
     );
   } else {
     content = (
-      <div className="flex flex-wrap gap-1">
-        {names.map((name) => (
-          <Badge key={name} variant="secondary" className="h-5 font-mono font-normal text-[10px]">
-            {name}
-          </Badge>
-        ))}
-      </div>
+      <p className="break-words px-1.5 font-mono text-[10px] text-foreground/70 leading-relaxed">
+        {names.join(', ')}
+      </p>
     );
   }
   return (

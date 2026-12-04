@@ -21,15 +21,17 @@ export function FileCard({
       type="button"
       data-testid={testId}
       onClick={onClick}
-      className="flex w-full min-w-0 items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-muted/60"
-      style={{ marginLeft: depth * 12 }}
+      className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md py-1 pr-1.5 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      style={{ paddingLeft: 6 + depth * 12 }}
       title={name}
     >
-      <span className="flex size-8 shrink-0 items-center justify-center gap-0.5">{leading}</span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0">
-        <span className="truncate font-medium text-foreground text-sm">{name}</span>
-        {stat ? <span className="truncate text-muted-foreground text-xs">{stat}</span> : null}
-      </span>
+      <span className="flex size-5 shrink-0 items-center justify-center">{leading}</span>
+      <span className="min-w-0 flex-1 truncate font-medium text-[12px] leading-tight">{name}</span>
+      {stat ? (
+        <span className="max-w-[45%] shrink-0 truncate font-mono text-[10px] text-muted-foreground/60">
+          {stat}
+        </span>
+      ) : null}
     </button>
   );
 }

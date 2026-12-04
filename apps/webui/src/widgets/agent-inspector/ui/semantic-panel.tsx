@@ -187,9 +187,9 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
   let content: ReactNode;
   if (query.isPending) {
     content = (
-      <div className="flex flex-col gap-1">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
+      <div className="flex flex-col gap-1 px-1.5">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
       </div>
     );
   } else if (rows.length === 0) {
@@ -266,6 +266,7 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
       <ToggleGroup
         variant="segment"
         size="sm"
+        className="ml-1.5"
         value={[scope]}
         onValueChange={(value) => {
           const next = value[0];
@@ -275,7 +276,7 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
         }}
       >
         {SCOPES.map((item) => (
-          <ToggleGroupItem key={item.value} value={item.value} className="font-normal text-[11px]">
+          <ToggleGroupItem key={item.value} value={item.value} className="text-[11px]">
             {item.label}
           </ToggleGroupItem>
         ))}

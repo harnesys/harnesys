@@ -40,15 +40,9 @@ export function RowLeading({
   const load = image ? resolveLoader() : null;
   const url = useAuthedBlobUrl(load, `${attachmentId ?? path ?? name}:${image}`);
   if (image && url.url) {
-    return (
-      <img
-        src={url.url}
-        alt=""
-        className="size-8 shrink-0 rounded-lg object-cover ring-1 ring-border/40"
-      />
-    );
+    return <img src={url.url} alt="" className="size-5 shrink-0 rounded-md object-cover" />;
   }
-  return <FileTypeIcon name={name} mediaType={mediaType} size="xl" />;
+  return <FileTypeIcon name={name} mediaType={mediaType} size="md" />;
 
   function resolveLoader(): BlobLoader | null {
     if (threadId && attachmentId) {

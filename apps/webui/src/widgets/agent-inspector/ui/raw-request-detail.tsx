@@ -55,9 +55,7 @@ export function RawRequestDetail({ body }: { body: unknown }) {
     <div className="flex flex-col gap-3">
       {model ? (
         <div className="flex flex-col gap-0.5">
-          <span className="font-mono text-[9px] text-muted-foreground/70 uppercase tracking-[0.12em]">
-            Model
-          </span>
+          <span className="font-mono text-[10px] text-muted-foreground/60">Model</span>
           <p className="break-all font-mono text-[11px] leading-snug" title={model}>
             {model}
           </p>
@@ -159,7 +157,7 @@ function MessageRow({ message }: { message: RawMessage }) {
             : 'size-3 shrink-0 text-transparent'
         }
       />
-      <span className="shrink-0 rounded bg-muted px-1 py-px font-mono text-[9px] text-muted-foreground uppercase tracking-wide">
+      <span className="shrink-0 rounded bg-muted px-1 py-px font-mono text-[10px] text-muted-foreground">
         {message.role}
       </span>
       <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-muted-foreground">
@@ -191,15 +189,12 @@ function MessageRow({ message }: { message: RawMessage }) {
           ) : null}
           {message.content ? <RequestPre text={message.content} /> : null}
           {message.toolCallId ? (
-            <p className="truncate font-mono text-[9px] text-muted-foreground/70">
+            <p className="truncate font-mono text-[10px] text-muted-foreground/70">
               tool_call_id: {message.toolCallId}
             </p>
           ) : null}
           {message.toolCalls.map((call) => (
-            <div
-              key={call.key}
-              className="flex flex-col gap-0.5 rounded-md border border-border/50 px-2 py-1"
-            >
+            <div key={call.key} className="flex flex-col gap-0.5 rounded-md bg-muted/40 px-2 py-1">
               <span className="truncate font-mono text-[10px]">{call.name}</span>
               <RequestPre text={call.arguments} />
             </div>
@@ -234,7 +229,7 @@ function ToolRow({ tool }: { tool: RawTool }) {
         <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground/50 transition-transform group-data-[panel-open]/tool:rotate-90" />
         <span className="min-w-0 flex-1 truncate font-mono text-[10px]">{tool.name}</span>
         {tool.type ? (
-          <span className="shrink-0 font-mono text-[9px] text-muted-foreground/70 uppercase tracking-wide">
+          <span className="shrink-0 font-mono text-[10px] text-muted-foreground/60">
             {tool.type}
           </span>
         ) : null}
@@ -258,12 +253,10 @@ function RawJsonBlock({ body }: { body: unknown }) {
     <Collapsible>
       <CollapsibleTrigger className="group/raw flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted/40">
         <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground/50 transition-transform group-data-[panel-open]/raw:rotate-90" />
-        <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-[0.12em]">
-          Raw JSON
-        </span>
+        <span className="font-mono text-[10px] text-muted-foreground/60">Raw JSON</span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <pre className="mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border/50 bg-muted/30 p-2 font-mono text-[10px] leading-relaxed">
+        <pre className="mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/30 p-2 font-mono text-[10px] leading-relaxed">
           {stringifyJson(body)}
         </pre>
       </CollapsibleContent>
@@ -286,9 +279,7 @@ function RequestGroup({
     <Collapsible defaultOpen={defaultOpen} className="flex flex-col gap-0.5">
       <CollapsibleTrigger className="group/group flex w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left transition-colors hover:bg-muted/40">
         <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground/50 transition-transform group-data-[panel-open]/group:rotate-90" />
-        <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-[0.12em]">
-          {label}
-        </span>
+        <span className="font-mono text-[10px] text-muted-foreground/60">{label}</span>
         <span className="font-mono text-[10px] text-muted-foreground/70 tabular-nums">{count}</span>
       </CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-0.5">{children}</CollapsibleContent>
@@ -299,9 +290,7 @@ function RequestGroup({
 function LabeledBlock({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="font-mono text-[9px] text-muted-foreground/70 uppercase tracking-wide">
-        {label}
-      </span>
+      <span className="font-mono text-[10px] text-muted-foreground/60">{label}</span>
       {children}
     </div>
   );

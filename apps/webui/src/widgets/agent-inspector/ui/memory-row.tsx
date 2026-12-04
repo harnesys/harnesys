@@ -52,16 +52,16 @@ export function MemoryRow({
   const timeZone = useOrgTimeZone();
   return (
     <div
-      className="group/row flex flex-col gap-1 rounded-md border border-transparent px-2 py-2 transition-colors hover:border-border/60 hover:bg-muted/40"
+      className="group/row flex flex-col gap-1 rounded-md px-1.5 py-1.5 transition-colors hover:bg-muted/50"
       data-testid={testId}
     >
       <div className="flex min-w-0 items-center gap-1.5">
         {badge ? (
-          <span className="shrink-0 font-mono text-[9px] text-muted-foreground uppercase tracking-wide">
-            {badge}
-          </span>
+          <span className="shrink-0 font-mono text-[10px] text-muted-foreground/60">{badge}</span>
         ) : null}
-        <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{title}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground/85">
+          {title}
+        </span>
         {indexState || indexing ? (
           <span
             className="flex w-4 shrink-0 items-center justify-center"
@@ -76,11 +76,11 @@ export function MemoryRow({
           </span>
         ) : null}
       </div>
-      <p className="line-clamp-3 whitespace-pre-wrap text-[11px] text-foreground/90 leading-snug">
+      <p className="line-clamp-3 whitespace-pre-wrap text-[11px] text-foreground/75 leading-snug">
         {text}
       </p>
       <div className="flex min-w-0 items-center gap-1.5">
-        <p className="flex min-w-0 flex-1 items-center gap-1.5 font-mono text-[10px] text-muted-foreground/70">
+        <p className="flex min-w-0 flex-1 items-center gap-1.5 font-mono text-[10px] text-muted-foreground/60">
           <span className="truncate">{source}</span>
           <span aria-hidden>·</span>
           <span className="shrink-0">{formatDayTime(updatedAt, timeZone)}</span>

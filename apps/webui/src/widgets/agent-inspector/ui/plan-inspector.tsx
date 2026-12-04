@@ -1,4 +1,4 @@
-import { Trash2Icon } from 'lucide-react';
+import { ChevronRightIcon, Trash2Icon } from 'lucide-react';
 import type { PlanItemStatus } from '@/entities/plan';
 import { PlanStatusIcon, planProgress, usePlanStore, useThreadPlan } from '@/entities/plan';
 import { useSelectedThread } from '@/features/desk';
@@ -54,7 +54,8 @@ export function PlanInspector() {
   };
   return (
     <Section
-      label={`Plan ${done}/${total}`}
+      label="Plan"
+      hint={`${done}/${total}`}
       action={
         <>
           <Switch
@@ -86,8 +87,8 @@ export function PlanInspector() {
           const settled = item.status === 'completed' || item.status === 'cancelled';
           return (
             <li key={item.id}>
-              <Collapsible>
-                <CollapsibleTrigger className="group/plan flex w-full items-start gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted/40">
+              <Collapsible className="group/plan">
+                <CollapsibleTrigger className="flex w-full items-start gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none">
                   <span className="mt-px shrink-0">
                     <PlanStatusIcon status={item.status} />
                   </span>
@@ -100,13 +101,14 @@ export function PlanInspector() {
                     {item.title}
                   </span>
                   {item.subagentRole ? (
-                    <span className="shrink-0 pt-px font-mono text-[10px] text-muted-foreground">
+                    <span className="shrink-0 pt-px font-mono text-[10px] text-muted-foreground/60">
                       {item.subagentRole}
                     </span>
                   ) : null}
+                  <ChevronRightIcon className="mt-0.5 size-3 shrink-0 text-muted-foreground/40 transition-transform group-data-[open]/plan:rotate-90" />
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  <div className="flex flex-col gap-1 pt-0.5 pr-1 pb-1.5 pl-[30px]">
+                  <div className="flex flex-col gap-1 pt-0.5 pr-1.5 pb-1.5 pl-7">
                     {item.description ? (
                       <p className="whitespace-pre-wrap text-[11px] text-muted-foreground leading-snug">
                         {item.description}
@@ -114,7 +116,7 @@ export function PlanInspector() {
                     ) : null}
                     {item.resultNote ? (
                       <p className="whitespace-pre-wrap text-[11px] text-foreground/80 leading-snug">
-                        <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-wide">
+                        <span className="font-mono text-[10px] text-muted-foreground">
                           {STATUS_LABEL[item.status]}
                         </span>{' '}
                         {item.resultNote}

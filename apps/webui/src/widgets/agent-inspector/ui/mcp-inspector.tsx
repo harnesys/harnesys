@@ -21,32 +21,29 @@ export function McpInspector({ agent }: { agent: Agent }) {
   let content: ReactNode;
   if (query.isPending) {
     content = (
-      <div className="flex flex-col gap-1">
-        <Skeleton className="h-5 w-full" />
-        <Skeleton className="h-5 w-3/4" />
+      <div className="flex flex-col gap-1 px-1.5">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-3/4" />
       </div>
     );
   } else if (catalog.length === 0) {
     content = <SectionEmpty>No MCP servers in this project.</SectionEmpty>;
   } else {
     content = (
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col">
         {catalog.map((server) => {
           const enabled = agent.mcpServers.includes(server.serverId);
           const status = mcpStatus(enabled, server.connected);
           return (
             <div
               key={server.serverId}
-              className={cn(
-                'flex items-center gap-2 rounded-md px-1.5 py-1',
-                !enabled && 'opacity-55',
-              )}
+              className={cn('flex min-h-6 items-center gap-2 px-1.5', !enabled && 'opacity-50')}
             >
               <StatusDot tone={status.tone} label={status.text} />
-              <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
+              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground/80">
                 {server.serverId}
               </span>
-              <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+              <span className="shrink-0 font-mono text-[10px] text-muted-foreground/60">
                 {status.text}
               </span>
             </div>

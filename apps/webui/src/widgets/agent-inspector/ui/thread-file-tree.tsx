@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { useOpenFile } from '@/features/ide';
 import { listThreadFiles } from '@/shared/api';
 import { FileCard, fileCardStat } from './file-card';
-import { EntryIcon, PaneHint, SectionLabel } from './pane-parts';
+import { EntryIcon, PaneHint } from './pane-parts';
 import { RowLeading } from './row-leading';
+import { Section } from './section';
 
 export function ThreadTreeSection({
   orgId,
@@ -22,14 +23,20 @@ export function ThreadTreeSection({
 }) {
   const treeQuery = useQuery({
     queryKey: ['thread-files', orgId, threadId, subPath],
-    queryFn: () => listThreadFiles(orgId, threadId, subPath),
+    queryFn: () => listThreadFiles(orgId ?? '', threadId, subPath),
     enabled: Boolean(orgId),
   });
   return (
-    <section className="flex flex-col gap-2">
-      <SectionLabel>{label}</SectionLabel>
+    <Section
+      label={label}
+      hint={
+        treeQuery.data && treeQuery.data.entries.length > 0
+          ? String(treeQuery.data.entries.length)
+          : undefined
+      }
+    >
       {treeBody(orgId, threadId, treeQuery, emptyText)}
-    </section>
+    </Section>
   );
 }
 
@@ -52,7 +59,7 @@ function treeBody(
     return <PaneHint text={emptyText} />;
   }
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-0.5">
       {query.data.entries.map((entry) => (
         <ThreadTreeEntry
           key={entry.path}

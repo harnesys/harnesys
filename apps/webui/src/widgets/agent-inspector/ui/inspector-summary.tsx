@@ -50,13 +50,13 @@ export function InspectorSummary({
     });
   };
   return (
-    <div className="flex flex-col gap-2" data-testid="inspector-summary">
-      <div className="flex items-center gap-2.5">
-        <AgentRecordAvatar agent={agent} className="size-6 text-[10px]" />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-w-0 items-center gap-1.5">
+    <div className="flex flex-col gap-1.5" data-testid="inspector-summary">
+      <div className="flex items-center gap-2.5 px-1.5">
+        <AgentRecordAvatar agent={agent} className="size-7 text-[10px]" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2">
             <p className="truncate font-medium text-[13px] leading-tight">{agent.name}</p>
-            <span className="flex shrink-0 items-center gap-1 rounded-full border px-1.5 text-[10px] text-muted-foreground leading-4">
+            <span className="flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground leading-4">
               <StatusDot tone={status.tone} label={status.label} />
               {status.label}
             </span>
@@ -69,7 +69,6 @@ export function InspectorSummary({
           type="button"
           variant="ghost"
           size="icon-xs"
-          className="size-5"
           title="Agent settings"
           aria-label="Agent settings"
           data-testid="inspector-agent-settings"
@@ -79,10 +78,11 @@ export function InspectorSummary({
         </Button>
       </div>
       {thread ? (
-        <div className="flex items-baseline justify-between gap-3 font-mono text-[10px] text-muted-foreground">
+        <div className="flex items-center gap-1.5 pl-[38px] font-mono text-[10px] text-muted-foreground/70 tabular-nums">
           <span>
             {entries} {entries === 1 ? 'entry' : 'entries'}
           </span>
+          <span className="text-muted-foreground/40">·</span>
           <span>{formatDayTime(thread.updatedAt, timeZone)}</span>
         </div>
       ) : null}
