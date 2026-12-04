@@ -1417,11 +1417,15 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             error: err instanceof Error ? err.message : String(err),
             ...(typeof code === 'string' ? { code } : {}),
           };
+        } finally {
+          // Settles on every exit, including a discarded generator (stop or
+          // lease loss unwinds without reaching the code after the try): a
+          // consumed request left unsettled would hang in the table forever.
+          if (opts.signal?.aborted && !outcome.compacted) {
+            outcome = { compacted: false, reason: 'cancelled' };
+          }
+          await opts.settleCompactionRequest?.(manualRequest.requestId, outcome);
         }
-        if (opts.signal?.aborted && !outcome.compacted) {
-          outcome = { compacted: false, reason: 'cancelled' };
-        }
-        await opts.settleCompactionRequest?.(manualRequest.requestId, outcome);
       } else if (!opts.compactOnly) {
         for await (const ev of drainCompaction(runSummaryPassIfDue(compactionCtx(binding)))) {
           yield ev;

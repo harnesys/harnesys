@@ -101,4 +101,19 @@ describe('compaction progress fold', () => {
     expect(segments[0]?.meta.status).toBe('running');
     expect(hasRunningCompaction(runs[runs.length - 1])).toBe(true);
   });
+
+  test('a terminal run closes a running tail card as cancelled', () => {
+    const runs = splitRuns([started('a1'), { type: 'run.cancelled', reason: 'run cancelled' }]);
+    const segments = runs.flatMap(compactionSegments);
+    expect(segments).toHaveLength(1);
+    expect(segments[0]?.meta.status).toBe('cancelled');
+    expect(hasRunningCompaction(runs[runs.length - 1])).toBe(false);
+  });
+
+  test('a completed run without a closing marker interrupts the running tail card', () => {
+    const runs = splitRuns([started('a1'), { type: 'run.completed' }]);
+    const segments = runs.flatMap(compactionSegments);
+    expect(segments[0]?.meta.status).toBe('interrupted');
+    expect(hasRunningCompaction(runs[runs.length - 1])).toBe(false);
+  });
 });

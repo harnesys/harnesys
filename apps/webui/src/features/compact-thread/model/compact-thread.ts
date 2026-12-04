@@ -25,6 +25,10 @@ export async function compactThread(options: CompactThreadOptions): Promise<Comp
     const response = await compactThreadStream(threadId, controller.signal);
     for await (const frame of readSse(response)) {
       if (frame.event === 'compact.accepted') {
+        const accepted = JSON.parse(frame.data) as { runId?: string };
+        if (accepted.runId) {
+          useCompactingStore.getState().setRun(threadId, accepted.runId);
+        }
         void refreshThread(threadId, { force: true });
         continue;
       }

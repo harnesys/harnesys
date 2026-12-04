@@ -10,7 +10,7 @@ import {
   useThreadFeed,
 } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
-import { useCompactingStore } from '@/features/compact-thread';
+import { cancelCompact, useCompactingStore } from '@/features/compact-thread';
 import { scheduleMarkThreadRead, useThreadEvents } from '@/features/desk';
 import { retryRun } from '@/features/send-message';
 import { nudgeIssueRecord } from '@/shared/api';
@@ -111,9 +111,7 @@ export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
               ) : null}
               {compacting && !compactionLive ? (
                 <MessageScrollerItem key="compaction-pending" messageId="compaction-pending">
-                  <CompactionPendingCard
-                    onCancel={() => useCompactingStore.getState().abort(threadId)}
-                  />
+                  <CompactionPendingCard onCancel={() => cancelCompact(threadId)} />
                 </MessageScrollerItem>
               ) : null}
             </MessageScrollerContent>

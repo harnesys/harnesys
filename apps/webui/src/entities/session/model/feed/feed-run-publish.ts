@@ -32,9 +32,10 @@ export function runSnapshot(fold: RunFold): FeedRun[] {
 }
 
 /**
- * A running compaction card that is no longer at the feed tail means its
- * closing event never arrived (crash, lost stream): nothing else will update
- * it, so the fold closes it as interrupted instead of lying about progress.
+ * A running compaction card is live only while its run is open and the card
+ * sits at the feed tail. Once the run reached a terminal event without a
+ * closing compaction marker (cancel, crash, lost stream), nothing else will
+ * update it, so the fold closes it instead of lying about progress.
  */
 function withStaleCompactionsInterrupted(runs: FeedRun[]): FeedRun[] {
   const tailRunIndex = runs.length - 1;
@@ -50,12 +51,19 @@ function withStaleCompactionsInterrupted(runs: FeedRun[]): FeedRun[] {
       }
       const isFeedTail =
         runIndex === tailRunIndex && segmentIndex === run.segments.length - 1 && segmentIndex >= 0;
-      if (isFeedTail) {
+      if (isFeedTail && run.terminal === null) {
         return segment;
       }
       runChanged = true;
       changed = true;
-      return { ...segment, meta: { ...segment.meta, status: 'interrupted' as const } };
+      return {
+        ...segment,
+        meta: {
+          ...segment.meta,
+          status:
+            run.terminal === 'run.cancelled' ? ('cancelled' as const) : ('interrupted' as const),
+        },
+      };
     });
     return runChanged ? { ...run, segments } : run;
   });

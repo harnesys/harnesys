@@ -1,7 +1,7 @@
 import { AlertCircleIcon, ChevronDownIcon, Layers2Icon, UndoIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { CompactionSegmentMeta, CompactionStatus } from '@/entities/session';
-import { undoCompact, useCompactingStore } from '@/features/compact-thread';
+import { cancelCompact, undoCompact, useCompactingStore } from '@/features/compact-thread';
 import { Markdown } from '@/shared/ui/markdown';
 import { toast } from '@/shared/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
@@ -97,7 +97,7 @@ function CompactionStatusCard({
       meta={running ? reasonMeta : messageMeta}
       actions={
         running && locallyCompacting && threadId ? (
-          <CancelCompactButton onCancel={() => useCompactingStore.getState().abort(threadId)} />
+          <CancelCompactButton onCancel={() => cancelCompact(threadId)} />
         ) : undefined
       }
     >

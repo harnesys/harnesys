@@ -13,7 +13,7 @@ import {
   useThreadFeed,
 } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
-import { useCompactingStore } from '@/features/compact-thread';
+import { cancelCompact, useCompactingStore } from '@/features/compact-thread';
 import { refreshThread, scheduleMarkThreadRead } from '@/features/desk';
 import { useOpenSpawnTab } from '@/features/ide';
 import { onScrollToEndRequest, retryRun } from '@/features/send-message';
@@ -208,9 +208,7 @@ export function ThreadPanel({
               })}
               {compacting && !compactionLive ? (
                 <MessageScrollerItem key="compaction-pending" messageId="compaction-pending">
-                  <CompactionPendingCard
-                    onCancel={() => useCompactingStore.getState().abort(threadId)}
-                  />
+                  <CompactionPendingCard onCancel={() => cancelCompact(threadId)} />
                 </MessageScrollerItem>
               ) : null}
             </MessageScrollerContent>

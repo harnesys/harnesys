@@ -3,11 +3,14 @@ import { create } from 'zustand';
 interface CompactingStore {
   byThread: Record<string, true>;
   begin(threadId: string, controller?: AbortController): boolean;
+  setRun(threadId: string, runId: string): void;
+  runOf(threadId: string): string | undefined;
   end(threadId: string): void;
   abort(threadId: string): void;
   isCompacting(threadId: string): boolean;
 }
 const controllers = new Map<string, AbortController>();
+const runs = new Map<string, string>();
 export const useCompactingStore = create<CompactingStore>((set, get) => ({
   byThread: {},
   begin(threadId, controller) {
@@ -23,8 +26,17 @@ export const useCompactingStore = create<CompactingStore>((set, get) => ({
     }));
     return true;
   },
+  setRun(threadId, runId) {
+    if (get().byThread[threadId]) {
+      runs.set(threadId, runId);
+    }
+  },
+  runOf(threadId) {
+    return runs.get(threadId);
+  },
   end(threadId) {
     controllers.delete(threadId);
+    runs.delete(threadId);
     set((state) => {
       if (!state.byThread[threadId]) {
         return state;

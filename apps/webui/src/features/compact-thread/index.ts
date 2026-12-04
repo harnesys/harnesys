@@ -1,3 +1,4 @@
+export { cancelCompact } from './model/cancel-compact';
 export {
   type CompactThreadOptions,
   type CompactThreadResult,
