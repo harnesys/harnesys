@@ -126,8 +126,7 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
   });
 
   const dangerBusy = leaveMutation.isPending || deleteMutation.isPending;
-  const canDelete =
-    canDeleteOrg && confirmName === entry.name && !dangerBusy;
+  const canDelete = canDeleteOrg && confirmName === entry.name && !dangerBusy;
 
   const onLeave = () => {
     void alert
@@ -240,7 +239,7 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
         </SettingsSection>
       ) : null}
 
-      {isRelay ? (
+      {isRelay && canDeleteOrg ? (
         <SettingsSection label="Danger" testId="org-general-danger">
           <DangerZone
             layout="stack"
