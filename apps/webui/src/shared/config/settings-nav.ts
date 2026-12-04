@@ -301,6 +301,28 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
   },
 ];
 
+const QUICK_SETTINGS_IDS = new Set<string>([
+  'account',
+  'structure',
+  'members',
+  'usage',
+  'appearance',
+  'chat',
+  'editor',
+  'notifications',
+  'providers',
+  'skills',
+  'mcp',
+  'addons',
+  'hosts',
+]);
+
+/** Grouped shortcuts surfaced in the sidebar gear menu. */
+export const QUICK_SETTINGS_GROUPS: SettingsNavGroup[] = WINDOW_SETTINGS_GROUPS.map((group) => ({
+  ...group,
+  items: group.items.filter((item) => QUICK_SETTINGS_IDS.has(item.id)),
+})).filter((group) => group.items.length > 0);
+
 export function findSettingsItem(id: string): SettingsNavItem | undefined {
   for (const group of WINDOW_SETTINGS_GROUPS) {
     for (const item of group.items) {
