@@ -1,5 +1,4 @@
 import type { VaultEntryKind } from '@harnesys/contracts';
-import { KeyRoundIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import {
@@ -8,7 +7,6 @@ import {
   DetailSheetFooter,
   DetailSheetHeader,
 } from '@/shared/ui/detail-sheet';
-import { EntityIconTile } from '@/shared/ui/entity-card';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import {
@@ -22,6 +20,7 @@ import {
 import { Sheet } from '@/shared/ui/sheet';
 import { Textarea } from '@/shared/ui/textarea';
 import { VAULT_KIND_OPTIONS, type VaultEntryInput, vaultReference } from './vault-entry-model';
+import { VaultMark } from './vault-mark';
 
 interface VaultEntryFormSheetProps {
   open: boolean;
@@ -80,11 +79,7 @@ function VaultEntryForm({ initialKind, pending, error, onClose, onSubmit }: Vaul
   return (
     <>
       <DetailSheetHeader
-        icon={
-          <EntityIconTile size="lg" tone="accent">
-            <KeyRoundIcon />
-          </EntityIconTile>
-        }
+        icon={<VaultMark kind={kind} size="lg" />}
         title="New entry"
         description="Use a stable, descriptive name. References are case-sensitive."
       />

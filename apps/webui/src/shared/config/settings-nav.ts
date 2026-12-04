@@ -80,6 +80,17 @@ export interface SettingsNavGroup {
 /** Ordered by day-to-day usage: the most visited sections come first. */
 export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
   {
+    id: 'account',
+    items: [
+      {
+        id: 'account',
+        label: 'Account',
+        description: 'Profile, password and sessions for this user on this host.',
+        icon: CircleUserIcon,
+      },
+    ],
+  },
+  {
     id: 'organization',
     label: 'Organization',
     items: [
@@ -274,17 +285,6 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
         label: 'Install app',
         description: 'Run Harnesys on this phone, tablet, or desktop as an installed app.',
         icon: SmartphoneIcon,
-      },
-    ],
-  },
-  {
-    id: 'account',
-    items: [
-      {
-        id: 'account',
-        label: 'Account',
-        description: 'Profile, password and sessions for this user on this host.',
-        icon: CircleUserIcon,
       },
     ],
   },

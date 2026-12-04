@@ -19,9 +19,16 @@ export class ListOrgsUseCase {
 
   async execute(input: ListOrgsInput): Promise<OrgsListResponse> {
     await this.repairCreatorMembership(input.userId);
+    const all = this.store.list();
+    const active = this.store.getActive();
+    // One account on the machine: there is nobody to hide the list from.
+    if ((await this.users.count()) <= 1) {
+      return { orgs: all, activeOrgId: active };
+    }
+    const mine = new Set((await this.memberships.listByUser(input.userId)).map((row) => row.orgId));
     return {
-      orgs: this.store.list(),
-      activeOrgId: this.store.getActive(),
+      orgs: all.filter((entry) => mine.has(entry.orgId)),
+      activeOrgId: active !== null && mine.has(active) ? active : null,
     };
   }
 

@@ -1,39 +1,42 @@
 import { cn } from '@/shared/lib/utils';
+import { EntityMark } from '@/shared/ui/entity-tile';
 
-const MARK_BOX = { sm: 'size-8 p-1', md: 'size-9 p-1.5', lg: 'size-12 p-2' } as const;
 const MARK_ICON = { sm: 'size-4.5', md: 'size-5', lg: 'size-7' } as const;
 
 export function ProviderMark({
   label,
   iconSvg,
+  iconColor,
   size = 'md',
   className,
 }: {
   label: string;
   iconSvg: string | null;
+  iconColor: string | null;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }) {
   return (
-    <span
+    <EntityMark
+      size={size}
+      color={iconColor ?? undefined}
       className={cn(
-        'flex shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background text-foreground',
-        MARK_BOX[size],
+        iconColor === null && 'border-transparent bg-muted/50 text-muted-foreground',
         className,
       )}
-      aria-hidden="true"
-    >
-      {iconSvg ? (
-        <img
-          alt=""
-          className={MARK_ICON[size]}
-          src={`data:image/svg+xml,${encodeURIComponent(iconSvg)}`}
-        />
-      ) : (
-        <span className={cn('font-heading font-medium', MARK_ICON[size])}>
-          {label.slice(0, 1).toUpperCase()}
-        </span>
-      )}
-    </span>
+      icon={
+        iconSvg ? (
+          <img
+            alt=""
+            className={MARK_ICON[size]}
+            src={`data:image/svg+xml,${encodeURIComponent(iconSvg)}`}
+          />
+        ) : (
+          <span className={cn('font-heading font-medium', MARK_ICON[size])}>
+            {label.slice(0, 1).toUpperCase()}
+          </span>
+        )
+      }
+    />
   );
 }

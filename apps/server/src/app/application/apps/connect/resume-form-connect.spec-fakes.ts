@@ -224,6 +224,7 @@ class StubRegistry extends ProviderRegistryPort {
       label: 'Spec form test',
       description: '',
       iconSvg: null,
+      iconColor: null,
       docsUrl: null,
     },
     appKinds: [],

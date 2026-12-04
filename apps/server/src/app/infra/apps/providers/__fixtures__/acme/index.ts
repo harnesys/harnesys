@@ -204,6 +204,7 @@ export function acmeProvider() {
       label: 'Acme',
       description: 'Test provider that exercises every core path.',
       iconSvg: null,
+      iconColor: null,
       docsUrl: null,
     },
     appKinds: [appKind],

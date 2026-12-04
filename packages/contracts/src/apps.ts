@@ -8,6 +8,7 @@ export const ProviderDescriptorSchema = z.object({
   label: z.string().min(1),
   description: z.string(),
   iconSvg: z.string().nullable(),
+  iconColor: z.string().nullable(),
   docsUrl: z.string().nullable(),
 });
 export type ProviderDescriptor = z.infer<typeof ProviderDescriptorSchema>;

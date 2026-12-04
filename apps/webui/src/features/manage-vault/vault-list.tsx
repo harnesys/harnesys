@@ -1,19 +1,16 @@
 import type { VaultEntry, VaultEntryKind } from '@harnesys/contracts';
 import type { ProviderPublic } from '@harnesys/studio-shared';
-import { BracesIcon, KeyRoundIcon } from 'lucide-react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatShortDate } from '@/shared/lib/format-clock';
 import { RowList } from '@/shared/ui/capability-rows';
-import { EntityIconTile } from '@/shared/ui/entity-card';
 import { providersUsingSecret, vaultReference } from './vault-entry-model';
+import { VaultMark } from './vault-mark';
 
 export function VaultEmptyRow({ kind }: { kind: VaultEntryKind }) {
   const secret = kind === 'secret';
   return (
     <div className="flex min-w-0 items-center gap-3 px-4 py-3">
-      <EntityIconTile size="sm" tone={secret ? 'accent' : 'neutral'}>
-        {secret ? <KeyRoundIcon /> : <BracesIcon />}
-      </EntityIconTile>
+      <VaultMark kind={kind} size="sm" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="font-medium text-sm">No {secret ? 'secrets' : 'variables'} yet</p>
         <p className="text-muted-foreground text-xs leading-4">
@@ -39,7 +36,6 @@ export function VaultList({
   return (
     <RowList>
       {entries.map((entry) => {
-        const secret = entry.kind === 'secret';
         const users = providersUsingSecret(entry, providers);
         return (
           <button
@@ -49,9 +45,7 @@ export function VaultList({
             data-testid={`vault-row-${entry.name}`}
             onClick={() => onOpen(entry)}
           >
-            <EntityIconTile size="sm" tone={secret ? 'accent' : 'neutral'}>
-              {secret ? <KeyRoundIcon /> : <BracesIcon />}
-            </EntityIconTile>
+            <VaultMark kind={entry.kind} size="sm" />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate font-medium text-sm leading-5">{entry.name}</span>
               <span className="truncate font-mono text-muted-foreground text-xs leading-4">

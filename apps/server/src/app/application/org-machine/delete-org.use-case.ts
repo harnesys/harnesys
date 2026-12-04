@@ -1,5 +1,9 @@
-import { Inject, Injectable, Logger } from '@harnesys/brix';
+import { ForbiddenException, Inject, Injectable, Logger } from '@harnesys/brix';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
+import { type Principal } from '../../domain/identity/principal.ts';
+import { SessionStore } from '../../domain/identity/session-store.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgNotFoundException } from '../../domain/org/org.error.ts';
@@ -7,6 +11,7 @@ import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 
 export interface DeleteOrgInput {
   orgId: string;
+  principal: Principal;
 }
 
 @Injectable()
@@ -18,12 +23,17 @@ export class DeleteOrgUseCase {
     private readonly layout: HostFsLayoutPort,
     private readonly hub: FleetHubPort,
     private readonly orgDb: OrgDbPort,
+    private readonly memberships: MembershipRepository,
+    private readonly sessions: SessionStore,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('org-delete');
   }
 
   async execute(input: DeleteOrgInput): Promise<void> {
+    if (!authorize(input.principal, 'org.delete', { orgId: input.orgId })) {
+      throw new ForbiddenException('org.delete capability is required');
+    }
     const existing = this.store.get(input.orgId);
     if (!existing) {
       throw new OrgNotFoundException(input.orgId);
@@ -50,6 +60,22 @@ export class DeleteOrgUseCase {
         'org registry rows removed but local teardown failed',
       );
       throw error;
+    }
+    await this.cleanupIdentity(input.orgId);
+  }
+
+  private async cleanupIdentity(orgId: string): Promise<void> {
+    // The org db is gone, so membership rows are orphans that would keep
+    // reviving the org in switchers and last-membership checks; identity rows
+    // outlive org stores and must be swept here. Sessions are machine-wide,
+    // so revoke only for people left with no other membership.
+    const now = new Date().toISOString();
+    for (const membership of await this.memberships.listByOrg(orgId)) {
+      await this.memberships.remove(membership.userId, orgId);
+      const remaining = await this.memberships.listByUser(membership.userId);
+      if (remaining.length === 0) {
+        await this.sessions.revokeUserFamilies(membership.userId, now, 'org_deleted');
+      }
     }
   }
 }

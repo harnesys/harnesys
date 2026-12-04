@@ -88,10 +88,7 @@ function RangeControl({
         <ToggleGroupItem value={AUDIT_RANGE_CUSTOM}>Custom</ToggleGroupItem>
       </ToggleGroup>
       {filters.preset === AUDIT_RANGE_CUSTOM ? (
-        <div
-          className="flex flex-wrap items-center gap-2 sm:ml-auto"
-          data-testid="audit-custom-range"
-        >
+        <div className="flex flex-wrap items-center gap-2" data-testid="audit-custom-range">
           <AuditDatePicker
             placeholder="From"
             value={filters.customFrom}
@@ -161,47 +158,45 @@ export function AuditToolbar({
   onReset: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-2" data-testid="audit-filters">
+    <div className="flex flex-wrap items-center gap-2" data-testid="audit-filters">
       <RangeControl filters={filters} timeZone={timeZone} onChange={onChange} />
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchField
-          value={filters.q}
-          onChange={(q) => {
-            onChange({ q });
+      <SearchField
+        value={filters.q}
+        onChange={(q) => {
+          onChange({ q });
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        {dirty ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={onReset}
+            data-testid="audit-reset"
+          >
+            Reset filters
+          </Button>
+        ) : null}
+        <FilterSelect
+          label="Actor"
+          options={AUDIT_ACTOR_KIND_OPTIONS}
+          value={filters.actorKind}
+          onChange={(actorKind) => {
+            onChange({ actorKind });
           }}
+          testId="audit-actor-filter"
         />
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-          {dirty ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              onClick={onReset}
-              data-testid="audit-reset"
-            >
-              Reset filters
-            </Button>
-          ) : null}
-          <FilterSelect
-            label="Actor"
-            options={AUDIT_ACTOR_KIND_OPTIONS}
-            value={filters.actorKind}
-            onChange={(actorKind) => {
-              onChange({ actorKind });
-            }}
-            testId="audit-actor-filter"
-          />
-          <FilterSelect
-            label="Result"
-            options={AUDIT_RESULT_OPTIONS}
-            value={filters.result}
-            onChange={(result) => {
-              onChange({ result });
-            }}
-            testId="audit-result-filter"
-          />
-        </div>
+        <FilterSelect
+          label="Result"
+          options={AUDIT_RESULT_OPTIONS}
+          value={filters.result}
+          onChange={(result) => {
+            onChange({ result });
+          }}
+          testId="audit-result-filter"
+        />
       </div>
     </div>
   );

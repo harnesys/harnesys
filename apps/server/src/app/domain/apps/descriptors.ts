@@ -5,6 +5,7 @@ export interface ProviderDescriptor {
   label: string;
   description: string;
   iconSvg: string | null;
+  iconColor: string | null;
   docsUrl: string | null;
 }
 

@@ -8,6 +8,32 @@ export const AUDIT_RANGE_CUSTOM = 'custom' as const;
 
 export const AUDIT_SEARCH_DEBOUNCE_MS = 300;
 
+/** Server caps audit limit at 200 (audit.schema.ts). */
+export const AUDIT_PAGE_SIZE_OPTIONS: readonly number[] = [25, 50, 100, 200];
+export const AUDIT_PAGE_SECTION_JUMP = 5;
+
+export type AuditPageItem = { kind: 'page'; page: number } | { kind: 'gap'; side: string };
+
+/** Page numbers around the current page with gap markers for skipped runs. */
+export function auditPageItems(page: number, pageCount: number, windowSize = 2): AuditPageItem[] {
+  const visible = new Set<number>([1, pageCount]);
+  for (let candidate = page - windowSize; candidate <= page + windowSize; candidate += 1) {
+    if (candidate >= 1 && candidate <= pageCount) {
+      visible.add(candidate);
+    }
+  }
+  const items: AuditPageItem[] = [];
+  let previous = 0;
+  for (const value of [...visible].sort((a, b) => a - b)) {
+    if (value - previous > 1) {
+      items.push({ kind: 'gap', side: `before-${value}` });
+    }
+    items.push({ kind: 'page', page: value });
+    previous = value;
+  }
+  return items;
+}
+
 const DAY_MS = 86_400_000;
 
 export function auditRangeFromPreset(

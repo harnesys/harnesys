@@ -51,6 +51,7 @@ export function OrgAuditPane({ orgId }: { orgId: string }) {
   const timeZone = useOrgTimeZone();
   const [filters, setFilters] = useState<AuditFilterState>(DEFAULT_FILTERS);
   const [offset, setOffset] = useState(0);
+  const [pageSize, setPageSize] = useState(AUDIT_PAGE_SIZE);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<AuditExportNotice | null>(null);
@@ -70,7 +71,7 @@ export function OrgAuditPane({ orgId }: { orgId: string }) {
   const pageQuery: OrgAuditQuery = auditQueryFromFilters(
     { ...filters, q: debouncedQ },
     range,
-    AUDIT_PAGE_SIZE,
+    pageSize,
     offset,
   );
   const page = useQuery(orgAuditPageOptions(orgId, pageQuery));
@@ -176,7 +177,16 @@ export function OrgAuditPane({ orgId }: { orgId: string }) {
         ) : null}
         {items.length > 0 ? <AuditTable rows={items} /> : null}
         {items.length > 0 ? (
-          <AuditPagination offset={offset} total={total} onOffset={setOffset} />
+          <AuditPagination
+            offset={offset}
+            total={total}
+            pageSize={pageSize}
+            onOffset={setOffset}
+            onPageSize={(next) => {
+              setPageSize(next);
+              setOffset(0);
+            }}
+          />
         ) : null}
       </div>
     </div>

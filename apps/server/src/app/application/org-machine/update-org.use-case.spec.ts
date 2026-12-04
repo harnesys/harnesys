@@ -48,13 +48,36 @@ class FakeOrgDb extends OrgDbPort {
 }
 
 describe('UpdateOrgUseCase', () => {
+  const principal = {
+    kind: 'user' as const,
+    userId: 'user-1',
+    orgId: 'org-1',
+    capabilities: ['org.update', 'org.read'],
+  };
   test('description persists on store', async () => {
     const store = new FakeStore([{ orgId: 'org-1', name: 'Org', description: '', role: 'relay' }]);
     const orgDb = new FakeOrgDb();
     const useCase = new UpdateOrgUseCase(store, orgDb);
-    const updated = await useCase.execute({ orgId: 'org-1', description: 'Fleet studio' });
+    const updated = await useCase.execute({
+      orgId: 'org-1',
+      description: 'Fleet studio',
+      principal,
+    });
     expect(updated.description).toBe('Fleet studio');
     expect(store.get('org-1')?.description).toBe('Fleet studio');
     expect(orgDb.renamed).toEqual([]);
+  });
+
+  test('refuses a principal without org.update', async () => {
+    const store = new FakeStore([{ orgId: 'org-1', name: 'Org', description: '', role: 'relay' }]);
+    const useCase = new UpdateOrgUseCase(store, new FakeOrgDb());
+    await expect(
+      useCase.execute({
+        orgId: 'org-1',
+        name: 'Hijacked',
+        principal: { ...principal, capabilities: ['org.read'] },
+      }),
+    ).rejects.toThrow('org.update capability is required');
+    expect(store.get('org-1')?.name).toBe('Org');
   });
 });

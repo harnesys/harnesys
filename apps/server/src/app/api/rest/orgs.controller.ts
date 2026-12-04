@@ -68,8 +68,10 @@ export class OrgsController {
   async update(
     @Param('id') id: string,
     @Body(UpdateOrgBodySchema) body: UpdateOrgBody,
+    @SessionPrincipal() principal: UserPrincipal,
   ): Promise<MachineOrgEntry> {
     return await this.updateOrg.execute({
+      principal,
       orgId: id,
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.description !== undefined ? { description: body.description } : {}),
@@ -78,26 +80,30 @@ export class OrgsController {
 
   @Delete(':id')
   @HttpCode(204)
-  async remove(@Param('id') id: string): Promise<void> {
-    await this.deleteOrg.execute({ orgId: id });
+  async remove(
+    @Param('id') id: string,
+    @SessionPrincipal() principal: UserPrincipal,
+  ): Promise<void> {
+    await this.deleteOrg.execute({ principal, orgId: id });
   }
 
   @Post(':id/activate')
   @HttpCode(204)
-  activate(@Param('id') id: string): void {
-    this.activateOrg.execute({ orgId: id });
+  activate(@Param('id') id: string, @SessionPrincipal() principal: UserPrincipal): void {
+    this.activateOrg.execute({ principal, orgId: id });
   }
 
   @Get(':id/settings')
-  settings(@Param('id') id: string): OrgSettings {
-    return this.getOrgSettings.execute({ orgId: id });
+  settings(@Param('id') id: string, @SessionPrincipal() principal: UserPrincipal): OrgSettings {
+    return this.getOrgSettings.execute({ orgId: id, principal });
   }
 
   @Patch(':id/settings')
   updateSettings(
     @Param('id') id: string,
     @Body(OrgSettingsPatchSchema) body: OrgSettingsPatch,
+    @SessionPrincipal() principal: UserPrincipal,
   ): OrgSettings {
-    return this.setOrgSettings.execute({ orgId: id, patch: body });
+    return this.setOrgSettings.execute({ orgId: id, patch: body, principal });
   }
 }

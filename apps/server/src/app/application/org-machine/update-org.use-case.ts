@@ -1,11 +1,14 @@
-import { Injectable } from '@harnesys/brix';
+import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type { MachineOrgEntry } from '@harnesys/contracts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import { type Principal } from '../../domain/identity/principal.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgNameRequiredException, OrgNotFoundException } from '../../domain/org/org.error.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 
 export interface UpdateOrgInput {
   orgId: string;
+  principal: Principal;
   name?: string;
   description?: string;
 }
@@ -18,6 +21,9 @@ export class UpdateOrgUseCase {
   ) {}
 
   async execute(input: UpdateOrgInput): Promise<MachineOrgEntry> {
+    if (!authorize(input.principal, 'org.update', { orgId: input.orgId })) {
+      throw new ForbiddenException('org.update capability is required');
+    }
     const existing = this.store.get(input.orgId);
     if (!existing) {
       throw new OrgNotFoundException(input.orgId);

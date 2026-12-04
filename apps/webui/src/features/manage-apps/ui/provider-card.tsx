@@ -48,7 +48,14 @@ export function ProviderCard({ orgId, view }: { orgId: string; view: ProviderVie
   return (
     <EntityCard
       testId={`apps-tile-${provider.id}`}
-      icon={<ProviderMark label={provider.label} iconSvg={provider.iconSvg} size="md" />}
+      icon={
+        <ProviderMark
+          label={provider.label}
+          iconSvg={provider.iconSvg}
+          iconColor={provider.iconColor}
+          size="md"
+        />
+      }
       title={
         <Link to={path} className="hover:underline" data-testid={`apps-open-${provider.id}`}>
           {provider.label}

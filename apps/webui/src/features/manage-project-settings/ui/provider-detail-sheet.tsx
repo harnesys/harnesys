@@ -10,11 +10,10 @@ import {
   DetailSheetFooter,
   DetailSheetHeader,
 } from '@/shared/ui/detail-sheet';
-import { EntityIconTile } from '@/shared/ui/entity-card';
 import { SettingsToggle } from '@/shared/ui/settings-kit';
 import { Sheet } from '@/shared/ui/sheet';
 import { StatusDot } from '@/shared/ui/status-dot';
-import { DriverLogo, hasDriverLogo } from './driver-logos';
+import { DriverMark } from './driver-logos';
 import { providerDriverLabel, providerModelsAttached } from './provider-display';
 import type { ModelAttachInput, ModelDetachInput, ModelPatchInput } from './provider-model-row';
 import { ProviderModelsSection } from './provider-models-section';
@@ -64,17 +63,9 @@ export function ProviderDetailSheet({
         <DetailSheetContent testId="provider-detail">
           <DetailSheetHeader
             icon={
-              <EntityIconTile
-                size="lg"
-                tone={provider.enabled ? 'accent' : 'neutral'}
-                className="font-medium font-mono text-[10px]"
-              >
-                {hasDriverLogo(provider.driver) ? (
-                  <DriverLogo driver={provider.driver} />
-                ) : (
-                  initialsFromLabel(provider.name)
-                )}
-              </EntityIconTile>
+              <DriverMark driver={provider.driver} size="lg">
+                {initialsFromLabel(provider.name)}
+              </DriverMark>
             }
             title={provider.name}
             description={

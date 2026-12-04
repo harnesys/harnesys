@@ -165,9 +165,19 @@ describePostgres('org registry on Postgres', () => {
       layout,
       { peerNodeIds: () => [], routeCommand: () => undefined } as never,
       orgDb,
+      { listByOrg: async () => [], remove: async () => {}, listByUser: async () => [] } as never,
+      { revokeUserFamilies: async () => {} } as never,
       logger,
     );
-    await remove.execute({ orgId: entry.orgId });
+    await remove.execute({
+      orgId: entry.orgId,
+      principal: {
+        kind: 'user',
+        userId: 'user-1',
+        orgId: entry.orgId,
+        capabilities: ['org.delete'],
+      },
+    });
 
     expect(
       await session.kysely

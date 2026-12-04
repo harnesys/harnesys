@@ -1,5 +1,7 @@
-import { Injectable } from '@harnesys/brix';
+import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type { OrgSettings, ToolchainSettings } from '@harnesys/contracts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import { type Principal } from '../../domain/identity/principal.ts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
@@ -7,6 +9,7 @@ import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 export interface SetOrgSettingsRequest {
   orgId: string;
   patch: Partial<OrgSettings>;
+  principal?: Principal;
 }
 
 @Injectable()
@@ -18,6 +21,12 @@ export class SetOrgSettingsUseCase {
   ) {}
 
   execute(request: SetOrgSettingsRequest): OrgSettings {
+    if (
+      request.principal !== undefined &&
+      !authorize(request.principal, 'org.update', { orgId: request.orgId })
+    ) {
+      throw new ForbiddenException('org.update capability is required');
+    }
     const before = this.orgSettings.get(request.orgId);
     const after = this.orgSettings.set(request.orgId, request.patch);
     if (hasToolchainChanged(before.toolchain, after.toolchain)) {

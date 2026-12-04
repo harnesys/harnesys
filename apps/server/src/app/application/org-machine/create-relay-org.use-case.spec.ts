@@ -101,9 +101,19 @@ describe('CreateRelayOrgUseCase', () => {
       layout,
       { peerNodeIds: () => [], routeCommand: () => undefined } as never,
       orgDb,
+      { listByOrg: async () => [], remove: async () => {}, listByUser: async () => [] } as never,
+      { revokeUserFamilies: async () => {} } as never,
       new RecordingLogger(),
     );
-    await remove.execute({ orgId: entry.orgId });
+    await remove.execute({
+      orgId: entry.orgId,
+      principal: {
+        kind: 'user',
+        userId: 'user-1',
+        orgId: entry.orgId,
+        capabilities: ['org.delete'],
+      },
+    });
 
     expect(store.get(entry.orgId)).toBeUndefined();
     expect(existsSync(layout.orgDir(entry.orgId))).toBe(false);

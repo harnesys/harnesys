@@ -1,6 +1,6 @@
 import type { VaultEntry } from '@harnesys/contracts';
 import type { ProviderPublic } from '@harnesys/studio-shared';
-import { BracesIcon, KeyRoundIcon, Trash2Icon } from 'lucide-react';
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
@@ -15,7 +15,6 @@ import {
   DetailSheetFooter,
   DetailSheetHeader,
 } from '@/shared/ui/detail-sheet';
-import { EntityIconTile } from '@/shared/ui/entity-card';
 import { Sheet } from '@/shared/ui/sheet';
 import { Textarea } from '@/shared/ui/textarea';
 import {
@@ -24,6 +23,7 @@ import {
   vaultKindLabel,
   vaultReference,
 } from './vault-entry-model';
+import { VaultMark } from './vault-mark';
 
 interface VaultEntrySheetProps {
   orgId: string;
@@ -100,11 +100,7 @@ function VaultEntryDetail({
   return (
     <>
       <DetailSheetHeader
-        icon={
-          <EntityIconTile size="lg" tone={secret ? 'accent' : 'neutral'}>
-            {secret ? <KeyRoundIcon /> : <BracesIcon />}
-          </EntityIconTile>
-        }
+        icon={<VaultMark kind={entry.kind} size="lg" />}
         title={entry.name}
         badges={<RowChip>{vaultKindLabel(entry.kind)}</RowChip>}
         description={
