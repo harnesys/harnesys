@@ -17,6 +17,17 @@ import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 
 export type AgentDeletionActiveRuns = 'cancel' | 'refuse';
 
+export interface AgentActorThreads {
+  ownThreadIds: string[];
+  groupThreadIds: string[];
+}
+
+export interface AgentDeletionImpact {
+  ownThreads: number;
+  groupThreads: number;
+  activeRuns: number;
+}
+
 export interface DeleteAgentInput {
   orgId: string;
   agentId: string;
@@ -43,24 +54,22 @@ export class AgentDeletionService {
     if (agent === undefined && (actor === null || actor.status === 'departed')) {
       return;
     }
-    const threadIds =
-      actor === null ? [] : await this.threadMembers.listThreadIdsByActor(input.orgId, actor.id);
-    const ownThreadIds = await this.ownThreadIdsOf(input.orgId, threadIds);
+    const actorThreads =
+      actor === null
+        ? { ownThreadIds: [], groupThreadIds: [] }
+        : await this.classifyThreads(
+            input.orgId,
+            await this.threadMembers.listThreadIdsByActor(input.orgId, actor.id),
+          );
     const lifecycle = await this.executor.lifecycle(input.orgId);
-    await this.guardActiveRuns(input, ownThreadIds, lifecycle);
+    await this.guardActiveRuns(input, actorThreads.ownThreadIds, lifecycle);
     await this.transactions.runInTransaction(input.orgId, async () => {
-      await this.threads.lockForDeletion(input.orgId, input.agentId, ownThreadIds);
-      await this.assertNoBlockingRuns(input.agentId, ownThreadIds, lifecycle);
+      await this.threads.lockForDeletion(input.orgId, input.agentId, actorThreads.ownThreadIds);
+      await this.assertNoBlockingRuns(input.agentId, actorThreads.ownThreadIds, lifecycle);
       if (actor !== null) {
         await this.assignments.departActor({ orgId: input.orgId, actorId: actor.id });
       }
-      await this.cleanThreads(
-        input.orgId,
-        input.agentId,
-        actor?.id ?? null,
-        threadIds,
-        ownThreadIds,
-      );
+      await this.cleanThreads(input.orgId, input.agentId, actor?.id ?? null, actorThreads);
       const currentActor = await this.actors.findByRef(input.orgId, 'agent', input.agentId);
       if (currentActor !== null) {
         await this.memberships.removeActor(input.orgId, currentActor.id);
@@ -73,15 +82,42 @@ export class AgentDeletionService {
     });
   }
 
-  private async ownThreadIdsOf(orgId: string, threadIds: readonly string[]): Promise<string[]> {
+  async impact(orgId: string, agentId: string): Promise<AgentDeletionImpact> {
+    const actor = await this.actors.findByRef(orgId, 'agent', agentId);
+    const actorThreads =
+      actor === null
+        ? { ownThreadIds: [], groupThreadIds: [] }
+        : await this.classifyThreads(
+            orgId,
+            await this.threadMembers.listThreadIdsByActor(orgId, actor.id),
+          );
+    const lifecycle = await this.executor.lifecycle(orgId);
+    const activeRuns = await this.ownActiveRunTree(lifecycle, agentId);
+    return {
+      ownThreads: actorThreads.ownThreadIds.length,
+      groupThreads: actorThreads.groupThreadIds.length,
+      activeRuns: activeRuns.size,
+    };
+  }
+
+  private async classifyThreads(
+    orgId: string,
+    threadIds: readonly string[],
+  ): Promise<AgentActorThreads> {
     const ownThreadIds: string[] = [];
+    const groupThreadIds: string[] = [];
     for (const threadId of threadIds) {
       const thread = await this.threads.findById(orgId, threadId);
-      if (thread !== undefined && thread.kind !== 'group') {
+      if (thread === undefined) {
+        continue;
+      }
+      if (thread.kind === 'group') {
+        groupThreadIds.push(threadId);
+      } else {
         ownThreadIds.push(threadId);
       }
     }
-    return ownThreadIds;
+    return { ownThreadIds, groupThreadIds };
   }
 
   private async guardActiveRuns(
@@ -180,28 +216,20 @@ export class AgentDeletionService {
     orgId: string,
     agentId: string,
     actorId: string | null,
-    threadIds: readonly string[],
-    ownThreadIds: readonly string[],
+    actorThreads: AgentActorThreads,
   ): Promise<void> {
     if (actorId !== null) {
       await this.threadDepartures.departActor(orgId, actorId);
     }
-    const own = new Set(ownThreadIds);
-    for (const threadId of threadIds) {
-      if (own.has(threadId)) {
-        continue;
-      }
+    for (const threadId of actorThreads.groupThreadIds) {
       const thread = await this.threads.findById(orgId, threadId);
-      if (thread === undefined || thread.kind !== 'group') {
-        continue;
-      }
-      if (thread.autoReplyAgentId === agentId) {
+      if (thread !== undefined && thread.autoReplyAgentId === agentId) {
         await this.threads.patch(orgId, threadId, {
           autoReplyAgentId: await this.nextAutoReplyAgent(orgId, threadId, agentId),
         });
       }
     }
-    await this.threads.deleteMany(orgId, [...ownThreadIds]);
+    await this.threads.deleteMany(orgId, [...actorThreads.ownThreadIds]);
   }
 
   private async nextAutoReplyAgent(

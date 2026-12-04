@@ -35,21 +35,28 @@ export function ownerFilterValue(actorId: string): string {
   return `owner:${actorId}`;
 }
 
+export function directoryActors(
+  actors: readonly ActorPublic[],
+  status: PeopleStatusFilter,
+): ActorPublic[] {
+  if (status !== 'all') {
+    return actors.filter((actor) => actor.status === status);
+  }
+  return actors.filter((actor) => actor.status !== 'departed');
+}
+
 export function filterPeople(
   actors: readonly ActorPublic[],
   filters: PeopleFilters,
   myActorId: string | null,
 ): ActorPublic[] {
   const query = filters.query.trim().toLowerCase();
-  return actors
+  return directoryActors(actors, filters.status)
     .filter((actor) => {
       if (filters.kind !== 'all' && actor.kind !== filters.kind) {
         return false;
       }
       if (!matchesUnitFilter(actor, filters.unit)) {
-        return false;
-      }
-      if (filters.status !== 'all' && actor.status !== filters.status) {
         return false;
       }
       if (!matchesOwnerFilter(actor, filters.owner, myActorId)) {

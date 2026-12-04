@@ -1,9 +1,10 @@
 import type { ActorPublic } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ActorCardSheet } from '@/entities/actor';
 import { useMessageActor } from '@/features/message-actor';
-import { myActorQuery } from '@/shared/api';
+import { myActorQuery, orgActorsQueryKey } from '@/shared/api';
+import { orgScopedAgentsQueryKey } from '@/shared/api/agents';
 import {
   type MemberCapability,
   type MemberView,
@@ -15,13 +16,13 @@ import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { SettingsFilterCount, SettingsSearch, SettingsToolbar } from '@/shared/ui/settings-page';
-import { StatusDot } from '@/shared/ui/status-dot';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
 import { openAgentSettings } from '../model/agent-settings';
 import {
   ALL_OWNERS,
   ALL_UNITS,
+  directoryActors,
   filterPeople,
   MY_AGENTS,
   NO_OWNER,
@@ -34,11 +35,14 @@ import {
   peopleUnitOptions,
   unitFilterValue,
 } from '../model/people-filters';
+import { openRemoveAgentDialog, removableAgent } from '../remove-agent-impact-dialog';
 import { openRemoveMemberDialog } from '../remove-member-impact-dialog';
 import { openResetMemberPasswordDialog } from '../reset-member-password-dialog';
+import { AgentManagementActions } from './agent-management-actions';
 import { MemberAccessSheet } from './member-access-sheet';
 import { MemberManagementActions, MemberManagementSection } from './member-management-section';
 import { PeopleTableHead, PersonRow } from './people-row';
+import { PeopleTableFooter } from './people-table-footer';
 
 const KIND_FILTERS: readonly { value: PeopleKindFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -95,6 +99,7 @@ export function PeopleDirectory({
   const [openActorId, setOpenActorId] = useState<string | null>(null);
   const [accessMember, setAccessMember] = useState<MemberView | null>(null);
   const visible = filterPeople(actors, filters, me.data?.id ?? null);
+  const scoped = directoryActors(actors, filters.status);
   const openActor = actors.find((actor) => actor.id === openActorId) ?? null;
   const memberByLogin = new Map(members.map((member) => [member.login.toLowerCase(), member]));
   const memberByName = new Map<string, MemberView | null>();
@@ -116,9 +121,9 @@ export function PeopleDirectory({
   const unitOptions = peopleUnitOptions(actors);
   const ownerOptions = peopleOwnerOptions(actors);
   const kindCounts = {
-    all: actors.length,
-    user: actors.filter((actor) => actor.kind === 'user').length,
-    agent: actors.filter((actor) => actor.kind === 'agent').length,
+    all: scoped.length,
+    user: scoped.filter((actor) => actor.kind === 'user').length,
+    agent: scoped.filter((actor) => actor.kind === 'agent').length,
   };
 
   const invalidate = async () => {
@@ -149,6 +154,7 @@ export function PeopleDirectory({
     });
   };
   const onRemove = (member: MemberView) => {
+    setOpenActorId(null);
     void openRemoveMemberDialog(orgId, {
       userId: member.userId,
       name: member.name,
@@ -161,9 +167,6 @@ export function PeopleDirectory({
       if (accessMember?.userId === member.userId) {
         setAccessMember(null);
       }
-      if (openActorMember?.userId === member.userId) {
-        setOpenActorId(null);
-      }
       await invalidate();
       toast.add({ title: 'Member removed', description: member.login });
     });
@@ -172,10 +175,34 @@ export function PeopleDirectory({
     setOpenActorId(null);
     setAccessMember(member);
   };
-  const activeCount = visible.filter((actor) => actor.status === 'active').length;
-  const departedCount = visible.filter((actor) => actor.status === 'departed').length;
-  const inactiveCount = visible.length - activeCount - departedCount;
+  const onRemoveAgent = (actor: ActorPublic) => {
+    setOpenActorId(null);
+    void openRemoveAgentDialog(orgId, actor).then(async (removed) => {
+      if (!removed) {
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: orgActorsQueryKey(orgId) });
+      await queryClient.invalidateQueries({ queryKey: orgScopedAgentsQueryKey });
+      toast.add({ title: 'Agent removed', description: actor.displayName });
+    });
+  };
 
+  let sheetFooter: ReactNode = null;
+  if (openActorMember && canManage) {
+    sheetFooter = (
+      <MemberManagementActions
+        member={openActorMember}
+        canManage={canManage}
+        onManageAccess={() => openAccess(openActorMember)}
+        onResetPassword={() => onResetPassword(openActorMember)}
+        onRemove={() => onRemove(openActorMember)}
+      />
+    );
+  } else if (openActor && removableAgent(openActor, canManageAgents)) {
+    sheetFooter = (
+      <AgentManagementActions actor={openActor} onRemove={() => onRemoveAgent(openActor)} />
+    );
+  }
   return (
     <div className="flex flex-col gap-6" data-testid="people-directory">
       <SettingsToolbar>
@@ -359,30 +386,11 @@ export function PeopleDirectory({
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-muted-foreground text-xs">
-            <span>
-              Showing <span className="font-mono tabular-nums">{visible.length}</span> of{' '}
-              <span className="font-mono tabular-nums">{actors.length}</span> members
-            </span>
-            <span className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5">
-                <StatusDot tone="ok" />
-                {activeCount} active
-              </span>
-              {inactiveCount > 0 ? (
-                <span className="flex items-center gap-1.5">
-                  <StatusDot tone="warn" />
-                  {inactiveCount} inactive
-                </span>
-              ) : null}
-              {departedCount > 0 ? (
-                <span className="flex items-center gap-1.5">
-                  <StatusDot tone="danger" />
-                  {departedCount} departed
-                </span>
-              ) : null}
-            </span>
-          </div>
+          <PeopleTableFooter
+            visible={visible}
+            total={scoped.length}
+            hiddenDeparted={filters.status === 'all' ? actors.length - scoped.length : 0}
+          />
         </div>
       ) : null}
 
@@ -393,17 +401,7 @@ export function PeopleDirectory({
         onClose={() => setOpenActorId(null)}
         onMessage={messageActor}
         extra={openActorMember ? <MemberManagementSection member={openActorMember} /> : null}
-        footer={
-          openActorMember && canManage ? (
-            <MemberManagementActions
-              member={openActorMember}
-              canManage={canManage}
-              onManageAccess={() => openAccess(openActorMember)}
-              onResetPassword={() => onResetPassword(openActorMember)}
-              onRemove={() => onRemove(openActorMember)}
-            />
-          ) : null
-        }
+        footer={sheetFooter}
       />
       <MemberAccessSheet
         open={accessMember !== null}

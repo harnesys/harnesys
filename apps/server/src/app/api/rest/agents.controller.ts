@@ -26,6 +26,8 @@ import { CreateAgentUseCase } from '../../application/agents/create-agent.use-ca
 import { CreateAgentFromPresetUseCase } from '../../application/agents/create-agent-from-preset.use-case.ts';
 import { DeleteAgentUseCase } from '../../application/agents/delete-agent.use-case.ts';
 import { GetAgentUseCase } from '../../application/agents/get-agent.use-case.ts';
+import type { AgentDeletionImpactView } from '../../application/agents/get-agent-deletion-impact.use-case.ts';
+import { GetAgentDeletionImpactUseCase } from '../../application/agents/get-agent-deletion-impact.use-case.ts';
 import { ListAgentsUseCase } from '../../application/agents/list-agents.use-case.ts';
 import { UpdateAgentUseCase } from '../../application/agents/update-agent.use-case.ts';
 import { ListAgentCapabilitiesUseCase } from '../../application/capabilities/list-agent-capabilities.use-case.ts';
@@ -43,6 +45,7 @@ export class AgentsController {
     private readonly createAgent: CreateAgentUseCase,
     private readonly updateAgent: UpdateAgentUseCase,
     private readonly deleteAgent: DeleteAgentUseCase,
+    private readonly agentDeletionImpact: GetAgentDeletionImpactUseCase,
     private readonly createFromPreset: CreateAgentFromPresetUseCase,
     private readonly listCapabilities: ListAgentCapabilitiesUseCase,
   ) {}
@@ -96,6 +99,15 @@ export class AgentsController {
     @Body(UpdateAgentBodySchema) body: UpdateAgentBody,
   ): Promise<AgentPublic> {
     return this.updateAgent.execute({ orgId, agentId, body, principal });
+  }
+
+  @Get(':agentId/deletion-impact')
+  deletionImpact(
+    @Param('orgId') orgId: string,
+    @Param('agentId') agentId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<AgentDeletionImpactView> {
+    return this.agentDeletionImpact.execute({ orgId, agentId, principal });
   }
 
   @Delete(':agentId')

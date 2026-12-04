@@ -7,6 +7,7 @@ import { currentUserQuery } from '@/shared/api/sessions';
 import { Button } from '@/shared/ui/button';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { openInviteMemberDialog } from './invite-member-dialog';
+import { directoryActors } from './model/people-filters';
 import { MemberInvitesContainer } from './ui/member-invites-container';
 import { PeopleDirectory } from './ui/people-directory';
 
@@ -51,7 +52,7 @@ export function OrgPeoplePane({ orgId }: { orgId: string }) {
     <div className="flex w-full flex-col gap-6" data-testid="people-pane">
       <SettingsPageHead
         title="Members"
-        count={actorsQuery.isSuccess ? actors.length : undefined}
+        count={actorsQuery.isSuccess ? directoryActors(actors, 'all').length : undefined}
         description="People and agents share one directory. Units, roles, and ownership follow the organization structure, so there is no second access list to reconcile."
         actions={
           canManageAgents || canInvite ? (

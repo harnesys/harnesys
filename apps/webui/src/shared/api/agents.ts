@@ -23,6 +23,7 @@ import type {
 import { queryOptions } from '@tanstack/react-query';
 import type { PermissionMap } from 'harnesys';
 import { apiJson } from './client';
+import type { DepartureEscalationStepRef, DepartureUnitRef } from './members';
 
 export type { AgentPublic, CreateAgentBody, CreateAgentFromPresetBody, UpdateAgentBody };
 
@@ -56,6 +57,23 @@ export function deleteAgentInOrg(orgId: string, agentId: string) {
   return apiJson<void>(`${agentsBase(orgId)}/${encodeURIComponent(agentId)}`, {
     method: 'DELETE',
   });
+}
+
+export interface AgentDeletionImpact {
+  actorId: string | null;
+  units: DepartureUnitRef[];
+  openAssignments: number;
+  ownThreads: number;
+  groupThreads: number;
+  activeRuns: number;
+  subagents: { id: string; name: string }[];
+  escalationSteps: DepartureEscalationStepRef[];
+}
+
+export function getAgentDeletionImpact(orgId: string, agentId: string) {
+  return apiJson<AgentDeletionImpact>(
+    `${agentsBase(orgId)}/${encodeURIComponent(agentId)}/deletion-impact`,
+  );
 }
 
 export function createAgentFromPresetInOrg(orgId: string, body: CreateAgentFromPresetBody) {

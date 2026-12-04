@@ -19,6 +19,7 @@ export {
   orgAgentCapabilitiesQueryKey,
 } from './agent-capabilities';
 export {
+  type AgentDeletionImpact,
   type AgentPresetRecord,
   type AgentPublic,
   type CreateAgentBody,
@@ -31,6 +32,7 @@ export {
   deleteAgentInOrg,
   deleteAgentRecord,
   fetchOrgAgents,
+  getAgentDeletionImpact,
   getOrgAgent,
   listAgentHookRuns,
   listAgents,

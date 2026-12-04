@@ -133,7 +133,11 @@ export function PersonRow({
       <td className="hidden px-3 py-2.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums xl:table-cell">
         {actor.openAssignments === null ? '—' : `${actor.openAssignments} open`}
       </td>
-      <td className="px-2 py-2.5">
+      <td
+        className="px-2 py-2.5"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
         <PersonActions
           actor={actor}
           member={member}
@@ -193,7 +197,6 @@ function PersonActions({
             size="icon-xs"
             className="text-muted-foreground"
             aria-label={`Actions for ${actor.displayName}`}
-            onClick={(event) => event.stopPropagation()}
           />
         }
       >

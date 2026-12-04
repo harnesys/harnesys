@@ -4,10 +4,6 @@ import { clearActiveThreadId, useThreadStore } from '@/entities/thread';
 import { deleteAgentInOrg } from '@/shared/api';
 
 export async function deleteAgent(orgId: string, agentId: string) {
-  const agent = useAgentStore.getState().byId(agentId);
-  if (!agent) {
-    return;
-  }
   const delegateIds = useAgentStore
     .getState()
     .items.filter((item) => item.parentId === agentId)
