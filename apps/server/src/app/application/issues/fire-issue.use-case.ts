@@ -28,6 +28,10 @@ import { mechanicalRunStart } from '../threads/run-attribution.ts';
 import { SendThreadRunUseCase } from '../threads/send-thread-run.use-case.ts';
 import { insertAgentThread } from '../threads/thread.helpers.ts';
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function workspaceRefs(request: IssueFireRequest): { workspaceRef?: WorkspaceRef } {
   if (request.sourceId === undefined) {
     return {};
@@ -125,9 +129,16 @@ export class FireIssueUseCase {
         ...(request.branch ? { branch: request.branch } : {}),
       }),
     );
-    await this.threads.touch(request.orgId, thread.id);
-    await this.clearThreadLaunchError(request.orgId, thread.id, accepted.runId);
-    await this.recordTrail(request.orgId, issue, request, 'fired');
+    await this.runBookkeeping(
+      request.orgId,
+      { threadId: thread.id, runId: accepted.runId },
+      'issue fire bookkeeping failed after run acceptance',
+      async () => {
+        await this.threads.touch(request.orgId, thread.id);
+        await this.clearThreadLaunchError(request.orgId, thread.id, accepted.runId);
+        await this.recordTrail(request.orgId, issue, request, 'fired');
+      },
+    );
     if (request.matchedLabelId) {
       this.log.info(
         {
@@ -152,7 +163,14 @@ export class FireIssueUseCase {
         { orgId: request.orgId, issueId: issue.id, agentId: request.agentId },
         'issue thread busy, run skipped',
       );
-      await this.recordTrail(request.orgId, issue, request, 'thread-busy');
+      await this.runBookkeeping(
+        request.orgId,
+        { issueId: issue.id, agentId: request.agentId },
+        'issue fire thread-busy bookkeeping failed',
+        async () => {
+          await this.recordTrail(request.orgId, issue, request, 'thread-busy');
+        },
+      );
       return { outcome: 'thread-busy' };
     }
     this.log.warn(
@@ -160,14 +178,34 @@ export class FireIssueUseCase {
         orgId: request.orgId,
         issueId: issue.id,
         agentId: request.agentId,
-        err: error instanceof Error ? error.message : String(error),
+        err: errorMessage(error),
       },
       'issue fire failed',
     );
-    const message = error instanceof Error ? error.message : String(error);
-    await this.recordThreadLaunchError(request.orgId, issue.id, request.agentId, message);
-    await this.recordTrail(request.orgId, issue, request, 'failed', message);
+    const message = errorMessage(error);
+    await this.runBookkeeping(
+      request.orgId,
+      { issueId: issue.id, agentId: request.agentId },
+      'issue fire failure bookkeeping failed',
+      async () => {
+        await this.recordThreadLaunchError(request.orgId, issue.id, request.agentId, message);
+        await this.recordTrail(request.orgId, issue, request, 'failed', message);
+      },
+    );
     return { outcome: 'failed', error: message };
+  }
+
+  private async runBookkeeping(
+    orgId: string,
+    fields: Record<string, unknown>,
+    message: string,
+    work: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await this.transactions.runInTransaction(orgId, work);
+    } catch (error) {
+      this.log.warn({ orgId, ...fields, err: errorMessage(error) }, message);
+    }
   }
 
   private async sourceRefs(
@@ -216,13 +254,8 @@ export class FireIssueUseCase {
       ...(retryAt !== null ? { retryAt } : {}),
       at: now,
     };
-    const patch: IssuePatch = {
-      fireTrail: appendFireTrail(
-        (await this.issues.findById(orgId, issue.id))?.fireTrail ?? [],
-        entry,
-      ),
-      updatedAt: now,
-    };
+    const previous = (await this.issues.findById(orgId, issue.id))?.fireTrail ?? [];
+    const patch: IssuePatch = { fireTrail: appendFireTrail(previous, entry), updatedAt: now };
     if (outcome === 'fired') {
       patch.retryAt = null;
       patch.blockedReason = null;
@@ -231,7 +264,9 @@ export class FireIssueUseCase {
       patch.retryAt = retryAt;
     }
     const updated = await this.issues.update(orgId, issue.id, patch);
-    this.events.emit(orgId, { type: 'issue', issue: updated });
+    this.transactions.afterCommit(orgId, () => {
+      this.events.emit(orgId, { type: 'issue', issue: updated });
+    });
   }
 
   private async recordThreadLaunchError(
@@ -250,7 +285,9 @@ export class FireIssueUseCase {
       metadata: { ...thread.metadata, lastError: { runId, message, at } },
     });
     await this.threads.touch(orgId, thread.id);
-    this.threadEvents.emit(orgId, { type: 'failed', threadId: thread.id, runId, message, at });
+    this.transactions.afterCommit(orgId, () => {
+      this.threadEvents.emit(orgId, { type: 'failed', threadId: thread.id, runId, message, at });
+    });
   }
 
   private async clearThreadLaunchError(
@@ -264,7 +301,9 @@ export class FireIssueUseCase {
     }
     const { lastError: _dropped, ...metadata } = thread.metadata;
     await this.threads.patch(orgId, threadId, { metadata });
-    this.threadEvents.emit(orgId, { type: 'cleared', threadId, runId });
+    this.transactions.afterCommit(orgId, () => {
+      this.threadEvents.emit(orgId, { type: 'cleared', threadId, runId });
+    });
   }
 
   private async labelTitles(orgId: string, labelIds: string[]): Promise<string[]> {
