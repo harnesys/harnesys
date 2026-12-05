@@ -109,8 +109,8 @@ call or model step in progress. Delivery states by target thread state:
   date in the key (`daily-2026-12-01`), otherwise later days coalesce into the first.
 
 Group threads are rejected: there you address the agent in the group chat.
-`threads_inbox { threadId, limit ≤100 }` lists the undelivered items of a thread in FIFO
-order (`{itemId, text, origin, targetRunId, clientEventId, queuedAt}`): items with a
+`threads_inbox { threadId?, limit ≤100 }` lists the undelivered items of a thread in FIFO
+order (default: this chat); `{itemId, text, origin, targetRunId, clientEventId, queuedAt}`: items with a
 `targetRunId` steer that run at its next safe point, the rest are delivered as new input
 when the thread drains; delivered items disappear from the list.
 

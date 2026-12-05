@@ -53,6 +53,16 @@ export interface ThreadSearchResult {
   hasMore: boolean;
 }
 
+export interface ThreadTailQuery {
+  threadId?: string;
+  limit: number;
+}
+
+export interface ThreadQueueQuery {
+  threadId?: string;
+  limit: number;
+}
+
 export type ThreadWakeResult =
   | { status: 'delivered'; runId: string }
   | { status: 'queued'; reason: 'active_run' | 'pending_ask' }
@@ -76,11 +86,11 @@ export interface ThreadsPort {
   list(scope: CapabilityScope): Promise<ThreadSummary[]>;
   history(scope: CapabilityScope, query: ThreadHistoryQuery): Promise<ThreadHistoryPage>;
   search(scope: CapabilityScope, query: ThreadSearchQuery): Promise<ThreadSearchResult>;
-  tail(scope: CapabilityScope, threadId: string, limit: number): Promise<ManagerThreadTailItem[]>;
+  tail(scope: CapabilityScope, query: ThreadTailQuery): Promise<ManagerThreadTailItem[]>;
   wake?(
     scope: CapabilityScope,
     threadId: string,
     input: ThreadWakeInput,
   ): Promise<ThreadWakeResult>;
-  queue?(scope: CapabilityScope, threadId: string, limit: number): Promise<ThreadQueueItem[]>;
+  queue?(scope: CapabilityScope, query: ThreadQueueQuery): Promise<ThreadQueueItem[]>;
 }

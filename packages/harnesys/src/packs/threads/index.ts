@@ -32,7 +32,7 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
       {
         name: 'threads_tail',
         description:
-          'Last events of a thread (run journal: runId, kind, timestamp, preview). threadId comes from threads_list rows or manager_pulse failedThreads; load missing tools via load_tools. limit 1..100, default 20.',
+          'Last events of a thread (run journal: runId, kind, timestamp, preview). threadId comes from threads_list rows or manager_pulse failedThreads; omit it for this chat. load missing tools via load_tools. limit 1..100, default 20.',
       },
       {
         name: 'threads_wake',
@@ -42,7 +42,7 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
       {
         name: 'threads_inbox',
         description:
-          'List the undelivered inbox items of a thread (FIFO): text, origin, targetRunId (items with one steer that run). limit 1..100, default 20.',
+          'List the undelivered inbox items of a thread (FIFO): text, origin, targetRunId (items with one steer that run). Omit threadId for this chat; limit 1..100, default 20.',
       },
     ],
     skills: [],

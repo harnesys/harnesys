@@ -226,8 +226,16 @@ describe('OrgThreadsPort search', () => {
 describe('OrgThreadsPort tail', () => {
   test('clamps the limit and checks the org boundary', async () => {
     const { port, tail } = setup();
-    await port.tail(SCOPE, 'thread-2', 500);
+    await port.tail(SCOPE, { threadId: 'thread-2', limit: 500 });
     expect(tail.calls).toEqual([{ orgId: 'org-1', threadId: 'thread-2', limit: 100 }]);
-    await expect(port.tail(SCOPE, 'thread-9', 10)).rejects.toThrow('thread not found: thread-9');
+    await expect(port.tail(SCOPE, { threadId: 'thread-9', limit: 10 })).rejects.toThrow(
+      'thread not found: thread-9',
+    );
+  });
+
+  test('reads the current thread when threadId is omitted', async () => {
+    const { port, tail } = setup();
+    await port.tail(SCOPE, { limit: 10 });
+    expect(tail.calls).toEqual([{ orgId: 'org-1', threadId: 'thread-1', limit: 10 }]);
   });
 });

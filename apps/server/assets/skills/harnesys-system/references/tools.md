@@ -184,9 +184,9 @@ Thread discovery, transcripts and wakes. Gate: `read` on the history/list/read p
 | `threads_list` | List threads in the org; `current=true` is this chat. |
 | `threads_history` | Read older messages of this or another thread, paged with `beforeSeq`. |
 | `threads_search` | Keyword search over transcripts (`scope=thread` or `scope=org`). |
-| `threads_tail` | Last run-journal events of a thread (runId, kind, time, preview). |
+| `threads_tail` | Last run-journal events of this or another thread (`threadId` optional, default: this chat; `limit` 1..100, default 20). |
 | `threads_wake` | Enqueue a message for a thread's agent (`threadId`, `text` 1..8000, optional `dedupKey` 1..128). `dedupKey` is permanent per thread. Group threads are rejected. |
-| `threads_inbox` | List the thread's undelivered inbox items (FIFO, `limit` 1..100, default 20). |
+| `threads_inbox` | List the thread's undelivered inbox items (FIFO; `threadId` optional, default: this chat; `limit` 1..100, default 20). |
 
 The wake goes through the same queue trigger fires use: a message never interrupts a tool call or model step in progress. `references/runtime.md` covers the delivery states.
 

@@ -11,10 +11,12 @@ import {
   type ThreadHistoryPage,
   type ThreadHistoryQuery,
   type ThreadQueueItem,
+  type ThreadQueueQuery,
   type ThreadSearchQuery,
   type ThreadSearchResult,
   type ThreadSummary,
   type ThreadsPort,
+  type ThreadTailQuery,
   type ThreadWakeInput,
   type ThreadWakeResult,
 } from 'harnesys';
@@ -101,16 +103,12 @@ export class OrgThreadsPort implements ThreadsPort {
     return searchThreadHistory(events, threadId, query);
   }
 
-  async tail(
-    scope: CapabilityScope,
-    threadId: string,
-    limit: number,
-  ): Promise<ManagerThreadTailItem[]> {
-    const target = await this.threadInOrg(scope, threadId);
+  async tail(scope: CapabilityScope, query: ThreadTailQuery): Promise<ManagerThreadTailItem[]> {
+    const target = await this.threadInOrg(scope, query.threadId);
     if (this.deps.tail === undefined) {
       throw new Error('threads_tail is unavailable: thread journal port is not configured');
     }
-    const requested = Math.max(1, Math.min(limit, TAIL_LIMIT_MAX));
+    const requested = Math.max(1, Math.min(query.limit, TAIL_LIMIT_MAX));
     return await this.deps.tail.tail(scope.orgId, target, requested);
   }
 
@@ -164,8 +162,8 @@ export class OrgThreadsPort implements ThreadsPort {
     return { status: 'queued', reason: 'active_run' };
   }
 
-  async queue(scope: CapabilityScope, threadId: string, limit: number): Promise<ThreadQueueItem[]> {
-    const target = await this.threadInOrg(scope, threadId);
+  async queue(scope: CapabilityScope, query: ThreadQueueQuery): Promise<ThreadQueueItem[]> {
+    const target = await this.threadInOrg(scope, query.threadId);
     if (this.deps.executor === undefined) {
       throw new Error('threads_inbox is unavailable: executor is not wired');
     }
@@ -181,7 +179,7 @@ export class OrgThreadsPort implements ThreadsPort {
         `thread ${target} has no agent member; inbox items need an agent target — add an agent in thread settings first`,
       );
     }
-    const requested = Math.max(1, Math.min(limit, INBOX_LIMIT_MAX));
+    const requested = Math.max(1, Math.min(query.limit, INBOX_LIMIT_MAX));
     const items = await this.deps.executor.listThreadQueue(scope.orgId, target, requested);
     return items.map((item) => ({
       itemId: item.itemId,

@@ -233,8 +233,11 @@ describe('OrgThreadsPort queue', () => {
         ],
       }),
     );
-    const items = await port.queue(SCOPE, 'thread-2', 500);
+    const items = await port.queue(SCOPE, { threadId: 'thread-2', limit: 500 });
     expect(received.lists).toEqual([{ orgId: 'org-1', threadId: 'thread-2', limit: 100 }]);
+    const current = await port.queue({ ...SCOPE, threadId: 'thread-2' }, { limit: 10 });
+    expect(current).toEqual(items);
+    expect(received.lists.at(-1)).toEqual({ orgId: 'org-1', threadId: 'thread-2', limit: 10 });
     expect(items).toEqual([
       {
         itemId: 'item-1',
@@ -257,9 +260,11 @@ describe('OrgThreadsPort queue', () => {
 
   test('checks the org boundary and degrades without an executor', async () => {
     const { port } = setup(fakeExecutor({ calls: calls() }));
-    await expect(port.queue(SCOPE, 'thread-9', 10)).rejects.toThrow('thread not found: thread-9');
+    await expect(port.queue(SCOPE, { threadId: 'thread-9', limit: 10 })).rejects.toThrow(
+      'thread not found: thread-9',
+    );
     const bare = setup();
-    await expect(bare.port.queue(SCOPE, 'thread-2', 10)).rejects.toThrow(
+    await expect(bare.port.queue(SCOPE, { threadId: 'thread-2', limit: 10 })).rejects.toThrow(
       'threads_inbox is unavailable: executor is not wired',
     );
   });

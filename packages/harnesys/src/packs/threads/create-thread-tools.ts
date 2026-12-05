@@ -8,7 +8,7 @@ export interface CreateThreadToolsParams {
 }
 
 interface ThreadTailToolInput {
-  threadId: string;
+  threadId?: string;
   limit?: number;
 }
 
@@ -19,7 +19,7 @@ interface ThreadWakeToolInput {
 }
 
 interface ThreadInboxToolInput {
-  threadId: string;
+  threadId?: string;
   limit?: number;
 }
 
@@ -128,23 +128,22 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
     tool('threads_tail', {
       group: 'thread',
       description:
-        'Last events of a thread (run journal: runId, kind, timestamp, preview). Journal kinds are user, tool, model.usage and run lifecycle events; per-chunk text-delta/reasoning-delta fragments are excluded. Settled tool calls appear once (their completion row); a tool call still without a result appears as its request row. This is the way to recall your own tool activity of the current run — threads_history only holds people messages and final answers. threadId comes from threads_list rows or manager_pulse failedThreads; load missing tools via load_tools. limit 1..100, default 20.',
+        'Last events of a thread (run journal: runId, kind, timestamp, preview). Journal kinds are user, tool, model.usage and run lifecycle events; per-chunk text-delta/reasoning-delta fragments are excluded. Settled tool calls appear once (their completion row); a tool call still without a result appears as its request row. This is the way to recall your own tool activity of the current run — threads_history only holds people messages and final answers. threadId comes from threads_list rows or manager_pulse failedThreads; omit it for this chat. load missing tools via load_tools. limit 1..100, default 20.',
       input: {
         type: 'object',
         properties: {
-          threadId: { type: 'string' },
+          threadId: { type: 'string', description: 'Thread to read (default: this chat).' },
           limit: { type: 'integer', minimum: 1, maximum: 100 },
         },
-        required: ['threadId'],
+        required: [],
       },
       execute: async (raw) =>
         runGuard(async () => {
           const input = raw as ThreadTailToolInput;
-          return await deps.threads.tail(
-            deps.resolveScope(),
-            input.threadId,
-            input.limit ?? TAIL_DEFAULT_LIMIT,
-          );
+          return await deps.threads.tail(deps.resolveScope(), {
+            ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+            limit: input.limit ?? TAIL_DEFAULT_LIMIT,
+          });
         }),
     }),
     tool('threads_wake', {
@@ -193,14 +192,17 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
       operations: ['read'],
       sideEffect: 'read',
       description:
-        'List the undelivered inbox items of a thread in FIFO order: {itemId, text, origin, targetRunId, clientEventId, queuedAt}. Items with a targetRunId steer that run at its next safe point; the rest are delivered as new input when the thread drains (after the active run or wait settles). Delivered items disappear from the list — use threads_wake to enqueue one. threadId comes from threads_list; limit 1..100, default 20.',
+        'List the undelivered inbox items of a thread in FIFO order: {itemId, text, origin, targetRunId, clientEventId, queuedAt}. Items with a targetRunId steer that run at its next safe point; the rest are delivered as new input when the thread drains (after the active run or wait settles). Delivered items disappear from the list — use threads_wake to enqueue one. threadId comes from threads_list; omit it for this chat. limit 1..100, default 20.',
       input: {
         type: 'object',
         properties: {
-          threadId: { type: 'string', description: 'Thread whose queue to read.' },
+          threadId: {
+            type: 'string',
+            description: 'Thread whose queue to read (default: this chat).',
+          },
           limit: { type: 'integer', minimum: 1, maximum: 100 },
         },
-        required: ['threadId'],
+        required: [],
       },
       execute: async (raw) =>
         runGuard(async () => {
@@ -208,11 +210,10 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
             throw new Error('threads_inbox is unavailable: thread queue is not wired on this host');
           }
           const input = raw as ThreadInboxToolInput;
-          return await deps.threads.queue(
-            deps.resolveScope(),
-            input.threadId,
-            input.limit ?? INBOX_DEFAULT_LIMIT,
-          );
+          return await deps.threads.queue(deps.resolveScope(), {
+            ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+            limit: input.limit ?? INBOX_DEFAULT_LIMIT,
+          });
         }),
     }),
   ];

@@ -1040,11 +1040,13 @@ export type {
   ThreadHistoryPage,
   ThreadHistoryQuery,
   ThreadQueueItem,
+  ThreadQueueQuery,
   ThreadSearchQuery,
   ThreadSearchResult,
   ThreadSearchScope,
   ThreadSummary,
   ThreadsPort,
+  ThreadTailQuery,
   ThreadWakeInput,
   ThreadWakeResult,
 } from './src/ports/threads.ts';

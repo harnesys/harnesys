@@ -23,7 +23,8 @@ class FakeThreads implements ThreadsPort {
   wakeCalls: Array<{ threadId: string; text: string; dedupKey?: string }> = [];
   wakeResult: ThreadWakeResult = { status: 'delivered', runId: 'run-9' };
   wakeFailure?: Error;
-  queueCalls: Array<{ threadId: string; limit: number }> = [];
+  tailCalls: Array<{ threadId?: string; limit: number }> = [];
+  queueCalls: Array<{ threadId?: string; limit: number }> = [];
   queueItems: ThreadQueueItem[] = [];
 
   list(input: CapabilityScope): Promise<ThreadSummary[]> {
@@ -59,10 +60,9 @@ class FakeThreads implements ThreadsPort {
     return Promise.resolve({ hits: [], hasMore: false });
   }
 
-  tail(input: CapabilityScope, threadId: string, limit: number) {
+  tail(input: CapabilityScope, query: { threadId?: string; limit: number }) {
     this.calls.push({ method: 'tail', scope: input });
-    expect(threadId).toBe('thread-2');
-    expect(limit).toBe(20);
+    this.tailCalls.push(query);
     return Promise.resolve([]);
   }
 
@@ -75,9 +75,9 @@ class FakeThreads implements ThreadsPort {
     return Promise.resolve(this.wakeResult);
   }
 
-  queue(input: CapabilityScope, threadId: string, limit: number) {
+  queue(input: CapabilityScope, query: { threadId?: string; limit: number }) {
     this.calls.push({ method: 'queue', scope: input });
-    this.queueCalls.push({ threadId, limit });
+    this.queueCalls.push(query);
     return Promise.resolve(this.queueItems);
   }
 }
@@ -129,6 +129,23 @@ describe('threads pack tools', () => {
     await byName.get('threads_tail')?.execute({ threadId: 'thread-2' }, ctx);
     expect(port.calls.map((call) => call.method)).toEqual(['list', 'history', 'search', 'tail']);
     expect(port.calls.every((call) => call.scope === scope)).toBe(true);
+    expect(port.tailCalls).toEqual([{ threadId: 'thread-2', limit: 20 }]);
+  });
+
+  test('threads_tail and threads_inbox default to this chat without threadId', async () => {
+    const port = new FakeThreads();
+    const byName = toolMap(port);
+    const tail = byName.get('threads_tail');
+    const inbox = byName.get('threads_inbox');
+    if (!tail || !inbox) {
+      throw new Error('thread tools missing');
+    }
+    expect(validateToolInput(tail.input, {}).ok).toBe(true);
+    expect(validateToolInput(inbox.input, {}).ok).toBe(true);
+    await tail.execute({}, ctx);
+    await inbox.execute({}, ctx);
+    expect(port.tailCalls).toEqual([{ limit: 20 }]);
+    expect(port.queueCalls).toEqual([{ limit: 20 }]);
   });
 
   test('threads_wake forwards threadId, text and dedupKey', async () => {
