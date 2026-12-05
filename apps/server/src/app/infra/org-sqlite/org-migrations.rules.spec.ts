@@ -193,10 +193,11 @@ describe('0047_rule_targets migration', () => {
           `SELECT COUNT(*) AS count FROM board_rules WHERE actions LIKE '%notify_owner%'`,
         ),
       ).toEqual([{ count: 0 }]);
+      const ledger = 'SELECT COUNT(*) AS count FROM org_schema_migrations';
+      const applied = rowsOf<{ count: number }>(sqlite, ledger);
+      expect(applied[0]?.count).toBeGreaterThan(5);
       runOrgMigrations(sqlite, 'org-1');
-      expect(
-        rowsOf<{ count: number }>(sqlite, 'SELECT COUNT(*) AS count FROM org_schema_migrations'),
-      ).toEqual([{ count: 12 }]);
+      expect(rowsOf<{ count: number }>(sqlite, ledger)).toEqual(applied);
     } finally {
       sqlite.close();
     }
