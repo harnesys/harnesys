@@ -165,13 +165,20 @@ export const FIELD_HELP: Record<string, Record<string, string>> = {
     messages:
       'Where the model reads the conversation. Must be a $state path; $state.messages is the running history.',
     tools:
-      'Tool names the model may call from this node, separated by commas. Empty means every tool the agent has.',
+      'All agent tools sends every tool the agent has. Selected sends only the checked names. None sends no tools from this node. The list comes from Capabilities → Tools; a name the agent does not have is dropped when the run starts.',
     model: 'Model for this node. Empty uses the agent default.',
   },
   'tool:call': {
+    mode: 'Calls from the model runs the calls the previous Generate node asked for. Fixed tool call runs one tool with the arguments you write here.',
     calls:
       'The tool calls to run. $output.toolCalls takes the calls the previous Generate node asked for.',
     concurrency: 'Parallel runs every call at once; sequential runs them one after another.',
+    approve:
+      'Pauses the run before each call to a listed tool until a person approves it. Calls to other tools run first without approval.',
+    'approve.tools': 'Calls to these tools wait for approval. Pick from the agent’s tools.',
+    'approve.reason': 'Shown to the person who approves as the question they answer.',
+    name: 'The tool to call. Pick from the agent’s tools.',
+    args: 'Arguments for the call. A value that starts with $ is an expression. Otherwise valid JSON is sent as written (123 is a number, true is a boolean, "text" is a string); anything else is sent as plain text.',
   },
   'control:assign': {
     patch: 'Keys to write into the run state, as JSON. Values may be expressions.',
@@ -259,6 +266,15 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     paragraphs: [
       'Every Generate and Route node has its own model. The Generate node marked Default supplies the model for the chat composer and other features that do not run the graph.',
       'Blank model fields use the organization default model, which the server fills in when you save. A node never inherits settings from another node.',
+    ],
+  },
+  {
+    id: 'tools',
+    title: 'Tools',
+    paragraphs: [
+      'The tools a node can use come from Capabilities → Tools. A Generate node sends all of them (the default), a selected subset, or none. The inspector lists the agent’s tools and marks the ones the agent cannot call.',
+      'A Generate node whose tool set differs from the agent’s full set changes the system prompt, so a step on that node resets the provider prompt cache. Keep the default when the node does not need a narrower set.',
+      'A Tool call node runs the calls the model asked for, or makes one fixed call. Ask before running pauses the run before each call to a listed tool until a person approves it.',
     ],
   },
   {

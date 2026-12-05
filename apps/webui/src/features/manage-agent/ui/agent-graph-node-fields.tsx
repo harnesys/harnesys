@@ -1,9 +1,9 @@
-import type { Node, ToolCallBatch } from 'harnesys';
+import type { Node } from 'harnesys';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { specByType } from '../model/agent-graph-catalog';
 import { fieldHelp, MESSAGES_PATH } from '../model/agent-graph-help';
 import type { GraphIssue } from '../model/agent-graph-issues';
-import { ConcurrencyField, concurrencyString } from './agent-graph-concurrency-field';
+import { isToolCallBatch, isToolCallFixed } from '../model/agent-graph-tool-call';
 import { ControlNodeFields, isControlNode } from './agent-graph-control-fields';
 import { ExprField } from './agent-graph-expr-field';
 import type { GraphFieldContext } from './agent-graph-field-context';
@@ -12,6 +12,8 @@ import { IssueList } from './agent-graph-issue-list';
 import { JsonNodeEditor } from './agent-graph-json-node-editor';
 import { NodeModelFields } from './agent-graph-node-model-fields';
 import { RouteNodeFields } from './agent-graph-route-fields';
+import { ToolCallNodeFields } from './agent-graph-tool-call-fields';
+import { GraphToolsField } from './agent-graph-tools-field';
 
 type FieldIssues = (field: string) => GraphIssue[];
 const INLINE_ISSUE_TYPES = new Set(['core:end', 'llm:generate', 'tool:call', 'control:route']);
@@ -147,25 +149,7 @@ function NodeTypeFields({
               onChange(messages ? { ...node, messages } : rest);
             }}
           />
-          <Field>
-            <FieldLabel htmlFor="graph-llm-tools">Tools</FieldLabel>
-            <GraphInput
-              id="graph-llm-tools"
-              value={(node.tools ?? []).join(', ')}
-              placeholder="empty = all tools"
-              onChange={(event) => {
-                const tools = event.target.value
-                  .split(',')
-                  .map((part) => part.trim())
-                  .filter((part) => part.length > 0);
-                const { tools: current, ...rest } = node;
-                onChange(tools.length > 0 ? { ...node, tools } : rest);
-              }}
-            />
-            <FieldDescription className="text-[10px] leading-snug">
-              {fieldHelp('llm:generate', 'tools')}
-            </FieldDescription>
-          </Field>
+          <GraphToolsField node={node} onChange={onChange} />
           <NodeModelFields
             nodeId={id}
             node={node}
@@ -182,36 +166,12 @@ function NodeTypeFields({
           <NodeModelFields nodeId={id} node={node} onChange={onChange} />
         </>
       );
-    case 'tool:call': {
-      if (!isToolCallBatch(node)) {
-        return <JsonNodeEditor node={node} onChange={onChange} />;
-      }
-      const batch = node;
-      return (
-        <>
-          <ExprField
-            id="graph-tool-calls"
-            label="Calls"
-            value={batch.calls}
-            help={fieldHelp('tool:call', 'calls')}
-            suggestions={ctx.suggestions('tool:call', 'calls')}
-            issues={fieldIssues('calls')}
-            onChange={(calls) =>
-              onChange({ type: 'tool:call', calls, concurrency: batch.concurrency })
-            }
-          />
-          <ConcurrencyField
-            value={concurrencyString(batch.concurrency)}
-            onChange={(concurrency) =>
-              onChange({ type: 'tool:call', calls: batch.calls, concurrency })
-            }
-          />
-          <FieldDescription className="text-[10px] leading-snug">
-            {fieldHelp('tool:call', 'concurrency')}
-          </FieldDescription>
-        </>
+    case 'tool:call':
+      return isToolCallBatch(node) || isToolCallFixed(node) ? (
+        <ToolCallNodeFields node={node} onChange={onChange} ctx={ctx} fieldIssues={fieldIssues} />
+      ) : (
+        <JsonNodeEditor node={node} onChange={onChange} />
       );
-    }
     default:
       return isControlNode(node) ? (
         <ControlNodeFields node={node} onChange={onChange} ctx={ctx} />
@@ -219,10 +179,4 @@ function NodeTypeFields({
         <JsonNodeEditor node={node} onChange={onChange} />
       );
   }
-}
-function isToolCallBatch(node: Node): node is ToolCallBatch {
-  if (node.type !== 'tool:call') {
-    return false;
-  }
-  return 'calls' in node && typeof node.calls === 'string';
 }

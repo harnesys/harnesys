@@ -1,6 +1,6 @@
 import type { PackCatalogEntry, PackCatalogTool } from '@harnesys/contracts';
-import type { AgentCapabilitiesView } from '@harnesys/studio-shared';
-import type { ExplainEntry } from 'harnesys';
+import type { AgentCapabilitiesView, AgentCapabilityRegistryEntry } from '@harnesys/studio-shared';
+import type { ExplainEntry, ToolExposure } from 'harnesys';
 import { hasGrantedEntry, looseToolGroups } from './agent-tool-allowlist-loose';
 import type { AgentToolsDraft } from './agent-tools-payload';
 import {
@@ -22,12 +22,20 @@ export {
 export interface ToolAllowlistRow {
   name: string;
   description: string;
+  /** True when the agent can call the tool now. */
   checked: boolean;
+  /** Named in the agent's explicit tool list. */
   requested: boolean;
+  /** Unavailable for a reason the agent's own tool selection cannot fix. */
   locked: boolean;
   exempt: boolean;
   deferred: boolean;
+  /** Why the tool is off; null when it is on. */
   reason: string | null;
+  source: string;
+  /** Off through the pack's disabledTools setting. */
+  overrideDisabled: boolean;
+  exposure: ToolExposure;
 }
 
 export type ToolAllowlistGroupKind = 'pack' | 'host' | 'mcp' | 'plugin';
@@ -49,86 +57,6 @@ const ALLOWLIST_REASON = 'not in agent tools allowlist';
 
 export function isToolAllowlistMode(tools: AgentToolsDraft): tools is string[] {
   return Array.isArray(tools);
-}
-
-export function seedToolAllowlist(input: {
-  catalog: readonly PackCatalogEntry[];
-  capabilities: PackAssignmentMap;
-  effective?: readonly string[];
-}): string[] {
-  const tools: string[] = [];
-  const seen = new Set<string>();
-  const add = (name: string) => {
-    if (seen.has(name)) {
-      return;
-    }
-    seen.add(name);
-    tools.push(name);
-  };
-  const coreTools = new Set(
-    input.catalog
-      .filter((pack) => pack.name === CORE_SOURCE)
-      .flatMap((pack) => pack.tools.map((tool) => tool.name)),
-  );
-  for (const name of input.effective ?? []) {
-    if (!coreTools.has(name)) {
-      add(name);
-    }
-  }
-  if (input.effective !== undefined) {
-    return tools;
-  }
-  for (const pack of input.catalog) {
-    if (pack.name === CORE_SOURCE) {
-      continue;
-    }
-    const state = packState(pack.name, input.capabilities);
-    if (!state.granted) {
-      continue;
-    }
-    const disabled = new Set(
-      overrideOfAssignment(input.capabilities[pack.name]).disabledTools ?? [],
-    );
-    for (const tool of pack.tools) {
-      if (!disabled.has(tool.name)) {
-        add(tool.name);
-      }
-    }
-  }
-  return tools;
-}
-
-export function materializeInferredGrants(input: {
-  catalog: readonly PackCatalogEntry[];
-  capabilities: PackAssignmentMap;
-  view?: AgentCapabilitiesView;
-}): PackAssignmentMap {
-  const index = explainIndex(input.view);
-  let next: PackAssignmentMap | null = null;
-  for (const pack of input.catalog) {
-    if (Object.hasOwn(input.capabilities, pack.name)) {
-      continue;
-    }
-    const source = `pack:${pack.name}`;
-    const inferred =
-      index.registrySources.has(source) || hasGrantedEntry(index.toolEntriesByPack.get(source));
-    if (!inferred) {
-      continue;
-    }
-    next = { ...(next ?? input.capabilities), [pack.name]: {} };
-  }
-  return next ?? input.capabilities;
-}
-
-export function toggleToolInAllowlist(
-  current: readonly string[],
-  name: string,
-  enable: boolean,
-): string[] {
-  if (enable) {
-    return current.includes(name) ? [...current] : [...current, name];
-  }
-  return current.filter((item) => item !== name);
 }
 
 export function canToggleTool(row: ToolAllowlistRow): boolean {
@@ -170,23 +98,25 @@ export function buildToolAllowlist(input: {
         packEntry?.reason.includes('runtime-unavailable') === true);
     const override = overrideOfAssignment(input.capabilities[pack.name]);
     const disabledTools = new Set(override.disabledTools ?? []);
-    const rows = pack.tools.map((tool) =>
-      toolRow({
+    const rows = pack.tools.map((tool) => {
+      const entry = entries?.get(tool.name);
+      const exposure =
+        override.exposure?.[tool.name] ?? index.registryByName.get(tool.name)?.exposure;
+      return toolRow({
         packName: pack.name,
         tool,
-        entry: entries?.get(tool.name),
+        entry,
         explicit,
         requested: requested.has(tool.name),
         pack: state,
         runtimeUnavailable,
         misconfigured,
         configReason,
-        ownerDisabledTool: disabledTools.has(tool.name),
-        deferred:
-          entries?.get(tool.name)?.status === 'deferred' ||
-          override.exposure?.[tool.name] === 'deferred',
-      }),
-    );
+        overrideDisabled: disabledTools.has(tool.name),
+        exposure: exposure ?? 'direct',
+        deferred: entry?.status === 'deferred' || exposure === 'deferred',
+      });
+    });
     return {
       name: pack.name,
       kind: 'pack' as const,
@@ -205,11 +135,13 @@ export function buildToolAllowlist(input: {
 
 interface ExplainIndex {
   registrySources: Set<string>;
+  registryByName: Map<string, AgentCapabilityRegistryEntry>;
   packEntryByPack: Map<string, ExplainEntry>;
   toolEntriesByPack: Map<string, Map<string, ExplainEntry>>;
 }
 
-function explainIndex(view: AgentCapabilitiesView | undefined): ExplainIndex {
+export function explainIndex(view: AgentCapabilitiesView | undefined): ExplainIndex {
+  const registryByName = new Map((view?.registry ?? []).map((entry) => [entry.name, entry]));
   const registrySources = new Set((view?.registry ?? []).map((entry) => entry.source));
   const packEntryByPack = new Map<string, ExplainEntry>();
   const toolEntriesByPack = new Map<string, Map<string, ExplainEntry>>();
@@ -230,10 +162,10 @@ function explainIndex(view: AgentCapabilitiesView | undefined): ExplainIndex {
     }
     toolEntriesByPack.set(entry.source, byName);
   }
-  return { registrySources, packEntryByPack, toolEntriesByPack };
+  return { registrySources, registryByName, packEntryByPack, toolEntriesByPack };
 }
 
-function packState(
+export function packState(
   name: string,
   capabilities: PackAssignmentMap,
   inferredGranted = false,
@@ -255,45 +187,48 @@ function toolRow(input: {
   runtimeUnavailable: boolean;
   misconfigured: boolean;
   configReason: string | null;
-  ownerDisabledTool: boolean;
+  overrideDisabled: boolean;
+  exposure: ToolExposure;
   deferred: boolean;
 }): ToolAllowlistRow {
+  const base = {
+    name: input.tool.name,
+    description: input.tool.description,
+    requested: input.requested,
+    exempt: false as const,
+    deferred: input.deferred,
+    source: input.packName,
+    overrideDisabled: input.overrideDisabled,
+    exposure: input.exposure,
+  };
   const core = input.packName === CORE_SOURCE && input.pack.granted && !input.misconfigured;
-  const reason = unavailableReason(input);
   if (core) {
     return {
-      name: input.tool.name,
-      description: input.tool.description,
+      ...base,
+      overrideDisabled: false,
       checked: true,
-      requested: input.requested,
       locked: true,
       exempt: true,
-      deferred: input.deferred,
       reason: 'Core tools stay available while the core pack is on.',
     };
   }
+  const reason = unavailableReason(input);
   if (reason !== null) {
+    return { ...base, checked: false, locked: true, reason };
+  }
+  if (input.overrideDisabled) {
     return {
-      name: input.tool.name,
-      description: input.tool.description,
+      ...base,
       checked: false,
-      requested: input.requested,
-      locked: true,
-      exempt: false,
-      deferred: input.deferred,
-      reason,
+      locked: false,
+      reason: 'Off in the pack settings of this agent. Turn it on to enable.',
     };
   }
-  const checked = input.explicit ? input.requested : true;
   return {
-    name: input.tool.name,
-    description: input.tool.description,
-    checked,
-    requested: input.requested,
+    ...base,
+    checked: input.explicit ? input.requested : true,
     locked: false,
-    exempt: false,
-    deferred: input.deferred,
-    reason: null,
+    reason: input.explicit && !input.requested ? 'Not selected for this agent.' : null,
   };
 }
 
@@ -302,7 +237,6 @@ function unavailableReason(input: {
   runtimeUnavailable: boolean;
   misconfigured: boolean;
   configReason: string | null;
-  ownerDisabledTool: boolean;
   entry: ExplainEntry | undefined;
 }): string | null {
   if (input.misconfigured) {
@@ -315,9 +249,6 @@ function unavailableReason(input: {
     return input.pack.ownerDisabled
       ? 'Pack disabled by the owner. Ask the owner to enable it.'
       : 'Pack not granted. Grant it before selecting its tools.';
-  }
-  if (input.ownerDisabledTool) {
-    return 'Tool disabled by the owner. Ask the owner to enable it.';
   }
   const entry = input.entry;
   if (entry === undefined || isStaleAgainstDraft(entry, input.pack.granted)) {

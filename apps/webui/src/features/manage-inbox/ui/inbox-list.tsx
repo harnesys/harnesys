@@ -3,7 +3,6 @@ import {
   AtSignIcon,
   BotIcon,
   Building2Icon,
-  ChevronRightIcon,
   InboxIcon,
   InfoIcon,
   ShieldCheckIcon,
@@ -241,7 +240,7 @@ function InboxItemCard({ item }: { item: InboxItem }) {
   return (
     <article
       className={cn(
-        'flex flex-col gap-2.5 rounded-lg border border-l-2 bg-card p-4 pl-5 transition-opacity',
+        'relative flex flex-col gap-2.5 rounded-lg border border-l-2 bg-card p-4 pb-6 pl-5 transition-opacity',
         tone.strip,
         !unread && 'opacity-70 hover:opacity-100',
       )}
@@ -259,7 +258,7 @@ function InboxItemCard({ item }: { item: InboxItem }) {
         {canOpen ? (
           <button
             type="button"
-            className="group flex min-w-0 flex-1 items-center gap-1 text-left"
+            className="flex min-w-0 flex-1 items-center text-left"
             onClick={open}
           >
             <span
@@ -270,7 +269,6 @@ function InboxItemCard({ item }: { item: InboxItem }) {
             >
               {item.title}
             </span>
-            <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
           </button>
         ) : (
           <span
@@ -282,6 +280,12 @@ function InboxItemCard({ item }: { item: InboxItem }) {
             {item.title}
           </span>
         )}
+        <Badge
+          variant="secondary"
+          className={cn('shrink-0 border-transparent', tone.chip, tone.label)}
+        >
+          {inboxKindLabel(item.kind)}
+        </Badge>
         {unread ? (
           <span
             role="img"
@@ -290,9 +294,6 @@ function InboxItemCard({ item }: { item: InboxItem }) {
             data-testid={`inbox-item-unread-${item.id}`}
           />
         ) : null}
-        <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-          {relativeTimeText(item.createdAt)}
-        </span>
       </header>
       {item.text ? (
         <p
@@ -318,31 +319,33 @@ function InboxItemCard({ item }: { item: InboxItem }) {
           ))}
         </div>
       ) : null}
-      <footer className="flex items-center gap-2">
-        <Badge variant="secondary" className={cn('border-transparent', tone.chip, tone.label)}>
-          {inboxKindLabel(item.kind)}
-        </Badge>
-        {item.readOnly ? (
-          <Badge variant="outline" title="Shared org notice — read-only">
-            Org notice
-          </Badge>
-        ) : null}
-        {unread ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="ml-auto"
-            disabled={markRead.isPending}
-            onClick={() => {
-              markRead.mutate(item.id);
-            }}
-            data-testid={`inbox-item-read-${item.id}`}
-          >
-            Mark read
-          </Button>
-        ) : null}
-      </footer>
+      {item.readOnly || unread ? (
+        <footer className="flex items-center gap-2">
+          {item.readOnly ? (
+            <Badge variant="outline" title="Shared org notice — read-only">
+              Org notice
+            </Badge>
+          ) : null}
+          {unread ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="ml-auto"
+              disabled={markRead.isPending}
+              onClick={() => {
+                markRead.mutate(item.id);
+              }}
+              data-testid={`inbox-item-read-${item.id}`}
+            >
+              Mark read
+            </Button>
+          ) : null}
+        </footer>
+      ) : null}
+      <span className="absolute right-4 bottom-2 text-muted-foreground text-xs tabular-nums">
+        {relativeTimeText(item.createdAt)}
+      </span>
     </article>
   );
 }

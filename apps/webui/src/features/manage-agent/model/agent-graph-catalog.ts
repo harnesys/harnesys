@@ -44,7 +44,7 @@ export const GRAPH_NODE_SPECS: GraphNodeSpec[] = [
     label: 'Generate',
     summary: 'Model step.',
     description:
-      'Calls the model with a prompt id and optional messages expr. finishReason "tool-calls" vs "stop" is what ReAct edges typically switch on. Optional tools allowlist on the node.',
+      'Calls the model with a prompt id and optional messages expr. finishReason "tool-calls" vs "stop" is what ReAct edges typically switch on. Tools: all agent tools (the default), a selected subset, or none; the names come from Capabilities → Tools.',
     inPalette: true,
     ports: { in: true, out: true },
     defaults: () => ({
@@ -59,7 +59,7 @@ export const GRAPH_NODE_SPECS: GraphNodeSpec[] = [
     label: 'Tool call',
     summary: 'Execute tools.',
     description:
-      'Runs tool calls from an expr (usually $output.toolCalls) in parallel or sequential. After tools, edge back to Generate to close the ReAct loop.',
+      'Runs tool calls from an expr (usually $output.toolCalls) in parallel or sequential, optionally pausing for a person’s approval before calls to named tools; or makes one fixed call to a tool you choose. After tools, edge back to Generate to close the ReAct loop.',
     inPalette: true,
     ports: { in: true, out: true },
     defaults: () => ({

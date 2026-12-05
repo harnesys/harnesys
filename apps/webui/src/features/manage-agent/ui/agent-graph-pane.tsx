@@ -4,7 +4,6 @@ import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import type { Edge, Node } from 'harnesys';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { providersQuery } from '@/shared/api';
-import { getActiveOrgId } from '@/shared/api/active-org';
 import { orgSettingsQuery } from '@/shared/api/org-skills';
 import { nextNodeId, specByType } from '../model/agent-graph-catalog';
 import {
@@ -32,27 +31,34 @@ import {
   suggestionContextFor,
   withoutIssueMarks,
 } from '../model/agent-graph-selection';
+import type { AgentToolsDraft } from '../model/agent-tools-payload';
 import { AgentGraphCanvas } from './agent-graph-canvas';
 import { EdgeActionsContext } from './agent-graph-edge-actions';
 import type { AgentGraphSelection } from './agent-graph-inspector';
 import { AgentGraphPalette } from './agent-graph-palette';
 import { AgentGraphSidePanel } from './agent-graph-side-panel';
 import { AgentGraphToolbar } from './agent-graph-toolbar';
+import { GraphAgentToolsContext, useGraphAgentTools } from './use-graph-agent-tools';
 import { useGraphCanvasActions } from './use-graph-canvas-actions';
 export interface AgentGraphPaneProps {
   value?: StudioGraphDocument | null;
   onChange?: (doc: StudioGraphDocument) => void;
   agentName?: string;
+  orgId: string;
+  agentId: string | null;
+  agentTools: AgentToolsDraft;
 }
 export function AgentGraphPane(props: AgentGraphPaneProps) {
+  const agentTools = useGraphAgentTools(props.orgId, props.agentId, props.agentTools);
   return (
     <ReactFlowProvider>
-      <AgentGraphPaneInner {...props} />
+      <GraphAgentToolsContext value={agentTools}>
+        <AgentGraphPaneInner {...props} />
+      </GraphAgentToolsContext>
     </ReactFlowProvider>
   );
 }
-function AgentGraphPaneInner({ value, onChange, agentName }: AgentGraphPaneProps) {
-  const orgId = getActiveOrgId() ?? '';
+function AgentGraphPaneInner({ value, onChange, agentName, orgId }: AgentGraphPaneProps) {
   const providers = useQuery(providersQuery(orgId)).data ?? [];
   const settings = useQuery(orgSettingsQuery(orgId)).data;
   const defaultModelRef = refOfModelId(settings?.defaultModelId ?? '', providers);

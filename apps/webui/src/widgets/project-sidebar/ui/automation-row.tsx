@@ -1,19 +1,22 @@
 import { CogIcon } from 'lucide-react';
-import type { ComponentType } from 'react';
 import { automationInk, automationStatusLabel, type ClientAutomation } from '@/entities/automation';
 import { automationKindLabel } from '@/integrations/registry';
+import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { IconRef } from '@/shared/ui/icon';
 export function AutomationRow({
   automation,
-  icon: Icon,
+  icon,
+  color,
   selected,
   onSelect,
   onSettings,
 }: {
   automation: ClientAutomation;
-  icon: ComponentType<{ className?: string }>;
+  icon: string;
+  color: string | null;
   selected: boolean;
   onSelect: () => void;
   onSettings: () => void;
@@ -32,11 +35,19 @@ export function AutomationRow({
         className="flex min-w-0 flex-1 items-start gap-2 px-2 py-2 text-left"
         onClick={onSelect}
       >
-        <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center">
-          <Icon className="size-4 text-muted-foreground" />
+        <span
+          className={cn(
+            'relative mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md',
+            entityColorTintClass(color),
+          )}
+          style={entityColorTintStyle(color)}
+        >
+          <IconRef icon={icon} className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm leading-4">{automation.label}</span>
+          <span className="block truncate text-sm leading-4 group-hover/auto:pr-7">
+            {automation.label}
+          </span>
           <span className="mt-0.5 flex items-baseline justify-between gap-2">
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="min-w-0 truncate text-[11px] text-muted-foreground leading-4">

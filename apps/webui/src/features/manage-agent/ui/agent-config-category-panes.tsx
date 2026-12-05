@@ -224,6 +224,9 @@ export function AgentConfigCategoryPanes({
           <AgentGraphPane
             value={graphDoc}
             agentName={activeAgent?.name}
+            orgId={orgId}
+            agentId={activeAgent?.id ?? null}
+            agentTools={capabilities.tools}
             onChange={(next) => {
               graphTouchedRef.current = true;
               graphDocRef.current = next;

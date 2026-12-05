@@ -6,9 +6,8 @@ import {
   buildToolAllowlist,
   canToggleTool,
   missingRequestedToolNames,
-  seedToolAllowlist,
-  toggleToolInAllowlist,
 } from './agent-tool-allowlist';
+import { seedToolAllowlist, toggleToolInAllowlist } from './agent-tool-selection';
 
 function pack(name: string, tools: string[]): PackCatalogEntry {
   return {

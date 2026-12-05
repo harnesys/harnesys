@@ -11,15 +11,12 @@ import type { Agent } from '@/entities/agent';
 import { toClientAgentFromPublic } from '@/entities/agent';
 import { agentPresetBodyFromAgent } from '@/features/preset-marketplace/model/preset-mappers';
 import { toLegacyPresetRecord } from '@/shared/api/agents';
+import { buildToolAllowlist, toolAllowlistViewState } from './agent-tool-allowlist';
 import {
-  buildToolAllowlist,
-  canToggleTool,
   materializeInferredGrants,
   seedToolAllowlist,
   toggleToolInAllowlist,
-  toolAllowlistViewState,
-  unavailableRequestedTools,
-} from './agent-tool-allowlist';
+} from './agent-tool-selection';
 import { createAgentToolsPayload, updateAgentToolsPayload } from './agent-tools-payload';
 import { agentDraftFromPreset } from './create-agent-from-preset';
 import { packGrantsForDraft } from './draft-overrides';
@@ -195,42 +192,6 @@ describe('agent tool allowlist', () => {
     expect(
       toolAllowlistViewState({ agentId: 'a1', pending: false, error: false, hasView: true }),
     ).toBe('ready');
-  });
-
-  test('owner-disabled and runtime-unavailable tools cannot be selected', () => {
-    const catalog = [pack('files', ['read', 'write']), pack('web', ['fetch'])];
-    const groups = buildToolAllowlist({
-      catalog,
-      capabilities: { files: { disabledTools: ['write'] }, web: {} },
-      tools: ['read', 'write', 'fetch'],
-      view: view([
-        entry({ item: 'read', status: 'granted' }),
-        entry({ item: 'write', status: 'disabled', reason: 'disabled in pack override' }),
-        entry({
-          kind: 'pack',
-          item: 'web',
-          source: 'pack:web',
-          status: 'denied-by-universe',
-          reason: 'pack "web" is granted but unavailable at runtime',
-        }),
-      ]),
-    });
-    const write = groups
-      .find((group) => group.name === 'files')
-      ?.tools.find((tool) => tool.name === 'write');
-    const fetch = groups
-      .find((group) => group.name === 'web')
-      ?.tools.find((tool) => tool.name === 'fetch');
-    if (!write || !fetch) {
-      throw new Error('tool rows missing');
-    }
-    expect(write.checked).toBe(false);
-    expect(write.locked).toBe(true);
-    expect(canToggleTool(write)).toBe(false);
-    expect(fetch.checked).toBe(false);
-    expect(fetch.locked).toBe(true);
-    expect(canToggleTool(fetch)).toBe(false);
-    expect(unavailableRequestedTools(groups)).toEqual(['write', 'fetch']);
   });
 
   test('core follows the authoritative pack map instead of forced-on UI state', () => {

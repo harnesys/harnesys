@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { PackageIcon, PlugIcon, SearchIcon, WrenchIcon, XIcon } from 'lucide-react';
+import type { PermissionGate } from 'harnesys';
+import { SearchIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useAgentStore } from '@/entities/agent';
 import { packLabels } from '@/entities/tool-catalog';
 import { orgAgentCapabilitiesQuery, orgCapabilitiesQuery } from '@/shared/api/org-capabilities';
 import {
@@ -14,30 +16,27 @@ import {
   AlertDialogTitle,
 } from '@/shared/ui/alert-dialog';
 import { Button } from '@/shared/ui/button';
-import { Row, RowChip } from '@/shared/ui/capability-rows';
+import { RowList } from '@/shared/ui/capability-rows';
 import { Input } from '@/shared/ui/input';
-import { Switch } from '@/shared/ui/switch';
 import {
   buildToolAllowlist,
-  canToggleTool,
   isToolAllowlistMode,
-  materializeInferredGrants,
   missingRequestedToolNames,
-  seedToolAllowlist,
-  type ToolAllowlistPack,
   type ToolAllowlistRow,
-  toggleToolInAllowlist,
   toolAllowlistViewState,
 } from '../model/agent-tool-allowlist';
-import type { PackAssignmentMap } from '../model/draft-overrides';
-import { configIssues } from '../model/draft-overrides';
+import { checkedToolNames, setToolCallable } from '../model/agent-tool-selection';
+import type { AgentToolsDraft } from '../model/agent-tools-payload';
+import { configIssues, type PackAssignmentMap } from '../model/draft-overrides';
+import { ToolSourceGroup } from './agent-tool-source-group';
 import { ConfigIssuesBanner } from './config-issues-banner';
 
-export function AgentToolAllowlistPane({
+export function AgentToolsPane({
   orgId,
   agentId,
   isDelegate,
   capabilities,
+  processGate,
   tools,
   onCapabilitiesChange,
   onChange,
@@ -46,9 +45,10 @@ export function AgentToolAllowlistPane({
   agentId: string | null;
   isDelegate: boolean;
   capabilities: PackAssignmentMap;
-  tools: string[] | null | undefined;
+  processGate: PermissionGate;
+  tools: AgentToolsDraft;
   onCapabilitiesChange: (next: PackAssignmentMap) => void;
-  onChange: (next: string[] | null) => void;
+  onChange: (next: AgentToolsDraft) => void;
 }) {
   const [search, setSearch] = useState('');
   const [confirmAll, setConfirmAll] = useState(false);
@@ -57,14 +57,13 @@ export function AgentToolAllowlistPane({
     enabled: Boolean(orgId),
   });
   const explainQuery = useQuery(orgAgentCapabilitiesQuery(orgId, agentId));
+  const saved = useAgentStore((state) => (agentId ? state.byId(agentId) : null))?.capabilities;
   const viewState = toolAllowlistViewState({
     agentId,
     pending: explainQuery.isPending,
     error: explainQuery.isError,
     hasView: explainQuery.data !== undefined,
   });
-  const viewUnavailable = viewState === 'unavailable';
-  const canSeed = viewState === 'new' || viewState === 'ready';
   const catalog = (packsQuery.data?.capabilities ?? []).filter(
     (pack) => !(isDelegate && pack.name === 'agents'),
   );
@@ -74,9 +73,11 @@ export function AgentToolAllowlistPane({
     tools,
     view: explainQuery.data,
   });
+  const catalogByName = new Map(catalog.map((pack) => [pack.name, pack]));
   const explicit = isToolAllowlistMode(tools);
   const labels = packLabels(catalog.map((pack) => pack.name));
   const issues = configIssues(explainQuery.data);
+  const viewUnavailable = viewState === 'unavailable';
   const missing =
     explicit && !viewUnavailable
       ? missingRequestedToolNames({
@@ -87,7 +88,8 @@ export function AgentToolAllowlistPane({
         })
       : [];
   const pending = packsQuery.isPending || viewState === 'pending';
-  const editable = explicit && !viewUnavailable;
+  const available = groups.reduce((sum, group) => sum + group.allowed, 0);
+  const total = groups.reduce((sum, group) => sum + group.total, 0);
   const query = search.trim().toLowerCase();
   const visibleGroups = groups
     .map((group) => ({
@@ -95,19 +97,21 @@ export function AgentToolAllowlistPane({
       tools: query === '' ? group.tools : group.tools.filter((tool) => matches(tool, query)),
     }))
     .filter((entry) => query === '' || entry.tools.length > 0);
-  const chooseTools = () => {
-    if (!canSeed) {
-      return;
+  const toggleTool = (row: ToolAllowlistRow, groupName: string, on: boolean) => {
+    const next = setToolCallable({
+      row,
+      group: groupName,
+      on,
+      tools,
+      capabilities,
+      catalog,
+      view: explainQuery.data,
+      checked: checkedToolNames(groups),
+    });
+    if (next.capabilities !== capabilities) {
+      onCapabilitiesChange(next.capabilities);
     }
-    const view = explainQuery.data;
-    const grants = materializeInferredGrants({ catalog, capabilities, view });
-    if (grants !== capabilities) {
-      onCapabilitiesChange(grants);
-    }
-    const effective = view
-      ? [...new Set([...view.registry.map((entry) => entry.name), ...(view.tools?.granted ?? [])])]
-      : undefined;
-    onChange(seedToolAllowlist({ catalog, capabilities: grants, effective }));
+    onChange(next.tools);
   };
   const removeMissing = () => {
     const drop = new Set(missing);
@@ -123,14 +127,12 @@ export function AgentToolAllowlistPane({
           <p className="font-medium text-sm">{explicit ? 'Selected tools' : 'All granted tools'}</p>
           <p className="max-w-prose text-muted-foreground text-xs leading-snug">
             {explicit
-              ? 'Only checked tools can be called. Pack grants stay as they are; unused tools cost tokens and invite wrong calls.'
-              : 'Every tool the granted packs and host provide is available. Switch to a selected list to trim it without changing pack grants.'}
+              ? 'Only tools switched on below can be called. Tools added by pack upgrades stay off until you switch them on.'
+              : 'Every tool from the granted packs, host and connected servers is available. Switch a tool off to move to a selected list.'}
           </p>
-          {explicit ? (
-            <p className="pt-1 font-mono text-[11px] text-muted-foreground tabular-nums">
-              {tools.length} selected
-            </p>
-          ) : null}
+          <p className="pt-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+            {`${available} of ${total} tools on`}
+          </p>
         </div>
         {explicit ? (
           <Button
@@ -142,19 +144,13 @@ export function AgentToolAllowlistPane({
           >
             Use all tools
           </Button>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={pending || !canSeed}
-            data-testid="tool-allowlist-choose"
-            onClick={chooseTools}
-          >
-            Choose tools
-          </Button>
-        )}
+        ) : null}
       </div>
+      {viewState === 'new' ? (
+        <p className="rounded-md border border-dashed px-2 py-1.5 text-muted-foreground text-xs leading-snug">
+          Save the agent once to see host, MCP and plugin tools and the status of every tool.
+        </p>
+      ) : null}
       {viewUnavailable ? (
         <div
           className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-status-warn/40 bg-status-warn/5 px-3 py-2"
@@ -163,8 +159,8 @@ export function AgentToolAllowlistPane({
           <div className="min-w-0">
             <p className="font-medium text-status-warn text-xs">Tools view unavailable</p>
             <p className="text-[11px] text-muted-foreground leading-snug">
-              Could not load this agent&apos;s capabilities. Choose tools, tool switches and
-              unavailable cleanup stay disabled until the view loads.
+              Could not load this agent&apos;s capabilities. Tool statuses and cleanup stay disabled
+              until the view loads.
             </p>
           </div>
           <Button
@@ -227,27 +223,29 @@ export function AgentToolAllowlistPane({
         <p className="py-6 text-center text-muted-foreground text-sm">No tools available.</p>
       ) : null}
       {pending ? null : (
-        <div className="flex min-w-0 flex-col gap-1">
+        <RowList>
           {visibleGroups.map((entry) => (
-            <ToolPackCard
+            <ToolSourceGroup
               key={entry.group.name}
               group={entry.group}
               tools={entry.tools}
+              pack={catalogByName.get(entry.group.name)}
               packTitle={labels.get(entry.group.name)?.title}
               searchActive={query !== ''}
-              editable={editable}
-              onToggle={(name, enabled) => {
-                if (!Array.isArray(tools)) {
-                  return;
-                }
-                onChange(toggleToolInAllowlist(tools, name, enabled));
+              editable={!viewUnavailable}
+              packControls={{
+                capabilities,
+                saved: saved ?? {},
+                processGate,
+                onCapabilitiesChange,
               }}
+              onToggle={(tool, on) => toggleTool(tool, entry.group.name, on)}
             />
           ))}
           {visibleGroups.length === 0 && groups.length > 0 ? (
             <p className="py-6 text-center text-muted-foreground text-sm">No matching tools.</p>
           ) : null}
-        </div>
+        </RowList>
       )}
       <AlertDialog open={confirmAll} onOpenChange={setConfirmAll}>
         <AlertDialogContent size="sm" data-testid="tool-allowlist-use-all-dialog">
@@ -255,8 +253,8 @@ export function AgentToolAllowlistPane({
             <AlertDialogTitle>Use all granted tools?</AlertDialogTitle>
             <AlertDialogDescription>
               This clears the selected tool list. Pack grants stay as they are, so the agent can
-              call every tool its current grants and host provide again. Unused tools cost tokens
-              and invite wrong calls.
+              call every tool its grants and host provide again, including tools added by future
+              pack upgrades.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -272,133 +270,6 @@ export function AgentToolAllowlistPane({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
-  );
-}
-
-function ToolPackCard({
-  group,
-  tools,
-  packTitle,
-  searchActive,
-  editable,
-  onToggle,
-}: {
-  group: ToolAllowlistPack;
-  tools: ToolAllowlistRow[];
-  packTitle: string | undefined;
-  searchActive: boolean;
-  editable: boolean;
-  onToggle: (name: string, enabled: boolean) => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const open = searchActive || expanded;
-  let chip = null;
-  if (group.misconfigured) {
-    chip = <RowChip tone="danger">config invalid</RowChip>;
-  } else if (group.runtimeUnavailable) {
-    chip = <RowChip tone="warn">host missing</RowChip>;
-  } else if (group.ownerDisabled) {
-    chip = <RowChip tone="danger">owner off</RowChip>;
-  } else if (!group.granted) {
-    chip = <RowChip>{group.kind === 'pack' ? 'not granted' : 'unavailable'}</RowChip>;
-  }
-  return (
-    <Row
-      testId={
-        group.kind === 'pack'
-          ? `tool-allowlist-pack-${group.name}`
-          : `tool-allowlist-group-${group.name}`
-      }
-      icon={groupIcon(group)}
-      title={groupTitle(group, packTitle)}
-      meta={group.kind}
-      muted={!group.granted}
-      chips={chip}
-      summary={`${group.allowed} of ${group.total} tools allowed`}
-      onToggle={() => setExpanded((current) => !current)}
-      expanded={open}
-    >
-      <div className="flex flex-col gap-0.5">
-        {group.misconfigured && group.configReason ? (
-          <p
-            className="wrap-anywhere px-1 pb-1 text-[11px] text-destructive leading-snug"
-            data-testid={`tool-allowlist-config-invalid-${group.name}`}
-          >
-            {group.configReason}
-          </p>
-        ) : null}
-        {tools.map((tool) => (
-          <ToolAllowlistToolRow
-            key={tool.name}
-            tool={tool}
-            editable={editable && !group.misconfigured}
-            onToggle={onToggle}
-          />
-        ))}
-      </div>
-    </Row>
-  );
-}
-
-function groupIcon(group: ToolAllowlistPack) {
-  if (group.kind === 'pack') {
-    return <PackageIcon />;
-  }
-  return group.kind === 'host' ? <WrenchIcon /> : <PlugIcon />;
-}
-
-function groupTitle(group: ToolAllowlistPack, packTitle: string | undefined): string {
-  if (group.kind === 'pack') {
-    return packTitle ?? group.name;
-  }
-  if (group.name === 'host') {
-    return 'Host tools';
-  }
-  if (group.kind === 'mcp') {
-    return `MCP · ${group.name.slice('mcp:'.length)}`;
-  }
-  if (group.kind === 'plugin') {
-    return `Plugin · ${group.name.slice('plugin:'.length)}`;
-  }
-  return group.name;
-}
-
-function ToolAllowlistToolRow({
-  tool,
-  editable,
-  onToggle,
-}: {
-  tool: ToolAllowlistRow;
-  editable: boolean;
-  onToggle: (name: string, enabled: boolean) => void;
-}) {
-  return (
-    <div
-      className="flex items-start gap-2 rounded-md px-1 py-1"
-      data-testid={`tool-allowlist-tool-${tool.name}`}
-    >
-      <Switch
-        size="sm"
-        checked={tool.checked}
-        disabled={!editable || !canToggleTool(tool)}
-        onCheckedChange={(value) => onToggle(tool.name, Boolean(value))}
-        aria-label={`Tool ${tool.name}`}
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <p className="min-w-0 truncate font-mono text-[12px] leading-snug">{tool.name}</p>
-          {tool.deferred ? <RowChip tone="info">deferred</RowChip> : null}
-          {tool.exempt ? <RowChip tone="accent">core</RowChip> : null}
-          {tool.requested && !tool.checked ? <RowChip tone="warn">requested</RowChip> : null}
-          {tool.locked && !tool.exempt && !tool.requested ? (
-            <RowChip tone="danger">locked</RowChip>
-          ) : null}
-        </div>
-        <p className="line-clamp-2 text-[11px] text-muted-foreground leading-snug">
-          {tool.reason ?? tool.description}
-        </p>
-      </div>
     </div>
   );
 }

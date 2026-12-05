@@ -10,9 +10,9 @@ export type { AutomationConnection, AutomationSource, AutomationStatus };
 export function automationStatusLabel(status: AutomationStatus): string {
   switch (status) {
     case 'active':
-      return 'Active';
+      return 'On';
     case 'paused':
-      return 'Paused';
+      return 'Off';
     case 'failed':
       return 'Failed';
   }

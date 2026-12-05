@@ -74,6 +74,7 @@ export function looseToolGroups(input: {
     const names = new Set([...registry, ...explained.keys()]);
     const rows = [...names].sort().map((name) =>
       looseToolRow({
+        source,
         name,
         entry: explained.get(name),
         granted: registry.has(name),
@@ -173,6 +174,7 @@ export function unavailableRequestedTools(groups: readonly ToolAllowlistPack[]):
 }
 
 function looseToolRow(input: {
+  source: string;
   name: string;
   entry: ExplainEntry | undefined;
   granted: boolean;
@@ -186,6 +188,12 @@ function looseToolRow(input: {
     input.granted ||
     (input.entry !== undefined && GRANTED_EXPLAIN_STATUSES.includes(input.entry.status));
   const available = granted && input.entry?.status !== 'denied-by-permission';
+  let reason: string | null = null;
+  if (!available) {
+    reason = input.entry?.reason ?? 'Unavailable at runtime.';
+  } else if (input.explicit && !input.requested) {
+    reason = 'Not selected for this agent.';
+  }
   return {
     name: input.name,
     description: allowlistExcluded ? '' : (input.entry?.reason ?? ''),
@@ -194,7 +202,10 @@ function looseToolRow(input: {
     locked: !available,
     exempt: false,
     deferred: input.entry?.status === 'deferred',
-    reason: available ? null : (input.entry?.reason ?? 'Unavailable at runtime.'),
+    reason,
+    source: input.source,
+    overrideDisabled: false,
+    exposure: 'direct',
   };
 }
 
