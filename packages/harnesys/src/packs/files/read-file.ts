@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import {
   BINARY_PROBE_BYTES,
   DEFAULT_MAX_READ_CHARS,
@@ -44,10 +45,16 @@ export function readFileTool(options: FilesOptions = {}): ToolDefinition {
       if (blocking) {
         throw new Error(`Path is blocked (${blocking}): ${parsed.path}`);
       }
-      const file = Bun.file(absolute);
-      if (!(await file.exists())) {
+      const info = await stat(absolute).catch(() => {
         throw new Error(`File not found: ${parsed.path}`);
+      });
+      if (info.isDirectory()) {
+        throw new Error(`Is a directory: ${parsed.path}. Use list_dir to list its entries.`);
       }
+      if (!info.isFile()) {
+        throw new Error(`Not a regular file: ${parsed.path}`);
+      }
+      const file = Bun.file(absolute);
       if (await isBinaryFile(file)) {
         throw new Error(`Binary file: ${parsed.path}`);
       }
