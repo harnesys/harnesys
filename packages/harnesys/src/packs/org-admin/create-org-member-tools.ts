@@ -38,7 +38,7 @@ export function createOrgMemberTools(deps: CreateOrgAdminToolsParams): ToolDefin
     }),
     tool('org_member_update', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Replace one person's whole access set by userId. Provide exactly one of role or capabilities: role=owner|admin|operator|viewer applies the exact preset set; capabilities is the full replacement array of known capability strings (unknown names are refused). Role and capabilities are alternatives, never combined. Returns userId, capabilities and the derived role. The last-owner guard refuses a change that would leave no member with org.delete: grant org.delete to another member first. Read back with org_member_list. This never changes units, boards or approvals.`,
+      description: `${ROOT_TRUST} Replace one person's whole access set with exactly one of role or capabilities. Returns userId, capabilities, derived role; read back with org_member_list. Never changes units, boards or approvals. Last-owner guard: refused when no member would keep org.delete; grant it to another member first.`,
       operations: ['write'],
       sideEffect: 'write',
       input: {
@@ -48,13 +48,12 @@ export function createOrgMemberTools(deps: CreateOrgAdminToolsParams): ToolDefin
           role: {
             type: 'string',
             enum: [...MEMBER_ROLES],
-            description: 'Role preset; mutually exclusive with capabilities.',
+            description: 'Preset applied as the exact capability set.',
           },
           capabilities: {
             type: 'array',
             items: { type: 'string' },
-            description:
-              'Full replacement capability set; mutually exclusive with role. Unknown names are refused.',
+            description: 'Full replacement; unknown names are refused.',
           },
         },
         required: ['userId'],
@@ -70,7 +69,7 @@ export function createOrgMemberTools(deps: CreateOrgAdminToolsParams): ToolDefin
     }),
     tool('org_member_remove', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Destructive: remove a person from the org by userId. Requires confirm=true. Removes every unit membership (a unit they lead promotes a deputy automatically), unassigns open cards and cleans thread membership; the membership record is deleted so a new invitation is required. Sessions are revoked only when this was their last org (logins are account-wide, not per-org); the actor stays as 'departed' and history is preserved. If the removal still has consequences (open cards, agents they own, escalation steps targeting them), the server refuses unless you pass acknowledge=true, and the refusal text lists exactly what will be affected: read it, then retry with acknowledge=true to proceed. The last-owner guard refuses removing the only member with org.delete regardless of acknowledge: grant org.delete to another member first. This does not delete an agent; use the agents pack for that. Irreversible without a new invitation.`,
+      description: `${ROOT_TRUST} Destructive: remove a person from the org. Requires confirm=true. Removes every unit membership (a unit they lead promotes a deputy automatically), unassigns open cards, cleans thread membership and deletes the membership record. Sessions are revoked only when this was their last org (logins are account-wide); the actor stays as 'departed', history preserved. While consequences remain (open cards, agents they own, escalation steps targeting them) the server refuses unless acknowledge=true; the refusal lists exactly what is affected: read it, then retry with acknowledge=true. Last-owner guard: removing the only member with org.delete is refused regardless of acknowledge; grant org.delete to another member first. Does not delete an agent (use the agents pack). Irreversible without a new invitation.`,
       operations: ['write'],
       sideEffect: 'destructive',
       input: {
@@ -79,7 +78,7 @@ export function createOrgMemberTools(deps: CreateOrgAdminToolsParams): ToolDefin
           userId: { type: 'string', description: 'Person userId from org_member_list.' },
           confirm: {
             type: 'boolean',
-            description: 'Must be true. The server refuses false or omitted confirmation.',
+            description: 'Must be true; the server refuses false or omitted.',
           },
         },
         required: ['userId', 'confirm'],

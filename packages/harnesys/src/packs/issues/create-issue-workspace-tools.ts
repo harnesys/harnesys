@@ -92,7 +92,7 @@ const issueCreateProperties = {
   boardId: {
     type: 'string',
     description:
-      'Board id from issue_board_list; the board must already exist (board_create). In an issues batch it is also the default board for entries without their own boardId',
+      'Board id from issue_board_list (must exist; board_create); in an issues batch also the default for entries without their own boardId',
   },
   title: { type: 'string' },
   description: { type: 'string' },
@@ -106,7 +106,7 @@ const issueCreateProperties = {
     type: 'array',
     items: { type: 'string' },
     description:
-      'Label ids or exact existing label titles (label_list); unknown labels fail — create them with label_create first',
+      'Label ids or exact existing titles (label_list); unknown labels fail — label_create first',
   },
   assigneeActorId: {
     type: 'string',
@@ -121,12 +121,12 @@ const issueCreateProperties = {
   sourceId: {
     type: 'string',
     description:
-      'Source id from source_list the issue runs in; omitted means the organization Workspace (isWorkspace). All agents the issue is handed to run in this same location',
+      'Source id from source_list the issue runs in; omitted = the organization Workspace (isWorkspace entry). Every agent the issue is handed to runs in this same location',
   },
   workspaceSubpath: {
     type: 'string',
     description:
-      'Optional subfolder inside the issue source the run works in (relative, no ".."). Created on the first run and shared by every agent',
+      'Optional subfolder inside the issue source the run works in (relative, no ".."); created on the first run, shared by every agent',
   },
   branch: {
     type: 'string',
@@ -159,7 +159,7 @@ const issueUpdateProperties = {
     type: 'array',
     items: { type: 'string' },
     description:
-      'Label ids or exact existing label titles (label_list); unknown labels fail — create them with label_create first',
+      'Label ids or exact existing titles (label_list); unknown labels fail — label_create first',
   },
   assigneeActorId: {
     type: 'string',
@@ -169,11 +169,11 @@ const issueUpdateProperties = {
     type: 'string',
     description: 'Deprecated agent alias; use "unassign" to clear.',
   },
-  dueDate: { type: 'string' },
+  dueDate: { type: 'string', description: '"clear" unsets the due date' },
   sourceId: {
     type: 'string',
     description:
-      'Source id from source_list; "clear" falls back to the organization Workspace. All agents the issue is handed to run in this location',
+      'Source id from source_list; "clear" = the organization Workspace. Every agent the issue is handed to runs in this location',
   },
   workspaceSubpath: {
     type: 'string',
@@ -235,7 +235,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
   return [
     tool('issue_create', {
       group: 'issues',
-      description: `Create an issue on a board (boardId from issue_board_list). Assign with assigneeActorId (canonical; org_directory lists people and agents); assigneeAgentId is accepted as a deprecated agent alias. Creating in a work column with an agent assignee fires that agent; a person assignee never starts a run; open blockers suppress the agent firing (the issue is still created and assigned, the result carries fireSuppressed naming the blockers). dependencies adds blockers at creation. The issue location belongs to the issue, not to the agent: every run on it, by any agent it is handed to, uses the same source. Pass sourceId (source_list) and optional branch; without sourceId the issue runs in the organization Workspace (the isWorkspace entry in source_list). With a branch, a worktree for that branch is used when it exists, otherwise a checkout on that branch, otherwise the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch; in a batch a top-level boardId is the default for entries without their own; a batch reports { created, issues, failed }. Set compact (top level) when only the created ids matter: a single create returns { id, title, statusKey, fireSuppressed? } instead of the full issue, and batch issues carry the same compact summaries. ${BATCH_CALL_HINT}`,
+      description: `Create an issue on a board (boardId from issue_board_list); assign with assigneeActorId. Creating in a work column with an agent assignee fires that agent; a person never starts a run; open blockers suppress the firing (the issue is still created and assigned; fireSuppressed names the blockers). dependencies adds blockers at creation. The location belongs to the issue, not the agent: every run on it, by any agent it is handed to, uses the same source. With a branch, its worktree is used if it exists, else a checkout on that branch, else the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch ({ created, issues, failed }); compact returns short summaries. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -243,7 +243,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
           compact: {
             type: 'boolean',
             description:
-              'Return compact summaries { id, title, statusKey, fireSuppressed? } instead of full issues (single and batch items)',
+              'Compact summaries { id, title, statusKey, fireSuppressed? } instead of full issues (single and batch items); top level',
           },
           issues: {
             type: 'array',
@@ -275,7 +275,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
     }),
     tool('issue_update', {
       group: 'issues',
-      description: `Edit issues without changing their column: title, description, priority (1..4), type, labels, assigneeActorId (canonical; use "unassign" to clear), assigneeAgentId (deprecated agent alias), dueDate (use "clear"), boardId, sourceId/branch for the issue location (use "clear" on sourceId to fall back to the organization Workspace), worktreeOnStatus. The location belongs to the issue: every agent it is handed to runs in the same place. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }. ${BATCH_CALL_HINT}`,
+      description: `Edit an issue without changing its column: title, description, priority, type, labels, assignee, dueDate, boardId, location (sourceId/branch), worktreeOnStatus. The location belongs to the issue: every agent it is handed to runs in the same place. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {

@@ -113,19 +113,20 @@ function agentsStatusTool(): ToolDefinition {
     group: 'agents',
     sideEffect: 'read',
     description:
-      'Board of background subagents started in this thread. No spawnId: cheap dashboard — counts {running, done, failed} plus one row per child {spawnId, name, status, idleSec and a last-activity snippet for running, errorCode for failed}; never returns outputs or full tails. Use it for a current snapshot, not to poll for completion: each settled child auto-reports into this thread as a steering message and wakes a new run. With spawnId: one child in detail — status, full activity tail, error, blocked tool calls, write-effects journal; add output: true only for its final output (this is the only full-output collection path). Unknown spawnId replies with the list of known ids. Use idleSec/last to spot a stalled child (agents_send to nudge, agents_stop to kill, agents_spawn to rerun a dead one with a summary brief).',
+      'Board of background subagents started in this thread, for a current snapshot — not to poll for completion: each settled child auto-reports into this thread as a steering message and wakes a new run. ' +
+      'Without spawnId: counts {running, done, failed} plus a row per child {spawnId, name, status, idleSec?, last?, errorCode?}; never outputs or full tails. ' +
+      'With spawnId: one child in detail — status, full activity tail, error, blocked tool calls, write-effects journal; output: true adds its final output (the only full-output collection path). An unknown spawnId replies with the known ids. ' +
+      'A stalled child (watch idleSec/last): agents_send to nudge, agents_stop to kill, agents_spawn to rerun a dead one with a summary brief.',
     input: {
       type: 'object',
       properties: {
         spawnId: {
           type: 'string',
-          description:
-            'Optional spawn id to drill into one child (from agents_spawn or the board); omit for the board of all children.',
+          description: 'Drill into one child (from agents_spawn or the board); omit for the board.',
         },
         output: {
           type: 'boolean',
-          description:
-            "With spawnId only: include this child's full final output. The board never returns outputs.",
+          description: 'With spawnId only; the board never returns outputs.',
         },
       },
       additionalProperties: false,

@@ -86,8 +86,8 @@ export function ThreadSettings({ thread, className }: { thread: Thread; classNam
         {isGroup && hasAgentMember ? <MentionGatingField thread={thread} /> : null}
         {isConversation ? <MuteField thread={thread} /> : null}
         <DownloadThreadDiagnostics thread={thread} />
-        {canDelete ? <DeleteThreadButton thread={thread} isGroup={isGroup} /> : null}
         {isConversation && !isDirect ? <LeaveThreadButton thread={thread} /> : null}
+        {canDelete ? <DeleteThreadButton thread={thread} isGroup={isGroup} /> : null}
       </PopoverContent>
     </Popover>
   );
@@ -229,7 +229,8 @@ function AppearanceField({ thread }: { thread: Thread }) {
 function LeaveThreadButton({ thread }: { thread: Thread }) {
   const { viewer } = useThreadViewer(thread);
   const { openDesk } = useStudioNavigation();
-  if (!viewer) {
+  const ownerCount = thread.members.filter((member) => member.role === 'owner').length;
+  if (!viewer || (viewer.role === 'owner' && ownerCount <= 1)) {
     return null;
   }
   const leave = () => {

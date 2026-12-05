@@ -66,7 +66,7 @@ export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefi
   return [
     tool('issue_dependency', {
       group: 'issues',
-      description: `Link issues: action=add|remove a dependency of this issue on another (type blocks|relates|duplicate, default blocks). Open blocks dependencies suppress agent firing when an issue enters a started column (the move itself is allowed). One issueId/dependsOnIssueId or a links batch; a batch applies one by one and reports { linked, failed }. ${BATCH_CALL_HINT}`,
+      description: `Add or remove (action) a dependency of this issue on another (type, default blocks). Open blocks dependencies suppress agent firing when the issue enters a started column (the move itself is allowed). One issueId/dependsOnIssueId or a links batch ({ linked, failed }). ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -119,7 +119,7 @@ export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefi
     }),
     tool('issue_attachment_add', {
       group: 'issues',
-      description: `Attach files to issues: sourceId + sourcePath. sourcePath resolves against the source root first (find files with grep/glob from the files pack) and stays a live pointer there; a path inside the current run root, the thread directory your file tools write to (relative, e.g. report.md), is attached as a copied snapshot that outlives the run. Use issue_get to list attachments. One issueId/sourceId/sourcePath or an attachments batch; a batch applies one by one and reports { attached, failed }. ${BATCH_CALL_HINT}`,
+      description: `Attach files to issues (sourceId + sourcePath). sourcePath resolves against the source root first (find files with grep/glob from the files pack) and stays a live pointer there; a path inside the current run root — the thread directory your file tools write to (relative, e.g. report.md) — is attached as a copied snapshot that outlives the run. issue_get lists attachments. One issueId/sourceId/sourcePath or an attachments batch ({ attached, failed }). ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {

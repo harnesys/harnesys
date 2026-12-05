@@ -37,7 +37,7 @@ export function createDirectoryTools(deps: CreateDirectoryToolsParams): ToolDefi
     tool('org_directory', {
       group: 'directory',
       description:
-        'Read the organization directory: people, agents and units. query filters actors by display name, handle or unit name; kind limits actors; departmentId limits actors to that unit subtree and units to the subtree; includeDelegates adds helper agents created by other agents (hidden by default). Returns at most 100 actors and 200 units; narrow with query or departmentId when truncated is true. Actor rows carry units with role and primary flag, status, owner (agents only), ownerActorId (configured owner id even when the owner record is missing), agentId for agents and openAssignments (live open issue count for people and agents; 0 when none, null only when assignment counting is unavailable). ownerHealth and warnings summarize missing or broken agent owners across the whole organization, not just the returned page.',
+        'Read the organization directory: people, agents and units. Max 100 actors, 200 units; narrow with query or departmentId when truncated is true. Actor rows: units (role, primary flag), status, owner (agents only), ownerActorId (configured owner id even if the owner record is missing), agentId (agents), openAssignments (live open issue count; 0 = none, null = counting unavailable). ownerHealth and warnings cover missing or broken agent owners org-wide, not just this page.',
       operations: ['read'],
       sideEffect: 'read',
       input: {
@@ -50,11 +50,11 @@ export function createDirectoryTools(deps: CreateDirectoryToolsParams): ToolDefi
           kind: {
             type: 'string',
             enum: ['user', 'agent'],
-            description: 'Limit actors to people or agents; units are unaffected.',
+            description: 'People or agents only; units unaffected.',
           },
           departmentId: {
             type: 'string',
-            description: 'Unit id from org_directory; limits actors and units to that subtree.',
+            description: 'Limits actors and units to that subtree.',
           },
           includeDelegates: {
             type: 'boolean',
@@ -95,7 +95,7 @@ export function createDirectoryTools(deps: CreateDirectoryToolsParams): ToolDefi
     tool('org_chart', {
       group: 'directory',
       description:
-        'Read the organization chart as a unit tree. Without departmentId the roots are units with no parent; departmentId returns that unit and its subtree as the root. Nodes are sorted by name and carry the unit lead (agentId for agents), memberCount, agentCount (active listed agents; delegates excluded unless includeDelegates) and agentsWithoutOwner (active listed agents with no configured owner; delegates never counted). At most 200 units and depth 20; truncated=true when units are omitted. totalUnits is the number of units in scope.',
+        'Read the organization chart as a unit tree. Nodes are sorted by name and carry the unit lead (agentId for agents), memberCount, agentCount (active listed agents) and agentsWithoutOwner (active listed agents with no configured owner; delegates never counted). Max 200 units, depth 20; truncated=true when units are omitted. totalUnits = units in scope.',
       operations: ['read'],
       sideEffect: 'read',
       input: {
@@ -104,12 +104,12 @@ export function createDirectoryTools(deps: CreateDirectoryToolsParams): ToolDefi
           departmentId: {
             type: 'string',
             description:
-              'Unit id from org_directory; returns that unit as the chart root with its subtree.',
+              'Unit id from org_directory; returns that unit as the chart root with its subtree. Omit for the parentless root units.',
           },
           includeDelegates: {
             type: 'boolean',
             description:
-              'Include helper agents created by other agents (listed=false) in agentCount. Default false.',
+              'Count helper agents created by other agents (listed=false) in agentCount. Default false.',
           },
         },
         required: [],

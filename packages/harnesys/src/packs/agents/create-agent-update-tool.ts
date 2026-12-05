@@ -144,17 +144,13 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
         ? 'Patch delegates created by you (this host limits agents_update to them; top-level agents are managed in the project UI): '
         : 'Patch any agent in the org (top-level and delegates; full parity with the project UI config): ') +
       'Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
-      'name/role/instructions, the graph default-node model {provider, model, effort?}, ' +
-      'runtime budget (replaces stored; omitted fields drop out), ' +
-      'budgetUsdDaily, status active|archived, parentId (null promotes to top level), skills, mcpServers, ' +
-      'sharedSourceIds, sourceLevels {sourceId: read|edit}, secretNames, enabledPlugins, executionProfileId, ' +
-      'defaultModeId, hooks (lifecycle handlers, see the hooks schema), config, permissions (replaces the stored op → allow|ask|deny map; always asks ' +
-      "the user for approval; passing permissions inside config fails with an error), tools (replacement allowlist of exact names; only for your own delegates, cannot be cleared, and every tool must already belong to the target's enabled packs). " +
-      'Owner-only config escapes (packs/capabilities/graph/modes and their *Json keys) are rejected with an error; use the project UI. ' +
-      'Agent ownership is not changed here: use org_agent_owner_set with an active person actorId. ' +
-      'Unknown targets, plugin agents and ambiguous names fail with an error. ' +
-      'agentId accepts an exact id, a unique id prefix (8+ chars), or a name. ' +
-      'At least one field besides agentId is required. Returns { agentId }.',
+      'Patchable fields are the input properties besides agentId (at least one required); omitted fields stay as they are, but budget and permissions replace the stored value wholesale. ' +
+      'permissions always asks the user for approval (passing them inside config fails). ' +
+      "tools is a replacement allowlist of exact names, only for delegates created by you: it cannot be cleared, and every tool must already belong to the target's enabled packs. " +
+      'packs/capabilities/graph/modes and their *Json keys are owner-only and rejected — use the project UI. ' +
+      'Ownership is not changed here: use org_agent_owner_set with an active person actorId. ' +
+      'agentId accepts an exact id, a unique id prefix (8+ chars), or a name; unknown targets, plugin agents and ambiguous names fail with an error. ' +
+      'Returns { agentId }.',
     input: {
       type: 'object',
       properties: {
@@ -168,7 +164,7 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
         model: {
           type: 'object',
           description:
-            'Model ref {provider, model, effort?} (rewrites the graph default node; generation is a create-only field)',
+            'Model ref; rewrites the graph default node (generation is a create-only field)',
           properties: {
             provider: { type: 'string' },
             model: { type: 'string' },
@@ -180,12 +176,16 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
         budget: budgetJsonSchema({
           policyEnum: ['ask', 'error'],
           description:
-            'Run budget; replaces the stored budget (omitted fields drop out). At least one of maxSteps/maxTokens/deadlineMs/policy. ' +
+            'Replaces the stored budget; at least one of maxSteps/maxTokens/deadlineMs/policy. ' +
             BUDGET_TUNING_TEXT,
         }),
         budgetUsdDaily: { type: 'number', nullable: true },
         status: { type: 'string', enum: ['active', 'archived'] },
-        parentId: { type: 'string', nullable: true },
+        parentId: {
+          type: 'string',
+          nullable: true,
+          description: 'New parent; null promotes the agent to top level',
+        },
         executionProfileId: { type: 'string', nullable: true },
         defaultModeId: { type: 'string', nullable: true },
         sharedSourceIds: { type: 'array', items: { type: 'string' } },
@@ -206,15 +206,14 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
         config: { type: 'object' },
         permissions: {
           type: 'object',
-          description:
-            'Full replacement of the stored permission map (operation → allow|ask|deny); requires user approval; {} resets to defaults',
+          description: 'Full replacement of the stored permission map; {} resets to defaults',
           additionalProperties: { type: 'string', enum: ['allow', 'ask', 'deny'] },
         },
         tools: {
           type: 'array',
           items: { type: 'string' },
           description:
-            "Replacement allowlist of exact tool names, available only for delegates created by you (top-level agents are managed in the project UI); cannot be cleared; every tool must already belong to the target agent's enabled packs.",
+            'Replacement allowlist of exact tool names; scope and limits are in the description',
         },
       },
       required: ['agentId'],

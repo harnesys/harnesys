@@ -21,7 +21,7 @@ export function createIssueAssignTools(deps: CreateIssueAssignToolsParams): Tool
     tool('issue_assign', {
       group: 'issues',
       description:
-        'Assign an issue to a person, an agent, or a unit lead. target is {kind:"actor", actorId} from org_directory (people and agents share actors), {kind:"department-lead", departmentId} to assign the unit lead, or {kind:"assignee-department-lead"} to assign the current assignee\'s unit lead. The result carries assignee {id, kind, displayName} and dispatch state: a person has dispatch.kind="human" and never starts a run; an agent in a started column starts a run. Reassigning over an active run fails unless stopActiveRun=true, which stops the run first. A departed or inactive target fails with an actionable error.',
+        'Assign an issue to a person, an agent, or a unit lead. target: {kind:"actor", actorId} from org_directory (people and agents share actors), {kind:"department-lead", departmentId} for the unit lead, or {kind:"assignee-department-lead"} for the current assignee\'s unit lead. The result carries assignee {id, kind, displayName} and dispatch state: a person has dispatch.kind="human" and never starts a run; an agent in a started column starts a run. Reassigning over an active run fails unless stopActiveRun=true, which stops the run first. A departed or inactive target fails with an actionable error.',
       input: {
         type: 'object',
         properties: {
@@ -33,21 +33,15 @@ export function createIssueAssignTools(deps: CreateIssueAssignToolsParams): Tool
                 type: 'string',
                 enum: ['actor', 'department-lead', 'assignee-department-lead'],
               },
-              actorId: {
-                type: 'string',
-                description: 'Required for kind actor: an actor id from org_directory.',
-              },
-              departmentId: {
-                type: 'string',
-                description: 'Required for kind department-lead: a unit id from org_directory.',
-              },
+              actorId: { type: 'string', description: 'Actor id from org_directory.' },
+              departmentId: { type: 'string', description: 'Unit id from org_directory.' },
             },
             required: ['kind'],
           },
           note: { type: 'string' },
           stopActiveRun: {
             type: 'boolean',
-            description: 'Explicitly stop an active run before reassigning.',
+            description: 'Stop the active run before reassigning.',
           },
         },
         required: ['issueId', 'target'],

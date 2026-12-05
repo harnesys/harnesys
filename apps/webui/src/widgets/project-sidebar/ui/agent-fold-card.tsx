@@ -1,15 +1,18 @@
 import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import { AgentRecordAvatar } from '@/entities/agent';
-import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { threadTime } from '@/shared/lib/format-clock';
-import { type RowActivity, RowActivityTrailing } from '../model/row-status';
+import {
+  type FoldStats,
+  FoldStatsMeta,
+  type RowActivity,
+  RowActivityTrailing,
+} from '../model/row-status';
 import { ThreadCardRow } from './thread-card-row';
 
 export function AgentFoldCard({
   agent,
   unitName,
-  latestAt,
+  stats,
   activity,
   unread,
   expanded,
@@ -18,14 +21,13 @@ export function AgentFoldCard({
 }: {
   agent: Agent;
   unitName: string | null;
-  latestAt: string | null;
+  stats: FoldStats;
   activity: RowActivity | null;
   unread: boolean;
   expanded: boolean;
   onToggle: () => void;
   children: ReactNode;
 }) {
-  const timeZone = useOrgTimeZone();
   return (
     <div>
       <ThreadCardRow
@@ -43,7 +45,7 @@ export function AgentFoldCard({
           </span>
         }
         title={agent.name}
-        meta={threadTime(latestAt ?? agent.updatedAt, timeZone)}
+        meta={<FoldStatsMeta stats={stats} />}
         metaRight={<RowActivityTrailing activity={activity} />}
         tags={
           unitName ? (

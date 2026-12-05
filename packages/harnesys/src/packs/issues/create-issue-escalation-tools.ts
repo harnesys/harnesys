@@ -74,30 +74,29 @@ export function createIssueEscalationTools(
     tool('issue_escalate', {
       group: 'issues',
       description:
-        'Preview the escalation policy and next step that apply to an issue; nothing fires by default. The preview names the event, policy, anchor, step, resolved targets, an actionable reason when no step is pending (reassign with issue_assign or wait for new activity), and an advance option when an earlier pending step has no reachable target. To fire the first pending step, pass fire=true together with confirm=true (confirm=true alone also fires); fire without confirm is refused. Fire uses the same claim path as the scheduled escalation sweep, so a step fires once per anchor; if the sweep already claimed the planned step, or a step that advance would skip, the call returns a retryable conflict ESCALATION_STEP_IN_FLIGHT with retry/reassign options and nothing fires. advance=true is opt-in: it skips the first unresolved pending step or steps and fires the next resolvable step for this anchor; it never skips a step that is claimed/in-flight, and skipped steps are recorded in the escalation audit trail with detail manual-skip and never fire for that anchor again. Without advance a blocked step stays blocked. event overrides the detected event and accepts issue.unassigned, issue.stalled or issue.overdue; an event that does not apply to the issue is rejected. A no-pending-step result carries { reason, options } and never reports a fired event; a fired result carries event and skipped.',
+        "Preview the escalation policy and next step for an issue; nothing fires by default. The preview names the event, policy, anchor, step, resolved targets, an actionable reason when no step is pending (reassign with issue_assign or wait for new activity), and an advance option when an earlier pending step has no reachable target. To fire the first pending step pass fire=true with confirm=true (confirm=true alone also fires); fire without confirm is refused. Fire uses the scheduled escalation sweep's claim path, so a step fires once per anchor; if the sweep already claimed the planned step, or a step that advance would skip, the call returns a retryable conflict ESCALATION_STEP_IN_FLIGHT with retry/reassign options and nothing fires. A no-pending-step result carries { reason, options } and never reports a fired event; a fired result carries event and skipped.",
       input: {
         type: 'object',
         properties: {
           issueId: { type: 'string' },
           fire: {
             type: 'boolean',
-            description:
-              'Request firing the next pending step. Requires confirm=true; omit or false for a preview.',
+            description: 'Fire the next pending step; requires confirm=true.',
           },
           confirm: {
             type: 'boolean',
-            description: 'Explicit confirmation to fire; without it the call only previews.',
+            description: 'Explicit confirmation; without it the call only previews.',
           },
           advance: {
             type: 'boolean',
             description:
-              'Opt-in: skip unresolved earlier pending steps and fire the next resolvable step. Requires confirm=true; permanent for this anchor and audited as manual-skip.',
+              'Opt-in: skip unresolved earlier pending steps and fire the next resolvable step; requires confirm=true. Never skips a claimed/in-flight step; without it a blocked step stays blocked. Skipped steps are audited with detail manual-skip and never fire again for this anchor.',
           },
           event: {
             type: 'string',
             enum: ISSUE_ESCALATION_EVENT_KINDS,
             description:
-              'Manual event override; must apply to the issue (for example issue.overdue needs a due date).',
+              'Override of the detected event; must apply to the issue (e.g. issue.overdue needs a due date) or it is rejected.',
           },
         },
         required: ['issueId'],

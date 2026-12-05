@@ -65,7 +65,15 @@ async function validatedSpawnCalls(
   return { calls };
 }
 export const SPAWN_TOOL_DESCRIPTION =
-  'Queue one-shot subcontracts: the graph then runs control:spawn. calls is [{ agentId, input, budget, permissions?, workspace?, sourceIds?, sourceLevels? }] — budget {maxSteps?, maxTokens?, deadlineMs?} is required per call: the child gets exactly these caps, nothing is inherited from you and nothing is split between siblings. input is required: { messages: [{ role: "user", content: "<task>" }] } or a plain string (one user message). Children always run fire-and-forget in the background: this call returns once they are started, and each child\'s settle report enters this thread as a steering message — it joins your next model step while you keep working, or wakes a new run of yours after you finish. Never call wait or sleep for a child: wait cannot observe a subagent and a parked run holds the report until the timer or signal resolves. End your turn or continue independent work instead of polling. Use agents_status only for a current snapshot (the board is cheap) and drill into one child by its spawnId: agents_status with spawnId and output: true is the only full-output collection path. By default a delegate inherits your effective shared sources with your access levels; sourceIds may only narrow that set to a subset of yours and sourceLevels may only lower a level (read|edit) — an id outside your sources fails with spawn_sources_denied and a higher level with spawn_source_level_denied. A child record can clip its own inherited grants, never add to them. workspace changes the child\'s run root (not just its cwd): omit or inherit for your primary directory, thread for this thread\'s directory, source/worktree (+ optional subpath) for a resolved repository root, or folder for an absolute existing directory. The target must resolve to a real directory, sit inside a path you can read, and never grant more than you have; a folder target must also be outside protected roots; the parent\'s primary is not an implicit allow root when an override is used. Container-isolated parents only accept overrides inside their mounted primary/thread directory. The child can offer only what its own agent row grants: its packs map is the exact allowlist plus core service tools (load_tools/load_skill/Skill when its core pack is on; from a placed or fleet run load_tools is always there and load_skill/Skill only with core) and, through its own mcpServers, parent-side MCP tools — your extra pack tools are never inherited, and host run-context tools (e.g. threads_history) attach only to spawns from a main-thread run. Children never ask: `ask`-gated calls, approvals and `ask_user` are denied in child context, a child that hits an ask gate settles as failed with error.code delegated_ask naming the tool and operation, with blocked listing the call — pre-approve a delegate by passing permissions per call, e.g. {"fs.write":"allow"} (a grant may lift your own ask gate but never a gate you hold as deny; otherwise provide everything upfront). A file-path ask is not a permission gate: the path must be inside the allowed roots of the child; children inherit your shared sources by default, so narrow with sourceIds/sourceLevels, change the run root with workspace, share the source/folder with the child, or add a file access rule — fs.read alone does not grant it. On budget exhaustion a sandboxed child gets a final toolless closing step (that step is reserved from the budget, and steps count graph nodes — maxSteps below 3 leaves the child no tool turn): its result carries the closing report in output, budget { kind, limit, used, closingStep: true } (used may exceed limit by that closing report step) and error.code budget_exceeded; if the child died before composing a report, output is null and closingStep is false — read budget and output together instead of treating the child as broken. agentId accepts an exact id, a unique id prefix (8+ chars), or a name. Targets resolve at spawn time and one bad call never blocks its siblings: valid children start, while an unknown or ambiguous target fails that call alone with error.code spawn_target_missing and the agent list, reported as a settled child. Prefer agents_list (reuse) before agents_create. This is not the tool name control:spawn. Delegation is unavailable in placed/fleet runs: the spawn tool errors there.';
+  'Queue one-shot subcontracts for background children; the graph then runs its control:spawn node (this is not the tool name control:spawn). ' +
+  "Children always run fire-and-forget: the call returns once they are started and each child's settle report enters this thread as a steering message — it joins your next model step while you keep working, or wakes a new run after you finish. " +
+  'Never call wait or sleep for a child: wait cannot observe a subagent and a parked run holds the report until the timer or signal resolves. End your turn or continue independent work instead of polling. ' +
+  'agents_status gives a current snapshot; agents_status with spawnId and output: true is the only full-output collection path. ' +
+  'A child can offer only what its own agent row grants: its packs map is the exact allowlist of pack tools, plus core service tools (load_tools/load_skill/Skill when its core pack is on; on a placed or fleet run load_tools is always there and load_skill/Skill only with core) and, through its own mcpServers, parent-side MCP tools. Your pack tools are never inherited, and host run-context tools (e.g. threads_history) attach only to spawns from a main-thread run. ' +
+  'Children never ask: ask-gated calls, approvals and ask_user are denied, and a child that hits an ask gate settles as failed with error.code delegated_ask naming the tool and operation, with blocked listing the call — pre-approve what the child must do via permissions per call. ' +
+  "A file-path ask is not a permission gate: the path must be inside the child's allowed roots. Narrow or widen that with sourceIds/sourceLevels, workspace, sharing the source or folder with the child, or a file access rule — fs.read alone does not grant it. " +
+  'agentId accepts an exact id, a unique id prefix (8+ chars), or a name. Targets resolve at spawn time and one bad call never blocks its siblings: an unknown or ambiguous target fails that call alone with error.code spawn_target_missing plus the agent list, reported as a settled child. ' +
+  'Prefer agents_list (reuse) before agents_create. Delegation is unavailable in placed/fleet runs: the spawn tool errors there.';
 export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
   return tool('agents_spawn', {
     group: 'agents',
@@ -76,7 +84,7 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
       properties: {
         calls: {
           type: ['array', 'string'],
-          description: `Child runs to start fire-and-forget in the background; each settle report enters this thread as a steering message and wakes a new run — never wait or poll for it. Max ${SPAWN_ITEM_LIMIT} calls per spawn. Pass an array, or a JSON-encoded array string if the transport stringified it.`,
+          description: `Children to start in the background; max ${SPAWN_ITEM_LIMIT} per spawn. Pass an array, or a JSON-encoded array string if the transport stringified it.`,
           maxItems: SPAWN_ITEM_LIMIT,
           items: {
             type: 'object',
@@ -87,7 +95,7 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
               },
               input: {
                 description:
-                  'Child run input (required): { "messages": [{ "role": "user", "content": "<task>" }] }, or a plain string — the engine wraps it into one user message. Other shapes are rejected.',
+                  'Required child run input; the user message is the task. Other shapes are rejected.',
                 oneOf: [
                   { type: 'string' },
                   {
@@ -115,20 +123,19 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
               budget: {
                 type: 'object',
                 description:
-                  'Required child quota (maxSteps, maxTokens, deadlineMs >= 0), at least one limit. The child gets exactly these caps: nothing is inherited from you and nothing is split between children; this replaces any budget in the child agent definition. deadlineMs counts from the child start. policy is accepted and ignored: a sandboxed child never asks; on exhaustion it gets one final toolless step to write its report.',
+                  'Required child quota, at least one limit: the child gets exactly these caps — nothing is inherited from you or split between siblings, and it replaces any budget in the child agent definition. deadlineMs counts from the child start. On exhaustion the child gets one final toolless step to write its report: output carries the report, budget { kind, limit, used, closingStep: true } (used may exceed limit by that step) and error.code budget_exceeded; if the child died first, output is null and closingStep is false — read budget and output together instead of treating the child as broken.',
                 properties: {
                   maxSteps: {
                     type: 'number',
                     description:
-                      'Node executions allowed for the child. Steps count graph nodes (the start node included) and the last allowed step is reserved as the toolless closing call: below 3 the child never gets a tool turn, 3 buys exactly one.',
+                      'Steps count graph nodes (start node included); the last allowed step is reserved for the toolless closing report, so below 3 the child never gets a tool turn and 3 buys exactly one.',
                   },
                   maxTokens: { type: 'number' },
                   deadlineMs: { type: 'number' },
                   policy: {
                     type: 'string',
                     enum: ['ask', 'error'],
-                    description:
-                      'Accepted and ignored: a sandboxed child never asks; on budget exhaustion it gets one final toolless step to write its report.',
+                    description: 'Accepted and ignored: a sandboxed child never asks.',
                   },
                 },
                 additionalProperties: false,
@@ -136,11 +143,11 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
               permissions: {
                 type: 'object',
                 description:
-                  'Optional permission grants for this child run: op -> allow|ask|deny (fs.read, fs.write, process, network, mcp). A grant may lift your own ask gate for the child, but never a gate you have deny. In the sandboxed child ask behaves as deny, so grant allow for anything the child must actually do.',
+                  'Grants for this child: op -> allow|ask|deny (fs.read, fs.write, process, network, mcp), e.g. {"fs.write":"allow"}. A grant may lift your own ask gate for the child but never a gate you hold as deny; in the child ask behaves as deny, so grant allow for anything it must actually do.',
               },
               workspace: {
                 description:
-                  'Optional run root for this child. Omit or {kind:"inherit"} for your primary directory; {kind:"thread"} for this thread directory; {kind:"source", sourceId, subpath?} for a source root; {kind:"worktree", sourceId, worktreeId, subpath?} for a ready worktree; {kind:"folder", path, hostId?} for an absolute existing directory. The final path must resolve to a real directory readable by you and never exceed your file access; a folder path must also be outside protected roots. Container parents accept only paths inside their mounted primary/thread directory.',
+                  'Optional child run root (not just its cwd). Omit or {kind:"inherit"}: your primary directory; {kind:"thread"}: this thread\'s directory; {kind:"source", sourceId, subpath?}: a source root; {kind:"worktree", sourceId, worktreeId, subpath?}: a ready worktree; {kind:"folder", path, hostId?}: an absolute existing directory. The path must be a real directory you can read and never grant more than you have; your primary is not an implicit allow root when an override is used; a folder must be outside protected roots; container-isolated parents accept only overrides inside their mounted primary/thread directory.',
                 oneOf: [
                   {
                     type: 'object',
@@ -191,13 +198,13 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
                 type: 'array',
                 items: { type: 'string', minLength: 1 },
                 description:
-                  "Optional subset of this run's shared source ids for the child. An id outside your sources fails with spawn_sources_denied; ids are never silently dropped.",
+                  'Optional subset of your shared source ids for the child; by default it inherits all of them with your access levels, and its own agent record can clip these grants, never add to them. An id outside your sources fails with spawn_sources_denied; ids are never silently dropped.',
               },
               sourceLevels: {
                 type: 'object',
                 additionalProperties: { type: 'string', enum: ['read', 'edit'] },
                 description:
-                  'Optional per-source level override (read|edit) for the child. May only lower your level: a higher level fails with spawn_source_level_denied. Keys must be shared sources and, when sourceIds is given, must be listed there.',
+                  'Optional per-source read|edit override for the child; may only lower your level (a higher one fails with spawn_source_level_denied). Keys must be shared sources and, when sourceIds is given, listed there.',
               },
             },
             required: ['agentId', 'budget'],

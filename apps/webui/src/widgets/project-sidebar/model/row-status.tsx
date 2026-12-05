@@ -127,6 +127,41 @@ export function highestActivity(activities: readonly (RowActivity | null)[]): Ro
   return null;
 }
 
+export interface FoldStats {
+  total: number;
+  active: number;
+  errors: number;
+}
+
+export function foldStats(activities: readonly (RowActivity | null)[]): FoldStats {
+  let active = 0;
+  let errors = 0;
+  for (const activity of activities) {
+    if (activity === 'error') {
+      errors += 1;
+    } else if (activity) {
+      active += 1;
+    }
+  }
+  return { total: activities.length, active, errors };
+}
+
+export function FoldStatsMeta({ stats }: { stats: FoldStats }) {
+  return (
+    <span className="truncate font-mono text-muted-foreground text-xs leading-4">
+      {stats.total} {stats.total === 1 ? 'thread' : 'threads'} · {stats.active} active
+      {stats.errors > 0 ? (
+        <>
+          {' · '}
+          <span className="text-destructive">
+            {stats.errors} {stats.errors === 1 ? 'error' : 'errors'}
+          </span>
+        </>
+      ) : null}
+    </span>
+  );
+}
+
 export function RowActivityTrailing({ activity }: { activity: RowActivity | null }) {
   if (!activity) {
     return null;

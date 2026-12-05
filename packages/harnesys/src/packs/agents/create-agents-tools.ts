@@ -102,7 +102,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
     tool('agents_list', {
       group: 'agents',
       description:
-        "List agents in this project: id, name, role, packs, packsDisabled (owner false/null only), tools (the agent tool allowlist), skills, mcpServers, disallowedTools, enabledPlugins, budget, permissions, model (default graph node) {provider, model, effort?}, color, level top|delegate|plugin, parent?. instructions are omitted by default; they are returned in full when a role/name filter isolates a single agent or with verbose: true. Optional role/name filters (exact match); role is not unique. packs/skills/mcpServers list enabled sources per agent; tools is the exact allowlist that further narrows them — a spawned child can call exactly its own enabled packs (with their disabledTools/exposure trims applied) and, through its own mcpServers, parent-side MCP tools; it never inherits the spawner's pack tools. Core service tools (load_tools/load_skill/Skill) are added when the child's core pack is on. Spawns from a thread's main run additionally carry host run-context tools (e.g. threads_history) that no pack manages; placed/fleet-run spawns never inherit those, and there load_tools is always available, even without core. permissions are shown read-only here; patch them via agents_update (requires user approval) or the project UI. hooks are returned when present (patch via agents_update). Prefer reuse via agents_list before agents_create. Spawned children are one-shot with no interactive user: judge fit by packs/model before agents_spawn. Call packs_tools to see the concrete tools a pack would grant before assigning it.",
+        "List this project's agents: {id, name, role, packs, packsDisabled (owner false/null only), tools (the agent's tool allowlist), skills, mcpServers, disallowedTools, enabledPlugins, hooks?, budget?, permissions, model? (default graph node) {provider, model, effort?}, color?, level top|delegate|plugin, parent?}. instructions are omitted unless verbose: true or a role/name filter (exact match; role is not unique) isolates one agent. permissions are read-only here: patch them via agents_update (requires user approval) or the project UI; hooks too. Call it before agents_create to reuse an existing agent. Spawned children are one-shot with no interactive user: judge fit by packs/model before agents_spawn. packs_tools shows the concrete tools a pack grants before you assign it.",
       input: {
         type: 'object',
         properties: {
@@ -110,8 +110,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
           name: { type: 'string', description: 'Filter by name (exact match)' },
           verbose: {
             type: 'boolean',
-            description:
-              "Include each agent's full instructions text. Default false omits instructions.",
+            description: "Include each agent's full instructions text.",
           },
         },
       },
@@ -155,15 +154,10 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
       group: 'agents',
       operations: ['agents'],
       description:
-        'Create a standalone top-level agent in this project (visible to the user in the sidebar, own threads). For a delegate under you use agents_create_subagent. Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
-        'Returns the full row: { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, packs, packsConfig?, unverifiedTools?, model? (default graph node) {provider, model, effort?}, budget?, permissions? }. The new agent inherits the creating agent owner: ownerActorId is the stored accountable owner, owner is that active person or null, and ownerWarning explains a missing or unusable owner — check it and fix ownership with org_agent_owner_set. ' +
-        'tools is REQUIRED and takes exact tool names, not pack names: call packs_tools first, pass the tools the role actually needs, and prefer 2-5 — unused tools cost tokens every step and invite wrong calls. ' +
-        'When packs is omitted the host infers packs from tools (a tool may map to one pack; ambiguity and unknown names fail with nearest matches) and enables core for this top-level agent. ' +
-        'Passing packs explicitly uses exactly that map: every requested tool must belong to an enabled pack, and disabledTools wins. ' +
-        'Trim with packs: { files: { disabledTools: ["write_file", "edit_file"] } } for a read-only reviewer. tools: [] means no pack or host tools (core service tools stay exempt). ' +
-        'packsConfig echoes the normalized assignment per pack — an enabled pack without settings is {}; settings and trims appear as { spec?, disabledTools?, exposure? }. unverifiedTools lists requested host/MCP/core tools that no pack provides. ' +
-        'Before creating, load_skill("agent-creator") for graphs, packs, budget, and HITL. Omit graph to let the host build a default ReAct graph; when budget is omitted the host stores { maxSteps: 50, policy: "ask" }. Pass model {provider, model, effort?} to seed missing graph nodes; omit it to use the project default model. budget.policy is ask|error; budget also accepts the tuning fields warnAtSteps, closeOnExhaustion, extendDefaultPct and rejects anything else. ' +
-        'skills/mcpServers/enabledPlugins: sources, not tool names; omitted or [] means none. Passing permissions requires user approval. Call agents_list first to reuse an existing agent when possible.',
+        'Create a standalone top-level agent (sidebar-visible, own threads); for a delegate under you use agents_create_subagent. Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
+        'Load the agent-creator skill first (load_skill) for graphs, packs, budget and HITL, and call agents_list first to reuse an existing agent. ' +
+        'Returns the row {id, name, role, instructions, parentId, ownerActorId, owner, ownerWarning, tools, packs, packsConfig, unverifiedTools, model, budget, permissions}. The agent inherits your owner: ownerActorId is the stored accountable owner, owner is that active person or null, and ownerWarning explains a missing or unusable owner — check it and fix ownership with org_agent_owner_set. ' +
+        'Omit graph for the host default ReAct graph; an omitted budget is stored as { maxSteps: 50, policy: "ask" }. model {provider, model, effort?} seeds missing graph nodes; omit it for the project default model. skills and mcpServers are sources, not tool names; omitted or [] means none.',
       input: {
         type: 'object',
         properties: {
@@ -174,7 +168,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
             type: 'array',
             items: { type: 'string' },
             description:
-              'REQUIRED exact tool names (not pack names). Call packs_tools first; prefer 2-5 tools the role actually needs — unused tools cost tokens every step. Packs are inferred from these names unless packs is given; [] means no pack or host tools (core service tools stay exempt).',
+              'REQUIRED exact tool names (not pack names) from packs_tools; prefer 2-5 the role actually needs — unused tools cost tokens every step and invite wrong calls. Packs are inferred from these names unless packs is given (ambiguous or unknown names fail with nearest matches) and core is enabled; [] means no pack or host tools (core service tools stay exempt).',
           },
           skills: {
             type: 'array',
@@ -189,14 +183,12 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
           hooks: HOOKS_CREATE_INPUT,
           budget: budgetJsonSchema({
             policyEnum: ['ask', 'error'],
-            description:
-              'Run budget. Default ReAct is cyclic: omit graph+budget and the host stores { maxSteps: 50, policy: "ask" }. policy is ask|error. ' +
-              BUDGET_TUNING_TEXT,
+            description: `Run budget. policy is ask|error; unknown fields are rejected. ${BUDGET_TUNING_TEXT}`,
           }),
           packs: {
             type: 'object',
             description:
-              "Optional pack map (name → true | { spec?, disabledTools?, exposure? } | null); omit to infer packs from tools. Use { disabledTools: [...] } to drop individual tools a pack carries and { exposure: { tool: \"deferred\" } } to hide tools from the system prompt until load_tools reveals them; check contents with packs_tools. When given, this is exact: every requested tool must belong to an enabled pack, a tool from a disabled/omitted pack fails, and disabledTools wins. For spawned (delegated) runs this map is the exact allowlist of pack tools — the child never inherits the spawner's pack tools. Outside the map: spawns from a thread's main run get core service tools (load_tools/load_skill/Skill) when the core pack is on, plus host run-context tools (e.g. threads_history) that no pack manages; placed/fleet-run spawns get no host run-context tools — there load_tools is always added and load_skill/Skill only when the core pack is on — and each spawn may only call parent-side MCP tools whose server is in the child's own mcpServers.",
+              'Optional pack map (name → true | { spec?, disabledTools?, exposure? } | null); omit to infer from tools. When given it is exact: every requested tool must belong to an enabled pack, and disabledTools wins. Example: { files: { disabledTools: ["write_file", "edit_file"] } } for a read-only reviewer; { files: { exposure: { edit_file: "deferred" } } } hides a tool from the system prompt until load_tools reveals it. packsConfig echoes the normalized assignment per pack (an enabled pack without settings is {}); unverifiedTools lists requested host/MCP/core tools that no pack provides. What a spawned child can actually call is defined on agents_spawn.',
           },
           capabilities: {
             type: 'object',
@@ -245,18 +237,10 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
       group: 'agents',
       operations: ['agents'],
       description:
-        'Create a subagent delegate under YOU (the calling agent). Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
-        'Returns the full row: { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, packs, packsConfig?, unverifiedTools?, model? (default graph node) {provider, model, effort?}, budget?, permissions? }; packsConfig echoes the normalized assignment per pack — an enabled pack without settings is {}; settings and trims appear as { spec?, disabledTools?, exposure? }. ' +
-        'The delegate inherits your owner: ownerActorId is the stored accountable owner, owner is that active person or null, and ownerWarning explains a missing or unusable owner — check it and fix ownership with org_agent_owner_set. ' +
-        'tools is REQUIRED and takes exact tool names, not pack names: call packs_tools first, pass the tools the task actually needs, and prefer 2-5 — unused tools cost tokens every step and invite wrong calls. ' +
-        'When packs is omitted the host infers packs from tools (a tool may map to one pack; ambiguity and unknown names fail with nearest matches); core is not auto-added for a delegate. ' +
-        'Passing packs explicitly uses exactly that map: every requested tool must belong to an enabled pack, and disabledTools wins. tools: [] means no pack or host tools (core service tools stay exempt). ' +
-        'Pass model {provider, model, effort?} to seed missing graph nodes; omit it to use the project default model. ' +
-        'Trim with packs: { files: { disabledTools: ["delete_file"] } } — disabledTools wins over a requested tool. ' +
-        'The "agents" pack and its tools are forbidden for delegates. Spawn them with agents_spawn: ' +
-        'a spawned delegate runs in the background and its settle report enters this thread as a steering ' +
-        'message that wakes a new run — never wait or poll for it. ' +
-        'Use agents_create instead for a standalone project agent visible to the user.',
+        'Create a one-shot delegate under YOU (the calling agent); use agents_create for a standalone project agent visible to the user. Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
+        'Returns the same row shape as agents_create, ownerActorId/owner/ownerWarning included: the delegate inherits your owner — check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. ' +
+        'The "agents" pack and its tools are forbidden for delegates. Spawn the delegate with agents_spawn: it runs in the background and its settle report enters this thread as a steering message that wakes a new run — never wait or poll for it. ' +
+        'Omit graph for the host default ReAct graph; model {provider, model, effort?} seeds missing graph nodes, omitted uses the project default model.',
       input: {
         type: 'object',
         properties: {
@@ -267,7 +251,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
             type: 'array',
             items: { type: 'string' },
             description:
-              'REQUIRED exact tool names (not pack names). Call packs_tools first; prefer 2-5 tools the task actually needs — unused tools cost tokens every step. Packs are inferred from these names unless packs is given; [] means no pack or host tools (core service tools stay exempt).',
+              'REQUIRED exact tool names (not pack names) from packs_tools; prefer 2-5 the task actually needs — unused tools cost tokens every step. Packs are inferred from these names by the same rules as agents_create, except core is not auto-added for a delegate; [] means no pack or host tools (core service tools stay exempt).',
           },
           skills: {
             type: 'array',
@@ -278,7 +262,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
           packs: {
             type: 'object',
             description:
-              'Optional pack map (name → true | { spec?, disabledTools?, exposure? } | null); omit to infer packs from tools; "agents" is rejected. disabledTools drops individual tools a pack would grant; exposure "deferred" hides a tool until load_tools. When given this map must cover every requested tool and disabledTools wins. This map is the exact allowlist of pack tools for the delegate: when spawned it can call only its enabled packs (trims applied) and parent-side MCP tools whose server is in its own mcpServers. Core service tools (load_tools/load_skill/Skill) come with the core pack; host run-context tools (e.g. threads_history) attach only to spawns from a thread\'s main run — placed/fleet-run spawns never inherit them, and there load_tools is available even without core. See packs_tools.',
+              "Optional pack map with the shape and exactness rules of agents_create.packs, minus the agents pack. It becomes the delegate's exact allowlist of pack tools when spawned; what a child can actually call is defined on agents_spawn.",
           },
           budget: budgetJsonSchema({
             policyEnum: ['error'],

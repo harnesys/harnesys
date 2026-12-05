@@ -171,17 +171,14 @@ function OwnerSection({ owner }: { owner: ActorRef | null }) {
   return (
     <DetailSection title="Owner">
       {owner ? (
-        <div className="flex min-w-0 items-center gap-2 rounded-md border border-border/50 px-2 py-1.5">
+        <p className="flex min-w-0 items-center gap-1.5 text-sm">
           <ActorAvatar actor={owner} size="sm" />
-          <span className="min-w-0 flex-1 truncate text-sm">{owner.displayName}</span>
-          <ActorStatusLine status={owner.status} />
-        </div>
+          <span className="truncate">{owner.displayName}</span>
+          {owner.status === 'departed' ? <RowChip tone="warn">Departed</RowChip> : null}
+        </p>
       ) : (
         <p className="text-muted-foreground text-xs">No owner configured.</p>
       )}
-      {owner?.status === 'departed' ? (
-        <p className="text-status-warn text-xs">Owner departed; ask the unit lead to take over.</p>
-      ) : null}
     </DetailSection>
   );
 }

@@ -25,26 +25,26 @@ const TARGET_AGENT_RULE =
 const SCRIPTS_SCHEMA: JsonSchema = {
   type: 'object',
   description:
-    'Pre/post scripts with an optional gate. Shape: { pre?: { script, gate?, onError?: skip-run|run-with-note|ignore, injectStdout?, onWorkspaceMissing?: skip-run|fail }, post?: { script, when?: always|success|failure }, agent?: always|conditional|never, escalate?: { onFailure?, gate? } }. A script is { command, args?, shell?: bash|zsh|sh|powershell, timeoutS?: 1..600 (default 30), env? }. A gate (pre.gate and escalate.gate) is one arm: ' +
+    'Pre/post scripts with an optional gate (pre, post, agent?: always|conditional|never, escalate). script = { command, args?, shell?: bash|zsh|sh|powershell, timeoutS?: 1..600 (default 30), env? }. Gate (pre.gate, escalate.gate) is one arm: ' +
     GATE_ARMS_SHAPE +
-    '. A pre script runs before the fire limits and can suppress the run (exit 2, unmatched gate, or a failed command under skip-run). A post script runs after the run reaches a terminal status. With agent=never the pre script is the whole job and no agent run starts (post still runs on the script result); with agent=conditional an agent run starts only when escalate matches (onFailure on a failed/timed-out script, or gate passed on the output). acknowledged is set to true automatically.',
+    '. pre runs before the fire limits and can suppress the run (exit 2, unmatched gate, or failed command under skip-run). post runs after a terminal run status. agent=never: pre is the whole job, no agent run (post still runs on the script result); agent=conditional: agent run only when escalate matches (onFailure on a failed/timed-out script, or gate passed on the output). acknowledged is set to true automatically.',
   properties: {
     acknowledged: { type: 'boolean' },
     pre: {
       type: 'object',
       description:
-        '{ script, gate?, onError?: skip-run|run-with-note|ignore, injectStdout?, onWorkspaceMissing?: skip-run|fail } — runs before the fire limits, gate arms are documented on the scripts field',
+        '{ script, gate?, onError?: skip-run|run-with-note|ignore, injectStdout?, onWorkspaceMissing?: skip-run|fail }',
     },
     post: { type: 'object', description: '{ script, when?: always|success|failure }' },
     agent: {
       type: 'string',
       enum: ['always', 'conditional', 'never'],
-      description: 'always | conditional (needs escalate) | never (the pre script is the job)',
+      description: 'always | conditional (needs escalate) | never (pre is the job)',
     },
     escalate: {
       type: 'object',
       description:
-        '{ onFailure?: boolean (default true), gate? } — agent=conditional needs at least one live rule; gate uses the same arms as the pre gate',
+        '{ onFailure?: boolean (default true), gate? } — agent=conditional needs ≥1 live rule; gate uses the pre gate arms',
     },
   },
 };
@@ -127,9 +127,9 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_create', {
       group: 'automations',
       description:
-        'Create a trigger instance: pass addonId+kind of an installed add-on (learn the config fields from automation_kind_list), or omit both to create a platform event subscription (kind "subscription", config { events, filters? } where events are comma-separated glob patterns from automation_events, e.g. "platform:issues:*, acme.github:pulls:*", and filters is an optional JSON string of dot-path matchers: equality "{\\"change\\":\\"status\\"}", a list, or a glob "{\\"changedPath\\":{\\"glob\\":\\"runs/*/manifest.json\\"}}"). A subscription fires when a catalog event matches a pattern (and the filters): a thread target wakes the thread with the event payload; a notify target (channel + recipient instead of threadId/agentId) delivers a notification through that channel with outcome "notified" and runs no agent. Channels: inbox always available; its recipient is {} for an org notice, {actorId} for one actor, {departmentId, targetKind: "department-lead"|"department-members"}, or {targetKind: "org-role", role: "owner"|"admin"} — inbox targets are validated at save and again at fire, and an unresolved or departed target fails with the fix named. telegram/email/webhook require their add-on connected. Scripts are not allowed on notify targets. Defaults threadId/agentId to the calling thread and agent. ' +
+        'Create a trigger instance: addonId+kind of an installed add-on (config fields: automation_kind_list), or omit both for a platform event subscription (kind "subscription"): config { events, filters? }, events = comma-separated globs over automation_events names, e.g. "platform:issues:*, acme.github:pulls:*", filters = optional JSON string of dot-path matchers: equality "{\\"change\\":\\"status\\"}", a list, or a glob "{\\"changedPath\\":{\\"glob\\":\\"runs/*/manifest.json\\"}}". It fires when a catalog event matches a pattern (and the filters): a thread target wakes the thread with the event payload; a notify target (channel+recipient instead of threadId/agentId) delivers a notification with outcome "notified" and runs no agent — scripts are not allowed there. threadId/agentId default to this thread and agent. ' +
         TARGET_AGENT_RULE +
-        ' A thread can hold several trigger instances; all instances on one thread must share the same workspace (or all leave it unset), otherwise the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. Any workspace or scripts field is validated by the host. Non-empty scripts are acknowledged automatically.',
+        ' A thread can hold several instances; all must share one workspace (or all leave it unset), else the host rejects the create with 422. Fires serialize through the thread queue: a fire while the thread is busy is queued and delivered later. workspace and scripts are validated by the host; non-empty scripts are acknowledged automatically.',
       input: {
         type: 'object',
         properties: {
@@ -137,19 +137,18 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
             type: 'string',
             minLength: 1,
             description:
-              'Add-on providing the kind (from automation_kind_list). Omit together with kind to create a platform event subscription',
+              'Add-on providing the kind (automation_kind_list); omit together with kind for a platform event subscription',
           },
           kind: {
             type: 'string',
             minLength: 1,
-            description:
-              'Trigger kind of the add-on. Omit together with addonId to create a platform event subscription',
+            description: 'Trigger kind of the add-on (automation_kind_list)',
           },
           label: { type: 'string', minLength: 1 },
           config: {
             type: 'object',
             description:
-              'Kind config validated against its configFields; for a platform subscription { events: "comma-separated glob patterns", filters?: "JSON string of dot-path matchers" } — names come from automation_events',
+              'Kind config validated against its configFields (automation_kind_list); for a platform subscription { events, filters? } with names from automation_events',
           },
           instructions: { type: 'string' },
           threadId: {
@@ -158,8 +157,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           },
           agentId: {
             type: 'string',
-            description:
-              'Agent that runs fires; must be a member of the target thread; defaults to this agent',
+            description: 'Agent that runs fires; defaults to this agent',
           },
           modeId: { type: 'string' },
           workspace: WORKSPACE_SCHEMA,
@@ -169,12 +167,12 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
             type: 'string',
             minLength: 1,
             description:
-              'Notification channel kind for a notify target: inbox, telegram, email, webhook — mutually exclusive with threadId/agentId',
+              'Notify-target channel: inbox (always available), telegram, email, webhook (each needs its add-on connected); mutually exclusive with threadId/agentId',
           },
           recipient: {
             type: 'object',
             description:
-              'Recipient fields validated against the channel configFields, e.g. { chatId: "123" } for telegram, { to: "a@b.c" } for email, { url: "https://…" } for webhook; for inbox pass {} (org notice), {actorId}, {departmentId, targetKind: "department-lead"|"department-members"}, or {targetKind: "org-role", role: "owner"|"admin"}',
+              'Validated against the channel configFields: telegram { chatId: "123" }, email { to: "a@b.c" }, webhook { url: "https://…" }. inbox: {} (org notice), {actorId}, {departmentId, targetKind: "department-lead"|"department-members"}, or {targetKind: "org-role", role: "owner"|"admin"}; validated at save and again at fire, an unresolved or departed target fails with the fix named',
           },
         },
         required: ['label'],
@@ -194,7 +192,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_update', {
       group: 'automations',
       description:
-        'Update a trigger instance: label, config, instructions, enabled, or target fields (threadId/agentId/modeId/workspace/scripts). Target fields are merged into the stored target, so passing scripts alone changes only the scripts. Pass scripts: {} to clear pre/post scripts. ' +
+        'Update a trigger instance: label, config, instructions, enabled, or target fields (threadId/agentId/modeId/workspace/scripts). Target fields merge into the stored target (scripts alone changes only scripts); scripts: {} clears pre/post scripts. ' +
         TARGET_AGENT_RULE,
       input: {
         type: 'object',
@@ -206,12 +204,9 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           enabled: { type: 'boolean' },
           threadId: {
             type: 'string',
-            description: 'New target thread; its agent must be a member',
+            description: 'New target thread',
           },
-          agentId: {
-            type: 'string',
-            description: 'Agent that runs fires; must be a member of the target thread',
-          },
+          agentId: { type: 'string', description: 'Agent that runs fires' },
           modeId: { type: 'string' },
           workspace: WORKSPACE_SCHEMA,
           scripts: SCRIPTS_SCHEMA,

@@ -78,7 +78,7 @@ export function webSearchTool(spec: WebSearchPackSpec): ToolDefinition {
   return tool('web_search', {
     group: 'web_search',
     description:
-      'Search the web for current information. Use for facts that may be missing or outdated in the knowledge base. Every entry echoes the `provider` that served it (duckduckgo|searxng). Batch up to 5 requests with `queries` (answers return in request order). `language`, `time_range`, `categories`, `pageno`, `engines` apply to the searxng provider; searxng responses also carry engines_used / unresponsive_engines / infoboxes when available.',
+      'Search the web for current information (facts missing or outdated in the knowledge base). Every entry echoes the `provider` that served it (duckduckgo|searxng); searxng responses also carry engines_used / unresponsive_engines / infoboxes when available.',
     operations: ['network'],
     sideEffect: 'read',
     input: {
@@ -90,32 +90,32 @@ export function webSearchTool(spec: WebSearchPackSpec): ToolDefinition {
           items: { type: 'string', minLength: 1 },
           minItems: 1,
           maxItems: BATCH_LIMIT,
-          description: `Batch up to ${BATCH_LIMIT} search requests in one call; the answer is an array in request order.`,
+          description: `Batch of up to ${BATCH_LIMIT} requests; returns an array in request order.`,
         },
         max_results: { type: 'integer', minimum: 1, maximum: MAX_RESULTS_LIMIT },
         language: {
           type: 'string',
-          description: 'ISO 639-1 code ("pl", "lt", "ru", "en") or "all". SearXNG only.',
+          description: 'ISO 639-1 ("pl", "lt", "ru", "en") or "all"; SearXNG only.',
         },
         time_range: {
           type: 'string',
           enum: ['day', 'week', 'month', 'year'],
-          description: 'Freshness filter instead of putting a year in the query. SearXNG only.',
+          description: 'Freshness filter instead of a year in the query; SearXNG only.',
         },
         categories: {
           type: 'string',
           enum: ['general', 'news', 'images'],
-          description: 'Engine category; news catches recent appointments. SearXNG only.',
+          description: 'Engine category; news catches recent appointments; SearXNG only.',
         },
         pageno: {
           type: 'integer',
           minimum: 1,
-          description: 'Result page number. SearXNG only.',
+          description: 'Result page number; SearXNG only.',
         },
         engines: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Pin specific SearXNG engines, e.g. ["bing","startpage"]. SearXNG only.',
+          description: 'Pin SearXNG engines, e.g. ["bing","startpage"].',
         },
       },
     },

@@ -5,7 +5,7 @@ import { cn } from '@/shared/lib/utils';
 export interface ThreadCardRowProps {
   leading: ReactNode;
   title: string;
-  meta: string;
+  meta: ReactNode;
   strong?: boolean;
   pinned?: boolean;
   branched?: boolean;

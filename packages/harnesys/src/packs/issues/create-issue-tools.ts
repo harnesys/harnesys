@@ -104,15 +104,14 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     ...createIssueEscalationTools(deps),
     tool('issue_move', {
       group: 'issues',
-      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assigneeActorId override per entry (canonical; people and agents) or the deprecated assigneeAgentId agent alias; an agent fires in a started column, a person never starts a run, omit to keep the current assignee. A move onto a started column with open blocks dependencies succeeds but fires no agent: the result then carries fireSuppressed naming the open blocker issues. The result carries ruleTrace: ruleId is the rule that assigned this move (null when an explicit assignee decided it), matchedRuleIds lists every rule whose trigger and conditions matched, and skippedRules explains suppressed rules — disabled, dead-ref (the rule points at a missing label, agent or status), assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied), unresolved-target, departed-target, or unsupported-target (the rule target cannot take the assignment or notification). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed, moves }: moves carries each successful entry's full result including its ruleTrace and fireSuppressed, suppressed lists entries that fired no agent. Set preview (single issueId/to only) to run the same status/rule/guard/worktree preflight without writing anything: the result is the board rule preview with targetStatusKey, finalStatusKey, resolved assignee/labels/notifications and dispatch (fire, waiting, blocked or none); no move and no comment are written. ${BATCH_CALL_HINT}`,
+      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assigneeActorId per entry (canonical; people and agents) or the deprecated assigneeAgentId agent alias; omit to keep the assignee. An agent fires in a started column, a person never starts a run. With open blocks dependencies the move succeeds but fires no agent: fireSuppressed names the open blockers. ruleTrace: ruleId = rule that assigned this move (null when an explicit assignee decided it); matchedRuleIds = rules whose trigger and conditions matched; skippedRules = disabled, dead-ref (points at a missing label, agent or status), assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied), unresolved-target, departed-target, unsupported-target (cannot take the assignment or notification). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed, moves }: moves carries each success's full result (ruleTrace, fireSuppressed), suppressed lists entries that fired no agent. preview (single issueId/to only) runs the same status/rule/guard/worktree preflight without writing: returns the board rule preview with targetStatusKey, finalStatusKey, resolved assignee/labels/notifications and dispatch fire|waiting|blocked|none; no move or comment is written. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
           ...issueMoveProperties,
           preview: {
             type: 'boolean',
-            description:
-              'Preview only: requires a single issueId and to, rejects moves; returns the rule/worktree/dispatch preview without moving or commenting',
+            description: 'Preview only: single issueId/to, rejects moves; writes nothing',
           },
           moves: {
             type: 'array',
@@ -157,7 +156,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     }),
     tool('issue_nudge', {
       group: 'issues',
-      description: `Re-fire the assigned agent on issues in a started status (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Returns { issue, outcome, retryAt, message }: fired means a fresh run started; thread-busy means the issue thread already runs a turn and retries automatically at retryAt (do not nudge again); waiting means an execution is already active, so nothing new was assigned or dispatched; failed means nothing started — read message. A guard-blocked card returns failed with the guard reason; use issue_redispatch only to force through a retryable block. A batch applies one by one and reports { fired, deferred, failed, results, errors }: thread-busy and waiting count as deferred and never as fired; errors lists calls that threw. ${BATCH_CALL_HINT}`,
+      description: `Re-fire the assigned agent on an issue in a started status (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Returns { issue, outcome, retryAt, message }: fired = fresh run started; thread-busy = the issue thread already runs a turn, auto-retries at retryAt (do not nudge again); waiting = an execution is already active, nothing new assigned or dispatched; failed = nothing started, read message. A guard-blocked card returns failed with the guard reason; use issue_redispatch only to force through a retryable block. A batch applies one by one and reports { fired, deferred, failed, results, errors }: thread-busy and waiting count as deferred, never as fired; errors lists calls that threw. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -208,7 +207,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     }),
     tool('issue_archive', {
       group: 'issues',
-      description: `Hide issues from the active board without deleting them: one issueId or an issueIds batch. Archived issues drop out of issue_list by default but stay readable with issue_get and issue_list includeArchived=true, and are restored with archived=false. Archiving is silent (no confirmation dialog); use it to keep boards clean after finished work, and delete only when the record is truly unwanted. A batch applies one by one and reports { updated, failed }. ${BATCH_CALL_HINT}`,
+      description: `Hide issues from the active board without deleting them: one issueId or an issueIds batch. Archived issues leave issue_list by default but stay readable via issue_get or issue_list includeArchived=true; archived=false restores. Archiving is silent (no confirmation dialog); use it to keep boards clean after finished work, delete only when the record is truly unwanted. A batch applies one by one and reports { updated, failed }. ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {
@@ -246,7 +245,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_get', {
       group: 'issues',
       description:
-        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which teammate picks the issue up in a status). assignee is {id, kind, displayName}; dispatch is an explicit {kind:"agent"|"human"|"none"} state (a person never has a run). Rules run in ascending position (ties by creation time, then id) and the first assign or unassign decides the assignee: fireTrail entries record dispatch attempts (fired, thread-busy, failed, suppressed) and carry ruleId only for the rule that assigned the card (absent when an explicit assignee set it), and launchPreview.ruleId names the rule that assigns the issue in its current status (null only when the assignee was set explicitly and no matching rule assigns the same actor). A fireTrail entry is {agentId, statusKey, ruleId?, reason, outcome, error?, retryAt?, at} with reason rule or override. assigneeAgentId is a derived compatibility field for agent assignees; use assignee.id and assignee.kind. Losing rules never appear in fireTrail — use the ruleTrace of issue_move to see matched and suppressed rules.',
+        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which teammate picks the issue up in a status). assignee is {id, kind, displayName}; assigneeAgentId is a derived compatibility field for agent assignees — use assignee.id and assignee.kind. dispatch is an explicit {kind:"agent"|"human"|"none"} state (a person never has a run). Rules run in ascending position (ties by creation time, then id); the first assign or unassign decides the assignee. fireTrail records dispatch attempts (fired, thread-busy, failed, suppressed) as {agentId, statusKey, ruleId?, reason rule|override, outcome, error?, retryAt?, at}; ruleId is present only for the rule that assigned the card (absent when an explicit assignee set it). launchPreview.ruleId names the rule that assigns the issue in its current status (null only when the assignee was set explicitly and no matching rule assigns the same actor). Losing rules never appear in fireTrail — use the ruleTrace of issue_move for matched and suppressed rules.',
       input: {
         type: 'object',
         properties: { issueId: { type: 'string' } },
@@ -261,7 +260,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_list', {
       group: 'issues',
       description:
-        'List issues with filters: board, status, assignee actor, assignee kind (user/agent/none), label, priority, type. assigneeAgentId is accepted as a deprecated agent filter alias. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). limit defaults to 50, max 200.',
+        'List issues; filters: board, status, assignee actor or kind, label, priority, type. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). limit defaults to 50.',
       input: {
         type: 'object',
         properties: {

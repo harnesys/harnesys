@@ -58,7 +58,7 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
     tool('board_rule_save', {
       group: 'issues',
       description:
-        'Create or update a board automation rule (trigger -> conditions -> actions). Omit ruleId to create a new rule (appended last; trigger and actions are required). Pass ruleId to update an existing rule of that board: omitted fields keep their current values. Triggers: status_entered (statusKey), issue_created, run_settled (the issue execution settled; an actor cannot be assigned on run_settled — use wake_agent). Actions: assign {target: {kind:"actor", actorId} | {kind:"department-lead", departmentId} | {kind:"assignee-department-lead"}}, wake_agent (agentId; resumes runs of that agent parked on this issue via wait), set_status (statusKey), add_label and remove_label (labelId), unassign, stop, notify {targets, text}. notify targets are {targetKind:"actor", actorId}, {targetKind:"department-lead", departmentId}, {targetKind:"department-members", departmentId}, {targetKind:"org-role", role:"owner"|"admin"}, {targetKind:"assignee"}, {targetKind:"assignee-department-lead"}, or {targetKind:"author"} (author resolves the rule creator). position orders rules: they are evaluated at fire time in ascending position, ties broken by creation time then id, never by the order rules were edited. Among rules that match, the first assign or unassign decides the assignee; later matching rules are reported as skipped with reason assignment-taken but their other actions (set_status, labels, notify, wake_agent) still run. A notify with no resolvable recipient is skipped with unresolved-target, departed-target or unsupported-target. Re-saving a rule with a new position changes the winner immediately. Conditions are ANDed: has_label / has_not_label (labelId), has_priority (priority), has_type (issueType), has_open_blockers (value: true matches an issue with open blocks dependencies, false one without), assignee_kind (value: user|agent|none). List labels with label_list; list agents, units, statuses and actor ids with org_directory and issue_board_list. A rule accepts an optional name, a human-readable title shown in the board rules list instead of the generated summary.',
+        'Create or update a board automation rule (trigger → conditions → actions). Without ruleId a new rule is created, appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered (statusKey), issue_created, run_settled (the issue execution settled; an actor cannot be assigned on run_settled — use wake_agent). Actions: assign (target), wake_agent (agentId; resumes runs of that agent parked on this issue via wait), set_status (statusKey), add_label|remove_label (labelId), unassign, stop, notify (targets, text). position orders rules: evaluated at fire time in ascending position, ties by creation time then id, never by edit order. Among matching rules the first assign or unassign decides the assignee; later matching rules are skipped with reason assignment-taken but their other actions (set_status, labels, notify, wake_agent) still run. A notify with no resolvable recipient is skipped with unresolved-target, departed-target or unsupported-target. Re-saving a rule with a new position changes the winner immediately. conditions are ANDed. List labels with label_list; agents, units, statuses and actor ids with org_directory and issue_board_list.',
       input: {
         type: 'object',
         properties: {
@@ -66,7 +66,8 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
           ruleId: { type: 'string', description: 'Pass to update an existing rule of this board.' },
           name: {
             type: 'string',
-            description: 'Optional human-readable rule title shown in the board rules list.',
+            description:
+              'Optional human-readable rule title shown in the board rules list instead of the generated summary.',
           },
           trigger: {
             type: 'object',
@@ -87,7 +88,7 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                 issueType: { type: 'string', enum: ISSUE_TYPES },
                 value: {
                   description:
-                    'has_open_blockers takes true|false; assignee_kind takes user|agent|none.',
+                    'has_open_blockers: true matches an issue with open blocks dependencies, false one without; assignee_kind: user|agent|none.',
                 },
               },
               required: ['type'],
@@ -116,7 +117,8 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                 },
                 targets: {
                   type: 'array',
-                  description: 'Required for notify.',
+                  description:
+                    'Required for notify. Extra field per targetKind: actor → actorId; department-lead|department-members → departmentId; org-role → role; assignee, assignee-department-lead and author (the rule creator) need none.',
                   minItems: 1,
                   items: {
                     type: 'object',

@@ -27,7 +27,7 @@ const STEP_SCHEMA = {
     target: {
       type: 'object',
       description:
-        'Discriminated by kind: subject-lead; assignee; assignee-department-lead; department-lead + departmentId; lead-chain + optional departmentId; org-role + role owner|admin; department-members + departmentId; actor + actorId.',
+        'Extra fields per kind: department-lead and department-members → departmentId; lead-chain → optional departmentId; org-role → role; actor → actorId.',
       properties: {
         kind: {
           type: 'string',
@@ -51,7 +51,7 @@ const STEP_SCHEMA = {
     action: {
       type: 'object',
       description:
-        'notify fans out; assign needs exactly one active actor; set_status + statusKey moves the issue. approval.pending allows notify only.',
+        'notify fans out (cap 50); assign needs exactly one active actor; set_status + statusKey moves the issue; approval.pending allows notify only.',
       properties: {
         kind: { type: 'string', enum: ['notify', 'assign', 'set_status'] },
         statusKey: { type: 'string' },
@@ -81,27 +81,27 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
     }),
     tool('org_escalation_policy_create', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Create one escalation policy for one event in one scope. Scope is the org (departmentId omitted or null) or exactly one unit. A second policy for the same event and scope is refused: edit the existing one. steps has 1-10 entries, each { afterMinutes, target, action }; targets resolve at fire time, assign needs one actor, notify fans out (cap 50), approval.pending is notify-only, and invalid target/action pairs are refused. effectiveFrom is set to now, so existing subjects are never backfilled. departmentId and event are immutable afterwards.`,
+      description: `${ROOT_TRUST} Create one policy for one event in one scope: the org or exactly one unit. A second policy for the same event and scope is refused: edit the existing one. Targets resolve at fire time. effectiveFrom = now, so existing subjects are never backfilled. departmentId and event are immutable.`,
       operations: ['write'],
       sideEffect: 'write',
       input: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: 'Human-readable policy name.' },
+          name: { type: 'string', description: 'Policy name.' },
           departmentId: {
             oneOf: [{ type: 'string' }, { type: 'null' }],
-            description: 'Unit id for a unit policy; omit or null for the org policy.',
+            description: 'Unit id; omit or null = org policy.',
           },
           event: {
             type: 'string',
             enum: ESCALATION_EVENTS,
             description: 'One event per policy and scope.',
           },
-          enabled: { type: 'boolean', description: 'Defaults to true.' },
+          enabled: { type: 'boolean', description: 'Default true.' },
           steps: {
             type: 'array',
             items: STEP_SCHEMA,
-            description: 'Ordered steps, at most 10.',
+            description: 'Ordered, 1-10.',
           },
         },
         required: ['name', 'event', 'steps'],
@@ -117,7 +117,7 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
     }),
     tool('org_escalation_policy_update', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Edit one policy by policyId: name, enabled and/or the full steps array. departmentId and event are immutable; delete and recreate to change scope or event. Any step edit or enabled=true resets effectiveFrom to now, so in-flight subjects restart at their next anchor and old subjects are never backfilled. enabled=false pauses without deleting. Use org_escalation_policy_preview after editing to check resolved targets.`,
+      description: `${ROOT_TRUST} Edit a policy: name, enabled and/or the full steps array. departmentId and event are immutable; delete and recreate to change them. Any step edit or enabled=true resets effectiveFrom to now: in-flight subjects restart at their next anchor, old subjects are never backfilled. enabled=false pauses without deleting. Verify resolved targets with org_escalation_policy_preview.`,
       operations: ['write'],
       sideEffect: 'write',
       input: {
@@ -129,7 +129,7 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
           steps: {
             type: 'array',
             items: STEP_SCHEMA,
-            description: 'Full replacement step list, at most 10.',
+            description: 'Full replacement, 1-10.',
           },
         },
         required: ['policyId'],
@@ -148,7 +148,7 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
     }),
     tool('org_escalation_policy_delete', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Destructive: delete one policy by policyId. Requires confirm=true. Deletes the policy and its escalation history claims; a deleted default is not recreated, so the org loses that fallback until a new policy is created. Prefer enabled=false when the owner may want the org fallback later.`,
+      description: `${ROOT_TRUST} Destructive: delete one policy and its escalation history claims. Requires confirm=true. A deleted default is not recreated: the org loses that fallback until a new policy is created. Prefer enabled=false if the owner may want the fallback later.`,
       operations: ['write'],
       sideEffect: 'destructive',
       input: {
@@ -157,7 +157,7 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
           policyId: { type: 'string', description: 'Policy id from org_escalation_policy_list.' },
           confirm: {
             type: 'boolean',
-            description: 'Must be true. The server refuses false or omitted confirmation.',
+            description: 'Must be true; the server refuses false or omitted.',
           },
         },
         required: ['policyId', 'confirm'],
@@ -174,7 +174,7 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
     }),
     tool('org_escalation_policy_preview', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Read-only preview of one policy by policyId. Resolves every step target against the current directory and returns { step, targets, status, reason } per step, plus the subject when issueId is passed. status is resolved, unresolved or subject-required: assignee, assignee-department-lead, subject-lead and lead-chain without a unit need a real issue. Omit issueId to see static targets and which ones need a subject; pass an issueId to resolve those targets against that issue and its board, assignee and owning unit. approval.pending policies reject issueId. Unresolved targets are reported with a reason, not hidden. Use before enabling a policy or after changing owners, units or members.`,
+      description: `${ROOT_TRUST} Read-only: resolves every step target against the current directory; returns { step, targets, status, reason } per step, plus the subject when issueId is passed. status resolved|unresolved|subject-required; assignee, assignee-department-lead, subject-lead and lead-chain without a unit need a real issue. Unresolved targets carry a reason, never hidden. Use before enabling a policy or after changing owners, units or members.`,
       operations: ['read'],
       sideEffect: 'read',
       input: {
@@ -184,7 +184,7 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
           issueId: {
             type: 'string',
             description:
-              'Optional issue id. Resolves assignee and subject-dependent targets against that issue; refused for approval.pending policies.',
+              "Omit: static targets, showing which need a subject. Pass: resolves them against that issue's board, assignee and owning unit. Rejected for approval.pending policies.",
           },
         },
         required: ['policyId'],
@@ -204,7 +204,7 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
     }),
     tool('org_escalation_events', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Read the escalation audit trail for one subject: subjectKind issue|approval, subjectId, optional limit (1-200, default 100). Returns newest claims with policy, step position, anchor, state claimed|done|skipped|failed, target actor, action, detail and last error. This shows what actually fired; use org_escalation_policy_preview to inspect what a policy would resolve now.`,
+      description: `${ROOT_TRUST} Escalation audit trail of one subject: newest claims with policy, step position, anchor, state claimed|done|skipped|failed, target actor, action, detail and last error. What actually fired; for what a policy would resolve now use org_escalation_policy_preview.`,
       operations: ['read'],
       sideEffect: 'read',
       input: {

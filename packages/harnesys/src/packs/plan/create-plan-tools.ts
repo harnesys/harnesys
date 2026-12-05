@@ -29,7 +29,8 @@ interface PlanBodyInput {
 const PLAN_ITEM_UPDATE_PROPERTIES = {
   itemId: {
     type: 'string',
-    description: 'Plan item id, unique id prefix, or order number from plan_get.',
+    description:
+      'Plan item id, unique id prefix (8+ chars), or order number from plan_get; bare — no id: prefix, quotes or trailing punctuation.',
   },
   status: {
     type: 'string',
@@ -39,7 +40,7 @@ const PLAN_ITEM_UPDATE_PROPERTIES = {
   resultNote: {
     type: 'string',
     description:
-      'Brief note or summary of what was accomplished or why it failed; omitted keeps the previous note.',
+      'Brief note on what was accomplished or why it failed; omitted keeps the previous note.',
   },
 };
 const PLAN_BODY_INPUT = {
@@ -63,14 +64,13 @@ const PLAN_BODY_INPUT = {
           subagentRole: {
             type: 'string',
             enum: ['explore', 'coder', 'verifier', 'general'],
-            description:
-              'Optional recommended subagent role: explore, coder, verifier, or general.',
+            description: 'Optional recommended subagent role',
           },
         },
         required: ['title', 'description'],
       },
       minItems: 1,
-      description: 'List of ordered tasks to accomplish the objective',
+      description: 'Ordered tasks to accomplish the objective',
     },
   },
   required: ['overview', 'items'],
@@ -199,7 +199,7 @@ export function createPlanTools(deps: CreatePlanToolsParams): ToolDefinition[] {
     tool('plan_save', {
       group: 'plan',
       description:
-        'Create or overwrite the execution plan for this thread. One plan per thread: saving again replaces it. Write the plan before starting multi-step work, then track progress with plan_item_update. Call plan_save alone and wait for its result before calling plan_item_update: parallel calls in one batch read a stale plan. Plan-level status is derived from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.',
+        "Create or overwrite this thread's execution plan (one plan per thread; saving again replaces it). Write the plan before multi-step work, then track progress with plan_item_update. Call plan_save alone and wait for its result before plan_item_update: parallel calls in one batch read a stale plan. Plan status derives from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.",
       input: PLAN_BODY_INPUT,
       execute: async (raw) =>
         runGuard(async () => {
@@ -226,7 +226,7 @@ export function createPlanTools(deps: CreatePlanToolsParams): ToolDefinition[] {
     tool('plan_item_update', {
       group: 'plan',
       description:
-        'Update task statuses in the thread plan: one itemId/status or an items batch applied in a single plan write. Prefer one batched call over one call per item. Accepts the id, a unique id prefix (8+ chars), or the order number from plan_get. Pass the bare id without id: prefix, quotes, or trailing punctuation. Always update status as you progress! The returned planStatus is derived from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.',
+        'Update task statuses in the thread plan: one itemId/status or an items batch applied in a single plan write; prefer one batched call over one call per item. Update the status as you progress. The returned planStatus derives from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.',
       input: {
         type: 'object',
         properties: {
@@ -239,7 +239,7 @@ export function createPlanTools(deps: CreatePlanToolsParams): ToolDefinition[] {
               required: ['itemId', 'status'],
             },
             description:
-              'Batch form: several {itemId, status, resultNote} updates in one call, applied in order and written once. Reports {updated, failed, planStatus}; a failed entry keeps its old status.',
+              'Batch form: {itemId, status, resultNote} entries applied in order and written once. Reports {updated, failed, planStatus}; a failed entry keeps its old status.',
           },
         },
       },
@@ -266,7 +266,7 @@ export function createPlanTools(deps: CreatePlanToolsParams): ToolDefinition[] {
     tool('plan_delete', {
       group: 'plan',
       description:
-        'Delete the execution plan for this thread and clear it from the Inspector. Use when the goal is abandoned. When the goal continues with changes, prefer plan_save as the replan path.',
+        "Delete this thread's execution plan and clear it from the Inspector. Use when the goal is abandoned; when the goal continues with changes, prefer plan_save as the replan path.",
       input: { type: 'object' },
       execute: async () =>
         runGuard(async () => {
@@ -282,7 +282,7 @@ export function createPlanTools(deps: CreatePlanToolsParams): ToolDefinition[] {
     tool('plan_get', {
       group: 'plan',
       description:
-        'Get current execution plan and tasks status for this thread. The plan-level status is derived from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.',
+        'Get the current execution plan and task statuses for this thread. Plan status derives from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.',
       input: { type: 'object' },
       execute: async () =>
         runGuard(async () => {

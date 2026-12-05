@@ -21,7 +21,7 @@ import {
   allThreadsView,
 } from '../model/all-threads-view';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
-import { highestActivity, type RowActivity, threadActivity } from '../model/row-status';
+import { foldStats, highestActivity, type RowActivity, threadActivity } from '../model/row-status';
 import { useOpenThread } from '../model/thread-actions';
 import { isThreadActive } from '../model/thread-order';
 import { AgentFoldCard } from './agent-fold-card';
@@ -211,11 +211,6 @@ function AllKindSection({
         return agentGroup.threads.map(renderRow);
       }
       const key = `${group.kind}:${agent.id}`;
-      const latestAt = agentGroup.threads.reduce<string | null>(
-        (latest, thread) =>
-          latest === null || thread.updatedAt > latest ? thread.updatedAt : latest,
-        null,
-      );
       return (
         <AgentFoldCard
           key={key}
@@ -223,7 +218,7 @@ function AllKindSection({
           unitName={
             agent.departmentId ? (departmentById.get(agent.departmentId)?.name ?? null) : null
           }
-          latestAt={latestAt}
+          stats={foldStats(agentGroup.threads.map(activityOf))}
           activity={highestActivity(agentGroup.threads.map(activityOf))}
           unread={agentGroup.threads.some((thread) => thread.unread && thread.mutedAt == null)}
           expanded={expandedAgents.includes(key)}

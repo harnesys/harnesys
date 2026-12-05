@@ -75,16 +75,16 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
     tool('threads_history', {
       group: 'thread',
       description:
-        'Read older conversational messages of a thread before the current window. Defaults to this thread; pass threadId to read another thread in this project. Only people messages and final answers of completed runs are returned — intermediate assistant text and tool outputs are journal-only (threads_tail); an active run has no final answer yet. Pass beforeSeq to page further back. If the channel note says the whole conversation is already in your context, there is nothing older to read. Use threads_search to find a specific phrase.',
+        'Read older conversational messages of a thread before the current window. Returns only people messages and final answers of completed runs — intermediate assistant text and tool outputs are journal-only (threads_tail); an active run has no final answer yet. Page back with beforeSeq; nothing older exists if the channel note says the whole conversation is already in your context. threads_search finds a specific phrase.',
       operations: ['read'],
       sideEffect: 'read',
       input: {
         type: 'object',
         properties: {
-          threadId: { type: 'string', description: 'Thread to read. Defaults to this chat.' },
+          threadId: { type: 'string', description: 'Thread to read (default: this chat).' },
           beforeSeq: {
             type: 'number',
-            description: 'Return messages older than this thread sequence. Defaults to the end.',
+            description: 'Messages older than this thread sequence; default: the end.',
           },
           limit: { type: 'number', description: 'Page size, at most 50.' },
         },
@@ -99,7 +99,7 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
     tool('threads_search', {
       group: 'thread',
       description:
-        'Keyword search over thread transcripts. scope=thread (default) searches this thread; scope=org searches every thread in the project, optionally narrowed by threadId. Matches people messages and final answers of completed runs only — tool outputs and the current run are not searchable (use threads_tail for this run). Returns matching snippets with threadId and threadSeq, newest first; pass them to threads_history to read the surrounding messages.',
+        'Keyword search over thread transcripts. Matches only people messages and final answers of completed runs — tool outputs and the current run are not searchable (threads_tail for this run). Returns snippets with threadId and threadSeq, newest first; pass them to threads_history for the surrounding messages.',
       operations: ['read'],
       sideEffect: 'read',
       input: {
@@ -109,11 +109,11 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
           scope: {
             type: 'string',
             enum: SEARCH_SCOPES,
-            description: 'thread = this chat, org = every thread in the project.',
+            description: 'thread (default) = this chat; org = every thread in the project.',
           },
           threadId: {
             type: 'string',
-            description: 'Restrict an org search to one thread, or target another thread.',
+            description: 'Narrows an org search to one thread, or targets another thread.',
           },
           limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Max hits.' },
         },
@@ -152,23 +152,26 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
       operations: ['write'],
       sideEffect: 'write',
       description:
-        'Wake the agent of a thread with a message. The message goes into the thread inbox (it never interrupts a tool call or model step in progress): thread idle → a new run starts now; a run is active → the message is queued and delivered when that run finishes; the thread is parked in a wait → it is delivered after the wait resolves. dedupKey gives permanent idempotency — the same key enqueues at most once per thread, ever (use it to retry safely; put the date in the key for a recurring wake, e.g. daily-2026-12-01, or later days coalesce into the first); without a key every call enqueues. Group threads are rejected: address the agent in the group chat instead. threadId must be a thread you can see in threads_list. Returns {status: delivered (runId), queued (reason active_run|pending_ask) or coalesced}.',
+        'Wake the agent of a thread with a message. It goes into the thread inbox and never interrupts a tool call or model step in progress: thread idle → a run starts now; run active → queued, delivered when it finishes; parked in a wait → delivered after the wait resolves. Group threads are rejected: address the agent in the group chat instead. Returns { status: delivered (runId), queued (reason active_run|pending_ask) or coalesced }.',
       input: {
         type: 'object',
         properties: {
-          threadId: { type: 'string', description: 'Thread to wake (from threads_list).' },
+          threadId: {
+            type: 'string',
+            description: 'Thread to wake; must be visible in threads_list.',
+          },
           text: {
             type: 'string',
             minLength: 1,
             maxLength: 8000,
-            description: 'Message delivered to the thread agent.',
+            description: 'Message for the thread agent.',
           },
           dedupKey: {
             type: 'string',
             minLength: 1,
             maxLength: 128,
             description:
-              'Optional idempotency key: the same key enqueues at most once per thread, ever. Put the date in the key for a recurring wake (e.g. daily-2026-12-01), or later days coalesce into the first. Omit to always enqueue.',
+              'Idempotency key: the same key enqueues at most once per thread, ever — safe to retry. For a recurring wake put the date in the key (e.g. daily-2026-12-01), else later days coalesce into the first. Omit to always enqueue.',
           },
         },
         required: ['threadId', 'text'],

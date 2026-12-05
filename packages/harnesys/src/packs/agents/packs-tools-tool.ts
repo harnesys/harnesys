@@ -25,33 +25,25 @@ export function createPacksToolsTool(deps: CreateAgentsToolsParams): ToolDefinit
     operations: ['agents'],
     sideEffect: 'read',
     description:
-      'What each tool source actually grants. Default is compact: [{source: "pack:<name>" | "host" | "mcp:<server>", availability: "enabled" | "owner-disabled" | "not-granted" | "runtime-unavailable" | "misconfigured", reason?, tools: ["<tool name>", ...], disabledTools?: [{name, reason}], deferred?, toolCount?, allowed?}] — tool names only. ' +
-      'Pass a pack filter or detail: true for the full tool objects [{name, description, sideEffect, operations, interactive}]. ' +
-      'availability tells you why a source is (not) usable: enabled = granted and provided by the host; owner-disabled = the owner explicitly disabled it (false/null); not-granted = installed but never granted to this agent (enable it, it is not disabled); runtime-unavailable = granted but the host/fleet does not provide it; misconfigured = the stored pack value is invalid and stays disabled until the owner fixes it. ' +
-      'allowed is the intersection with the agent tool allowlist; tools are never hidden because of that allowlist. disabledTools and deferred are listed separately. ' +
-      'Read it before composing packs or tools for agents_create / agents_create_subagent: enabling a pack grants ALL tools it carries, so trim per task with the object assignment — ' +
-      'packs: { files: { disabledTools: ["write_file"] } } removes single tools, ' +
-      'packs: { files: { exposure: { edit_file: "deferred" } } } hides tools from the system prompt until load_tools reveals them. ' +
-      "With agentId (default: you) the view is that agent's reality: per-pack overrides from its row are applied and trimmed tools are listed in disabledTools; owner-disabled and not-granted packs are listed for reference, showing what enabling them would carry. " +
-      'A smaller toolset is cheaper per step and harder to mis-click.',
+      'What each tool source grants. Default is compact: [{ source: "pack:<name>" | "host" | "mcp:<server>", availability, reason?, tools: [tool names], disabledTools?, deferred?, toolCount?, allowed? }]. ' +
+      'availability: enabled = granted and provided by the host; owner-disabled = the owner set it false/null; not-granted = installed but never granted to this agent (enable it, it is not disabled); runtime-unavailable = granted but this host/fleet does not provide it; misconfigured = stored value invalid, off until the owner fixes it. ' +
+      'allowed is the intersection with the agent tool allowlist; tools are never hidden by it. ' +
+      'Read it before composing tools/packs for agents_create or agents_create_subagent: enabling a pack grants ALL its tools, so trim per task — packs: { files: { disabledTools: ["write_file"] } } drops single tools, packs: { files: { exposure: { edit_file: "deferred" } } } hides a tool from the system prompt until load_tools. ' +
+      "agentId (default: you) shows that agent's reality: its per-pack overrides and trims applied, owner-disabled and not-granted packs listed for reference. A smaller toolset is cheaper per step and harder to mis-call.",
     input: {
       type: 'object',
       properties: {
         pack: {
           type: 'string',
           description:
-            'Optional filter: pack name ("files"), "host", or an exact source ("mcp:<server>"). A filter always returns full tool objects.',
+            'Filter: pack name ("files"), "host", or an exact source ("mcp:<server>"). A filter returns full tool objects.',
         },
         detail: {
           type: 'boolean',
           description:
-            'Return full tool objects (description, sideEffect, operations, interactive) for every source. Default false returns tool names only.',
+            'Full tool objects [{name, description, sideEffect, operations, interactive}] for every source; default is tool names only.',
         },
-        agentId: {
-          type: 'string',
-          description:
-            "Optional agent id: apply that agent's real packs assignments (disabledTools/exposure trims, availability, mcpServers). Defaults to the calling agent.",
-        },
+        agentId: { type: 'string' },
       },
     },
     execute: async (raw, execCtx) =>
