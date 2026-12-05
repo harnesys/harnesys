@@ -284,7 +284,7 @@ function NoStepNotice({
           </Button>
         ) : null}
         <Link
-          to={studioPath.settings(orgId, 'structure')}
+          to={studioPath.settings(orgId, 'escalations')}
           className="text-[11px] text-muted-foreground underline-offset-2 hover:underline"
         >
           Open escalation policies
