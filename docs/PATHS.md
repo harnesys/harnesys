@@ -33,16 +33,19 @@ In thread mode (no workspace anchor, `cwd: 'thread'`), the run root is **the thr
 and the `threadDir/sandbox/` subdirectory concept is removed — the agent works directly in
 `threadDir`:
 
-- `primaryDirectory = threadDir`, for host and fleet workers. Writability of the working space
-  comes from the primary-directory shortcut, not from a per-directory allow rule.
+- `primaryDirectory = threadDir`, for host and fleet workers. Writability of the thread dir
+  comes from the derived `${threadDir}/**` edit allow (below) in every mode, plus the
+  primary-directory shortcut in thread mode — never from a user-declared per-directory allow rule.
 - Zones inside the thread dir: `attachments/` (read-only), `tool-outputs/` (read-only),
   `.runtime/` (invisible, denied); everything else is the agent's writable space.
 - `threadDir/attachments/` and `threadDir/tool-outputs/` are inside the run root but **read-only**:
   `resolveFileAccess` must evaluate deny rules *before* the "inside primaryDirectory → allow"
   shortcut (deny wins), otherwise the primary-directory shortcut silently makes uploads editable.
-- Derived rules carry only the zone pairs (`${threadDir}/attachments/**`,
+- Derived rules carry the `${threadDir}/**` edit allow — the thread dir is the agent's writable
+  space in every mode, so the runtime prompt's "yours"/Scratch lines hold even when the run root
+  is a workspace, source or worktree — and the zone pairs (`${threadDir}/attachments/**`,
   `${threadDir}/tool-outputs/**`, `${threadDir}/.runtime/**`); the former `${threadDir}/sandbox/**`
-  allow pair is gone.
+  allow pair is gone. Zone denies win over the edit allow.
 - The WorkspaceRef kind value `thread` is the internal mode name (contract, DB, enum) —
   renamed from `sandbox`; stored old values were rewritten by a one-time boot migration
   (`migrateWorkspaceModeSandboxToThread` in `apps/server/src/app/infra/org-sqlite/org-sql-migrations.ts`),

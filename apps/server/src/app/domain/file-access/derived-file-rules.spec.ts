@@ -150,6 +150,39 @@ describe('derivedFileRules', () => {
     });
   });
 
+  test('thread dir stays writable when the run root is elsewhere', () => {
+    const threadDir = '/data/threads/t1';
+    const rules = derivedFileRules({
+      workspaceRoot: WORKSPACE_ROOT,
+      sharedSources: [],
+      threadDir,
+      agentId: AGENT_ID,
+      hostId: HOST_ID,
+    });
+    const base = {
+      primaryDirectory: WORKSPACE_ROOT,
+      hostId: HOST_ID,
+      agentId: AGENT_ID,
+      rules,
+    };
+    expect(
+      resolveFileAccess({ ...base, canonicalPath: `${threadDir}/notes.md`, action: 'edit' }),
+    ).toEqual({ decision: 'allow' });
+    expect(
+      resolveFileAccess({ ...base, canonicalPath: `${threadDir}/notes.md`, action: 'read' }),
+    ).toEqual({ decision: 'allow' });
+    expect(
+      resolveFileAccess({
+        ...base,
+        canonicalPath: `${threadDir}/attachments/a-1/x.png`,
+        action: 'edit',
+      }),
+    ).toEqual({
+      decision: 'deny',
+      reason: `denied by file rule ${threadDir}/attachments/**`,
+    });
+  });
+
   test('declared deny inside the workspace wins over the derived allow', () => {
     const derived = derivedFileRules({
       workspaceRoot: WORKSPACE_ROOT,

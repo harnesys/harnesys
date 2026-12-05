@@ -23,6 +23,7 @@ export function derivedFileRules(input: DerivedFileRulesInput): FileRuleInput[] 
     rules.push(allowRule(input, `${source.root}/**`, source.level));
   }
   if (input.threadDir !== null) {
+    rules.push(allowRule(input, `${input.threadDir}/**`, 'edit'));
     rules.push(allowRule(input, `${input.threadDir}/attachments/**`, 'read'));
     rules.push(denyRule(input, `${input.threadDir}/attachments/**`, 'edit'));
     rules.push(allowRule(input, `${input.threadDir}/tool-outputs/**`, 'read'));
