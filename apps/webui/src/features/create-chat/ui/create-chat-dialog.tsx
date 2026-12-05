@@ -100,22 +100,20 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
         </DialogDescription>
       </DialogHeader>
       <div className="min-h-0 space-y-4 overflow-y-auto">
-        <div className="rounded-lg border border-border/60 p-2">
-          <ActorPickerMenu
-            groups={actorPickerGroups(candidates)}
-            selection="multi"
-            checkedIds={selected}
-            searchPlaceholder="Search people and agents"
-            emptyText="No one available to chat with"
-            className="min-w-0"
-            listClassName="max-h-none"
-            onPick={(entry) => {
-              if (entry.kind === 'actor') {
-                toggle(entry.actor);
-              }
-            }}
-          />
-        </div>
+        <ActorPickerMenu
+          groups={actorPickerGroups(candidates)}
+          selection="multi"
+          checkedIds={selected}
+          searchPlaceholder="Search people and agents"
+          emptyText="No one available to chat with"
+          className="min-w-0"
+          listClassName="max-h-none"
+          onPick={(entry) => {
+            if (entry.kind === 'actor') {
+              toggle(entry.actor);
+            }
+          }}
+        />
         {isGroup ? (
           <div className="space-y-1">
             <label htmlFor="chat-group-title" className="font-medium text-muted-foreground text-xs">

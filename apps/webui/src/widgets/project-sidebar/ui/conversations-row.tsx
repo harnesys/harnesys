@@ -82,7 +82,7 @@ export function ConversationRow({
         {departments.slice(0, 2).map((department) => (
           <span
             key={department.id}
-            className="max-w-16 truncate rounded-full border px-1.5 text-[10px] text-muted-foreground leading-4"
+            className="max-w-16 truncate rounded-full px-1.5 text-[10px] text-muted-foreground leading-4"
           >
             {department.name}
           </span>
