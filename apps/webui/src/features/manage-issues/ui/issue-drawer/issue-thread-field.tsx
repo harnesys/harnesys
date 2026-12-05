@@ -58,7 +58,7 @@ export function IssueThreadField({
       agentId,
       kind: 'issue',
       issueId: issue.id,
-      title: `Issue: ${issue.title}`.slice(0, 80),
+      title: issue.title.slice(0, 80),
     })
       .then((record) => {
         useThreadStore.getState().upsert(toClientThread(record));

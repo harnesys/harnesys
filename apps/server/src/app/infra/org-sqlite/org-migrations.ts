@@ -37,6 +37,10 @@ import {
   STRUCTURE_MIGRATION_VERSION,
 } from './org-migrations.structure.ts';
 import {
+  applyThreadIssueTitlesMigration,
+  THREAD_ISSUE_TITLES_MIGRATION_VERSION,
+} from './org-migrations.thread-issue-titles.ts';
+import {
   applyThreadsMigration,
   prepareThreadsMigration,
   THREADS_MIGRATION_VERSION,
@@ -133,6 +137,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: GRAPH_MODELS_MIGRATION_VERSION,
     run: (sqlite) => {
       applyGraphModelsMigration(sqlite);
+    },
+  },
+  {
+    version: THREAD_ISSUE_TITLES_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyThreadIssueTitlesMigration(sqlite);
     },
   },
 ];

@@ -26,20 +26,12 @@ export interface ActorPickerProps {
   disabled?: boolean;
   testId?: string;
   triggerClassName?: string;
-  /** Render the selected value in the trigger; false keeps only the placeholder. */
-  showValueInTrigger?: boolean;
   /** Optional command row above the groups, e.g. "Unassign" or "No department". */
   clear?: ActorPickerClear;
-  /** Controlled popover open state; uncontrolled when omitted. */
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
   onSelect: (entry: ActorPickerEntry) => void;
 }
 
-function pickerCheckedIds(
-  value: ActorRef | null,
-  unitValue: ActorPickerUnitOption | null,
-): string[] {
+function pickerCheckedIds(value: ActorRef | null, unitValue: ActorPickerUnitOption | null) {
   if (value) {
     return [value.id];
   }
@@ -53,14 +45,12 @@ function ActorPickerTriggerContent({
   value,
   unitValue,
   placeholder,
-  showValue,
 }: {
   value: ActorRef | null;
   unitValue: ActorPickerUnitOption | null;
   placeholder: string;
-  showValue: boolean;
 }) {
-  if (showValue && value) {
+  if (value) {
     return (
       <>
         <ActorAvatar actor={value} size="sm" />
@@ -69,7 +59,7 @@ function ActorPickerTriggerContent({
       </>
     );
   }
-  if (showValue && unitValue) {
+  if (unitValue) {
     return (
       <>
         <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -93,23 +83,13 @@ export function ActorPicker({
   disabled = false,
   testId,
   triggerClassName,
-  showValueInTrigger = true,
   clear,
-  open,
-  onOpenChange,
   onSelect,
 }: ActorPickerProps) {
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const isOpen = open ?? uncontrolledOpen;
-  const setOpen = (next: boolean): void => {
-    if (open === undefined) {
-      setUncontrolledOpen(next);
-    }
-    onOpenChange?.(next);
-  };
+  const [open, setOpen] = useState(false);
   const checkedIds = pickerCheckedIds(value, unitValue);
   return (
-    <Popover open={isOpen} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         disabled={disabled}
         render={
@@ -122,12 +102,7 @@ export function ActorPicker({
           />
         }
       >
-        <ActorPickerTriggerContent
-          value={value}
-          unitValue={unitValue}
-          placeholder={placeholder}
-          showValue={showValueInTrigger}
-        />
+        <ActorPickerTriggerContent value={value} unitValue={unitValue} placeholder={placeholder} />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-2">
         <ActorPickerMenu

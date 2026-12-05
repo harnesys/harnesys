@@ -11,6 +11,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
 import { type Department, useDepartmentStore } from '@/entities/department';
+import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { openCreateChatDialog } from '@/features/create-chat';
@@ -25,8 +26,11 @@ import {
   ALL_SCOPE_ORG,
   type AllKindGroup,
   allThreadsView,
+  threadAgentId,
 } from '../model/all-threads-view';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
+import { createIssueThreadFilter } from '../model/issue-thread-filter';
+import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
 import { foldStats, highestActivity, type RowActivity, threadActivity } from '../model/row-status';
 import { useOpenThread } from '../model/thread-actions';
 import { isThreadActive } from '../model/thread-order';
@@ -35,6 +39,7 @@ import { ALL_KIND_ICONS } from './all-kind-meta';
 import { AllSectionSkeleton } from './all-section-skeleton';
 import { AllSectionToolbar } from './all-section-toolbar';
 import { ConversationRow } from './conversations-row';
+import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { SidebarEmpty } from './sidebar-empty';
 
 interface AllSectionProps {
@@ -60,6 +65,8 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
         : [],
     ),
   );
+  const issues = useIssueStore((state) => state.items);
+  const boards = useIssueBoardStore((state) => state.boards);
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
   const automations = useAutomationsInProjects(orgId ? [orgId] : []);
   const triggerThreadIds = new Set(
@@ -76,6 +83,16 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const collapsedKinds = useAllSection((state) => state.collapsedKinds);
   const expandedAgents = useAllSection((state) => state.expandedAgents);
   const displayMode = useAllSection((state) => state.displayMode);
+  const flatSort = useAllSection((state) => state.flatSort);
+  const issueFilterState = useIssueThreadsFilter(
+    useShallow((state) => ({
+      boardScope: state.boardScope,
+      hiddenStatuses: state.hiddenStatuses,
+      onlyActive: state.onlyActive,
+      showArchived: state.showArchived,
+    })),
+  );
+  const showFinished = useIssueThreadsFilter((state) => state.showFinished);
   const toggleKindCollapsed = useAllSection((state) => state.toggleKindCollapsed);
   const toggleAgentExpanded = useAllSection((state) => state.toggleAgentExpanded);
   const resetFilters = useAllSection((state) => state.resetFilters);
@@ -92,6 +109,16 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     isThreadActive(thread, runningIds) || waitingIds.has(thread.id);
   const activityOf = (thread: Thread): RowActivity | null =>
     threadActivity(thread, runningIds.includes(thread.id), waitingIds.has(thread.id));
+  const issueFilter = createIssueThreadFilter({
+    threads,
+    issues,
+    boards,
+    state: issueFilterState,
+    activeBoardId: null,
+    isActive,
+  });
+  const issueThreadVisible = (thread: Thread): boolean =>
+    issueFilter.matches(thread) && (showFinished || !issueFilter.finishedIds.has(thread.id));
   const view = allThreadsView({
     threads,
     triggerThreadIds,
@@ -103,6 +130,12 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     kindOrder,
     hiddenKinds,
     isActive,
+    flatSort: displayMode === 'flat' ? flatSort : null,
+    agentNameOf: (thread) => {
+      const agentId = threadAgentId(thread);
+      return agentId ? (agentById.get(agentId)?.name ?? null) : null;
+    },
+    issueThreadVisible,
   });
   const renderRow = (thread: Thread, dimmedAvatar = false) => (
     <ConversationRow
@@ -240,27 +273,32 @@ function AllKindSection({
   }
   return (
     <div data-testid={`all-kind-${group.kind}`}>
-      <button
-        type="button"
-        className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
-        aria-expanded={!collapsed}
-        data-testid={`all-kind-toggle-${group.kind}`}
-        onClick={onToggle}
-      >
-        <ChevronRightIcon
-          className={cn(
-            'size-3.5 shrink-0 text-muted-foreground transition-transform',
-            !collapsed && 'rotate-90',
-          )}
-        />
-        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate font-semibold text-[11px]">
-          {ALL_KIND_LABELS[group.kind]}
-        </span>
-        <span className="font-mono text-[10px] text-muted-foreground/50">
-          {group.threads.length}
-        </span>
-      </button>
+      <div className="flex items-center">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+          aria-expanded={!collapsed}
+          data-testid={`all-kind-toggle-${group.kind}`}
+          onClick={onToggle}
+        >
+          <ChevronRightIcon
+            className={cn(
+              'size-3.5 shrink-0 text-muted-foreground transition-transform',
+              !collapsed && 'rotate-90',
+            )}
+          />
+          <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate font-semibold text-[11px]">
+            {ALL_KIND_LABELS[group.kind]}
+          </span>
+          <span className="font-mono text-[10px] text-muted-foreground/50">
+            {group.threads.length}
+          </span>
+        </button>
+        {group.kind === 'issues' ? (
+          <IssueThreadsFilterMenu allowCurrentBoard={false} testId="issues-kind-filter" />
+        ) : null}
+      </div>
       {content}
     </div>
   );
@@ -279,18 +317,6 @@ export function AllSectionActions() {
         type="button"
         variant="ghost"
         size="icon-xs"
-        title={modeLabel}
-        aria-label={modeLabel}
-        data-testid="all-display-mode"
-        onClick={toggleDisplayMode}
-      >
-        <ModeIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">{modeLabel}</span>
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
         title="New chat"
         aria-label="New chat"
         data-testid="all-create-chat"
@@ -298,6 +324,18 @@ export function AllSectionActions() {
       >
         <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
         <span className="sr-only">New chat</span>
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        title={modeLabel}
+        aria-label={modeLabel}
+        data-testid="all-display-mode"
+        onClick={toggleDisplayMode}
+      >
+        <ModeIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        <span className="sr-only">{modeLabel}</span>
       </Button>
     </>
   );

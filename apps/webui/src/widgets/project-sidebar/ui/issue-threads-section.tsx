@@ -1,5 +1,5 @@
 import type { IssueBoardRecord } from '@harnesys/studio-shared';
-import { ChevronRightIcon, FilterIcon, ListFilterIcon, MessageSquareIcon } from 'lucide-react';
+import { ChevronRightIcon, FilterIcon, MessageSquareIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { type Department, useDepartmentStore } from '@/entities/department';
@@ -9,29 +9,12 @@ import { type Thread, useThreadStore } from '@/entities/thread';
 import { useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { cn } from '@/shared/lib/utils';
-import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSwitchItem,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
-import {
-  boardScopeOf,
-  ISSUE_THREADS_SCOPE_ALL,
-  ISSUE_THREADS_SCOPE_CURRENT,
-  useIssueThreadsFilter,
-} from '../model/issue-threads-filter.store';
+import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
 import { issueThreadsView } from '../model/issue-threads-view';
 import { isThreadActive } from '../model/thread-order';
 import { type ConversationDepartment, ConversationRow } from './conversations-row';
+import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { SidebarEmpty } from './sidebar-empty';
 
 interface IssueThreadsSectionProps {
@@ -66,11 +49,11 @@ export function IssueThreadsSection({
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
   const waitingIds = new Set(useWaitingThreads(orgId ? [orgId] : []).map((thread) => thread.id));
   const boardScope = useIssueThreadsFilter((state) => state.boardScope);
+  const hiddenStatuses = useIssueThreadsFilter((state) => state.hiddenStatuses);
   const onlyActive = useIssueThreadsFilter((state) => state.onlyActive);
   const showFinished = useIssueThreadsFilter((state) => state.showFinished);
+  const showArchived = useIssueThreadsFilter((state) => state.showArchived);
   const expanded = useIssueThreadsFilter((state) => state.expanded);
-  const setBoardScope = useIssueThreadsFilter((state) => state.setBoardScope);
-  const toggleOnlyActive = useIssueThreadsFilter((state) => state.toggleOnlyActive);
   const toggleShowFinished = useIssueThreadsFilter((state) => state.toggleShowFinished);
   const toggleExpanded = useIssueThreadsFilter((state) => state.toggleExpanded);
   const reset = useIssueThreadsFilter((state) => state.reset);
@@ -83,10 +66,9 @@ export function IssueThreadsSection({
     threads,
     issues,
     boards,
-    boardScope,
+    state: { boardScope, hiddenStatuses, onlyActive, showArchived },
     activeBoardId,
     activeThreadId,
-    onlyActive,
     showFinished,
     isActive,
   });
@@ -97,7 +79,6 @@ export function IssueThreadsSection({
       .map((id) => departmentById.get(id))
       .filter((department): department is Department => department !== undefined)
       .map((department) => ({ id: department.id, name: department.name }));
-  const filtersActive = boardScope !== ISSUE_THREADS_SCOPE_CURRENT || onlyActive || showFinished;
   let listContent: ReactNode;
   if (total === 0) {
     listContent = (
@@ -166,90 +147,7 @@ export function IssueThreadsSection({
             <span className="font-mono text-[10px] text-muted-foreground/70">{visible.length}</span>
           ) : null}
         </button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                title="Filter issue threads"
-                data-testid="issue-threads-filter"
-                className="relative"
-              />
-            }
-          >
-            <ListFilterIcon
-              className={cn(
-                'text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground',
-                filtersActive && 'text-sidebar-foreground',
-              )}
-            />
-            {filtersActive ? (
-              <span className="absolute top-1 right-1 size-1.5 rounded-full bg-live">
-                <span className="sr-only">Filter active</span>
-              </span>
-            ) : null}
-            <span className="sr-only">Filter issue threads</span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Board</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={boardScope}
-                onValueChange={(value) => setBoardScope(String(value))}
-              >
-                <DropdownMenuRadioItem
-                  value={ISSUE_THREADS_SCOPE_CURRENT}
-                  data-testid="issue-threads-scope-current"
-                >
-                  Current board
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem
-                  value={ISSUE_THREADS_SCOPE_ALL}
-                  data-testid="issue-threads-scope-all"
-                >
-                  All boards
-                </DropdownMenuRadioItem>
-                {boards.map((board) => (
-                  <DropdownMenuRadioItem
-                    key={board.id}
-                    value={boardScopeOf(board.id)}
-                    data-testid={`issue-threads-scope-${board.id}`}
-                  >
-                    {board.name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Show</DropdownMenuLabel>
-              <DropdownMenuSwitchItem
-                checked={onlyActive}
-                onCheckedChange={toggleOnlyActive}
-                data-testid="issue-threads-only-active"
-              >
-                Only active
-              </DropdownMenuSwitchItem>
-              <DropdownMenuSwitchItem
-                checked={showFinished}
-                onCheckedChange={toggleShowFinished}
-                data-testid="issue-threads-show-finished"
-              >
-                Finished threads
-              </DropdownMenuSwitchItem>
-            </DropdownMenuGroup>
-            {filtersActive ? (
-              <DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={reset} data-testid="issue-threads-filter-reset">
-                  Reset filters
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <IssueThreadsFilterMenu allowCurrentBoard testId="issue-threads-filter" />
       </div>
       {expanded ? (
         <div className="flex flex-col gap-0.5" data-testid="issue-threads-list">

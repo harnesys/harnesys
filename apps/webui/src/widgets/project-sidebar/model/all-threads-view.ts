@@ -21,6 +21,13 @@ export const ALL_KIND_LABELS: Record<AllThreadKind, string> = {
 
 export type AllView = 'all' | 'active' | 'inactive';
 
+export type AllFlatSort = 'time' | 'agent';
+
+export const ALL_FLAT_SORT_OPTIONS: readonly { id: AllFlatSort; label: string }[] = [
+  { id: 'time', label: 'Time' },
+  { id: 'agent', label: 'Agent' },
+];
+
 export const ALL_SCOPE_ORG = 'org';
 export const ALL_SCOPE_MINE = 'mine';
 
@@ -68,6 +75,9 @@ export interface AllThreadsViewInput {
   kindOrder: readonly AllThreadKind[];
   hiddenKinds: readonly AllThreadKind[];
   isActive: (thread: Thread) => boolean;
+  flatSort: AllFlatSort | null;
+  agentNameOf: (thread: Thread) => string | null;
+  issueThreadVisible: (thread: Thread) => boolean;
 }
 
 export interface AllThreadsView {
@@ -91,6 +101,9 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
     if (!matchesQuery(thread, input.query)) {
       return false;
     }
+    if (kind === 'issues' && !input.issueThreadVisible(thread)) {
+      return false;
+    }
     const active = input.isActive(thread);
     return active ? showActive : showInactive;
   });
@@ -98,7 +111,9 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
   for (const kind of visibleKinds) {
     const group = filtered.filter((thread) => allKindOf(thread, input.triggerThreadIds) === kind);
     if (group.length > 0) {
-      const threads = sortThreadsByActivity(group, input.isActive);
+      const threads = input.flatSort
+        ? sortFlatThreads(group, input.flatSort, input.agentNameOf)
+        : sortThreadsByActivity(group, input.isActive);
       kindGroups.push({
         kind,
         threads,
@@ -113,18 +128,48 @@ function agentThreads(kind: AllThreadKind): boolean {
   return kind === 'agents' || kind === 'issues' || kind === 'runs';
 }
 
+export function threadAgentId(thread: Thread): string | null {
+  return (
+    thread.agentId ??
+    thread.members.find((member) => member.actor.kind === 'agent')?.actor.id ??
+    null
+  );
+}
+
 function groupByAgent(threads: readonly Thread[]): AllAgentGroup[] {
   const byAgent = new Map<string | null, Thread[]>();
   for (const thread of threads) {
-    const agentId =
-      thread.agentId ??
-      thread.members.find((member) => member.actor.kind === 'agent')?.actor.id ??
-      null;
+    const agentId = threadAgentId(thread);
     const group = byAgent.get(agentId) ?? [];
     group.push(thread);
     byAgent.set(agentId, group);
   }
   return [...byAgent.entries()].map(([agentId, group]) => ({ agentId, threads: group }));
+}
+
+function sortFlatThreads(
+  threads: readonly Thread[],
+  sort: AllFlatSort,
+  agentNameOf: (thread: Thread) => string | null,
+): Thread[] {
+  const byTime = (a: Thread, b: Thread): number => b.updatedAt.localeCompare(a.updatedAt);
+  if (sort === 'time') {
+    return [...threads].sort(byTime);
+  }
+  return [...threads].sort((a, b) => {
+    const nameDelta = compareAgentNames(agentNameOf(a), agentNameOf(b));
+    return nameDelta !== 0 ? nameDelta : byTime(a, b);
+  });
+}
+
+function compareAgentNames(a: string | null, b: string | null): number {
+  if (a === null) {
+    return b === null ? 0 : 1;
+  }
+  if (b === null) {
+    return -1;
+  }
+  return a.localeCompare(b);
 }
 
 function matchesScopes(

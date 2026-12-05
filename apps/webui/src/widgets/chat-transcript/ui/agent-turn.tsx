@@ -2,7 +2,6 @@ import { AlertCircleIcon, RotateCcwIcon, TerminalIcon, Trash2Icon } from 'lucide
 import type { Agent } from '@/entities/agent';
 import { AgentAvatar, AgentRecordAvatar, initialsFromName, useAgentStore } from '@/entities/agent';
 import type { FeedRun, FeedSegment } from '@/entities/session';
-import { useThreadStore } from '@/entities/thread';
 import { quoteOfRunAnswer, replyHandlerOf } from '@/features/message-quote';
 import { useThreadHistoryAnchor } from '../model/use-thread-history-anchor';
 import { ActivityItems } from './activity-items';
@@ -98,9 +97,6 @@ export function AssistantMessageView({
   undoable?: boolean;
 }) {
   const segments = run.segments;
-  const group = useThreadStore((state) =>
-    threadId ? state.byId(threadId)?.kind === 'group' : false,
-  );
   const { anchorSeq, toggle } = useThreadHistoryAnchor(threadId);
   const anchorId = run.runId;
   const onToggleAnchor = anchorId ? (threadSeq: number) => toggle(anchorId, threadSeq) : undefined;
@@ -180,7 +176,7 @@ export function AssistantMessageView({
                 />
               </div>
             );
-            if (!group || segment.kind === 'user') {
+            if (segment.kind === 'user') {
               return <div key={segment.key}>{segmentNode}</div>;
             }
             return (
@@ -198,7 +194,7 @@ export function AssistantMessageView({
       {lastAssistantKey === undefined ? <div className="flex flex-col">{footer}</div> : null}
       {pendingReply && !pendingInline ? (
         <div className={lastSegment?.kind === 'user' ? 'mt-5 min-w-0' : 'min-w-0'}>
-          {group ? <AgentTurnHeading agent={agent} name={runAgentName} /> : null}
+          <AgentTurnHeading agent={agent} name={runAgentName} />
           <ActivityRail live={true}>
             <ThinkingLine text="" live={true} threadId={threadId} />
           </ActivityRail>

@@ -3,11 +3,10 @@ import { BellOffIcon, HashIcon } from 'lucide-react';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, threadMembersOfKind, viewerMutedIn } from '@/entities/thread';
 import { useThreadWaiting } from '@/features/desk';
-import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
-import { threadTime } from '@/shared/lib/format-clock';
+import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { IconRef } from '@/shared/ui/icon';
 import { UserAvatar } from '@/shared/ui/user-avatar';
@@ -41,7 +40,6 @@ export function ConversationRow({
   dimmedAvatar = false,
 }: ConversationRowProps) {
   const { openThread } = useStudioNavigation();
-  const timeZone = useOrgTimeZone();
   const running = useSessionStore((state) => Boolean(state.activeRuns[thread.id]));
   const waiting = useThreadWaiting(thread.id);
   const muted = viewerMutedIn(thread);
@@ -110,7 +108,7 @@ export function ConversationRow({
         </span>
       }
       title={title}
-      meta={threadTime(thread.updatedAt, timeZone)}
+      meta={relativeTimeText(thread.updatedAt)}
       pinned={thread.pinned}
       dot={statusMode === 'dot' ? threadStatusDot(thread, running, waiting) : null}
       metaRight={metaRight}

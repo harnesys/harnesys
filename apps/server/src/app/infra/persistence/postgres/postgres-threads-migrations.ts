@@ -75,7 +75,15 @@ const THREAD_MESSAGE_MENTIONS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const THREAD_ISSUE_TITLES_MIGRATION: PostgresMigration = {
+  version: '0053_thread_issue_titles',
+  statements: [
+    `UPDATE threads SET title = substring(title from 8) WHERE kind = 'issue' AND title LIKE 'Issue: %'`,
+  ],
+};
+
 export const ORG_THREADS_MIGRATIONS: readonly PostgresMigration[] = [
   THREADS_MIGRATION,
   THREAD_MESSAGE_MENTIONS_MIGRATION,
+  THREAD_ISSUE_TITLES_MIGRATION,
 ];

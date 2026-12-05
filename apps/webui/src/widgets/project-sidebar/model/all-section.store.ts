@@ -4,6 +4,7 @@ import { ALL_SECTION_STORAGE_KEY } from '@/shared/config/constants';
 import {
   ALL_SCOPE_ORG,
   ALL_THREAD_KINDS,
+  type AllFlatSort,
   type AllThreadKind,
   type AllView,
 } from './all-threads-view';
@@ -19,6 +20,7 @@ interface AllSectionState {
   collapsedKinds: AllThreadKind[];
   expandedAgents: string[];
   displayMode: ThreadsDisplayMode;
+  flatSort: AllFlatSort;
   toggleUnitScope: (scope: string) => void;
   toggleView: (view: AllView) => void;
   setQuery: (query: string) => void;
@@ -26,6 +28,7 @@ interface AllSectionState {
   toggleKindCollapsed: (kind: AllThreadKind) => void;
   toggleAgentExpanded: (key: string) => void;
   toggleDisplayMode: () => void;
+  setFlatSort: (sort: AllFlatSort) => void;
   reorderKind: (kind: AllThreadKind, target: AllThreadKind) => void;
   resetFilters: () => void;
   resetSections: () => void;
@@ -43,6 +46,7 @@ const SECTION_DEFAULTS = {
   collapsedKinds: [] as AllThreadKind[],
   expandedAgents: [] as string[],
   displayMode: 'fold' as ThreadsDisplayMode,
+  flatSort: 'time' as AllFlatSort,
 };
 
 export const useAllSection = create<AllSectionState>()(
@@ -93,6 +97,7 @@ export const useAllSection = create<AllSectionState>()(
         })),
       toggleDisplayMode: () =>
         set((state) => ({ displayMode: state.displayMode === 'fold' ? 'flat' : 'fold' })),
+      setFlatSort: (sort) => set({ flatSort: sort }),
       reorderKind: (kind, target) =>
         set((state) => {
           const from = state.kindOrder.indexOf(kind);
@@ -116,7 +121,7 @@ export const useAllSection = create<AllSectionState>()(
     }),
     {
       name: ALL_SECTION_STORAGE_KEY,
-      version: 5,
+      version: 8,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<AllSectionState> & {
           unitScope?: string;
@@ -139,6 +144,7 @@ export const useAllSection = create<AllSectionState>()(
           unitScopes,
           views,
           displayMode: state.displayMode ?? 'fold',
+          flatSort: state.flatSort ?? 'time',
         } as AllSectionState;
       },
       partialize: (state) => ({
@@ -150,6 +156,7 @@ export const useAllSection = create<AllSectionState>()(
         collapsedKinds: state.collapsedKinds,
         expandedAgents: state.expandedAgents,
         displayMode: state.displayMode,
+        flatSort: state.flatSort,
       }),
     },
   ),

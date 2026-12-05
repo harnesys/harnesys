@@ -7,9 +7,9 @@ import { useShallow } from 'zustand/react/shallow';
 import {
   ActorAvatar,
   ActorKindBadge,
-  ActorPicker,
   type ActorPickerEntry,
   type ActorPickerGroup,
+  ActorPickerMenu,
   actorPickerGroups,
 } from '@/entities/actor';
 import { type Department, useDepartmentStore } from '@/entities/department';
@@ -110,52 +110,75 @@ export function IssueAssignmentField({
           </Popover>
         </div>
       </div>
-      <div className="flex items-center gap-2 rounded-md border px-2 py-1.5">
-        {issue.assignee ? (
-          <>
-            <ActorAvatar actor={issue.assignee} size="sm" />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate text-xs">{issue.assignee.displayName}</span>
-                <ActorKindBadge kind={issue.assignee.kind} />
-              </span>
-              <span
-                className={cn('truncate text-[10px]', dispatchToneClass(dispatch.tone))}
-                data-testid={`issue-dispatch-${issue.id}`}
-              >
-                {dispatch.text}
-              </span>
-              {dispatch.retryAt ? (
-                <span className="truncate text-[10px] text-muted-foreground/70">
-                  retry {formatDateTime(dispatch.retryAt, timeZone)}
-                </span>
-              ) : null}
-            </span>
-          </>
-        ) : (
-          <>
-            <UserRoundIcon className="size-4 shrink-0 text-muted-foreground/40" />
-            <span className="min-w-0 flex-1 truncate text-muted-foreground text-xs">
-              Unassigned
-            </span>
-          </>
-        )}
-        <ActorPicker
-          groups={groups}
-          value={issue.assignee}
-          open={pickerOpen}
-          onOpenChange={onPickerOpenChange}
+      <Popover open={pickerOpen} onOpenChange={onPickerOpenChange}>
+        <PopoverTrigger
           disabled={readOnly || actorsQuery.isPending || pending}
-          testId="issue-assignee-picker"
-          searchPlaceholder="Search people, agents and units"
-          emptyText="No matching assignees"
-          placeholder={issue.assignee ? 'Change' : 'Assign'}
-          showValueInTrigger={false}
-          triggerClassName="w-auto min-w-24 min-h-0 h-7 px-2 py-0 text-xs"
-          clear={issue.assignee ? { label: 'Unassign', checked: false, onClear: clear } : undefined}
-          onSelect={(entry) => void pick(entry)}
-        />
-      </div>
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto w-full justify-start gap-2 rounded-md px-2 py-1.5"
+              data-testid="issue-assignee-picker"
+            />
+          }
+        >
+          {issue.assignee ? (
+            <>
+              <ActorAvatar actor={issue.assignee} size="sm" />
+              <span className="min-w-0 flex-1 truncate text-left text-xs">
+                {issue.assignee.displayName}
+              </span>
+              <ActorKindBadge kind={issue.assignee.kind} />
+            </>
+          ) : (
+            <>
+              <UserRoundIcon className="size-4 shrink-0 text-muted-foreground/40" />
+              <span className="min-w-0 flex-1 text-left text-muted-foreground text-xs">
+                Unassigned
+              </span>
+            </>
+          )}
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80 p-2">
+          <ActorPickerMenu
+            groups={groups}
+            searchPlaceholder="Search people, agents and units"
+            emptyText="No matching assignees"
+            checkedIds={issue.assignee ? [issue.assignee.id] : []}
+            clear={
+              issue.assignee
+                ? {
+                    label: 'Unassign',
+                    checked: false,
+                    onClear: () => {
+                      onPickerOpenChange(false);
+                      clear();
+                    },
+                  }
+                : undefined
+            }
+            onPick={(entry) => {
+              onPickerOpenChange(false);
+              void pick(entry);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      {issue.assignee ? (
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 px-0.5 text-[10px]">
+          <span
+            className={cn('truncate', dispatchToneClass(dispatch.tone))}
+            data-testid={`issue-dispatch-${issue.id}`}
+          >
+            {dispatch.text}
+          </span>
+          {dispatch.retryAt ? (
+            <span className="truncate text-muted-foreground/70">
+              retry {formatDateTime(dispatch.retryAt, timeZone)}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       {issue.assignedBy ? (
         <p className="text-[10px] text-muted-foreground">
           Assigned by {issue.assignedBy.displayName}
@@ -218,7 +241,10 @@ function AssignmentHistory({
   return (
     <ol className="flex max-h-72 flex-col gap-2 overflow-y-auto">
       {[...items].reverse().map((item) => (
-        <li key={item.id} className="flex flex-col gap-0.5 border-border/40 border-b pb-1.5">
+        <li
+          key={item.id}
+          className="flex min-w-0 flex-col gap-0.5 border-border/40 border-b pb-1.5"
+        >
           <span className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
             <span className="text-muted-foreground">{item.from?.displayName ?? 'Unassigned'}</span>
             <span className="text-muted-foreground/60">→</span>

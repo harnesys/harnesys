@@ -327,7 +327,7 @@ export class FireIssueUseCase {
         {
           id: crypto.randomUUID(),
           orgId,
-          title: `Issue: ${title}`.slice(0, 80),
+          title: title.slice(0, 80),
           kind: 'issue',
           parentThreadId: null,
           forkAt: null,

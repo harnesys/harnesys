@@ -1,21 +1,16 @@
 import type { IssueBoardRecord, IssueRecord } from '@harnesys/studio-shared';
 import type { Thread } from '@/entities/thread';
-import { finishedIssueThreadIds } from './finished-issue-threads';
-import {
-  boardIdOfScope,
-  ISSUE_THREADS_SCOPE_ALL,
-  ISSUE_THREADS_SCOPE_CURRENT,
-} from './issue-threads-filter.store';
+import type { IssueThreadFilterState } from './issue-thread-filter';
+import { createIssueThreadFilter } from './issue-thread-filter';
 import { sortThreadsByActivity } from './thread-order';
 
 export interface IssueThreadsViewInput {
   threads: readonly Thread[];
   issues: readonly IssueRecord[];
   boards: readonly IssueBoardRecord[];
-  boardScope: string;
+  state: IssueThreadFilterState;
   activeBoardId: string | null;
   activeThreadId: string | null;
-  onlyActive: boolean;
   showFinished: boolean;
   isActive: (thread: Thread) => boolean;
 }
@@ -29,47 +24,41 @@ export interface IssueThreadsView {
 }
 
 export function issueThreadsView(input: IssueThreadsViewInput): IssueThreadsView {
-  const boardId = resolveBoardId(input.boardScope, input.activeBoardId, input.boards);
-  const issueById = new Map(input.issues.map((issue) => [issue.id, issue]));
-  const scoped = input.threads.filter((thread) => {
-    const issue = thread.issueId ? issueById.get(thread.issueId) : undefined;
-    if (!issue || issue.archivedAt !== null) {
-      return false;
-    }
-    return boardId === null || issue.boardId === boardId;
-  });
-  const finishedIds = finishedIssueThreadIds(scoped, {
+  const filter = createIssueThreadFilter({
+    threads: input.threads,
     issues: input.issues,
     boards: input.boards,
+    state: input.state,
+    activeBoardId: input.activeBoardId,
+    isActive: input.isActive,
   });
-  const filtered = input.onlyActive ? scoped.filter(input.isActive) : scoped;
-  const finishedShown = filtered.filter((thread) => finishedIds.has(thread.id)).length;
+  const scoped = input.threads.filter((thread) => {
+    const issue = thread.issueId
+      ? input.issues.find((item) => item.id === thread.issueId)
+      : undefined;
+    return (
+      issue !== undefined &&
+      (filter.boardId === null || issue.boardId === filter.boardId) &&
+      (input.state.showArchived || issue.archivedAt === null)
+    );
+  });
+  const filtered = scoped.filter(filter.matches);
+  const finishedShown = filtered.filter((thread) => filter.finishedIds.has(thread.id)).length;
   const visible = input.showFinished
     ? filtered
     : filtered.filter(
-        (thread) => !finishedIds.has(thread.id) || thread.id === input.activeThreadId,
+        (thread) => !filter.finishedIds.has(thread.id) || thread.id === input.activeThreadId,
       );
   const hiddenFinished = input.showFinished
     ? 0
-    : filtered.filter((thread) => finishedIds.has(thread.id) && thread.id !== input.activeThreadId)
-        .length;
+    : filtered.filter(
+        (thread) => filter.finishedIds.has(thread.id) && thread.id !== input.activeThreadId,
+      ).length;
   return {
-    boardId,
+    boardId: filter.boardId,
     total: scoped.length,
     visible: sortThreadsByActivity(visible, input.isActive),
     finishedShown,
     hiddenFinished,
   };
-}
-
-function resolveBoardId(
-  scope: string,
-  activeBoardId: string | null,
-  boards: readonly IssueBoardRecord[],
-): string | null {
-  if (scope === ISSUE_THREADS_SCOPE_ALL) {
-    return null;
-  }
-  const requested = scope === ISSUE_THREADS_SCOPE_CURRENT ? activeBoardId : boardIdOfScope(scope);
-  return requested !== null && boards.some((board) => board.id === requested) ? requested : null;
 }
