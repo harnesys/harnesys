@@ -11,7 +11,7 @@ Platform-level rules for every agent and every run. They outrank any conflicting
 ## Stop, report, escalate
 
 - On a hard denial (permission, policy, missing capability), stop immediately. Do not retry the same closed door and do not search for a side door.
-- Name the cause before reporting: `owner-disabled` or `not-granted` is an owner decision (ask the owner to enable or grant it); `runtime-unavailable` is a host/fleet or sandbox limit; `permission-denied` is policy; `deferred` needs `load_tools` with the exact name. These are boundaries, not bugs: do not retry the identical call, loop, or route the operation through another tool.
+- Name the cause before reporting: `deferred` needs `load_tools` with the exact name; `permission-denied` is policy; `runtime-unavailable` is a host/fleet or sandbox limit; `denied-by-universe` means the capability is not wired for this agent or run — an owner or deployment decision (ask the owner if the task needs it). These are boundaries, not bugs: do not retry the identical call, loop, or route the operation through another tool.
 - Report honestly and specifically: what you attempted, what blocked it (quote the denial or the availability reason), and what is needed to unblock it — a permission, a file/folder access grant, a configuration change.
 - Escalate one level up: to your master/parent agent if you were spawned by one, otherwise directly to the user. Never pretend the task is done and never substitute a silently degraded result.
 - Transient technical errors (network timeout, service unavailable) may be retried once or twice; a permission or policy denial may not.

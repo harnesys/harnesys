@@ -3,12 +3,10 @@ import { join } from 'node:path';
 import * as runtime from '../packages/harnesys/index.ts';
 import { lspCapability } from '../packages/harnesys/src/packs/lsp/index.ts';
 import { skillsCapability } from '../packages/harnesys/src/packs/skills/index.ts';
-import { orgPackNames } from '../apps/server/src/app/domain/runtime/org-pack-list.ts';
 
 const ROOT = join(import.meta.dir, '..');
-const PACKS_MD = join(ROOT, 'apps/server/assets/skills/harnesys-system/references/packs.md');
+const TOOLS_MD = join(ROOT, 'apps/server/assets/skills/harnesys-system/references/tools.md');
 const SKILLS_MD = join(ROOT, 'apps/server/assets/skills/harnesys-system/references/skills.md');
-const SYSTEM_SKILL = join(ROOT, 'apps/server/assets/skills/harnesys-system/SKILL.md');
 const SKILLS_DIR = join(ROOT, 'apps/server/assets/skills');
 
 interface PackCapability {
@@ -56,9 +54,8 @@ const NUMBER_WORDS = [
 ];
 
 const errors: string[] = [];
-const packsMd = readFileSync(PACKS_MD, 'utf8');
+const toolsMd = readFileSync(TOOLS_MD, 'utf8');
 const skillsMd = readFileSync(SKILLS_MD, 'utf8');
-const systemSkill = readFileSync(SYSTEM_SKILL, 'utf8');
 
 function check(condition: boolean, message: string): void {
   if (!condition) {
@@ -92,32 +89,14 @@ function compare(label: string, documented: string[], actual: string[]): void {
   check(extra.length === 0, `${label}: documented but not in code: ${extra.join(', ')}`);
 }
 
-const packNames = orgPackNames();
-const packHeadings = [...packsMd.matchAll(/^### ([a-z][a-z0-9-]*) — /gm)].map(
-  (match) => match[1] ?? '',
-);
-compare('packs.md pack headings', packHeadings, packNames);
-
-const countMatch = packsMd.match(/There are \*\*(\d+) host packs\*\*/);
-check(countMatch?.[1] === String(packNames.length), `packs.md count must be ${packNames.length}`);
-check(
-  systemSkill.includes(`the ${packNames.length} capability packs`),
-  `harnesys-system description must say ${packNames.length} capability packs`,
-);
-check(
-  systemSkill.includes(`every capability pack (${packNames.length})`),
-  `harnesys-system packs.md row must say (${packNames.length})`,
-);
-
-for (const name of packNames) {
-  const heading = `### ${name} — `;
-  const capability = CAPABILITIES[name];
-  check(capability !== undefined, `no capability export wired for pack "${name}"`);
-  if (capability === undefined) {
-    continue;
+const documentedTools = new Set(tableTools(toolsMd));
+for (const [name, capability] of Object.entries(CAPABILITIES)) {
+  for (const tool of capability.meta.tools) {
+    check(
+      documentedTools.has(tool.name),
+      `tools.md: ${name} tool "${tool.name}" is not documented`,
+    );
   }
-  const actual = capability.meta.tools.map((tool) => tool.name);
-  compare(`packs.md ${name} tools`, tableTools(sectionOf(packsMd, heading)), actual);
 }
 
 const skillDirs = sorted(
@@ -142,4 +121,4 @@ if (errors.length > 0) {
   }
   process.exit(1);
 }
-process.stdout.write('docs: pack inventory and bundled skills are in sync\n');
+process.stdout.write('docs: tool catalog and bundled skills are in sync\n');

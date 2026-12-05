@@ -1,5 +1,5 @@
 import type { ExplainEntry, ExplainStatus } from './capability-explain.ts';
-import { packNameOf } from './capability-explain.ts';
+import { PACK_PREFIX, packNameOf } from './capability-explain.ts';
 import type { LlmNote, LlmNoteProvider } from './llm-notes.ts';
 
 const DIGEST_MAX_LINES = 12;
@@ -12,6 +12,10 @@ const ABSENT_STATUSES: readonly ExplainStatus[] = [
 
 function sourceLabel(source: string): string {
   return packNameOf(source) ?? source;
+}
+
+function renderReason(reason: string): string {
+  return reason.split(PACK_PREFIX).join('');
 }
 
 export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<string>): string[] {
@@ -36,10 +40,12 @@ export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<
         continue;
       }
       emitted.add(key);
-      lines.push(`${sourceLabel(entry.source)} — ${groupSize} tools: ${entry.reason}`);
+      lines.push(
+        `${sourceLabel(entry.source)} — ${groupSize} tools: ${renderReason(entry.reason)}`,
+      );
       continue;
     }
-    const line = `${entry.item} — ${entry.reason}`;
+    const line = `${entry.item} — ${renderReason(entry.reason)}`;
     if (emitted.has(line)) {
       continue;
     }

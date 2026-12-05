@@ -276,7 +276,11 @@ async function dispatchAssignedAgent(
     layout: deps.layout,
     driver: deps.driver,
   });
-  if (dispatchResult.kind === 'blocked') {
+  if (
+    dispatchResult.kind === 'blocked' ||
+    dispatchResult.kind === 'pending' ||
+    dispatchResult.kind === 'worktree-failed'
+  ) {
     updated = await persistRuleOutcome(deps, {
       orgId,
       issue,

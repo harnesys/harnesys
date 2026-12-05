@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { AgentPresetBody, TeamBootstrapBody, TeamBootstrapResult } from '@harnesys/contracts';
 import { TeamBootstrapBodySchema } from '@harnesys/contracts';
+import { THREADS_HISTORY_TOOL } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { PackRegistryPort } from '../../domain/capabilities/pack-registry.port.ts';
@@ -11,6 +12,7 @@ import { PresetCatalogPort } from '../../domain/presets/preset-catalog.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import { TeamBootstrapRunPort } from '../../domain/teams/team-bootstrap-run.port.ts';
+import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { requireActiveUserActor } from '../agents/agent.helpers.ts';
 import { orgToolPackIndex } from '../capabilities/org-pack-catalog.ts';
 import { planBootstrapTeam, type TeamBootstrapPlan } from './bootstrap-org-team.plan.ts';
@@ -34,6 +36,7 @@ export class BootstrapOrgTeamUseCase {
     private readonly executor: TeamBootstrapExecutor,
     private readonly transactions: OrgTransactionPort,
     private readonly packRegistry: PackRegistryPort,
+    private readonly localExecutor: LocalExecutorPort,
   ) {}
 
   async execute(request: BootstrapOrgTeamRequest): Promise<TeamBootstrapResult> {
@@ -94,8 +97,20 @@ export class BootstrapOrgTeamUseCase {
       presets,
       knownOwnerActorIds,
       knownSourceIds,
-      toolPackIndex: orgToolPackIndex(this.packRegistry),
+      toolPackIndex: orgToolPackIndex(this.packRegistry, await this.hostToolNames(orgId)),
     });
+  }
+
+  private async hostToolNames(orgId: string): Promise<string[]> {
+    const names = new Set<string>([THREADS_HISTORY_TOOL]);
+    for (const server of await this.localExecutor.listMcpServers(orgId)) {
+      if (server.connected) {
+        for (const tool of server.tools) {
+          names.add(tool.name);
+        }
+      }
+    }
+    return [...names];
   }
 
   private async loadPresets(body: TeamBootstrapBody): Promise<Map<string, AgentPresetBody>> {

@@ -207,10 +207,12 @@ export function createDriver(): SourceDriverPort {
 }
 
 export function createWorktrees(): RepositoryWorktreePort {
-  const port: Pick<RepositoryWorktreePort, 'listForIssue' | 'findActiveByBranch'> = {
-    listForIssue: async () => [],
-    findActiveByBranch: async () => null,
-  };
+  const port: Pick<RepositoryWorktreePort, 'listForIssue' | 'findActiveByBranch' | 'listForHost'> =
+    {
+      listForIssue: async () => [],
+      findActiveByBranch: async () => null,
+      listForHost: async () => [],
+    };
   return port as RepositoryWorktreePort;
 }
 

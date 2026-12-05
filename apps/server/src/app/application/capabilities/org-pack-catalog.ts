@@ -6,12 +6,16 @@ export function orgPackRegistrations(registry: PackRegistryPort): PackRegistrati
   return registry.registrations();
 }
 
-export function orgToolPackIndex(registry: PackRegistryPort): ToolPackIndex {
+export function orgToolPackIndex(
+  registry: PackRegistryPort,
+  hostTools?: Iterable<string>,
+): ToolPackIndex {
   return indexToolPacks(
     orgPackRegistrations(registry).map((registration) => ({
       pack: registration.pack.name,
       tools: registration.pack.meta.tools.map((tool) => tool.name),
     })),
+    hostTools,
   );
 }
 

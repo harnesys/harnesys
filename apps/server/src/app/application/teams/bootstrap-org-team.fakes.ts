@@ -18,6 +18,7 @@ import { type HostConfig, MachineConfigPort } from '../../domain/machine/machine
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import type { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
+import type { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import type { MemoryActorStore } from '../actors/actor-directory.fixture.ts';
 import type {
   FakeDepartments,
@@ -169,6 +170,13 @@ export function stubSources(): SourceRegistryPort {
       orgId === ORG_ID && sourceId === SOURCE.id ? SOURCE : null,
   };
   return port as SourceRegistryPort;
+}
+
+export function stubLocalExecutor(): LocalExecutorPort {
+  const port: Pick<LocalExecutorPort, 'listMcpServers'> = {
+    listMcpServers: async () => [],
+  };
+  return port as LocalExecutorPort;
 }
 
 export function stubLayout(): HostFsLayoutPort {

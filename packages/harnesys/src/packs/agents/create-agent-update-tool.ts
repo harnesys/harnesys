@@ -70,6 +70,12 @@ async function applyUpdate(
   if ('error' in collected) {
     return collected;
   }
+  if (collected.patch.tools !== undefined && target.row.parentId !== scope.agentId) {
+    return {
+      error:
+        'tools can be replaced only on delegates created by you; top-level agents are managed in the project UI',
+    };
+  }
   if (Object.keys(collected.patch).length === 0) {
     return { error: 'nothing to update' };
   }
@@ -89,7 +95,7 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
       'Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
       'Patchable fields are the input properties besides agentId (at least one required); omitted fields stay as they are, but budget and permissions replace the stored value wholesale. ' +
       'permissions always asks the user for approval (passing them inside config fails). ' +
-      'tools is a replacement allowlist of exact tool names from tools_catalog: it cannot be cleared, unknown names fail with the nearest matches, and the host wires each accepted name to what grants it for the agent. ' +
+      'tools is a replacement allowlist of exact tool names from tools_catalog, replaceable only on delegates you created: it cannot be cleared, unknown names fail with the nearest matches, and the host wires each accepted name to what grants it for the agent. ' +
       'graph/modes and their *Json keys are owner-only and rejected — use the project UI. ' +
       'Ownership is not changed here: use org_agent_owner_set with an active person actorId. ' +
       'agentId accepts an exact id, a unique id prefix (8+ chars), or a name; unknown targets, plugin agents and ambiguous names fail with an error. ' +

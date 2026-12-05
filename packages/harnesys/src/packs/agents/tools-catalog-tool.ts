@@ -22,6 +22,8 @@ interface ToolsCatalogRow {
 
 const CORE_SERVICE_DESCRIPTION =
   'core service tool for agent runs (exempt from the tools allowlist)';
+const DEFERRED_DESCRIPTION =
+  'deferred tool for this deployment; call load_tools with the exact name before calling it';
 
 function catalogRow(tool: PackToolInfo): ToolsCatalogRow {
   return {
@@ -38,6 +40,15 @@ function rowMatches(row: ToolsCatalogRow, query: string): boolean {
   return row.name.toLowerCase().includes(query) || row.description.toLowerCase().includes(query);
 }
 
+function pushDeferredRows(rows: Map<string, ToolsCatalogRow>, group: PackInventoryGroup): void {
+  const disabled = new Set((group.disabledTools ?? []).map((entry) => entry.name));
+  for (const name of group.deferred ?? []) {
+    if (!rows.has(name) && !disabled.has(name)) {
+      rows.set(name, { name, description: DEFERRED_DESCRIPTION });
+    }
+  }
+}
+
 function catalogRows(groups: PackInventoryGroup[]): Map<string, ToolsCatalogRow> {
   const rows = new Map<string, ToolsCatalogRow>();
   for (const group of groups) {
@@ -49,6 +60,7 @@ function catalogRows(groups: PackInventoryGroup[]): Map<string, ToolsCatalogRow>
         rows.set(entry.name, catalogRow(entry));
       }
     }
+    pushDeferredRows(rows, group);
   }
   for (const name of CORE_SERVICE_TOOLS) {
     if (!rows.has(name)) {

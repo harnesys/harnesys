@@ -24,7 +24,9 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
+import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 import { resolveStandaloneRepoRoot } from './resolve-git-worktree.ts';
+import { settleWorktree } from './settle-worktree.ts';
 
 export interface DeleteRepositoryWorktreeInput {
   orgId: string;
@@ -47,6 +49,7 @@ export class DeleteRepositoryWorktreeUseCase {
     private readonly hub: FleetHubPort,
     private readonly revisions: OrgConfigRevisionPort,
     private readonly containers: WorkspaceContainerPort,
+    private readonly worktreeEvents: WorktreeEventsPort,
     logger: Logger,
   ) {
     this.log = logger.child('delete-repository-worktree');
@@ -146,11 +149,22 @@ export class DeleteRepositoryWorktreeUseCase {
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      await this.worktrees.setState(input.orgId, input.worktreeId, {
-        state: 'ready',
-        lastErrorCode: 'WORKTREE_NOT_CLEAN',
-        updatedAt: new Date().toISOString(),
-      });
+      if (row !== null) {
+        await settleWorktree(
+          { worktrees: this.worktrees, worktreeEvents: this.worktreeEvents },
+          {
+            orgId: input.orgId,
+            worktreeId: input.worktreeId,
+            sourceId: input.sourceId,
+            branch: row.branch,
+            issueId: row.issueId,
+            state: row.state,
+            lastErrorCode: 'WORKTREE_NOT_CLEAN',
+          },
+          {},
+          new Date().toISOString(),
+        );
+      }
       throw new WorktreeNotCleanException(input.worktreeId, message);
     }
   }

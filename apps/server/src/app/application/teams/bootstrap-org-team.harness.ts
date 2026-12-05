@@ -26,6 +26,7 @@ import {
   SnapshotTransactions,
   snapshotState,
   stubLayout,
+  stubLocalExecutor,
   stubMachineConfig,
   stubPackRegistry,
   stubSources,
@@ -159,6 +160,7 @@ export function buildBootstrapHarness(): BootstrapHarness {
     executor,
     transactions,
     stubPackRegistry(),
+    stubLocalExecutor(),
   );
   transactions.capture = () =>
     snapshotState({

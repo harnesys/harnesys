@@ -18,6 +18,7 @@ export class IssueReconcilerAdapter
 {
   private readonly log: Logger;
   private readonly inFlight = new Set<string>();
+  private readonly notifiedFailures = new Set<string>();
   private sweeping = false;
   private job: Cron | null = null;
   private unsubscribe: (() => void) | null = null;
@@ -54,7 +55,16 @@ export class IssueReconcilerAdapter
       }
     });
     this.unsubscribeWorktrees = this.worktreeEvents.subscribe((event) => {
-      void this.onWorktreeSettled(event);
+      void this.onWorktreeSettled(event).catch((error: unknown) => {
+        this.log.warn(
+          {
+            orgId: event.orgId,
+            worktreeId: event.worktreeId,
+            err: error instanceof Error ? error.message : String(error),
+          },
+          'worktree settled reconcile failed',
+        );
+      });
     });
     this.log.info({ tick: '*/30 * * * * *' }, 'issue reconciler armed');
   }
@@ -139,18 +149,19 @@ export class IssueReconcilerAdapter
   }
 
   private notifyWorktreeFailure(event: WorktreeSettledEvent, targets: IssueRecord[]): void {
-    if (event.issueId === null) {
+    if (event.issueId === null || this.notifiedFailures.has(event.worktreeId)) {
       return;
     }
     const bound = targets.find((row) => row.id === event.issueId);
     if (!bound) {
       return;
     }
+    this.notifiedFailures.add(event.worktreeId);
     this.events.emit(event.orgId, {
       type: 'rule-notification',
       boardId: bound.boardId,
       issueId: bound.id,
-      text: worktreeAutoCreateFailedText(event.branch, event.lastErrorCode ?? 'WORKTREE_FAILED'),
+      text: worktreeAutoCreateFailedText(event.branch, event.lastErrorCode),
     });
   }
 

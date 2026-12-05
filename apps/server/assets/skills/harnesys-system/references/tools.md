@@ -126,7 +126,7 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 | `agents_send` | Steer a running background subagent; the text is applied at its next safe point. |
 | `agents_stop` | Stop a running background subagent; it cannot be revived. |
 | `agents_handoff` | Transfer this thread to another top-level agent (`control:handoff`). |
-| `agents_update` | Patch name/role/instructions, model (rewrites the graph default node), budget, budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions, tools. `tools` replaces the allowlist with exact names from `tools_catalog` (never clearable; unknown names fail with nearest matches). Setting `permissions` always parks an approval ask; graph stays owner-only. |
+| `agents_update` | Patch name/role/instructions, model (rewrites the graph default node), budget, budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions, tools. `tools` replaces the allowlist with exact names from `tools_catalog`, replaceable only on delegates you created (never clearable; unknown names fail with nearest matches). Setting `permissions` always parks an approval ask; graph stays owner-only. |
 | `agents_delete` | Remove your own delegate that is not running anywhere (always own-delegates-only). |
 
 `agents_create` and `agents_create_subagent` accept `hooks` (lifecycle handlers, same schema as `agents_update`); `agents_list` returns them when present.

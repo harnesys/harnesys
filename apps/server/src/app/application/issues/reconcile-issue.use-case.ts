@@ -239,6 +239,9 @@ export class ReconcileIssueUseCase {
           notification: result.notification,
         });
       }
+      if (result.kind === 'worktree-failed') {
+        await clearReconcileState(state, orgId, current.issue, now);
+      }
       if (result.kind === 'idempotent') {
         const settled = (await this.issues.findById(orgId, current.issue.id)) ?? current.issue;
         await clearReconcileState(state, orgId, settled, now);

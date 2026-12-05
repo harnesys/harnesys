@@ -29,6 +29,7 @@ import {
   type IssueWorkspaceResolution,
   pickCheckoutSibling,
   resolveIssueWorkspace,
+  worktreeAutoCreateFailedText,
 } from './issue-dispatch-support.ts';
 import { type IssueWorktreeBinding, observeWorktreeBinding } from './issue-worktree-binding.ts';
 
@@ -61,6 +62,7 @@ export interface DispatchIssueExecutionInput {
 
 export type DispatchIssueExecutionResult =
   | { kind: 'blocked'; notification: string }
+  | { kind: 'worktree-failed'; notification: string }
   | { kind: 'idempotent' }
   | { kind: 'pending' }
   | { kind: 'dispatched'; runId: string | null; outcome: string; error?: string };
@@ -83,7 +85,8 @@ export interface EvaluateIssueDispatchInput {
 
 export type IssueDispatchEvaluation =
   | { kind: 'blocked'; notification: string }
-  | { kind: 'pending'; worktreeId: string }
+  | { kind: 'worktree-failed'; notification: string }
+  | { kind: 'pending' }
   | { kind: 'idempotent' }
   | { kind: 'active'; execution: IssueExecution }
   | { kind: 'handoff-blocked'; reason: string }
@@ -94,6 +97,28 @@ export type IssueDispatchEvaluation =
       observation: IssueWorktreeBinding | null;
       releaseExecution: IssueExecution | null;
     };
+
+function workspacePlanEvaluation(
+  workspace: IssueWorkspaceResolution,
+): IssueDispatchEvaluation | null {
+  if (workspace.plan === 'blocked') {
+    return {
+      kind: 'blocked',
+      notification: blockedWorktreeNotificationText(workspace.branch ?? ''),
+    };
+  }
+  const worktree = workspace.worktree;
+  if (workspace.plan === 'failed' && worktree !== null) {
+    return {
+      kind: 'worktree-failed',
+      notification: worktreeAutoCreateFailedText(workspace.branch ?? '', worktree.lastErrorCode),
+    };
+  }
+  if (workspace.plan === 'pending' && worktree !== null) {
+    return { kind: 'pending' };
+  }
+  return null;
+}
 
 export async function evaluateIssueDispatch(
   input: EvaluateIssueDispatchInput,
@@ -109,14 +134,9 @@ export async function evaluateIssueDispatch(
     layout: input.layout,
     driver: input.driver,
   });
-  if (workspace.plan === 'blocked') {
-    return {
-      kind: 'blocked',
-      notification: blockedWorktreeNotificationText(workspace.branch ?? ''),
-    };
-  }
-  if (workspace.plan === 'pending' && workspace.worktree !== null) {
-    return { kind: 'pending', worktreeId: workspace.worktree.id };
+  const planEvaluation = workspacePlanEvaluation(workspace);
+  if (planEvaluation !== null) {
+    return planEvaluation;
   }
   const observation = await resolveObservation(input, workspace);
   const existing = await input.executions.findActiveByIssue(input.orgId, input.issue.id);
@@ -156,6 +176,7 @@ export async function evaluateIssueDispatch(
 export function previewIssueDispatch(evaluation: IssueDispatchEvaluation): IssueDispatchPreview {
   switch (evaluation.kind) {
     case 'blocked':
+    case 'worktree-failed':
     case 'handoff-blocked':
       return 'blocked';
     case 'pending':
@@ -171,6 +192,9 @@ export async function dispatchIssueExecution(
   input: DispatchIssueExecutionInput,
 ): Promise<DispatchIssueExecutionResult> {
   const evaluation = await evaluateIssueDispatch(input);
+  if (evaluation.kind === 'worktree-failed') {
+    return { kind: 'worktree-failed', notification: evaluation.notification };
+  }
   if (evaluation.kind === 'blocked') {
     input.events.emit(input.orgId, {
       type: 'rule-notification',

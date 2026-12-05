@@ -1,4 +1,4 @@
-export type WorktreeSettledState = 'ready' | 'failed';
+import type { RepositoryWorktreeState } from './repository-worktree.ts';
 
 export interface WorktreeSettledEvent {
   orgId: string;
@@ -6,7 +6,7 @@ export interface WorktreeSettledEvent {
   sourceId: string;
   branch: string;
   issueId: string | null;
-  state: WorktreeSettledState;
+  state: RepositoryWorktreeState;
   lastErrorCode: string | null;
 }
 

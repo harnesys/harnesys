@@ -1,4 +1,4 @@
-export type IssueWorkspacePlan = 'worktree' | 'pending' | 'checkout' | 'blocked';
+export type IssueWorkspacePlan = 'worktree' | 'pending' | 'failed' | 'checkout' | 'blocked';
 
 export interface ResolveIssueWorkspacePlanInput {
   branch: string | null;

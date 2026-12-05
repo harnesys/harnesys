@@ -89,12 +89,31 @@ export async function resolveIssueWorkspace(
     layout: input.layout,
     driver: input.driver,
   });
-  return {
-    plan: resolveIssueWorkspacePlan({ branch, activeBranch, hasWorktree: false }),
-    sourceId,
-    branch,
-    worktree: null,
-  };
+  const plan = resolveIssueWorkspacePlan({ branch, activeBranch, hasWorktree: false });
+  if (plan === 'blocked') {
+    const failed = await pickFailedWorktree(
+      input.orgId,
+      sourceId,
+      input.localHostId,
+      branch,
+      input.worktrees,
+    );
+    if (failed !== null) {
+      return { plan: 'failed', sourceId, branch, worktree: failed };
+    }
+  }
+  return { plan, sourceId, branch, worktree: null };
+}
+
+async function pickFailedWorktree(
+  orgId: string,
+  sourceId: string,
+  hostId: string,
+  branch: string,
+  worktrees: RepositoryWorktreePort,
+): Promise<RepositoryWorktree | null> {
+  const rows = await worktrees.listForHost(orgId, sourceId, hostId);
+  return rows.find((row) => row.state === 'failed' && row.branch === branch) ?? null;
 }
 
 export async function resolveCheckoutBranch(input: {
@@ -155,8 +174,8 @@ export function checkoutSiblingNotificationText(sibling: OpenIssueRef, branch: s
   return `open issue "${sibling.title}" (${sibling.id}) also uses branch ${branch} — the checkout is shared, run them sequentially or give this issue its own worktree`;
 }
 
-export function worktreeAutoCreateFailedText(branch: string, reason: string): string {
-  return `worktree auto-create for branch ${branch} failed: ${reason} — create it manually on the issue`;
+export function worktreeAutoCreateFailedText(branch: string, lastErrorCode: string | null): string {
+  return `worktree auto-create for branch ${branch} failed: ${lastErrorCode ?? 'WORKTREE_FAILED'} — create it manually on the issue`;
 }
 
 export function shouldAutoCreateWorktree(input: {

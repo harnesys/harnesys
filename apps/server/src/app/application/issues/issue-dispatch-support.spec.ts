@@ -50,8 +50,9 @@ function createSources(parts: {
 }
 
 function createWorktrees(active: RepositoryWorktree | null): RepositoryWorktreePort {
-  const port: Pick<RepositoryWorktreePort, 'findActiveByBranch'> = {
+  const port: Pick<RepositoryWorktreePort, 'findActiveByBranch' | 'listForHost'> = {
     findActiveByBranch: async () => active,
+    listForHost: async () => [],
   };
   return port as RepositoryWorktreePort;
 }

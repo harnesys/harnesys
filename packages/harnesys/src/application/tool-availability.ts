@@ -77,14 +77,15 @@ export function toolAvailabilityOf(
 export function packAvailabilityReason(pack: string, availability: PackAvailability): string {
   switch (availability) {
     case 'enabled':
-      return `"${pack}" is enabled`;
+      return `pack "${pack}" is enabled`;
     case 'owner-disabled':
+      return `pack "${pack}" is owner-disabled by an intentional owner decision; ask the owner to enable it`;
     case 'not-granted':
-      return `"${pack}" is not available for this agent; ask the owner if the task needs it`;
+      return `pack "${pack}" is not granted to this agent; ask the owner to grant it (it is not disabled)`;
     case 'runtime-unavailable':
-      return `"${pack}" is granted but the host/fleet does not provide it at runtime`;
+      return `pack "${pack}" is granted but unavailable at runtime: the host/fleet does not provide it; move the agent or remove the pack`;
     case 'misconfigured':
-      return `"${pack}" has an invalid configuration value; the owner must fix it in the project UI`;
+      return `pack "${pack}" has an invalid configuration value; fix the pack value in the project UI`;
   }
 }
 

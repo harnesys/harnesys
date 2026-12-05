@@ -12,7 +12,7 @@ import type {
   PackRegistration,
   ToolDefinition,
 } from 'harnesys';
-import { indexPackInventory, packsForTools, primaryModelRefOfGraph } from 'harnesys';
+import { primaryModelRefOfGraph } from 'harnesys';
 import { syncAgentActor } from '../../../application/actors/agent-actor-sync.ts';
 import {
   assertUniqueAgentName,
@@ -32,6 +32,7 @@ import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-prov
 import { toAgentDefinition } from '../agent-definition.mapper.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import { assignRegistryValidated, buildConfigPatch } from './org-agent-patch.ts';
+import { resolveToolsPacks } from './org-agent-tools-packs.ts';
 import { ownerFieldsOf } from './org-agents-owner.ts';
 import { packInventoryOf } from './pack-inventory.ts';
 
@@ -208,13 +209,12 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     }
     const config = buildConfigPatch(agent, patch);
     if (config !== undefined && patch.tools !== undefined) {
-      const index = indexPackInventory(await packInventoryOf(this.deps));
-      const resolved = packsForTools(patch.tools, index);
-      if ('error' in resolved) {
-        throw new Error(resolved.error);
-      }
       Object.assign(config, {
-        capabilitiesJson: { ...agentPackDeclarations(agent.config).packs, ...resolved.packs },
+        capabilitiesJson: await resolveToolsPacks(
+          patch.tools,
+          this.deps,
+          agentPackDeclarations(agent.config).packs,
+        ),
         capabilitiesExplicit: true,
       });
     }
