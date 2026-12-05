@@ -34,13 +34,13 @@ import {
 import { BindingRepositoryPort } from '../../../domain/addons/ports/binding-repository.port.ts';
 import type { OrgAddonRow } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgMachineStore } from '../../../domain/machine/org-machine-store.port.ts';
-import { toThreadRecord } from '../../../domain/thread/thread.ts';
-import { AddonTriggerInstanceRepositoryAdapter } from '../../org-sqlite/addon-trigger-instance-repository.adapter.ts';
-import { ensureAddonsPlatformSchema } from '../../org-sqlite/org-sql-addons-platform.ts';
 import {
   bindOrgTransactions,
   unbindOrgTransactions,
 } from '../../../domain/persistence/transaction-context.ts';
+import { toThreadRecord } from '../../../domain/thread/thread.ts';
+import { AddonTriggerInstanceRepositoryAdapter } from '../../org-sqlite/addon-trigger-instance-repository.adapter.ts';
+import { ensureAddonsPlatformSchema } from '../../org-sqlite/org-sql-addons-platform.ts';
 import type { OrgSession } from '../../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import type { OrgDB } from '../../persistence/schema/org-db.ts';
@@ -134,10 +134,7 @@ function buildHarness() {
   const provider = new MemoryProvider(db);
   unbindOrgTransactions();
   bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
-  const repo = new AddonTriggerInstanceRepositoryAdapter(
-    provider,
-    new NoopOrgMachineStore(),
-  );
+  const repo = new AddonTriggerInstanceRepositoryAdapter(provider, new NoopOrgMachineStore());
   const orgAddons = new InMemoryOrgAddons();
   const catalog = new InMemoryCatalog();
   const calls = new NoopCalls();
