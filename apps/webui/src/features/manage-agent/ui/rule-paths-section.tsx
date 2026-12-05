@@ -146,7 +146,7 @@ function RuleTableRow({
             className="min-w-0 truncate text-left"
             title={`${group.pattern}${group.agentId === null ? ' · organization-wide' : ''}`}
           >
-            <span className="block font-mono text-[12px] leading-5">{group.pattern}</span>
+            <bdi className="block font-mono text-[12px] leading-5">{group.pattern}</bdi>
           </span>
           {patternIssue === undefined ? null : (
             <span className="inline-flex shrink-0" title={patternIssue}>
